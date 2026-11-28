@@ -780,18 +780,18 @@ is `no-store`, and it writes nothing.
   channels already known. Its later successful transactions are read in full,
   oldest first, at most 20 per poll (the rest wait for the next poll). A closed
   or reclaimed account never stops the follow by itself: the close can be
-  observed before the tail holding the final settlement is read. The follow
-  stops only when one poll returns a full page (a thousand transactions in 30
-  minutes only come from an attack), or when a poll finds nothing new once the
-  close is at least one interval old and the channel's reclaim is already
-  indexed. A missing account means the reclaim happened on chain, and an empty
-  answer then means nothing is left between the follow position and it: every
-  valid instruction precedes the reclaim and none can follow it, so the tail is
-  complete however a lagging node answers. Entries still referencing the channel
-  keep the polls non-empty — each is read once, and the follow continues at one
-  poll per interval. Channels closed before this rule are re-enabled once by
-  migration 0009 — those with a stored follow position, resumed from it: the
-  writes are idempotent, so nothing counts twice.
+  observed before the tail holding the final settlement is read. The follow ends
+  first-hand: a transaction that zeroes the channel account's lamports — the
+  fast-path distribute once the open slot window has passed, or the later
+  reclaim otherwise — is the deallocating one, and when the channel's own
+  ordered follow reads it everything before is already indexed and nothing valid
+  can follow, so it stops in the same batch. Channels already drained before
+  this rule instead stop when a poll finds nothing new once the close is at
+  least one interval old and a distribute or reclaim is already indexed. Entries
+  still referencing the channel keep the polls non-empty — each is read once,
+  and the follow continues at one poll per interval. Channels closed before this
+  rule are re-enabled once by migration 0009 — those with a stored follow
+  position, resumed from it: the writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
