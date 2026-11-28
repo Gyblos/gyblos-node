@@ -50,8 +50,7 @@ function batchObserver(
   request: BatchExecutionRequest,
   options: SellerBatchSessionOptions,
   live: LiveSellerOffer,
-  streaming: boolean,
-  route?: RouteProbe,
+  transport: ExecutionTransport,
 ) {
   try {
     return sellerExecutionTelemetry(
@@ -66,8 +65,8 @@ function batchObserver(
         nodeId: options.terms.sellerNodeId,
         meter: live.meter,
       },
-      streaming,
-      route,
+      Boolean(transport.onDelta || transport.blocks),
+      transport.route,
     );
   } catch {
     /* Optional metadata cannot block generation. */
@@ -88,18 +87,12 @@ async function executeObserved(
   live: LiveSellerOffer,
   transport: ExecutionTransport,
 ) {
-  const { onDelta, blocks, route } = transport;
+  const { onDelta, blocks } = transport;
   const receivedAt = options.now();
   const started = performance.now();
   let first: number | null = null;
   const base = options.session.snapshot().cumulativeAtomic;
-  const observer = batchObserver(
-    request,
-    options,
-    live,
-    Boolean(onDelta || blocks),
-    route,
-  );
+  const observer = batchObserver(request, options, live, transport);
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
   try {
     plan = blocks

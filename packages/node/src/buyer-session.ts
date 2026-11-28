@@ -24,6 +24,7 @@ import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import {
   channelTurnAuthority,
   prepareNewChannel,
+  prepareOpening,
   UnsentChannelRequestError,
   verifyOpeningQuote,
   type PreparedChannel,
@@ -45,7 +46,7 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { sessionApproval } from './session-accounting';
-import type { BuyerSessionBackend } from './session-backend';
+import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
   checkChannelAuthority,
   newSessionTerms,
@@ -102,20 +103,6 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   active: boolean;
 }
-function getBackend<Remote extends BatchDestination>(
-  state: State<Remote>,
-  signal: AbortSignal,
-  start: StartChannelWork,
-) {
-  if (!state.backend) {
-    const pending = start(() => state.options.backend());
-    state.backend = pending;
-    void pending.catch(() => {
-      if (state.backend === pending) state.backend = undefined;
-    });
-  }
-  return bounded(state.backend, signal);
-}
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
@@ -162,12 +149,8 @@ async function openCurrent<Remote extends BatchDestination>(
   if (!terms) return sessionFail(SESSION_CODES.UNAVAILABLE);
   if (quote && !stored) await verifyOpeningQuote(options, quote, terms);
   const preparation =
-    quote &&
-    !stored &&
-    (extended || options.openingSupportsBlocks !== undefined)
-      ? await (extended
-          ? prepareNewChannel(options, quote, terms, signal, true)
-          : start(() => prepareNewChannel(options, quote, terms, signal)))
+    quote && !stored
+      ? await prepareOpening(options, quote, terms, signal, extended, start)
       : options.preparation;
   signal.throwIfAborted();
   const destination = options.destination(terms);

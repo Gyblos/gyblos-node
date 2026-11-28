@@ -166,6 +166,12 @@ async function verifyBuyerQuote<Remote extends BatchDestination>(
   signal.throwIfAborted();
 }
 
+function rejectExpiredUnsent(seller: string, error: unknown): never {
+  const failure = batchError(error);
+  if (failure.code === PAID_EXECUTION_CODES.EXPIRED)
+    throw new UnsentChannelRequestError(seller, failure);
+  throw error;
+}
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
@@ -187,21 +193,12 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   const { input } = recountSessionInput(quote, data, context.options.meter);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
-  const verifyUnsent = () =>
-    verify(signal).catch((error: unknown) => {
-      if (batchError(error).code === PAID_EXECUTION_CODES.EXPIRED)
-        throw new UnsentChannelRequestError(
-          terms.sellerNodeId,
-          batchError(error),
-        );
-      throw error;
-    });
-  await verifyUnsent();
+  const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
+  await verify(signal).catch(unsent);
   const extended = requiresAgentLimits(input);
-  if (!options.preparation?.consume(quote, terms, blockMode, extended)) {
+  if (!options.preparation?.consume(quote, terms, blockMode, extended))
     await verifyPreparation(context, quote, signal, extended);
-  }
-  await verifyUnsent();
+  await verify(signal).catch(unsent);
   const release = options.unsentRelease?.(quote.offer.requestId);
   const { request, started } = await recoverBuyerOpening(
     options.buyer,

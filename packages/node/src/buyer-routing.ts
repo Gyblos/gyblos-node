@@ -19,7 +19,7 @@ import {
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { bounded } from './buyer-operation';
-import { PaidBuyerError } from './buyer-paid-error';
+import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
   executeBuyerQuote,
@@ -41,14 +41,7 @@ import { PAID_BUYER_CODES } from './constants';
 
 export type { BuyerRouteScope, BuyerRouteSelection };
 
-export class UnsentSellerBusyError extends Error {
-  readonly code = BUYER_ROUTING_CODES.BUSY;
-  readonly neverSent = true;
-  constructor(readonly nodeId: string) {
-    super(BUYER_ROUTING_CODES.BUSY);
-    this.name = 'UnsentSellerBusyError';
-  }
-}
+export { UnsentSellerBusyError } from './buyer-paid-error';
 export interface BuyerRouteOptions<
   S extends BuyerRouteScope = BuyerRouteScope,
 > {
@@ -64,10 +57,7 @@ export interface BuyerRouteOptions<
     scope: S | undefined,
   ): Promise<TokenPricesV2 | undefined>;
 }
-export type BuyerRoutePorts<T> = Omit<
-  BuyerQuoteDependencies<T>,
-  'enter' | 'unresolved' | 'select' | 'free' | 'paid'
-> & {
+export interface BuyerRoutePorts<T> {
   takeFreeResend?(): boolean;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
@@ -86,7 +76,7 @@ export type BuyerRoutePorts<T> = Omit<
     signal: AbortSignal,
     policy: BuyerRouteSelection,
   ): ReturnType<BuyerQuoteDependencies<T>['select']>;
-};
+}
 interface State {
   options: BuyerRouteOptions;
   references: ReturnType<typeof createRoutingReferences>;
@@ -287,19 +277,14 @@ async function attempt<T>(
   state.references.remember(winner, request.owner, request.scope?.key);
   try {
     const current = request.wait?.signal ?? signal;
-    const result = await run(
-      winner,
-      current,
-      () => {
-        current.throwIfAborted();
-        request.wait?.dispose();
-        request.wait = undefined;
-        if (request.waitingFor)
-          request.pinnedNodeId = state.options.pinnedNodeId;
-        request.waitingFor = undefined;
-      },
-      request.progress,
-    );
+    const sending = () => {
+      current.throwIfAborted();
+      request.wait?.dispose();
+      request.wait = undefined;
+      if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
+      request.waitingFor = undefined;
+    };
+    const result = await run(winner, current, sending, request.progress);
     if (result === undefined)
       request.priceCeilings = nextQuoteCeilings(
         state.options.policy,

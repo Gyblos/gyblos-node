@@ -218,3 +218,19 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     await client.settled();
   }
 }
+
+export async function prepareOpening<Remote extends BatchDestination>(
+  options: Parameters<typeof prepareNewChannel<Remote>>[0] & {
+    preparation?: PreparedChannel;
+  },
+  quote: SignedOfferV2,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+  extended: boolean,
+  start: StartChannelWork,
+) {
+  if (extended) return prepareNewChannel(options, quote, terms, signal, true);
+  if (options.openingSupportsBlocks !== undefined)
+    return start(() => prepareNewChannel(options, quote, terms, signal));
+  return options.preparation;
+}

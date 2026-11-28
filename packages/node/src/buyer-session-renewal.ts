@@ -141,18 +141,12 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     if (options.policy.renewalBudgetAtomic !== undefined)
       await checkWallet(state, opened, expected, signal);
   }
-  if (extended) {
-    if (switching)
-      await prepareNewChannel(options, quote, proposed, signal, true);
-    else if (snapshot.state === SESSION_STATES.CLOSED)
-      await opened.host.checkAgentLimits(quote, signal, proposed);
-    else if (options.now() < opened.terms.expiresAt)
-      await opened.host.checkAgentLimits(quote, signal);
-  }
-  const settlement = snapshot.channelId
-    ? ((await opened.host.reconcile(signal)) ??
-      (await start(() => opened.host.close(signal))))
-    : undefined;
+  if (extended)
+    await checkReplacementLimits(opened, quote, proposed, signal, {
+      options,
+      switching,
+    });
+  const settlement = await settlePrevious(snapshot, opened, signal, start);
   const terms = replacement(settlement?.chargedAtomic ?? '0');
   signal.throwIfAborted();
   await disconnectChannel(opened);
@@ -161,6 +155,37 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     terms,
     verify: () => verify(terms),
   };
+}
+
+async function settlePrevious<Remote extends BatchDestination>(
+  snapshot: SessionSnapshot,
+  opened: Current<Remote>,
+  signal: AbortSignal,
+  start: StartChannelWork,
+) {
+  if (!snapshot.channelId) return undefined;
+  return (
+    (await opened.host.reconcile(signal)) ??
+    start(() => opened.host.close(signal))
+  );
+}
+
+async function checkReplacementLimits<Remote extends BatchDestination>(
+  opened: Current<Remote>,
+  quote: SignedOfferV2,
+  proposed: PaymentSessionTerms,
+  signal: AbortSignal,
+  {
+    options,
+    switching,
+  }: { options: State<Remote>['options']; switching: boolean },
+) {
+  if (switching)
+    await prepareNewChannel(options, quote, proposed, signal, true);
+  else if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
+    await opened.host.checkAgentLimits(quote, signal, proposed);
+  else if (options.now() < opened.terms.expiresAt)
+    await opened.host.checkAgentLimits(quote, signal);
 }
 
 async function verifyReplacementQuote<Remote extends BatchDestination>(

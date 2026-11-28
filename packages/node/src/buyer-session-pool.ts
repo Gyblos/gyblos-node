@@ -15,7 +15,6 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
-  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 import {
   BatchClientError,
@@ -24,7 +23,7 @@ import {
 
 import {
   channelTurnAuthority,
-  prepareNewChannel,
+  prepareOpening,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
   verifyUnsentPoolQuote,
@@ -32,7 +31,11 @@ import {
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded } from './buyer-operation';
-import { createPoolAdmissions, type PoolLease } from './buyer-pool-admission';
+import {
+  checkPoolBudget,
+  createPoolAdmissions,
+  type PoolLease,
+} from './buyer-pool-admission';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   createBuyerSessionManager,
@@ -151,20 +154,6 @@ async function unresolved<Remote extends BatchDestination>(
   }
   return state.admission.block(pending, revision);
 }
-async function checkPoolBudget<Remote extends BatchDestination>(
-  state: State<Remote>,
-  pool: BatchBuyerPool,
-  existing: BatchPoolEntry | undefined,
-  terms: BatchPoolEntry['terms'],
-) {
-  const { totalDepositAtomic, depositAtomic } = state.options.policy;
-  const { committedAtomic, availableAtomic } = await pool.budget();
-  if (
-    BigInt(committedAtomic) > BigInt(totalDepositAtomic ?? depositAtomic) ||
-    (!existing && BigInt(availableAtomic) < BigInt(terms.depositAtomic))
-  )
-    throw new UnsentChannelLimitError(terms.sellerNodeId);
-}
 function poolTerms<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2,
@@ -203,7 +192,7 @@ function poolTerms<Remote extends BatchDestination>(
       const cause = new PaymentSessionError(SESSION_CODES.CLOSED);
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
-    await checkPoolBudget(state, pool, existing, terms);
+    await checkPoolBudget(state.options.policy, pool, existing, terms);
     return { terms, fresh };
   });
 }
@@ -225,14 +214,16 @@ async function execute<Remote extends BatchDestination>(
     quote,
     signal,
   );
-  const preparation =
-    fresh && (extended || state.options.openingSupportsBlocks !== undefined)
-      ? await (extended
-          ? prepareNewChannel(state.options, quote, terms, signal, true)
-          : authority.start(() =>
-              prepareNewChannel(state.options, quote, terms, signal),
-            ))
-      : undefined;
+  const preparation = fresh
+    ? await prepareOpening(
+        state.options,
+        quote,
+        terms,
+        signal,
+        extended,
+        authority.start,
+      )
+    : undefined;
   const entry = await state.admission.serial(async () => {
     if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
     signal.throwIfAborted();

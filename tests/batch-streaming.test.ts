@@ -9,6 +9,7 @@ import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { blockProduct } from './support/batch-block-product';
 import {
   batchConversation,
   CONVERSATION_INPUT,
@@ -17,12 +18,12 @@ import { batchDeferred } from './support/batch-deferred';
 import { sessionRig } from './support/batch-session';
 import { within } from './support/test-deadline';
 
-function result(text: string): EngineResult {
+function result(text: string, inputTokens = 12): EngineResult {
   return {
     text,
     finishReason: ENGINE_DONE_REASONS.STOP,
     usage: {
-      inputTokens: 12,
+      inputTokens,
       outputTokens: text.length,
       totalDurationNs: 0,
       loadDurationNs: 0,
@@ -356,4 +357,37 @@ void test('expiry during the final local recount releases the unsent delegated r
     UnsentChannelRequestError,
   );
   assert.equal(f.generated.length, 1);
+});
+
+void test('a seller reports hidden engine activity before the first payable checkpoint', async (t) => {
+  let activity = 0;
+  const f = await blockProduct({
+    progress: () => {
+      activity++;
+    },
+  });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onFragment?.();
+    await input.onText?.('ok');
+    return result('ok', 2);
+  });
+  const quote = await f.offers.quote(1, {
+    maxTokens: 256,
+    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '1000000' },
+    maxAtomic: '300',
+  });
+  const visible: string[] = [];
+  const reply = await f.buyer.execute(
+    quote,
+    { ...f.offers.input, maxTokens: 256 },
+    undefined,
+    async (text) => {
+      visible.push(text);
+    },
+  );
+  assert.equal(reply.text, 'ok');
+  assert.deepEqual(visible, ['ok']);
+  assert.equal(activity, 2);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '4');
 });

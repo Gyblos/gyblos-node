@@ -298,6 +298,15 @@ async function checkModel(
   }
 }
 
+function generationIdle(timeout: number, input: GenerateInput) {
+  const controller = new AbortController();
+  const timer = idleTimeout(
+    () => controller.abort(),
+    generationDeadlineMs(timeout, input.maxTokens, input.inputTokens),
+  );
+  return { deadline: controller.signal, timer };
+}
+
 export function createOllama(
   base: string,
   fetchImpl: typeof fetch = fetch,
@@ -330,16 +339,7 @@ export function createOllama(
       input.signal?.throwIfAborted();
       await assertModel(input.signal);
       input.signal?.throwIfAborted();
-      const idle = new AbortController();
-      const deadline = idle.signal;
-      const timer = idleTimeout(
-        () => idle.abort(),
-        generationDeadlineMs(
-          generationTimeoutMs,
-          input.maxTokens,
-          input.inputTokens,
-        ),
-      );
+      const { deadline, timer } = generationIdle(generationTimeoutMs, input);
       const attempt: EngineAttempt = {
         caller: input.signal,
         deadline,

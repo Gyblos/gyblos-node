@@ -10,7 +10,6 @@ import {
   parseBatchChannelRequest,
   type BatchChannelCode,
   type BatchChannelRequest,
-  type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
@@ -31,6 +30,7 @@ import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
 import type {
+  BatchClientOptions,
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
@@ -45,6 +45,7 @@ import { relayOnlyAllows } from './paths';
 export type { BatchBlockClient } from './batch-block-types';
 
 export type {
+  BatchClientOptions,
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
@@ -58,18 +59,6 @@ export class BatchClientError extends BatchChannelError {
     super(code, remote);
     this.name = 'BatchClientError';
   }
-}
-export interface BatchClientOptions {
-  blocks?: boolean;
-  // Trusted host guard, called synchronously immediately before the first prompt write.
-  onProgress?(request: BatchExecutionRequest): void;
-  beforeExecute?(request: BatchExecutionRequest): void;
-  now?: () => number;
-  requestMs?: number;
-  operationMs?: number;
-  openMs?: number;
-  relayOnly?: boolean;
-  relayAllowed?: (origin: string) => boolean;
 }
 interface Context<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
