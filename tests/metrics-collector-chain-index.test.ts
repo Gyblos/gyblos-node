@@ -75,6 +75,42 @@ void test('a settlement landing after the channel poll is read even when the acc
   );
 });
 
+void test('a close whose distribute deallocates the account ends the follow with no reclaim at all', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  const fastClose = structuredClone(real(SETTLE));
+  const keys = fastClose.tx.transaction.message.accountKeys as {
+    pubkey: string;
+  }[];
+  const at = keys.findIndex((key) => key.pubkey === CHANNEL);
+  (fastClose.tx.meta as { postBalances: number[] }).postBalances[at] = 0;
+  history.unshift(fastClose);
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.deepEqual(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ),
+    [{ kind: 'settle_and_seal' }],
+  );
+});
+
 void test('empty polls never stop the follow while its reclaim is not indexed', async () => {
   const database = createCollectorD1();
   const open = real(OPEN);
@@ -123,7 +159,7 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     database,
     'SELECT gyblos, status, following FROM collector_chain_channels',
   );
-  assert.deepEqual(channel, { gyblos: 1, status: 'closed', following: 1 });
+  assert.deepEqual(channel, { gyblos: 1, status: 'closed', following: 0 });
   assert.deepEqual(
     rows(
       database,
@@ -149,7 +185,7 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     endpoints(rpc),
     1001 + CHAIN_INDEX.followIntervalMs,
   );
-  assert.equal(drained.followed, 1);
+  assert.equal(drained.followed, 0);
   // Reclaimed: closed, and no longer followed.
   assert.deepEqual(
     rows(database, 'SELECT following FROM collector_chain_channels'),

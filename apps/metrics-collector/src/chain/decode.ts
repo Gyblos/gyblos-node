@@ -60,6 +60,7 @@ export interface ChainTransaction {
   instructions: ChainInstruction[];
   memos: string[];
   deltas: TokenDelta[];
+  zeroedAccounts: string[];
 }
 
 // Little-endian reads that refuse to run past the data.
@@ -331,5 +332,36 @@ export function decodeTransaction(value: unknown): ChainTransaction {
     instructions,
     memos,
     deltas: failed ? [] : tokenDeltas(meta),
+    zeroedAccounts: failed ? [] : zeroedAccounts(message, meta),
   };
+}
+
+function zeroedAccounts(
+  message: Record<string, unknown>,
+  meta: Record<string, unknown>,
+): string[] {
+  const keys = list(message.accountKeys, 'accountKeys').map((key) =>
+    text(record(key, 'accountKey').pubkey, 'accountKey.pubkey'),
+  );
+  const pre = list(meta.preBalances, 'preBalances');
+  const post = list(meta.postBalances, 'postBalances');
+  if (pre.length !== keys.length || post.length !== keys.length)
+    throw new ChainShapeError('balances do not match account keys');
+  const zeroed: string[] = [];
+  for (const [index, key] of keys.entries()) {
+    const before = boundedNum(
+      pre[index],
+      'preBalance',
+      0,
+      Number.MAX_SAFE_INTEGER,
+    );
+    const after = boundedNum(
+      post[index],
+      'postBalance',
+      0,
+      Number.MAX_SAFE_INTEGER,
+    );
+    if (before > 0 && after === 0) zeroed.push(key);
+  }
+  return zeroed;
 }

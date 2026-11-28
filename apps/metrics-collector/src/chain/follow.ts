@@ -5,7 +5,17 @@
 // one with a Gyblos memo) never starve known channels. A list that fills a whole page in one poll is a
 // flood (only an attack produces it): the channel is no longer listed, but its account state is still
 // read with the other Gyblos channels'.
-import { and, asc, eq, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+} from 'drizzle-orm';
 
 import {
   CHAIN_CHANNEL_CLOSED,
@@ -85,7 +95,7 @@ function tailDrained(
   );
 }
 
-async function reclaimIndexed(
+async function terminalIndexed(
   run: ChainRun,
   channel: string,
 ): Promise<boolean> {
@@ -95,7 +105,10 @@ async function reclaimIndexed(
     .where(
       and(
         eq(chainInstructions.channel, channel),
-        eq(chainInstructions.kind, CHAIN_INSTRUCTIONS.RECLAIM),
+        inArray(chainInstructions.kind, [
+          CHAIN_INSTRUCTIONS.RECLAIM,
+          CHAIN_INSTRUCTIONS.DISTRIBUTE,
+        ]),
       ),
     )
     .limit(1);
@@ -129,7 +142,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   }
   if (
     tailDrained(followed, page, run.now) &&
-    (await reclaimIndexed(run, channel))
+    (await terminalIndexed(run, channel))
   ) {
     const owned = await ownedBatch(
       run.orm,
@@ -150,6 +163,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   const read: ChainTransaction[] = [];
   let newest = until;
   let failure: unknown;
+  let deallocated = false;
   try {
     for (const entry of [...page].reverse()) {
       if (!entry.failed) {
@@ -158,9 +172,12 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
           run.rpc.remaining() <= 0
         )
           break;
-        read.push(await readTransaction(run, entry.signature));
+        const tx = await readTransaction(run, entry.signature);
+        read.push(tx);
+        if (tx.zeroedAccounts.includes(channel)) deallocated = true;
       }
       newest = entry.signature;
+      if (deallocated) break;
     }
   } catch (error) {
     failure = error;
@@ -172,7 +189,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
         followUpdate(
           run.orm,
           channel,
-          { until: newest, following: true },
+          { until: newest, following: !deallocated },
           run.now,
           run.lease,
         ),
