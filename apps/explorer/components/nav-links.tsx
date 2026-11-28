@@ -2,8 +2,8 @@
 
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import {
   Button as AriaButton,
   Menu as AriaMenu,
@@ -75,7 +75,19 @@ function Items({
 export function NavLinks() {
   const pathname = usePathname();
   const router = useRouter();
+  const location = `${pathname}?${useSearchParams().toString()}`;
   const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(location);
+  if (seen !== location) {
+    setSeen(location);
+    setOpen(false);
+  }
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 48em)');
+    const close = () => setOpen(false);
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, []);
   const here = currentPage(pathname);
   return (
     <>
@@ -85,10 +97,7 @@ export function NavLinks() {
       <div className="md:hidden">
         <RouterProvider navigate={router.push}>
           <AriaMenuTrigger isOpen={open} onOpenChange={setOpen}>
-            <AriaButton
-              aria-label="Pages"
-              className="flex min-h-8 items-center gap-1.5 rounded-md bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-signal"
-            >
+            <AriaButton className="flex min-h-8 items-center gap-1.5 rounded-md bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-signal">
               <span>
                 <span className="sr-only">Pages, current: </span>
                 {here?.label ?? 'Pages'}
