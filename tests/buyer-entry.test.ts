@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { BUYER_ROUTES, run, type BuyerRoutes } from '@gyblos/buyer-app/entry';
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import {
+  BUYER_ROUTES,
+  run,
+  type BuyerRoutes,
+} from '@gyblos/node-app/buyer-entry';
 
 const COMMANDS = Object.values(BUYER_COMMANDS);
 
@@ -91,7 +95,7 @@ void test('the buyer routes cover exactly the declared commands', () => {
 void test('the buyer executable runs each subcommand and keeps its exit code and messages', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-buyer-entry-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const executable = new URL('../apps/buyer/src/bin.ts', import.meta.url)
+  const executable = new URL('../apps/node/src/buyer-bin.ts', import.meta.url)
     .pathname;
   const spawn = (...args: string[]) =>
     spawnSync(
@@ -133,7 +137,7 @@ void test('every root buyer script runs the one buyer executable with its own su
     ),
   );
   const script = (command: string) =>
-    `node --import tsx apps/buyer/src/bin.ts ${command}`;
+    `node --import tsx apps/node/src/buyer-bin.ts ${command}`;
   assert.deepEqual(buyer, {
     buyer: script(BUYER_COMMANDS.START),
     'buyer:free': script(BUYER_COMMANDS.FREE),

@@ -5,7 +5,7 @@ import { rm, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { runBuyerInit } from '@gyblos/buyer-app/init';
+import { runBuyerInit } from '@gyblos/node-app/buyer-init';
 import { buildBuyerInit, type BuyerInitAnswers } from '@gyblos/node/buyer-init';
 import { BUYER_INIT_MODES } from '@gyblos/node/buyer-init-constants';
 
@@ -74,7 +74,7 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
 
 void test('the actual executable offers offline help and refuses unattended initialization without files', async () => {
   const fixture = await home();
-  const executable = new URL('../apps/buyer/src/bin.ts', import.meta.url)
+  const executable = new URL('../apps/node/src/buyer-bin.ts', import.meta.url)
     .pathname;
   const options = {
     cwd: fixture.directory,

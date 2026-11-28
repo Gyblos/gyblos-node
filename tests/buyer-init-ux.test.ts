@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runBuyerInit } from '@gyblos/buyer-app/init';
+import { runBuyerInit } from '@gyblos/node-app/buyer-init';
 import {
   buildBuyerInit,
   BuyerInitError,

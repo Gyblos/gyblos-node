@@ -23,21 +23,21 @@ const USAGE = `Usage: buyer <command> [options]
 export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.START]: async () => {
     const { startBuyer } = await import('@gyblos/buyer/buyer-startup');
-    return (await import('./free-main')).main(startBuyer);
+    return (await import('./buyer-free-main')).main(startBuyer);
   },
-  [BUYER_COMMANDS.FREE]: async () => (await import('./free-main')).main(),
-  [BUYER_COMMANDS.CHAT]: async () => (await import('./chat-cli')).main(),
+  [BUYER_COMMANDS.FREE]: async () => (await import('./buyer-free-main')).main(),
+  [BUYER_COMMANDS.CHAT]: async () => (await import('./buyer-chat-cli')).main(),
   [BUYER_COMMANDS.INIT]: async (args) =>
-    (await import('./init')).main([...args]),
-  [BUYER_COMMANDS.SETUP]: async () => (await import('./setup')).main(),
+    (await import('./buyer-init')).main([...args]),
+  [BUYER_COMMANDS.SETUP]: async () => (await import('./buyer-setup')).main(),
   [BUYER_COMMANDS.AUTO]: async (args) =>
-    (await import('./auto-cli')).main([...args]),
+    (await import('./buyer-auto-cli')).main([...args]),
   [BUYER_COMMANDS.BUDGET]: async (args) =>
-    (await import('./auto-cli')).main([...args], BUYER_COMMANDS.BUDGET),
+    (await import('./buyer-auto-cli')).main([...args], BUYER_COMMANDS.BUDGET),
   [BUYER_COMMANDS.AGENT]: async (args) =>
-    (await import('./agent-cli')).main([...args]),
+    (await import('./buyer-agent-cli')).main([...args]),
   [BUYER_COMMANDS.WITHDRAW]: async () =>
-    (await import('./withdraw-paid')).main(),
+    (await import('./buyer-withdraw-paid')).main(),
 };
 
 export async function run(

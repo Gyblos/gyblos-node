@@ -19,12 +19,22 @@
     "./service-restart": "./src/service-restart.ts",
     "./service-windows": "./src/service-windows.ts",
     "./setup": "./src/setup.ts",
-    "./tokenizer": "./src/tokenizer.ts"
+    "./tokenizer": "./src/tokenizer.ts",
+    "./buyer-agent-cli": "./src/buyer-agent-cli.ts",
+    "./buyer-chat-cli": "./src/buyer-chat-cli.ts",
+    "./buyer-entry": "./src/buyer-entry.ts",
+    "./buyer-free-main": "./src/buyer-free-main.ts",
+    "./buyer-init": "./src/buyer-init.ts",
+    "./buyer-setup": "./src/buyer-setup.ts",
+    "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts"
   },
   "dependencies": {
+    "@gyblos/buyer": "workspace:*",
     "@gyblos/config": "workspace:*",
+    "@gyblos/core": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
-    "@gyblos/runtime": "workspace:*"
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/transport-iroh": "workspace:*"
   }
 }

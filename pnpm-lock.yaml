@@ -23,9 +23,6 @@ importers:
       '@gyblos/buyer':
         specifier: workspace:*
         version: link:packages/buyer
-      '@gyblos/buyer-app':
-        specifier: workspace:*
-        version: link:apps/buyer
       '@gyblos/config':
         specifier: workspace:*
         version: link:packages/config
@@ -192,21 +189,12 @@ importers:
       '@gyblos/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@gyblos/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@gyblos/node':
         specifier: workspace:*
         version: link:../../packages/node
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@gyblos/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
-      '@gyblos/transport-iroh':
-        specifier: workspace:*
-        version: link:../../packages/transport-iroh
 
   apps/desktop:
     dependencies:
@@ -450,9 +438,15 @@ importers:
 
   apps/node:
     dependencies:
+      '@gyblos/buyer':
+        specifier: workspace:*
+        version: link:../../packages/buyer
       '@gyblos/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@gyblos/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@gyblos/node':
         specifier: workspace:*
         version: link:../../packages/node
@@ -462,6 +456,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/transport-iroh':
+        specifier: workspace:*
+        version: link:../../packages/transport-iroh
 
   apps/receipt-collector:
     dependencies:
