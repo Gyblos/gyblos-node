@@ -58,6 +58,7 @@ export interface BatchStreamLimits {
   ingressMs?: number;
   requestMs?: number;
   egressMs?: number;
+  progress?: () => void;
 }
 async function errorReply(
   request: BatchChannelRequest,
@@ -94,7 +95,11 @@ async function respondExecution(
   const stage: import('./batch-block-io').BlockStage = (
     operation,
     milliseconds,
-  ) => batchDeadline(operation, milliseconds, cancel);
+  ) =>
+    batchDeadline(operation, milliseconds, cancel).then((value) => {
+      limits.progress?.();
+      return value;
+    });
   if (limits.blocks)
     return streamBatchBlocks(
       request,
@@ -262,6 +267,10 @@ export async function serveBatchChannelStream(
     if (controller.signal.aborted || !allowed())
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
   };
+  const timer = setTimeout(
+    cancel,
+    limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
+  );
   const operation = Promise.resolve().then(async () => {
     check();
     const ingressStarted = performance.now();
@@ -290,20 +299,16 @@ export async function serveBatchChannelStream(
       controller.signal,
       check,
       cancel,
-      { ...limits, ingressMs },
+      { ...limits, ingressMs, progress: () => timer.refresh() },
       admitExecution,
     );
   });
   try {
-    await batchDeadline(
-      operation,
-      limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
-      cancel,
-    );
+    await operation;
   } catch {
     cancel();
   } finally {
-    await operation.catch(() => undefined);
+    clearTimeout(timer);
     external.removeEventListener('abort', cancel);
     release?.();
   }

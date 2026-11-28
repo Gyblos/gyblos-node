@@ -179,6 +179,7 @@ export function httpRequestLifecycle(
   response.once('close', disconnected);
   return {
     controller,
+    progress: () => timer.refresh(),
     close() {
       clearTimeout(timer);
       response.removeListener('close', disconnected);

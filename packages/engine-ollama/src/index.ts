@@ -127,6 +127,7 @@ async function readGeneration(
   input: GenerateInput,
   signal: AbortSignal,
   attempt: EngineAttempt,
+  progress: () => void,
   tools?: readonly ToolDefinition[],
 ): Promise<InferenceResult> {
   // With tools offered, text streams up to a possible call; the calls are read once generation ends.
@@ -180,6 +181,7 @@ async function readGeneration(
           throw new BoundFailure();
         if (event.response) {
           const fragment = event.response;
+          progress();
           attempt.fragments++;
           signal.throwIfAborted();
           await callerCallback(attempt, input.onFragment);
@@ -327,7 +329,10 @@ export function createOllama(
       input.signal?.throwIfAborted();
       await assertModel(input.signal);
       input.signal?.throwIfAborted();
-      const deadline = AbortSignal.timeout(
+      const idle = new AbortController();
+      const deadline = idle.signal;
+      const timer = setTimeout(
+        () => idle.abort(),
         generationDeadlineMs(
           generationTimeoutMs,
           input.maxTokens,
@@ -363,10 +368,13 @@ export function createOllama(
           input,
           signal,
           attempt,
+          () => timer.refresh(),
           tools,
         );
       } catch (error) {
         throw engineFailure(error, attempt);
+      } finally {
+        clearTimeout(timer);
       }
     },
   };

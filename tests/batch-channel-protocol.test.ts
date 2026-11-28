@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { recountSessionInput } from '@gyblos/core/session-input';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_CHANNEL,
@@ -15,6 +16,8 @@ import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
+
+import { batchStreamFixture } from './support/batch-stream-fixture';
 
 const request: BatchChannelRequest = {
   version: BATCH_CHANNEL.version,
@@ -110,4 +113,30 @@ void test('batch approval rejects a correlated ACK for an older cumulative total
     ),
     { code: SESSION_CODES.BINDING },
   );
+});
+
+void test('paid agent content and reserved output fit both the wire and the quoted context', async () => {
+  const { request: execution } = await batchStreamFixture();
+  const { quote, input } = execution.params;
+  const contextTokens = 16384;
+  const offer = {
+    ...quote.offer,
+    model: { ...quote.offer.model, contextTokens },
+    maxTokens: 4097,
+    maxAtomic: '1000000000',
+  };
+  const recount = (bytes: number, tokens: number, maxTokens: number) =>
+    recountSessionInput(
+      { ...quote, offer },
+      {
+        ...input,
+        messages: [{ role: 'user', content: 'x'.repeat(bytes) }],
+        maxTokens,
+      },
+      { chat: () => tokens, output: () => 0 },
+    );
+  assert.equal(recount(262144, 12288, 4096).inputTokens, 12288);
+  assert.throws(() => recount(262145, 12288, 4096));
+  assert.throws(() => recount(262144, 12289, 4096));
+  assert.throws(() => recount(1, 1, 4097));
 });

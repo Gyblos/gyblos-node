@@ -215,8 +215,13 @@ Every earlier turn is input again, so you pay its input tokens again. The
 session avoids a new deposit, not that cost. The conversation must fit:
 
 - the terminal's 64,000-byte limit for the whole history plus the new question;
-- the session's 64 KiB content bound, 1024 messages and 128 output tokens;
+- the session's 256 KiB content bound (including tools), 1024 messages and up to
+  4,096 output tokens;
 - the model's context and the signed quote's budget.
+
+Update sellers before buyers when rolling out these higher bounds. The signed
+quote and voucher formats stay compatible; older sellers enforce their previous
+limits.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
 suggests `/new`. Without a session, `pnpm buyer:chat` accepts one user turn per

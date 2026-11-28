@@ -85,6 +85,8 @@ Then pick a Gyblos model with `/models` (OpenCode), `/model` (pi and Claude Code
 `codex --profile gyblos`. Agents that send many tools and long instructions, such as Claude Code, need a
 seller that serves a larger model.
 
+With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
+
 ## Use the key in your own code [#use-the-key]
 
 In the commands below, set `BASE_URL` to the Base URL you copied and `GYBLOS_API_KEY` to your key. First

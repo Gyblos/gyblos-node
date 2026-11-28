@@ -243,7 +243,16 @@ async function serveChat(
     if (input.stream && run.stream) {
       format = streamFormat(api, model, request);
       await executeFreeSse(
-        run.stream,
+        (data, signal, emit, selected) =>
+          run.stream!(
+            data,
+            signal,
+            async (text, digest) => {
+              if (text) lifecycle.progress();
+              await emit(text, digest);
+            },
+            selected,
+          ),
         payload,
         controller.signal,
         response,

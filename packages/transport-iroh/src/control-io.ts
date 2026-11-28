@@ -33,7 +33,7 @@ export async function writeControlFrame(
 }
 // One absolute deadline covers ingress, policy/signing and egress; cancellation never returns late data.
 export async function controlDeadline<T>(
-  run: (signal: AbortSignal) => Promise<T>,
+  run: (signal: AbortSignal, progress: () => void) => Promise<T>,
   milliseconds: number,
   cancel: () => void,
   external?: AbortSignal,
@@ -57,7 +57,10 @@ export async function controlDeadline<T>(
     timer = setTimeout(abort, milliseconds);
   });
   try {
-    return await Promise.race([run(controller.signal), cancelled]);
+    return await Promise.race([
+      run(controller.signal, () => timer?.refresh()),
+      cancelled,
+    ]);
   } finally {
     clearTimeout(timer);
     external?.removeEventListener('abort', abort);

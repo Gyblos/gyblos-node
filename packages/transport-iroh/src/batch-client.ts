@@ -299,7 +299,7 @@ function exchange<Remote extends BatchDestination>(
       const request = parseBatchChannelRequest(value);
       const bytes = encodeControlFrame(request, BATCH_CHANNEL.requestBytes);
       return controlDeadline(
-        (signal) =>
+        (signal, progress) =>
           track(
             state,
             requestReply(
@@ -308,7 +308,10 @@ function exchange<Remote extends BatchDestination>(
               bytes,
               signal,
               markSent,
-              onDelta,
+              async (text) => {
+                if (text) progress();
+                await onDelta(text);
+              },
               blocks,
             ),
           ),

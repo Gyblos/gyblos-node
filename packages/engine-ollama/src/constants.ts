@@ -4,6 +4,7 @@ import {
   INFERENCE_REQUEST_LIMITS,
   TOKENIZER_SDK_VERSION,
 } from '@gyblos/config';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 export const MODEL = {
   name: 'qwen3:0.6b',
@@ -47,7 +48,7 @@ export const MODEL_LIMITS = {
   maxPromptCharacters: INFERENCE_REQUEST_LIMITS.maxPromptCharacters,
   maxContextTokens: 32768,
   // The free channel's input bytes, rendered: the context bounds it again in tokens.
-  maxConversationCharacters: 262144,
+  maxConversationCharacters: FREE_EXECUTION.requestBytes,
   maxFrameCharacters: 1_000_000,
   // The free channel's output bytes.
   maxOutputCharacters: 262144,

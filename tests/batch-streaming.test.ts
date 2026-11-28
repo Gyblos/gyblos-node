@@ -276,3 +276,23 @@ void test('lost streamed approval ACK recovers only the original financial appro
   assert.equal(f.generated.length, 1);
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
+
+void test('an active paid generation can finish past the initial transport window', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    for (const text of ['o', 'k', '!']) {
+      f.rig.time(f.rig.now() + 90_000);
+      await input.onText?.(text);
+    }
+    return result('ok!');
+  });
+  const reply = await f
+    .buyer()
+    .execute(
+      await f.quote(1),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+    );
+  assert.equal(reply.value.text, 'ok!');
+});

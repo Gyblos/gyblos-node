@@ -1,5 +1,4 @@
 // Recounted complete-response generation on the common lifecycle; no transport or chain access.
-import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
@@ -94,7 +93,7 @@ export async function generateBatch(
       batchLiveOffer(request.quote.offer, [live], now());
     },
     outputTokens: request.input.maxTokens,
-    deadline: now() + TRANSPORT_TIMEOUTS.requestMs,
+    deadline: session.snapshot().expiresAt,
     errors: {
       timeout: () => new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT),
       cancelled: () => new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED),

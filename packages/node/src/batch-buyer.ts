@@ -174,11 +174,12 @@ async function exclusive<T, Remote extends BatchDestination>(
   operation: (signal: AbortSignal) => Promise<T>,
   external?: AbortSignal,
   network = true,
+  timeoutMs: number = TRANSPORT_TIMEOUTS.requestMs,
 ) {
   if (context.active) return batchFail(SESSION_CODES.BUSY);
   context.active = true;
   const signal = AbortSignal.any([
-    AbortSignal.timeout(TRANSPORT_TIMEOUTS.requestMs),
+    AbortSignal.timeout(timeoutMs),
     ...(network ? [context.lifetime.signal] : []),
     ...(external ? [external] : []),
   ]);
@@ -294,6 +295,8 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         context,
         (current) => runBuyerBatch(context, quote, input, current, onDelta),
         signal,
+        true,
+        Math.max(1, context.terms.expiresAt - options.now()),
       ),
     recoverApproval: (signal?: AbortSignal) =>
       exclusive(context, (current) => recover(context, current), signal),
