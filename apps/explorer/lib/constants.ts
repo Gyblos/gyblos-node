@@ -208,8 +208,9 @@ export const RANGE = {
 // tab refreshes; a tab coming back after longer than this refreshes at once.
 export const LIVE = {
   refreshMs: 60 * 1000,
+  justNowMs: 5 * 1000,
   // How often the "updated … ago" label is redrawn.
-  labelMs: 5 * 1000,
+  tickMs: 1 * 1000,
 } as const;
 
 export const IDENTITY = {

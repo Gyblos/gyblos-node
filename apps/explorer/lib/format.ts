@@ -16,15 +16,17 @@ const DECIMAL_BASE = 10n;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 
-export function refreshAge(elapsed: number) {
+export function refreshAgeParts(elapsed: number) {
   const seconds = Math.max(0, Math.floor(elapsed / UNITS.msPerSecond));
-  if (elapsed < LIVE.labelMs) return 'just now';
-  if (seconds < SECONDS_PER_MINUTE) return `${seconds}s ago`;
+  if (elapsed < LIVE.justNowMs) return null;
+  if (seconds < SECONDS_PER_MINUTE) return { n: seconds, unit: 's' } as const;
   const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-  if (minutes < MINUTES_PER_HOUR) return `${minutes}m ago`;
+  if (minutes < MINUTES_PER_HOUR) return { n: minutes, unit: 'm' } as const;
   const hours = Math.floor(minutes / MINUTES_PER_HOUR);
   const days = Math.floor(elapsed / UNITS.msPerDay);
-  return days ? `${days}d ago` : `${hours}h ago`;
+  return days
+    ? ({ n: days, unit: 'd' } as const)
+    : ({ n: hours, unit: 'h' } as const);
 }
 
 // A USDC amount's sign, whole dollars and fraction (at most `digits` digits, trailing zeros dropped).
