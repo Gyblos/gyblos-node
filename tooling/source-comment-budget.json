@@ -1138,7 +1138,7 @@
   "packages/transport-iroh/src/batch-block-server.ts": 1,
   "packages/transport-iroh/src/batch-block-types.ts": 1,
   "packages/transport-iroh/src/batch-client-types.ts": 1,
-  "packages/transport-iroh/src/batch-client.ts": 6,
+  "packages/transport-iroh/src/batch-client.ts": 5,
   "packages/transport-iroh/src/batch-io.ts": 1,
   "packages/transport-iroh/src/batch-server.ts": 6,
   "packages/transport-iroh/src/batch-stream-client.ts": 3,
