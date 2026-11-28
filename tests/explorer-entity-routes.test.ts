@@ -91,6 +91,18 @@ void test('seller search matches the verified account, public name, node and cas
   assert.equal(sellerMatches(seller, '@'), false);
 });
 
+void test('seller search finds a seller by its exact mixed-case NodeId', () => {
+  const seller = {
+    nodeId: 'AbC9xYzKmNoPqRsT',
+    owner: 'CQ3znZDWsSH6unNaov2aizowCueQPFozRUyRrMuyuJde',
+    github: null,
+    name: null,
+  };
+  assert.ok(sellerMatches(seller, 'AbC9xYzKmNoPqRsT'));
+  assert.ok(sellerMatches(seller, 'xYzK'));
+  assert.equal(sellerMatches(seller, 'abc9'), false);
+});
+
 void test('entity directory links retain the viewed activity window and discard detail pagination', () => {
   for (const path of ['/models', '/sellers'] as const) {
     const detail = readQuery(

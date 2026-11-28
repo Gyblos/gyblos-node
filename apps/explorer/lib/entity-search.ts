@@ -31,7 +31,7 @@ export function sellerMatches(
   if (lower.startsWith('@'))
     return lower.length > 1 && !!account?.includes(lower.slice(1));
   return !!(
-    seller.nodeId.includes(lower) ||
+    seller.nodeId.includes(term) ||
     account?.includes(lower) ||
     seller.name?.toLowerCase().includes(lower) ||
     seller.owner?.includes(term)
