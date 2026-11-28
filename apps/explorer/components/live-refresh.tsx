@@ -56,7 +56,11 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
         className="tabular-nums text-xs"
       >
         {age ? (
-          <NumberFlow value={age.n} suffix={`${age.unit} ago`} />
+          <NumberFlow
+            value={age.n}
+            suffix={`${age.unit} ago`}
+            locales="en-US"
+          />
         ) : (
           'just now'
         )}
