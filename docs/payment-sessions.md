@@ -167,7 +167,7 @@ budget, disabling renewal pins the private policy to that channel so the
 remaining deposit can still be used. Start the buyer after saving the change.
 
 ```sh
-node --import tsx apps/node/src/buyer-bin.ts budget 3
+pnpm gyblos buyer budget 3
 ```
 
 ### Multiple sellers and shared authority

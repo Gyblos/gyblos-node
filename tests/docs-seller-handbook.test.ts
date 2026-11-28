@@ -25,6 +25,7 @@ const JOURNEY = [
   'sellers/model-verification',
   'buyers/desktop-app',
   'buyers/use-from-code',
+  'buyers/command-line',
   'reference/cli',
   'reference/configuration',
   'reference/data-and-privacy',

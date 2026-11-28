@@ -88,3 +88,19 @@ void test('start, tokenizer and --version still run without extra arguments', as
     assert.equal(version.stderr, '');
   });
 });
+
+void test('gyblos buyer routes to the buyer command line', async () => {
+  await withEntryRun((run) => {
+    const help = run(['buyer', '--help']);
+    assert.ifError(help.error);
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /^Usage: gyblos buyer <command>/);
+    for (const args of [['buyer'], ['buyer', 'no-such-command']]) {
+      const result = run(args);
+      assert.ifError(result.error);
+      assert.equal(result.status, 1, args.join(' '));
+      assert.equal(result.stdout, '', args.join(' '));
+      assert.match(result.stderr, /^Usage: gyblos buyer <command>/);
+    }
+  });
+});

@@ -21,7 +21,7 @@ function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
   if (!disable && args.length !== 2)
     throw new AutoSettingsError(
-      'Usage: pnpm buyer:auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
+      'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
     );
   const prices = disable
     ? undefined

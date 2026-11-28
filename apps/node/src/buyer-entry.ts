@@ -8,16 +8,16 @@ interface Output {
   write(text: string): unknown;
 }
 
-const USAGE = `Usage: buyer <command> [options]
-       buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
-       buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
-       buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
-       buyer ${BUYER_COMMANDS.INIT} [--advanced] [--help]
-       buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
-       buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
-       buyer ${BUYER_COMMANDS.BUDGET} <total USDC> | off
-       buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
-       buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
+const USAGE = `Usage: gyblos buyer <command> [options]
+       gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
+       gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
+       gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
+       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--help]
+       gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
+       gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
+       gyblos buyer ${BUYER_COMMANDS.BUDGET} <total USDC> | off
+       gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
+       gyblos buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
 `;
 
 export const BUYER_ROUTES: BuyerRoutes = {

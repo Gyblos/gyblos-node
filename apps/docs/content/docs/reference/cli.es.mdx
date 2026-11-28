@@ -19,25 +19,26 @@ Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta p
 
 ## Comandos [#índice-de-comandos]
 
-| Comando                                     | Opciones                                                            | Códigos de salida                                            |
-| ------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `gyblos start`                              | Ninguna                                                             | Corre hasta que lo detienes                                  |
-| `gyblos setup`                              | `--role seller --mint MINT`                                         | 0 llaves listas; distinto de 0 si falla                      |
-| `gyblos tokenizer`                          | Ninguna                                                             | 0 verificado; distinto de 0 si falla                         |
-| `gyblos --version`                          | Ninguna                                                             | 0                                                            |
-| `gyblos --help` / `gyblos -h`               | Ninguna                                                             | 0 imprime el uso en la salida estándar                       |
-| `gyblos config validate`                    | `--config PATH`                                                     | 0 válido; 1 inválido o error de uso                          |
-| `gyblos doctor`                             | `--online`                                                          | 0 ninguna comprobación falló, aunque haya avisos; 1 un fallo |
-| `gyblos seller status`                      | `--online`                                                          | 0 solo con `RUNNING`; 1 con cualquier otro estado o error    |
-| `gyblos seller register`                    | Ninguna                                                             | 0 registrado o ya registrado; 1 fallo                        |
-| `gyblos seller rpc`, `rpc set`, `rpc reset` | Ninguna                                                             | 0 mostrado o guardado; 1 fallo, sin cambios                  |
-| `gyblos seller verify github USER`          | `--gist URL`; o `--status`, `--cancel` sin `USER`                   | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo  |
-| `gyblos seller name NAME`                   | O `--clear`, `--status` sin `NAME`                                  | 0 puesto, quitado o mostrado; 1 rechazado o fallo            |
-| `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo) | 0 escrito; 1 fallo; 130 pregunta cancelada                   |
-| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                       | 0 éxito; 1 fallo                                             |
-| `gyblos seller service uninstall`           | `--dry-run`                                                         | 0 éxito; 1 fallo                                             |
-| `gyblos seller service restart`             | `--dry-run`                                                         | 0 éxito; 1 fallo o no instalado                              |
-| `gyblos logs`                               | Consulta [`logs`](#logs-operativos-locales)                         | 0 lectura completa; 1 error de uso o datos ilegibles         |
+| Comando                                     | Opciones                                                                                      | Códigos de salida                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `gyblos start`                              | Ninguna                                                                                       | Corre hasta que lo detienes                                  |
+| `gyblos setup`                              | `--role seller --mint MINT`                                                                   | 0 llaves listas; distinto de 0 si falla                      |
+| `gyblos tokenizer`                          | Ninguna                                                                                       | 0 verificado; distinto de 0 si falla                         |
+| `gyblos --version`                          | Ninguna                                                                                       | 0                                                            |
+| `gyblos --help` / `gyblos -h`               | Ninguna                                                                                       | 0 imprime el uso en la salida estándar                       |
+| `gyblos config validate`                    | `--config PATH`                                                                               | 0 válido; 1 inválido o error de uso                          |
+| `gyblos doctor`                             | `--online`                                                                                    | 0 ninguna comprobación falló, aunque haya avisos; 1 un fallo |
+| `gyblos seller status`                      | `--online`                                                                                    | 0 solo con `RUNNING`; 1 con cualquier otro estado o error    |
+| `gyblos seller register`                    | Ninguna                                                                                       | 0 registrado o ya registrado; 1 fallo                        |
+| `gyblos seller rpc`, `rpc set`, `rpc reset` | Ninguna                                                                                       | 0 mostrado o guardado; 1 fallo, sin cambios                  |
+| `gyblos seller verify github USER`          | `--gist URL`; o `--status`, `--cancel` sin `USER`                                             | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo  |
+| `gyblos seller name NAME`                   | O `--clear`, `--status` sin `NAME`                                                            | 0 puesto, quitado o mostrado; 1 rechazado o fallo            |
+| `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo)                           | 0 escrito; 1 fallo; 130 pregunta cancelada                   |
+| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                 | 0 éxito; 1 fallo                                             |
+| `gyblos seller service uninstall`           | `--dry-run`                                                                                   | 0 éxito; 1 fallo                                             |
+| `gyblos seller service restart`             | `--dry-run`                                                                                   | 0 éxito; 1 fallo o no instalado                              |
+| `gyblos logs`                               | Consulta [`logs`](#logs-operativos-locales)                                                   | 0 lectura completa; 1 error de uso o datos ilegibles         |
+| `gyblos buyer COMMAND`                      | Ver [Usa el comprador sin la app](/es/buyers/command-line); `gyblos buyer --help` los muestra | 0 éxito; 1 error de uso o fallo                              |
 
 No existe `gyblos stop`, ni flags generales `--home`, `--relay`, `--rpc-url` o `--discovery-url`. Detén un
 vendedor Docker con Compose y un vendedor nativo mediante su servicio (consulta

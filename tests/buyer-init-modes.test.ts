@@ -196,11 +196,15 @@ for (const invalid of [false, true]) {
   void test(`executable ${invalid ? 'rejects unknown options' : 'explains --advanced offline'} before creating local state`, async () => {
     const fixture = await home();
     try {
-      const executable = new URL(
-        '../apps/node/src/buyer-bin.ts',
-        import.meta.url,
-      ).pathname;
-      const args = ['--import', import.meta.resolve('tsx'), executable, 'init'];
+      const executable = new URL('../apps/node/src/bin.ts', import.meta.url)
+        .pathname;
+      const args = [
+        '--import',
+        import.meta.resolve('tsx'),
+        executable,
+        'buyer',
+        'init',
+      ];
       const options = {
         cwd: fixture.directory,
         env: { ...process.env, ...fixture.environment },

@@ -179,7 +179,7 @@ export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
   NETWORK: 'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve devnet',
-  ROLE: 'PAID_WITHDRAW_ROLE_INVALID: run `pnpm node:setup --role buyer` first',
+  ROLE: 'PAID_WITHDRAW_ROLE_INVALID: run `gyblos setup --role buyer` first',
   INCOMPLETE:
     'PAID_WITHDRAW_INCOMPLETE: stop the paid buyer, check the RPC, the wallet SOL and the buyer home, then run again',
   REFUSED:
