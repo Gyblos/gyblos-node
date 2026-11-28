@@ -141,7 +141,11 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     if (options.policy.renewalBudgetAtomic !== undefined)
       await checkWallet(state, opened, expected, signal);
   }
-  if (extended) await prepareNewChannel(options, quote, proposed, signal, true);
+  if (extended) {
+    if (switching)
+      await prepareNewChannel(options, quote, proposed, signal, true);
+    else await opened.host.checkAgentLimits(quote, signal);
+  }
   const settlement = snapshot.channelId
     ? ((await opened.host.reconcile(signal)) ??
       (await start(() => opened.host.close(signal))))

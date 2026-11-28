@@ -118,30 +118,32 @@ function verifyOpeningTime(
   validateOfferV2Time(quote.offer, now);
   if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
 }
-async function verifyPreparation<Remote extends BatchDestination>(
+export async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
   extended: boolean,
 ) {
   const { rpc, options, terms } = context;
-  const prepared = await rpc(
-    BATCH_METHODS.PREPARE,
-    { quote, terms, ...(extended && { agentLimits: true }) },
-    signal,
-  ).catch((error: unknown) => {
+  try {
+    const prepared = await rpc(
+      BATCH_METHODS.PREPARE,
+      { quote, terms, ...(extended && { agentLimits: true }) },
+      signal,
+    );
+    if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
+    matchBatchTerms(prepared.terms, terms);
+  } catch (error) {
+    if (extended)
+      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
     if (
       remotePreparationBusy(error) &&
       !options.buyer.snapshot().channelId &&
       !options.buyer.openingRecovery?.pending()
     )
       throw new RefusedChannelPreparation(error.code, true);
-    if (extended)
-      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
     throw error;
-  });
-  if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
-  matchBatchTerms(prepared.terms, terms);
+  }
 }
 async function verifyBuyerQuote<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,

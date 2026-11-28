@@ -31,11 +31,16 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
-import { batchBuyerSnapshot, runBuyerBatch } from './batch-buyer-execution';
+import {
+  batchBuyerSnapshot,
+  runBuyerBatch,
+  verifyPreparation,
+} from './batch-buyer-execution';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
+import { UnsentChannelRequestError } from './buyer-channel-prepare';
 import { bounded } from './buyer-operation';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 
@@ -200,6 +205,7 @@ async function exclusive<T, Remote extends BatchDestination>(
   } catch (error) {
     if (signal.aborted)
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
+    if (error instanceof UnsentChannelRequestError) throw error;
     throw batchError(error);
   }
 }
@@ -297,6 +303,12 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         signal,
         true,
         Math.max(1, context.terms.expiresAt - options.now()),
+      ),
+    checkAgentLimits: (quote: SignedOfferV2, signal: AbortSignal) =>
+      exclusive(
+        context,
+        (current) => verifyPreparation(context, quote, current, true),
+        signal,
       ),
     recoverApproval: (signal?: AbortSignal) =>
       exclusive(context, (current) => recover(context, current), signal),
