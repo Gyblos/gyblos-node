@@ -682,6 +682,9 @@ importers:
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
   packages/discovery-http:
     dependencies:

@@ -3,6 +3,7 @@
 // hidden reasoning, redirects and the model listing. No real provider, key or network beyond 127.0.0.1.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import {
@@ -419,3 +420,21 @@ void test('engine-openai treats OpenAI regional hosts as OpenAI itself', async (
     );
   }
 });
+
+void test('an active hosted stream survives its initial generation deadline', async () =>
+  withServer(
+    async (response) => {
+      response.writeHead(200, HEADERS);
+      for (const part of ['a', 'b', 'c', 'd']) {
+        response.write(chunk(part));
+        await setTimeout(120);
+      }
+      response.end(finish() + usage() + DONE);
+    },
+    async (server) => {
+      const result = await engineAt(server.base, {
+        generationTimeoutMs: 350,
+      }).generate({ prompt: 'synthetic', maxTokens: 8 });
+      assert.equal(result.text, 'abcd');
+    },
+  ));
