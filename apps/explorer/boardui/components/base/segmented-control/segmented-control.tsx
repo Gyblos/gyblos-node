@@ -21,7 +21,7 @@ import { useDirection } from '../../foundations/direction/direction';
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-const SOLID_TRACK = 'bg-segmented-control-background p-0 sm:pointer-fine:p-1';
+const SOLID_TRACK = 'bg-segmented-control-background p-0 pointer-fine:p-1';
 
 export type SegmentedControlVariant = 'solid' | 'plain';
 

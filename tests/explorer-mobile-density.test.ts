@@ -78,7 +78,7 @@ void test('interactive controls share one coarse-pointer height', () => {
     'small selects inherit the shared 32px coarse height',
   );
   assert.ok(
-    select.includes('sm:pointer-fine:h-7'),
+    select.includes('pointer-fine:h-7'),
     'small selects keep their compact 28px height on precise pointers',
   );
   const pagination = readFileSync(
@@ -113,7 +113,7 @@ void test('interactive controls share one coarse-pointer height', () => {
     'utf8',
   );
   assert.ok(
-    segmentedTrack.includes('p-0 sm:pointer-fine:p-1'),
+    segmentedTrack.includes('p-0 pointer-fine:p-1'),
     'the segmented track adds no extra padding on coarse pointers, so the ' +
       'control outer box matches the 32px controls around it',
   );
@@ -141,9 +141,32 @@ void test('interactive controls share one coarse-pointer height', () => {
     'select option rows keep the 32px coarse height inside the popover',
   );
   assert.ok(
-    menu.includes('sm:pointer-fine:min-h-0'),
+    menu.includes('pointer-fine:min-h-0'),
     'select option rows fall back to compact height on precise pointers',
   );
+});
+
+void test('control density follows the pointer, never the window width', () => {
+  const swept = [
+    'components/board/styles.ts',
+    'components/board/select.tsx',
+    'components/board/segmented-control.tsx',
+    'components/overview-chart.tsx',
+    'components/section-help.tsx',
+    'boardui/components/application/dashboard/stat-cards.tsx',
+    'boardui/components/base/dropdown/menu-styles.ts',
+    'boardui/components/base/pagination/pagination.tsx',
+    'boardui/components/base/segmented-control/segmented-control.tsx',
+  ];
+  for (const file of swept) {
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    assert.ok(
+      !source.includes('sm:pointer-fine:'),
+      `${file} scopes a compact size behind sm:pointer-fine, so the same ` +
+        'control renders dense on a wide fine-pointer screen but enlarged ' +
+        'in a narrow window — density must follow the pointer only',
+    );
+  }
 });
 
 void test('radii follow the surface-control-nested scale', () => {

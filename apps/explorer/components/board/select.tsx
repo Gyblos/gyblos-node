@@ -59,7 +59,7 @@ export function Select<Id extends string>({
         .map((option) => option.id)}
       triggerClassName={cx(
         SURFACE.control,
-        size === 'sm' && 'h-8 pointer-fine:h-7 sm:pointer-fine:h-7',
+        size === 'sm' && 'h-8 pointer-fine:h-7',
         'font-mono text-xs',
       )}
       renderValue={() => (

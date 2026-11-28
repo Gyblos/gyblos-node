@@ -118,8 +118,11 @@ form) — is 32 px (`h-8`, `size-8` or `min-h-8`) on coarse pointers, so a
 filter, a navbar select, a pager and a menu item never read as
 different-sized controls. Composite tracks carry no extra coarse padding,
 so a segmented control's outer box sits level with the 32 px controls
-around it instead of reading a step taller. Precise pointers keep their compact sizes through
-the `sm:pointer-fine:` pattern. All sizes stay above the WCAG 24 px minimum.
+around it instead of reading a step taller. Precise pointers keep their
+compact sizes through the `pointer-fine:` pattern at any window width —
+density follows the pointer, so a narrow desktop window renders the same
+compact controls as a wide one and nothing enlarges on small screens. All
+sizes stay above the WCAG 24 px minimum.
 
 Selected surfaces signal with a softened accent — a `ring-signal/50` inset
 ring — rather than a full-strength signal outline, so selection reads without
