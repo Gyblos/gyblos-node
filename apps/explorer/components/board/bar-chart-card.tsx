@@ -60,7 +60,7 @@ export function BarChartCard({
         badge={
           !active &&
           (change ? (
-            <DeltaChip delta={change} />
+            <DeltaChip delta={change} size="md" />
           ) : comparison ? (
             <Chip>No baseline</Chip>
           ) : null)

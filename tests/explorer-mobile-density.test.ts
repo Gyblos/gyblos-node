@@ -56,7 +56,27 @@ void test('plain stat cards adapt to narrow containers without breaking the subg
   );
 });
 
-void test('dense query controls stay compact on coarse pointers', () => {
+void test('interactive controls share one coarse-pointer height', () => {
+  const styles = readFileSync(join(ROOT, 'components/board/styles.ts'), 'utf8');
+  const control = styles.match(/control:\s*\n?\s*'([^']*)'/);
+  assert.ok(control, 'the control surface class string is missing');
+  const classes = control[1]!.split(/\s+/);
+  assert.ok(
+    classes.includes('h-8'),
+    `every control is one coarse-pointer height, 32px: ${control[1]}`,
+  );
+  assert.ok(
+    !classes.includes('h-11'),
+    'the shared control surface must not keep primary-touch sizing',
+  );
+  const select = readFileSync(
+    join(ROOT, 'components/board/select.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    /size === 'sm' && 'h-8/.test(select),
+    'small selects inherit the shared 32px coarse height',
+  );
   const pagination = readFileSync(
     join(ROOT, 'boardui/components/base/pagination/pagination.tsx'),
     'utf8',
@@ -81,14 +101,37 @@ void test('dense query controls stay compact on coarse pointers', () => {
     !/min-h-11|min-w-11/.test(segmented),
     'segmented options must not use primary-touch sizing',
   );
+  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
+  assert.ok(
+    !/size-11/.test(help),
+    'inspection triggers share the dense 32px coarse size',
+  );
+  const header = readFileSync(join(ROOT, 'components/site-header.tsx'), 'utf8');
+  assert.ok(
+    !/min-h-11|size-11/.test(header),
+    'the search form stays under primary-touch sizing',
+  );
 });
 
-void test('interactive controls share the rounded-lg control radius', () => {
+void test('radii follow the surface-control-nested scale', () => {
+  const styles = readFileSync(join(ROOT, 'components/board/styles.ts'), 'utf8');
+  assert.ok(
+    styles.includes("card: 'rounded-lg bg-panel'"),
+    'card surfaces use the 8px surface radius',
+  );
+  assert.ok(
+    styles.includes("panel: 'rounded-lg bg-panel'"),
+    'panels separate by tone, not border, at the surface radius',
+  );
+  assert.ok(
+    styles.includes('rounded-md'),
+    'the control surface uses the 6px control radius',
+  );
   const pagination = readFileSync(
     join(ROOT, 'boardui/components/base/pagination/pagination.tsx'),
     'utf8',
   );
-  const radii = pagination.match(/rounded-(sm|md|2lg)/g) ?? [];
+  const radii = pagination.match(/rounded-(sm|lg|2lg|xl)/g) ?? [];
   assert.deepEqual(
     radii,
     [],
@@ -103,7 +146,7 @@ void test('interactive controls share the rounded-lg control radius', () => {
   );
   assert.ok(chevron, 'the month chevron class list is missing');
   assert.ok(
-    chevron[1]!.includes('rounded-lg'),
+    chevron[1]!.includes('rounded-md'),
     'month chevrons do not use the control radius',
   );
   const segmented = readFileSync(
@@ -114,7 +157,46 @@ void test('interactive controls share the rounded-lg control radius', () => {
     'utf8',
   );
   assert.ok(
-    !segmented.includes('rounded-2lg'),
-    'the segmented control wrapper keeps the off-scale radius',
+    !segmented.includes('rounded-2lg') && !segmented.includes('rounded-lg'),
+    'the segmented control wrapper keeps an off-scale radius',
+  );
+});
+
+void test('the selected stat card signals selection without a loud ring', () => {
+  const source = readFileSync(
+    join(ROOT, 'components/board/stat-card.tsx'),
+    'utf8',
+  );
+  const pressed = source.match(/selection\.pressed && '([^']*)'/);
+  assert.ok(pressed, 'the pressed-card class list is missing');
+  assert.ok(
+    pressed[1]!.includes('ring-signal/'),
+    `the selection ring stays the signal accent but softened: ${pressed[1]}`,
+  );
+  assert.ok(
+    !/ring-1 ring-inset ring-signal'/.test(source),
+    'the selection ring must not run at full intensity',
+  );
+});
+
+void test('delta badges scale up in card contexts', () => {
+  const pill = readFileSync(
+    join(ROOT, 'boardui/components/application/dashboard/stat-cards.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    /size\?:\s*'sm'\s*\|\s*'md'/.test(pill) ||
+      /size:\s*'sm'\s*\|\s*'md'/.test(pill),
+    'DeltaPill has no size prop for card vs compact contexts',
+  );
+  const card = readFileSync(
+    join(ROOT, 'components/board/stat-card.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    /<DeltaChip[^>]*size="md"/.test(card) ||
+      /<Pills[^>]*size/.test(card) ||
+      /size:\s*'md'/.test(card),
+    'stat card delta badges do not use the larger card size',
   );
 });

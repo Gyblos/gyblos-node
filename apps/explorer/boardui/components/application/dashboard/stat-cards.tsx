@@ -50,10 +50,12 @@ export function DeltaPill({
   delta,
   deltaColor,
   direction,
+  size = 'sm',
 }: {
   delta: string;
   deltaColor: DeltaColor;
   direction?: keyof typeof DIRECTION_ICONS;
+  size?: 'sm' | 'md';
 }) {
   const { className, pill } = DELTA_STYLES[deltaColor];
   const Icon = direction
@@ -66,10 +68,18 @@ export function DeltaPill({
         pill,
       )}
     >
-      <Icon className={cx('size-3 shrink-0', className)} aria-hidden />
+      <Icon
+        className={cx(
+          size === 'md' ? 'size-3.5' : 'size-3',
+          'shrink-0',
+          className,
+        )}
+        aria-hidden
+      />
       <span
         className={cx(
-          'text-caption-1-medium whitespace-nowrap tabular-nums',
+          size === 'md' ? 'text-body-medium' : 'text-caption-1-medium',
+          'whitespace-nowrap tabular-nums',
           className,
         )}
       >
@@ -92,7 +102,7 @@ export function StatHint({ label, hint }: { label: string; hint: string }) {
           type="button"
           aria-label={`About ${label}`}
           onClick={() => setOpen((isOpen) => !isOpen)}
-          className="flex size-11 shrink-0 cursor-pointer items-center sm:pointer-fine:size-auto justify-center rounded-full text-foreground-icon-secondary outline-none transition-colors duration-150 ease hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          className="flex size-8 shrink-0 cursor-pointer items-center sm:pointer-fine:size-auto justify-center rounded-full text-foreground-icon-secondary outline-none transition-colors duration-150 ease hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >
           <RiInformationFill className="size-5" aria-hidden />
         </button>

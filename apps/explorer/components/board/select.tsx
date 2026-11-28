@@ -59,7 +59,7 @@ export function Select<Id extends string>({
         .map((option) => option.id)}
       triggerClassName={cx(
         SURFACE.control,
-        size === 'sm' && 'pointer-fine:h-7 sm:pointer-fine:h-7',
+        size === 'sm' && 'h-8 pointer-fine:h-7',
         'font-mono text-xs',
       )}
       renderValue={() => (
@@ -101,7 +101,7 @@ function OptionRow<Id extends string>({
         <OptionIcon src={option.icon} />
         {option.label}
         {option.hint ? (
-          <span className="rounded-md bg-raised px-1.5 py-0.5 text-[10px] text-muted">
+          <span className="rounded-sm bg-raised px-1.5 py-0.5 text-[10px] text-muted">
             {option.hint}
           </span>
         ) : null}

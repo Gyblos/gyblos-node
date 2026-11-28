@@ -14,7 +14,7 @@ import { useDirection } from '../../foundations/direction/direction';
 export type TooltipSize = 'sm' | 'md';
 const sizes = sortCx({
   sm: 'px-2.5 py-1.5 text-caption-1-medium',
-  md: 'px-3 py-2 text-body-medium rounded-2lg',
+  md: 'px-3 py-2 text-body-medium rounded-md',
 });
 export const TOOLTIP_CARETS = sortCx({
   top: { width: 12, height: 7, path: 'M0 0 L6 6 L12 0', shadow: '0 1.5px 1px' },
@@ -58,7 +58,7 @@ export function Tooltip({
       {...props}
       className={(state) =>
         cx(
-          'pointer-events-none z-120 max-w-[240px] select-none rounded-lg border border-border-button-default bg-background-primary-default text-text-primary shadow-dropdown',
+          'pointer-events-none z-120 max-w-[240px] select-none rounded-md border border-border-button-default bg-background-primary-default text-text-primary shadow-dropdown',
           sizes[size],
           'transition duration-200 ease-out',
           'data-[entering]:scale-90 data-[entering]:opacity-0 data-[entering]:blur-[4px]',

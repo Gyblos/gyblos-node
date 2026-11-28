@@ -42,12 +42,12 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
         <form
           action="/search"
           role="search"
-          className="flex min-h-11 items-center rounded-lg border border-line bg-panel pr-2 focus-within:ring-2 focus-within:ring-signal sm:pointer-fine:min-h-8"
+          className="flex min-h-9 items-center rounded-md border border-line bg-panel pr-2 focus-within:ring-2 focus-within:ring-signal sm:pointer-fine:min-h-8"
         >
           <button
             type="submit"
             aria-label="Search Explorer"
-            className="flex size-11 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal sm:pointer-fine:size-8"
+            className="flex size-9 shrink-0 items-center justify-center rounded-sm text-dim transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal sm:pointer-fine:size-8"
           >
             <Search aria-hidden size={15} />
           </button>
@@ -58,7 +58,7 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
             placeholder="Search Explorer"
             maxLength={SEARCH_TERM_LIMIT}
             required
-            className="min-h-11 min-w-0 w-full bg-transparent text-base sm:pointer-fine:min-h-8 sm:text-sm outline-none sm:w-36"
+            className="min-h-9 min-w-0 w-full bg-transparent text-base sm:pointer-fine:min-h-8 sm:text-sm outline-none sm:w-36"
           />
         </form>
       </div>

@@ -49,8 +49,8 @@ const styles = sortCx({
     'disabled:cursor-not-allowed aria-disabled:cursor-not-allowed',
   ].join(' '),
   size: {
-    medium: 'h-9 rounded-2lg p-2 text-body-medium',
-    small: 'h-8 rounded-lg px-2 py-1.5 text-body-medium',
+    medium: 'h-9 rounded-md p-2 text-body-medium',
+    small: 'h-8 rounded-md px-2 py-1.5 text-body-medium',
     xs: 'h-6 rounded-sm px-2 text-caption-1-semibold',
   },
   iconOnlySize: {

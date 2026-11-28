@@ -61,7 +61,7 @@ export function Loading({
         <div className={OVERVIEW_LOADING.grid}>
           {OVERVIEW_LOADING.spans.map((span, card) => (
             <div key={card} className={`grid ${span}`}>
-              <Skeleton shape="rect" className="h-36 rounded-xl" />
+              <Skeleton shape="rect" className="h-36 rounded-lg" />
             </div>
           ))}
         </div>
@@ -73,7 +73,7 @@ export function Loading({
       {cards ? (
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {LOADING_CARDS.map((card) => (
-            <Skeleton key={card} shape="rect" className="h-28 rounded-xl" />
+            <Skeleton key={card} shape="rect" className="h-28 rounded-lg" />
           ))}
         </div>
       ) : null}

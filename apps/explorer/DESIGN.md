@@ -64,12 +64,12 @@ exact value.
 
 ### Surfaces
 
-The Explorer uses compact `rounded-xl` surfaces rather than upstream marketing
+The Explorer uses compact `rounded-lg` surfaces rather than upstream marketing
 cards. Shared surface roles are centralized in `components/board/styles.ts`:
 
 - `card`: a borderless KPI or chart card on `panel`.
-- `panel`: a bordered evidence surface for heroes, detail panels, tables and
-  unavailable states.
+- `panel`: a borderless evidence surface for heroes, detail panels, tables and
+  unavailable states, separated from the page by tone alone.
 - `inset`: a recessed track or tile inside a card or panel.
 - `control`: a compact bordered input-like control.
 
@@ -77,12 +77,17 @@ Do not invent one-off combinations for these roles in new product code. If an
 existing component needs a different emphasis, adjust the named surface role or
 document the exception here.
 
-Radius follows the same role scale everywhere: surfaces are `rounded-xl`,
-interactive controls are `rounded-lg`, elements nested inside a control (the
-options of a segmented control) and non-interactive tokens (chips) are
-`rounded-md`. A button never drops below the control radius no matter how
-small it is; off-scale values such as `rounded-sm` or `rounded-2lg` do not
-appear in product controls.
+Radius follows the same role scale everywhere: surfaces are `rounded-lg`,
+interactive controls are `rounded-md`, and elements nested inside a control
+(the options of a segmented control) plus non-interactive tokens (chips,
+pills, logo marks) are `rounded-sm`. A button never drops below the control
+radius no matter how small it is; off-scale values such as `rounded-xl` or
+`rounded-2lg` do not appear in product controls. Narrow geometric marks (chart
+bars) may keep a smaller functional radius.
+
+Surfaces carry no outer border: separation is tonal (`panel` on `bg`,
+`raised` inside `panel`). Controls keep their `border-line` affordance and
+table rows keep their internal separators.
 
 ## Interaction states
 
@@ -104,14 +109,21 @@ every utility and double the indicator. Never combine `outline-none` with
 `focus-visible:outline-*` utilities in one class string: in Tailwind v4 the
 outline style variable stays `none` and the focus outline never paints.
 
-Controls split into two target-size roles. Primary wayfinding and form
-controls (navigation, search, selects) keep touch-sized hit areas on coarse
-pointers through the existing `sm:pointer-fine:` pattern. Dense query controls
-that repeat inside evidence surfaces (pagination cells and steps, segmented
-range options, month chevrons) compact to 32 px on coarse pointers and 24 px
-on precise ones: they are secondary, frequent-shaped controls where oversized
-targets read as chrome bulk rather than affordance, and 32 px stays well above
-the WCAG 24 px minimum.
+Controls share one coarse-pointer height: every interactive control —
+selects, segmented options, pagination, month chevrons, inspection triggers —
+is 32 px (`h-8`, `size-8` or `min-h-8`) on coarse pointers, so a filter, a
+navbar select and a pager never read as different-sized controls. Primary
+wayfinding rows (site navigation, the search form) run at 36 px (`min-h-9`)
+for a touch of room; precise pointers keep their compact sizes through the
+`sm:pointer-fine:` pattern. All sizes stay above the WCAG 24 px minimum.
+
+Selected surfaces signal with a softened accent — a `ring-signal/50` inset
+ring — rather than a full-strength signal outline, so selection reads without
+shouting over the evidence.
+
+Delta badges scale by context: inside stat cards and chart readouts they use
+the `md` pill size (~14 px) so they hold their own next to headline values;
+inside tables and dense rows they stay at the compact `sm` size.
 
 React Aria keyboard, focus and screen-reader behavior is part of the design.
 Do not replace it with native-only shortcuts or hand-built popups.
