@@ -65,6 +65,7 @@ void test('start, tokenizer and --version refuse extra arguments with usage', as
       assert.equal(result.status, 1, args.join(' '));
       assert.equal(result.stdout, '', args.join(' '));
       assert.match(result.stderr, /^Usage: gyblos start/);
+      assert.match(result.stderr, /gyblos buyer <command>/);
     }
   });
 });

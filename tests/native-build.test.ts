@@ -143,10 +143,13 @@ void test(
       assert.match(buyerHelp.stdout, /^Usage: gyblos buyer <command>/);
       const buyerStart = await gyblos('buyer', 'start');
       assert.equal(buyerStart.code, 1);
-      assert.match(buyerStart.stderr, /`gyblos setup --role buyer/);
+      assert.match(buyerStart.stderr, /run `gyblos buyer init` first/);
       const buyerInit = await gyblos('buyer', 'init');
       assert.equal(buyerInit.code, 1);
-      assert.match(buyerInit.stderr, /interactive terminal/);
+      assert.match(
+        buyerInit.stderr,
+        /gyblos buyer init needs an interactive terminal/,
+      );
       // Everything stays in ~/.gyblos: nothing in the working directory.
       assert.deepEqual((await readdir(root)).sort(), ['account', 'out']);
       assert.deepEqual((await readdir(join(account, '.gyblos'))).sort(), [

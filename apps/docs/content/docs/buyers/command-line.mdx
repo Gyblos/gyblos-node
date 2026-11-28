@@ -10,8 +10,12 @@ same buyer the app runs, on your own computer, and serves the OpenAI and Anthrop
 Your prompt reaches the seller that answers it. That seller's machine runs the model and can read your
 prompt. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
 
+Like the desktop app, the released buyer uploads signed receipts and content-free observations to the Gyblos
+metrics collector. Receipts can't be turned off; observations can, with
+[`GYBLOS_OBSERVATIONS=off`](/en/reference/data-and-privacy#observations).
+
 This page covers free models. For paid models and API keys with a spending limit, use the
-[desktop app](/en/buyers/use-from-code).
+[desktop app's API keys](/en/buyers/use-from-code).
 
 ## Install [#install]
 
@@ -56,6 +60,13 @@ configuration:
 
 ```sh
 export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 

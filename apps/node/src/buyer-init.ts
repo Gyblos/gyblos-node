@@ -238,7 +238,7 @@ export async function main(args: string[]) {
   }
   if (!stdin.isTTY) {
     console.error(
-      'buyer:init needs an interactive terminal. No settings were changed.',
+      'gyblos buyer init needs an interactive terminal. No settings were changed.',
     );
     process.exitCode = 1;
     return;

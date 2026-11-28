@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
+import { FreeBuyerStartupError } from '@gyblos/buyer/free-startup';
 import {
   BUYER_ROUTES,
   run,
   type BuyerRoutes,
 } from '@gyblos/node-app/buyer-entry';
+import { startupMessage } from '@gyblos/node-app/buyer-free-main';
 
 const COMMANDS = Object.values(BUYER_COMMANDS);
 
@@ -124,6 +126,30 @@ void test('the buyer executable runs each subcommand and keeps its exit code and
   assert.equal(unknown.status, 1);
   assert.equal(unknown.stdout, '');
   assert.match(unknown.stderr, /^Usage: gyblos buyer <command>/);
+  const budget = spawn(BUYER_COMMANDS.BUDGET);
+  assert.equal(budget.status, 1);
+  assert.match(budget.stderr, /Usage: gyblos buyer budget /);
+  for (const args of [
+    [BUYER_COMMANDS.AUTO, 'off'],
+    [BUYER_COMMANDS.BUDGET, 'off'],
+    [BUYER_COMMANDS.AGENT, 'codex'],
+    [BUYER_COMMANDS.WITHDRAW],
+  ]) {
+    const missing = spawn(...args);
+    assert.notEqual(missing.status, 0, args.join(' '));
+    assert.match(missing.stderr, /`gyblos buyer init` first/, args.join(' '));
+  }
+});
+
+void test('buyer startup hints name the installed commands', () => {
+  assert.match(
+    startupMessage(new FreeBuyerStartupError(FREE_BUYER_STARTUP.TOKENIZER)),
+    /run `gyblos buyer setup`/,
+  );
+  assert.match(
+    startupMessage(new FreeBuyerStartupError(FREE_BUYER_STARTUP.ROLE_MISSING)),
+    /run `gyblos buyer init` first/,
+  );
 });
 
 void test('every root buyer script runs the one buyer executable with its own subcommand', async () => {
