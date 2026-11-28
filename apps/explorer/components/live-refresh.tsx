@@ -43,18 +43,17 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-dim"
+      className="inline-flex items-center whitespace-nowrap text-dim"
       aria-live="off"
       aria-busy={pending}
+      title={`Last update ${utc(updatedAt)}`}
     >
       <Clock3 aria-hidden className="size-3.5 shrink-0" />
-      Last update
       <time
         dateTime={new Date(updatedAt).toISOString()}
-        title={utc(updatedAt)}
-        className="tabular-nums"
+        className="sr-only tabular-nums"
       >
-        {refreshAge(now - updatedAt)}
+        Last update {refreshAge(now - updatedAt)}
       </time>
     </span>
   );

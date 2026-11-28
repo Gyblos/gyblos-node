@@ -2,7 +2,6 @@ import { Search } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { SEARCH_TERM_LIMIT } from '../lib/constants';
 import { LiveRefresh } from './live-refresh';
 import { NavLinks } from './nav-links';
 import { NetworkSelect } from './network-select';
@@ -35,32 +34,17 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           <NetworkSelect />
         </div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3 pb-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="flex items-center justify-between gap-3 pb-2">
         <nav aria-label="Explorer" className="min-w-0">
           <NavLinks />
         </nav>
-        <form
-          action="/search"
-          role="search"
-          className="flex min-h-8 items-center rounded-md border border-line bg-panel pr-2 focus-within:ring-2 focus-within:ring-signal"
+        <Link
+          href="/search"
+          aria-label="Search Explorer"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
         >
-          <button
-            type="submit"
-            aria-label="Search Explorer"
-            className="flex size-7 shrink-0 items-center justify-center rounded-sm text-dim transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
-          >
-            <Search aria-hidden size={15} />
-          </button>
-          <input
-            aria-label="Search models, labs, sellers, addresses or recent signatures"
-            type="search"
-            name="q"
-            placeholder="Search Explorer"
-            maxLength={SEARCH_TERM_LIMIT}
-            required
-            className="min-h-7 min-w-0 w-full bg-transparent text-base sm:text-sm outline-none sm:w-36"
-          />
-        </form>
+          <Search aria-hidden size={15} />
+        </Link>
       </div>
     </header>
   );

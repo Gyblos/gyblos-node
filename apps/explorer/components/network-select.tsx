@@ -7,7 +7,7 @@ import { Select } from './board/select';
 
 const OPTIONS = NETWORKS.map((network) => ({
   id: network.id,
-  label: network.label,
+  label: network.label.replace('Solana ', ''),
   icon: network.icon,
   ...(network.live ? {} : { hint: 'soon', disabled: true }),
 }));

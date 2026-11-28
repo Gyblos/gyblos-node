@@ -113,8 +113,8 @@ outline style variable stays `none` and the focus outline never paints.
 
 Controls share one coarse-pointer height: every interactive control —
 selects, segmented options, pagination, month chevrons, inspection triggers,
-select option rows and the wayfinding rows (site navigation, the search
-form) — is 32 px (`h-8`, `size-8` or `min-h-8`) on coarse pointers, so a
+select option rows and the wayfinding elements (site navigation, the
+search affordance) — is 32 px (`h-8`, `size-8` or `min-h-8`) on coarse pointers, so a
 filter, a navbar select, a pager and a menu item never read as
 different-sized controls. Composite tracks carry no extra coarse padding,
 so a segmented control's outer box sits level with the 32 px controls
