@@ -3,6 +3,7 @@
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { parseOfferV2 } from '@gyblos/protocol/offer-v2';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { bounded } from './buyer-operation';
 import { PaidBuyerError } from './buyer-paid-error';
@@ -22,7 +23,11 @@ export interface BuyerQuoteDependencies<T> {
     signal: AbortSignal,
   ): Promise<BuyerQuoteWinner>;
   free(winner: BuyerQuoteWinner, signal: AbortSignal): Promise<T | undefined>;
-  paid(winner: BuyerQuoteWinner, signal: AbortSignal): Promise<T | undefined>;
+  paid(
+    winner: BuyerQuoteWinner,
+    signal: AbortSignal,
+    progress: () => void,
+  ): Promise<T | undefined>;
 }
 export function buyerQuoteKind(quote: SignedOfferV2) {
   const offer = parseOfferV2(quote.offer);
@@ -38,8 +43,13 @@ export async function executeBuyerQuote<T>(
   external?: AbortSignal,
 ) {
   const release = dependencies.enter();
+  const idle = new AbortController();
+  const timer = idleTimeout(
+    () => idle.abort(new DOMException('Request timed out', 'TimeoutError')),
+    BUYER_PAID_TIMEOUTS.requestMs,
+  );
   const signal = AbortSignal.any([
-    AbortSignal.timeout(BUYER_PAID_TIMEOUTS.requestMs),
+    idle.signal,
     ...(external ? [external] : []),
   ]);
   try {
@@ -57,16 +67,16 @@ export async function executeBuyerQuote<T>(
       excluded.add(winner.nodeId);
       const kind = buyerQuoteKind(winner.quote);
       const free = kind === OFFER_PRICING_KINDS.FREE;
-      const result = await (free ? dependencies.free : dependencies.paid)(
-        winner,
-        signal,
-      );
+      const result = free
+        ? await dependencies.free(winner, signal)
+        : await dependencies.paid(winner, signal, timer.refresh);
       signal.throwIfAborted();
       if (result !== undefined) return { kind, result };
     }
     signal.throwIfAborted();
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   } finally {
+    timer.close();
     release();
   }
 }

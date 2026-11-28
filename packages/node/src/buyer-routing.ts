@@ -79,6 +79,7 @@ export type BuyerRoutePorts<T> = Omit<
     winner: BuyerQuoteWinner,
     signal: AbortSignal,
     sending?: () => void,
+    progress?: () => void,
   ): Promise<T | undefined>;
   select(
     excluded: ReadonlySet<string>,

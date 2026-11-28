@@ -195,6 +195,8 @@ function executeSingleRoute(
   return executeBuyerQuote(
     {
       ...ports,
+      paid: (winner, current, progress) =>
+        ports.paid(winner, current, undefined, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
       select: (excluded, current) =>
@@ -273,7 +275,7 @@ function sessionExecutor(
         retries,
         model?.explicitFree === true,
       ),
-      paid: (winner, current, sending) => {
+      paid: (winner, current, sending, progress) => {
         if (retries.failure()) throw retries.failure();
         if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
         return observeBuyerExecution(
@@ -294,7 +296,10 @@ function sessionExecutor(
               sending,
               permission,
               model?.openingIntent,
-              model?.progress,
+              () => {
+                progress?.();
+                model?.progress?.();
+              },
             );
           },
         );
