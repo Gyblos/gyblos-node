@@ -31,6 +31,7 @@ import {
   openAccount,
   plain,
   readCount,
+  real,
   RECLAIM,
   rows,
   SETTLE,
@@ -39,6 +40,44 @@ import {
   createCollectorD1,
   type SqliteD1,
 } from './support/metrics-collector-d1';
+
+void test('a settlement landing after the channel poll is read even when the account closes before the next poll is due', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  // The open is indexed and the channel polled empty (the settle has not landed), but the budget
+  // ends before the account read: its staleness clock never starts.
+  const first = await runChainIndex(database, endpoints(rpc, 3), 1000);
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: null, following: 1 }],
+  );
+  // The settle lands and the channel closes before the next follow poll is due.
+  history.unshift(real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 1 }],
+  );
+  // Once the poll is due, the tail is read: the settle reaches the index.
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ),
+    [{ kind: 'settle_and_seal' }],
+  );
+});
 
 void test('a Gyblos channel is read in full from its open on, and an idle run costs one call', async () => {
   const database = createCollectorD1();
