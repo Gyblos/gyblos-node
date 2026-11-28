@@ -178,7 +178,7 @@ export function boundaryConfig(
       ),
       rule(
         'only-buyer-executables-import-the-buyer-package',
-        { path: '^apps/(?!(?:buyer|node)/)' },
+        { path: '^apps/(?!buyer/|node/src/buyer-)' },
         { path: '^packages/buyer/' },
       ),
       rule(
