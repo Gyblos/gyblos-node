@@ -74,10 +74,10 @@ export function NavLinks() {
   const here = currentPage(pathname);
   return (
     <>
-      <div className="hidden sm:block">
+      <div className="hidden md:block">
         <Items pathname={pathname} stacked={false} />
       </div>
-      <div className="sm:hidden" onKeyDown={onKeyDown}>
+      <div className="md:hidden" onKeyDown={onKeyDown}>
         <button
           ref={button}
           type="button"
