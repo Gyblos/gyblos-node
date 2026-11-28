@@ -22,7 +22,11 @@ export interface BuyerQuoteDependencies<T> {
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
   ): Promise<BuyerQuoteWinner>;
-  free(winner: BuyerQuoteWinner, signal: AbortSignal): Promise<T | undefined>;
+  free(
+    winner: BuyerQuoteWinner,
+    signal: AbortSignal,
+    progress: () => void,
+  ): Promise<T | undefined>;
   paid(
     winner: BuyerQuoteWinner,
     signal: AbortSignal,
@@ -68,7 +72,7 @@ export async function executeBuyerQuote<T>(
       const kind = buyerQuoteKind(winner.quote);
       const free = kind === OFFER_PRICING_KINDS.FREE;
       const result = free
-        ? await dependencies.free(winner, signal)
+        ? await dependencies.free(winner, signal, timer.refresh)
         : await dependencies.paid(winner, signal, timer.refresh);
       signal.throwIfAborted();
       if (result !== undefined) return { kind, result };

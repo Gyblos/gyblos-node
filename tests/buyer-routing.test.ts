@@ -176,3 +176,26 @@ void test('a proven-unsent free failure cannot silently become a paid purchase w
   );
   assert.equal(paid, 0);
 });
+
+void test('a pooled paid route keeps receiving verified progress after selection', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = await f.router.execute(
+    {
+      ...f.ports,
+      paid: async (_winner, signal, sending, progress) => {
+        sending?.();
+        assert.ok(progress);
+        for (let i = 0; i < 3; i++) {
+          t.mock.timers.tick(90000);
+          signal.throwIfAborted();
+          progress();
+        }
+        return 'long answer';
+      },
+    },
+    new AbortController().signal,
+  );
+  assert.equal(result.result, 'long answer');
+});

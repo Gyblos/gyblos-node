@@ -195,6 +195,7 @@ function executeSingleRoute(
   return executeBuyerQuote(
     {
       ...ports,
+      free: (winner, current) => ports.free(winner, current),
       paid: (winner, current, progress) =>
         ports.paid(winner, current, undefined, progress),
       enter: dependencies.enter ?? (() => () => {}),

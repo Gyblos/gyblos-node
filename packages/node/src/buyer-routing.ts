@@ -98,6 +98,7 @@ interface State {
   queue: ReturnType<typeof createBuyerQueue>;
 }
 interface Request<T> extends BuyerRouteSelection {
+  progress?: () => void;
   ports: BuyerRoutePorts<T>;
   excluded: Set<string>;
   owner: symbol;
@@ -286,13 +287,19 @@ async function attempt<T>(
   state.references.remember(winner, request.owner, request.scope?.key);
   try {
     const current = request.wait?.signal ?? signal;
-    const result = await run(winner, current, () => {
-      current.throwIfAborted();
-      request.wait?.dispose();
-      request.wait = undefined;
-      if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
-      request.waitingFor = undefined;
-    });
+    const result = await run(
+      winner,
+      current,
+      () => {
+        current.throwIfAborted();
+        request.wait?.dispose();
+        request.wait = undefined;
+        if (request.waitingFor)
+          request.pinnedNodeId = state.options.pinnedNodeId;
+        request.waitingFor = undefined;
+      },
+      request.progress,
+    );
     if (result === undefined)
       request.priceCeilings = nextQuoteCeilings(
         state.options.policy,
@@ -348,10 +355,14 @@ function run<T>(
       },
       unresolved: () => unresolved(state),
       select: (excluded, current) => select(state, request, excluded, current),
-      free: (winner, current) =>
-        attempt(state, request, winner, current, ports.free),
-      paid: (winner, current) =>
-        attempt(state, request, winner, current, ports.paid),
+      free: (winner, current, progress) => {
+        request.progress = progress;
+        return attempt(state, request, winner, current, ports.free);
+      },
+      paid: (winner, current, progress) => {
+        request.progress = progress;
+        return attempt(state, request, winner, current, ports.paid);
+      },
     },
     signal,
   );
