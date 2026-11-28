@@ -244,7 +244,9 @@ void test('migration 0009 re-follows only closed Gyblos channels left behind', a
        VALUES ('lost', 1, 'closed', 0, 'sig-tail', 'sig-tail', 1, 0),
               ('draining', 1, 'closed', 1, 'sig-mid', 'sig-mid', 1, 0),
               ('flooded', 1, 'open', 0, 'sig-flood', 'sig-flood', 1, 0),
-              ('foreign', 0, 'closed', 0, 'sig-x', 'sig-x', 1, 0)`,
+              ('foreign', 0, 'closed', 0, 'sig-x', 'sig-x', 1, 0),
+              ('legacy', 1, 'closed', 0, NULL, 'sig-old', 1, 0),
+              ('treasury', 1, 'closed', 0, NULL, 'sig-pay', 1, 0)`,
   );
   const migration = readFileSync(
     new URL(
@@ -263,7 +265,9 @@ void test('migration 0009 re-follows only closed Gyblos channels left behind', a
       { channel: 'draining', following: 1, follow_until: 'sig-mid' },
       { channel: 'flooded', following: 0, follow_until: 'sig-flood' },
       { channel: 'foreign', following: 0, follow_until: 'sig-x' },
+      { channel: 'legacy', following: 0, follow_until: null },
       { channel: 'lost', following: 1, follow_until: 'sig-tail' },
+      { channel: 'treasury', following: 0, follow_until: null },
     ],
   );
 });

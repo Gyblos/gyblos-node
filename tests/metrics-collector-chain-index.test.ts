@@ -54,7 +54,7 @@ void test('a settlement landing after the channel poll is read even when the acc
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: null, following: 1 }],
   );
-  history.unshift(real(SETTLE));
+  history.unshift(real(RECLAIM), real(SETTLE));
   accounts[CHANNEL] = null;
   await runChainIndex(database, endpoints(rpc), 1001);
   assert.deepEqual(
@@ -72,6 +72,39 @@ void test('a settlement landing after the channel poll is read even when the acc
       "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
     ),
     [{ kind: 'settle_and_seal' }],
+  );
+});
+
+void test('an empty poll that contradicts the channel tip never stops the follow', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  history.unshift(real(RECLAIM), real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  const lying = {
+    ...rpc,
+    signatures(
+      address: string,
+      range: { until?: string; before?: string },
+    ): ReturnType<typeof rpc.signatures> {
+      if (range.until) return Promise.resolve([]);
+      return rpc.signatures(address, range);
+    },
+  };
+  await runChainIndex(
+    database,
+    endpoints(lying),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 1 }],
   );
 });
 

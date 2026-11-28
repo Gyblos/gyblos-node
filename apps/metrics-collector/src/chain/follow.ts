@@ -81,6 +81,14 @@ function tailDrained(
   );
 }
 
+async function cursorIsTip(
+  run: ChainRun,
+  followed: FollowedChannel,
+): Promise<boolean> {
+  const tip = await run.rpc.signatures(followed.channel, {});
+  return tip.at(0)?.signature === followed.until && followed.until !== null;
+}
+
 async function followChannel(run: ChainRun, followed: FollowedChannel) {
   const { channel, until } = followed;
   const page = await run.rpc.signatures(channel, until ? { until } : {});
@@ -106,7 +114,10 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
     run.flooded += 1;
     return;
   }
-  if (tailDrained(followed, page, run.now)) {
+  if (
+    tailDrained(followed, page, run.now) &&
+    (await cursorIsTip(run, followed))
+  ) {
     const owned = await ownedBatch(
       run.orm,
       [
