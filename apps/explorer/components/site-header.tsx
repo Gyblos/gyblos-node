@@ -10,7 +10,7 @@ import { NetworkSelect } from './network-select';
 export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
   return (
     <header className="border-b border-line">
-      <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <Link href="/" className="flex items-baseline gap-3">
             <span className="text-title-2-medium tracking-tight">gyblos</span>
@@ -35,19 +35,19 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           <NetworkSelect />
         </div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3 pb-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3 pb-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <nav aria-label="Explorer" className="min-w-0">
           <NavLinks />
         </nav>
         <form
           action="/search"
           role="search"
-          className="flex min-h-9 items-center rounded-md border border-line bg-panel pr-2 focus-within:ring-2 focus-within:ring-signal sm:pointer-fine:min-h-8"
+          className="flex min-h-8 items-center rounded-md border border-line bg-panel pr-2 focus-within:ring-2 focus-within:ring-signal"
         >
           <button
             type="submit"
             aria-label="Search Explorer"
-            className="flex size-9 shrink-0 items-center justify-center rounded-sm text-dim transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal sm:pointer-fine:size-8"
+            className="flex size-7 shrink-0 items-center justify-center rounded-sm text-dim transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
           >
             <Search aria-hidden size={15} />
           </button>
@@ -58,7 +58,7 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
             placeholder="Search Explorer"
             maxLength={SEARCH_TERM_LIMIT}
             required
-            className="min-h-9 min-w-0 w-full bg-transparent text-base sm:pointer-fine:min-h-8 sm:text-sm outline-none sm:w-36"
+            className="min-h-7 min-w-0 w-full bg-transparent text-base sm:text-sm outline-none sm:w-36"
           />
         </form>
       </div>

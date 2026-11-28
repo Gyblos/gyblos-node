@@ -12,7 +12,7 @@ export const MENU_POPOVER_WIDTH = 'w-[266px]';
 
 export const MENU_POPOVER_COMPACT = 'rounded-md p-1';
 
-export const MENU_ITEM_COMPACT = 'px-2 py-1.5';
+export const MENU_ITEM_COMPACT = 'px-2 py-1.5 min-h-8 sm:pointer-fine:min-h-0';
 
 export const MENU_DIVIDER_COMPACT = '-mx-1 my-0';
 

@@ -112,8 +112,21 @@ void test('interactive controls share one coarse-pointer height', () => {
   );
   const header = readFileSync(join(ROOT, 'components/site-header.tsx'), 'utf8');
   assert.ok(
-    !/min-h-11|size-11/.test(header),
-    'the search form stays under primary-touch sizing',
+    !/min-h-9|size-9|min-h-11|size-11/.test(header),
+    'primary rows share the same 32px coarse height as every control',
+  );
+  const nav = readFileSync(join(ROOT, 'components/nav-links.tsx'), 'utf8');
+  assert.ok(
+    !/min-h-9|min-h-11/.test(nav),
+    'navigation rows share the same 32px coarse height as every control',
+  );
+  const menu = readFileSync(
+    join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),
+    'utf8',
+  );
+  assert.ok(
+    menu.includes('min-h-8'),
+    'select option rows keep the 32px coarse height inside the popover',
   );
 });
 
