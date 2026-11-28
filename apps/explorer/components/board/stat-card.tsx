@@ -35,7 +35,7 @@ function Pills({
       className={cx(
         'flex items-start gap-1',
         sides
-          ? 'min-h-[3.25rem] flex-col @min-[18rem]:min-h-6 @min-[18rem]:flex-row'
+          ? 'min-h-[3.25rem] flex-col @min-[16rem]:min-h-6 @min-[16rem]:flex-row'
           : 'min-h-6',
       )}
     >
@@ -85,7 +85,7 @@ function Value({
   return (
     <span
       data-loading-field=""
-      className="grid w-full min-w-0 auto-rows-[2rem] items-center gap-x-4 @min-[18rem]:flex @min-[18rem]:h-8"
+      className="grid w-full min-w-0 auto-rows-[2rem] items-center gap-x-4 @min-[16rem]:flex @min-[16rem]:h-8"
     >
       {SIDES.map((side) => (
         <span key={side} className="inline-flex h-8 items-center gap-1">

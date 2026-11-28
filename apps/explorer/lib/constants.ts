@@ -149,11 +149,31 @@ export const HELP_TRIGGER = {
 } as const;
 
 export const PAGE_LINKS = [
-  { label: 'Network', href: PAGES.network },
-  { label: 'Sellers', href: PAGES.sellers },
-  { label: 'Models', href: PAGES.models },
-  { label: 'Transactions', href: PAGES.transactions },
-  { label: 'Stats', href: PAGES.stats },
+  {
+    label: 'Network',
+    href: PAGES.network,
+    description: 'Fleet-wide activity and totals',
+  },
+  {
+    label: 'Sellers',
+    href: PAGES.sellers,
+    description: 'Seller nodes and their earnings',
+  },
+  {
+    label: 'Models',
+    href: PAGES.models,
+    description: 'What the network serves',
+  },
+  {
+    label: 'Transactions',
+    href: PAGES.transactions,
+    description: 'Recent payment operations',
+  },
+  {
+    label: 'Stats',
+    href: PAGES.stats,
+    description: 'Usage, success and latency',
+  },
 ] as const;
 
 export const HASH_SCROLL = {

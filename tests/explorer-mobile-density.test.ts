@@ -132,6 +132,16 @@ void test('interactive controls share one coarse-pointer height', () => {
     !/min-h-9|min-h-11/.test(nav),
     'navigation rows share the same 32px coarse height as every control',
   );
+  assert.ok(
+    nav.includes('AriaMenuTrigger') &&
+      nav.includes('AriaPopover') &&
+      nav.includes('AriaMenuItem'),
+    'the compact page menu is a floating popover, not an in-flow list',
+  );
+  assert.ok(
+    !nav.includes('sm:block') && !nav.includes('sm:hidden'),
+    'page links go inline only at md, where the whole bar fits one row',
+  );
   const menu = readFileSync(
     join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),
     'utf8',
