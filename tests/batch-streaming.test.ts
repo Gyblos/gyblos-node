@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { runBatchSellerExecution } from '@gyblos/node/batch-session';
+import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
@@ -317,6 +318,15 @@ void test('a legacy seller cannot receive a deposit for an extended paid request
         { ...CONVERSATION_INPUT, maxTokens: 256 },
         new AbortController().signal,
       ),
+    UnsentChannelRequestError,
   );
   assert.deepEqual(f.rig.calls, []);
+  const next = await f
+    .buyer()
+    .execute(
+      await f.quote(2),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+    );
+  assert.ok(next.value.text);
 });

@@ -6,6 +6,7 @@ import {
   type BatchBuyerPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -214,7 +215,9 @@ async function execute<Remote extends BatchDestination>(
   lease: PoolLease,
   onDelta?: (text: string) => Promise<void>,
 ) {
-  recountSessionInput(quote, input, state.options.meter);
+  const extended = requiresAgentLimits(
+    recountSessionInput(quote, input, state.options.meter).input,
+  );
   await state.options.verify(quote, signal);
   const { terms, fresh } = await poolTerms(state, quote, signal);
   const authority = channelTurnAuthority(
@@ -223,10 +226,12 @@ async function execute<Remote extends BatchDestination>(
     signal,
   );
   const preparation =
-    fresh && state.options.openingSupportsBlocks !== undefined
-      ? await authority.start(() =>
-          prepareNewChannel(state.options, quote, terms, signal),
-        )
+    fresh && (extended || state.options.openingSupportsBlocks !== undefined)
+      ? await (extended
+          ? prepareNewChannel(state.options, quote, terms, signal, true)
+          : authority.start(() =>
+              prepareNewChannel(state.options, quote, terms, signal),
+            ))
       : undefined;
   const entry = await state.admission.serial(async () => {
     if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -325,7 +330,8 @@ async function run<Remote extends BatchDestination>(
         if (lease.registered) {
           if (
             (error instanceof UnsentOpeningError ||
-              (error instanceof UnsentSellerChoiceError &&
+              ((error instanceof UnsentSellerChoiceError ||
+                error instanceof UnsentChannelRequestError) &&
                 error.nodeId === id)) &&
             !lease.sent &&
             (await state.admission.serial(async () =>

@@ -121,6 +121,7 @@ async function openCurrent<Remote extends BatchDestination>(
   quote: SignedOfferV2 | undefined,
   signal: AbortSignal,
   start: StartChannelWork,
+  extended: boolean,
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
@@ -137,6 +138,8 @@ async function openCurrent<Remote extends BatchDestination>(
     const switching =
       stored.terms.sellerNodeId !== replacement.sellerNodeId &&
       (await options.switchingAllowed?.(quote.offer.requestId));
+    if (extended)
+      await prepareNewChannel(options, quote, replacement, signal, true);
     const backend = await getBackend(state, signal, start);
     const renew = backend.renew?.bind(backend);
     if (!renew) return sessionFail(SESSION_CODES.CLOSED);
@@ -151,7 +154,7 @@ async function openCurrent<Remote extends BatchDestination>(
     const renewed = await options.inspect();
     if (!renewed || renewed.notCreated || renewed.openingReturned)
       return sessionFail(SESSION_CODES.UNVERIFIED);
-    return openCurrent(state, quote, signal, start);
+    return openCurrent(state, quote, signal, start, extended);
   }
   const terms =
     stored?.terms ??
@@ -159,8 +162,12 @@ async function openCurrent<Remote extends BatchDestination>(
   if (!terms) return sessionFail(SESSION_CODES.UNAVAILABLE);
   if (quote && !stored) await verifyOpeningQuote(options, quote, terms);
   const preparation =
-    quote && !stored && options.openingSupportsBlocks !== undefined
-      ? await start(() => prepareNewChannel(options, quote, terms, signal))
+    quote &&
+    !stored &&
+    (extended || options.openingSupportsBlocks !== undefined)
+      ? await (extended
+          ? prepareNewChannel(options, quote, terms, signal, true)
+          : start(() => prepareNewChannel(options, quote, terms, signal)))
       : options.preparation;
   signal.throwIfAborted();
   const destination = options.destination(terms);
@@ -195,9 +202,10 @@ function current<Remote extends BatchDestination>(
   quote: SignedOfferV2 | undefined,
   signal: AbortSignal,
   start: StartChannelWork = (work) => work(),
+  extended = false,
 ) {
   if (!state.current) {
-    const pending = openCurrent(state, quote, signal, start);
+    const pending = openCurrent(state, quote, signal, start, extended);
     state.current = pending;
     void pending.catch(() => {
       if (state.current === pending) state.current = undefined;
@@ -214,8 +222,8 @@ async function run<Remote extends BatchDestination>(
   onDelta?: (text: string) => Promise<void>,
 ) {
   const { options } = state;
-  await verifyQuestion(state, quote, input, signal);
-  const opened = await current(state, quote, signal, start);
+  const extended = await verifyQuestion(state, quote, input, signal);
+  const opened = await current(state, quote, signal, start, extended);
   checkChannelAuthority(
     options.policy,
     opened.terms,
@@ -228,7 +236,8 @@ async function run<Remote extends BatchDestination>(
     opened.terms.owner !== quote.offer.owner;
   if (switching && !(await options.switchingAllowed?.(quote.offer.requestId)))
     throw new UnsentSellerBusyError(quote.offer.nodeId);
-  const renew = () => renewable(state, opened, quote, signal, switching, start);
+  const renew = () =>
+    renewable(state, opened, quote, signal, switching, start, extended);
   const ready =
     switching && options.financialPermission
       ? await options.financialPermission(renew)
@@ -266,6 +275,7 @@ async function renewable<Remote extends BatchDestination>(
   signal: AbortSignal,
   switching: boolean,
   start: StartChannelWork,
+  extended: boolean,
 ): Promise<Current<Remote>> {
   const backend = await state.backend!;
   const plan = await prepareRenewal(
@@ -275,6 +285,7 @@ async function renewable<Remote extends BatchDestination>(
     signal,
     switching,
     !!backend.renew,
+    extended,
     start,
   ).catch((cause: unknown) => {
     if (

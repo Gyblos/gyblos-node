@@ -43,6 +43,7 @@ import {
 import {
   RefusedChannelPreparation,
   remotePreparationBusy,
+  UnsentChannelRequestError,
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
@@ -135,6 +136,8 @@ async function verifyPreparation<Remote extends BatchDestination>(
       !options.buyer.openingRecovery?.pending()
     )
       throw new RefusedChannelPreparation(error.code, true);
+    if (extended)
+      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
     throw error;
   });
   if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
@@ -183,7 +186,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     verifyBuyerQuote(context, quote, current);
   await verify(signal);
   const extended = requiresAgentLimits(input);
-  if (extended || !options.preparation?.consume(quote, terms, blockMode)) {
+  if (!options.preparation?.consume(quote, terms, blockMode, extended)) {
     await verifyPreparation(context, quote, signal, extended);
   }
   await verify(signal);
