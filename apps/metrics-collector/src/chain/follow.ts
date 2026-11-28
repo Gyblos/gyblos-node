@@ -18,6 +18,8 @@ import { channelStateUpserts, followUpdate, transactionWrites } from './writes';
 const followed = {
   channel: chainChannels.channel,
   until: chainChannels.followUntil,
+  status: chainChannels.status,
+  accountReadAt: chainChannels.accountReadAt,
 };
 
 async function dueChannels(run: ChainRun) {
@@ -52,18 +54,35 @@ async function dueChannels(run: ChainRun) {
 }
 
 export async function followChannels(run: ChainRun) {
-  for (const { channel, until } of await dueChannels(run)) {
+  for (const channel of await dueChannels(run)) {
     if (run.rpc.remaining() <= 0 || run.leaseLost) break;
-    await followChannel(run, channel, until);
+    await followChannel(run, channel);
   }
   return run.followed;
 }
 
-async function followChannel(
-  run: ChainRun,
-  channel: string,
-  until: string | null,
-) {
+interface FollowedChannel {
+  channel: string;
+  until: string | null;
+  status: string | null;
+  accountReadAt: number | null;
+}
+
+function tailDrained(
+  followed: FollowedChannel,
+  page: unknown[],
+  now: number,
+): boolean {
+  return (
+    page.length === 0 &&
+    followed.status === CHAIN_CHANNEL_CLOSED &&
+    followed.accountReadAt !== null &&
+    followed.accountReadAt <= now - CHAIN_INDEX.followIntervalMs
+  );
+}
+
+async function followChannel(run: ChainRun, followed: FollowedChannel) {
+  const { channel, until } = followed;
   const page = await run.rpc.signatures(channel, until ? { until } : {});
   run.followed += 1;
   if (page.length >= CHAIN_INDEX.signaturesPerPage) {
@@ -85,6 +104,23 @@ async function followChannel(
       return;
     }
     run.flooded += 1;
+    return;
+  }
+  if (tailDrained(followed, page, run.now)) {
+    const owned = await ownedBatch(
+      run.orm,
+      [
+        followUpdate(
+          run.orm,
+          channel,
+          { until, following: false },
+          run.now,
+          run.lease,
+        ),
+      ],
+      run.lease,
+    );
+    if (!owned) run.leaseLost = true;
     return;
   }
   const read: ChainTransaction[] = [];

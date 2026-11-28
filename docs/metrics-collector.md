@@ -778,11 +778,15 @@ is `no-store`, and it writes nothing.
   half for channels never polled, half for the least recently polled, so a burst
   of new opens (anyone can open one with a Gyblos memo) never starves the
   channels already known. Its later successful transactions are read in full,
-  oldest first, at most 20 per poll (the rest wait for the next poll). A channel
-  stops being followed once its account is gone (reclaimed), or when one poll
-  returns a full page (a thousand transactions in 30 minutes only come from an
-  attack): its later transactions are then no longer read, but its account state
-  still is.
+  oldest first, at most 20 per poll (the rest wait for the next poll). A closed
+  or reclaimed account never stops the follow by itself: the close can be
+  observed before the tail holding the final settlement is read. The follow
+  stops only when one poll returns a full page (a thousand transactions in 30
+  minutes only come from an attack), or when a poll finds nothing new once the
+  close is at least one interval old: a closed channel's list never grows, so
+  its tail is fully read by then. Channels closed before this rule are
+  re-enabled once by migration 0009, resuming from their stored follow position:
+  the writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).

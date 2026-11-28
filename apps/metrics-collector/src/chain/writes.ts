@@ -8,7 +8,6 @@ import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 
 import {
-  CHAIN_CHANNEL_CLOSED,
   CHAIN_CURSOR_ID,
   CHAIN_INSTRUCTIONS,
   COLLECTOR_LIMITS,
@@ -283,8 +282,6 @@ export function channelStateUpserts(
         payoutAtomic: sql`coalesce(excluded.payout_atomic, ${chainChannels.payoutAtomic})`,
         accountReadAt: sql`excluded.account_read_at`,
         updatedAt: sql`excluded.updated_at`,
-        // A closed channel is no longer followed.
-        following: sql`case when excluded.status = ${CHAIN_CHANNEL_CLOSED} then 0 else ${chainChannels.following} end`,
       },
     }),
   );

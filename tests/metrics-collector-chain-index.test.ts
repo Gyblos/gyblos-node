@@ -49,14 +49,11 @@ void test('a settlement landing after the channel poll is read even when the acc
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  // The open is indexed and the channel polled empty (the settle has not landed), but the budget
-  // ends before the account read: its staleness clock never starts.
   const first = await runChainIndex(database, endpoints(rpc, 3), 1000);
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: null, following: 1 }],
   );
-  // The settle lands and the channel closes before the next follow poll is due.
   history.unshift(real(SETTLE));
   accounts[CHANNEL] = null;
   await runChainIndex(database, endpoints(rpc), 1001);
@@ -64,7 +61,6 @@ void test('a settlement landing after the channel poll is read even when the acc
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: 'closed', following: 1 }],
   );
-  // Once the poll is due, the tail is read: the settle reaches the index.
   await runChainIndex(
     database,
     endpoints(rpc),
@@ -94,8 +90,7 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     database,
     'SELECT gyblos, status, following FROM collector_chain_channels',
   );
-  // Reclaimed: closed, and no longer followed.
-  assert.deepEqual(channel, { gyblos: 1, status: 'closed', following: 0 });
+  assert.deepEqual(channel, { gyblos: 1, status: 'closed', following: 1 });
   assert.deepEqual(
     rows(
       database,
@@ -115,6 +110,18 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
   assert.equal(idle.usage.primary.calls, 1);
   assert.equal(readCount(database), 3);
   assert.equal(counted(database), 3);
+
+  const drained = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.equal(drained.followed, 1);
+  // Reclaimed: closed, and no longer followed.
+  assert.deepEqual(
+    rows(database, 'SELECT following FROM collector_chain_channels'),
+    [{ following: 0 }],
+  );
 });
 
 void test("other projects' traffic is counted from the list and never read", async () => {
