@@ -128,6 +128,10 @@ void test('interactive controls share one coarse-pointer height', () => {
     menu.includes('min-h-8'),
     'select option rows keep the 32px coarse height inside the popover',
   );
+  assert.ok(
+    menu.includes('sm:pointer-fine:min-h-0'),
+    'select option rows fall back to compact height on precise pointers',
+  );
 });
 
 void test('radii follow the surface-control-nested scale', () => {
