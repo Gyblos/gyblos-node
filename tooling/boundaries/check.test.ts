@@ -127,18 +127,26 @@ void test('the buyer package imports no app and only the buyer executables impor
       'apps/node/src/a.ts': 'export const value = 1;',
       'apps/desktop/src/a.ts': "import '../../../packages/buyer/src/a.js';",
       'apps/buyer/src/a.ts': "import '../../../packages/buyer/src/a.js';",
-      'apps/node/src/b.ts': "import '../../../packages/buyer/src/a.js';",
+      'apps/node/src/buyer-b.ts': "import '../../../packages/buyer/src/a.js';",
+      'apps/node/src/daemon.ts': "import '../../../packages/buyer/src/a.js';",
     },
     async (files, root) => {
       const result = await analyze(files, root);
       hasRule(result, 'buyer-does-not-import-apps');
       hasRule(result, 'node-does-not-import-apps');
       hasRule(result, 'only-buyer-executables-import-the-buyer-package');
-      for (const source of ['apps/buyer/src/a.ts', 'apps/node/src/b.ts'])
+      for (const source of ['apps/buyer/src/a.ts', 'apps/node/src/buyer-b.ts'])
         assert.equal(
           result.entries.some((entry) => entry.source === source),
           false,
         );
+      assert.ok(
+        result.entries.some(
+          (entry) =>
+            entry.source === 'apps/node/src/daemon.ts' &&
+            entry.rule === 'only-buyer-executables-import-the-buyer-package',
+        ),
+      );
     },
   );
 });
