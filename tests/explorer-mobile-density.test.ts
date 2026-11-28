@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import test from 'node:test';
 
 const ROOT = resolve(import.meta.dirname, '../apps/explorer');
@@ -147,24 +147,26 @@ void test('interactive controls share one coarse-pointer height', () => {
 });
 
 void test('control density follows the pointer, never the window width', () => {
-  const swept = [
-    'components/board/styles.ts',
-    'components/board/select.tsx',
-    'components/board/segmented-control.tsx',
-    'components/overview-chart.tsx',
-    'components/section-help.tsx',
-    'boardui/components/application/dashboard/stat-cards.tsx',
-    'boardui/components/base/dropdown/menu-styles.ts',
-    'boardui/components/base/pagination/pagination.tsx',
-    'boardui/components/base/segmented-control/segmented-control.tsx',
-  ];
-  for (const file of swept) {
-    const source = readFileSync(join(ROOT, file), 'utf8');
+  const dirs = [join(ROOT, 'components'), join(ROOT, 'boardui/components')];
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(ts|tsx)$/.test(entry.name)) files.push(path);
+    }
+  };
+  dirs.forEach(walk);
+  const widthGated =
+    /\b(?:sm|md|lg|xl|2xl|max-\w+|min-\[[^\]]*\]|max-\[[^\]]*\]):pointer-fine:/;
+  for (const path of files) {
+    const source = readFileSync(path, 'utf8');
+    const hit = source.match(widthGated);
     assert.ok(
-      !source.includes('sm:pointer-fine:'),
-      `${file} scopes a compact size behind sm:pointer-fine, so the same ` +
-        'control renders dense on a wide fine-pointer screen but enlarged ' +
-        'in a narrow window — density must follow the pointer only',
+      !hit,
+      `${relative(ROOT, path)} scopes a compact size behind ${hit?.[0]}, ` +
+        'so the same control renders dense on a wide fine-pointer screen ' +
+        'but enlarged in a narrow window — density must follow the pointer only',
     );
   }
 });

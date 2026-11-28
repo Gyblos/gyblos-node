@@ -121,8 +121,9 @@ so a segmented control's outer box sits level with the 32 px controls
 around it instead of reading a step taller. Precise pointers keep their
 compact sizes through the `pointer-fine:` pattern at any window width —
 density follows the pointer, so a narrow desktop window renders the same
-compact controls as a wide one and nothing enlarges on small screens. All
-sizes stay above the WCAG 24 px minimum.
+compact controls as a wide one and nothing enlarges on small screens.
+Sized controls stay above the WCAG 24 px minimum; pure icon triggers may
+collapse to their glyph on precise pointers.
 
 Selected surfaces signal with a softened accent — a `ring-signal/50` inset
 ring — rather than a full-strength signal outline, so selection reads without
