@@ -77,6 +77,10 @@ void test('interactive controls share one coarse-pointer height', () => {
     /size === 'sm' && 'h-8/.test(select),
     'small selects inherit the shared 32px coarse height',
   );
+  assert.ok(
+    select.includes('sm:pointer-fine:h-7'),
+    'small selects keep their compact 28px height on precise pointers',
+  );
   const pagination = readFileSync(
     join(ROOT, 'boardui/components/base/pagination/pagination.tsx'),
     'utf8',
@@ -159,6 +163,27 @@ void test('radii follow the surface-control-nested scale', () => {
   assert.ok(
     !segmented.includes('rounded-2lg') && !segmented.includes('rounded-lg'),
     'the segmented control wrapper keeps an off-scale radius',
+  );
+  const menu = readFileSync(
+    join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),
+    'utf8',
+  );
+  const menuRadii = menu.match(/rounded-(\[?[a-z0-9]+\]?)/g) ?? [];
+  assert.deepEqual(
+    menuRadii.filter(
+      (r) => !['rounded-md', 'rounded-sm', 'rounded-lg'].includes(r),
+    ),
+    [],
+    `select dropdown keeps off-scale radii: ${menuRadii.join(', ')}`,
+  );
+  assert.ok(
+    menu.includes('rounded-sm'),
+    'menu items nested inside the popover use the nested radius',
+  );
+  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
+  assert.ok(
+    help.includes('rounded-md'),
+    'a standalone button never drops below the control radius',
   );
 });
 

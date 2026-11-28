@@ -51,7 +51,7 @@ const styles = sortCx({
   size: {
     medium: 'h-9 rounded-md p-2 text-body-medium',
     small: 'h-8 rounded-md px-2 py-1.5 text-body-medium',
-    xs: 'h-6 rounded-sm px-2 text-caption-1-semibold',
+    xs: 'h-6 rounded-md px-2 text-caption-1-semibold',
   },
   iconOnlySize: {
     medium: '',

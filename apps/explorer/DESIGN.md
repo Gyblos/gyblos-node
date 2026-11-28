@@ -77,13 +77,15 @@ Do not invent one-off combinations for these roles in new product code. If an
 existing component needs a different emphasis, adjust the named surface role or
 document the exception here.
 
-Radius follows the same role scale everywhere: surfaces are `rounded-lg`,
-interactive controls are `rounded-md`, and elements nested inside a control
-(the options of a segmented control) plus non-interactive tokens (chips,
-pills, logo marks) are `rounded-sm`. A button never drops below the control
-radius no matter how small it is; off-scale values such as `rounded-xl` or
-`rounded-2lg` do not appear in product controls. Narrow geometric marks (chart
-bars) may keep a smaller functional radius.
+Radius follows the same role scale everywhere: surfaces — including large
+tiles such as the model hero mark — are `rounded-lg`; interactive controls
+and floating chrome (select popovers, tooltips) are `rounded-md`; and
+elements nested inside a control (the options of a segmented control, menu
+items) plus small non-interactive tokens (chips, pills, small logo marks) are
+`rounded-sm`. A button never drops below the control radius no matter how
+small it is; off-scale values such as `rounded-xl` or `rounded-2lg` do not
+appear in product controls. Narrow geometric marks (chart bars) may keep a
+smaller functional radius.
 
 Surfaces carry no outer border: separation is tonal (`panel` on `bg`,
 `raised` inside `panel`). Controls keep their `border-line` affordance and
