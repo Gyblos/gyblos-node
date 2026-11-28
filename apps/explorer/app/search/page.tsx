@@ -45,8 +45,8 @@ export default async function SearchPage({
     return (
       <PageFrame title="Search Explorer">
         <p>
-          Enter a model, lab, seller, wallet address or recent signature in the
-          search field.
+          Pass a model, lab, seller, wallet address or recent signature as ?q=
+          in the URL.
         </p>
       </PageFrame>
     );
