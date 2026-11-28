@@ -21,6 +21,8 @@ import { useDirection } from '../../foundations/direction/direction';
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+const SOLID_TRACK = 'bg-segmented-control-background p-0 sm:pointer-fine:p-1';
+
 export type SegmentedControlVariant = 'solid' | 'plain';
 
 export interface SegmentedControlProps extends Omit<
@@ -97,7 +99,7 @@ export function SegmentedControl({
       className={(state) =>
         cx(
           'relative inline-flex items-start gap-0.5 rounded-md',
-          variant === 'solid' && 'bg-segmented-control-background p-1',
+          variant === 'solid' && SOLID_TRACK,
           typeof className === 'function' ? className(state) : className,
         )
       }

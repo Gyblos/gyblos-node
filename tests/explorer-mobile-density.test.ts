@@ -105,6 +105,18 @@ void test('interactive controls share one coarse-pointer height', () => {
     !/min-h-11|min-w-11/.test(segmented),
     'segmented options must not use primary-touch sizing',
   );
+  const segmentedTrack = readFileSync(
+    join(
+      ROOT,
+      'boardui/components/base/segmented-control/segmented-control.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(
+    !segmentedTrack.includes('bg-segmented-control-background p-1'),
+    'the segmented track adds no extra padding on coarse pointers, so the ' +
+      'control outer box matches the 32px controls around it',
+  );
   const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
   assert.ok(
     !/size-11/.test(help),
