@@ -1,8 +1,10 @@
 // Protects discovery index abuse controls on both storage adapters: rate limits and their order,
 // strict compact JSON bodies, CORS on public reads and IPv6 /64 keys. Synthetic keys only.
 import assert from 'node:assert/strict';
+import test from 'node:test';
 
 import { DISCOVERY_LIMITERS } from '@gyblos/discovery-index/constants';
+import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 
 import {
@@ -11,6 +13,7 @@ import {
   deny,
   eachStorage,
   expectError,
+  indexHarness,
   indexNode,
   T0,
   type FakeLimiter,
@@ -265,6 +268,23 @@ eachStorage(
     assert.equal(posted.headers.get('access-control-allow-origin'), null);
   },
 );
+
+void test('a storage failure still carries the response headers on the 503', async () => {
+  const failing = {
+    ...createMemoryStorage(),
+    list: async () => {
+      throw new Error('storage offline');
+    },
+  };
+  const harness = await indexHarness('memory', { storage: failing });
+  assert.ok(harness);
+  const response = await harness.call('/v1/sellers?model=a');
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
+});
 
 eachStorage(
   'IPv6 clients share one limiter key per /64',
