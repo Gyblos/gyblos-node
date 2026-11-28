@@ -28,7 +28,7 @@ export function OfferPriceHistory({
     <section id="price-history">
       <SectionTitle
         title={title}
-        meta={utcMinute(history.from) + ' – ' + utcMinute(history.to) + ' UTC'}
+        meta={utcMinute(history.from) + ' – ' + utcMinute(history.to)}
       />
       {overview}
       {history.series.length ? (

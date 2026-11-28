@@ -134,7 +134,7 @@ function pointDetail(
     : point[metric] === null
       ? 'No observation'
       : '';
-  return [point.day + ' UTC', status].filter(Boolean).join(' · ');
+  return [point.day, status].filter(Boolean).join(' · ');
 }
 
 function chartFrequency(duration: RangeDays) {
@@ -317,11 +317,9 @@ function ChartScale({
   const { kind } = METRICS[selected];
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
-      <span>
-        {points.some((row) => !row.outside && row[selected] === null)
-          ? 'Dashed mark · No observation'
-          : 'UTC'}
-      </span>
+      {points.some((row) => !row.outside && row[selected] === null) ? (
+        <span>Dashed mark · No observation</span>
+      ) : null}
       {maximum > 0 && (
         <span>
           Peak ·{' '}

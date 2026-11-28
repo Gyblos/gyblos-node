@@ -91,7 +91,7 @@ export function OfferPriceCharts({
                 tick,
                 amount: usdcDecimal(point[side]),
                 value: Number(point[side]),
-                detail: 'Through ' + utcMinute(point.end) + ' UTC',
+                detail: 'Through ' + utcMinute(point.end),
               };
             })}
           />

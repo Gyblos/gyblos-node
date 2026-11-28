@@ -21,7 +21,7 @@ const TITLE = 'Channel transactions';
 const ANCHORS = [PAGING.anchors.transactions];
 const NO_OWNERS = new Map<string, never>();
 const HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   ...TX_AMOUNT_HEAD,
   { label: 'Transaction' },

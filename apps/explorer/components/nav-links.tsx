@@ -1,11 +1,10 @@
 'use client';
 
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useRef, useState, type KeyboardEvent } from 'react';
 
-import { SITE_LINKS } from '../lib/config';
 import { PAGE_LINKS } from '../lib/constants';
 import { currentPage, isCurrentPage } from '../lib/layout';
 import { cx } from './board/cx';
@@ -52,21 +51,6 @@ function Items({
           </li>
         );
       })}
-      <li>
-        <a
-          href={SITE_LINKS.docs}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cx(
-            ITEM,
-            stacked && STACKED,
-            'inline-flex items-center gap-1 text-muted',
-          )}
-        >
-          Docs
-          <ArrowUpRight aria-hidden className="size-3" />
-        </a>
-      </li>
     </ul>
   );
 }

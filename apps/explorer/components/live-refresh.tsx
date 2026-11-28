@@ -51,9 +51,9 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
       <Clock3 aria-hidden className="size-3.5 shrink-0" />
       <time
         dateTime={new Date(updatedAt).toISOString()}
-        className="sr-only tabular-nums"
+        className="tabular-nums text-xs"
       >
-        Last update {refreshAge(now - updatedAt)}
+        {refreshAge(now - updatedAt)}
       </time>
     </span>
   );

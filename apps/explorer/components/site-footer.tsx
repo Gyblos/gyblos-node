@@ -32,6 +32,8 @@ export function SiteFooter() {
           <TokenLogo token="USDC" className="size-3.5" />
           USDC
         </span>
+        <span aria-hidden className="h-3 w-px bg-line" />
+        <span>All times UTC</span>
       </div>
       <nav
         aria-label="Gyblos"

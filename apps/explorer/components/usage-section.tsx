@@ -294,7 +294,7 @@ function DailyTable({
     day: (day) => day.day,
   });
   const head = [
-    { label: 'Day (UTC)', sort: 'day', ascendingFirst: true },
+    { label: 'Day', sort: 'day', ascendingFirst: true },
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),

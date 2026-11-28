@@ -35,7 +35,7 @@ function OperationFields({
   row: ReturnType<typeof txRow>;
 }) {
   const fields = [
-    ['Time (UTC)', row.time],
+    ['Time', row.time],
     ['Slot', count(tx.slot)],
     ['Instruction', count(tx.instructionIndex)],
     ['Amount (USDC)', row.amount],

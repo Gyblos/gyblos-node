@@ -237,7 +237,7 @@ function SettledChart({
 }
 
 const CHAIN_HEAD = [
-  { label: 'Day (UTC)', sort: 'day', ascendingFirst: true },
+  { label: 'Day', sort: 'day', ascendingFirst: true },
   { label: 'Settled', right: true, group: 'USDC', sort: 'settled' },
   { label: 'To sellers', right: true, group: 'USDC', sort: 'paidOut' },
   { label: 'Gyblos fees', right: true, group: 'USDC' },

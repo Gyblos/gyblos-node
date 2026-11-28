@@ -41,7 +41,7 @@ function RecipientTable({
       <Table
         minWidth={DISPLAY.txTable}
         head={[
-          { label: 'Time (UTC)' },
+          { label: 'Time' },
           prefixedColumn('Type', 'operation'),
           ...TX_AMOUNT_HEAD,
           { label: 'Transaction' },

@@ -83,7 +83,7 @@ function AxisLabels({
 
 function barLabel(row: BarPoint, label: string, kind: FlowKind) {
   return [
-    `${row.day} UTC`,
+    `${row.day}`,
     label,
     row.outside ? 'Outside selected period' : dayLabel(row.amount, kind),
     row.outside ? null : row.detail,

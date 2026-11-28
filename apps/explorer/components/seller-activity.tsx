@@ -200,7 +200,7 @@ function DailyTable({
   days: SellerDay[];
 }) {
   const head = [
-    { label: 'Day (UTC)' },
+    { label: 'Day' },
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),
@@ -331,7 +331,7 @@ export async function SellerActivity({
         <>
           <SectionTitle
             title="Activity"
-            meta={`${query.closed ? 'Completed UTC days · ' : ''}${usageMeta(days, stats.aggregatedAt, false)}`}
+            meta={`${query.closed ? 'Completed days · ' : ''}${usageMeta(days, stats.aggregatedAt, false)}`}
             range={{ section: 'activity', days }}
           />
           <Figures totals={totals} served={stats.models.length} />

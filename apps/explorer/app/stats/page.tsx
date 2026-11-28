@@ -36,7 +36,7 @@ export default async function StatsPage({
       toolbar={
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-caption-1-medium text-text-tertiary">
-            Complete UTC days
+            Complete days
           </span>
           <RangeControl section="usage" days={query.days} />
         </div>

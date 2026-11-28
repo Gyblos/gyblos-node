@@ -27,7 +27,7 @@ function OptionIcon({ src }: { src?: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3.5 shrink-0 bg-contain bg-center bg-no-repeat"
+      className="inline-block size-3 shrink-0 bg-contain bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${src})` }}
     />
   );
