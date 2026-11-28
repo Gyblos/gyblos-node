@@ -783,14 +783,15 @@ is `no-store`, and it writes nothing.
   observed before the tail holding the final settlement is read. The follow
   stops only when one poll returns a full page (a thousand transactions in 30
   minutes only come from an attack), or when a poll finds nothing new once the
-  close is at least one interval old and the channel's newest signature still is
-  the follow position — an empty answer contradicting the tip is a lagging node,
-  retried rather than trusted. An ordinary closed channel drains in a poll or
-  two; one still referenced by later transactions (a failed reference costs the
-  sender almost nothing) stays followed while its list keeps growing. Channels
-  closed before this rule are re-enabled once by migration 0009 — those with a
-  stored follow position, resumed from it: the writes are idempotent, so nothing
-  counts twice.
+  close is at least one interval old and the channel's reclaim is already
+  indexed. A missing account means the reclaim happened on chain, and an empty
+  answer then means nothing is left between the follow position and it: every
+  valid instruction precedes the reclaim and none can follow it, so the tail is
+  complete however a lagging node answers. Entries still referencing the channel
+  keep the polls non-empty — each is read once, and the follow continues at one
+  poll per interval. Channels closed before this rule are re-enabled once by
+  migration 0009 — those with a stored follow position, resumed from it: the
+  writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
@@ -1081,9 +1082,10 @@ Deploying, applying remote migrations, setting secrets and rebuilding aggregates
 for this service is a maintainer procedure kept outside the repository.
 Migration 0009 must only be applied once a worker running this version is
 deployed: an older worker would poll the re-enabled closed channels
-indefinitely, since their accounts are never read again. The resource names,
-bindings and Cron Trigger are in `apps/metrics-collector/wrangler.jsonc`. To
-check the deployed collector:
+indefinitely, since their accounts are never read again. Recovery is at the
+mercy of endpoint retention — a ledger that has purged a victim's tail cannot
+return it. The resource names, bindings and Cron Trigger are in
+`apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
 
 ```sh
 curl -s https://collector.gyblos.com/v1/health

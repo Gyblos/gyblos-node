@@ -75,7 +75,7 @@ void test('a settlement landing after the channel poll is read even when the acc
   );
 });
 
-void test('an empty poll that contradicts the channel tip never stops the follow', async () => {
+void test('empty polls never stop the follow while its reclaim is not indexed', async () => {
   const database = createCollectorD1();
   const open = real(OPEN);
   const history = [open];

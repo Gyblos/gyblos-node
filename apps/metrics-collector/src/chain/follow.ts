@@ -7,8 +7,12 @@
 // read with the other Gyblos channels'.
 import { and, asc, eq, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 
-import { CHAIN_CHANNEL_CLOSED, CHAIN_INDEX } from '../constants';
-import { chainChannels } from '../schema';
+import {
+  CHAIN_CHANNEL_CLOSED,
+  CHAIN_INDEX,
+  CHAIN_INSTRUCTIONS,
+} from '../constants';
+import { chainChannels, chainInstructions } from '../schema';
 import { channelState } from './channel-account';
 import type { ChainTransaction } from './decode';
 import { ownedBatch } from './owned';
@@ -81,12 +85,21 @@ function tailDrained(
   );
 }
 
-async function cursorIsTip(
+async function reclaimIndexed(
   run: ChainRun,
-  followed: FollowedChannel,
+  channel: string,
 ): Promise<boolean> {
-  const tip = await run.rpc.signatures(followed.channel, {});
-  return tip.at(0)?.signature === followed.until && followed.until !== null;
+  const rows = await run.orm
+    .select({ kind: chainInstructions.kind })
+    .from(chainInstructions)
+    .where(
+      and(
+        eq(chainInstructions.channel, channel),
+        eq(chainInstructions.kind, CHAIN_INSTRUCTIONS.RECLAIM),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 async function followChannel(run: ChainRun, followed: FollowedChannel) {
@@ -116,7 +129,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   }
   if (
     tailDrained(followed, page, run.now) &&
-    (await cursorIsTip(run, followed))
+    (await reclaimIndexed(run, channel))
   ) {
     const owned = await ownedBatch(
       run.orm,
