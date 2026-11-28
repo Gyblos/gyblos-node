@@ -1,6 +1,6 @@
 // Owns the shape of the discovery index's seller answers as the explorer keeps them: offered models,
 // uptimes and sellers, checked at the boundary. Pure, no I/O.
-import { list, nullable, num, record, text } from './validate';
+import { integerText, list, nullable, num, record, text } from './validate';
 
 export interface OfferedModel {
   modelId: string;
@@ -35,8 +35,14 @@ function offeredModel(value: unknown): OfferedModel {
     quantization: optional(source.quantization, 'model.quantization'),
     contextTokens: num(source.contextTokens, 'model.contextTokens'),
     pricing: {
-      inputAtomicPerMtok: text(pricing.inputAtomicPerMtok, 'pricing.input'),
-      outputAtomicPerMtok: text(pricing.outputAtomicPerMtok, 'pricing.output'),
+      inputAtomicPerMtok: integerText(
+        pricing.inputAtomicPerMtok,
+        'pricing.input',
+      ),
+      outputAtomicPerMtok: integerText(
+        pricing.outputAtomicPerMtok,
+        'pricing.output',
+      ),
     },
   };
 }

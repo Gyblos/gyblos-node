@@ -6,7 +6,7 @@ import test from 'node:test';
 import { gistUrl } from '@gyblos/explorer/config';
 import { DISPLAY, IDENTITY } from '@gyblos/explorer/constants';
 import type { Seller } from '@gyblos/explorer/discovery';
-import { uptime } from '@gyblos/explorer/discovery-shape';
+import { listedSeller, uptime } from '@gyblos/explorer/discovery-shape';
 import {
   listedOnline,
   normalizeNetwork,
@@ -253,6 +253,41 @@ void test('a week of history is counted when the index computed the uptime', () 
     5,
   );
   assert.equal(uptime({ firstSeenAt: 1, windows: [] }).generatedAt, undefined);
+});
+
+void test('seller shape rejects non-integer pricing at the boundary instead of crashing downstream', () => {
+  const catalog = (pricing: unknown) => ({
+    catalog: {
+      record: {
+        nodeId: 'c'.repeat(64),
+        owner: 'CQ3znZDWsSH6unNaov2aizowCueQPFozRUyRrMuyuJde',
+        models: [
+          {
+            modelId: 'lab/model',
+            variant: null,
+            quantization: null,
+            contextTokens: 4096,
+            pricing,
+          },
+        ],
+      },
+    },
+  });
+  for (const pricing of [
+    { inputAtomicPerMtok: '1.5', outputAtomicPerMtok: '9' },
+    { inputAtomicPerMtok: '9', outputAtomicPerMtok: 'abc' },
+    { inputAtomicPerMtok: '', outputAtomicPerMtok: '9' },
+    { inputAtomicPerMtok: '9'.repeat(30) + 'e5', outputAtomicPerMtok: '9' },
+  ]) {
+    assert.throws(
+      () => listedSeller(catalog(pricing)),
+      /unexpected source shape/,
+    );
+  }
+  const valid = listedSeller(
+    catalog({ inputAtomicPerMtok: '9000', outputAtomicPerMtok: '0' }),
+  );
+  assert.equal(valid.models[0]!.pricing.inputAtomicPerMtok, '9000');
 });
 
 void test('the seller list decides who is online, so the count, the Sellers table and Not online agree', () => {
