@@ -17,6 +17,7 @@ import {
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { engineProgress } from './batch-io';
 import type { BatchChannelService } from './batch-server';
 
 type Write = (frame: Uint8Array) => Promise<void>;
@@ -129,8 +130,27 @@ export async function streamBatchResponse(
   try {
     response = await batchChannelResponse(
       request,
-      await service.exchange(request, peer, signal, (text) =>
-        emit(state, text, check, write),
+      await service.exchange(
+        request,
+        peer,
+        signal,
+        (text) => emit(state, text, check, write),
+        undefined,
+        undefined,
+        undefined,
+        engineProgress(request, () =>
+          send(
+            state,
+            {
+              ...state.header,
+              sequence: state.sequence,
+              type: BATCH_STREAM.events.PROGRESS,
+            },
+            BATCH_CHANNEL.responseBytes - BATCH_STREAM.errorReserveBytes,
+            check,
+            write,
+          ),
+        ),
       ),
     );
   } catch (error) {

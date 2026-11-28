@@ -12,6 +12,7 @@ export {
   batchFail,
 } from './batch-channel-validation';
 export {
+  requiresAgentLimits,
   batchExecutionInput,
   buildBatchExecutionRequest,
   parseBatchChannelRequest,

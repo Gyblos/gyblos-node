@@ -289,12 +289,15 @@ void test('once an event starts, a stalled partial prefix is cut off by the orig
   }
 });
 
-void test('verified paid deltas renew the client execution deadline', async () => {
+void test('verified paid deltas renew the client execution deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = await batchStreamFixture();
   const peer = batchMemoryPeer(
     batchStreamBytes(f.delta, f.terminal),
     false,
-    (read) => (read === 1 || read === 4 ? delay(175) : Promise.resolve()),
+    async (read) => {
+      if (read === 1 || read === 4) t.mock.timers.tick(175);
+    },
   );
   const client = createBatchChannelClient(
     peer.endpoint,
@@ -308,4 +311,20 @@ void test('verified paid deltas renew the client execution deadline', async () =
     await client.close();
     await client.settled();
   }
+});
+
+void test('stream progress consumes sequence without publishing text or completing payment', async () => {
+  const f = await batchStreamFixture();
+  const verifier = await createBatchStreamVerifier(f.request);
+  assert.deepEqual(
+    await verifier.accept({ ...f.header, sequence: 0, type: 'progress' }),
+    { progress: true },
+  );
+  assert.deepEqual(await verifier.accept({ ...f.delta, sequence: 1 }), {
+    delta: 'ok!',
+  });
+  assert.deepEqual(
+    (await verifier.accept({ ...f.terminal, sequence: 2 })).terminal,
+    f.response,
+  );
 });

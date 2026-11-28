@@ -2,6 +2,7 @@
 import { HTTP_STATUS } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   DeclinedChannelRequest,
   UnsentChannelPeerError,
@@ -19,9 +20,11 @@ import {
 import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 import { PaymentSessionError } from '@gyblos/protocol/payment-session';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
 import { freeErrorView } from './chat-errors';
@@ -59,6 +62,7 @@ export async function unsentSessionPreflight<T>(
   try {
     return await bounded(operation, signal);
   } catch (error) {
+    if (error instanceof SessionContextOverflow) throw error;
     if (
       error instanceof PaymentSessionError ||
       (error instanceof BatchChannelError && !error.remote)
@@ -72,6 +76,10 @@ export async function unsentSessionPreflight<T>(
 
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(error: unknown): ChatErrorView | undefined {
+  if (error instanceof SessionContextOverflow)
+    return freeErrorView(
+      new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
+    );
   if (error instanceof AfterFreeDispatch) {
     const view =
       classifyPaidError(error.subsequent) ?? freeErrorView(error.subsequent);

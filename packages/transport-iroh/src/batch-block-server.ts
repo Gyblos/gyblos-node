@@ -29,6 +29,7 @@ import {
   type BlockStage,
 } from './batch-block-io';
 import type { BatchBlockExchange } from './batch-block-types';
+import { engineProgress } from './batch-io';
 import type { BatchChannelService } from './batch-server';
 import { IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
@@ -164,6 +165,15 @@ export async function streamBatchBlocks(
       undefined,
       (value, accept) => exchangeCheckpoint(state, value, accept),
       true,
+      undefined,
+      engineProgress(request, () =>
+        writeBlock(state, {
+          ...binding,
+          version: SESSION_BLOCKS.version,
+          index: state.index,
+          kind: SESSION_BLOCK_KINDS.PROGRESS,
+        }),
+      ),
     );
     check();
     if (!state.ended || state.active || state.failed) return batchFail();

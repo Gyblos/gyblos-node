@@ -75,6 +75,7 @@ function batchObserver(
 }
 // What the transport hands one execution: streaming, block exchange and its connection's path.
 interface ExecutionTransport {
+  onFragment?: () => Promise<void>;
   onDelta?: (text: string) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
@@ -129,6 +130,7 @@ async function executeObserved(
           }
         : undefined,
       (duration) => observer?.generated(duration),
+      transport.onFragment,
     );
     const completed = plan ? await plan.complete(result.value) : result;
     // Every paid session request is attested, with or without blocks: the bill is the same signed
@@ -171,6 +173,7 @@ async function exchange(
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   route?: RouteProbe,
+  onFragment?: () => Promise<void>,
 ) {
   signal.throwIfAborted();
   const session = options.session;
@@ -215,6 +218,7 @@ async function exchange(
       onDelta,
       blocks,
       route,
+      onFragment,
     });
   }
   const channel =
@@ -256,7 +260,16 @@ export function createSellerBatchSession(
     }
   };
   return {
-    exchange: (request, peer, signal, onDelta, blocks, blockMode, route) =>
+    exchange: (
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks,
+      blockMode,
+      route,
+      onFragment,
+    ) =>
       run(peer, signal, () =>
         exchange(
           request,
@@ -267,6 +280,7 @@ export function createSellerBatchSession(
           blocks,
           blockMode,
           route,
+          onFragment,
         ),
       ),
     resumeBlock: (approval, peer, signal) =>

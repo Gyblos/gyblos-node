@@ -1,8 +1,14 @@
+import {
+  BATCH_METHODS,
+  requiresAgentLimits,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
 // Drains native session I/O and checks cancellation between prefix, body and EOF; no policy.
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
 
+import { IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
 import { withDeadline } from './deadline';
 
@@ -45,4 +51,22 @@ export async function batchDeadline<T>(
   } finally {
     await operation.catch(() => undefined);
   }
+}
+
+export function engineProgress(
+  request: BatchChannelRequest,
+  publish: () => Promise<void>,
+) {
+  if (
+    request.method !== BATCH_METHODS.EXECUTE ||
+    !requiresAgentLimits(request.params.input)
+  )
+    return undefined;
+  let next = 0;
+  return async () => {
+    const now = performance.now();
+    if (now < next) return;
+    next = now + IROH_DEADLINES.engineProgressMs;
+    await publish();
+  };
 }

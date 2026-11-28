@@ -74,6 +74,7 @@ export async function generateInference(options: {
   onText?: (text: string) => Promise<void>;
   check?: () => void;
   generated?: (durationNs: number) => void;
+  onFragment?: () => Promise<void>;
 }): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
@@ -86,6 +87,7 @@ export async function generateInference(options: {
       ? { toolChoice: options.input.toolChoice }
       : {}),
     signal: options.signal,
+    ...(options.onFragment && { onFragment: options.onFragment }),
     ...(options.onText ? { onText: options.onText } : {}),
   });
   options.signal.throwIfAborted();

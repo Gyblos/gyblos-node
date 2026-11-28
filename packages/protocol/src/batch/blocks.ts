@@ -11,6 +11,7 @@ export const SESSION_BLOCKS = {
 } as const;
 
 export const SESSION_BLOCK_KINDS = {
+  PROGRESS: 'progress',
   CHECKPOINT: 'checkpoint',
   APPROVAL: 'approval',
   ACK: 'ack',

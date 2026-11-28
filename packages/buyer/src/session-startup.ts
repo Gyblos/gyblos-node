@@ -63,6 +63,7 @@ async function executePaidSession(
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
+  progress?: () => void,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -75,7 +76,7 @@ async function executePaidSession(
   const scope = (state.openingIntent ??= new AsyncLocalStorage<
     string | undefined
   >());
-  state.selections.set(id, { ...winner, permission });
+  state.selections.set(id, { ...winner, permission, progress });
   if (sending) state.sending.set(id, sending);
   let result: Awaited<ReturnType<typeof manager.execute>>;
   try {
@@ -293,6 +294,7 @@ function sessionExecutor(
               sending,
               permission,
               model?.openingIntent,
+              model?.progress,
             );
           },
         );

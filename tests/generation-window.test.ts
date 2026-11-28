@@ -88,3 +88,16 @@ void test('generation window: without a deadline a synchronous throw rejects the
     failure,
   );
 });
+
+void test('a paid generation with a longer channel permit survives 180 seconds of real timer time', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const window = generationWindow(3600000, () => 0, live(), ERRORS, true);
+  const run = window.run(
+    async () => {
+      t.mock.timers.tick(180001);
+      return 'finished';
+    },
+    () => {},
+  );
+  assert.equal(await run, 'finished');
+});

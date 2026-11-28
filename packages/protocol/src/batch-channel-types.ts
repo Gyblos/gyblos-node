@@ -27,7 +27,11 @@ export type BatchChannelRequest = Header &
   (
     | {
         method: typeof BATCH_METHODS.PREPARE;
-        params: { quote: SignedOfferV2; terms?: PaymentSessionTerms };
+        params: {
+          quote: SignedOfferV2;
+          terms?: PaymentSessionTerms;
+          agentLimits?: true;
+        };
       }
     | {
         method: typeof BATCH_METHODS.OPEN;

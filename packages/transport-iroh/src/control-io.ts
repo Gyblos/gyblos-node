@@ -7,6 +7,7 @@ import {
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 export interface ControlStream {
   recv: Pick<BiStream['recv'], 'readExact' | 'read'>;
@@ -44,7 +45,7 @@ export async function controlDeadline<T>(
     return controlFail(CONTROL_CODES.CANCELLED);
   }
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof idleTimeout> | undefined;
   let abort = () => {};
   const cancelled = new Promise<never>((_resolve, reject) => {
     abort = () => {
@@ -54,7 +55,7 @@ export async function controlDeadline<T>(
       reject(new ControlError(CONTROL_CODES.CANCELLED));
     };
     external?.addEventListener('abort', abort, { once: true });
-    timer = setTimeout(abort, milliseconds);
+    timer = idleTimeout(abort, milliseconds);
   });
   try {
     return await Promise.race([
@@ -62,7 +63,7 @@ export async function controlDeadline<T>(
       cancelled,
     ]);
   } finally {
-    clearTimeout(timer);
+    timer?.close();
     external?.removeEventListener('abort', abort);
   }
 }

@@ -333,27 +333,24 @@ void test('engine-ollama: an unsupported prompt stays a programming error before
   }
 });
 
-void test('Ollama keeps generating while nonempty fragments arrive within the idle deadline', async () => {
+void test('Ollama keeps generating while nonempty fragments arrive within the idle deadline', async (t) => {
   const started = await serve(
     servedTags,
-    (_req, res) => {
-      res.write(frame('one'));
-      const timer = setInterval(() => res.write(frame(' two')), 35);
-      const end = setTimeout(() => res.end(frame(' end', true)), 550);
-      res.on('close', () => {
-        clearInterval(timer);
-        clearTimeout(end);
-      });
-    },
-    SHORT,
+    (_req, res) => res.end(frame('one') + frame(' two') + frame(' end', true)),
+    { generationTimeoutMs: 200, modelCheckTimeoutMs: 10000 },
   );
   try {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const result = await started.engine.generate({
       prompt: 'synthetic',
       maxTokens: 64,
+      onText: async () => {
+        t.mock.timers.tick(125);
+      },
     });
-    assert.ok(result.text.endsWith(' end'));
+    assert.equal(result.text, 'one two end');
   } finally {
+    t.mock.timers.reset();
     await started.close();
   }
 });

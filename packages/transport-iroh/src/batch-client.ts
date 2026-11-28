@@ -62,6 +62,7 @@ export class BatchClientError extends BatchChannelError {
 export interface BatchClientOptions {
   blocks?: boolean;
   // Trusted host guard, called synchronously immediately before the first prompt write.
+  onProgress?(request: BatchExecutionRequest): void;
   beforeExecute?(request: BatchExecutionRequest): void;
   now?: () => number;
   requestMs?: number;
@@ -186,6 +187,7 @@ async function requestReply<Remote extends BatchDestination>(
   bytes: Uint8Array,
   signal: AbortSignal,
   beforeWrite: () => void,
+  progress: () => void,
   onDelta: (text: string) => Promise<void>,
   blocks?: BatchBlockClient,
 ) {
@@ -226,6 +228,7 @@ async function requestReply<Remote extends BatchDestination>(
       stageIn(state, signal),
       onDelta,
       bytes.length,
+      progress,
     );
   }
   await track(state, stream.send.finish());
@@ -237,6 +240,7 @@ async function requestReply<Remote extends BatchDestination>(
       () => route(state, current, signal),
       stageIn(state, signal, false),
       onDelta,
+      progress,
     );
   const raw = await track(
     state,
@@ -299,8 +303,13 @@ function exchange<Remote extends BatchDestination>(
       const request = parseBatchChannelRequest(value);
       const bytes = encodeControlFrame(request, BATCH_CHANNEL.requestBytes);
       return controlDeadline(
-        (signal, progress) =>
-          track(
+        (signal, refresh) => {
+          const progress = () => {
+            refresh();
+            if (request.method === BATCH_METHODS.EXECUTE)
+              state.options.onProgress?.(request.params);
+          };
+          return track(
             state,
             requestReply(
               state,
@@ -308,13 +317,15 @@ function exchange<Remote extends BatchDestination>(
               bytes,
               signal,
               markSent,
+              progress,
               async (text) => {
                 if (text) progress();
                 await onDelta(text);
               },
               blocks,
             ),
-          ),
+          );
+        },
         deadlineMs(state.options, request.method),
         () => drop(state),
         source,

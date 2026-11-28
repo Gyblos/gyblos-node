@@ -219,9 +219,12 @@ session avoids a new deposit, not that cost. The conversation must fit:
   4,096 output tokens;
 - the model's context and the signed quote's budget.
 
-Update sellers before buyers when rolling out these higher bounds. The signed
-quote and voucher formats stay compatible; older sellers enforce their previous
-limits.
+Update sellers before buyers when rolling out these higher bounds. Before
+signing a deposit for a request above the legacy bounds, the buyer confirms
+support with a request-bound PREPARE. Older sellers reject the probe. Financial
+signatures and channel recovery keep their original formats. During extended
+execution, content-free progress frames can extend the idle timeout while a tool
+call is generated. They authorize no payment.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
 suggests `/new`. Without a session, `pnpm buyer:chat` accepts one user turn per

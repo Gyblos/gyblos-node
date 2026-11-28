@@ -10,6 +10,7 @@ import {
   batchSessionRequest,
   buildBatchExecutionRequest,
   matchBatchTerms,
+  requiresAgentLimits,
   verifyBatchQuote,
   type BatchChannelResult,
 } from '@gyblos/protocol/batch-channel';
@@ -120,11 +121,12 @@ async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
+  extended: boolean,
 ) {
   const { rpc, options, terms } = context;
   const prepared = await rpc(
     BATCH_METHODS.PREPARE,
-    { quote, terms },
+    { quote, terms, ...(extended && { agentLimits: true }) },
     signal,
   ).catch((error: unknown) => {
     if (
@@ -180,8 +182,9 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
   await verify(signal);
-  if (!options.preparation?.consume(quote, terms, blockMode)) {
-    await verifyPreparation(context, quote, signal);
+  const extended = requiresAgentLimits(input);
+  if (extended || !options.preparation?.consume(quote, terms, blockMode)) {
+    await verifyPreparation(context, quote, signal, extended);
   }
   await verify(signal);
   const release = options.unsentRelease?.(quote.offer.requestId);

@@ -296,3 +296,27 @@ void test('an active paid generation can finish past the initial transport windo
     );
   assert.equal(reply.value.text, 'ok!');
 });
+
+void test('a legacy seller cannot receive a deposit for an extended paid request', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const original = f.service.exchange.bind(f.service);
+  t.mock.method(
+    f.service,
+    'exchange',
+    (...args: Parameters<typeof original>) => {
+      if ('agentLimits' in args[0].params) throw new Error('legacy parser');
+      return original(...args);
+    },
+  );
+  await assert.rejects(
+    f
+      .buyer()
+      .execute(
+        await f.quote(1, { maxTokens: 256, maxAtomic: '1000' }),
+        { ...CONVERSATION_INPUT, maxTokens: 256 },
+        new AbortController().signal,
+      ),
+  );
+  assert.deepEqual(f.rig.calls, []);
+});

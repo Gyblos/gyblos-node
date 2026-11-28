@@ -18,6 +18,7 @@ import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
@@ -52,6 +53,7 @@ export type BatchExchangeTail = [
   blockMode?: boolean,
   // Reads the connection's selected path for the execution's telemetry, as free execution does.
   route?: RouteProbe,
+  onFragment?: () => Promise<void>,
 ];
 export interface BatchStreamLimits {
   blocks?: boolean;
@@ -267,7 +269,7 @@ export async function serveBatchChannelStream(
     if (controller.signal.aborted || !allowed())
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
   };
-  const timer = setTimeout(
+  const timer = idleTimeout(
     cancel,
     limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
   );
@@ -308,7 +310,7 @@ export async function serveBatchChannelStream(
   } catch {
     cancel();
   } finally {
-    clearTimeout(timer);
+    timer.close();
     external.removeEventListener('abort', cancel);
     release?.();
   }
@@ -322,7 +324,16 @@ export function routedBatchService(
     ...(service.resumeBlock
       ? { resumeBlock: service.resumeBlock.bind(service) }
       : {}),
-    exchange: (request, peer, signal, onDelta, blocks, blockMode) =>
+    exchange: (
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks,
+      blockMode,
+      _route,
+      onFragment,
+    ) =>
       service.exchange(
         request,
         peer,
@@ -331,6 +342,7 @@ export function routedBatchService(
         blocks,
         blockMode,
         route,
+        onFragment,
       ),
   };
 }

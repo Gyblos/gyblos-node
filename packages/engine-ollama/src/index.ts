@@ -32,6 +32,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 import type { EngineWireUsage } from '@gyblos/protocol/wire-usage';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { GENERATION, MODEL_LIMITS } from './constants';
 import { MODEL } from './model';
@@ -331,7 +332,7 @@ export function createOllama(
       input.signal?.throwIfAborted();
       const idle = new AbortController();
       const deadline = idle.signal;
-      const timer = setTimeout(
+      const timer = idleTimeout(
         () => idle.abort(),
         generationDeadlineMs(
           generationTimeoutMs,
@@ -374,7 +375,7 @@ export function createOllama(
       } catch (error) {
         throw engineFailure(error, attempt);
       } finally {
-        clearTimeout(timer);
+        timer.close();
       }
     },
   };

@@ -243,32 +243,21 @@ async function serveChat(
     if (input.stream && run.stream) {
       format = streamFormat(api, model, request);
       await executeFreeSse(
-        (data, signal, emit, selected) =>
-          run.stream!(
-            data,
-            signal,
-            async (text, digest) => {
-              if (text) lifecycle.progress();
-              await emit(text, digest);
-            },
-            selected,
-          ),
+        run.stream,
         payload,
         controller.signal,
         response,
         format,
-        route,
+        { ...route, progress: lifecycle.progress },
       );
       diagnostic.responding();
       diagnostic.success();
       return;
     }
-    const result = await run.execute(
-      payload,
-      controller.signal,
-      undefined,
-      route,
-    );
+    const result = await run.execute(payload, controller.signal, undefined, {
+      ...route,
+      progress: lifecycle.progress,
+    });
     diagnostic.responding();
     if (!controller.signal.aborted) {
       replyJson(response, api.completion(model, result));

@@ -29,11 +29,16 @@ interface Header {
 }
 type BatchStreamEvent = Header &
   (
+    | { type: typeof BATCH_STREAM.events.PROGRESS }
     | { type: typeof BATCH_STREAM.events.DELTA; text: string }
     | { type: typeof BATCH_STREAM.events.TERMINAL; response: unknown }
   );
 function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
   return batchBoundary(() => {
+    const type =
+      value && typeof value === 'object' && 'type' in value
+        ? value.type
+        : undefined;
     const delta =
       !!value &&
       typeof value === 'object' &&
@@ -45,7 +50,9 @@ function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
       'requestDigest',
       'sequence',
       'type',
-      delta ? 'text' : 'response',
+      ...(type === BATCH_STREAM.events.PROGRESS
+        ? []
+        : [delta ? 'text' : 'response']),
     ]);
     if (row.version !== BATCH_CHANNEL.version) return batchFail();
     const header = {
@@ -54,6 +61,8 @@ function parseBatchStreamEvent(value: unknown): BatchStreamEvent {
       requestDigest: controlHex(row.requestDigest),
       sequence: controlInteger(row.sequence, 0, BATCH_STREAM.maxEvents - 1),
     };
+    if (row.type === BATCH_STREAM.events.PROGRESS)
+      return { ...header, type: row.type };
     if (row.type === BATCH_STREAM.events.DELTA) {
       const text = freeExecutionText(row.text, BATCH_STREAM.deltaBytes);
       if (!text) return batchFail();
@@ -91,9 +100,11 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
   let ended = false;
   let failed = false;
   return {
-    async accept(
-      value: unknown,
-    ): Promise<{ delta?: string; terminal?: BatchChannelResponse }> {
+    async accept(value: unknown): Promise<{
+      progress?: true;
+      delta?: string;
+      terminal?: BatchChannelResponse;
+    }> {
       if (ended || failed) return batchFail();
       try {
         const event = parseBatchStreamEvent(value);
@@ -109,6 +120,8 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
         )
           return batchFail(SESSION_CODES.BINDING);
         sequence++;
+        if (event.type === BATCH_STREAM.events.PROGRESS)
+          return { progress: true };
         if (event.type === BATCH_STREAM.events.DELTA) {
           if (sequence >= BATCH_STREAM.maxEvents)
             return batchFail(SESSION_CODES.LIMIT);

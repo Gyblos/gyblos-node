@@ -97,7 +97,7 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
-      exchange: (request, peer, signal, onDelta, blocks, blockMode, route) =>
+      exchange: (request, peer, signal, ...tail) =>
         run(state, signal, async () => {
           signal.throwIfAborted();
           const current = await host(state, peer);
@@ -106,10 +106,7 @@ export async function startSellerSessionHost(
               request,
               peer,
               signal,
-              onDelta,
-              blocks,
-              blockMode,
-              route,
+              ...tail,
             );
             return reply;
           } finally {

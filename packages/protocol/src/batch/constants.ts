@@ -14,6 +14,11 @@ export const BATCH_CHANNEL = {
   requestDomain: 'gyblos/session-request/v4\n',
   replyDomain: 'gyblos/session-rpc/v4\n',
 } as const;
+export const LEGACY_SESSION_LIMITS = {
+  inputBytes: 65536,
+  maxOutputTokens: 128,
+} as const;
+
 export function withBatchOutputLimit<T extends { maxTokens: number }>(
   input: T,
 ): Omit<T, 'maxTokens'> & { maxTokens: number } {
@@ -38,5 +43,5 @@ export const BATCH_STREAM = {
   deltaBytes: 8192,
   maxEvents: FREE_STREAM.maxEvents,
   errorReserveBytes: 2048,
-  events: { DELTA: 'delta', TERMINAL: 'terminal' },
+  events: { DELTA: 'delta', TERMINAL: 'terminal', PROGRESS: 'progress' },
 } as const;

@@ -94,7 +94,12 @@ export function generationWindow(
         };
         timer = setTimeout(
           expire,
-          Math.max(0, Math.min(deadline - now(), TRANSPORT_TIMEOUTS.requestMs)),
+          Math.max(
+            0,
+            cancelOnAbort
+              ? deadline - now()
+              : Math.min(deadline - now(), TRANSPORT_TIMEOUTS.requestMs),
+          ),
         );
       });
       const running = Promise.resolve().then(() => {

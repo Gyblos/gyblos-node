@@ -58,6 +58,7 @@ interface BlockReader {
   stage: BlockStage;
   onDelta: (text: string) => Promise<void>;
   index: number;
+  progress: () => void;
 }
 async function nextFrame(state: BlockReader, waitMs: number) {
   const maximum = state.incoming.remaining() - CONTROL_LIMITS.prefixBytes;
@@ -74,7 +75,12 @@ async function nextFrame(state: BlockReader, waitMs: number) {
 }
 async function nextCheckpoint(state: BlockReader) {
   state.check();
-  const frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  let frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  while (frame.kind === SESSION_BLOCK_KINDS.PROGRESS) {
+    matchBlockBinding(frame, state.binding, state.index);
+    state.progress();
+    frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  }
   reportedFailure(frame, state.binding, state.index);
   if (frame.kind !== SESSION_BLOCK_KINDS.CHECKPOINT) return batchFail();
   if (
@@ -168,6 +174,7 @@ export async function readBatchBlocks(
   stage: BlockStage,
   onDelta: (text: string) => Promise<void>,
   initialBytes: number,
+  progress: () => void,
 ) {
   const binding = {
     channelId: request.params.channelId,
@@ -193,6 +200,7 @@ export async function readBatchBlocks(
     outgoing: blockBudget(BATCH_CHANNEL.requestBytes, initialBytes),
     incoming: blockBudget(BATCH_CHANNEL.responseBytes),
     index: 0,
+    progress,
   };
   const poison = () => {
     try {

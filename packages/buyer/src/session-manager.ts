@@ -63,7 +63,10 @@ type Winner = Awaited<ReturnType<typeof selectWinner>>;
 export interface SessionState {
   activeRequest?: (id: string, seller: string) => boolean;
   openingIntent?: AsyncLocalStorage<string | undefined>;
-  selections: Map<string, Winner & { permission?: BuyerApiKeyOperation }>;
+  selections: Map<
+    string,
+    Winner & { permission?: BuyerApiKeyOperation; progress?: () => void }
+  >;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
@@ -334,6 +337,8 @@ export function makeManager(
     transport: {
       relayOnly,
       relayAllowed,
+      onProgress: (request) =>
+        state.selections.get(request.quote.offer.requestId)?.progress?.(),
       beforeExecute: (request) =>
         state.sending.get(request.quote.offer.requestId)?.(),
     },
