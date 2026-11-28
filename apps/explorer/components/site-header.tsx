@@ -1,4 +1,3 @@
-import { Search } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -31,16 +30,9 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
             <NavLinks />
           </nav>
         </div>
-        <div className="flex items-center gap-x-3">
+        <div className="ms-auto flex items-center gap-x-3">
           <LiveRefresh updatedAt={Date.now()} />
           <NetworkSelect />
-          <Link
-            href="/search"
-            aria-label="Search Explorer"
-            className="flex size-8 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
-          >
-            <Search aria-hidden size={15} />
-          </Link>
         </div>
       </div>
     </header>
