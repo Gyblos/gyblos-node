@@ -304,10 +304,14 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         true,
         Math.max(1, context.terms.expiresAt - options.now()),
       ),
-    checkAgentLimits: (quote: SignedOfferV2, signal: AbortSignal) =>
+    checkAgentLimits: (
+      quote: SignedOfferV2,
+      signal: AbortSignal,
+      terms = context.terms,
+    ) =>
       exclusive(
         context,
-        (current) => verifyPreparation(context, quote, current, true),
+        (current) => verifyPreparation(context, quote, current, true, terms),
         signal,
       ),
     recoverApproval: (signal?: AbortSignal) =>

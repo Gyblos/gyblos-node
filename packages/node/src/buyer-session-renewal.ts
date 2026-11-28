@@ -144,7 +144,10 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (extended) {
     if (switching)
       await prepareNewChannel(options, quote, proposed, signal, true);
-    else await opened.host.checkAgentLimits(quote, signal);
+    else if (snapshot.state === SESSION_STATES.CLOSED)
+      await opened.host.checkAgentLimits(quote, signal, proposed);
+    else if (options.now() < opened.terms.expiresAt)
+      await opened.host.checkAgentLimits(quote, signal);
   }
   const settlement = snapshot.channelId
     ? ((await opened.host.reconcile(signal)) ??

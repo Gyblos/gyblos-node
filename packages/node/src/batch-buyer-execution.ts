@@ -123,8 +123,9 @@ export async function verifyPreparation<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   signal: AbortSignal,
   extended: boolean,
+  terms = context.terms,
 ) {
-  const { rpc, options, terms } = context;
+  const { rpc, options } = context;
   try {
     const prepared = await rpc(
       BATCH_METHODS.PREPARE,
@@ -186,12 +187,21 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   const { input } = recountSessionInput(quote, data, context.options.meter);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
-  await verify(signal);
+  const verifyUnsent = () =>
+    verify(signal).catch((error: unknown) => {
+      if (batchError(error).code === PAID_EXECUTION_CODES.EXPIRED)
+        throw new UnsentChannelRequestError(
+          terms.sellerNodeId,
+          batchError(error),
+        );
+      throw error;
+    });
+  await verifyUnsent();
   const extended = requiresAgentLimits(input);
   if (!options.preparation?.consume(quote, terms, blockMode, extended)) {
     await verifyPreparation(context, quote, signal, extended);
   }
-  await verify(signal);
+  await verifyUnsent();
   const release = options.unsentRelease?.(quote.offer.requestId);
   const { request, started } = await recoverBuyerOpening(
     options.buyer,

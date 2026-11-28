@@ -330,3 +330,30 @@ void test('a legacy seller cannot receive a deposit for an extended paid request
     );
   assert.ok(next.value.text);
 });
+
+void test('expiry during the final local recount releases the unsent delegated request', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const manager = f.buyer();
+  await manager.execute(
+    await f.quote(1),
+    CONVERSATION_INPUT,
+    new AbortController().signal,
+  );
+  const quote = await f.quote(2, { maxTokens: 256, maxAtomic: '1000' });
+  const chat = f.meter.chat.bind(f.meter);
+  let counts = 0;
+  t.mock.method(f.meter, 'chat', (...args: Parameters<typeof chat>) => {
+    if (++counts === 2) f.rig.time(quote.offer.expiresAt);
+    return chat(...args);
+  });
+  await assert.rejects(
+    manager.execute(
+      quote,
+      { ...CONVERSATION_INPUT, maxTokens: 256 },
+      new AbortController().signal,
+    ),
+    UnsentChannelRequestError,
+  );
+  assert.equal(f.generated.length, 1);
+});
