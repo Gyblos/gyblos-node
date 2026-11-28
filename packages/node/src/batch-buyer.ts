@@ -5,11 +5,14 @@ import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import {
+  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
   batchError,
+  batchExecutionInput,
   batchFail,
+  batchRequestMs,
   matchBatchTerms,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -286,6 +289,21 @@ async function close<Remote extends BatchDestination>(
     return batchFail(SESSION_CODES.UNVERIFIED);
   return observed;
 }
+function requestTimeout(
+  quote: SignedOfferV2,
+  input: FreeExecutionBuildInput,
+  remaining: number,
+) {
+  let requestMs: number;
+  try {
+    requestMs =
+      batchRequestMs(batchExecutionInput(quote, input)) +
+      AGENT_REQUEST_LIMITS.buyerMarginMs;
+  } catch {
+    requestMs = TRANSPORT_TIMEOUTS.requestMs;
+  }
+  return Math.max(1, Math.min(remaining, requestMs));
+}
 export function createBuyerBatchSession<Remote extends BatchDestination>(
   options: BuyerBatchSessionOptions<Remote>,
 ) {
@@ -302,7 +320,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         (current) => runBuyerBatch(context, quote, input, current, onDelta),
         signal,
         true,
-        Math.max(1, context.terms.expiresAt - options.now()),
+        requestTimeout(quote, input, context.terms.expiresAt - options.now()),
       ),
     checkAgentLimits: (
       quote: SignedOfferV2,

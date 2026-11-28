@@ -6,6 +6,7 @@ import {
 import { batchError, batchFail } from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { createLongRequestGate } from './seller-long-requests';
 import {
   startSellerSessions,
   type SellerSessionHost,
@@ -14,6 +15,7 @@ import {
 
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
+  longRequests?: boolean;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
@@ -22,6 +24,7 @@ interface State {
   hosts: Map<string, SellerSessionHost>;
   active?: Promise<unknown>;
   closed: boolean;
+  long: ReturnType<typeof createLongRequestGate>;
 }
 async function host(state: State, peer: string) {
   let current = state.hosts.get(peer);
@@ -85,6 +88,7 @@ export async function startSellerSessionHost(
     options,
     hosts: new Map(),
     closed: false,
+    long: createLongRequestGate(options.longRequests ?? true, options.now),
   };
   try {
     // Recovery does not depend on the newly configured capacity.
@@ -100,7 +104,9 @@ export async function startSellerSessionHost(
       exchange: (request, peer, signal, ...tail) =>
         run(state, signal, async () => {
           signal.throwIfAborted();
+          const cut = state.long.admit(request, peer);
           const current = await host(state, peer);
+          const charged = current.chargedAtomic?.();
           try {
             const reply = await current.service.exchange(
               request,
@@ -109,6 +115,10 @@ export async function startSellerSessionHost(
               ...tail,
             );
             return reply;
+          } catch (error) {
+            if (cut && signal.aborted && current.chargedAtomic?.() === charged)
+              cut();
+            throw error;
           } finally {
             // An OPEN with a lost acknowledgement still owns its live recovery timer.
             if (!current.ownsSession?.()) {

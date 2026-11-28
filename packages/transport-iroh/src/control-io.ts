@@ -32,7 +32,6 @@ export async function writeControlFrame(
   await stream.send.writeAll([...encodeControlFrame(value, maximum)]);
   await stream.send.finish();
 }
-// One absolute deadline covers ingress, policy/signing and egress; cancellation never returns late data.
 export async function controlDeadline<T>(
   run: (signal: AbortSignal, progress: () => void) => Promise<T>,
   milliseconds: number,

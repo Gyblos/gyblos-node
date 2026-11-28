@@ -5,6 +5,7 @@ import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BATCH_CHANNEL,
   batchFail,
+  batchRequestMs,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
@@ -170,7 +171,10 @@ export async function createSellerBlockPlan(
     target > BATCH_CHANNEL.maxOutputTokens
   )
     return batchFail(SESSION_CODES.LIMIT);
-  const deadline = options.terms.expiresAt - BATCH_SESSION_DEFAULTS.operationMs;
+  const deadline = Math.min(
+    options.now() + batchRequestMs(request.input),
+    options.terms.expiresAt - BATCH_SESSION_DEFAULTS.operationMs,
+  );
   const pending = {
     requestId: request.requestId,
     requestDigest: await sessionBlockRequestDigest(request),

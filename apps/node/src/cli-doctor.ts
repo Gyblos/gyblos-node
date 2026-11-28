@@ -92,6 +92,9 @@ export async function doctor(
     );
     if (report.offers)
       stdout(`  free buyers ${maxFreeBuyers}/day across all offers\n`);
+    stdout(
+      `  long paid   ${report.limits.longRequests ? 'on' : 'off'} (over 128 output tokens or 64 KiB of input)\n`,
+    );
   }
   const failures = report.checks.filter(
     (check) => check.status === DOCTOR_STATUS.FAIL,

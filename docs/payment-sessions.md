@@ -219,13 +219,6 @@ session avoids a new deposit, not that cost. The conversation must fit:
   4,096 output tokens;
 - the model's context and the signed quote's budget.
 
-Update sellers before buyers when rolling out these higher bounds. Before
-signing a deposit for a request above the legacy bounds, the buyer confirms
-support with a request-bound PREPARE. Older sellers reject the probe. Financial
-signatures and channel recovery keep their original formats. During extended
-execution, content-free progress frames can extend the idle timeout while a tool
-call is generated. They authorize no payment.
-
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
 suggests `/new`. Without a session, `pnpm buyer:chat` accepts one user turn per
 paid question.
@@ -233,6 +226,36 @@ paid question.
 Control queries and receipt exchanges have their own admission and don't hold a
 generation slot. Neither the answer nor the next question waits for receipt
 storage, and a receipt failure never retries the prompt.
+
+### Long requests
+
+A request above 128 output tokens or 64 KiB of input is a long request. Update
+sellers before buyers when rolling out these higher bounds
+([upgrading](#upgrading-and-downgrading)).
+
+- Before signing a deposit for a long request, the buyer confirms support with a
+  request-bound PREPARE. Older sellers reject the probe, and so does a seller
+  whose operator set `[limits] long_requests = false`. The buyer then tries
+  another seller; if none accepts, the answer explains that the seller must
+  update or has long requests off. There is no fallback to 128 tokens.
+- Financial signatures and channel recovery keep their original formats.
+- Every request has an absolute deadline that progress never extends: 180
+  seconds within the former bounds; for a long request, 180 seconds plus 10 ms
+  per estimated input token (4 bytes each) plus 100 ms per output token above
+  128, at most 20 minutes (`batchRequestMs`). The seller stops generating at
+  that deadline and the buyer gives up 10 seconds later.
+- During a long request the seller may send content-free progress frames, at
+  most one every 10 seconds. They renew idle timers but authorize no payment.
+  The buyer refuses progress on a request within the former bounds and after 128
+  frames.
+- The input is billed with the first answer block, so a long request cut while
+  the seller still reads it pays nothing. A seller counts that unpaid time per
+  buyer: after 10 minutes of cut, unpaid long requests in one hour, it refuses
+  that buyer's long requests until the hour passes. Short requests stay open.
+- Nothing reaches the HTTP client before the first text, so a client must wait
+  up to the absolute deadline for response headers. Node's `fetch` gives up on
+  headers after 5 minutes by default; raise that limit for long agent requests.
+  `pnpm buyer:chat` waits up to 20 minutes and 10 seconds.
 
 ### Streaming
 
@@ -498,6 +521,10 @@ downgrade.
   claims nor withdraws a beta.11 buyer's per-request funds: settle or withdraw
   them with beta.11 before updating.
 
+- Long requests (above 128 output tokens or 64 KiB of input) need an updated
+  seller. Update sellers first: an older seller refuses the long-request PREPARE
+  before any deposit, and the buyer tries another seller or explains the refusal
+  ([long requests](#long-requests)).
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.

@@ -51,6 +51,18 @@ async function send(
   check();
   state.sequence++;
 }
+async function exclusive(state: StreamState, run: () => Promise<void>) {
+  let drained = () => {};
+  state.emitting = new Promise<void>((resolve) => {
+    drained = resolve;
+  });
+  try {
+    await run();
+  } finally {
+    drained();
+    state.emitting = undefined;
+  }
+}
 async function emit(
   state: StreamState,
   text: string,
@@ -58,11 +70,7 @@ async function emit(
   write: Write,
 ) {
   if (state.sealed || state.emitting) return batchFail(SESSION_CODES.LIMIT);
-  let drained = () => {};
-  state.emitting = new Promise<void>((resolve) => {
-    drained = resolve;
-  });
-  try {
+  await exclusive(state, async () => {
     for (const chunk of batchStreamDeltas(text)) {
       if (state.sealed) return batchFail();
       state.outputBytes += new TextEncoder().encode(chunk).length;
@@ -84,10 +92,28 @@ async function emit(
         write,
       );
     }
-  } finally {
-    drained();
-    state.emitting = undefined;
-  }
+  });
+}
+async function progress(state: StreamState, check: () => void, write: Write) {
+  if (
+    state.sealed ||
+    state.emitting ||
+    state.sequence >= BATCH_STREAM.maxEvents - 1
+  )
+    return;
+  await exclusive(state, () =>
+    send(
+      state,
+      {
+        ...state.header,
+        sequence: state.sequence,
+        type: BATCH_STREAM.events.PROGRESS,
+      },
+      BATCH_CHANNEL.responseBytes - BATCH_STREAM.errorReserveBytes,
+      check,
+      write,
+    ),
+  );
 }
 function terminal(state: StreamState, response: BatchChannelResponse) {
   const header = {
@@ -138,19 +164,7 @@ export async function streamBatchResponse(
         undefined,
         undefined,
         undefined,
-        engineProgress(request, () =>
-          send(
-            state,
-            {
-              ...state.header,
-              sequence: state.sequence,
-              type: BATCH_STREAM.events.PROGRESS,
-            },
-            BATCH_CHANNEL.responseBytes - BATCH_STREAM.errorReserveBytes,
-            check,
-            write,
-          ),
-        ),
+        engineProgress(request, () => progress(state, check, write)),
       ),
     );
   } catch (error) {

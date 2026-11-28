@@ -90,6 +90,11 @@ Code, necesitan un vendedor que sirva un modelo más grande.
 
 Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
 
+Una solicitud larga puede tardar hasta 20 minutos, y no llega nada antes de las primeras palabras de la
+respuesta. Si tu herramienta o tu código fija su propio tiempo límite, permite ese tiempo. Los vendedores que no
+se han actualizado, o que apagaron las solicitudes largas, las rechazan; la respuesta lo indica, y pedir 128
+tokens de salida o menos funciona con ellos.
+
 ## Usa la key en tu propio código [#usar-la-key]
 
 En los comandos de abajo, define `BASE_URL` con la Base URL que copiaste y `GYBLOS_API_KEY` con tu key.

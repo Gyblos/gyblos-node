@@ -1,12 +1,16 @@
 import {
+  AGENT_REQUEST_LIMITS,
   BATCH_METHODS,
+  batchFail,
   requiresAgentLimits,
   type BatchChannelRequest,
+  type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 // Drains native session I/O and checks cancellation between prefix, body and EOF; no policy.
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
@@ -68,5 +72,29 @@ export function engineProgress(
     if (now < next) return;
     next = now + IROH_DEADLINES.engineProgressMs;
     await publish();
+  };
+}
+
+export function clientProgress(
+  request: BatchChannelRequest,
+  refresh: () => void,
+  onProgress?: (request: BatchExecutionRequest) => void,
+) {
+  const execution =
+    request.method === BATCH_METHODS.EXECUTE ? request.params : undefined;
+  const extended = !!execution && requiresAgentLimits(execution.input);
+  let frames = 0;
+  const renew = () => {
+    refresh();
+    if (execution) onProgress?.(execution);
+  };
+  return {
+    text: renew,
+    frame() {
+      frames++;
+      if (!extended || frames > AGENT_REQUEST_LIMITS.progressFrames)
+        return batchFail(SESSION_CODES.LIMIT);
+      renew();
+    },
   };
 }

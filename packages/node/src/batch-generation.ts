@@ -10,6 +10,7 @@ import {
   BatchChannelError,
   batchError,
   batchFail,
+  batchRequestMs,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import {
@@ -94,7 +95,10 @@ export async function generateBatch(
       batchLiveOffer(request.quote.offer, [live], now());
     },
     outputTokens: request.input.maxTokens,
-    deadline: session.snapshot().expiresAt,
+    deadline: Math.min(
+      session.snapshot().expiresAt,
+      now() + batchRequestMs(request.input),
+    ),
     errors: {
       timeout: () => new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT),
       cancelled: () => new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED),

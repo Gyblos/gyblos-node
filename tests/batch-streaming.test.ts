@@ -2,8 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { runBatchSellerExecution } from '@gyblos/node/batch-session';
-import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
+import {
+  UnsentChannelRequestError,
+  UnsentLongRequestError,
+} from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
@@ -279,24 +283,45 @@ void test('lost streamed approval ACK recovers only the original financial appro
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 
-void test('an active paid generation can finish past the initial transport window', async (t) => {
+async function stepped(steps: number, stepMs: number, maxTokens: number) {
   const f = await batchConversation();
-  t.after(f.close);
   f.offers.generate(async (input) => {
-    for (const text of ['o', 'k', '!']) {
-      f.rig.time(f.rig.now() + 90_000);
+    for (const text of ['o', 'k', '!'].slice(0, steps)) {
+      f.rig.time(f.rig.now() + stepMs);
       await input.onText?.(text);
     }
     return result('ok!');
   });
-  const reply = await f
-    .buyer()
-    .execute(
-      await f.quote(1),
-      CONVERSATION_INPUT,
-      new AbortController().signal,
-    );
-  assert.equal(reply.value.text, 'ok!');
+  const quote =
+    maxTokens > 128
+      ? await f.quote(1, { maxTokens, maxAtomic: '1000' })
+      : await f.quote(1);
+  return {
+    f,
+    run: () =>
+      f
+        .buyer()
+        .execute(
+          quote,
+          { ...CONVERSATION_INPUT, maxTokens },
+          new AbortController().signal,
+        ),
+  };
+}
+
+void test('an active long paid generation can finish past three minutes within its own deadline', async (t) => {
+  const { f, run } = await stepped(3, 62_000, 256);
+  t.after(f.close);
+  assert.equal((await run()).value.text, 'ok!');
+});
+
+void test('a paid generation is cut at its absolute deadline even while it keeps producing text', async (t) => {
+  const long = await stepped(3, 70_000, 256);
+  t.after(long.f.close);
+  await assert.rejects(long.run(), { code: PAID_EXECUTION_CODES.TIMEOUT });
+  const short = await stepped(3, 90_000, CONVERSATION_INPUT.maxTokens);
+  t.after(short.f.close);
+  await assert.rejects(short.run(), { code: PAID_EXECUTION_CODES.TIMEOUT });
 });
 
 void test('a legacy seller cannot receive a deposit for an extended paid request', async (t) => {
@@ -319,7 +344,14 @@ void test('a legacy seller cannot receive a deposit for an extended paid request
         { ...CONVERSATION_INPUT, maxTokens: 256 },
         new AbortController().signal,
       ),
-    UnsentChannelRequestError,
+    (error: unknown) => {
+      assert.ok(error instanceof UnsentLongRequestError);
+      const view = classifyPaidError(error);
+      assert.equal(view?.neverSent, true);
+      assert.match(view?.detail ?? '', /older Gyblos version/);
+      assert.match(view?.detail ?? '', /128 output tokens or fewer/);
+      return true;
+    },
   );
   assert.deepEqual(f.rig.calls, []);
   const next = await f

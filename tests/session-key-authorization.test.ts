@@ -237,3 +237,42 @@ void test('cancelling a durable pooled key reservation releases it once before c
   assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
   assert.equal(snapshot.keys[0]?.spentAtomic, '0');
 });
+
+void test('a long pooled request is authorized before the seller sees its quote', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(() => f.close());
+  const refused = new Error('synthetic revoked key');
+  let connections = 0;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    openingSupportsBlocks: false,
+    endpoint: {
+      ...f.options.endpoint,
+      connect: async (...args) => {
+        connections++;
+        return f.options.endpoint.connect(...args);
+      },
+    },
+    authorizeRequest: async () => {
+      throw refused;
+    },
+  });
+  t.after(() => buyer.close());
+  const offer = f.offers[0]!;
+  await assert.rejects(
+    buyer.execute(
+      await offer.quote(1, {
+        maxTokens: 256,
+        maxAtomic: '1000',
+        prices: {
+          inputAtomicPerMtok: '1000000',
+          outputAtomicPerMtok: '1000000',
+        },
+      }),
+      { ...offer.input, maxTokens: 256 },
+      new AbortController().signal,
+    ),
+    (error) => error === refused,
+  );
+  assert.equal(connections, 0);
+});

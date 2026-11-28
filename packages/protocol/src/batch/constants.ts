@@ -17,6 +17,15 @@ export const BATCH_CHANNEL = {
 export const LEGACY_SESSION_LIMITS = {
   inputBytes: 65536,
   maxOutputTokens: 128,
+  requestMs: 180_000,
+} as const;
+export const AGENT_REQUEST_LIMITS = {
+  bytesPerInputToken: 4,
+  msPerInputToken: 10,
+  msPerOutputToken: 100,
+  maxRequestMs: 20 * 60 * 1000,
+  buyerMarginMs: 10_000,
+  progressFrames: 128,
 } as const;
 
 export function withBatchOutputLimit<T extends { maxTokens: number }>(

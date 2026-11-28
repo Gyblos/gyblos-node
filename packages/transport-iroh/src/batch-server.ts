@@ -9,6 +9,7 @@ import {
   BatchChannelError,
   batchChannelResponse,
   batchError,
+  batchRequestMs,
   parseBatchChannelRequest,
   type BatchChannelRequest,
   type BatchChannelResponse,
@@ -102,32 +103,40 @@ async function respondExecution(
       limits.progress?.();
       return value;
     });
-  if (limits.blocks)
-    return streamBatchBlocks(
+  const absolute = setTimeout(cancel, batchRequestMs(request.params.input));
+  try {
+    if (limits.blocks)
+      return await streamBatchBlocks(
+        request,
+        stream,
+        admitted,
+        peer,
+        signal,
+        check,
+        stage,
+      );
+    await streamBatchResponse(
       request,
-      stream,
       admitted,
       peer,
       signal,
       check,
-      stage,
+      (bytes) =>
+        stage(
+          stream.send.writeAll([...bytes]),
+          limits.egressMs ?? IROH_DEADLINES.egressMs,
+        ),
+      cancel,
     );
-  await streamBatchResponse(
-    request,
-    admitted,
-    peer,
-    signal,
-    check,
-    (bytes) =>
-      stage(
-        stream.send.writeAll([...bytes]),
-        limits.egressMs ?? IROH_DEADLINES.egressMs,
-      ),
-    cancel,
-  );
-  check();
-  await stage(stream.send.finish(), limits.egressMs ?? IROH_DEADLINES.egressMs);
-  check();
+    check();
+    await stage(
+      stream.send.finish(),
+      limits.egressMs ?? IROH_DEADLINES.egressMs,
+    );
+    check();
+  } finally {
+    clearTimeout(absolute);
+  }
 }
 async function respond(
   stream: ControlStream,

@@ -60,6 +60,7 @@ import {
 export {
   UnsentSellerChoiceError,
   UnsentChannelRequestError,
+  UnsentLongRequestError,
 } from './buyer-channel-prepare';
 
 export interface BuyerSessionOptions<Remote extends BatchDestination> {

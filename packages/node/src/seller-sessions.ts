@@ -55,6 +55,7 @@ export interface SellerSessionOptions {
 }
 export interface SellerSessionHost {
   ownsSession?: () => boolean;
+  chargedAtomic?: () => string | undefined;
   service: BatchChannelService;
   close(): Promise<void>;
 }
@@ -254,6 +255,13 @@ export async function startSellerSessions(
     }
   };
   return {
+    chargedAtomic: () => {
+      try {
+        return state.current?.session.snapshot().cumulativeAtomic;
+      } catch {
+        return undefined;
+      }
+    },
     ownsSession: () => {
       if (!state.current) return false;
       try {

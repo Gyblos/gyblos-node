@@ -13,6 +13,7 @@ import {
 } from './batch-channel-validation';
 import { batchInputBoundary } from './batch-input';
 import {
+  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   LEGACY_SESSION_LIMITS,
@@ -249,12 +250,28 @@ export function buildBatchExecutionRequest(
   );
 }
 
+function inputBytes(input: BatchExecutionRequest['input']) {
+  return input.messages.reduce(
+    (bytes, message) => bytes + toolMessageBytes(message),
+    toolsBytes(input.tools),
+  );
+}
 export function requiresAgentLimits(input: BatchExecutionRequest['input']) {
   return (
     input.maxTokens > LEGACY_SESSION_LIMITS.maxOutputTokens ||
-    input.messages.reduce(
-      (bytes, message) => bytes + toolMessageBytes(message),
-      toolsBytes(input.tools),
-    ) > LEGACY_SESSION_LIMITS.inputBytes
+    inputBytes(input) > LEGACY_SESSION_LIMITS.inputBytes
+  );
+}
+export function batchRequestMs(input: BatchExecutionRequest['input']) {
+  if (!requiresAgentLimits(input)) return LEGACY_SESSION_LIMITS.requestMs;
+  const reading =
+    Math.ceil(inputBytes(input) / AGENT_REQUEST_LIMITS.bytesPerInputToken) *
+    AGENT_REQUEST_LIMITS.msPerInputToken;
+  const answering =
+    Math.max(0, input.maxTokens - LEGACY_SESSION_LIMITS.maxOutputTokens) *
+    AGENT_REQUEST_LIMITS.msPerOutputToken;
+  return Math.min(
+    AGENT_REQUEST_LIMITS.maxRequestMs,
+    LEGACY_SESSION_LIMITS.requestMs + reading + answering,
   );
 }

@@ -75,6 +75,24 @@ export class UnsentChannelRequestError extends Error {
   }
 }
 
+export class UnsentLongRequestError extends UnsentChannelRequestError {
+  constructor(nodeId: string, cause: unknown) {
+    super(nodeId, cause);
+    this.name = 'UnsentLongRequestError';
+  }
+}
+
+export function refusedLongRequest(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return error;
+  if (remotePreparationBusy(error))
+    return new UnsentChannelRequestError(nodeId, error);
+  return new UnsentLongRequestError(nodeId, error);
+}
+
 async function withChannelAuthorization<T>(
   authorize: BuyerSessionOptions<BatchDestination>['authorizeRequest'],
   quote: SignedOfferV2,
@@ -210,8 +228,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
       if (remotePreparationBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId);
     }
-    if (extended)
-      throw new UnsentChannelRequestError(terms.sellerNodeId, error);
+    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
     throw error;
   } finally {
     await client.close();
@@ -229,8 +246,9 @@ export async function prepareOpening<Remote extends BatchDestination>(
   extended: boolean,
   start: StartChannelWork,
 ) {
-  if (extended) return prepareNewChannel(options, quote, terms, signal, true);
-  if (options.openingSupportsBlocks !== undefined)
-    return start(() => prepareNewChannel(options, quote, terms, signal));
+  if (extended || options.openingSupportsBlocks !== undefined)
+    return start(() =>
+      prepareNewChannel(options, quote, terms, signal, extended),
+    );
   return options.preparation;
 }

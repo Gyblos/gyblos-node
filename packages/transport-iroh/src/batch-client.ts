@@ -35,7 +35,7 @@ import type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-import { readBatchFrame } from './batch-io';
+import { clientProgress, readBatchFrame } from './batch-io';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
@@ -293,11 +293,11 @@ function exchange<Remote extends BatchDestination>(
       const bytes = encodeControlFrame(request, BATCH_CHANNEL.requestBytes);
       return controlDeadline(
         (signal, refresh) => {
-          const progress = () => {
-            refresh();
-            if (request.method === BATCH_METHODS.EXECUTE)
-              state.options.onProgress?.(request.params);
-          };
+          const progress = clientProgress(
+            request,
+            refresh,
+            state.options.onProgress,
+          );
           return track(
             state,
             requestReply(
@@ -306,9 +306,9 @@ function exchange<Remote extends BatchDestination>(
               bytes,
               signal,
               markSent,
-              progress,
+              progress.frame,
               async (text) => {
-                if (text) progress();
+                if (text) progress.text();
                 await onDelta(text);
               },
               blocks,

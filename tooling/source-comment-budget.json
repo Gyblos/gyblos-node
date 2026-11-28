@@ -1146,7 +1146,7 @@
   "packages/transport-iroh/src/connection-rate.ts": 2,
   "packages/transport-iroh/src/constants.ts": 7,
   "packages/transport-iroh/src/control-client.ts": 2,
-  "packages/transport-iroh/src/control-io.ts": 4,
+  "packages/transport-iroh/src/control-io.ts": 3,
   "packages/transport-iroh/src/control-server.ts": 3,
   "packages/transport-iroh/src/deadline.ts": 1,
   "packages/transport-iroh/src/endpoint.ts": 3,

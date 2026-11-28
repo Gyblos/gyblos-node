@@ -38,6 +38,13 @@ export const BATCH_SESSION_DEFAULTS = {
   maxWithdrawDelaySeconds: 3600,
 } as const;
 
+export const SELLER_LONG_REQUESTS = {
+  windowMs: 60 * 60 * 1000,
+  unpaidBudgetMs: 10 * 60 * 1000,
+  maxBuyers: 1024,
+  maxCuts: 64,
+} as const;
+
 export const BUYER_DEPOSIT_MINIMUM_HINT = `Set session.depositAtomic to at least ${BATCH_SESSION_DEFAULTS.minDepositAtomic} (0.01 USDC) to open a payment channel.`;
 
 // Written by guided buyer setup. The separate request ceiling still controls spending.

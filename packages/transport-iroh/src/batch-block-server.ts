@@ -46,6 +46,7 @@ interface BlockWriter {
   active: boolean;
   failed: boolean;
   broken: boolean;
+  progress?: Promise<void>;
 }
 async function writeBlock(
   state: BlockWriter,
@@ -75,6 +76,7 @@ async function exchangeCheckpoint(
     return batchFail(SESSION_CODES.BUSY);
   state.active = true;
   try {
+    await state.progress;
     matchBlockBinding(value, state.binding, state.index);
     const digest = await sessionBlockDigest(value);
     const ack: SessionBlockFrame = {
@@ -124,6 +126,20 @@ async function exchangeCheckpoint(
     state.active = false;
   }
 }
+async function progress(state: BlockWriter) {
+  if (state.active || state.ended || state.failed || state.progress) return;
+  state.progress = writeBlock(state, {
+    ...state.binding,
+    version: SESSION_BLOCKS.version,
+    index: state.index,
+    kind: SESSION_BLOCK_KINDS.PROGRESS,
+  });
+  try {
+    await state.progress;
+  } finally {
+    state.progress = undefined;
+  }
+}
 export async function streamBatchBlocks(
   request: Extract<
     BatchChannelRequest,
@@ -166,14 +182,7 @@ export async function streamBatchBlocks(
       (value, accept) => exchangeCheckpoint(state, value, accept),
       true,
       undefined,
-      engineProgress(request, () =>
-        writeBlock(state, {
-          ...binding,
-          version: SESSION_BLOCKS.version,
-          index: state.index,
-          kind: SESSION_BLOCK_KINDS.PROGRESS,
-        }),
-      ),
+      engineProgress(request, () => progress(state)),
     );
     check();
     if (!state.ended || state.active || state.failed) return batchFail();
@@ -183,6 +192,7 @@ export async function streamBatchBlocks(
     await stage(stream.send.finish(), IROH_DEADLINES.egressMs);
     check();
   } catch (error) {
+    await state.progress?.catch(() => undefined);
     if (signal.aborted || state.ended || state.broken) throw error;
     const frame: SessionBlockFrame = {
       ...binding,

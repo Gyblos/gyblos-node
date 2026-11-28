@@ -7,6 +7,7 @@ import {
   sessionApproval,
   type SessionApproval,
 } from '@gyblos/node/session-accounting';
+import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   ENGINE_DONE_REASONS,
@@ -73,7 +74,11 @@ const BOUNDS = {
   responseBytes:
     FREE_STREAM.totalBytes * SSE_FRAMING.jsonExpansion +
     FREE_STREAM.maxEvents * SSE_FRAMING.envelopeBytes,
-  timeoutMs: PAID_BUYER_HTTP_MS + UNITS.millisecondsPerSecond,
+  timeoutMs:
+    Math.max(
+      PAID_BUYER_HTTP_MS,
+      AGENT_REQUEST_LIMITS.maxRequestMs + AGENT_REQUEST_LIMITS.buyerMarginMs,
+    ) + UNITS.millisecondsPerSecond,
 } as const;
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value)

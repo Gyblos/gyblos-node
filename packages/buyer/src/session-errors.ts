@@ -15,6 +15,7 @@ import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
+  UnsentLongRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
@@ -103,6 +104,12 @@ export function classifyPaidError(error: unknown): ChatErrorView | undefined {
       ...unavailable(error.code, true),
       detail:
         'The available funds or spending limits cannot cover this request. Check the wallet balance, renewal budget and deposit cap before sending again.',
+    };
+  if (error instanceof UnsentLongRequestError)
+    return {
+      ...unavailable(error.code, true),
+      detail:
+        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It runs an older Gyblos version that must be updated, or its operator turned long requests off. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
   if (
     error instanceof UnsentOpeningError ||
