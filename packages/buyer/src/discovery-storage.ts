@@ -164,6 +164,14 @@ async function writeRows(
     await rm(temporary, { force: true });
   }
 }
+function sameDiscoveryRow(left: DiscoveryRow | undefined, right: DiscoveryRow) {
+  if (!left) return false;
+  const keys = Object.keys(left) as (keyof DiscoveryRow)[];
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => left[key] === right[key])
+  );
+}
 // Capacity refusals preserve the observed snapshot without becoming permanent storage failures.
 function admittedObservation(
   current: Map<string, DiscoveryRow>,
@@ -244,6 +252,11 @@ export async function buyerDiscoveryState(
         if (!result) {
           rows = current;
           return false;
+        }
+        const heldRow = current.get(incoming.nodeId);
+        if (sameDiscoveryRow(heldRow, result.row)) {
+          rows = current;
+          return result.accepted;
         }
         current.set(incoming.nodeId, result.row);
         await writeRows(path, directory, current);
