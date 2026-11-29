@@ -18,6 +18,7 @@ import { readQuery } from '../lib/paging';
 import type { PeriodBar } from '../lib/period-bars';
 import type { RangeDays } from '../lib/range';
 import { Flow, type FlowValue } from './board/animated-number';
+import { Button } from './board/button';
 import { ChartReadout } from './board/chart-readout';
 import { Chip } from './board/chip';
 import { cx } from './board/cx';
@@ -83,24 +84,24 @@ function MonthControl({
       <span className="text-body-medium">{current}</span>
       {months.length > 1 && (
         <div className="flex gap-1">
-          <button
+          <Button
+            variant="stepper"
             type="button"
             aria-label="Previous month"
             disabled={index <= 0}
-            className="grid size-8 pointer-fine:size-6 place-items-center rounded-md outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-signal disabled:cursor-not-allowed disabled:text-text-tertiary disabled:opacity-40"
             onClick={() => select(months[index - 1]!)}
           >
             <ChevronLeft size={16} />
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="stepper"
             type="button"
             aria-label="Next month"
             disabled={index >= months.length - 1}
-            className="grid size-8 pointer-fine:size-6 place-items-center rounded-md outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-signal disabled:cursor-not-allowed disabled:text-text-tertiary disabled:opacity-40"
             onClick={() => select(months[index + 1]!)}
           >
             <ChevronRight size={16} />
-          </button>
+          </Button>
         </div>
       )}
     </div>

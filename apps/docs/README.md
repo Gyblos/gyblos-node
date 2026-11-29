@@ -38,9 +38,9 @@ folder set the sidebar order and folder titles:
 - **Get started**: overview (`index`), how it works, requirements (`beta`) and
   the glossary of canonical terms.
 - **Sellers**: Quickstart, register and publish, models, get paid, operate,
-  identity, and install without the script.
+  identity, model verification, and install without the script.
 - **Buyers**: the desktop app and use from code.
-- **Reference**: CLI, configuration, and data and privacy.
+- **Reference**: CLI, configuration, data and privacy, and the Explorer.
 - **Help**: troubleshooting.
 
 Page slugs are stable: tests and external links depend on them. Change titles,

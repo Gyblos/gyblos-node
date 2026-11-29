@@ -3,22 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./chat-cli": "./src/chat-cli.ts",
-    "./entry": "./src/entry.ts",
-    "./withdraw-paid": "./src/withdraw-paid.ts",
-    "./agent-cli": "./src/agent-cli.ts",
-    "./free-main": "./src/free-main.ts",
-    "./init": "./src/init.ts",
-    "./setup": "./src/setup.ts"
-  },
   "dependencies": {
     "@gyblos/buyer": "workspace:*",
     "@gyblos/config": "workspace:*",
-    "@gyblos/core": "workspace:*",
     "@gyblos/node": "workspace:*",
-    "@gyblos/protocol": "workspace:*",
-    "@gyblos/runtime": "workspace:*",
-    "@gyblos/transport-iroh": "workspace:*"
+    "@gyblos/protocol": "workspace:*"
   }
 }

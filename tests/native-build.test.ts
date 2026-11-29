@@ -113,8 +113,12 @@ void test(
             NODE_OPTIONS: '--no-such-option',
           },
         }).then(
-          (result) => ({ code: 0, stdout: result.stdout }),
-          (error: { code: number; stdout: string }) => error,
+          (result) => ({
+            code: 0,
+            stdout: result.stdout,
+            stderr: result.stderr,
+          }),
+          (error: { code: number; stdout: string; stderr: string }) => error,
         );
 
       assert.equal((await gyblos('--version')).stdout, `${VERSION}\n`);
@@ -134,6 +138,18 @@ void test(
       assert.match(doctor.stdout, /OK\s+role/);
       assert.match(doctor.stdout, /run `gyblos tokenizer`/);
       assert.ok(doctor.stdout.includes(role.nodeId));
+      const buyerHelp = await gyblos('buyer', '--help');
+      assert.equal(buyerHelp.code, 0);
+      assert.match(buyerHelp.stdout, /^Usage: gyblos buyer <command>/);
+      const buyerStart = await gyblos('buyer', 'start');
+      assert.equal(buyerStart.code, 1);
+      assert.match(buyerStart.stderr, /run `gyblos buyer init` first/);
+      const buyerInit = await gyblos('buyer', 'init');
+      assert.equal(buyerInit.code, 1);
+      assert.match(
+        buyerInit.stderr,
+        /gyblos buyer init needs an interactive terminal/,
+      );
       // Everything stays in ~/.gyblos: nothing in the working directory.
       assert.deepEqual((await readdir(root)).sort(), ['account', 'out']);
       assert.deepEqual((await readdir(join(account, '.gyblos'))).sort(), [

@@ -70,7 +70,7 @@ received. A receipt contains:
 Each upload also names the uploader's role, client kind (`seller-node`, `buyer-cli` or
 `buyer-desktop`), release version, operating system and processor architecture.
 
-**Who uploads.** Release builds of the Docker seller, the native seller and the desktop app upload
+**Who uploads.** Release builds of the Docker seller, the native seller, the desktop app and the command-line buyer (`gyblos buyer`) upload
 receipts to `https://collector.gyblos.com/v1`. Receipts have no opt-out.
 
 **How.** The node sends up to 50 receipts every minute. A failed upload keeps them pending on your
@@ -134,6 +134,8 @@ To turn observations off, set `GYBLOS_OBSERVATIONS=off` in the environment of th
 - **Native seller:** add the same line to `seller.env` in the seller's home (`~/.gyblos` or
   `%USERPROFILE%\.gyblos`), then run the installer again. It reinstalls the service with the current
   `seller.env`.
+- **Command-line buyer:** start it with the variable set: `GYBLOS_OBSERVATIONS=off gyblos buyer start`.
+  In PowerShell, run `$env:GYBLOS_OBSERVATIONS = 'off'` first, then `gyblos buyer start`.
 - **Desktop app:** quit the app, then start it from a terminal with the variable set. On macOS:
 
   ```sh

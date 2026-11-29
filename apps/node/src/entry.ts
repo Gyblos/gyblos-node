@@ -6,12 +6,14 @@
 import { UPDATE } from './cli-update';
 
 export const ENTRY_COMMANDS = {
+  SELLER: 'seller',
   START: 'start',
   SETUP: 'setup',
   TOKENIZER: 'tokenizer',
   VERSION: '--version',
   // The Windows service's supervisor; the scheduled task runs it, not the seller.
   SERVICE_RUN: 'service-run',
+  BUYER: 'buyer',
 } as const;
 
 async function usage(args: readonly string[]) {
@@ -25,8 +27,9 @@ export async function run(
   const [command, ...rest] = args;
   switch (command) {
     // Each command loads only its own modules, so the long-running daemon never loads the CLI.
-    case ENTRY_COMMANDS.START:
-      if (rest.length) return usage(args);
+    case ENTRY_COMMANDS.SELLER:
+      if (rest[0] !== ENTRY_COMMANDS.START) return usage(args);
+      if (rest.length > 1) return usage(args);
       return (await import('./daemon')).start();
     case ENTRY_COMMANDS.SETUP:
       return (await import('./setup')).main(rest);
@@ -36,6 +39,11 @@ export async function run(
     case ENTRY_COMMANDS.SERVICE_RUN:
       process.exitCode = await (await import('./service-run')).serviceRun(rest);
       return;
+    case ENTRY_COMMANDS.BUYER: {
+      const code = await (await import('./buyer-entry')).run(rest);
+      if (code !== undefined) process.exitCode = code;
+      return;
+    }
     case ENTRY_COMMANDS.VERSION:
       if (rest.length) return usage(args);
       // Releases carry their version; a checkout has none.

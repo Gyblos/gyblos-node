@@ -5,10 +5,10 @@ cd /app
 command=${1:-start}
 [ "$#" -gt 0 ] && shift
 case "$command" in
-  start | setup | tokenizer) exec node --import tsx apps/node/src/bin.ts "$command" "$@" ;;
+  start) exec node --import tsx apps/node/src/bin.ts seller start "$@" ;;
+  setup | tokenizer) exec node --import tsx apps/node/src/bin.ts "$command" "$@" ;;
   gyblos)
-    # `docker compose exec seller gyblos start` would run a second daemon on the same home.
-    if [ "${1:-}" = start ]; then
+    if [ "${1:-}" = seller ] && [ "${2:-}" = start ]; then
       echo "the seller already runs in this container; use: docker compose restart seller" >&2
       exit 64
     fi

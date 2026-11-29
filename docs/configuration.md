@@ -38,10 +38,10 @@ version of this file.
 
 | Reader                                       | File                                                                                                                                  |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `gyblos start` (`pnpm node:start`)           | `GYBLOS_CONFIG` if set (it must exist), else `./config.toml` if present; the packaged release reads `config.toml` in its home instead |
-| `gyblos doctor`, `gyblos seller init`        | The same file as `gyblos start`                                                                                                       |
+| `gyblos seller start` (`pnpm node:start`)    | `GYBLOS_CONFIG` if set (it must exist), else `./config.toml` if present; the packaged release reads `config.toml` in its home instead |
+| `gyblos doctor`, `gyblos seller init`        | The same file as `gyblos seller start`                                                                                                |
 | `gyblos config validate`                     | `--config PATH`, else `./config.toml`; it ignores `GYBLOS_CONFIG`                                                                     |
-| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos start`; the buyer's role and `selection.json` own everything else                                            |
+| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos seller start`; the buyer's role and `selection.json` own everything else                                     |
 
 Relative paths resolve against the working directory, which is the repository
 root under `pnpm node:start`. The rule lives in `nodeConfigPath`
@@ -352,7 +352,7 @@ rule.
 
 ## Seller startup
 
-`gyblos start` (`pnpm node:start` in a checkout) reads the file chosen by
+`gyblos seller start` (`pnpm node:start` in a checkout) reads the file chosen by
 [Which file is read](#which-file-is-read). Without a file, or without
 `[[offers]]`, startup stops with `SELLER_OFFERS_MISSING`. Environment variables
 still override the file's settings, and an invalid value stops startup with
@@ -550,15 +550,15 @@ it. `gyblos doctor` prints the limits the seller will serve with.
 ## Seller preflight (`gyblos doctor`)
 
 ```sh
-pnpm gyblos doctor                         # reads the file gyblos start reads
-GYBLOS_CONFIG=my.toml pnpm gyblos doctor   # the file gyblos start will read with this variable
+pnpm gyblos doctor                         # reads the file gyblos seller start reads
+GYBLOS_CONFIG=my.toml pnpm gyblos doctor   # the file gyblos seller start will read with this variable
 pnpm gyblos doctor --online                # also calls remote engine APIs, checks payment accounts and the clock
 ```
 
-`doctor` has no `--config` flag: it reads exactly the file `gyblos start` reads,
-so a passing doctor and a starting seller never look at different files. It
-runs, read-only, the checks startup would fail on, and prints one line per check
-(`OK`, `WARN` or `FAIL`) with a static code and a hint:
+`doctor` has no `--config` flag: it reads exactly the file `gyblos seller start`
+reads, so a passing doctor and a starting seller never look at different files.
+It runs, read-only, the checks startup would fail on, and prints one line per
+check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 
 | Check       | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

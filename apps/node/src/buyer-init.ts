@@ -199,7 +199,7 @@ export async function runBuyerInit(
   }
   await terminal.initialize(answers);
   terminal.write(
-    'Buyer settings saved privately. Start with: pnpm buyer:chat\nUse GYBLOS_RELAYS if your seller uses another approved relay.\nPositive-price execution also needs its existing funded devnet wallet and verified tokenizer; this command prepares neither funds nor downloads.\n',
+    'Buyer settings saved privately. Start with: gyblos buyer chat\nUse GYBLOS_RELAYS if your seller uses another approved relay.\nPositive-price execution also needs its existing funded devnet wallet and verified tokenizer; this command prepares neither funds nor downloads.\n',
   );
 }
 const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
@@ -226,19 +226,19 @@ export async function main(args: string[]) {
         !Object.values(BUYER_INIT_FLAGS).some((flag) => flag === argument),
     )
   ) {
-    console.error('Usage: pnpm buyer:init [--advanced] [--help]');
+    console.error('Usage: gyblos buyer init [--advanced] [--help]');
     process.exitCode = 1;
     return;
   }
   if (args.includes(BUYER_INIT_FLAGS.HELP)) {
     stdout.write(
-      'Usage: pnpm buyer:init [--advanced]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\nInteractive devnet setup. Existing buyer settings are never overwritten.\n',
+      'Usage: gyblos buyer init [--advanced]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\nInteractive devnet setup. Existing buyer settings are never overwritten.\n',
     );
     return;
   }
   if (!stdin.isTTY) {
     console.error(
-      'buyer:init needs an interactive terminal. No settings were changed.',
+      'gyblos buyer init needs an interactive terminal. No settings were changed.',
     );
     process.exitCode = 1;
     return;
