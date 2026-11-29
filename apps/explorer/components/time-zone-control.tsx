@@ -6,6 +6,7 @@ import { useEffect, useRef, useTransition } from 'react';
 
 import { TIME_ZONE, type TimeZoneMode } from '../lib/constants';
 import {
+  effectiveMode,
   needsZoneSync,
   serializeTimeZone,
   zoneName,
@@ -57,9 +58,10 @@ export function TimeZoneControl({
     const zone = browserZone() ?? preference.local ?? TIME_ZONE.utc;
     if (store(mode, zone)) refresh();
   };
+  const mode = effectiveMode(preference);
   const [local, utc] = OPTIONS;
   const [current, other] =
-    preference.mode === TIME_ZONE.modes.UTC ? [utc, local] : [local, utc];
+    mode === TIME_ZONE.modes.UTC ? [utc, local] : [local, utc];
 
   return (
     <span
@@ -73,7 +75,7 @@ export function TimeZoneControl({
         <SegmentedControl
           label="Time zone"
           options={OPTIONS}
-          selected={preference.mode}
+          selected={mode}
           onChange={choose}
         />
       </span>

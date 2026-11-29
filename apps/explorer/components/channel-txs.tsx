@@ -184,7 +184,9 @@ export function TxLine({
 }) {
   return (
     <tr className="border-t border-line">
-      <td className={timeCell}>{format.minute(row.at)}</td>
+      <td className={timeCell} title={format.zoned(row.at)}>
+        {format.minute(row.at)}
+      </td>
       <td className={td} title={row.kind}>
         <OperationChip kind={row.kind} />
       </td>

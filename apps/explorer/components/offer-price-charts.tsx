@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   count,
@@ -59,7 +59,7 @@ export function OfferPriceCharts({
   sellers?: Readonly<Record<string, SellerIdentity>>;
 }) {
   const [key, setKey] = useState('');
-  const format = zoneFormat(zone);
+  const format = useMemo(() => zoneFormat(zone), [zone]);
   const selected = series.find((item) => item.key === key) ?? series[0];
   const latest = selected?.points.at(-1);
   if (!selected || !latest) return null;

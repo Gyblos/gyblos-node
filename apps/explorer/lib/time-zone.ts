@@ -52,6 +52,9 @@ export function parseTimeZone(value: unknown): TimeZonePreference {
 export const serializeTimeZone = (mode: TimeZoneMode, local: string) =>
   mode === TIME_ZONE.modes.UTC ? mode : `${mode}${TIME_ZONE.separator}${local}`;
 
+export const effectiveMode = (preference: TimeZonePreference): TimeZoneMode =>
+  preference.local ? preference.mode : TIME_ZONE.modes.UTC;
+
 export const effectiveZone = (preference: TimeZonePreference): string =>
   preference.mode === TIME_ZONE.modes.UTC || !preference.local
     ? TIME_ZONE.utc

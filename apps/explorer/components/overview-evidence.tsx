@@ -212,7 +212,9 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
           const row = txRow(tx, new Map(), page.treasury);
           return (
             <tr key={row.key} className="border-t border-line">
-              <td className={timeCell}>{format.minute(row.at)}</td>
+              <td className={timeCell} title={format.zoned(row.at)}>
+                {format.minute(row.at)}
+              </td>
               <td className={td}>
                 <OperationChip kind={row.kind} />
               </td>
