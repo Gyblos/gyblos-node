@@ -693,7 +693,7 @@
   "packages/config/src/identity.ts": 2,
   "packages/config/src/index.ts": 1,
   "packages/config/src/limits.ts": 13,
-  "packages/config/src/network.ts": 14,
+  "packages/config/src/network.ts": 10,
   "packages/config/src/paths.ts": 1,
   "packages/config/src/payment-fees.ts": 2,
   "packages/config/src/paypal-errors.ts": 1,
