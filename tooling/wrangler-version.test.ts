@@ -14,22 +14,23 @@ const DEPENDENCY_FIELDS = [
   'optionalDependencies',
 ] as const;
 
-function wranglerVersions(path: string): string[] {
+function wranglerVersions(path: string): unknown[] {
   const manifest: unknown = JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
   if (typeof manifest !== 'object' || manifest === null) return [];
-  const versions: string[] = [];
+  const versions: unknown[] = [];
   for (const field of DEPENDENCY_FIELDS) {
     const dependencies: unknown = Reflect.get(manifest, field);
     if (typeof dependencies !== 'object' || dependencies === null) continue;
     const version: unknown = Reflect.get(dependencies, 'wrangler');
-    if (version !== undefined) versions.push(String(version));
+    if (version !== undefined) versions.push(version);
   }
   return versions;
 }
 
 void test('every workspace package that declares Wrangler pins the root version', () => {
   const [root, ...others] = wranglerVersions('package.json');
-  assert.match(root ?? '', /^\d+\.\d+\.\d+$/);
+  assert.equal(typeof root, 'string');
+  assert.match(String(root), /^\d+\.\d+\.\d+$/);
   assert.deepEqual(others, []);
   const manifests = execFileSync('git', ['ls-files', '-z', '*package.json'], {
     cwd: ROOT,
