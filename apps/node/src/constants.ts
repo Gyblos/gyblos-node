@@ -40,7 +40,7 @@ export const SERVICE = {
   // Relative to the repository, which is also the working directory so `--import tsx` resolves; the
   // daemon is its `start` command.
   entry: 'apps/node/src/bin.ts',
-  start: 'start',
+  start: ['seller', 'start'],
   systemdUserDirectory: '.config/systemd/user',
   launchAgentsDirectory: 'Library/LaunchAgents',
   // The daemon withdraws its listing and writes its public sequence after the first SIGINT.

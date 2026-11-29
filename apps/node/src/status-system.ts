@@ -85,7 +85,11 @@ export async function daemonProcess(
     const argv = cmdline.split('\0');
     const at = argv.indexOf(SERVICE.entry);
     // The daemon is the entry's `start`; other `gyblos` commands run through the same entry.
-    if (at !== -1 && argv[at + 1] === SERVICE.start) return true;
+    if (
+      at !== -1 &&
+      SERVICE.start.every((part, index) => argv[at + 1 + index] === part)
+    )
+      return true;
   }
   return false;
 }

@@ -877,7 +877,7 @@ The build checks the Node archive against the SHA-256 pinned in
 for a local build of this machine's target, with no download.
 
 The packaged seller keeps its home and `config.toml` in `~/.gyblos` and runs as
-`gyblos start`; `gyblos seller service install` makes the service run the
+`gyblos seller start`; `gyblos seller service install` makes the service run the
 launcher.
 
 ## Buyer

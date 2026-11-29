@@ -70,7 +70,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.RESTART_INCOMPLETE]:
     'the seller stopped but did not end in time to start again; run the command above, or `gyblos seller service restart` again',
   [SERVICE_ERRORS.NOT_INSTALLED]:
-    'Not installed: no background service to restart; restart `gyblos start` yourself, or run `gyblos seller service install`',
+    'Not installed: no background service to restart; restart `gyblos seller start` yourself, or run `gyblos seller service install`',
   [SERVICE_ERRORS.DOCTOR_NOT_READY]:
     'the service sees only the environment file, GYBLOS_HOME and GYBLOS_CONFIG; fix the failures above',
   [SERVICE_ERRORS.EPHEMERAL_INSTALL]:

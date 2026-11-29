@@ -362,17 +362,17 @@ Each step is its own change. Structural moves and behavior changes never share
 one, and every structural step preserves wire values, journals and private
 paths. Step numbers are stable names; the table is in the order of work.
 
-| Step | Change                                                                                                                                 | Kind       | When                              |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------- |
-| 1    | One buyer entry with subcommands; the existing scripts point to it                                                                     | Behavior   | Done                              |
-| 5    | Move buyer orchestration from `apps/buyer` into a buyer package                                                                        | Structural | Done                              |
-| 2    | The released executable includes the buyer as `gyblos buyer`, importing that package, and the seller starts with `gyblos seller start` | Behavior   | Buyer done; seller rename pending |
-| 3    | `--json` and non-interactive operation on seller and buyer commands                                                                    | Behavior   | After step 2                      |
-| 4    | Remove v1 signed offers, which no product path uses                                                                                    | Removal    | Done                              |
-| 7    | Complete the local operator API in protocol and move the desktop app onto it                                                           | Behavior   | After step 3                      |
-| 8    | Agent tool surface over the same operations                                                                                            | Behavior   | After step 7                      |
-| 6    | Split `packages/node` into the seller package, the buyer package and the shared node kit                                               | Structural | After the mainnet launch          |
-| 9    | Extract seller selection from core into `packages/router`, split into admission and ranking behind the `Router` port                   | Structural | After the mainnet launch          |
+| Step | Change                                                                                                                                 | Kind       | When                     |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------ |
+| 1    | One buyer entry with subcommands; the existing scripts point to it                                                                     | Behavior   | Done                     |
+| 5    | Move buyer orchestration from `apps/buyer` into a buyer package                                                                        | Structural | Done                     |
+| 2    | The released executable includes the buyer as `gyblos buyer`, importing that package, and the seller starts with `gyblos seller start` | Behavior   | Done                     |
+| 3    | `--json` and non-interactive operation on seller and buyer commands                                                                    | Behavior   | After step 2             |
+| 4    | Remove v1 signed offers, which no product path uses                                                                                    | Removal    | Done                     |
+| 7    | Complete the local operator API in protocol and move the desktop app onto it                                                           | Behavior   | After step 3             |
+| 8    | Agent tool surface over the same operations                                                                                            | Behavior   | After step 7             |
+| 6    | Split `packages/node` into the seller package, the buyer package and the shared node kit                                               | Structural | After the mainnet launch |
+| 9    | Extract seller selection from core into `packages/router`, split into admission and ranking behind the `Router` port                   | Structural | After the mainnet launch |
 
 Steps 5, 2 and 3 give an agent a buyer without a window.
 

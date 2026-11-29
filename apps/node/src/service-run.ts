@@ -235,7 +235,7 @@ export async function serviceRun(
       layout.files.sellerEnvironment,
     );
     const supervisor = new Supervisor(note, () =>
-      fork(program, [SERVICE.start], {
+      fork(program, [...SERVICE.start], {
         cwd: values.home,
         env: {
           ...process.env,
