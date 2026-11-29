@@ -4,7 +4,6 @@ import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 
-import { Skeleton } from '../boardui/components/base/skeleton/skeleton';
 import { addressHref } from '../lib/config';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { short } from '../lib/format';
@@ -16,16 +15,18 @@ import {
 import * as catalog from '../lib/model-catalog';
 import { modelHref } from '../lib/offers';
 import { sortHref, type ExplorerQuery, type SortedTable } from '../lib/paging';
-import type { RangeDays, RangeSection } from '../lib/range';
+import type { RangeDays } from '../lib/range';
+import { Skeleton } from './board/skeleton';
 import { SURFACE } from './board/styles';
+import { TextLink } from './board/text-link';
 import { ModelLogo } from './model-logo';
-import { RangeControl } from './range-control';
-import { SectionHelp } from './section-help';
+import { SectionTitle } from './section-title';
 import { HeaderText, type Column } from './table-cells';
 import { TableScroll } from './table-scroll';
 import { isToken, TokenLogo } from './token-logo';
 
 export { EmptyRow, prefixedColumn, type Column } from './table-cells';
+export { SectionTitle };
 
 export const th = 'px-3 py-2 text-caption-1-medium text-muted';
 export const td = 'px-3 py-2';
@@ -90,40 +91,6 @@ export function Loading({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-export function SectionTitle({
-  title,
-  meta,
-  id,
-  help,
-  range,
-}: {
-  title: string;
-  meta?: ReactNode;
-  id?: string;
-  help?: string;
-  range?: { section: RangeSection; days: RangeDays };
-}) {
-  return (
-    <div
-      id={id}
-      className="mt-6 mb-3 flex scroll-mt-4 flex-wrap items-baseline justify-between gap-2"
-    >
-      <div className="flex items-center gap-2">
-        <h2 className="text-title-3-medium">{title}</h2>
-        {help ? <SectionHelp title={title} text={help} /> : null}
-      </div>
-      {meta || range ? (
-        <div className="ms-auto flex flex-wrap items-center gap-3">
-          {meta ? (
-            <span className="font-mono text-xs text-dim">{meta}</span>
-          ) : null}
-          {range ? <RangeControl {...range} /> : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -339,12 +306,7 @@ export function SideCells<T>({
 export function MoreLink({ href, label }: { href: string; label: string }) {
   return (
     <div className="mt-2 flex justify-end">
-      <Link
-        className="text-sm text-muted underline-offset-2 hover:text-ink hover:underline"
-        href={href}
-      >
-        {label} →
-      </Link>
+      <TextLink href={href}>{label} →</TextLink>
     </div>
   );
 }
@@ -352,13 +314,9 @@ export function MoreLink({ href, label }: { href: string; label: string }) {
 export function Addr({ value }: { value: string | null }) {
   if (!value) return <>—</>;
   return (
-    <Link
-      className="underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current"
-      href={addressHref(value)}
-      title={value}
-    >
+    <TextLink variant="address" href={addressHref(value)} title={value}>
       {short(value)}
-    </Link>
+    </TextLink>
   );
 }
 
