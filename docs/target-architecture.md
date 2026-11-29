@@ -156,12 +156,15 @@ command that exists when the step lands, under the names decided there:
 
 - One executable, `gyblos`, carries both roles: `gyblos seller <command>` and
   `gyblos buyer <command>`. The seller starts with `gyblos seller start`;
-  `gyblos start` is removed, not kept as an alias. The release that renames it
-  makes the update path (`install.sh update`, `gyblos seller service restart`)
-  rewrite an installed service definition, so a seller who updates is not
-  interrupted. Every other place that starts the seller changes in the same
-  release: the seller image's default command and entrypoint, the compose file
-  the installer writes, and the documented commands.
+  `gyblos start` is removed, not kept as an alias. The installers (`install.sh`,
+  `install.ps1`) reinstall the service on every run and update, so an updated
+  seller gets the new definition; the Windows service's supervisor starts the
+  seller with the release's own arguments. A service defined by an older release
+  (for example after an npm update) is not rewritten: `gyblos seller status`
+  asks to reinstall it and `gyblos seller service restart` refuses it. The
+  seller image keeps its `start` verb, which its entrypoint runs as
+  `seller start`, so existing compose files are unchanged; the documented
+  commands use `gyblos seller start`.
 - Every command accepts `--json` and then prints exactly one JSON document, the
   operation result, on standard output. Without it, the command prints text for
   a person.
@@ -362,30 +365,30 @@ Each step is its own change. Structural moves and behavior changes never share
 one, and every structural step preserves wire values, journals and private
 paths. Step numbers are stable names; the table is in the order of work.
 
-| Step | Change                                                                                                                                 | Kind       | When                              |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------- |
-| 1    | One buyer entry with subcommands; the existing scripts point to it                                                                     | Behavior   | Done                              |
-| 5    | Move buyer orchestration from `apps/buyer` into a buyer package                                                                        | Structural | Done                              |
-| 2    | The released executable includes the buyer as `gyblos buyer`, importing that package, and the seller starts with `gyblos seller start` | Behavior   | Buyer done; seller rename pending |
-| 3    | `--json` and non-interactive operation on seller and buyer commands                                                                    | Behavior   | After step 2                      |
-| 4    | Remove v1 signed offers, which no product path uses                                                                                    | Removal    | Done                              |
-| 7    | Complete the local operator API in protocol and move the desktop app onto it                                                           | Behavior   | After step 3                      |
-| 8    | Agent tool surface over the same operations                                                                                            | Behavior   | After step 7                      |
-| 6    | Split `packages/node` into the seller package, the buyer package and the shared node kit                                               | Structural | After the mainnet launch          |
-| 9    | Extract seller selection from core into `packages/router`, split into admission and ranking behind the `Router` port                   | Structural | After the mainnet launch          |
+| Step | Change                                                                                                                                 | Kind       | When                     |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------ |
+| 1    | One buyer entry with subcommands; the existing scripts point to it                                                                     | Behavior   | Done                     |
+| 5    | Move buyer orchestration from `apps/buyer` into a buyer package                                                                        | Structural | Done                     |
+| 2    | The released executable includes the buyer as `gyblos buyer`, importing that package, and the seller starts with `gyblos seller start` | Behavior   | Done                     |
+| 3    | `--json` and non-interactive operation on seller and buyer commands                                                                    | Behavior   | After step 2             |
+| 4    | Remove v1 signed offers, which no product path uses                                                                                    | Removal    | Done                     |
+| 7    | Complete the local operator API in protocol and move the desktop app onto it                                                           | Behavior   | After step 3             |
+| 8    | Agent tool surface over the same operations                                                                                            | Behavior   | After step 7             |
+| 6    | Split `packages/node` into the seller package, the buyer package and the shared node kit                                               | Structural | After the mainnet launch |
+| 9    | Extract seller selection from core into `packages/router`, split into admission and ranking behind the `Router` port                   | Structural | After the mainnet launch |
 
 Steps 5, 2 and 3 give an agent a buyer without a window.
 
 ## Decisions
 
-| Decision                                        | Outcome                                                                                                               |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.     |
-| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. The update path rewrites installed service definitions. |
-| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                     |
-| When to split `packages/node`                   | After the mainnet launch.                                                                                             |
-| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                     |
-| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                         |
+| Decision                                        | Outcome                                                                                                                                                  |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.                                        |
+| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. Installers reinstall the service; status flags an older definition and restart refuses it. |
+| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                                                        |
+| When to split `packages/node`                   | After the mainnet launch.                                                                                                                                |
+| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                                                        |
+| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                                                            |
 
 One question stays open for the router market design: whether a buyer may choose
 to share its private history with a remote router.

@@ -23,7 +23,7 @@ Replace `COMMAND` with a command from the table below. The examples on this page
 
 | Command                                     | Options                                                                                        | Exit codes                                                                                                                             |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `gyblos start`                              | None                                                                                           | Runs until stopped                                                                                                                     |
+| `gyblos seller start`                       | None                                                                                           | Runs until stopped                                                                                                                     |
 | `gyblos setup`                              | `--role seller --mint MINT`                                                                    | 0 keys ready; non-zero on failure                                                                                                      |
 | `gyblos tokenizer`                          | None                                                                                           | 0 verified; non-zero on failure                                                                                                        |
 | `gyblos --version`                          | None                                                                                           | 0                                                                                                                                      |
@@ -38,7 +38,7 @@ Replace `COMMAND` with a command from the table below. The examples on this page
 | `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout)                                         | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
 | `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                  | 0 success; 1 failure                                                                                                                   |
 | `gyblos seller service uninstall`           | `--dry-run`                                                                                    | 0 success; 1 failure                                                                                                                   |
-| `gyblos seller service restart`             | `--dry-run`                                                                                    | 0 success; 1 failure or not installed                                                                                                  |
+| `gyblos seller service restart`             | `--dry-run`                                                                                    | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
 | `gyblos logs`                               | See [`logs`](#local-operational-logs)                                                          | 0 read completed; 1 usage error or unreadable data                                                                                     |
 | `gyblos buyer COMMAND`                      | See [Run the buyer without the app](/en/buyers/command-line); `gyblos buyer --help` lists them | `start`, `free` and `chat` run until stopped; `withdraw` exits 2 when it must run again; otherwise 0 success, 1 usage error or failure |
 
@@ -47,9 +47,9 @@ Stop a Docker seller with Compose and a native seller through its service (see
 [Operate and update](/en/sellers/operate)). Use the
 [environment variables](/en/reference/configuration#environment-overrides) for other overrides.
 
-### start [#start]
+### seller start [#start]
 
-`gyblos start` runs the seller node in the foreground. It reads `GYBLOS_CONFIG`; without it, the packaged
+`gyblos seller start` runs the seller node in the foreground. It reads `GYBLOS_CONFIG`; without it, the packaged
 release reads `config.toml` in its home and every other run reads `./config.toml`. The Docker image and
 the background service run it for you. Don't start a second seller on the same home.
 It accepts no arguments; extra ones are rejected with a usage error.
@@ -82,11 +82,11 @@ conditions. `gyblos doctor` does.
 
 Each command picks its configuration file differently:
 
-| Command                                | Configuration file                                                  |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `config validate`                      | `--config PATH`, otherwise `./config.toml`; ignores `GYBLOS_CONFIG` |
-| `start`, `doctor`, `seller init`       | `GYBLOS_CONFIG`, otherwise the file [`start`](#start) describes     |
-| `seller status`, `register`, `service` | Don't accept `--config`                                             |
+| Command                                 | Configuration file                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `config validate`                       | `--config PATH`, otherwise `./config.toml`; ignores `GYBLOS_CONFIG`    |
+| `seller start`, `doctor`, `seller init` | `GYBLOS_CONFIG`, otherwise the file [`seller start`](#start) describes |
+| `seller status`, `register`, `service`  | Don't accept `--config`                                                |
 
 In the Docker container, pass `/config/config.toml` to `config validate` explicitly.
 

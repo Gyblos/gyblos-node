@@ -2,7 +2,10 @@
 // SIGINT and grace to withdraw, the memory its headroom check needs, and an allowlisted build context.
 // Offline text checks of the files; building the image is a manual step.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -75,3 +78,39 @@ void test('the build context is an allowlist that never admits local state or se
     assert.equal(ignored.includes(entry), false, entry);
   assert.ok(read('.gitignore').split(/\r?\n/).includes('/seller.env'));
 });
+
+void test(
+  'the image starts the seller with seller start and refuses a second daemon',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gyblos-entrypoint-'));
+    try {
+      const script = join(root, 'entrypoint.sh');
+      await writeFile(
+        script,
+        read('docker/entrypoint.sh').replace('cd /app', 'cd "$APP_ROOT"'),
+      );
+      const node = join(root, 'node');
+      await writeFile(node, '#!/bin/sh\necho "$@"\n');
+      await chmod(node, 0o755);
+      const run = (...args: string[]) =>
+        spawnSync('sh', [script, ...args], {
+          encoding: 'utf8',
+          env: { PATH: `${root}:/usr/bin:/bin`, APP_ROOT: root },
+        });
+      const daemon = '--import tsx apps/node/src/bin.ts seller start\n';
+      assert.equal(run().stdout, daemon);
+      assert.equal(run('start').stdout, daemon);
+      const second = run('gyblos', 'seller', 'start');
+      assert.equal(second.status, 64);
+      assert.equal(second.stdout, '');
+      assert.match(second.stderr, /already runs in this container/);
+      assert.equal(
+        run('gyblos', 'seller', 'status').stdout,
+        '--import tsx apps/node/src/bin.ts seller status\n',
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

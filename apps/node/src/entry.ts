@@ -6,6 +6,7 @@
 import { UPDATE } from './cli-update';
 
 export const ENTRY_COMMANDS = {
+  SELLER: 'seller',
   START: 'start',
   SETUP: 'setup',
   TOKENIZER: 'tokenizer',
@@ -26,8 +27,9 @@ export async function run(
   const [command, ...rest] = args;
   switch (command) {
     // Each command loads only its own modules, so the long-running daemon never loads the CLI.
-    case ENTRY_COMMANDS.START:
-      if (rest.length) return usage(args);
+    case ENTRY_COMMANDS.SELLER:
+      if (rest[0] !== ENTRY_COMMANDS.START) return usage(args);
+      if (rest.length > 1) return usage(args);
       return (await import('./daemon')).start();
     case ENTRY_COMMANDS.SETUP:
       return (await import('./setup')).main(rest);

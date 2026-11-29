@@ -56,7 +56,8 @@ async function withEntryRun(
 void test('start, tokenizer and --version refuse extra arguments with usage', async () => {
   await withEntryRun((run) => {
     for (const args of [
-      ['start', '--config', '/tmp/other.toml'],
+      ['start'],
+      ['seller', 'start', '--config', '/tmp/other.toml'],
       ['tokenizer', 'extra'],
       ['--version', 'extra'],
     ]) {
@@ -64,7 +65,7 @@ void test('start, tokenizer and --version refuse extra arguments with usage', as
       assert.ifError(result.error);
       assert.equal(result.status, 1, args.join(' '));
       assert.equal(result.stdout, '', args.join(' '));
-      assert.match(result.stderr, /^Usage: gyblos start/);
+      assert.match(result.stderr, /^Usage: gyblos seller start/);
       assert.match(result.stderr, /gyblos buyer <command>/);
     }
   });
@@ -72,7 +73,7 @@ void test('start, tokenizer and --version refuse extra arguments with usage', as
 
 void test('start, tokenizer and --version still run without extra arguments', async () => {
   await withEntryRun((run) => {
-    const started = run(['start']);
+    const started = run(['seller', 'start']);
     assert.ifError(started.error);
     assert.equal(started.status, 0, started.stderr);
     assert.equal(started.stdout, '');
