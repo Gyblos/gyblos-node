@@ -138,6 +138,7 @@ export async function executeFreeSse(
   model?: RoutedModel,
 ) {
   let text = '';
+  let textBytes = 0;
   let initial = true;
   const begin = async () => {
     active(response, signal);
@@ -155,7 +156,8 @@ export async function executeFreeSse(
     signal,
     async (fragment, requestDigest) => {
       active(response, signal);
-      if (Buffer.byteLength(text + fragment) > FREE_EXECUTION.outputBytes)
+      textBytes += Buffer.byteLength(fragment);
+      if (textBytes > FREE_EXECUTION.outputBytes)
         throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
       text += fragment;
       await begin();
