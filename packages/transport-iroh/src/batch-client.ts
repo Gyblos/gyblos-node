@@ -10,7 +10,6 @@ import {
   parseBatchChannelRequest,
   type BatchChannelCode,
   type BatchChannelRequest,
-  type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
@@ -31,11 +30,13 @@ import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
 import type {
+  BatchClientOptions,
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
 import { readBatchFrame } from './batch-io';
+import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
@@ -45,6 +46,7 @@ import { relayOnlyAllows } from './paths';
 export type { BatchBlockClient } from './batch-block-types';
 
 export type {
+  BatchClientOptions,
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
@@ -58,17 +60,6 @@ export class BatchClientError extends BatchChannelError {
     super(code, remote);
     this.name = 'BatchClientError';
   }
-}
-export interface BatchClientOptions {
-  blocks?: boolean;
-  // Trusted host guard, called synchronously immediately before the first prompt write.
-  beforeExecute?(request: BatchExecutionRequest): void;
-  now?: () => number;
-  requestMs?: number;
-  operationMs?: number;
-  openMs?: number;
-  relayOnly?: boolean;
-  relayAllowed?: (origin: string) => boolean;
 }
 interface Context<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
@@ -186,6 +177,7 @@ async function requestReply<Remote extends BatchDestination>(
   bytes: Uint8Array,
   signal: AbortSignal,
   beforeWrite: () => void,
+  progress: () => void,
   onDelta: (text: string) => Promise<void>,
   blocks?: BatchBlockClient,
 ) {
@@ -226,6 +218,7 @@ async function requestReply<Remote extends BatchDestination>(
       stageIn(state, signal),
       onDelta,
       bytes.length,
+      progress,
     );
   }
   await track(state, stream.send.finish());
@@ -237,6 +230,7 @@ async function requestReply<Remote extends BatchDestination>(
       () => route(state, current, signal),
       stageIn(state, signal, false),
       onDelta,
+      progress,
     );
   const raw = await track(
     state,
@@ -299,8 +293,13 @@ function exchange<Remote extends BatchDestination>(
       const request = parseBatchChannelRequest(value);
       const bytes = encodeControlFrame(request, BATCH_CHANNEL.requestBytes);
       return controlDeadline(
-        (signal) =>
-          track(
+        (signal, refresh) => {
+          const progress = clientProgress(
+            request,
+            refresh,
+            state.options.onProgress,
+          );
+          return track(
             state,
             requestReply(
               state,
@@ -308,10 +307,15 @@ function exchange<Remote extends BatchDestination>(
               bytes,
               signal,
               markSent,
-              onDelta,
+              progress.frame,
+              async (text) => {
+                if (text) progress.text();
+                await onDelta(text);
+              },
               blocks,
             ),
-          ),
+          );
+        },
         deadlineMs(state.options, request.method),
         () => drop(state),
         source,

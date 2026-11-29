@@ -92,6 +92,34 @@ a 16 (16 por defecto). Cuenta sesiones de pago abiertas, no conexiones:
 max_sessions = 16
 ```
 
+## Solicitudes largas [#solicitudes-largas]
+
+Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
+hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida por respuesta. Una solicitud de más
+de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
+actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
+
+Cuando tu modelo se recuenta con su tokenizador público (los modelos de Ollama, por ejemplo), tu vendedor envía
+una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
+solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
+llegan en la última parte, que se paga después de llegar. Un modelo cuyo uso informa su proveedor, como una API
+alojada, responde de una sola vez y se cobra al final.
+
+Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
+primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
+la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
+solicitud larga que termina sin pago. Después de 10 minutos así en una hora, rechaza las solicitudes largas de
+ese comprador hasta que pase la hora.
+
+Para rechazar todas las solicitudes largas:
+
+```toml
+[limits]
+long_requests = false
+```
+
+Las solicitudes más cortas siguen funcionando, y `gyblos doctor` muestra el ajuste.
+
 ## Vuelve a gratis [#volver-a-gratis]
 
 Un vendedor solo gratuito no ejecuta la recuperación ni la limpieza de pagos. Antes de pasar tu última oferta con

@@ -85,7 +85,7 @@ and [Data and privacy](/en/reference/data-and-privacy).
 
 ### Capacity [#seller-capacity]
 
-All `[limits]` keys are optional integers, at least 1, and only set in the file:
+All `[limits]` keys are optional and only set in the file. These counts are integers, at least 1:
 
 | Key                          | Default | Maximum | Meaning                                                  |
 | ---------------------------- | ------- | ------- | -------------------------------------------------------- |
@@ -98,6 +98,10 @@ All `[limits]` keys are optional integers, at least 1, and only set in the file:
 `max_connections × requests_per_minute` must not exceed `global_requests_per_minute`, counting defaults for
 omitted keys. A request is one answer: the quote, catalog and receipt calls around it don't count. Doctor
 prints the effective limits. They are separate from the token caps of each offer.
+
+`long_requests` is the one boolean key in `[limits]`, `true` by default. Set it to `false` to refuse paid
+requests above 128 output tokens or 64 KiB of input; buyers then send those requests to another seller.
+Shorter requests are unaffected. See [Get paid](/en/sellers/get-paid#long-requests).
 
 ### Offers [#offer-fields]
 

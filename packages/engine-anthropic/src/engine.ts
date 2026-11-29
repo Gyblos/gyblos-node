@@ -19,6 +19,7 @@ import {
   isJsonFields,
   jsonFields,
   providerCount,
+  providerProgress,
   providerRoute,
   visibleFragment,
   type JsonFields,
@@ -214,6 +215,14 @@ async function readCompletion(
     const event = jsonFields(data);
     if (event.type === ANTHROPIC_EVENTS.MESSAGE_STOP) break;
     const fragment = applyEvent(event, completion);
+    if (
+      event.type === ANTHROPIC_EVENTS.BLOCK_DELTA &&
+      isJsonFields(event.delta) &&
+      event.delta.type === ANTHROPIC_INPUT_DELTA &&
+      typeof event.delta.partial_json === 'string' &&
+      event.delta.partial_json.length > 0
+    )
+      await providerProgress(input, attempt);
     if (fragment)
       await deliverText(
         fragment,
@@ -257,10 +266,13 @@ async function generate(
   timeoutMs: number,
   input: EngineInput,
 ): Promise<EngineResult> {
-  const { messages, attempt, signal, started } = generationAttempt(input, {
-    maxOutputTokens: settings.contextTokens,
-    timeoutMs,
-  });
+  const { messages, attempt, signal, started, close } = generationAttempt(
+    input,
+    {
+      maxOutputTokens: settings.contextTokens,
+      timeoutMs,
+    },
+  );
   // The Messages API takes the system message apart from the turns.
   const system =
     messages[0]?.role === 'system' ? messages[0].content : undefined;
@@ -315,6 +327,8 @@ async function generate(
     };
   } catch (error) {
     throw engineFailure(error, attempt);
+  } finally {
+    close();
   }
 }
 

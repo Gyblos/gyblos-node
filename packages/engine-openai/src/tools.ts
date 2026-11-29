@@ -63,7 +63,8 @@ export function openAiTools(
 
 // Adds one delta's tool_calls fragments to the calls being written, by index.
 export function applyToolDeltas(value: unknown, calls: PartialToolCall[]) {
-  if (value === undefined || value === null) return;
+  if (value === undefined || value === null) return false;
+  let progress = false;
   if (!Array.isArray(value)) throw new FrameFailure();
   for (const entry of value) {
     if (!isJsonFields(entry) || !Number.isSafeInteger(entry.index))
@@ -72,8 +73,12 @@ export function applyToolDeltas(value: unknown, calls: PartialToolCall[]) {
     if (index < 0 || index > calls.length) throw new FrameFailure();
     const call = (calls[index] ??= { id: '', name: '', arguments: '' });
     const fn: JsonFields = isJsonFields(entry.function) ? entry.function : {};
+    progress ||= [entry.id, fn.name, fn.arguments].some(
+      (part) => typeof part === 'string' && part.length > 0,
+    );
     if (typeof entry.id === 'string') call.id += entry.id;
     if (typeof fn.name === 'string') call.name += fn.name;
     if (typeof fn.arguments === 'string') call.arguments += fn.arguments;
   }
+  return progress;
 }

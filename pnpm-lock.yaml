@@ -682,6 +682,9 @@ importers:
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
   packages/discovery-http:
     dependencies:
@@ -718,6 +721,9 @@ importers:
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@huggingface/tokenizers':
         specifier: 0.2.0
         version: 0.2.0
@@ -921,6 +927,9 @@ importers:
       '@gyblos/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0

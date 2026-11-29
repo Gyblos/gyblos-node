@@ -12,7 +12,6 @@ import {
   finalizedKeyCharge,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -79,8 +78,8 @@ void test(
     );
     assert.deepEqual(limits, [
       64,
-      BATCH_CHANNEL.maxOutputTokens,
-      BATCH_CHANNEL.maxOutputTokens,
+      config.request.maxTokens,
+      config.request.maxTokens,
     ]);
     const prior = (await withoutMaximum.json()).gyblos_payment.session
       .approvedAtomic;

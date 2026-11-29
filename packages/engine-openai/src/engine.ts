@@ -19,6 +19,7 @@ import {
   isJsonFields,
   jsonFields,
   providerCount,
+  providerProgress,
   providerRoute,
   visibleFragment,
   type JsonFields,
@@ -135,6 +136,7 @@ interface Completion {
   text: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: { inputTokens: number; outputTokens: number };
+  toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
 
@@ -159,7 +161,7 @@ function applyEvent(event: JsonFields, completion: Completion) {
     content === undefined || content === null
       ? ''
       : visibleFragment(content, !!completion.finish);
-  applyToolDeltas(delta.tool_calls, completion.calls);
+  completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
       ? TOOL_CALLS_DONE
@@ -173,12 +175,15 @@ async function readCompletion(
   signal: AbortSignal,
   attempt: EngineAttempt,
 ): Promise<Required<Completion>> {
-  const completion: Completion = { text: '', calls: [] };
+  const completion: Completion = { text: '', calls: [], toolProgress: false };
   for await (const data of serverSentData(body, OPENAI_LIMITS.stream)) {
     signal.throwIfAborted();
     if (data === OPENAI_STREAM_END) break;
     const event = jsonFields(data);
+    completion.toolProgress = false;
     const fragment = applyEvent(event, completion);
+    if (!fragment && completion.toolProgress)
+      await providerProgress(input, attempt);
     if (fragment)
       await deliverText(
         fragment,
@@ -199,7 +204,7 @@ async function readCompletion(
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
   if (!usage || (!text && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
-  return { text, finish, usage, calls };
+  return { text, finish, usage, calls, toolProgress: completion.toolProgress };
 }
 
 async function generate(
@@ -208,10 +213,13 @@ async function generate(
   timeoutMs: number,
   input: EngineInput,
 ): Promise<EngineResult> {
-  const { messages, attempt, signal, started } = generationAttempt(input, {
-    maxOutputTokens: settings.contextTokens,
-    timeoutMs,
-  });
+  const { messages, attempt, signal, started, close } = generationAttempt(
+    input,
+    {
+      maxOutputTokens: settings.contextTokens,
+      timeoutMs,
+    },
+  );
   try {
     const response = await fetchImpl(
       providerRoute(settings.base, OPENAI_ROUTES.chat),
@@ -269,6 +277,8 @@ async function generate(
     };
   } catch (error) {
     throw engineFailure(error, attempt);
+  } finally {
+    close();
   }
 }
 

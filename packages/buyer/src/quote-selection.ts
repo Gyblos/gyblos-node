@@ -1,4 +1,5 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
@@ -100,7 +101,7 @@ export async function selectAffordableAutoQuote<
   preflight: (quote: Winner['quote']) => Promise<void>,
 ): Promise<Winner> {
   const skipped = new Set(excluded);
-  let budgetFailure: Error | undefined;
+  let preflightFailure: Error | undefined;
   for (;;) {
     signal.throwIfAborted();
     let winner: Winner;
@@ -108,12 +109,12 @@ export async function selectAffordableAutoQuote<
       winner = await select(skipped);
     } catch (error) {
       signal.throwIfAborted();
-      if (budgetFailure && error instanceof FreeSelectionFailure)
-        throw budgetFailure;
+      if (preflightFailure && error instanceof FreeSelectionFailure)
+        throw preflightFailure;
       throw error;
     }
     signal.throwIfAborted();
-    if (budgetFailure && skipped.has(winner.nodeId)) throw budgetFailure;
+    if (preflightFailure && skipped.has(winner.nodeId)) throw preflightFailure;
     if (buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE)
       return winner;
     try {
@@ -122,11 +123,15 @@ export async function selectAffordableAutoQuote<
       return winner;
     } catch (error) {
       signal.throwIfAborted();
-      if (!unaffordableSessionQuote(error)) throw error;
+      if (
+        !(error instanceof SessionContextOverflow) &&
+        !unaffordableSessionQuote(error)
+      )
+        throw error;
       skipped.add(winner.nodeId);
       if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers)
         throw error;
-      budgetFailure = error;
+      preflightFailure = error;
     }
   }
 }

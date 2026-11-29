@@ -11,6 +11,7 @@ import {
   engineToolConversation,
   type EngineInput,
 } from '@gyblos/protocol/engine';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import {
   BoundFailure,
@@ -103,10 +104,14 @@ export function generationAttempt(
   // Text, or with tools and tool turns for the engines that map them to their provider.
   const messages = engineToolConversation(input);
   input.signal?.throwIfAborted();
-  const deadline = AbortSignal.timeout(
+  const idle = new AbortController();
+  const deadline = idle.signal;
+  const timer = idleTimeout(
+    () => idle.abort(),
     generationDeadlineMs(limits.timeoutMs, input.maxTokens, input.inputTokens),
   );
   const attempt: EngineAttempt = {
+    progress: timer.refresh,
     caller: input.signal,
     deadline,
     fragments: 0,
@@ -115,7 +120,13 @@ export function generationAttempt(
     deadline,
     ...(input.signal ? [input.signal] : []),
   ]);
-  return { messages, attempt, signal, started: performance.now() };
+  return {
+    messages,
+    attempt,
+    signal,
+    close: timer.close,
+    started: performance.now(),
+  };
 }
 
 export const elapsedNanoseconds = (started: number) =>
@@ -133,9 +144,17 @@ export async function deliverText(
   state.text += fragment;
   if (state.text.length > maxCharacters) throw new BoundFailure();
   attempt.fragments++;
-  await callerCallback(attempt, input.onFragment);
+  await providerProgress(input, attempt);
   signal.throwIfAborted();
   const onText = input.onText;
   await callerCallback(attempt, onText && (() => onText(fragment)));
   signal.throwIfAborted();
+}
+
+export async function providerProgress(
+  input: EngineInput,
+  attempt: EngineAttempt,
+) {
+  attempt.progress?.();
+  await callerCallback(attempt, input.onFragment);
 }

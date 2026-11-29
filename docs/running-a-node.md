@@ -1156,6 +1156,11 @@ Paid execution is devnet only and needs:
   response and `priceCeilings` the highest prices it accepts (protocol fee
   included).
 
+A paid request above 128 output tokens or 64 KiB of input needs an updated
+seller, and runs for at most 20 minutes; a seller can turn these off with
+`[limits] long_requests = false`. See
+[long requests](payment-sessions.md#long-requests).
+
 If a channel needs recovery, stop the buyer and follow the
 [channel recovery guide](recovery.md#reusable-batch-recovery). Never reset or
 delete a journal or lock to bypass the block.

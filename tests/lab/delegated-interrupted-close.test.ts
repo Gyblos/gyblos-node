@@ -66,7 +66,7 @@ void test(
       await (await owner(new URL(BUYER_API.STATUS_PATH, url))).json(),
     );
     const ask = (content: string) =>
-      request(url, {
+      request(host.buyer().url, {
         method: 'POST',
         headers: {
           authorization: 'Bearer ' + delegated,
@@ -75,13 +75,16 @@ void test(
         body: JSON.stringify({
           model: policy.model,
           messages: [{ role: FREE_CHAT_ROLES.USER, content }],
-          max_completion_tokens: 128,
+          max_completion_tokens: content.startsWith('new') ? 160 : 128,
           stream: true,
         }),
       });
     const first = await ask('first synthetic question');
     assert.equal(first.status, 200);
     assert.match(await first.text(), new RegExp(interruptedFragment.trim()));
+    const now = Date.now.bind(Date);
+    t.mock.method(Date, 'now', () => now() + 3_601_000);
+    await host.restartBoth();
     let next = await ask('new synthetic question');
     if (next.status === 503) {
       assert.match(

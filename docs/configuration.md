@@ -487,7 +487,7 @@ transaction fees. See [payment sessions](payment-sessions.md).
 ## Seller limits
 
 `[limits]` sets how much one seller accepts. Every key is optional; an omitted
-key keeps the built-in value. Each value is an integer from 1 to a hard ceiling,
+key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
@@ -498,6 +498,12 @@ so a typo cannot let one seller exhaust its machine. A value out of range is
 | `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                |
 | `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                      |
 | `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity) |
+
+`long_requests` is the one boolean key: `true` by default. `false` refuses paid
+requests above 128 output tokens or 64 KiB of input before any deposit, so
+buyers send them to another seller; shorter requests are unaffected. Any other
+type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
+for the deadlines and the per-buyer limit on unpaid long requests.
 
 ```toml
 [limits]

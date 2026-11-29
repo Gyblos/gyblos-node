@@ -3,12 +3,14 @@ import type { Connection } from '@number0/iroh';
 
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
+  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   batchChannelDigest,
   BatchChannelError,
   batchChannelResponse,
   batchError,
+  batchRequestMs,
   parseBatchChannelRequest,
   type BatchChannelRequest,
   type BatchChannelResponse,
@@ -18,6 +20,7 @@ import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
@@ -52,12 +55,14 @@ export type BatchExchangeTail = [
   blockMode?: boolean,
   // Reads the connection's selected path for the execution's telemetry, as free execution does.
   route?: RouteProbe,
+  onFragment?: () => Promise<void>,
 ];
 export interface BatchStreamLimits {
   blocks?: boolean;
   ingressMs?: number;
   requestMs?: number;
   egressMs?: number;
+  progress?: () => void;
 }
 async function errorReply(
   request: BatchChannelRequest,
@@ -94,33 +99,49 @@ async function respondExecution(
   const stage: import('./batch-block-io').BlockStage = (
     operation,
     milliseconds,
-  ) => batchDeadline(operation, milliseconds, cancel);
-  if (limits.blocks)
-    return streamBatchBlocks(
+  ) =>
+    batchDeadline(operation, milliseconds, cancel).then((value) => {
+      limits.progress?.();
+      return value;
+    });
+  const absolute = setTimeout(
+    cancel,
+    batchRequestMs(request.params.input) +
+      AGENT_REQUEST_LIMITS.transportMarginMs,
+  );
+  try {
+    if (limits.blocks)
+      return await streamBatchBlocks(
+        request,
+        stream,
+        admitted,
+        peer,
+        signal,
+        check,
+        stage,
+      );
+    await streamBatchResponse(
       request,
-      stream,
       admitted,
       peer,
       signal,
       check,
-      stage,
+      (bytes) =>
+        stage(
+          stream.send.writeAll([...bytes]),
+          limits.egressMs ?? IROH_DEADLINES.egressMs,
+        ),
+      cancel,
     );
-  await streamBatchResponse(
-    request,
-    admitted,
-    peer,
-    signal,
-    check,
-    (bytes) =>
-      stage(
-        stream.send.writeAll([...bytes]),
-        limits.egressMs ?? IROH_DEADLINES.egressMs,
-      ),
-    cancel,
-  );
-  check();
-  await stage(stream.send.finish(), limits.egressMs ?? IROH_DEADLINES.egressMs);
-  check();
+    check();
+    await stage(
+      stream.send.finish(),
+      limits.egressMs ?? IROH_DEADLINES.egressMs,
+    );
+    check();
+  } finally {
+    clearTimeout(absolute);
+  }
 }
 async function respond(
   stream: ControlStream,
@@ -262,6 +283,10 @@ export async function serveBatchChannelStream(
     if (controller.signal.aborted || !allowed())
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
   };
+  const timer = idleTimeout(
+    cancel,
+    limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
+  );
   const operation = Promise.resolve().then(async () => {
     check();
     const ingressStarted = performance.now();
@@ -290,20 +315,16 @@ export async function serveBatchChannelStream(
       controller.signal,
       check,
       cancel,
-      { ...limits, ingressMs },
+      { ...limits, ingressMs, progress: () => timer.refresh() },
       admitExecution,
     );
   });
   try {
-    await batchDeadline(
-      operation,
-      limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
-      cancel,
-    );
+    await operation;
   } catch {
     cancel();
   } finally {
-    await operation.catch(() => undefined);
+    timer.close();
     external.removeEventListener('abort', cancel);
     release?.();
   }
@@ -317,7 +338,16 @@ export function routedBatchService(
     ...(service.resumeBlock
       ? { resumeBlock: service.resumeBlock.bind(service) }
       : {}),
-    exchange: (request, peer, signal, onDelta, blocks, blockMode) =>
+    exchange: (
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks,
+      blockMode,
+      _route,
+      onFragment,
+    ) =>
       service.exchange(
         request,
         peer,
@@ -326,6 +356,7 @@ export function routedBatchService(
         blocks,
         blockMode,
         route,
+        onFragment,
       ),
   };
 }

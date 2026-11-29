@@ -215,7 +215,8 @@ Every earlier turn is input again, so you pay its input tokens again. The
 session avoids a new deposit, not that cost. The conversation must fit:
 
 - the terminal's 64,000-byte limit for the whole history plus the new question;
-- the session's 64 KiB content bound, 1024 messages and 128 output tokens;
+- the session's 256 KiB content bound (including tools), 1024 messages and up to
+  4,096 output tokens;
 - the model's context and the signed quote's budget.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
@@ -225,6 +226,57 @@ paid question.
 Control queries and receipt exchanges have their own admission and don't hold a
 generation slot. Neither the answer nor the next question waits for receipt
 storage, and a receipt failure never retries the prompt.
+
+### Long requests
+
+A request above 128 output tokens or 64 KiB of input is a long request. Update
+sellers before buyers when rolling out these higher bounds
+([upgrading](#upgrading-and-downgrading)).
+
+- Before signing a deposit for a long request, the buyer confirms support with a
+  request-bound PREPARE. Older sellers reject the probe, and so does a seller
+  whose operator set `[limits] long_requests = false`. The buyer then tries
+  another seller; if none accepts, the answer explains that the seller must
+  update or has long requests off. There is no fallback to 128 tokens.
+- When the model's tokenizer has certified boundaries, a long request must use
+  [block checkpoints](#block-checkpoints): the seller refuses it over the
+  whole-response protocol, at PREPARE and again at EXECUTE. A long request for a
+  model without them (declared usage) still runs whole, bounded by the per-buyer
+  count below. A channel opened without blocks, for example by a declared first
+  request, can't carry a long request for a model with them: that seller refuses
+  it and the buyer tries another. This lasts until a request within the former
+  bounds opens that seller's next channel.
+- Financial signatures and channel recovery keep their original formats.
+- Every request has an absolute deadline that progress never extends: 180
+  seconds within the former bounds; for a long request, 180 seconds plus 10 ms
+  per estimated input token (4 bytes each) plus 100 ms per output token above
+  128, at most 20 minutes (`batchRequestMs`). The seller stops generating at
+  that deadline and closes the stream 5 seconds later. The buyer's own limit
+  also covers preparing and opening the channel, so it adds the opening window
+  and 10 seconds.
+- During a long request the seller may send content-free progress frames, at
+  most one every 10 seconds. They renew idle timers but authorize no payment.
+  The buyer refuses progress on a request within the former bounds and after 128
+  frames.
+- The input is billed with the first answer block, so a long request cut while
+  the seller still reads it pays nothing. A seller counts that unpaid time per
+  buyer: every long request that fails without a new payment counts its
+  duration, at least 75 seconds (so at most 8 per hour), unless the seller's own
+  engine or deadline failed. A long answer that completes without a new payment
+  counts the same way until the buyer approves its bill. After 10 minutes in one
+  hour, it refuses that buyer's long requests until the hour passes. Short
+  requests stay open. The count is per NodeId and in memory, so a new identity,
+  which needs its own channel and deposit, or a seller restart starts again.
+- Nothing reaches the HTTP client before the first text, so a client must wait
+  up to the absolute deadline for response headers. Node's `fetch` gives up on
+  headers after 5 minutes by default; raise that limit for long agent requests.
+  `pnpm buyer:chat` uses Node's `fetch` with its default limits, so its turn
+  ends after 5 minutes without text even when the request itself is still within
+  its deadline.
+- The deadline is a ceiling, not a promise: the engine must still produce its
+  first output within its own limit (about 3 minutes), and a seller that
+  measured its reading speed refuses at quote time an input it cannot read in
+  time.
 
 ### Streaming
 
@@ -255,9 +307,12 @@ response:
    unused deposit returns to the buyer.
 
 This bounds the unpaid exposure to one outstanding block, not to a fixed amount.
-A tokenizer without certified boundaries uses one approval for the whole result.
-A cumulative voucher is not a usage receipt; see [receipts.md](receipts.md) for
-receipts.
+A block ends only at a certified boundary, so text without one (for example,
+text with no spaces between words) and tool calls arrive in the final block,
+before its approval. A buyer that never approves leaves the request unaccepted,
+and the channel refuses further requests. A tokenizer without certified
+boundaries uses one approval for the whole result. A cumulative voucher is not a
+usage receipt; see [receipts.md](receipts.md) for receipts.
 
 ### Tools
 
@@ -490,6 +545,10 @@ downgrade.
   claims nor withdraws a beta.11 buyer's per-request funds: settle or withdraw
   them with beta.11 before updating.
 
+- Long requests (above 128 output tokens or 64 KiB of input) need an updated
+  seller. Update sellers first: an older seller refuses the long-request PREPARE
+  before any deposit, and the buyer tries another seller or explains the refusal
+  ([long requests](#long-requests)).
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.

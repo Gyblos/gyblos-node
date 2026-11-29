@@ -318,13 +318,21 @@ async function attemptSelectedFree(
   }
 }
 
-export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
-  const exhausted =
+export function selectionExhausted(
+  error: unknown,
+  failedSend?: FreeClientError,
+) {
+  return (
     (error instanceof FreeSelectionFailure &&
       (failedSend !== undefined || error.retryAt === undefined)) ||
     (error instanceof FreeBuyerError &&
       error.code === FREE_BUYER_CODES.UNAVAILABLE) ||
     (error instanceof PaidBuyerError &&
-      error.code === PAID_BUYER_CODES.UNAVAILABLE);
-  return exhausted ? (failedSend ?? contextFull()) : error;
+      error.code === PAID_BUYER_CODES.UNAVAILABLE)
+  );
+}
+export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
+  return selectionExhausted(error, failedSend)
+    ? (failedSend ?? contextFull())
+    : error;
 }

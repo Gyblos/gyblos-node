@@ -1,5 +1,4 @@
 // Recounted complete-response generation on the common lifecycle; no transport or chain access.
-import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
@@ -11,6 +10,7 @@ import {
   BatchChannelError,
   batchError,
   batchFail,
+  batchRequestMs,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import {
@@ -73,6 +73,7 @@ export async function generateBatch(
   signal: AbortSignal,
   onDelta?: (text: string, check: () => void) => Promise<void>,
   generated?: (duration: number) => void,
+  onFragment?: () => Promise<void>,
 ) {
   const { input, inputTokens } = recountSessionInput(
     request.quote,
@@ -94,7 +95,10 @@ export async function generateBatch(
       batchLiveOffer(request.quote.offer, [live], now());
     },
     outputTokens: request.input.maxTokens,
-    deadline: now() + TRANSPORT_TIMEOUTS.requestMs,
+    deadline: Math.min(
+      session.snapshot().expiresAt,
+      now() + batchRequestMs(request.input),
+    ),
     errors: {
       timeout: () => new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT),
       cancelled: () => new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED),
@@ -112,7 +116,15 @@ export async function generateBatch(
       );
     },
     open: (window) =>
-      batchGeneration(live, input, inputTokens, window, onDelta, generated),
+      batchGeneration(
+        live,
+        input,
+        inputTokens,
+        window,
+        onDelta,
+        generated,
+        onFragment,
+      ),
   });
   if ('error' in run.generated) {
     if (run.generated.error instanceof InferenceError)
@@ -136,6 +148,7 @@ function batchGeneration(
   window: { signal: AbortSignal; check: () => void },
   onDelta: ((text: string, check: () => void) => Promise<void>) | undefined,
   onGenerated: ((duration: number) => void) | undefined,
+  onFragment?: () => Promise<void>,
 ) {
   const output = createBatchStreamOutput(
     live.meter,
@@ -179,6 +192,7 @@ function batchGeneration(
         signal: window.signal,
         check: window.check,
         generated: onGenerated,
+        onFragment,
         onText: async (text) => {
           if (text) emitted = true;
           await output.onText(text);

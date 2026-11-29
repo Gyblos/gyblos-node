@@ -51,6 +51,7 @@ export type SessionCheckpoint = Header & {
 };
 export type SessionBlockFrame =
   | SessionCheckpoint
+  | (Header & { kind: typeof SESSION_BLOCK_KINDS.PROGRESS })
   | (Header & {
       kind: typeof SESSION_BLOCK_KINDS.APPROVAL;
       blockDigest: string;
@@ -121,13 +122,15 @@ export function parseSessionBlock(value: unknown): SessionBlockFrame {
     );
     const kind = shape.kind;
     const fields =
-      kind === SESSION_BLOCK_KINDS.CHECKPOINT
-        ? ['text', 'usage', 'bill', 'terminal']
-        : kind === SESSION_BLOCK_KINDS.APPROVAL
-          ? ['blockDigest', 'voucher']
-          : kind === SESSION_BLOCK_KINDS.ACK
-            ? ['blockDigest', 'cumulativeAtomic']
-            : ['code'];
+      kind === SESSION_BLOCK_KINDS.PROGRESS
+        ? []
+        : kind === SESSION_BLOCK_KINDS.CHECKPOINT
+          ? ['text', 'usage', 'bill', 'terminal']
+          : kind === SESSION_BLOCK_KINDS.APPROVAL
+            ? ['blockDigest', 'voucher']
+            : kind === SESSION_BLOCK_KINDS.ACK
+              ? ['blockDigest', 'cumulativeAtomic']
+              : ['code'];
     const row = controlObject(value, [
       'version',
       'channelId',
@@ -146,7 +149,8 @@ export function parseSessionBlock(value: unknown): SessionBlockFrame {
       index: controlInteger(row.index, 0, SESSION_BLOCKS.maxBlocks - 1),
     };
     let frame: SessionBlockFrame;
-    if (kind === SESSION_BLOCK_KINDS.CHECKPOINT)
+    if (kind === SESSION_BLOCK_KINDS.PROGRESS) frame = { ...header, kind };
+    else if (kind === SESSION_BLOCK_KINDS.CHECKPOINT)
       frame = checkpoint(header, row);
     else if (kind === SESSION_BLOCK_KINDS.APPROVAL) {
       const voucher = batchVoucher(row.voucher);

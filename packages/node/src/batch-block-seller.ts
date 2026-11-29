@@ -1,11 +1,11 @@
 // Checkpoints wrap the common generation lifecycle. Only certified prefixes become payable; no engine retry.
-import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BATCH_CHANNEL,
   batchFail,
+  batchRequestMs,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
@@ -172,7 +172,7 @@ export async function createSellerBlockPlan(
   )
     return batchFail(SESSION_CODES.LIMIT);
   const deadline = Math.min(
-    options.now() + TRANSPORT_TIMEOUTS.requestMs,
+    options.now() + batchRequestMs(request.input),
     options.terms.expiresAt - BATCH_SESSION_DEFAULTS.operationMs,
   );
   const pending = {

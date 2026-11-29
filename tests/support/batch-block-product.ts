@@ -57,6 +57,7 @@ export async function blockProduct(
     receipt?: (evidence: BuyerReceiptEvidence) => void | Promise<void>;
     // false runs the same paid session without blocks (no stable-prefix meter, no block transport).
     blocks?: boolean;
+    progress?: () => void;
     settleInterrupted?: boolean;
     diagnostics?: DiagnosticSink;
     route?: RouteProbe;
@@ -96,6 +97,7 @@ export async function blockProduct(
   );
   const buyer = createBuyerBatchSession({
     ...wire,
+    transport: { onProgress: options.progress },
     terms: f.terms,
     buyer: f.buyer,
     meter: blocks

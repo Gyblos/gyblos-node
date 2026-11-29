@@ -88,6 +88,15 @@ Luego elige un modelo de Gyblos con `/models` (OpenCode), `/model` (pi y Claude 
 `codex --profile gyblos`. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
 
+Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
+
+Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
+nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
+límite, permite ese tiempo. Los vendedores que no se han actualizado, o que apagaron las solicitudes largas, las
+rechazan antes de cualquier pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la
+respuesta explica por qué. Una solicitud de 128 tokens de salida o menos y 64 KiB de entrada o menos sigue
+funcionando con esos vendedores.
+
 ## Usa la key en tu propio código [#usar-la-key]
 
 En los comandos de abajo, define `BASE_URL` con la Base URL que copiaste y `GYBLOS_API_KEY` con tu key.

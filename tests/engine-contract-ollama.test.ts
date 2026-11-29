@@ -332,3 +332,30 @@ void test('engine-ollama: an unsupported prompt stays a programming error before
     await started.close();
   }
 });
+
+void test('Ollama keeps generating while nonempty fragments arrive within the idle deadline', async (t) => {
+  const started = await serve(
+    servedTags,
+    (_req, res) => res.end(frame('one') + frame(' two') + frame(' end', true)),
+    { generationTimeoutMs: 200, modelCheckTimeoutMs: 10000 },
+  );
+  try {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const result = await started.engine.generate({
+      prompt: 'synthetic',
+      maxTokens: 64,
+      onText: async () => {
+        t.mock.timers.tick(125);
+      },
+    });
+    assert.equal(result.text, 'one two end');
+  } finally {
+    t.mock.timers.reset();
+    await started.close();
+  }
+});
+
+void test('the Qwen template preserves 256 KiB of admitted user content', () => {
+  const content = ' '.repeat(262144);
+  assert.ok(renderConversation([{ role: 'user', content }]).includes(content));
+});
