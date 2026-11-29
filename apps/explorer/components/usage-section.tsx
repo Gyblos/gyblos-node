@@ -10,8 +10,7 @@ import {
 import { type NetworkBuyers, type NetworkDay } from '../lib/collector';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
-import { count, usdcDecimal } from '../lib/format';
-import type { CatalogModels } from '../lib/model-catalog';
+import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import type { RangeDays } from '../lib/range';
 import {
@@ -32,14 +31,12 @@ import { BarChartCard } from './board/bar-chart-card';
 import { delta, type Delta } from './board/delta';
 import { StatCard } from './board/stat-card';
 import { BuyersCard } from './buyers-card';
+import { DemandTable } from './demand-table';
 import { pagedRows, Pager } from './pager';
 import { StatsBreakdown } from './stats-breakdown';
 import {
   EmptyRow,
-  ModelName,
   numberCell,
-  prefixedColumn,
-  SectionTitle,
   SideCells,
   sideColumns,
   Table,
@@ -336,64 +333,5 @@ function DailyTable({
         ))}
       </Table>
     </section>
-  );
-}
-
-function DemandTable({
-  query,
-  demand,
-  models,
-}: {
-  query: ExplorerQuery;
-  demand: [string, number][];
-  models: CatalogModels;
-}) {
-  const page = pagedRows(query, 'demand', demand, true, {
-    requests: ([, requests]) => requests,
-  });
-  return (
-    <>
-      <SectionTitle id={PAGING.anchors.demand} title="Unserved demand" />
-      <Table
-        minWidth={DISPLAY.narrowTable}
-        sorting={{ query, table: 'demand' }}
-        head={[
-          prefixedColumn('Requested model', 'model'),
-          {
-            label: 'Requests',
-            right: true,
-            sort: 'requests',
-            ascendingFirst: true,
-          },
-        ]}
-        footer={
-          <Pager
-            label="Unserved demand"
-            view={tablePager(query, 'demand', page)}
-          />
-        }
-      >
-        {!page.total && (
-          <EmptyRow columns={2}>
-            No published unserved demand in this period.
-          </EmptyRow>
-        )}
-        {page.rows.map(([model, requests]) => (
-          <tr key={model} className="border-t border-line">
-            <td className={td}>
-              <ModelName
-                days={query.days}
-                closed={query.closed}
-                modelId={model}
-                variant={null}
-                quantization={null}
-                models={models}
-              />
-            </td>
-            <td className={numberCell}>{count(requests)}</td>
-          </tr>
-        ))}
-      </Table>
-    </>
   );
 }
