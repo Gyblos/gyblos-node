@@ -1181,7 +1181,8 @@ gyblos-collector  4.23     41086         16077          1321991    29697        
 `pnpm d1:bench` runs one aggregation over three synthetic receipts per day on 1
 and on 31 pending days (the most one run takes), and window reads over those 31
 aggregated days (network in 30 daily buckets and in 100 `range=all` buckets,
-chain in 30 daily buckets), against the SQLite-backed D1 test harness:
+chain in 30 daily buckets over a funded Gyblos channel per day with a settle and
+a balanced distribute payout), against the SQLite-backed D1 test harness:
 
 ```text
 operation            statements  round trips  batches  max params  full scans
