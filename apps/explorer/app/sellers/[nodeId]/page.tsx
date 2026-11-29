@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { TextLink } from '../../../components/board/text-link';
 import { OfferPriceHistory } from '../../../components/offer-price-history';
 import { PageFrame } from '../../../components/page-frame';
 import { QueryRegion } from '../../../components/query-region';
@@ -74,12 +75,12 @@ export default async function SellerPage({ params, searchParams }: Props) {
         <SellerProfileSection
           nodeId={nodeId}
           directory={
-            <Link
-              className="hover:text-ink hover:underline"
+            <TextLink
+              variant="quiet"
               href={directoryHref(PAGES.sellers, query, 'activity')}
             >
               All sellers →
-            </Link>
+            </TextLink>
           }
         />
       </Suspense>

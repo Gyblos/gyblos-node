@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { Skeleton } from '../boardui/components/base/skeleton/skeleton';
+import { Skeleton } from './board/skeleton';
 
 const Busy = createContext(false);
 const ScrollIntent = createContext<RefObject<string | null> | null>(null);

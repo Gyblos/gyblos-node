@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import { TextLink } from '../../../components/board/text-link';
 import { PAGES } from '../../../lib/constants';
 
 export default function SellerNotFound() {
@@ -9,12 +8,13 @@ export default function SellerNotFound() {
       <p className="mt-3 text-sm text-muted">
         No seller with this NodeId in the index or in the collector&apos;s data.
       </p>
-      <Link
+      <TextLink
+        variant="quiet"
+        className="mt-4 inline-block text-sm underline-offset-2"
         href={PAGES.sellers}
-        className="mt-4 inline-block text-sm hover:text-ink hover:underline underline-offset-2"
       >
         See the sellers in the explorer
-      </Link>
+      </TextLink>
     </div>
   );
 }
