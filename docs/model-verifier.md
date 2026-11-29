@@ -72,7 +72,10 @@ seller; this includes an empty, incomplete or malformed candidate list. A
 complete list can contain empty display strings for non-matching low-probability
 alternatives, such as control or incomplete UTF-8 tokens; those entries are
 ignored. An empty alternative at or above the deviation probability floor is
-ambiguous, and a list with no usable non-empty token is invalid. If retries do
+ambiguous when it could change the point's binary deviation decision: no
+non-empty candidate matches the continuation at or above that floor. An empty
+alternative is ignored when a non-empty match already makes the point
+non-deviant, and a list with no usable non-empty token is invalid. If retries do
 not recover, the run stops with `REFERENCE_UNAVAILABLE` and does not issue a
 signed result. Ollama's display strings do not always preserve raw token bytes,
 so byte-level token fidelity remains a reference-runtime limitation.
