@@ -35,6 +35,7 @@ import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
 import { sellerExecutionTelemetry } from './free-telemetry';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
+import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
 
 export interface SellerBatchSessionOptions {
@@ -201,6 +202,7 @@ async function exchange(
       (!live.meter.stablePrefix || !isBlockSeller(session))
     )
       return batchFail(SESSION_CODES.UNAVAILABLE);
+    requireBlocksForLongRequest(request, live, Boolean(blockMode || blocks));
     if (request.method === BATCH_METHODS.PREPARE)
       return { terms: structuredClone(options.terms) };
     if (request.method === BATCH_METHODS.OPEN)

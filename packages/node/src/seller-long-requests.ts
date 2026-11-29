@@ -8,6 +8,8 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import type { LiveSellerOffer } from './seller-offer-set';
+
 const SELLER_FAULTS: readonly string[] = [
   PAID_EXECUTION_CODES.ENGINE,
   PAID_EXECUTION_CODES.TIMEOUT,
@@ -28,6 +30,15 @@ export function isLongRequest(request: BatchChannelRequest) {
     request.method === BATCH_METHODS.EXECUTE &&
     requiresAgentLimits(request.params.input)
   );
+}
+
+export function requireBlocksForLongRequest(
+  request: BatchChannelRequest,
+  live: Pick<LiveSellerOffer, 'meter'>,
+  blockMode: boolean,
+) {
+  if (!blockMode && live.meter.stablePrefix && isLongRequest(request))
+    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 
 export function createLongRequestGate(enabled: boolean, now: () => number) {

@@ -31,6 +31,7 @@ import {
   sellerChannelDiagnostics,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
+import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
 import type { SellerSessionBackend } from './session-backend';
 
@@ -178,6 +179,7 @@ async function operation(
     const live = batchLiveOffer(offer, options.offers(), options.now());
     if (blockMode && !live.meter.stablePrefix)
       return batchFail(SESSION_CODES.UNAVAILABLE);
+    requireBlocksForLongRequest(request, live, Boolean(blockMode));
     await refuseBusyOrRebind(
       state,
       replacing,

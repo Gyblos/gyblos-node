@@ -238,6 +238,14 @@ sellers before buyers when rolling out these higher bounds
   whose operator set `[limits] long_requests = false`. The buyer then tries
   another seller; if none accepts, the answer explains that the seller must
   update or has long requests off. There is no fallback to 128 tokens.
+- When the model's tokenizer has certified boundaries, a long request must use
+  [block checkpoints](#block-checkpoints): the seller refuses it over the
+  whole-response protocol, at PREPARE and again at EXECUTE. A long request for a
+  model without them (declared usage) still runs whole, bounded by the per-buyer
+  count below. A channel opened without blocks, for example by a declared first
+  request, can't carry a long request for a model with them: that seller refuses
+  it and the buyer tries another. This lasts until a request within the former
+  bounds opens that seller's next channel.
 - Financial signatures and channel recovery keep their original formats.
 - Every request has an absolute deadline that progress never extends: 180
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
@@ -297,9 +305,12 @@ response:
    unused deposit returns to the buyer.
 
 This bounds the unpaid exposure to one outstanding block, not to a fixed amount.
-A tokenizer without certified boundaries uses one approval for the whole result.
-A cumulative voucher is not a usage receipt; see [receipts.md](receipts.md) for
-receipts.
+A block ends only at a certified boundary, so text without one (for example,
+text with no spaces between words) and tool calls arrive in the final block,
+before its approval. A buyer that never approves leaves the request unaccepted,
+and the channel refuses further requests. A tokenizer without certified
+boundaries uses one approval for the whole result. A cumulative voucher is not a
+usage receipt; see [receipts.md](receipts.md) for receipts.
 
 ### Tools
 
