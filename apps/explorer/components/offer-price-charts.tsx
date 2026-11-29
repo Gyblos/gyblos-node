@@ -2,16 +2,11 @@
 
 import { useMemo, useState } from 'react';
 
-import {
-  count,
-  short,
-  usdcDecimal,
-  zoneFormat,
-  type ZoneFormat,
-} from '../lib/format';
+import { count, short, usdcDecimal, zoneFormat } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import type { GithubAccount } from '../lib/network-status';
 import type { getOfferPriceHistory } from '../lib/offer-price-history';
+import { offerPricePoints } from '../lib/offer-price-points';
 import { BarChartCard } from './board/bar-chart-card';
 import { Select } from './board/select';
 import { SellerCell } from './seller-cell';
@@ -25,25 +20,6 @@ export interface SellerIdentity {
 type Series = Awaited<
   ReturnType<typeof getOfferPriceHistory>
 >['series'][number];
-
-function pricePoints(
-  points: Series['points'],
-  side: 'input' | 'output',
-  format: ZoneFormat,
-) {
-  return points.map((point) => {
-    const [band, tick] = format.minute(point.at).split(' ');
-    return {
-      day: new Date(point.at).toISOString(),
-      label: format.minute(point.at),
-      band,
-      tick,
-      amount: usdcDecimal(point[side]),
-      value: Number(point[side]),
-      detail: 'Through ' + format.minute(point.end),
-    };
-  });
-}
 
 export function OfferPriceCharts({
   series,
@@ -111,7 +87,7 @@ export function OfferPriceCharts({
             countAxis={false}
             total={usdcDecimal(latest[side])}
             summary={`Latest quoted rate · ${selected.points.length} offer ${selected.points.length === 1 ? 'period' : 'periods'}`}
-            points={pricePoints(selected.points, side, format)}
+            points={offerPricePoints(selected.points, side, format)}
           />
         ))}
       </div>

@@ -12,7 +12,7 @@ import {
   zoneName,
   type TimeZonePreference,
 } from '../lib/time-zone';
-import { SegmentedControl } from './board/segmented-control';
+import { Button } from './board/button';
 
 const OPTIONS: [
   { value: TimeZoneMode; label: string },
@@ -65,28 +65,20 @@ export function TimeZoneControl({
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-xs text-dim"
+      className="inline-flex items-center gap-1 text-xs text-dim"
       aria-busy={pending}
       title={`Times in ${label}`}
     >
       <Globe aria-hidden className="size-3.5 shrink-0" />
       <span className="hidden whitespace-nowrap xl:inline">{label}</span>
-      <span className="hidden sm:inline-flex">
-        <SegmentedControl
-          label="Time zone"
-          options={OPTIONS}
-          selected={mode}
-          onChange={choose}
-        />
-      </span>
-      <button
+      <Button
+        variant="header"
         type="button"
         aria-label={`Times in ${label}. Switch to ${other.label}`}
         onClick={() => choose(other.value)}
-        className="flex h-8 items-center rounded-md px-1 font-mono text-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-signal sm:hidden"
       >
         {current.label}
-      </button>
+      </Button>
     </span>
   );
 }

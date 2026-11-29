@@ -26,7 +26,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'check GYBLOS_CONFIG or ./config.toml; telemetry.file must be a boolean',
 
   [FREE_BUYER_STARTUP.ROLE_MISSING]:
-    'run `pnpm node:setup --role buyer --mint MINT` first',
+    'run `gyblos buyer init` first; if buyer settings already exist, run `gyblos setup --role buyer --mint <their asset>`',
   [FREE_BUYER_STARTUP.ROLE_INVALID]:
     'the buyer role directory or role.json is invalid (owner, mode or content)',
   [FREE_BUYER_STARTUP.NOT_BUYER]:
@@ -56,7 +56,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.PAID_KEY]:
     'the buyer wallet key is missing, unreadable or does not match role.json',
   [FREE_BUYER_STARTUP.TOKENIZER]:
-    'the public tokenizer is missing or altered; run `pnpm node:tokenizer`',
+    'the public tokenizer is missing or altered; run `gyblos buyer setup`',
   [FREE_BUYER_STARTUP.JOURNAL]:
     'the payment journal is unreadable or another buyer is running; stop the other buyer first',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,

@@ -110,12 +110,12 @@ const nodeBin = (nodePath: string) =>
 function program(input: ServiceInput) {
   if (input.launcher !== undefined)
     return {
-      argv: [input.launcher, SERVICE.start],
+      argv: [input.launcher, ...SERVICE.start],
       workingDirectory: input.home,
       path: SERVICE.systemPath,
     };
   return {
-    argv: [input.nodePath, '--import', 'tsx', SERVICE.entry, SERVICE.start],
+    argv: [input.nodePath, '--import', 'tsx', SERVICE.entry, ...SERVICE.start],
     workingDirectory: input.repository,
     path: `${nodeBin(input.nodePath)}:${SERVICE.systemPath}`,
   };

@@ -30,6 +30,7 @@
     "./model-page": "./lib/model-page.ts",
     "./network-history": "./lib/network-history.ts",
     "./offer-price-history": "./lib/offer-price-history.ts",
+    "./offer-price-points": "./lib/offer-price-points.ts",
     "./offers": "./lib/offers.ts",
     "./overview-activity": "./lib/overview-activity.ts",
     "./period-bars": "./lib/period-bars.ts",

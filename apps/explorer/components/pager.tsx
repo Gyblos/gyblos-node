@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
 
-import { Pagination } from '../boardui/components/base/pagination/pagination';
 import {
   pageRedirect,
   sortedRows,
@@ -11,6 +10,7 @@ import {
   type Sortable,
   type SortedTable,
 } from '../lib/paging';
+import { Pagination } from './board/pagination';
 
 export function pagedRows<T>(
   query: ExplorerQuery,

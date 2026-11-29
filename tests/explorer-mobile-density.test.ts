@@ -89,6 +89,22 @@ void test('interactive controls share one coarse-pointer height', () => {
     !/(^|[^\w-])size-11/.test(pagination),
     'pagination cells and steps must not use primary-touch sizing',
   );
+  const buttons = readFileSync(
+    join(ROOT, 'components/board/button.tsx'),
+    'utf8',
+  );
+  const stepper = buttons.match(/stepper:\s*'([^']*)'/);
+  assert.ok(stepper, 'the stepper button class list is missing');
+  assert.ok(
+    !/size-11/.test(stepper[1]!),
+    'month steppers must not use primary-touch sizing',
+  );
+  const helpVariant = buttons.match(/help:\s*'([^']*)'/);
+  assert.ok(helpVariant, 'the help button class list is missing');
+  assert.ok(
+    !/size-11/.test(helpVariant[1]!),
+    'inspection triggers share the dense 32px coarse size',
+  );
   const chart = readFileSync(
     join(ROOT, 'components/overview-chart.tsx'),
     'utf8',
@@ -96,6 +112,11 @@ void test('interactive controls share one coarse-pointer height', () => {
   assert.ok(
     !/size-11/.test(chart),
     'month chevrons must not use primary-touch sizing',
+  );
+  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
+  assert.ok(
+    !/size-11/.test(help),
+    'inspection triggers share the dense 32px coarse size',
   );
   const segmented = readFileSync(
     join(ROOT, 'components/board/segmented-control.tsx'),
@@ -121,11 +142,6 @@ void test('interactive controls share one coarse-pointer height', () => {
     /inset-0 overflow-hidden rounded-md/.test(segmentedTrack),
     'the selection thumb must be clipped inside a rounded layer matching ' +
       'the track curve, or an edge pill paints past the rounded track',
-  );
-  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
-  assert.ok(
-    !/size-11/.test(help),
-    'inspection triggers share the dense 32px coarse size',
   );
   const header = readFileSync(join(ROOT, 'components/site-header.tsx'), 'utf8');
   assert.ok(
@@ -242,9 +258,25 @@ void test('radii follow the surface-control-nested scale', () => {
     menu.includes('rounded-sm'),
     'menu items nested inside the popover use the nested radius',
   );
+  const button = readFileSync(
+    join(ROOT, 'components/board/button.tsx'),
+    'utf8',
+  );
+  const stepper = button.match(/stepper:\s*'([^']*)'/);
+  assert.ok(stepper, 'the stepper button class list is missing');
+  assert.ok(
+    stepper[1]!.includes('rounded-md'),
+    'steppers do not use the control radius',
+  );
   const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
   assert.ok(
-    help.includes('rounded-md'),
+    help.includes('variant="help"'),
+    'the help button uses the shared help variant',
+  );
+  const helpVariant = button.match(/help:\s*'([^']*)'/);
+  assert.ok(helpVariant, 'the help button class list is missing');
+  assert.ok(
+    helpVariant[1]!.includes('rounded-md'),
     'a standalone button never drops below the control radius',
   );
 });

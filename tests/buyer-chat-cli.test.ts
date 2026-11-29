@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { chatSession, runOwnedChat } from '@gyblos/buyer-app/chat-cli';
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
 import { ownedChat } from '@gyblos/buyer/chat-owned';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { chatSession, runOwnedChat } from '@gyblos/node-app/buyer-chat-cli';
 import {
   ENGINE_DONE_REASONS,
   PAYMENT_ERROR_CODES,

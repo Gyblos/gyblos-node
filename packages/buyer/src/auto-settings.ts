@@ -103,7 +103,8 @@ export function setBuyerRenewalBudget(
     );
     try {
       const { path, exists } = await checkBuyerInit(environment);
-      if (!exists) throw new AutoSettingsError('Run buyer:init first.');
+      if (!exists)
+        throw new AutoSettingsError('Run `gyblos buyer init` first.');
       const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
       if (!data) throw new AutoSettingsError('Missing buyer settings.');
       const raw: unknown = JSON.parse(data);

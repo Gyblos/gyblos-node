@@ -48,8 +48,8 @@ is at most 2,000 lamports per guarded transaction; network base fees remain
 separate. Existing SDK-generated openings and settlements fit these limits. A
 recovery retains the original recorded attempt: a refusal never clears
 uncertainty or rebuilds a channel. The independent standalone SDK wrapper
-accepts optional host limits and keeps its unconfigured defaults. The legacy v1
-path and the protocol commission are unchanged.
+accepts optional host limits and keeps its unconfigured defaults. There is no
+per-request paid path in the node; these limits do not change the protocol fee.
 
 For channel settlement and refunds, see [Payment sessions](payment-sessions.md)
 and [Recovery](recovery.md).
