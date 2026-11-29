@@ -1012,8 +1012,9 @@ to at most 32768 (default 4096, the sellers' default answer limit; a seller
 refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `pnpm buyer:init` or
-`node:setup`), `SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
+and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+`gyblos setup --role buyer` when the buyer settings already exist),
+`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
 `SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
 `IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
 `SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such

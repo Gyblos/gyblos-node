@@ -148,7 +148,7 @@ void test('buyer startup hints name the installed commands', () => {
   );
   assert.match(
     startupMessage(new FreeBuyerStartupError(FREE_BUYER_STARTUP.ROLE_MISSING)),
-    /run `gyblos buyer init` first/,
+    /run `gyblos buyer init` first; if buyer settings already exist, run `gyblos setup --role buyer --mint <their asset>`/,
   );
 });
 

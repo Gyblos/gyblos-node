@@ -25,7 +25,8 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.TELEMETRY_CONFIG]:
     'check GYBLOS_CONFIG or ./config.toml; telemetry.file must be a boolean',
 
-  [FREE_BUYER_STARTUP.ROLE_MISSING]: 'run `gyblos buyer init` first',
+  [FREE_BUYER_STARTUP.ROLE_MISSING]:
+    'run `gyblos buyer init` first; if buyer settings already exist, run `gyblos setup --role buyer --mint <their asset>`',
   [FREE_BUYER_STARTUP.ROLE_INVALID]:
     'the buyer role directory or role.json is invalid (owner, mode or content)',
   [FREE_BUYER_STARTUP.NOT_BUYER]:

@@ -101,7 +101,9 @@ void test('the actual executable offers offline help and refuses unattended init
         error instanceof Error &&
         'stderr' in error &&
         typeof error.stderr === 'string' &&
-        error.stderr.includes('interactive terminal'),
+        error.stderr.includes(
+          'gyblos buyer init needs an interactive terminal',
+        ),
     );
     await assert.rejects(stat(fixture.environment.GYBLOS_HOME), {
       code: 'ENOENT',
