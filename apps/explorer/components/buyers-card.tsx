@@ -21,9 +21,10 @@ export function BuyersCard({
 }) {
   const side = (figure: 'free' | 'paid') =>
     buyersText(buyers?.[figure].allTime ?? null);
+  const rows = variant === 'footer' ? 'row-span-4' : 'row-span-3';
   return (
     <div
-      className={`row-span-4 grid grid-rows-subgrid gap-y-0 ${className ?? ''}`}
+      className={`${rows} grid grid-rows-subgrid gap-y-0 ${className ?? ''}`}
     >
       <StatCard
         variant={variant}
