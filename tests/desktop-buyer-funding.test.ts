@@ -5,12 +5,8 @@ import { test, type TestContext } from 'node:test';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import {
-  DEVNET,
-  DEVNET_GENESIS,
-  DEVNET_USDC,
-  TOKEN_PROGRAM_ADDRESS,
-} from '@gyblos/config/network';
+import { DEVNET, DEVNET_GENESIS, DEVNET_USDC } from '@gyblos/config/network';
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import {
   autoFundingAvailable,

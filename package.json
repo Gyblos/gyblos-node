@@ -25,6 +25,7 @@
     "skills:check": "node --import tsx tooling/skills-cli.ts check",
     "comments:check": "node --import tsx tooling/comments-cli.ts check",
     "typescript:check": "node --import tsx tooling/typescript-only-cli.ts",
+    "workers:check": "node --import tsx tooling/workers-check-cli.ts",
     "comments:report": "node --import tsx tooling/comments-cli.ts report",
     "skills:materialize": "node --import tsx tooling/skills-cli.ts materialize",
     "skills:materialize:replace": "node --import tsx tooling/skills-cli.ts materialize --replace",
@@ -51,7 +52,7 @@
     "buyer:setup": "node --import tsx apps/node/src/bin.ts buyer setup",
     "node:setup": "node --import tsx apps/node/src/bin.ts setup",
     "node:tokenizer": "node --import tsx apps/node/src/bin.ts tokenizer",
-    "check": "pnpm typecheck && pnpm lint && pnpm test:all",
+    "check": "pnpm typecheck && pnpm workers:check && pnpm lint && pnpm test:all",
     "docs:dev": "pnpm --filter @gyblos/docs dev",
     "docs:build": "pnpm --filter @gyblos/docs build",
     "docs:test": "pnpm --filter @gyblos/docs test:export",
@@ -125,6 +126,7 @@
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.2",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "wrangler": "4.164.0"
   }
 }

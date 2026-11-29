@@ -88,8 +88,9 @@ Splitting by concern inside a package uses a filename prefix, as in
 6. Docs: one row in `docs/architecture.md`, a topical `docs/<name>.md` if it has
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
-7. `pnpm check` (typecheck incl. desktop renderer; lint = eslint + prettier +
-   tooling tests + boundaries; product + lab tests). Report exact counts.
+7. `pnpm check` (typecheck incl. desktop renderer; Worker dry-run bundles;
+   lint = eslint + prettier + tooling tests + boundaries; product + lab tests).
+   Report exact counts.
 
 ## 4. When a check fails
 

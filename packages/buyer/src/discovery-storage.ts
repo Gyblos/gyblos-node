@@ -133,6 +133,15 @@ async function readMonotonicRows(
   }
   return next;
 }
+async function syncDirectory(directory: string) {
+  if (process.platform === 'win32') return;
+  const parent = await open(directory, 'r');
+  try {
+    await parent.sync();
+  } finally {
+    await parent.close();
+  }
+}
 async function writeRows(
   path: string,
   directory: string,
@@ -151,18 +160,19 @@ async function writeRows(
     await file.sync();
     await file.close();
     await rename(temporary, path);
-    if (process.platform !== 'win32') {
-      const parent = await open(directory, 'r');
-      try {
-        await parent.sync();
-      } finally {
-        await parent.close();
-      }
-    }
+    await syncDirectory(directory);
   } finally {
     await file.close();
     await rm(temporary, { force: true });
   }
+}
+function sameDiscoveryRow(left: DiscoveryRow | undefined, right: DiscoveryRow) {
+  if (!left) return false;
+  const keys = Object.keys(left) as (keyof DiscoveryRow)[];
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => left[key] === right[key])
+  );
 }
 // Capacity refusals preserve the observed snapshot without becoming permanent storage failures.
 function admittedObservation(
@@ -244,6 +254,12 @@ export async function buyerDiscoveryState(
         if (!result) {
           rows = current;
           return false;
+        }
+        const heldRow = current.get(incoming.nodeId);
+        if (sameDiscoveryRow(heldRow, result.row)) {
+          await syncDirectory(directory);
+          rows = current;
+          return result.accepted;
         }
         current.set(incoming.nodeId, result.row);
         await writeRows(path, directory, current);

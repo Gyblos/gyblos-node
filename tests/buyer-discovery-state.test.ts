@@ -68,6 +68,24 @@ void test('discovery replay metadata survives restart and permits only identical
     await home.close();
   }
 });
+void test('unchanged repeated observations do not rewrite the discovery state file', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  try {
+    assert.equal(await home.state.observe(run.known), true);
+    const path = join(
+      homeLayout(home.environment).roles.buyer,
+      BUYER_DISCOVERY.stateFile,
+    );
+    const inode = (await stat(path)).ino;
+    assert.equal(await home.state.observe(run.known), true);
+    assert.equal(await home.state.observe(run.known), true);
+    assert.equal((await stat(path)).ino, inode);
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
 void test('withdrawal tombstones survive restart and expiry; only a later catalog reopens the node', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();
