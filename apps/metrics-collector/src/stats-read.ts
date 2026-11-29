@@ -15,11 +15,7 @@ import {
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { AGGREGATES, FIRST_SEEN_KINDS } from './constants';
-import {
-  createD1Orm,
-  type CollectorDatabase,
-  type D1Database,
-} from './d1-client';
+import type { CollectorDatabase } from './d1-client';
 import type { DayRange } from './days';
 import {
   aggChainDaily,
@@ -31,6 +27,7 @@ import {
   aggOriginDaily,
   aggSellerBuyersDaily,
   aggSellerDaily,
+  aggSellerHourly,
   chainCursor,
   firstSeen,
 } from './schema';
@@ -44,9 +41,10 @@ import { distinctWhere, histogramSum, total } from './sql-primitives';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
 import { intradayRows } from './stats-intraday';
-import type { StatsReader } from './stats-store';
+import type { StatsDayReader } from './stats-store';
 
-type TotalsTable = typeof aggSellerDaily | typeof aggNetworkDaily;
+export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
+type TotalsTable = SellerTable | typeof aggNetworkDaily;
 // Each summed field keeps its schema type: numbers stay numbers, histograms stay JSON text.
 type SummedTotals = {
   [K in ReceiptTotalKey]: K extends 'paid'
@@ -55,7 +53,7 @@ type SummedTotals = {
 };
 // The receipt totals of a seller or network table, summed over the grouped rows: the paid flag is a
 // group column, histograms are summed bucket by bucket, everything else is added.
-function totals(table: TotalsTable) {
+export function totals(table: TotalsTable) {
   const fields = Object.fromEntries(
     RECEIPT_TOTAL_KEYS.map((key) => [
       key,
@@ -75,7 +73,7 @@ function totals(table: TotalsTable) {
 }
 const within = (column: SQLiteColumn, range: DayRange) =>
   between(column, range.from, range.to);
-const modelColumns = (table: typeof aggSellerDaily) =>
+export const modelColumns = (table: SellerTable) =>
   [table.modelId, table.variant, table.quantization] as const;
 
 function network(orm: CollectorDatabase, range: DayRange, today: string) {
@@ -179,7 +177,7 @@ function network(orm: CollectorDatabase, range: DayRange, today: string) {
 // Only the AGGREGATES.maxPublicModels models with the most completed requests (free and paid
 // together) under `condition`; an uncorrelated subquery, so the cap counts models, not rows. `of`
 // names the model columns of the table being filtered.
-function topModels(
+export function topModels(
   orm: CollectorDatabase,
   condition: SQL | undefined,
   of: {
@@ -187,8 +185,8 @@ function topModels(
     variant: SQLiteColumn;
     quantization: SQLiteColumn;
   } = aggSellerDaily,
+  daily: SellerTable = aggSellerDaily,
 ) {
-  const daily = aggSellerDaily;
   const top = orm
     .select({
       modelId: daily.modelId,
@@ -203,7 +201,7 @@ function topModels(
   return sql`(${of.modelId}, ${of.variant}, ${of.quantization}) in ${top}`;
 }
 // Most completed first, free and paid of one model together.
-const byModelCompleted = (daily: typeof aggSellerDaily) => [
+export const byModelCompleted = (daily: SellerTable) => [
   desc(
     sql`sum(sum(${daily.completed})) over (partition by ${daily.modelId}, ${daily.variant}, ${daily.quantization})`,
   ),
@@ -234,8 +232,11 @@ function models(orm: CollectorDatabase, range: DayRange) {
       .groupBy(seen.modelId, seen.variant, seen.quantization, seen.paid),
   ]);
 }
-function modelTotals(orm: CollectorDatabase, inRange: SQL | undefined) {
-  const daily = aggSellerDaily;
+export function modelTotals(
+  orm: CollectorDatabase,
+  inRange: SQL | undefined,
+  daily: SellerTable = aggSellerDaily,
+) {
   return orm
     .select({
       ...totals(daily),
@@ -245,7 +246,7 @@ function modelTotals(orm: CollectorDatabase, inRange: SQL | undefined) {
       sellers: countDistinct(daily.sellerNodeId),
     })
     .from(daily)
-    .where(and(inRange, topModels(orm, inRange)))
+    .where(and(inRange, topModels(orm, inRange, daily, daily)))
     .groupBy(...modelColumns(daily), daily.paid)
     .orderBy(...byModelCompleted(daily));
 }
@@ -306,8 +307,7 @@ function chain(orm: CollectorDatabase, range: DayRange) {
   ]);
 }
 
-export function statsReader(database: D1Database): StatsReader {
-  const orm = createD1Orm(database);
+export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
   return {
     intraday: (bounds) => intradayRows(orm, bounds),
     firstDay: (resource, to, nodeId) =>

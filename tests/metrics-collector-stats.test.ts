@@ -11,7 +11,7 @@ import {
   COLLECTOR_ERRORS,
   COLLECTOR_LIMITERS,
 } from '@gyblos/metrics-collector/constants';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
 import { fakeLimiter, signUpload } from './support/metrics-collector';

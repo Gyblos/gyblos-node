@@ -17,6 +17,9 @@ export const D1_LOAD_LABELS = {
   CRON_ROLLUP: 'cron.rollup',
   AGG_DAY_1: 'agg.day1',
   AGG_DAYS_31: 'agg.days31',
+  WINDOW_NETWORK_30: 'window.network30',
+  WINDOW_NETWORK_ALL: 'window.networkAll',
+  WINDOW_CHAIN_30: 'window.chain30',
 } as const;
 export type D1LoadLabel = (typeof D1_LOAD_LABELS)[keyof typeof D1_LOAD_LABELS];
 
