@@ -41,10 +41,10 @@
     "@gyblos/identity": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
-    "hono": "4.13.18",
+    "hono": "4.13.23",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
-    "wrangler": "4.164.0"
+    "wrangler": "4.168.0"
   }
 }
