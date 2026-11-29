@@ -3,6 +3,7 @@ import { usdcDecimal } from '../lib/format';
 import { readHalfHours } from '../lib/intraday';
 import { rangeOf, statsBreakdownHref, type ExplorerQuery } from '../lib/paging';
 import { periodBars } from '../lib/period-bars';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { interval, readComparison } from './activity-report';
 import { OverviewChart } from './overview-chart';
 import { SectionTitle } from './ui';
@@ -11,9 +12,10 @@ export async function Overview({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'overview');
   const chartRange = query.ranges.chart ?? days;
   const now = Date.now();
-  const [cards, chart] = await Promise.all([
+  const [cards, chart, { format }] = await Promise.all([
     readComparison(days, now),
     readComparison(chartRange, now),
+    requestTimeZone(),
   ]);
   const { dates, source, activity, paid, chain } = chart.period;
   const samples =
@@ -40,6 +42,7 @@ export async function Overview({ query }: { query: ExplorerQuery }) {
           }),
           chartRange,
           samples,
+          format,
         )}
         metrics={cards.metrics}
         chartMetrics={chart.metrics}

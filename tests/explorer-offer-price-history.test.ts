@@ -4,10 +4,8 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { DISCOVERY_URL } from '@gyblos/explorer/config';
 import { zoneFormat } from '@gyblos/explorer/format';
-import {
-  getOfferPriceHistory,
-  offerPricePoints,
-} from '@gyblos/explorer/offer-price-history';
+import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
+import { offerPricePoints } from '@gyblos/explorer/offer-price-points';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
 const originalFetch = globalThis.fetch;
