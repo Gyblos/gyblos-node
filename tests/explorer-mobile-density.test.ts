@@ -158,8 +158,8 @@ void test('interactive controls share one coarse-pointer height', () => {
 
 void test('control density follows the pointer, never the window width', () => {
   const dirs = [join(ROOT, 'components'), join(ROOT, 'boardui/components')];
-  const files = [];
-  const walk = (dir) => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
