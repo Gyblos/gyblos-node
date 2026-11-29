@@ -778,11 +778,48 @@ is `no-store`, and it writes nothing.
   half for channels never polled, half for the least recently polled, so a burst
   of new opens (anyone can open one with a Gyblos memo) never starves the
   channels already known. Its later successful transactions are read in full,
-  oldest first, at most 20 per poll (the rest wait for the next poll). A channel
-  stops being followed once its account is gone (reclaimed), or when one poll
-  returns a full page (a thousand transactions in 30 minutes only come from an
-  attack): its later transactions are then no longer read, but its account state
-  still is.
+  oldest first, at most 20 per poll (the rest wait for the next poll). A closed
+  or reclaimed account never stops the follow by itself: the close can be
+  observed before the tail holding the final settlement is read. The follow ends
+  first-hand: a transaction that zeroes the channel account's lamports — the
+  fast-path distribute once the open slot window has passed, or the later
+  reclaim otherwise — is the deallocating one, and when the channel's own
+  ordered follow reads it, everything the retrieval order exposed before it is
+  already indexed and nothing valid can follow. Ordering inside one slot is not
+  execution order, so the scan finishes the deallocating slot before stopping:
+  reading the zeroing transaction records its slot on the channel row, the
+  follow stops once the scan moves past that slot, and the cursor still advances
+  monotonically — a spent budget inside the slot only postpones the stop to a
+  later poll, never re-reads and never forgets it. That first-hand guarantee is
+  bounded by what signature retrieval order exposes, and three retrieval
+  residues are accepted rather than fixed here, all pre-existing at scan level.
+  First, within one slot retrieval order is not execution order and is not
+  guaranteed stable across endpoints, so after a mid-slot cursor the remaining
+  same-slot entries can be omitted from later pages and a slot-crossing answer
+  can then finalize a tail with valid settlements still unread. Second, the
+  initial cursor is the open signature itself, so a valid instruction sharing
+  the open slot whose retrieval order places it before the open is never
+  returned to the scan at all — no instability, interruption or endpoint fault
+  is needed, and the omission can reach any later slot's tail because
+  termination still arrives eventually. Third, once a deallocating slot is
+  pending, an empty page is read as the end of the tail, and an endpoint that
+  does not recognize the cursor — because it lags behind the one that served it
+  — can answer empty and finalize an incomplete tail. Issue #689 tracks the
+  scan-semantics redesign for those three. Channels already drained before this
+  rule instead stop when a poll finds nothing new once the close is at least one
+  interval old and a distribute or reclaim is already indexed — row evidence is
+  not proof the scan reached it, so for that finite legacy population a batched
+  row plus a lagging empty answer can finalize an incomplete tail; that residue
+  is accepted rather than re-scanned. That migration also re-enables channels
+  dropped for flooding whose accounts later closed, since the rows cannot be
+  told apart: each costs one signature call before the flood drops it again, and
+  the cost is accepted. Entries still referencing the channel keep the polls
+  non-empty — each is read once, and the follow continues at one poll per
+  interval. A close re-funded in the same transaction never zeroes, so a channel
+  can be kept followed at the cost of locking its rent forever, the same
+  griefing as never closing it. Channels closed before this rule are re-enabled
+  once by migration 0010 — those with a stored follow position, resumed from it:
+  the writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
@@ -1070,9 +1107,15 @@ each day's batch has statements whose plan scans an intermediate result.
 ## Operations
 
 Deploying, applying remote migrations, setting secrets and rebuilding aggregates
-for this service is a maintainer procedure kept outside the repository. The
-resource names, bindings and Cron Trigger are in
-`apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
+for this service is a maintainer procedure kept outside the repository.
+Migration 0009 is additive and safe to apply before deploying: every follow poll
+selects `dealloc_slot` and normal follow updates write it, so the column must
+exist before this version runs. Migration 0010 must only be applied once a
+worker running this version is deployed: an older worker would poll the
+re-enabled closed channels indefinitely, since their accounts are never read
+again. Recovery is at the mercy of endpoint retention — a ledger that has purged
+a victim's tail cannot return it. The resource names, bindings and Cron Trigger
+are in `apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
 
 ```sh
 curl -s https://collector.gyblos.com/v1/health

@@ -150,6 +150,38 @@ void test('failed or unreadable program instructions never stop decoding', () =>
   );
 });
 
+void test('zeroed accounts are detected whatever the key source, including lookup tables', () => {
+  const key = (pubkey: string, source: string) => ({
+    pubkey,
+    signer: false,
+    writable: true,
+    source,
+  });
+  const tx = {
+    slot: 1,
+    blockTime: 1,
+    meta: {
+      err: null,
+      preTokenBalances: [],
+      postTokenBalances: [],
+      preBalances: [1000, 500, 700],
+      postBalances: [1000, 0, 700],
+    },
+    transaction: {
+      signatures: ['sig-lut'],
+      message: {
+        instructions: [],
+        accountKeys: [
+          key('payer', 'transaction'),
+          key('lut-channel', 'lookupTable'),
+          key('other', 'transaction'),
+        ],
+      },
+    },
+  };
+  assert.deepEqual(decodeTransaction(tx).zeroedAccounts, ['lut-channel']);
+});
+
 void test('a channel account is read only when the program owns it', () => {
   const bytes = new Uint8Array(256);
   const view = new DataView(bytes.buffer);
