@@ -29,6 +29,7 @@ import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 import {
   daemonReady,
   installUnit,
+  PLIST,
   status,
   system,
   UNIT,
@@ -252,4 +253,15 @@ void test('seller status asks to reinstall a service written by an older release
       (await status(home, system(home))).stdout,
       /older release/,
     );
+    const mac = system(home, { platform: 'darwin', uid: 501 });
+    const agent = (args: string) =>
+      writeFile(
+        join(home.account, PLIST),
+        `<array>\n    <string>/home/ana/.gyblos/app/current/bin/gyblos</string>\n${args}  </array>\n`,
+      );
+    await mkdir(join(home.account, PLIST, '..'), { recursive: true });
+    await agent('    <string>start</string>\n');
+    assert.match((await status(home, mac)).stdout, /older release/);
+    await agent('    <string>seller</string>\n    <string>start</string>\n');
+    assert.doesNotMatch((await status(home, mac)).stdout, /older release/);
   }));
