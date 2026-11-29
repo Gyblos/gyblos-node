@@ -79,7 +79,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.COMMAND_FAILED]:
     'see the error above; `gyblos seller service uninstall` removes the unit',
   [SERVICE_ERRORS.OUTDATED]:
-    'this service was installed by an older release that started the seller with `gyblos start`: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
+    'this service still starts the seller with the removed `gyblos start`, or its definition cannot be read: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
 };
 
 // Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service

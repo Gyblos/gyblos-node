@@ -230,7 +230,7 @@ void test('Windows reads the seller home the installed task runs, not the invoki
   );
 });
 
-void test('restart reads the definition only for a systemd unit or a launch agent, never for a Windows task', async () => {
+void test('restart reads the definition only for a systemd unit or a launch agent, and refuses one it cannot read', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-restart-task-'));
   try {
     const unreadable = join(root, 'task');
@@ -240,9 +240,13 @@ void test('restart reads the definition only for a systemd unit or a launch agen
     const account = { accountHome: root, uid: undefined };
     await requireCurrentService({ ...account, platform: 'win32' }, unreadable);
     await requireCurrentService({ ...account, platform: 'win32' }, bareStart);
-    await requireCurrentService(
-      { accountHome: root, uid: 501, platform: 'linux' },
-      unreadable,
+    await assert.rejects(
+      requireCurrentService(
+        { accountHome: root, uid: 501, platform: 'linux' },
+        unreadable,
+      ),
+      (error: unknown) =>
+        error instanceof ServiceError && error.code === SERVICE_ERRORS.OUTDATED,
     );
     await assert.rejects(
       requireCurrentService(

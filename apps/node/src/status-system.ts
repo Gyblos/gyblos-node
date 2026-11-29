@@ -186,8 +186,8 @@ export async function requireCurrentService(
   const kind = serviceKind(system);
   if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
     return;
-  const definition = await readFile(path, 'utf8').catch(() => '');
-  if (startsBareDaemon(definition, kind))
+  const definition = await readFile(path, 'utf8').catch(() => undefined);
+  if (definition === undefined || startsBareDaemon(definition, kind))
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
