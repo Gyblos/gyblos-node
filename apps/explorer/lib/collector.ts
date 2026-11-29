@@ -18,6 +18,7 @@ import {
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import { withNotes } from './usage';
 import { list } from './validate';
 
 export type {
@@ -40,7 +41,7 @@ const version = (body: Record<string, unknown>) =>
 
 export async function getWindowNetwork(
   window: StatsWindow,
-  days: readonly { day: string }[],
+  days: readonly { day: string; note?: string }[],
   withCuts = true,
 ): Promise<WindowNetwork | null> {
   try {
@@ -48,7 +49,10 @@ export async function getWindowNetwork(
     return {
       start: window.start,
       historyStart: parseHistoryStart(body.historyStart),
-      days: parseWindowRows(windowBuckets(body, window, withCuts), days),
+      days: withNotes(
+        parseWindowRows(windowBuckets(body, window, withCuts), days),
+        days,
+      ),
       version: version(body),
       updated: aggregatedAt(body) || null,
     };

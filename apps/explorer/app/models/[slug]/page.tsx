@@ -25,7 +25,13 @@ import {
   getWindowNetwork,
 } from '../../../lib/collector';
 import type { ModelStat } from '../../../lib/collector-shape';
-import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
+import {
+  ALL_TIME,
+  DISPLAY,
+  PAGES,
+  PAGING,
+  TIME_ZONE,
+} from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
   OfferedModel,
@@ -253,14 +259,14 @@ async function readModel(
     compare
       ? getWindowNetwork(
           elapsed,
-          windowSlots(elapsed, range.format.zone, range.now),
+          windowSlots(elapsed, TIME_ZONE.utc, range.now),
           false,
         )
       : null,
     compare
       ? getWindowNetwork(
           before,
-          windowSlots(before, range.format.zone, range.now),
+          windowSlots(before, TIME_ZONE.utc, range.now),
           false,
         )
       : null,

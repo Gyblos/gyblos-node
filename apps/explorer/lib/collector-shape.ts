@@ -2,7 +2,6 @@
 // Public stats API) and their checks at the boundary. Pure, no I/O.
 import { COVERAGE_STATES, UNITS, type CoverageState } from './constants';
 import type { Latency } from './latency';
-import { bucketNote } from './usage';
 import {
   flag,
   integerText,
@@ -214,11 +213,10 @@ function bucketCoverage(value: unknown): CoverageState {
 }
 export function parseWindowRows(
   buckets: readonly JsonRecord[],
-  days: readonly { day: string; note?: string }[],
+  days: readonly { day: string }[],
 ): WindowDay[] {
   return buckets.map((bucket, index) => {
     const coverage = bucketCoverage(bucket.coverage);
-    const note = bucketNote(coverage, days[index]?.note);
     return {
       day: days[index]!.day,
       coverage,
@@ -228,7 +226,6 @@ export function parseWindowRows(
       paid: nullable(bucket.paid, (present) =>
         totals(record(present, 'paid'), 'paid'),
       ),
-      ...(note ? { note } : {}),
     };
   });
 }

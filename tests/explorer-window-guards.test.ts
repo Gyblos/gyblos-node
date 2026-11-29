@@ -107,12 +107,15 @@ void test('a bucket note says pending before it says where a partial day starts'
     free: null,
     paid: null,
   });
-  const rows = shape.parseWindowRows(
-    slots.map((_, index) =>
-      bucket(
-        index === 1 ? 'pending' : index === 7 ? 'partial' : 'final',
-        index,
+  const rows = usage.withNotes(
+    shape.parseWindowRows(
+      slots.map((_, index) =>
+        bucket(
+          index === 1 ? 'pending' : index === 7 ? 'partial' : 'final',
+          index,
+        ),
       ),
+      slots,
     ),
     slots,
   );

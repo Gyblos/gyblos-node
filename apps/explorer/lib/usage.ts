@@ -174,6 +174,16 @@ export function bucketNote(
   );
 }
 
+export function withNotes<T extends { coverage: CoverageState | null }>(
+  rows: readonly T[],
+  slots: readonly { note?: string }[],
+): (T & { note?: string })[] {
+  return rows.map((row, index) => {
+    const note = bucketNote(row.coverage, slots[index]?.note);
+    return note ? { ...row, note } : row;
+  });
+}
+
 export function dailyRequests(
   days: readonly {
     day: string;
