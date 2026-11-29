@@ -187,6 +187,8 @@ function parseOptions(argumentsList: string[]): CliOptions {
   let index = 2;
   while (index < argumentsList.length)
     index = applyArgument(argumentsList, index, state);
+  if (mode === REVIEW_VALUES.PR && state.unit !== undefined)
+    throw new Error('--unit applies only to baseline mode.');
 
   return {
     command,
@@ -202,8 +204,6 @@ async function createPlan(options: CliOptions) {
   const files = await trackedFiles(options.root, sourceRef);
   if (options.mode === REVIEW_VALUES.BASELINE)
     return buildBaselinePlan(files, sourceRef, options.unit);
-  if (options.unit !== undefined)
-    throw new Error('--unit applies only to baseline mode.');
   if (options.baseRef === undefined)
     throw new Error(
       'Pull-request mode requires --base-ref or GITHUB_BASE_SHA.',

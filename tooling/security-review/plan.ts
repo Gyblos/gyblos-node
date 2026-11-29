@@ -148,7 +148,12 @@ function plan(
     changedFiles: [...changedFiles].sort(),
     excludedFiles,
     units: units.sort((left, right) => left.id.localeCompare(right.id)),
-    tasks: tasks.sort((left, right) => left.id.localeCompare(right.id)),
+    tasks: tasks.sort(
+      (left, right) =>
+        REVIEWER_ORDER.indexOf(left.reviewer) -
+          REVIEWER_ORDER.indexOf(right.reviewer) ||
+        left.id.localeCompare(right.id),
+    ),
   };
 }
 
