@@ -62,6 +62,7 @@ pnpm lint
 pnpm test
 pnpm test:lab
 pnpm tooling:test
+pnpm docs:build && pnpm docs:test   # when apps/docs or its dependencies change
 ```
 
 Run `pnpm skills:check` after changing a skill. Report exact passed, failed,
