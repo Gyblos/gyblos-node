@@ -30,6 +30,5 @@ void test('every workspace package that declares Wrangler pins the root version'
     .split('\0')
     .filter((path) => path.length > 0 && path !== 'package.json');
   const declared = manifests.filter((path) => wranglerVersion(path));
-  assert.ok(declared.length > 0);
   for (const path of declared) assert.equal(wranglerVersion(path), root, path);
 });

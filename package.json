@@ -52,7 +52,7 @@
     "buyer:setup": "node --import tsx apps/node/src/bin.ts buyer setup",
     "node:setup": "node --import tsx apps/node/src/bin.ts setup",
     "node:tokenizer": "node --import tsx apps/node/src/bin.ts tokenizer",
-    "check": "pnpm typecheck && pnpm lint && pnpm test:all",
+    "check": "pnpm typecheck && pnpm workers:check && pnpm lint && pnpm test:all",
     "docs:dev": "pnpm --filter @gyblos/docs dev",
     "docs:build": "pnpm --filter @gyblos/docs build",
     "docs:test": "pnpm --filter @gyblos/docs test:export",

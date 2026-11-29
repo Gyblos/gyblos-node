@@ -33,7 +33,7 @@ Node 24.22.1+ and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # typecheck + lint + test:all; run before every PR
+pnpm check          # typecheck + workers:check + lint + test:all; run before every PR
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + db:check
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)

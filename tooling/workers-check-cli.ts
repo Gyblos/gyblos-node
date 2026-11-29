@@ -8,6 +8,19 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKERS = ['apps/metrics-collector', 'apps/discovery-index'] as const;
 
+const CLOUDFLARE_CREDENTIALS = [
+  'CLOUDFLARE_ACCOUNT_ID',
+  'CLOUDFLARE_API_KEY',
+  'CLOUDFLARE_API_TOKEN',
+  'CLOUDFLARE_EMAIL',
+] as const;
+
+function withoutCloudflareCredentials(env: NodeJS.ProcessEnv) {
+  const kept = { ...env };
+  for (const name of CLOUDFLARE_CREDENTIALS) Reflect.deleteProperty(kept, name);
+  return kept;
+}
+
 const wrangler = join(
   dirname(createRequire(import.meta.url).resolve('wrangler/package.json')),
   'bin/wrangler.js',
@@ -21,7 +34,12 @@ try {
       {
         cwd: join(ROOT, worker),
         stdio: 'inherit',
-        env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+        env: {
+          ...withoutCloudflareCredentials(process.env),
+          WRANGLER_SEND_METRICS: 'false',
+          WRANGLER_WRITE_LOGS: 'false',
+          XDG_CONFIG_HOME: join(out, 'config'),
+        },
       },
     );
     if (run.status !== 0) {
