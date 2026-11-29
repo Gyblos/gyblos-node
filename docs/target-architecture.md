@@ -67,7 +67,7 @@ flowchart TB
 
   subgraph local [Local contracts, loopback only]
     operator["Local operator API<br/>operator token, versioned in protocol"]
-    inference["Inference endpoint<br/>OpenAI and Anthropic compatible"]
+    inference["Inference endpoint<br/>OpenAI Chat Completions and Responses<br/>Anthropic Messages"]
   end
 
   subgraph roles [Role packages: runtime and operations]
@@ -104,7 +104,7 @@ with a lifecycle, and a set of operations.
 
 | Package | Owns                                                                                                                                    |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Seller  | Offers, control, free and paid channels, payment sessions, publication, registration, seller status and the seller's `config.toml`      |
+| Seller  | Offers, control, free execution, payment sessions, publication, registration, seller status and the seller's `config.toml`              |
 | Buyer   | Discovery state, seller selection inputs, the offer race, routing, payment sessions, recounting, buyer API keys, the inference endpoint |
 
 Rules:
