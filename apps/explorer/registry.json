@@ -358,7 +358,8 @@
           "type": "registry:file",
           "target": "boardui/components/base/tooltip/tooltip.tsx"
         }
-      ]
+      ],
+      "dependencies": ["react-aria-components@1.22.1"]
     },
     {
       "name": "skeleton",
@@ -406,13 +407,15 @@
           "type": "registry:file",
           "target": "boardui/utils/directional-icon.ts"
         }
-      ]
+      ],
+      "dependencies": ["@remixicon/react@4.9.0"]
     },
     {
       "name": "menu-styles",
       "type": "registry:lib",
       "title": "Menu styles",
       "description": "Shared class lists for dropdown menus.",
+      "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/menu-styles.ts",
