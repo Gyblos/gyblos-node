@@ -68,10 +68,12 @@ same across restarts, and its operator token stays in the host. If the port is
 taken, startup fails instead of choosing another port. Free the port and use
 **Retry local buyer** under **Usage & payments → Limits → Manage chat budget**.
 
-To use a buyer you configured yourself instead, open **Usage & payments → Limits
-→ Manage chat budget**, choose **Connect a running buyer** and enter its **Local
-buyer URL** and **Private buyer connection key**. Only literal `127.0.0.1` HTTP
-endpoints are accepted. Stop any other buyer that uses the same home first.
+If the app has no connected buyer policy, **Usage & payments → Limits → Manage
+chat budget** offers **Connect a running buyer**. Enter the separately
+configured buyer's **Local buyer URL** and **Private buyer connection key**.
+Only literal `127.0.0.1` HTTP endpoints are accepted. Stop any other buyer that
+uses the same home first. The button is not available while the app already has
+a buyer policy; it does not switch an active managed buyer.
 
 Relays: the Gyblos relays need no token. Set `GYBLOS_RELAY_TOKEN` in the app's
 launch environment only for an owned relay that requires one. `GYBLOS_RELAYS`,
