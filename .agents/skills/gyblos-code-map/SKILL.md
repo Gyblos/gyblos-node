@@ -27,7 +27,7 @@ they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
    Buyer orchestration (selection, discovery, routing, payment sessions, the
    buyer endpoint, buyer API keys)? -> `packages/buyer`.
 5. A process the user starts or deploys (CLI flags, proxy, reconcile, Electron,
-   a Worker)? -> `apps/node`, `apps/buyer` (arguments and process lifecycle only), `apps/desktop` or
+   a Worker)? -> `apps/node` (the seller and the buyer command line, arguments and process lifecycle only), `apps/buyer` (the desktop buyer process), `apps/desktop` or
    `apps/discovery-index`. Apps never import each other; shared logic moves down
    to `packages/node` or core.
 6. Operator-changeable value (port, limit, timeout, relay, index URL) or a local
@@ -58,7 +58,7 @@ Splitting by concern inside a package uses a filename prefix, as in
 | seller control startup/readiness            | `packages/node/src/control-*.ts`                                | composes transport + core                                  |
 | seller engine plugin (refuse, create)       | `packages/node/src/engine-registry-<kind>.ts`                   | implements `engine-factory`; register in `engine-registry` |
 | seller daemon composition                   | `packages/node/src/seller.ts`                                   | free offer only; paid selling off until phase 2            |
-| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/buyer` only parses arguments    |
+| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/node` only parses arguments     |
 | discovery index client                      | `packages/discovery-http`                                       | HTTP adapter; index defaults in `config`                   |
 | discovery index server (Worker)             | `apps/discovery-index`                                          | deployable app; verification via protocol only             |
 | `GYBLOS_HOME` / `GYBLOS_LAB_HOME` layout    | `packages/config/src/home*.ts`                                  | only path owners                                           |

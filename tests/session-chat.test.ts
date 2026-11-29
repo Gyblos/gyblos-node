@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { chatSession } from '@gyblos/buyer-app/chat-cli';
 import { chatTurn } from '@gyblos/buyer/chat-cli-turn';
 import {
   BUYER_EXECUTION_FIELD,
   CHAT_TURN_STATUSES,
   PAID_BUYER,
 } from '@gyblos/buyer/constants';
+import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 

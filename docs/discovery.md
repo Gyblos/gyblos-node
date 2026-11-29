@@ -319,7 +319,7 @@ leave `public-sequence-v2.lock` behind. The seller never breaks it on its own,
 and `gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
 
 1. Stop every seller that uses this `GYBLOS_HOME`, including a lab harness. For
-   example, check with `pgrep -fl 'gyblos|bin.ts start'`.
+   example, check with `pgrep -fl 'gyblos|seller start'`.
 2. In the seller directory, remove `public-sequence-v2.lock` and any
    `public-sequence-v2.json.*.tmp` beside it.
 3. Run `gyblos doctor` again. `SEQUENCE_LOCK_PRESENT` no longer appears.

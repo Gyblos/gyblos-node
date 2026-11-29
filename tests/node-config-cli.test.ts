@@ -204,7 +204,7 @@ void test('missing files, usage errors and invalid environment values exit 1', a
   ]) {
     const usage = await run(args);
     assert.equal(usage.code, 1, args.join(' '));
-    assert.match(usage.stderr, /^Usage: gyblos start/);
+    assert.match(usage.stderr, /^Usage: gyblos seller start/);
     assert.match(usage.stderr, /gyblos config validate/);
   }
   await withFile(BASE, async (path) => {
@@ -238,7 +238,8 @@ for (const flag of ['--help', '-h']) {
     );
     assert.ifError(result.error);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /^Usage: gyblos start/);
+    assert.match(result.stdout, /^Usage: gyblos seller start/);
+    assert.doesNotMatch(result.stdout, /gyblos start\b/);
     assert.match(result.stdout, /gyblos config validate/);
     assert.equal(result.stderr, '');
   });

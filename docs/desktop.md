@@ -59,9 +59,9 @@ conversation and draft and never starts a payment.
 The app starts its own buyer when it launches. On first start it creates a
 dedicated buyer home in the app's profile directory with the shared buyer
 initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
-configuration uses free models only. The buyer is the same buyer-owned
-executable the CLI runs (`apps/buyer/src/desktop-worker.ts`, staged as
-`buyer-service.cjs`); the renderer never imports another app.
+configuration uses free models only. The buyer runs the same buyer package the
+CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
+staged as `buyer-service.cjs`); the renderer never imports another app.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
