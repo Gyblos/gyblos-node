@@ -160,19 +160,22 @@ export async function legacyService(
 ) {
   const kind = serviceKind(system);
   if (!kind || system.uid === undefined) return false;
+  let path: string;
   try {
-    const path = serviceLocation(kind, system.accountHome, system.uid).path;
-    const definition = await readFile(path, 'utf8');
-    return (
-      definition.includes(LEGACY_SERVICE_ENTRY) ||
-      startsBareDaemon(definition, kind)
-    );
-  } catch (error) {
-    return (
-      (error as NodeJS.ErrnoException).code !== 'ENOENT' &&
-      (kind === SERVICE_KINDS.SYSTEMD_USER || kind === SERVICE_KINDS.LAUNCHD)
-    );
+    path = serviceLocation(kind, system.accountHome, system.uid).path;
+    await lstat(path);
+  } catch {
+    return false;
   }
+  const definition = await readFile(path, 'utf8').catch(() => undefined);
+  if (definition === undefined)
+    return (
+      kind === SERVICE_KINDS.SYSTEMD_USER || kind === SERVICE_KINDS.LAUNCHD
+    );
+  return (
+    definition.includes(LEGACY_SERVICE_ENTRY) ||
+    startsBareDaemon(definition, kind)
+  );
 }
 
 export async function requireCurrentService(

@@ -18,7 +18,10 @@ import {
   waitForTaskStop,
 } from '@gyblos/node-app/service-restart';
 import { taskScriptHome } from '@gyblos/node-app/service-windows';
-import { requireCurrentService } from '@gyblos/node-app/status-system';
+import {
+  legacyService,
+  requireCurrentService,
+} from '@gyblos/node-app/status-system';
 
 import { scenario } from './support/doctor-fixture';
 import { fakeSystem, readySeller, service } from './support/service-cli';
@@ -257,6 +260,28 @@ void test('restart reads the definition only for a systemd unit or a launch agen
         error instanceof ServiceError &&
         error.code === SERVICE_ERRORS.NOT_INSTALLED,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('status flags only a definition that exists, never a service it cannot locate', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-status-legacy-'));
+  try {
+    const linux = (accountHome: string) => ({
+      platform: 'linux' as const,
+      uid: 1000,
+      accountHome,
+    });
+    assert.equal(await legacyService(linux(join(root, "o'brien"))), false);
+    assert.equal(await legacyService(linux('relative/home')), false);
+    await writeFile(join(root, '.config'), '');
+    assert.equal(await legacyService(linux(root)), false);
+    await rm(join(root, '.config'));
+    await mkdir(join(root, '.config/systemd/user/gyblos-seller.service'), {
+      recursive: true,
+    });
+    assert.equal(await legacyService(linux(root)), true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
