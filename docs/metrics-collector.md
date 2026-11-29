@@ -785,21 +785,23 @@ is `no-store`, and it writes nothing.
   fast-path distribute once the open slot window has passed, or the later
   reclaim otherwise — is the deallocating one, and when the channel's own
   ordered follow reads it everything before is already indexed and nothing valid
-  can follow, so it stops in the same batch. Ordering inside one slot is not
-  execution order, so the scan finishes the deallocating slot before stopping; a
-  spent budget inside it defers the stop rather than risking a missed entry.
-  Channels already drained before this rule instead stop when a poll finds
-  nothing new once the close is at least one interval old and a distribute or
-  reclaim is already indexed — row evidence is not proof the scan reached it, so
-  for that finite legacy population a batched row plus a lagging empty answer
-  can finalize an incomplete tail; that residue is accepted rather than
-  re-scanned. Entries still referencing the channel keep the polls non-empty —
-  each is read once, and the follow continues at one poll per interval. A close
-  re-funded in the same transaction never zeroes, so a channel can be kept
-  followed at the cost of locking its rent forever, the same griefing as never
-  closing it. Channels closed before this rule are re-enabled once by migration
-  0009 — those with a stored follow position, resumed from it: the writes are
-  idempotent, so nothing counts twice.
+  can follow. Ordering inside one slot is not execution order, so the scan
+  finishes the deallocating slot before stopping: reading the zeroing
+  transaction records its slot on the channel row, the follow stops once the
+  scan moves past that slot, and the cursor still advances monotonically — a
+  spent budget inside the slot only postpones the stop to a later poll, never
+  re-reads and never forgets it. Channels already drained before this rule
+  instead stop when a poll finds nothing new once the close is at least one
+  interval old and a distribute or reclaim is already indexed — row evidence is
+  not proof the scan reached it, so for that finite legacy population a batched
+  row plus a lagging empty answer can finalize an incomplete tail; that residue
+  is accepted rather than re-scanned. Entries still referencing the channel keep
+  the polls non-empty — each is read once, and the follow continues at one poll
+  per interval. A close re-funded in the same transaction never zeroes, so a
+  channel can be kept followed at the cost of locking its rent forever, the same
+  griefing as never closing it. Channels closed before this rule are re-enabled
+  once by migration 0009 — those with a stored follow position, resumed from it:
+  the writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
@@ -1088,7 +1090,9 @@ each day's batch has statements whose plan scans an intermediate result.
 
 Deploying, applying remote migrations, setting secrets and rebuilding aggregates
 for this service is a maintainer procedure kept outside the repository.
-Migration 0009 must only be applied once a worker running this version is
+Migration 0010 is additive and safe to apply before deploying: the worker writes
+`dealloc_slot` on every follow update, so it must exist before this version
+runs. Migration 0009 must only be applied once a worker running this version is
 deployed: an older worker would poll the re-enabled closed channels
 indefinitely, since their accounts are never read again. Recovery is at the
 mercy of endpoint retention — a ledger that has purged a victim's tail cannot

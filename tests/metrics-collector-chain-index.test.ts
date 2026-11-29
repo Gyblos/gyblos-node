@@ -154,7 +154,7 @@ void test('a settle sharing the deallocating slot is read even when the page ord
   );
 });
 
-void test('an interrupted deallocating-slot scan re-reads the close and still terminates', async () => {
+void test('an interrupted deallocating-slot scan still terminates without re-reading', async () => {
   const database = createCollectorD1();
   const open = real(OPEN);
   const history = [open];
@@ -162,7 +162,15 @@ void test('an interrupted deallocating-slot scan re-reads the close and still te
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  let closeReads = 0;
+  const counted = {
+    ...rpc,
+    transaction: (signature: string) => {
+      if (signature === 'sig-close') closeReads += 1;
+      return rpc.transaction(signature);
+    },
+  };
+  await runChainIndex(database, endpoints(counted, 3), 1000);
   const closeTx = structuredClone(SETTLE) as {
     transaction: { message: { accountKeys: { pubkey: string }[] } };
     meta: { postBalances: number[] };
@@ -175,10 +183,10 @@ void test('an interrupted deallocating-slot scan re-reads the close and still te
   const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
   history.unshift(settle, close);
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(database, endpoints(counted), 1001);
   await runChainIndex(
     database,
-    endpoints(rpc, 3),
+    endpoints(counted, 3),
     1001 + CHAIN_INDEX.followIntervalMs,
   );
   assert.deepEqual(
@@ -187,9 +195,10 @@ void test('an interrupted deallocating-slot scan re-reads the close and still te
   );
   await runChainIndex(
     database,
-    endpoints(rpc),
+    endpoints(counted),
     1001 + CHAIN_INDEX.followIntervalMs * 2,
   );
+  assert.equal(closeReads, 1);
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: 'closed', following: 0 }],

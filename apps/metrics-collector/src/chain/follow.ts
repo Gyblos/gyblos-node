@@ -34,6 +34,7 @@ const followed = {
   until: chainChannels.followUntil,
   status: chainChannels.status,
   accountReadAt: chainChannels.accountReadAt,
+  deallocSlot: chainChannels.deallocSlot,
 };
 
 async function dueChannels(run: ChainRun) {
@@ -80,6 +81,7 @@ interface FollowedChannel {
   until: string | null;
   status: string | null;
   accountReadAt: number | null;
+  deallocSlot: number | null;
 }
 
 function tailDrained(
@@ -163,8 +165,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   const read: ChainTransaction[] = [];
   let newest = until;
   let failure: unknown;
-  let deallocSlot: number | null = null;
-  let deallocPrev = until;
+  let deallocSlot = followed.deallocSlot;
   let deallocSlotDone = false;
   let interrupted = false;
   try {
@@ -183,10 +184,8 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
         }
         const tx = await readTransaction(run, entry.signature);
         read.push(tx);
-        if (deallocSlot === null && tx.zeroedAccounts.includes(channel)) {
+        if (deallocSlot === null && tx.zeroedAccounts.includes(channel))
           deallocSlot = entry.slot;
-          deallocPrev = newest;
-        }
       }
       newest = entry.signature;
     }
@@ -194,7 +193,6 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   } catch (error) {
     failure = error;
   }
-  if (deallocSlot !== null && !deallocSlotDone) newest = deallocPrev;
   const deallocated = deallocSlotDone && !failure;
   if (!run.leaseLost) {
     const owned = await ownedBatch(
@@ -203,7 +201,7 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
         followUpdate(
           run.orm,
           channel,
-          { until: newest, following: !deallocated },
+          { until: newest, following: !deallocated, deallocSlot },
           run.now,
           run.lease,
         ),

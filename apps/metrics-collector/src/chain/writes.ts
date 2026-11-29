@@ -123,6 +123,7 @@ const blankChannel = (
   following: 0,
   followUntil: null,
   followedAt: null,
+  deallocSlot: null,
 });
 
 // One merged row per channel the successful transactions name (every row has every column).
@@ -188,6 +189,7 @@ const channelMerge = {
   // Following starts once; progress already made through the channel's list is kept.
   following: sql`max(${chainChannels.following}, excluded.following)`,
   followUntil: sql`coalesce(${chainChannels.followUntil}, excluded.follow_until)`,
+  deallocSlot: keep(chainChannels.deallocSlot),
 };
 
 function rowsOf(transactions: ChainTransaction[], now: number) {
@@ -337,7 +339,11 @@ export function programCounts(
 export function followUpdate(
   orm: CollectorDatabase,
   channel: string,
-  follow: { until: string | null; following: boolean },
+  follow: {
+    until: string | null;
+    following: boolean;
+    deallocSlot?: number | null;
+  },
   now: number,
   lease: number | null,
 ): BatchItem {
@@ -347,6 +353,9 @@ export function followUpdate(
       followUntil: follow.until,
       following: follow.following ? 1 : 0,
       followedAt: now,
+      ...(follow.deallocSlot !== undefined
+        ? { deallocSlot: follow.deallocSlot }
+        : {}),
     })
     .where(sql`${chainChannels.channel} = ${channel} and ${owned(lease)}`);
 }

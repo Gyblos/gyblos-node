@@ -22,6 +22,13 @@
       "when": 1795894712995,
       "tag": "0009_chain_refollow_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795917940830,
+      "tag": "0010_chain_channel_dealloc_slot",
+      "breakpoints": true
     }
   ]
 }

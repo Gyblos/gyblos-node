@@ -1,0 +1,1 @@
+ALTER TABLE `collector_chain_channels` ADD `dealloc_slot` integer;
