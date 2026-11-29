@@ -1161,9 +1161,9 @@ Paid execution is devnet only and needs:
   maximum charge for one response and `priceCeilings` the highest prices it
   accepts (protocol fee included).
 
-Models the buyer can recount use recounted quotes and need the pinned public
-tokenizer (`pnpm buyer:setup`). Other models can use provider-declared usage
-without the tokenizer (see
+In the CLI endpoint, models the buyer can recount use recounted quotes and need
+the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
+provider-declared usage without the tokenizer (see
 [Payment sessions](payment-sessions.md#prerequisites)).
 
 A paid request above 128 output tokens or 64 KiB of input needs an updated
