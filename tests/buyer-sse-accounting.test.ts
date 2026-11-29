@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_EXECUTION,
+} from '@gyblos/protocol/constants';
 
 import { host, MODEL, post } from './support/buyer-responses';
 
@@ -50,4 +53,36 @@ void test('streaming size accounting scans each fragment once, not the whole pre
     scanned <= size * fragments * 2,
     `scanned ${scanned} bytes, expected at most ${size * fragments * 2}`,
   );
+});
+
+void test('a stop sequence splitting surrogate pairs does not falsely reject output exactly at the byte cap', async () => {
+  const emoji = '\u{1F600}';
+  const out = emoji.repeat(FREE_EXECUTION.outputBytes / 4);
+  const seen: never[] = [];
+  const server = await host(async (onDelta) => {
+    await onDelta(out);
+    return {
+      text: out,
+      usage: { inputTokens: 1, outputTokens: 1 },
+      finishReason: ENGINE_DONE_REASONS.STOP,
+    };
+  }, seen);
+  try {
+    const response = await fetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [{ role: 'user', content: 'synthetic' }],
+        max_tokens: 128,
+        stream: true,
+        stop: 'zz',
+      }),
+    });
+    assert.equal(response.status, 200);
+    const stream = await response.text();
+    assert.equal(stream.includes('TOO_LARGE'), false, stream.slice(-600));
+  } finally {
+    await server.close();
+  }
 });

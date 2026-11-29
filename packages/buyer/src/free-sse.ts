@@ -156,7 +156,11 @@ export async function executeFreeSse(
     signal,
     async (fragment, requestDigest) => {
       active(response, signal);
-      textBytes += Buffer.byteLength(fragment);
+      const lead = text.charCodeAt(text.length - 1);
+      const trail = fragment.charCodeAt(0);
+      const pair =
+        lead >= 0xd800 && lead <= 0xdbff && trail >= 0xdc00 && trail <= 0xdfff;
+      textBytes += Buffer.byteLength(fragment) - (pair ? 2 : 0);
       if (textBytes > FREE_EXECUTION.outputBytes)
         throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
       text += fragment;
