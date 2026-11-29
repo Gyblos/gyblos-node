@@ -184,12 +184,12 @@ function network(orm: CollectorDatabase, range: DayRange, today: string) {
 export function topModels(
   orm: CollectorDatabase,
   condition: SQL | undefined,
+  daily: SellerTable = aggSellerDaily,
   of: {
     modelId: SQLiteColumn;
     variant: SQLiteColumn;
     quantization: SQLiteColumn;
-  } = aggSellerDaily,
-  daily: SellerTable = aggSellerDaily,
+  } = daily,
 ) {
   const top = orm
     .select({
@@ -232,7 +232,12 @@ function models(orm: CollectorDatabase, range: DayRange) {
         ),
       })
       .from(seen)
-      .where(and(within(seen.day, range), topModels(orm, inRange, seen)))
+      .where(
+        and(
+          within(seen.day, range),
+          topModels(orm, inRange, aggSellerDaily, seen),
+        ),
+      )
       .groupBy(seen.modelId, seen.variant, seen.quantization, seen.paid),
   ]);
 }
@@ -250,7 +255,7 @@ export function modelTotals(
       sellers: countDistinct(daily.sellerNodeId),
     })
     .from(daily)
-    .where(and(inRange, topModels(orm, inRange, daily, daily)))
+    .where(and(inRange, topModels(orm, inRange, daily)))
     .groupBy(...modelColumns(daily), daily.paid)
     .orderBy(...byModelCompleted(daily));
 }

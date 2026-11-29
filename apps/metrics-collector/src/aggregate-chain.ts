@@ -30,6 +30,7 @@ import { versionFields } from './aggregate-sql';
 import {
   AGG_STATE_ID,
   AGGREGATES,
+  ATOMIC_ZERO,
   CHAIN_AGGREGATE_SCOPES,
   CHAIN_INSTRUCTIONS,
   type ChainAggregateScope,
@@ -293,7 +294,7 @@ function scopeRow(
 // zero (the program's traffic is not read in full); a day the list never covered has no row.
 function programRow(bounds: DayBounds, now: number): SQL {
   const zero = sql`0`;
-  const none = sql`'0'`;
+  const none = literal(ATOMIC_ZERO);
   const version = versionFields(now);
   const fields = fieldList(aggChainDaily, {
     day: sql`${bounds.day}`,
