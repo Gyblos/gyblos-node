@@ -247,8 +247,6 @@ export const SELLER_NAME = {
   unsafe: /[@✓✔✅☑\p{Cc}\p{Cf}]/u,
 } as const;
 
-export const SEARCH_TERM_LIMIT = 160;
-
 export const SELLERS_ONLINE = {
   path: '/network/history',
   fetchDays: 90,

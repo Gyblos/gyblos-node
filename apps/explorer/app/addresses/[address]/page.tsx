@@ -12,12 +12,12 @@ import {
   td,
   Unavailable,
 } from '../../../components/ui';
+import { addressLookup } from '../../../lib/address-lookup';
 import { getTransactionTable } from '../../../lib/chain-txs';
 import { txRow } from '../../../lib/chain-txs-shape';
 import { addressHref, explorerAddressUrl } from '../../../lib/config';
 import { DISPLAY, PAGING } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { addressLookup } from '../../../lib/entity-search';
 import { short } from '../../../lib/format';
 import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
 import { githubByNode, namesByNode } from '../../../lib/seller-identity';
