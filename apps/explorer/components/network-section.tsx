@@ -214,7 +214,7 @@ function OfferRow({
         {cell}
       </td>
       <td className={td}>
-        <Chip tone="online">
+        <Chip color="lime">
           <StatusDot />
           Online
         </Chip>

@@ -71,8 +71,8 @@ sobre lo que recibió. Un recibo contiene:
 Cada envío indica además el rol de quien sube, el tipo de cliente (`seller-node`, `buyer-cli` o
 `buyer-desktop`), la versión, el sistema operativo y la arquitectura del procesador.
 
-**Quién los sube.** Las versiones publicadas del vendedor Docker, del vendedor nativo y de la app de
-escritorio suben recibos a `https://collector.gyblos.com/v1`. Los recibos no se pueden desactivar.
+**Quién los sube.** Las versiones publicadas del vendedor Docker, del vendedor nativo, de la app de
+escritorio y del comprador de línea de comandos (`gyblos buyer`) suben recibos a `https://collector.gyblos.com/v1`. Los recibos no se pueden desactivar.
 
 **Cómo.** El nodo envía hasta 50 recibos cada minuto. Si un envío falla, los recibos quedan pendientes en
 tu equipo y se reintentan después, con esperas de hasta una hora. Al cerrarse la app, el vendedor o un
@@ -132,6 +132,9 @@ Para desactivar las observaciones, define `GYBLOS_OBSERVATIONS=off` en el entorn
 - **Vendedor nativo:** añade la misma línea a `seller.env` en el home del vendedor (`~/.gyblos` o
   `%USERPROFILE%\.gyblos`) y vuelve a ejecutar el instalador. Este reinstala el servicio con el
   `seller.env` actual.
+- **Comprador de línea de comandos:** inícialo con la variable definida:
+  `GYBLOS_OBSERVATIONS=off gyblos buyer start`. En PowerShell, ejecuta antes
+  `$env:GYBLOS_OBSERVATIONS = 'off'` y luego `gyblos buyer start`.
 - **App de escritorio:** cierra la app y ábrela desde una terminal con la variable definida. En macOS:
 
   ```sh

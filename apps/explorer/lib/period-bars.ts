@@ -1,5 +1,5 @@
 import { DISPLAY, RANGE, TIME_ZONE, UNITS } from './constants';
-import { usdcDecimal } from './format';
+import { usdcDecimal, type ZoneFormat } from './format';
 import type { TokenPoint } from './overview-activity';
 import type { RangeDays } from './range';
 
@@ -21,19 +21,9 @@ const month = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
   timeZone: TIME_ZONE.utc,
 });
-const weekday = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: TIME_ZONE.utc,
-});
-const HOURS = 24;
 const SIX_HOURS = 6;
 const HALF_HOURS_PER_DAY = 48;
 const WEEK_SLOTS = 8;
-const timeLabel = (at: number) =>
-  new Date(at)
-    .toISOString()
-    .slice(RANGE.dayPrecision + 1, DISPLAY.minutePrecision);
 
 function calendar(points: Daily[]): PeriodBar[] {
   const first = points[0];
@@ -62,7 +52,17 @@ function calendar(points: Daily[]): PeriodBar[] {
   return result;
 }
 
-function slices(point: Daily, slots: number, samples: HalfHour[]): PeriodBar[] {
+function slices(
+  point: Daily,
+  slots: number,
+  samples: HalfHour[],
+  format: ZoneFormat,
+): PeriodBar[] {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: format.zone,
+  });
   const start = Date.parse(point.day);
   const width = UNITS.msPerDay / slots;
   const rows = samples.filter(
@@ -88,14 +88,20 @@ function slices(point: Daily, slots: number, samples: HalfHour[]): PeriodBar[] {
   const payoutsMatch =
     usdcDecimal(rows.reduce((sum, row) => sum + row.paidOut, 0n)) ===
     point.paidOut;
+  const hours = totals.map((_, index) =>
+    format.minute(start + index * width).slice(RANGE.dayPrecision + 1),
+  );
   return totals.map((row, index) => {
     const at = start + index * width;
-    const hour = timeLabel(at);
+    const hour = hours[index]!;
+    const clock = Number(hour.slice(0, 2));
     return {
-      day: point.day + ' ' + hour,
+      day: format.zoned(at),
       band: weekday.format(at),
       tick: slots === WEEK_SLOTS ? hour.slice(0, 2) : hour,
-      blockStart: ((index * HOURS) / slots) % SIX_HOURS === 0,
+      blockStart:
+        clock % SIX_HOURS === 0 &&
+        hours[index - 1]?.slice(0, 2) !== hour.slice(0, 2),
       tokens: tokensMatch && requestsMatch ? row.tokens : null,
       requests: requestsMatch ? row.requests : null,
       paidOut: payoutsMatch ? usdcDecimal(row.paidOut) : null,
@@ -107,9 +113,15 @@ export function periodBars(
   points: Daily[],
   range: RangeDays,
   samples: HalfHour[],
+  format: ZoneFormat,
 ): PeriodBar[] {
   if (range !== 1 && range !== DISPLAY.weekWindow) return calendar(points);
   return points.flatMap((point) =>
-    slices(point, range === 1 ? HALF_HOURS_PER_DAY : WEEK_SLOTS, samples),
+    slices(
+      point,
+      range === 1 ? HALF_HOURS_PER_DAY : WEEK_SLOTS,
+      samples,
+      format,
+    ),
   );
 }

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { chatSession } from '@gyblos/buyer-app/chat-cli';
 import { CHAT_COMMANDS } from '@gyblos/buyer/constants';
+import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import {
   FREE_CHAT_ROLES,
   OFFER_PRICING_KINDS,

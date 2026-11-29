@@ -54,7 +54,7 @@ function run(
   });
 }
 const start = (home: string, extra?: Record<string, string>) =>
-  run('apps/buyer/src/bin.ts', home, ['free'], extra);
+  run('apps/node/src/bin.ts', home, ['buyer', 'free'], extra);
 
 void test('buyer:free explains each startup failure without printing the home path', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-free-start-'));
@@ -65,7 +65,7 @@ void test('buyer:free explains each startup failure without printing the home pa
       noRole.stderr,
       /FREE_BUYER_CONFIGURATION_REQUIRED BUYER_ROLE_MISSING/,
     );
-    assert.match(noRole.stderr, /pnpm node:setup --role buyer/);
+    assert.match(noRole.stderr, /run `gyblos buyer init` first/);
 
     const setup = run('apps/node/src/bin.ts', home, [
       'setup',

@@ -1,19 +1,32 @@
 import type { ReactNode } from 'react';
 
-import { Chip as BoardChip } from '../../boardui/components/base/badges/chip';
+import {
+  Chip as BoardChip,
+  type ChipColor,
+  type ChipProps,
+} from '../../boardui/components/base/badges/chip';
+import { cx } from './cx';
+
+export type { ChipColor };
 
 export function Chip({
-  tone = 'neutral',
+  color = 'neutral',
+  variant = 'caption',
+  mono = true,
+  className,
   children,
 }: {
-  tone?: 'neutral' | 'online';
+  color?: ChipColor;
+  variant?: ChipProps['variant'];
+  mono?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <BoardChip
-      variant="caption"
-      color={tone === 'online' ? 'lime' : 'neutral'}
-      className="font-mono"
+      variant={variant}
+      color={color}
+      className={cx(mono && 'font-mono', className)}
     >
       {children}
     </BoardChip>

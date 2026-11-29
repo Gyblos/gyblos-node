@@ -3,7 +3,9 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { zoneFormat } from '@gyblos/explorer/format';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
+import { offerPricePoints } from '@gyblos/explorer/offer-price-points';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
 const originalFetch = globalThis.fetch;
@@ -199,4 +201,24 @@ void test('offer history rejects mismatched scope, malformed prices, oversized p
   }
   globalThis.fetch = () => Promise.resolve(new Response(null, { status: 503 }));
   assert.equal((await getOfferPriceHistory({ model, days: 7 })).error, true);
+});
+
+void test('an offer period across a fall-back change reads forward with its offsets', () => {
+  const [bar] = offerPricePoints(
+    [
+      {
+        at: Date.UTC(2026, 10, 1, 5, 55),
+        end: Date.UTC(2026, 10, 1, 6, 5),
+        input: 1_000_000n,
+        output: 2_000_000n,
+      },
+    ],
+    'input',
+    zoneFormat('America/New_York'),
+  );
+  assert.equal(bar?.label, '2026-11-01 01:55 UTC−4');
+  assert.equal(bar?.detail, 'Through 2026-11-01 01:05 UTC−5');
+  assert.equal(bar?.band, '2026-11-01');
+  assert.equal(bar?.tick, '01:55');
+  assert.equal(bar?.amount, '1');
 });

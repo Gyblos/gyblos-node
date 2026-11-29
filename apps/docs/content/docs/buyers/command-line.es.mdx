@@ -1,0 +1,84 @@
+---
+title: Usa el comprador sin la app
+description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación a modelos gratuitos sin la app de escritorio.
+---
+
+La [app de escritorio](/es/buyers/desktop-app) es la forma más sencilla de usar Gyblos. Esta página es para
+desarrolladores que prefieren la terminal o que ejecutan agentes de programación en una máquina sin escritorio.
+El comando `gyblos` ejecuta el mismo comprador que la app, en tu propio equipo, y sirve las API de OpenAI y
+Anthropic en una dirección local.
+
+Tu prompt llega al vendedor que lo responde. La máquina de ese vendedor ejecuta el modelo y puede leer tu
+prompt. No envíes contraseñas, claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+
+Como la app de escritorio, el comprador publicado sube recibos firmados y observaciones sin contenido al
+recolector de métricas de Gyblos. Los recibos no se pueden desactivar; las observaciones sí, con
+[`GYBLOS_OBSERVATIONS=off`](/es/reference/data-and-privacy#observaciones).
+
+Esta página cubre los modelos gratuitos. Para modelos de pago y claves de API con límite de gasto, usa las
+[claves de API de la app de escritorio](/es/buyers/use-from-code).
+
+## Instalación [#install]
+
+```sh
+npm install -g gyblos
+```
+
+Funciona en macOS (Apple Silicon), Linux (x64 y arm64, glibc) y Windows 10/11 (x64). El paquete trae su propio
+entorno de ejecución: npm solo lo instala. El comprador guarda sus datos en `~/.gyblos/buyer`
+(`%USERPROFILE%\.gyblos\buyer` en Windows). `gyblos buyer --help` muestra todos los comandos del comprador.
+
+Para actualizar, ejecuta `npm install -g gyblos@latest`.
+
+## Configura el comprador [#set-up]
+
+```sh
+gyblos buyer init
+```
+
+Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
+la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
+guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
+ningún pago ni cambia nada que ya exista.
+
+## Inicia el comprador [#start]
+
+```sh
+gyblos buyer start
+```
+
+Déjalo en marcha mientras tus herramientas lo usan. Escucha en `http://127.0.0.1:4031`, solo en tu equipo. El
+primer inicio crea un token privado en `~/.gyblos/buyer/api-token`. Cada solicitud debe llevarlo, y el
+comprador nunca lo muestra.
+
+Cualquiera que pueda leer ese archivo, o ejecutar programas como tu usuario, puede usar tu comprador. Ejecútalo
+solo en una máquina que controles. Para cambiar el token, detén el comprador, borra el archivo e inícialo de
+nuevo.
+
+## Conecta un agente de programación [#connect]
+
+En la terminal donde inicias tu agente, guarda el token en una variable y deja que `gyblos` escriba la
+configuración del agente:
+
+```sh
+export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
+```
+
+En Windows, en PowerShell:
+
+```powershell
+$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
+```
+
+Cambia `codex` por `opencode`, `pi` o `claude`. Con `--write`, el comando actualiza solo la parte de Gyblos en
+el archivo de configuración de la herramienta y guarda una copia del archivo anterior. Sin `--write`, muestra la
+configuración. Claude Code lee sus ajustes de la terminal, así que para `claude` el comando muestra las líneas
+que debes ejecutar ahí.
+
+Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y el mismo token:
+
+```sh
+curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
