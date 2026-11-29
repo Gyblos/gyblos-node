@@ -69,33 +69,41 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
   assert.ok(received);
   assert.equal(buildBuyerInit(received).request.maxAtomic, '10000');
   assert.match(output, /ceiling/i);
-  assert.match(output, /buyer:chat/);
+  assert.match(output, /gyblos buyer chat/);
 });
 
 void test('the actual executable offers offline help and refuses unattended initialization without files', async () => {
   const fixture = await home();
-  const executable = new URL('../apps/node/src/buyer-bin.ts', import.meta.url)
+  const executable = new URL('../apps/node/src/bin.ts', import.meta.url)
     .pathname;
   const options = {
     cwd: fixture.directory,
     env: { ...process.env, ...fixture.environment },
     timeout: 10000,
   };
-  const args = ['--import', import.meta.resolve('tsx'), executable, 'init'];
+  const args = [
+    '--import',
+    import.meta.resolve('tsx'),
+    executable,
+    'buyer',
+    'init',
+  ];
   try {
     const help = await promisify(execFile)(
       process.execPath,
       [...args, '--help'],
       options,
     );
-    assert.match(help.stdout, /pnpm buyer:init/);
+    assert.match(help.stdout, /gyblos buyer init/);
     await assert.rejects(
       promisify(execFile)(process.execPath, args, options),
       (error: unknown) =>
         error instanceof Error &&
         'stderr' in error &&
         typeof error.stderr === 'string' &&
-        error.stderr.includes('interactive terminal'),
+        error.stderr.includes(
+          'gyblos buyer init needs an interactive terminal',
+        ),
     );
     await assert.rejects(stat(fixture.environment.GYBLOS_HOME), {
       code: 'ENOENT',

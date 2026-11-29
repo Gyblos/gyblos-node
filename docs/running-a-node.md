@@ -813,8 +813,12 @@ Then run `gyblos seller init`,
 the machine's own Ollama as in [Without Docker](#without-docker).
 `gyblos seller status` says to update with `npm install -g gyblos@latest` and
 then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). `npx gyblos` runs commands, but the
-service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+nvm-managed Node follows that Node version). A service that still starts the
+seller with the removed `gyblos start` is flagged by `gyblos seller status`, and
+`gyblos seller service restart` refuses it, or a definition it cannot read, with
+`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
+run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -877,13 +881,14 @@ The build checks the Node archive against the SHA-256 pinned in
 for a local build of this machine's target, with no download.
 
 The packaged seller keeps its home and `config.toml` in `~/.gyblos` and runs as
-`gyblos start`; `gyblos seller service install` makes the service run the
+`gyblos seller start`; `gyblos seller service install` makes the service run the
 launcher.
 
 ## Buyer
 
-The local buyer runs from a checkout; the installers and the npm package contain
-the seller only. The
+The packaged release (the npm package and the native archives) runs the local
+buyer as `gyblos buyer <command>`; from a checkout the `pnpm buyer*` scripts run
+the same commands. The
 [desktop app](https://docs.gyblos.com/en/buyers/desktop-app) runs the same buyer
 for people who do not use a terminal.
 
@@ -915,12 +920,13 @@ endpoints on `127.0.0.1:4031`:
 | `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One request at a time (`PAID_BUYER_BUSY`)     |
 | `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller |
 
-Both use the same `selection.json`. Every `pnpm buyer*` script runs the one
-buyer executable, `apps/node/src/buyer-bin.ts`, with a subcommand: `start`,
-`free`, `chat`, `init`, `setup`, `auto`, `agent` or `withdraw`.
-`node --import tsx apps/node/src/buyer-bin.ts --help` lists them;
-`pnpm buyer --help` does not, because that script already passes `start`. Client
-setup, formats, tools, coding agents and errors are in
+Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
+with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
+`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
+packaged release runs the same commands as `gyblos buyer <command>`, with its
+home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
+does not, because that script already passes `start`. Client setup, formats,
+tools, coding agents and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1011,8 +1017,9 @@ to at most 32768 (default 4096, the sellers' default answer limit; a seller
 refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `pnpm buyer:init` or
-`node:setup`), `SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
+and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+`gyblos setup --role buyer` when the buyer settings already exist),
+`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
 `SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
 `IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
 `SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
