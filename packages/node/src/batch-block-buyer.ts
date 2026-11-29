@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
+  verifyInferenceClaim,
   verifyInferencePrefix,
   verifyInferenceUsage,
 } from '@gyblos/inference/conversation';
@@ -46,6 +47,24 @@ function blockCallbacks<Remote extends BatchDestination>(
 ): BatchBlockClient & { hasAcknowledgedPrefix(): boolean } {
   const { options } = context;
   let partial = false;
+  const priced = (usage: { inputTokens: number; outputTokens: number }) => {
+    if (
+      usage.inputTokens + usage.outputTokens >
+      request.quote.offer.model.contextTokens
+    )
+      return batchFail(SESSION_CODES.LIMIT);
+    return {
+      ...usage,
+      chargedAtomic: usage.outputTokens
+        ? String(
+            chargeV2(
+              { input: usage.inputTokens, output: usage.outputTokens },
+              request.quote.offer.prices,
+            ),
+          )
+        : '0',
+    };
+  };
   return {
     hasAcknowledgedPrefix: () => partial,
     verification: {
@@ -59,7 +78,7 @@ function blockCallbacks<Remote extends BatchDestination>(
       depositAtomic: options.terms.depositAtomic,
       maxTokens: request.input.maxTokens,
       async verify(text, terminal) {
-        check();
+        if (!terminal) check();
         let usage;
         try {
           usage = terminal
@@ -68,22 +87,17 @@ function blockCallbacks<Remote extends BatchDestination>(
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
-        if (
-          usage.inputTokens + usage.outputTokens >
-          request.quote.offer.model.contextTokens
-        )
-          return batchFail(SESSION_CODES.LIMIT);
-        return {
-          ...usage,
-          chargedAtomic: usage.outputTokens
-            ? String(
-                chargeV2(
-                  { input: usage.inputTokens, output: usage.outputTokens },
-                  request.quote.offer.prices,
-                ),
-              )
-            : '0',
-        };
+        return priced(usage);
+      },
+      async claim(claimed) {
+        check();
+        let usage;
+        try {
+          usage = verifyInferenceClaim(request.input, claimed, options.meter);
+        } catch {
+          return batchFail(SESSION_CODES.UNVERIFIED);
+        }
+        return priced(usage);
       },
     },
     approve: (intent, transportCheck) => {

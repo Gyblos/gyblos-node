@@ -92,10 +92,14 @@ Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y her
 
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
-límite, permite ese tiempo. Los vendedores que no se han actualizado, o que apagaron las solicitudes largas, las
-rechazan antes de cualquier pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la
-respuesta explica por qué. Una solicitud de 128 tokens de salida o menos y 64 KiB de entrada o menos sigue
-funcionando con esos vendedores.
+límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier
+pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la respuesta explica por qué.
+
+Cuando el modelo del vendedor se recuenta, como los modelos de Ollama, la respuesta llega por partes y tu
+comprador paga cada parte antes de recibir la siguiente. Paga la última parte antes de recibirla, según el conteo
+que declara el vendedor, y después revisa ese conteo y el contenido. Si no calzan, la solicitud falla y esa parte
+queda pagada, dentro del límite de gasto de la solicitud. Para estos modelos, tu app y el vendedor necesitan la
+misma versión para pagar por partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 

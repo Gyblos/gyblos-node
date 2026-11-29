@@ -303,26 +303,46 @@ response:
    remaining deposit.
 2. The buyer verifies the prefix and durably signs its cumulative total before
    the seller sends the next block. These signatures submit no transaction.
-3. Settlement stays one final operation over the highest accepted voucher; the
+3. The final block is sealed. The seller first sends only its token count, its
+   charge and a hash of its content, salted with a random value that the buyer
+   can't guess. The buyer checks the count of its own input, the price, the
+   request ceiling and the deposit, then signs. Only after the seller durably
+   accepts that signature does it send the final text and tool calls. The buyer
+   checks them against the hash and recounts them before delivering them.
+4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
-This bounds the unpaid exposure to one outstanding block, not to a fixed amount.
-A block ends only at a certified boundary, so text without one (for example,
-text with no spaces between words) and tool calls arrive in the final block,
-before its approval. A buyer that never approves leaves the request unaccepted,
-and the channel refuses further requests. A tokenizer without certified
-boundaries uses one approval for the whole result. A cumulative voucher is not a
-usage receipt; see [receipts.md](receipts.md) for receipts.
+The seller's unpaid exposure is one intermediate block, not a fixed amount. A
+block ends only at a certified boundary, so text without one (for example, text
+with no spaces between words) and tool calls arrive in the final block. Because
+that block is sealed, a buyer can't read it without paying for it first.
+
+The risk of the final block is the buyer's, bounded by the signed quote's
+maximum for the request and by the deposit:
+
+- If the revealed content doesn't match the hash or the claim, the request fails
+  with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, it
+  fails with `PAYMENT_SESSION_UNVERIFIED`, and a tool call the request didn't
+  offer fails with `PAYMENT_SESSION_INVALID`. In each case the signed amount
+  stays signed, and the channel takes the next request.
+- If the connection breaks between the signature and the reveal, recovery
+  confirms the signed amount and that block's content is lost.
+- The buyer doesn't yet stop choosing a seller after such a failure.
+
+A tokenizer without certified boundaries uses one approval for the whole result.
+A cumulative voucher is not a usage receipt; see [receipts.md](receipts.md) for
+receipts.
 
 ### Tools
 
 With a payment session, the buyer endpoint supports tools on a priced offer, as
 it does on a free one. The shared inference package validates capabilities,
-keeps system, history and tool turns, and measures the result; the buyer
-verifies the whole result before signing. Tool definitions and results count
-toward the input bound, and tool-call output counts toward tokens even when the
-text is empty. The API client runs the tools, never the node, the chat or the
-desktop app.
+keeps system, history and tool turns, and measures the result. The buyer
+verifies the whole result before signing; with block checkpoints it verifies the
+sealed final block's claim before signing and the result before delivering it.
+Tool definitions and results count toward the input bound, and tool-call output
+counts toward tokens even when the text is empty. The API client runs the tools,
+never the node, the chat or the desktop app.
 
 ## Buyer routing
 
@@ -522,7 +542,8 @@ whole forced-close grace can lose signed earnings it never claimed.
   cleared to proceed.
 - If the buyer vanishes before approving the final response, the seller can
   collect only the previous signed total: the exposure is one request, or one
-  block with block checkpoints.
+  intermediate block with block checkpoints, since the final block is paid
+  before it is revealed.
 - A remote status is metadata. A remote close reply becomes proof only after the
   buyer's own chain observation.
 - Every buyer startup mode (free, single session and multi-seller) first takes
@@ -555,11 +576,16 @@ downgrade.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.
+- Block checkpoints moved from `gyblos/session/5` to `gyblos/session/6`, which
+  seals the final block. The two versions don't interoperate: update sellers
+  first, then buyers. Until both sides of an open block channel run version 6,
+  it can't execute, close or recover cooperatively; the seller keeps its highest
+  accepted voucher meanwhile.
 
 ## Wire and code
 
 - Wire: the session channel is ALPN `gyblos/session/4`, and block checkpoints
-  use `gyblos/session/5`. One bidirectional stream carries one request and
+  use `gyblos/session/6`. One bidirectional stream carries one request and
   reply; the operations are `prepare`, `open`, `execute`, `approve`, `snapshot`
   and `close`. The [wire specification](../packages/protocol/SPEC.md) owns the
   formats.

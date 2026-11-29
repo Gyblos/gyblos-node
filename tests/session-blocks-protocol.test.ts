@@ -75,6 +75,7 @@ for (const [name, value] of [
         usage: { inputTokens: 2, outputTokens: 2 },
         finishReason: ENGINE_DONE_REASONS.STOP,
       },
+      salt: 'ab'.repeat(32),
     },
   ],
 ]) {
@@ -91,9 +92,11 @@ void test('session blocks accept final usage and native voucher exchange', async
     usage: block.usage,
     finishReason: ENGINE_DONE_REASONS.STOP,
   };
-  assert.deepEqual(parseSessionBlock({ ...block, terminal }), {
+  const salt = 'ab'.repeat(32);
+  assert.deepEqual(parseSessionBlock({ ...block, terminal, salt }), {
     ...block,
     terminal,
+    salt,
   });
   const blockDigest = await sessionBlockDigest(block);
   for (const frame of [

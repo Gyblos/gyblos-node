@@ -89,9 +89,13 @@ With a payment channel, a request can carry up to 256 KiB of conversation and to
 
 A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
 before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
-that have not updated, or that turned long requests off, refuse them before any payment. Your buyer then tries
-another seller; if none accepts, the answer explains why. A request with at most 128 output tokens and 64 KiB of
-input still works with those sellers.
+that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
+accepts, the answer explains why.
+
+When the seller's model is recounted, as Ollama models are, the answer arrives in parts and your buyer pays each
+part before it gets the next. It pays the last part before receiving it, at the count the seller states, and then
+checks that count and the content. If they don't match, the request fails and that part stays paid, within the
+request's spending limit. For these models, your app and the seller need the same release to pay in parts.
 
 ## Use the key in your own code [#use-the-key]
 

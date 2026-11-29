@@ -102,8 +102,12 @@ actualiza tu vendedor antes de que los compradores las envíen, o se irán a otr
 Cuando tu modelo se recuenta con su tokenizador público (los modelos de Ollama, por ejemplo), tu vendedor envía
 una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
 solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
-llegan en la última parte, que se paga después de llegar. Un modelo cuyo uso informa su proveedor, como una API
+llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe, según el conteo
+que declara tu vendedor, y después revisa ese conteo. Un modelo cuyo uso informa su proveedor, como una API
 alojada, responde de una sola vez y se cobra al final.
+
+Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
+entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.
 
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía

@@ -70,6 +70,7 @@
     "./vectors/batch-tools-v4.json": "./vectors/batch-tools-v4.json",
     "./session-blocks": "./src/session-blocks.ts",
     "./vectors/session-blocks-v5.json": "./vectors/session-blocks-v5.json",
+    "./vectors/session-blocks-v6.json": "./vectors/session-blocks-v6.json",
     "./receipt-upload": "./src/receipt-upload.ts",
     "./receipt-upload-v2": "./src/receipt-upload-v2.ts",
     "./receipt-v2": "./src/receipt-v2.ts",

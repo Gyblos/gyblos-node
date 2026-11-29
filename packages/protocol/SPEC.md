@@ -22,14 +22,15 @@ the matching service (`packages/transport-iroh/src/endpoint.ts`).
 | `gyblos/free/4`        | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                 | [Free inference execution v4](#free-inference-execution-v4)               |
 | `gyblos/free-stream/4` | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                    | [Free streaming execution v4](#free-streaming-execution-v4)               |
 | `gyblos/session/4`     | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
-| `gyblos/session/5`     | 5       | Active alongside `gyblos/session/4` (response blocks)                                            | `session-blocks-v5.json`                                                                                                 | [Session block checkpoints](#reusable-session-block-checkpoints-v5)       |
+| `gyblos/session/6`     | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                 | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
 | `gyblos/receipt/1`     | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
 | `gyblos/http/1`        | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                        | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
 | `gyblos/http/2`        | —       | Reserved identifier; never registered                                                            | —                                                                                                                        | [Control contracts](#control-contracts-and-iroh-runtime)                  |
 
 Retired channels: `gyblos/session/1`, `/2` and `/3` (vectors
-`batch-*-v1.json` to `batch-*-v3.json`) and `gyblos/paid-stream/1`. Active
-parsers reject them. The signing domain `gyblos/signed-inference-offer/v1\n` is
+`batch-*-v1.json` to `batch-*-v3.json`), `gyblos/session/5` (vectors
+`session-blocks-v5.json`) and `gyblos/paid-stream/1`. Active parsers reject
+them. The signing domain `gyblos/signed-inference-offer/v1\n` is
 retired with its payload and is never reused.
 
 Signed records and envelopes outside the Iroh channels:
@@ -59,7 +60,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Reusable conversation session channel v2 (retired)](#reusable-conversation-session-channel-v2-retired)
 - [Reusable single-seller session channel v1 (retired)](#reusable-single-seller-session-channel-v1-retired)
 - [Active common tool-aware execution](#active-common-tool-aware-execution)
-- [Reusable session block checkpoints (v5)](#reusable-session-block-checkpoints-v5)
+- [Reusable session block checkpoints (v6)](#reusable-session-block-checkpoints-v6)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
@@ -858,7 +859,7 @@ consent, retention and public aggregation are outside this contract.
 
 ### Paid block-session usage attestations
 
-For a completed request on `gyblos/session/5`, the existing paid receipt shape
+For a completed request on `gyblos/session/6`, the existing paid receipt shape
 attests independently recounted usage and the amount authorized by the buyer's
 terminal cumulative voucher. It is not proof of an on-chain payment, settlement
 or refund. The execution digest is `sessionBlockRequestDigest` of the exact
@@ -1057,7 +1058,7 @@ No existing offer, free/paid execution or golden vector is modified by this port
 ## Reusable session v3 streaming (retired)
 
 Retired: the active reusable-session channels are `gyblos/session/4` and
-`gyblos/session/5` (see the [version matrix](#version-matrix)). This section
+`gyblos/session/6` (see the [version matrix](#version-matrix)). This section
 explains the frozen v3 vector bytes. At the time, the active reusable-session
 channel was `gyblos/session/3`, envelope version 3,
 with `gyblos/session-request/v3\n` for the canonical inner execution and
@@ -1377,7 +1378,7 @@ reply. A seller with long requests turned off refuses with
 `PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid cuts with
 `PAYMENT_SESSION_LIMIT`. When the offer's tokenizer certifies prefixes, a long
 PREPARE or EXECUTE over the whole-response protocol is refused with
-`PAID_EXECUTION_UNSUPPORTED`; it must use block checkpoints (v5).
+`PAID_EXECUTION_UNSUPPORTED`; it must use block checkpoints (v6).
 
 Every request has one absolute deadline: 180 seconds within the former bounds,
 otherwise 180 seconds plus 10 ms per estimated input token (4 bytes each) plus
@@ -1393,10 +1394,11 @@ New independent Node/OpenSSL vectors are
 `batch-stream-v4.json` and `batch-tools-v4.json`. All historical vectors stay
 byte-identical and their retired versions are rejected by active parsers.
 
-## Reusable session block checkpoints (v5)
+## Reusable session block checkpoints (v6)
 
 `@gyblos/protocol/session-blocks` defines the checkpoint grammar for
-`gyblos/session/5`. This contract alone does not register or advertise the ALPN.
+`gyblos/session/6`. It replaces `gyblos/session/5`, which delivered the final
+block before its approval; the two versions do not interoperate. This contract alone does not register or advertise the ALPN.
 The existing session-v4 contracts and vectors remain unchanged. The native
 payment program, cumulative voucher bytes and final settlement are unchanged.
 There is no payment transaction per response block. A final settlement phase
@@ -1404,13 +1406,16 @@ can require more than one native transaction.
 
 A checkpoint carries the channel, original inference `requestId` and
 `requestDigest`, zero-based block index, newly delivered text, cumulative request
-usage, cumulative request charge, cumulative channel charge, and either a full
-terminal result or `null`. The terminal text must equal all delivered text, and
-its usage must equal checkpoint usage. The final result uses the existing
+usage, cumulative request charge, cumulative channel charge, either a full
+terminal result or `null`, and a `salt`. The terminal text must equal all
+delivered text, and its usage must equal checkpoint usage. A terminal checkpoint
+carries 32 random bytes from the seller as lowercase hex in `salt`; every other
+checkpoint carries `salt: null`. The salt keeps the sealed digest from revealing
+a short or guessable final block. The final result uses the existing
 inference/tool grammar; tools remain complete values, not partially accepted
 arguments. The request digest is SHA-256 of the validated existing inference
-parameters under `gyblos/session-request/v5\n`. A checkpoint digest is SHA-256 of
-its strict canonical JSON under `gyblos/session-block/v5\n`. Domain suffixes are
+parameters under `gyblos/session-request/v6\n`. A checkpoint digest is SHA-256 of
+its strict canonical JSON under `gyblos/session-block/v6\n`. Domain suffixes are
 literal LF bytes. Neither digest is a new native payment-signature format.
 
 The exchange is strictly alternating on **one bidirectional execution stream**:
@@ -1422,6 +1427,25 @@ it does not prove model quality or commit the native program to response bytes.
 The application binds the checkpoint and persists that binding privately.
 A separate concurrent APPROVE RPC must not be used while execution holds the
 same peer's admission lease. Management/recovery does not execute a prompt.
+
+The terminal checkpoint is **sealed**. In its place the seller sends a `sealed`
+frame with the same binding and index, the terminal checkpoint's digest, and
+its usage and bill, but no text or terminal result. The buyer checks the claim
+without the content: the input count equals its own count, output usage does not
+decrease and stays within the request's output and context bounds, the charge
+equals its own price for the claimed usage, and the request ceiling and deposit
+hold. It then signs and sends the approval containing that digest. After the
+durable ACK, the seller sends the terminal checkpoint itself. The buyer requires
+its digest to equal the sealed digest, its usage and bill to equal the claim,
+and its independent recount, grammar and tool allowlist to pass. Only then does
+it deliver the final text and result. A terminal checkpoint that is not the
+reveal of an acknowledged sealed claim is invalid, and so is a reveal before the
+ACK. A reveal with another digest, usage or bill fails with
+`PAYMENT_SESSION_BINDING`, and one whose recount differs from the claim with
+`PAYMENT_SESSION_UNVERIFIED`; the signed amount stays signed. Once the seller has
+durably accepted the terminal voucher, its own request deadline no longer stops
+the ACK or the reveal; only a broken stream or cancellation does. The buyer's
+check of the revealed block likewise ignores channel expiry.
 
 A single original inference reservation remains active through all checkpoints.
 If its maximum is M and its approved request charge is C, its remaining reserve
@@ -1468,8 +1492,13 @@ the existing 128-token response bound. A proposed target block size is therefore
 soft, and first-block exposure includes input cost. This contract does not select
 a production target without engine and round-trip measurements.
 
-The accepted residual risk is one unapproved delivery block per interrupted
-exchange, **while native settlement remains live**. Reputation and dual-signed
+The accepted residual risk is one unapproved intermediate delivery block per
+interrupted exchange, **while native settlement remains live**. The final block
+moves this risk to the buyer: it pays the sealed claim before it sees the
+content, so a seller that overstates usage, reveals other content or crashes
+after its ACK keeps at most the amount the buyer signed. That amount never
+exceeds the signed quote's `maxAtomic` for the request or the deposit. The buyer
+detects an overstated claim or another reveal when it arrives. Reputation and dual-signed
 receipts mitigate risk; they are not insurance or proof of blame for an unsigned
 block. Host expiry triggers settlement work, not an automatic blockchain
 transaction. A seller offline beyond forced-close grace can also lose older
@@ -1525,10 +1554,10 @@ whole-result verification remain unchanged by the optional port.
 
 ### Opt-in duplex transport for session blocks
 
-`gyblos/session/5` uses the validated session-v4 management envelopes for
+`gyblos/session/6` uses the validated session-v4 management envelopes for
 prepare, opening, snapshot and close. Its execution parameters are also parsed
 by the existing request parser, but their financial digest uses the distinct
-session-v5 request domain. Existing ALPNs and signed vectors retain their bytes.
+session-v6 request domain. Existing ALPNs and signed vectors retain their bytes.
 The transport option is off by default; registering session-v4 does not advertise
 block execution. A host must explicitly enable it when composing a block-capable
 service. The ALPN is chosen before preparing or funding a channel.
@@ -1536,18 +1565,21 @@ service. The ALPN is chosen before preparing or funding a channel.
 An execution keeps its send direction open. Each checkpoint is followed by one
 approval on that same stream, then an ACK after durable seller acceptance. The
 service cannot publish a second checkpoint while acceptance is outstanding.
-The buyer independently verifies the checkpoint and terminal tool allowlist
-before calling its durable signer, and persists the ACK before delivering the
-chunk to its consumer. The final checkpoint/ACK is followed by FIN in both
-directions. A partial first prompt write is already possibly sent; transport
+The buyer independently verifies each intermediate checkpoint before calling its
+durable signer, and persists the ACK before delivering the chunk to its
+consumer. For the final block it verifies the sealed claim before signing and
+the revealed checkpoint, including the terminal tool allowlist, before
+delivery. The revealed checkpoint is followed by FIN in both directions. A partial first prompt write is already possibly sent; transport
 failure never authorizes another prompt or protocol fallback.
 
-For financial recovery, the first frame of a fresh v5 stream can be the exact
+For financial recovery, the first frame of a fresh v6 stream can be the exact
 stored approval, followed by FIN. It is matched to the seller's pending or last
 accepted checkpoint and verified by the existing native voucher verifier before
 ACK. Repeating a last accepted approval does not discard the next unsigned
 checkpoint or increase the amount. This exchange contains no inference input
-and consumes no inference-rate token. It cannot resume generation.
+and consumes no inference-rate token. It cannot resume generation or reveal a
+sealed final block: if the stream breaks between the approval and the reveal,
+recovery confirms the signed amount and that block's content is lost.
 
 Both session ALPNs share DATA connection and active-query admission. Execution
 consumes the existing inference quota once, not once per block. Existing
@@ -1569,20 +1601,23 @@ validation and terminal tool checks as complete-response sessions. The economic
 adapter replaces the final-only approval with cumulative checkpoints; it never
 starts another generation. Free execution retains its own transport. Reusable-session startup explicitly enables
 the block ALPN. Buyer composition selects it before PREPARE only when both its
-financial port and recount tokenizer support checkpoints. A v5 seller refuses
+financial port and recount tokenizer support checkpoints. A v6 seller refuses
 unsupported prefix certification before funding; neither side falls back after
 a possible prompt write.
 
 Already-created legacy channels stay on session-v4 until closed, including
 financial recovery against an older seller. The financial `usesBlocks()` port
 identifies an existing checkpoint journal without exposing private data. A new
-unfunded channel or an existing checkpoint channel can use v5; upgrading the
-buyer never strands an old v4 voucher by requiring a newer remote ALPN.
+unfunded channel or an existing checkpoint channel can use v6; upgrading the
+buyer never strands an old v4 voucher by requiring a newer remote ALPN. A
+block channel uses the block ALPN for every method, so a channel opened under
+v5 can't execute, close or recover cooperatively until both peers run v6; the
+seller keeps its highest accepted voucher meanwhile. Sellers update first.
 
 The default soft target is 64 newly billable output tokens. It is not a hard
 64-token exposure cap: the first certified boundary may be later, or a response
-without a safe separator may be one terminal block up to the existing 128-output-
-token request limit. Input usage belongs to the first nonzero charge too. The
+without a safe separator may be one terminal block up to the request's output
+limit. That terminal block is sealed and paid before it is revealed. Input usage belongs to the first nonzero charge too. The
 original per-request ceiling and capped deposit continue to bound the amount.
 No new price, fee or per-block minimum is introduced.
 
