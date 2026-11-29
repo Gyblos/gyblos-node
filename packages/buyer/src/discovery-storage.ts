@@ -33,9 +33,13 @@ function unavailable(): never {
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.DISCOVERY_STATE);
 }
 async function acquireLock(lock: string) {
+  let reclaimed = false;
   for (let attempts = 0; ; attempts += 1) {
     try {
-      return await open(lock, 'wx', FILE_MODES.privateFile);
+      return {
+        handle: await open(lock, 'wx', FILE_MODES.privateFile),
+        reclaimed,
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempts > 0)
         throw error;
@@ -53,6 +57,7 @@ async function acquireLock(lock: string) {
       unavailable();
     }
     await rm(claim, { force: true });
+    reclaimed = true;
   }
 }
 async function privateDirectory(directory: string) {
@@ -237,7 +242,8 @@ export async function buyerDiscoveryState(
       try {
         if (failed) unavailable();
         await privateDirectory(directory);
-        handle = await acquireLock(lock);
+        const acquired = await acquireLock(lock);
+        handle = acquired.handle;
         const current = await readMonotonicRows(
           path,
           rows,
@@ -254,7 +260,7 @@ export async function buyerDiscoveryState(
           return false;
         }
         const heldRow = current.get(incoming.nodeId);
-        if (sameDiscoveryRow(heldRow, result.row)) {
+        if (!acquired.reclaimed && sameDiscoveryRow(heldRow, result.row)) {
           rows = current;
           return result.accepted;
         }
