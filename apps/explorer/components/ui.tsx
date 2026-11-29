@@ -117,7 +117,7 @@ export function SectionTitle({
         {help ? <SectionHelp title={title} text={help} /> : null}
       </div>
       {meta || range ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ms-auto flex flex-wrap items-center gap-3">
           {meta ? (
             <span className="font-mono text-xs text-dim">{meta}</span>
           ) : null}

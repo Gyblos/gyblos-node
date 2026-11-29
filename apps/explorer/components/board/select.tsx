@@ -40,6 +40,7 @@ export function Select<Id extends string>({
   onChange,
   leadingIcon,
   size = 'md',
+  triggerClassName,
 }: {
   label: string;
   leadingIcon?: ReactNode;
@@ -47,6 +48,7 @@ export function Select<Id extends string>({
   options: SelectOption<Id>[];
   selected: Id;
   onChange?: (id: Id) => void;
+  triggerClassName?: string;
 }) {
   const active = options.find((option) => option.id === selected);
   return (
@@ -61,6 +63,7 @@ export function Select<Id extends string>({
         SURFACE.control,
         size === 'sm' && 'h-8 pointer-fine:h-7',
         'font-mono text-xs',
+        triggerClassName,
       )}
       renderValue={() => (
         <>

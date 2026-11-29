@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown } from 'lucide-react';
+import { Menu as MenuIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -109,23 +109,16 @@ function PageMenu({ pathname }: { pathname: string }) {
   return (
     <RouterProvider navigate={router.push}>
       <AriaMenuTrigger isOpen={open} onOpenChange={setOpen}>
-        <AriaButton className="flex min-h-8 items-center gap-1.5 rounded-md bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-signal">
-          <span>
-            <span className="sr-only">Pages, current: </span>
-            {here?.label ?? 'Pages'}
+        <AriaButton className="flex size-8 items-center justify-center rounded-md text-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-signal">
+          <span className="sr-only">
+            Pages, current: {here?.label ?? 'none'}
           </span>
-          <ChevronDown
-            aria-hidden
-            className={cx(
-              'size-4 text-muted transition-transform motion-reduce:transition-none',
-              open && 'rotate-180',
-            )}
-          />
+          <MenuIcon aria-hidden className="size-5" />
         </AriaButton>
         <AriaPopover
           isNonModal
           offset={4}
-          placement="bottom start"
+          placement="bottom end"
           className={cx(
             MENU_POPOVER_SURFACE,
             MENU_POPOVER_COMPACT,
@@ -148,12 +141,20 @@ export function NavLinks() {
       <div className="hidden md:block">
         <Items pathname={pathname} stacked={false} />
       </div>
-      <div className="md:hidden">
-        <PageMenu pathname={pathname} />
-        <noscript>
+      <noscript>
+        <div className="md:hidden">
           <Items pathname={pathname} stacked />
-        </noscript>
-      </div>
+        </div>
+      </noscript>
     </>
+  );
+}
+
+export function NavMenuButton() {
+  const pathname = usePathname();
+  return (
+    <div className="md:hidden">
+      <PageMenu pathname={pathname} />
+    </div>
   );
 }

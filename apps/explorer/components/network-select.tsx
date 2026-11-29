@@ -13,5 +13,12 @@ const OPTIONS = NETWORKS.map((network) => ({
 }));
 
 export function NetworkSelect() {
-  return <Select label="Network" options={OPTIONS} selected={NETWORKS[0].id} />;
+  return (
+    <Select
+      label="Network"
+      options={OPTIONS}
+      selected={NETWORKS[0].id}
+      triggerClassName="border-transparent bg-transparent hover:border-transparent hover:bg-raised"
+    />
+  );
 }

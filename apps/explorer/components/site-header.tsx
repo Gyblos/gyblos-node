@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { LiveRefresh } from './live-refresh';
-import { NavLinks } from './nav-links';
+import { NavLinks, NavMenuButton } from './nav-links';
 import { NetworkSelect } from './network-select';
 
 export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
@@ -10,7 +10,10 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
     <header className="relative border-b border-line">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 py-2 md:gap-x-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-          <Link href="/" className="flex items-baseline gap-3">
+          <Link
+            href="/"
+            className="flex items-baseline gap-3 max-[22rem]:hidden"
+          >
             <span className="text-title-2-medium tracking-tight">gyblos</span>
           </Link>
           {crumb ? (
@@ -36,6 +39,7 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
         <div className="ms-auto flex items-center gap-x-3">
           <LiveRefresh updatedAt={Date.now()} />
           <NetworkSelect />
+          <NavMenuButton />
         </div>
       </div>
     </header>
