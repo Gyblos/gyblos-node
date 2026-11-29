@@ -163,25 +163,30 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   const read: ChainTransaction[] = [];
   let newest = until;
   let failure: unknown;
-  let deallocated = false;
+  let deallocSlot: number | null = null;
+  let interrupted = false;
   try {
     for (const entry of [...page].reverse()) {
+      if (deallocSlot !== null && entry.slot > deallocSlot) break;
       if (!entry.failed) {
         if (
           read.length >= CHAIN_INDEX.maxReadsPerChannelPoll ||
           run.rpc.remaining() <= 0
-        )
+        ) {
+          interrupted = true;
           break;
+        }
         const tx = await readTransaction(run, entry.signature);
         read.push(tx);
-        if (tx.zeroedAccounts.includes(channel)) deallocated = true;
+        if (deallocSlot === null && tx.zeroedAccounts.includes(channel))
+          deallocSlot = entry.slot;
       }
       newest = entry.signature;
-      if (deallocated) break;
     }
   } catch (error) {
     failure = error;
   }
+  const deallocated = deallocSlot !== null && !failure && !interrupted;
   if (!run.leaseLost) {
     const owned = await ownedBatch(
       run.orm,

@@ -336,6 +336,12 @@ export function decodeTransaction(value: unknown): ChainTransaction {
   };
 }
 
+function lamports(value: unknown, where: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    throw new ChainShapeError(where);
+  return value;
+}
+
 function zeroedAccounts(
   message: Record<string, unknown>,
   meta: Record<string, unknown>,
@@ -349,18 +355,8 @@ function zeroedAccounts(
     throw new ChainShapeError('balances do not match account keys');
   const zeroed: string[] = [];
   for (const [index, key] of keys.entries()) {
-    const before = boundedNum(
-      pre[index],
-      'preBalance',
-      0,
-      Number.MAX_SAFE_INTEGER,
-    );
-    const after = boundedNum(
-      post[index],
-      'postBalance',
-      0,
-      Number.MAX_SAFE_INTEGER,
-    );
+    const before = lamports(pre[index], 'preBalance');
+    const after = lamports(post[index], 'postBalance');
     if (before > 0 && after === 0) zeroed.push(key);
   }
   return zeroed;

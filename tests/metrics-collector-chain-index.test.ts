@@ -85,11 +85,14 @@ void test('a close whose distribute deallocates the account ends the follow with
   const { rpc } = fakeChainRpc(history, accounts);
   await runChainIndex(database, endpoints(rpc, 3), 1000);
   const fastClose = structuredClone(real(SETTLE));
-  const keys = fastClose.tx.transaction.message.accountKeys as {
-    pubkey: string;
-  }[];
-  const at = keys.findIndex((key) => key.pubkey === CHANNEL);
-  (fastClose.tx.meta as { postBalances: number[] }).postBalances[at] = 0;
+  const fastTx = fastClose.tx as {
+    transaction: { message: { accountKeys: { pubkey: string }[] } };
+    meta: { postBalances: number[] };
+  };
+  const at = fastTx.transaction.message.accountKeys.findIndex(
+    (key) => key.pubkey === CHANNEL,
+  );
+  fastTx.meta.postBalances[at] = 0;
   history.unshift(fastClose);
   accounts[CHANNEL] = null;
   await runChainIndex(database, endpoints(rpc), 1001);
@@ -108,6 +111,46 @@ void test('a close whose distribute deallocates the account ends the follow with
       "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
     ),
     [{ kind: 'settle_and_seal' }],
+  );
+});
+
+void test('a settle sharing the deallocating slot is read even when the page orders it after the close', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  const closeTx = structuredClone(SETTLE) as {
+    transaction: { message: { accountKeys: { pubkey: string }[] } };
+    meta: { postBalances: number[] };
+  };
+  const at = closeTx.transaction.message.accountKeys.findIndex(
+    (key) => key.pubkey === CHANNEL,
+  );
+  closeTx.meta.postBalances[at] = 0;
+  const close = withSignature('sig-close', closeTx, { slot: 517686000 });
+  const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
+  history.unshift(settle, close);
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.equal(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ).length,
+    2,
   );
 });
 
