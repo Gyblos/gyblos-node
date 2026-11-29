@@ -24,7 +24,7 @@ void test('24h is the last 24 hours on the hour grid and includes the hour in pr
   assert.equal(window.start, window.end - 24 * HOUR);
   assert.equal(window.cuts.length, 23);
   assert.ok(window.cuts.every((cut) => cut % HOUR === 0));
-  const slots = range.windowSlots(window, 1, SANTIAGO, now);
+  const slots = range.windowSlots(window, SANTIAGO, now);
   assert.equal(slots.length, 24);
   assert.equal(slots.at(-1)?.day, '2026-11-28 03:00');
   assert.equal(slots.at(-1)?.note, 'so far');
@@ -40,7 +40,7 @@ void test('7d cuts at local midnights, with a partial first and last local day',
     window.cuts.map((cut) => new Date(cut).toISOString()),
     [22, 23, 24, 25, 26, 27, 28].map((day) => `2026-11-${day}T03:00:00.000Z`),
   );
-  const slots = range.windowSlots(window, 7, SANTIAGO, now);
+  const slots = range.windowSlots(window, SANTIAGO, now);
   assert.equal(slots.length, 8);
   assert.equal(slots[0]?.day, '2026-11-21');
   assert.equal(slots[0]?.note, 'from 04:00');
@@ -51,12 +51,7 @@ void test('7d cuts at local midnights, with a partial first and last local day',
 void test('a local day across a daylight-saving change keeps its real length', () => {
   const now = Date.parse('2026-11-04T12:30:00Z');
   const zone = 'America/New_York';
-  const slots = range.windowSlots(
-    range.rollingWindow(7, now, zone),
-    7,
-    zone,
-    now,
-  );
+  const slots = range.windowSlots(range.rollingWindow(7, now, zone), zone, now);
   const fallBack = slots.find((slot) => slot.day === '2026-11-01');
   assert.ok(fallBack);
   assert.equal(fallBack.end - fallBack.start, 25 * HOUR);
@@ -72,9 +67,7 @@ void test('a zone off the hour grid cuts its days at the whole hour holding loca
       new Date(cut).toISOString().endsWith('T18:00:00.000Z'),
     ),
   );
-  const labels = range
-    .windowSlots(window, 7, zone, now)
-    .map((slot) => slot.day);
+  const labels = range.windowSlots(window, zone, now).map((slot) => slot.day);
   assert.equal(new Set(labels).size, labels.length);
   assert.equal(labels.at(-1), '2026-11-28');
 });
@@ -140,7 +133,7 @@ void test('a request received today shows in the last 24 hours', async () => {
     return Response.json(answer.body, { status: answer.status });
   }) as typeof fetch;
   const window = range.rollingWindow(1, now, SANTIAGO);
-  const slots = range.windowSlots(window, 1, SANTIAGO, now);
+  const slots = range.windowSlots(window, SANTIAGO, now);
   const network = await collector.getWindowNetwork(window, slots);
   assert.ok(network);
   const today = network.days.find((row) => row.day === '2026-11-28 02:00');

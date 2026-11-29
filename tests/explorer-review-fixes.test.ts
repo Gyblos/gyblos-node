@@ -133,12 +133,7 @@ void test('the window historyStart is read at the boundary', async (context) => 
 void test('a 22-hour local day keeps its own midnight and its Monday', () => {
   const zone = 'Antarctica/Troll';
   const now = Date.parse('2027-03-31T12:00:00Z');
-  const slots = range.windowSlots(
-    range.rollingWindow(7, now, zone),
-    7,
-    zone,
-    now,
-  );
+  const slots = range.windowSlots(range.rollingWindow(7, now, zone), zone, now);
   const short = slots.find((slot) => slot.day === '2027-03-28');
   assert.ok(short);
   assert.equal(short.end - short.start, 22 * HOUR);
@@ -156,7 +151,6 @@ void test('payout bars read chain coverage, and slots carry no unused markers', 
   assert.equal(typeof payoutNotes, 'function');
   const slots = range.windowSlots(
     range.rollingWindow(1, NOW, 'UTC'),
-    1,
     'UTC',
     NOW,
   );
@@ -237,7 +231,7 @@ void test('hourly bars keep the minutes of half and quarter hour zones', () => {
     ['Asia/Kolkata', ':30'],
   ] as const) {
     const window = range.rollingWindow(1, NOW, zone);
-    const slots = range.windowSlots(window, 1, zone, NOW);
+    const slots = range.windowSlots(window, zone, NOW);
     const ticks = bars
       .periodBars(
         slots.map((slot) => ({

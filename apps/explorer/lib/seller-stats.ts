@@ -7,6 +7,7 @@ import {
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import { withNotes } from './usage';
 
 export interface SellerStats {
   aggregatedAt: number | null;
@@ -18,7 +19,7 @@ export interface SellerStats {
 export async function getSellerStats(
   nodeId: string,
   window: StatsWindow,
-  days: readonly { day: string }[],
+  days: readonly { day: string; note?: string }[],
   withCuts = true,
 ): Promise<SellerStats> {
   try {
@@ -27,10 +28,12 @@ export async function getSellerStats(
       window,
       withCuts,
     );
-    return {
-      ...parseSellerWindow(body, windowBuckets(body, window, withCuts), days),
-      error: null,
-    };
+    const stats = parseSellerWindow(
+      body,
+      windowBuckets(body, window, withCuts),
+      days,
+    );
+    return { ...stats, days: withNotes(stats.days, days), error: null };
   } catch (error) {
     return {
       aggregatedAt: null,
