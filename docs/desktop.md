@@ -222,8 +222,9 @@ encryption.
 
 Custody starts only on request:
 
-1. In **Usage & payments → Overview**, choose **Details** beside the Gyblos
-   wallet, then **Set up or unlock wallet**.
+1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet**
+   row, then **Set up or unlock wallet**. The row shows the buyer's paying
+   balance, not the protected wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
    chat running with the wallet locked.
