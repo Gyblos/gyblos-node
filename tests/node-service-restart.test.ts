@@ -278,7 +278,7 @@ void test('status flags only a definition that exists, never a service it cannot
     await writeFile(join(root, '.config'), '');
     assert.equal(await legacyService(linux(root)), false);
     await rm(join(root, '.config'));
-    await mkdir(join(root, '.config/systemd/user/gyblos-seller.service'), {
+    await mkdir(join(root, SERVICE.systemdUserDirectory, SERVICE.unit), {
       recursive: true,
     });
     assert.equal(await legacyService(linux(root)), true);
