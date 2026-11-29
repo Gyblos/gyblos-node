@@ -147,12 +147,14 @@ The workflows run only when the repository variable `AI_REVIEW_ENABLED` is
 `true`. They read the model from the `PI_REVIEW_MODEL` variable
 (`openai/<model-id>`, passed to the runner as `PI_MODEL`) and the key from the
 `OPENAI_API_KEY` Actions secret. The optional `PI_REVIEW_THINKING` variable sets
-the Pi thinking level (passed as `PI_THINKING`); when it is unset the runner
-default applies. Before any checkout, the PR review sends one minimal OpenAI
-request with that key and model. If OpenAI reports an exhausted quota, a refused
-key or a model the key cannot use, the run stops without starting Pi and the
-comment names that cause; any other preflight outcome lets the review run. They
-use the labels `ai-review:queued`, `ai-review:clean`,
+the Pi thinking level (`off`, `minimal`, `low`, `medium`, `high`, `xhigh` or
+`max`, passed as `PI_THINKING`); when it is unset the runner default applies,
+and any other value fails the review before Pi starts. Before any checkout, when
+both the key and the model are set, the PR review sends one minimal OpenAI
+request with them. If OpenAI reports an exhausted quota, a refused key or a
+model the key cannot use, the run stops without starting Pi and the comment
+names that cause; any other preflight outcome lets the review continue. The
+workflows use the labels `ai-review:queued`, `ai-review:clean`,
 `ai-review:needs-validation` and `ai-review:error`, and clear a leftover
 `ai-review:running` label.
 

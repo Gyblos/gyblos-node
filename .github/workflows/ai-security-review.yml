@@ -92,9 +92,9 @@ jobs:
           if (response.ok) process.exit(0);
           const body = await response.json().catch(() => null);
           const code = typeof body?.error?.code === 'string' ? body.error.code : '';
-          const reason = code === 'insufficient_quota' ? 'quota' :
-            response.status === 401 || code === 'invalid_api_key' ? 'invalid_key' :
-            code === 'model_not_found' ? 'unavailable_model' : '';
+          const reason = code === 'insufficient_quota' || code === 'billing_hard_limit_reached' ? 'insufficient_quota' :
+            response.status === 401 || code === 'invalid_api_key' ? 'invalid_api_key' :
+            code === 'model_not_found' ? 'model_unavailable' : '';
           if (!reason) process.exit(0);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, 'reason=' + reason + '\n');
           process.exit(1);
@@ -182,6 +182,7 @@ jobs:
         env:
           FAILED_STEP: >-
             ${{ steps.preflight.outputs.reason ||
+                steps.preflight.outcome == 'failure' && 'preflight' ||
                 steps.trusted.outcome == 'failure' && 'trusted' ||
                 steps.source.outcome == 'failure' && 'source' ||
                 steps.pnpm.outcome == 'failure' && 'pnpm' ||
@@ -254,9 +255,10 @@ jobs:
           }));
           const phases = new Map(Object.entries({review:'Source review', verify1:'First independent verification', verify2:'Second independent verification', schedule:'Scheduling'}));
           const stages = new Map(Object.entries({
-            quota: 'OpenAI preflight: the API quota is exhausted. No Pi review ran.',
-            invalid_key: 'OpenAI preflight: authentication failed. No Pi review ran.',
-            unavailable_model: 'OpenAI preflight: the configured model is not offered to this key. No Pi review ran.',
+            insufficient_quota: 'OpenAI preflight: the API quota is exhausted. No Pi review ran.',
+            invalid_api_key: 'OpenAI preflight: authentication failed. No Pi review ran.',
+            model_unavailable: 'OpenAI preflight: the configured model is not offered to this key. No Pi review ran.',
+            preflight: 'OpenAI preflight failed. No Pi review ran.',
             trusted: 'Trusted runner checkout failed.', source: 'PR snapshot checkout failed.',
             pnpm: 'pnpm setup failed.', snapshot: 'Merge snapshot parent verification failed.',
             node: 'Node setup failed.', install: 'Trusted dependency installation failed.',
