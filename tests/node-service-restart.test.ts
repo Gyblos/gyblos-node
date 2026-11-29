@@ -2,7 +2,8 @@
 // stopped service to be gone within its own bound (Task Scheduler's wait, launchd's ExitTimeOut) and saying
 // how to start it again when that cannot be confirmed.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -17,6 +18,7 @@ import {
   waitForTaskStop,
 } from '@gyblos/node-app/service-restart';
 import { taskScriptHome } from '@gyblos/node-app/service-windows';
+import { requireCurrentService } from '@gyblos/node-app/status-system';
 
 import { scenario } from './support/doctor-fixture';
 import { fakeSystem, readySeller, service } from './support/service-cli';
@@ -226,4 +228,25 @@ void test('Windows reads the seller home the installed task runs, not the invoki
     taskScriptHome('x --home "relative\\path" --config "C:\\c.toml"'),
     undefined,
   );
+});
+
+void test('restart reads the definition only for a systemd unit or a launch agent, never for a Windows task', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-restart-task-'));
+  try {
+    const unreadable = join(root, 'task');
+    await mkdir(unreadable);
+    const account = { accountHome: root, uid: undefined };
+    await requireCurrentService({ ...account, platform: 'win32' }, unreadable);
+    await assert.rejects(
+      requireCurrentService(
+        { ...account, platform: 'win32' },
+        join(root, 'missing'),
+      ),
+      (error: unknown) =>
+        error instanceof ServiceError &&
+        error.code === SERVICE_ERRORS.NOT_INSTALLED,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
