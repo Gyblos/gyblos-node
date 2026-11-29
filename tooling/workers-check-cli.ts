@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,11 +26,21 @@ const wrangler = join(
   'bin/wrangler.js',
 );
 const out = mkdtempSync(join(tmpdir(), 'gyblos-workers-'));
+const noEnv = join(out, 'none.env');
 try {
+  writeFileSync(noEnv, '');
   for (const worker of WORKERS) {
     const run = spawnSync(
       process.execPath,
-      [wrangler, 'deploy', '--dry-run', '--outdir', join(out, worker)],
+      [
+        wrangler,
+        'deploy',
+        '--dry-run',
+        '--outdir',
+        join(out, worker),
+        '--env-file',
+        noEnv,
+      ],
       {
         cwd: join(ROOT, worker),
         stdio: 'inherit',

@@ -62,7 +62,7 @@ Splitting by concern inside a package uses a filename prefix, as in
 | discovery index client                      | `packages/discovery-http`                                       | HTTP adapter; index defaults in `config`                   |
 | discovery index server (Worker)             | `apps/discovery-index`                                          | deployable app; verification via protocol only             |
 | `GYBLOS_HOME` / `GYBLOS_LAB_HOME` layout    | `packages/config/src/home*.ts`                                  | only path owners                                           |
-| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`   | node composes adapter URL policies                           |
+| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`   | node composes adapter URL policies                         |
 | `gyblos` CLI (`config validate`)            | `apps/node/src/bin.ts` → `entry.ts` → `cli.ts`                  | one entry; output never prints env values                  |
 | devnet wallet config, `gate:*`              | `lab/harness`                                                   | lab-only                                                   |
 
@@ -88,8 +88,9 @@ Splitting by concern inside a package uses a filename prefix, as in
 6. Docs: one row in `docs/architecture.md`, a topical `docs/<name>.md` if it has
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
-7. `pnpm check` (typecheck incl. desktop renderer; lint = eslint + prettier +
-   tooling tests + boundaries; product + lab tests). Report exact counts.
+7. `pnpm check` (typecheck incl. desktop renderer; Worker dry-run bundles;
+   lint = eslint + prettier + tooling tests + boundaries; product + lab tests).
+   Report exact counts.
 
 ## 4. When a check fails
 

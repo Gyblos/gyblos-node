@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const WORKER = fileURLToPath(
-  new URL('../apps/metrics-collector/src/worker.ts', import.meta.url),
+  import.meta.resolve('@gyblos/metrics-collector/worker'),
 );
 
 void test('the metrics collector Worker bundles without the Solana SDK', async () => {
