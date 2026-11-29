@@ -208,30 +208,6 @@ void test('a held discovery lock fails closed and never removes another process 
     await home.close();
   }
 });
-void test('a stale-lock recovery rewrites the state file even when the row is unchanged', async () => {
-  const home = await discoveryHome();
-  const run = await discoveryRun();
-  try {
-    assert.equal(await home.state.observe(run.known), true);
-    const statePath = join(
-      homeLayout(home.environment).roles.buyer,
-      BUYER_DISCOVERY.stateFile,
-    );
-    const inode = (await stat(statePath)).ino;
-    const lockPath = join(
-      homeLayout(home.environment).roles.buyer,
-      BUYER_DISCOVERY.lockFile,
-    );
-    await writeFile(lockPath, '', { mode: 0o600 });
-    const stale = new Date(Date.now() - BUYER_DISCOVERY.lockStaleMs - 1_000);
-    await utimes(lockPath, stale, stale);
-    assert.equal(await home.state.observe(run.known), true);
-    assert.notEqual((await stat(statePath)).ino, inode);
-  } finally {
-    await run.wire.close();
-    await home.close();
-  }
-});
 void test('a lock left by a crashed observer is reclaimed once stale', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();

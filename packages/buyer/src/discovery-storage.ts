@@ -33,13 +33,9 @@ function unavailable(): never {
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.DISCOVERY_STATE);
 }
 async function acquireLock(lock: string) {
-  let reclaimed = false;
   for (let attempts = 0; ; attempts += 1) {
     try {
-      return {
-        handle: await open(lock, 'wx', FILE_MODES.privateFile),
-        reclaimed,
-      };
+      return await open(lock, 'wx', FILE_MODES.privateFile);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempts > 0)
         throw error;
@@ -57,7 +53,6 @@ async function acquireLock(lock: string) {
       unavailable();
     }
     await rm(claim, { force: true });
-    reclaimed = true;
   }
 }
 async function privateDirectory(directory: string) {
@@ -138,6 +133,15 @@ async function readMonotonicRows(
   }
   return next;
 }
+async function syncDirectory(directory: string) {
+  if (process.platform === 'win32') return;
+  const parent = await open(directory, 'r');
+  try {
+    await parent.sync();
+  } finally {
+    await parent.close();
+  }
+}
 async function writeRows(
   path: string,
   directory: string,
@@ -156,14 +160,7 @@ async function writeRows(
     await file.sync();
     await file.close();
     await rename(temporary, path);
-    if (process.platform !== 'win32') {
-      const parent = await open(directory, 'r');
-      try {
-        await parent.sync();
-      } finally {
-        await parent.close();
-      }
-    }
+    await syncDirectory(directory);
   } finally {
     await file.close();
     await rm(temporary, { force: true });
@@ -242,14 +239,12 @@ export async function buyerDiscoveryState(
       try {
         if (failed) unavailable();
         await privateDirectory(directory);
-        const acquired = await acquireLock(lock);
-        handle = acquired.handle;
+        handle = await acquireLock(lock);
         const current = await readMonotonicRows(
           path,
           rows,
           admission?.evictable,
         );
-        if (acquired.reclaimed) await writeRows(path, directory, current);
         const result = admittedObservation(
           current,
           incoming,
@@ -262,6 +257,7 @@ export async function buyerDiscoveryState(
         }
         const heldRow = current.get(incoming.nodeId);
         if (sameDiscoveryRow(heldRow, result.row)) {
+          await syncDirectory(directory);
           rows = current;
           return result.accepted;
         }
