@@ -98,9 +98,12 @@ them, or buyers go to another seller.
 
 When your model is recounted with its public tokenizer (Ollama models, for example), your seller sends a long
 answer in parts, and the buyer pays for each part before it gets the next one. A long request that is not paid
-in parts is refused. Tool calls, and text with no spaces between words, come in the last part, which is paid
-after it arrives. A model whose usage its provider reports, such as a hosted API, answers in one piece and is
-billed at the end.
+in parts is refused. Tool calls, and text with no spaces between words, come in the last part. The buyer pays
+for the last part before your seller sends it, at the count your seller states, and then checks that count. A
+model whose usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
+
+Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
+Update your seller before buyers update their apps.
 
 Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
 part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.

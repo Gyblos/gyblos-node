@@ -2,10 +2,11 @@
 import { BATCH_CHANNEL } from './constants';
 
 export const SESSION_BLOCKS = {
-  version: 5,
-  alpn: 'gyblos/session/5',
-  digestDomain: 'gyblos/session-block/v5\n',
-  requestDomain: 'gyblos/session-request/v5\n',
+  version: 6,
+  alpn: 'gyblos/session/6',
+  digestDomain: 'gyblos/session-block/v6\n',
+  requestDomain: 'gyblos/session-request/v6\n',
+  saltBytes: 32,
   frameBytes: BATCH_CHANNEL.responseBytes,
   maxBlocks: BATCH_CHANNEL.maxOutputTokens + 1,
 } as const;
@@ -13,6 +14,7 @@ export const SESSION_BLOCKS = {
 export const SESSION_BLOCK_KINDS = {
   PROGRESS: 'progress',
   CHECKPOINT: 'checkpoint',
+  SEALED: 'sealed',
   APPROVAL: 'approval',
   ACK: 'ack',
   FAILURE: 'failure',

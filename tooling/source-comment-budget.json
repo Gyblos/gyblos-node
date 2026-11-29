@@ -1130,7 +1130,7 @@
   "packages/telemetry-otel/src/reader.ts": 1,
   "packages/transport-iroh/src/admission.ts": 4,
   "packages/transport-iroh/src/batch-admission.ts": 2,
-  "packages/transport-iroh/src/batch-block-client.ts": 4,
+  "packages/transport-iroh/src/batch-block-client.ts": 2,
   "packages/transport-iroh/src/batch-block-io.ts": 2,
   "packages/transport-iroh/src/batch-block-resume-client.ts": 1,
   "packages/transport-iroh/src/batch-block-resume.ts": 1,

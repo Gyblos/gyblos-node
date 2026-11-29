@@ -13,6 +13,7 @@ import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   encodeSessionBlock,
+  sealSessionCheckpoint,
   SESSION_BLOCK_KINDS,
   SESSION_BLOCKS,
   sessionBlockDigest,
@@ -87,11 +88,14 @@ async function exchangeCheckpoint(
       blockDigest: digest,
       cumulativeAtomic: value.bill.cumulativeAtomic,
     };
+    const revealBytes = value.terminal ? encodeSessionBlock(value).length : 0;
     state.check();
     await writeBlock(
       state,
-      value,
-      encodeSessionBlock(ack).length + BATCH_STREAM.errorReserveBytes,
+      value.terminal ? await sealSessionCheckpoint(value) : value,
+      encodeSessionBlock(ack).length +
+        revealBytes +
+        BATCH_STREAM.errorReserveBytes,
     );
     const approval = await readSessionBlock(
       state.stream,
@@ -116,7 +120,8 @@ async function exchangeCheckpoint(
       BATCH_SESSION_DEFAULTS.operationMs,
     );
     state.check();
-    await writeBlock(state, ack);
+    await writeBlock(state, ack, revealBytes + BATCH_STREAM.errorReserveBytes);
+    if (value.terminal) await writeBlock(state, value);
     state.ended = value.terminal !== null;
     state.index++;
   } catch (error) {

@@ -68,6 +68,7 @@ export async function blockProduct(
     // The seller serves each connection in the protocol it asks for, as Iroh does, so one channel can
     // carry block and whole-response requests.
     perConnection?: boolean;
+    meter?: ChatTokenizer;
   } = {},
 ) {
   const f = await sessionRig({
@@ -101,7 +102,7 @@ export async function blockProduct(
     terms: f.terms,
     buyer: f.buyer,
     meter: blocks
-      ? blockTestMeter
+      ? (options.meter ?? blockTestMeter)
       : { ...blockTestMeter, stablePrefix: undefined },
     now: f.now,
     unresolved: async () => false,

@@ -159,6 +159,25 @@ export function verifyInferenceUsage(
   return { inputTokens, outputTokens };
 }
 
+export function verifyInferenceClaim(
+  input: InferenceBuildInput,
+  usage: InferenceResult['usage'],
+  meter: ChatTokenizer,
+): InferenceResult['usage'] {
+  if (inferenceNeedsTools(input) && !meter.output)
+    throw new InferenceError(INFERENCE_CODES.UNSUPPORTED);
+  const inputTokens = meter.chat(input.messages, input.tools, input.toolChoice);
+  if (
+    !Number.isSafeInteger(inputTokens) ||
+    inputTokens !== usage.inputTokens ||
+    !Number.isSafeInteger(usage.outputTokens) ||
+    usage.outputTokens < 0 ||
+    usage.outputTokens > input.maxTokens
+  )
+    throw new InferenceError(INFERENCE_CODES.INVALID);
+  return { inputTokens, outputTokens: usage.outputTokens };
+}
+
 // A nonterminal checkpoint includes the space proving the preceding prefix is stable, but does not
 // bill that guard space yet. Only tokenizer-certified boundaries can authorize intermediate usage.
 export function verifyInferencePrefix(

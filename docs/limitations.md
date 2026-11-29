@@ -70,6 +70,10 @@ For seller fees and channel closure, see
   uncertain authorization stops it. See
   [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
+- With block checkpoints the buyer pays the final block before it arrives. If
+  the revealed block fails verification, or the connection breaks first, that
+  block stays paid within the request's ceiling, and the buyer doesn't yet stop
+  choosing that seller.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a
