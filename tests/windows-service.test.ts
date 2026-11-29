@@ -232,7 +232,7 @@ void test(
       // for only after a startup of a few seconds, as the daemon does: the supervisor resends it.
       await writeFile(
         program,
-        `import { appendFileSync } from 'node:fs';\nconst record = (text) => appendFileSync(${JSON.stringify(join(root, 'seller.txt'))}, text + '\\n');\nrecord([process.argv[2], process.env.GYBLOS_HOME, process.env.GYBLOS_CONFIG, process.env.GYBLOS_RELAY_TOKEN].join(' '));\nprocess.stdout.write('seller output\\n');\nsetTimeout(() => process.on('message', (message) => {\n  if (message === ${JSON.stringify(STOP_MESSAGE)}) { record('stopping'); process.exit(0); }\n}), 3000);\n`,
+        `import { appendFileSync } from 'node:fs';\nconst record = (text) => appendFileSync(${JSON.stringify(join(root, 'seller.txt'))}, text + '\\n');\nrecord([...process.argv.slice(2, 4), process.env.GYBLOS_HOME, process.env.GYBLOS_CONFIG, process.env.GYBLOS_RELAY_TOKEN].join(' '));\nprocess.stdout.write('seller output\\n');\nsetTimeout(() => process.on('message', (message) => {\n  if (message === ${JSON.stringify(STOP_MESSAGE)}) { record('stopping'); process.exit(0); }\n}), 3000);\n`,
       );
       const pipe =
         process.platform === 'win32'
@@ -241,7 +241,10 @@ void test(
       const args = ['--home', home, '--config', config];
       const running = serviceRun(args, { program, pipe });
       const started = await waitFor(join(root, 'seller.txt'));
-      assert.equal(started, `start ${home} ${config} test-relay-value\n`);
+      assert.equal(
+        started,
+        `seller start ${home} ${config} test-relay-value\n`,
+      );
       // A second supervisor for the same account leaves the first alone.
       assert.equal(await serviceRun(args, { program, pipe }), 0);
       assert.equal(await requestStop(pipe), true);

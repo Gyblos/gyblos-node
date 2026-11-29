@@ -21,7 +21,7 @@ function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
   if (!disable && args.length !== 2)
     throw new AutoSettingsError(
-      'Usage: pnpm buyer:auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
+      'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
     );
   const prices = disable
     ? undefined
@@ -33,7 +33,9 @@ function autoUpdate(args: string[]) {
 }
 function budgetUpdate(args: string[]) {
   if (args.length !== 1)
-    throw new AutoSettingsError('Usage: buyer budget <total USDC> | off');
+    throw new AutoSettingsError(
+      'Usage: gyblos buyer budget <total USDC> | off',
+    );
   const budget = args[0] === 'off' ? null : String(usdcToAtomic(args[0]!));
   return setBuyerRenewalBudget(process.env, budget);
 }
@@ -47,7 +49,7 @@ async function configure(args: string[], mode: SettingsCommand) {
   }
   const update = autoUpdate(args);
   const { path, exists } = await checkBuyerInit(process.env);
-  if (!exists) throw new AutoSettingsError('Run buyer:init first.');
+  if (!exists) throw new AutoSettingsError('Run `gyblos buyer init` first.');
   const lock = await acquireProcessLock(
     rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );

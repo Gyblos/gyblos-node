@@ -64,7 +64,7 @@ void test('a user unit runs the seller with limits, SIGINT, a start limit and th
     'EnvironmentFile=-/srv/gyblos-home/seller.env',
     'Environment="GYBLOS_HOME=/srv/gyblos-home"',
     'Environment="GYBLOS_CONFIG=/srv/gyblos-home/config.toml"',
-    'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/bin.ts start',
+    'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/bin.ts seller start',
     'KillSignal=SIGINT',
     'TimeoutStopSec=120',
     'Restart=on-failure',

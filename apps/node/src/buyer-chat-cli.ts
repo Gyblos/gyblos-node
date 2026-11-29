@@ -21,7 +21,7 @@ import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
-import { startupMessage } from './free-main';
+import { startupMessage } from './buyer-free-main';
 
 export interface ChatSessionOptions {
   session?: ReturnType<typeof ownedChat>['session'];

@@ -1,6 +1,6 @@
 {
   "title": "Compradores",
-  "pages": ["desktop-app", "use-from-code"],
+  "pages": ["desktop-app", "use-from-code", "command-line"],
   "defaultOpen": true,
   "icon": "plug"
 }

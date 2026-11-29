@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runBuyerInit } from '@gyblos/buyer-app/init';
+import { runBuyerInit } from '@gyblos/node-app/buyer-init';
 import {
   buildBuyerInit,
   BuyerInitError,
@@ -193,7 +193,7 @@ void test('successful setup suggests chat without asking for a relay token', asy
   };
   await runBuyerInit(terminal);
   assert.doesNotMatch(output, /GYBLOS_RELAY_TOKEN/);
-  assert.match(output, /buyer:chat/);
+  assert.match(output, /gyblos buyer chat/);
 });
 
 void test('wizard with an empty seller skips the owner and saves an open-network buyer', async () => {
