@@ -326,6 +326,8 @@ model with only a thinking on/off switch uses `off` and `high`.
 | `deepseek-v4.1-flash` | not verified            |         | [DeepSeek-V4.1-Flash model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash): effort is an integer from 1 to 100, no documented off                                                      |
 | `kimi-k3`             | not verified            |         | [Kimi-K3 model card](https://huggingface.co/moonshotai/Kimi-K3): always thinking, `low`, `high` or `max`                                                                                             |
 | `glm-5.3-flash`       | not verified            |         | [GLM-5.3-Flash model card](https://huggingface.co/zai-org/GLM-5.3-Flash): `low`, `high` or `max`, no documented off                                                                                  |
+| `qwen3.8-27b`         | not verified            |         | [Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B): `enable_thinking` switch plus `xhigh`, `medium` or `low` effort                                                                   |
+| `inkling-2-mini`      | not verified            |         | [Inkling-2-Mini model card](https://huggingface.co/thinkingmachines/Inkling-2-Mini): reasoning effort with no documented off                                                                         |
 
 | Model in the offer                          | Listed `reasoning`                                                                      | Omitted `reasoning`     |
 | ------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------- |

@@ -88,8 +88,9 @@ Puedes ofrecer cualquier modelo que sirva tu máquina o tu proveedor. Dos cosas 
 - **Un modelo fuera del catálogo necesita `custom = true`.** El catálogo tiene la familia Qwen3
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, con alias como `qwen3:8b`) y algunos IDs más: `gpt-oss-20b`, `gpt-oss-120b`,
-  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3` y `glm-5.3-flash`. Cualquier otro
-  nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si la oferta no pone `custom = true`.
+  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b` y
+  `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
+  la oferta no pone `custom = true`.
 - **Ollama lo sirve con su API compatible con OpenAI.** Usa `engine.kind = "openai"` con la URL `/v1` de
   Ollama y un `context_tokens` explícito. Un Ollama en loopback no necesita clave de API.
 

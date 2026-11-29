@@ -214,7 +214,9 @@
         "qwen3-14b",
         "qwen3:14b",
         "qwen3-32b",
-        "qwen3:32b"
+        "qwen3:32b",
+        "qwen3.8-27b",
+        "inkling-2-mini"
       ]
     },
     "offer": {
