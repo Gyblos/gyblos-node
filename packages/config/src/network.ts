@@ -1,8 +1,4 @@
 // Devnet chain facts: genesis, program and mint addresses, RPC URL and Iroh relays.
-import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
-
-import { PAYMENT_LIMITS } from './limits';
-
 export const DEVNET = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1' as const;
 
 export const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
@@ -45,18 +41,4 @@ export const PROTOCOL_FEE = {
   // 4% (founder, 2026-11-10; was 3%).
   bps: 400,
   treasury: DEVNET_GYBLOS_TREASURY,
-} as const;
-
-export { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
-
-export { TOKEN_PROGRAM_ADDRESS };
-
-// The channel parameters every paid v2 channel uses; buyer and seller must agree on all of them, or
-// the buyer's signed open never verifies on the seller.
-export const UPTO_CHANNEL_SETTINGS = {
-  tokenProgram: TOKEN_PROGRAM_ADDRESS,
-  // V2 covers the 120 s payload, the SDK's 60 s accepted expiry slack and settlement margin.
-  // Legacy v1 retains PAYMENT_LIMITS.withdrawDelay.
-  withdrawDelaySeconds: 300,
-  maxTimeoutSeconds: PAYMENT_LIMITS.maxTimeoutSeconds,
 } as const;

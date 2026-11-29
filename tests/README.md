@@ -5,13 +5,13 @@ plus opt-in acceptance runs that compose real processes over native transport.
 
 ## Commands
 
-| Command             | Runs                                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm check`        | Typecheck, lint (including tooling tests), then product, standalone package and lab tests.    |
-| `pnpm test`         | Product suites `tests/*.test.ts` and standalone package tests `packages/*/test/**/*.test.ts`. |
-| `pnpm test:lab`     | Lab suites `tests/lab/**/*.test.ts`.                                                          |
-| `pnpm test:all`     | Product, standalone package and lab tests.                                                    |
-| `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                         |
+| Command             | Runs                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pnpm check`        | Typecheck, Worker dry-run bundles, lint (including tooling tests), then product, standalone package and lab tests. |
+| `pnpm test`         | Product suites `tests/*.test.ts` and standalone package tests `packages/*/test/**/*.test.ts`.                      |
+| `pnpm test:lab`     | Lab suites `tests/lab/**/*.test.ts`.                                                                               |
+| `pnpm test:all`     | Product, standalone package and lab tests.                                                                         |
+| `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                                              |
 
 Run one file, or only the tests in it whose name matches `PATTERN`:
 

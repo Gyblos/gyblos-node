@@ -1,7 +1,5 @@
 {
   // The metrics explorer (apps/explorer) at explorer.gyblos.com: Next.js rendered on Cloudflare
-  // Workers through OpenNext. Deploying is a founder-approved manual step; Wrangler is not a workspace
-  // dependency: from this directory, `pnpm build:cloudflare` then `npx wrangler@4.151.1 deploy`.
   "name": "gyblos-explorer",
   "main": ".open-next/explorer-worker.js",
   "compatibility_date": "2026-10-01",

@@ -1,6 +1,8 @@
 // Public surface of @gyblos/config: shared constants only; nothing here reads files or opens sockets.
 export * from './network';
 
+export * from './solana-programs';
+
 export * from './hosts';
 
 export * from './paths';

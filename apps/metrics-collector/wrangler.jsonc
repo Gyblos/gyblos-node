@@ -1,6 +1,4 @@
 {
-  // Metrics collector Worker at collector.gyblos.com. Deploy with `npx wrangler@4.151.1 ...` from
-  // this directory, as for the discovery index; apply migrations with `d1 migrations apply --remote`.
   // One upload is one read and one batch of at most about 30 D1 statements (docs/metrics-collector.md).
   "name": "gyblos-collector",
   "main": "./src/worker.ts",
