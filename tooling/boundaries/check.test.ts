@@ -140,13 +140,15 @@ void test('the buyer package imports no app and only the buyer executables impor
           result.entries.some((entry) => entry.source === source),
           false,
         );
-      assert.ok(
-        result.entries.some(
-          (entry) =>
-            entry.source === 'apps/node/src/daemon.ts' &&
-            entry.rule === 'only-buyer-executables-import-the-buyer-package',
-        ),
-      );
+      for (const source of ['apps/desktop/src/a.ts', 'apps/node/src/daemon.ts'])
+        assert.ok(
+          result.entries.some(
+            (entry) =>
+              entry.source === source &&
+              entry.rule === 'only-buyer-executables-import-the-buyer-package',
+          ),
+          source,
+        );
     },
   );
 });
