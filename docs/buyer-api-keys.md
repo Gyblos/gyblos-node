@@ -22,9 +22,9 @@ its deadline waiting for an execution slot returns HTTP 504 with
 
 ## Create a key
 
-1. In **Payments**, check that the local buyer is running. The app starts its
-   own buyer; use **Retry local buyer** or **Connect a running buyer** if it is
-   not.
+1. The app starts its own local buyer. If it is not running, open **Usage &
+   payments → Limits → Manage chat budget** and choose **Retry local buyer** or
+   **Connect a running buyer**.
 2. Open **Connections**.
 3. Choose **Create your first API key** or **New API key**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
@@ -42,10 +42,11 @@ or chat history, and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
-is taken, startup fails and **Payments → Retry local buyer** tries again; the
-app never picks another port. A separately running buyer that the user connects
-explicitly keeps its own Base URL. Configurations written by versions that used
-a changing port must be copied or written again once.
+is taken, startup fails. Free the port and choose **Retry local buyer** under
+**Usage & payments → Limits → Manage chat budget**; the app never picks another
+port. A separately running buyer that the user connects explicitly keeps its own
+Base URL. Configurations written by versions that used a changing port must be
+copied or written again once.
 
 Clients send the key as a bearer token to the Base URL:
 

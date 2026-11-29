@@ -86,8 +86,9 @@ delivery fails. One instruction can need several inferences, for example when
 the agent calls a tool, and an inference already dispatched can finish and count
 after the agent disconnects. Check the limit you approve with that in mind.
 
-1. In **Payments**, select **PayPal Sandbox** and choose a session limit.
-   Selecting a method creates no order.
+1. In **Usage & payments → Overview**, find **PayPal** under **Payment
+   methods**, choose **Authorize**, and enter a session limit. Selecting a
+   method creates no order.
 2. Choose **Continue with PayPal** and approve with the Sandbox buyer in the
    system browser.
 3. Return to Gyblos. A matching checkout return makes the app verify the order
@@ -107,8 +108,8 @@ until the desktop app closes, and its payment journal persists separately.
 
 ## End the session
 
-1. In **Payments**, choose **End session**. A native confirmation shows the
-   recorded amount.
+1. In **Usage & payments → Overview**, open **Manage session** on the PayPal row
+   and choose **End session**. A native confirmation shows the recorded amount.
 2. Confirm to capture that amount, or to void an unused authorization.
    Cancelling leaves the session open.
 
@@ -345,8 +346,9 @@ Keep Gyblos open while its checkout is open; if you leave the app, close the
 checkout tab first, because another process can reuse the local return address
 after Gyblos exits.
 
-1. Open **Payments** and select **PayPal Sandbox** to see the preserved session.
-   Use **Check session status** if needed; it creates or retries no order.
+1. Open the PayPal row's session controls under **Usage & payments → Overview**
+   to see the preserved session. Use **Check session status** if needed; it
+   creates or retries no order.
 2. Don't use a checkout tab opened before the restart. If the order was already
    approved, choose **Check approval and start session**. Otherwise abandon the
    unauthorized order and create a new one.

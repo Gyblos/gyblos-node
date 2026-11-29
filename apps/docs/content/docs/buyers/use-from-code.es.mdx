@@ -41,7 +41,7 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 
 - La [app de escritorio de Gyblos](/es/buyers/desktop-app), instalada y abierta. Mantenla abierta mientras
   tus herramientas la usan.
-- Para modelos con precio: un presupuesto autorizado en **Payments** dentro de la app. Los modelos gratis
+- Para modelos con precio: un límite de gasto en la clave API. Los modelos gratis
   no necesitan billetera.
 
 ## Crea una API key [#crear-una-api-key]
@@ -78,8 +78,9 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Reemplaza `YOUR_API_KEY` por la key que copiaste.
 
-Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 32.768 tokens de
-contexto, y el límite de salida es el límite de respuesta del comprador. El comprador acorta el límite de
+Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
+contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
+Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
 error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Cuando cambien los modelos, elige **Write
 configuration** otra vez.

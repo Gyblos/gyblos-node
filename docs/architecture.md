@@ -39,7 +39,7 @@ layer of each package comes from `tooling/boundaries/config.ts`.
 | `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                             |
 | `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                           |
 | `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                     |
-| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free and paid channels, sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing. |
+| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing. |
 | `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                         |
 
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
@@ -115,9 +115,9 @@ generated code behind it.
 ```text
 buyer machine                                  seller machine
 packages/buyer (endpoint, loopback)   ── Iroh ──▶ apps/node → packages/node seller
-  or apps/desktop (bundled local buyer)  direct     ├─ control, free, paid and session channels (Iroh ALPNs)
-                                         or relay   └─ the seller's own engine: Ollama, an OpenAI-compatible
-                                                       server or the Anthropic API (from config.toml)
+  via apps/buyer or apps/desktop         direct     ├─ control and free execution (Iroh ALPNs)
+                                         or relay   ├─ paid execution via payment sessions (whole response or blocks)
+                                                    └─ the seller's own engine (from config.toml)
 
                 both sides ──HTTPS──▶ discovery.gyblos.com (signed public records)
                 both sides ──HTTPS──▶ collector.gyblos.com (signed receipts and observations, release builds)
@@ -133,10 +133,12 @@ A request flows like this:
    ([discovery.md](discovery.md)).
 2. It asks candidates for signed quotes over the control channel and picks one
    ([Seller selection](#seller-selection)). A zero-price quote takes the free
-   channel; a paid quote takes the paid channel or a reusable payment session.
+   channel; a paid quote uses a reusable payment session.
 3. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
-4. The buyer recounts the result before it approves any charge.
+4. The buyer recounts usage for models with a pinned tokenizer. For other models
+   it checks the provider's declared usage against byte-based bounds before
+   approving a charge.
 5. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 

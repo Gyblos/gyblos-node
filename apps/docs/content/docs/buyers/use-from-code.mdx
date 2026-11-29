@@ -39,7 +39,7 @@ and choose **Save Auto settings**.
 
 - The [Gyblos desktop app](/en/buyers/desktop-app), installed and open. Keep it open while your tools use
   it.
-- For priced models: a budget authorized in the app's **Payments**. Free models need no wallet.
+- For priced models: a spending limit on the API key. Free models need no wallet.
 
 ## Create an API key [#create-an-api-key]
 
@@ -75,8 +75,9 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Replace `YOUR_API_KEY` with the key you copied.
 
-When the app can't learn a model's context size, the configuration uses 32,768 tokens of context, and the
-output limit is the buyer's answer limit. The buyer shortens the answer limit to fit the seller it picks.
+When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
+output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
+seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
 conversation instead of stopping.
 When the models change, choose **Write configuration** again.
