@@ -560,13 +560,15 @@ UTC days it overlaps:
   through that scan.
 
 `historyStart` is the capture start: the start, in epoch milliseconds, of the
-first UTC day with a headline receipt or an observation, or `null` when nothing
-was captured, the same start the day routes use. Coverage covers the days from
-it on, so a bucket that begins before it can still read `final`; a reader that
-compares a window with an earlier one (a previous 24 hours, a previous week)
-treats a baseline that begins before `historyStart` as incomplete. Receipts
-disputed before the first headline receipt do not move it: those days read
-`unknown` on both the day and window routes, with only `requests.disputed` set.
+first UTC day with a headline receipt or an observation anywhere on the network,
+or `null` when nothing was captured, the same start the day routes use. The
+seller route returns the same network-wide value, not the seller's first
+activity. Coverage covers the days from it on, so a bucket that begins before it
+can still read `final`; a reader that compares a window with an earlier one (a
+previous 24 hours, a previous week) treats a baseline that begins before
+`historyStart` as incomplete. Receipts disputed before the first headline
+receipt do not move it: those days read `unknown` on both the day and window
+routes, with only `requests.disputed` set.
 
 A window aligned to UTC days answers the same totals as the day routes for those
 days. Hourly totals, including the hour in progress, are updated at every
