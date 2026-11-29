@@ -182,9 +182,10 @@ before it is uploaded.
   `buyer-cli`, `buyer-desktop`), release version, platform and architecture, and
   the uploader's own store time.
 - The collector also sees the uploader's IP address on the connection. It uses
-  the address for rate limits and never stores it. Workers Logs keeps only the
-  collector's own problem codes; invocation logs, which hold request metadata,
-  are off.
+  the address for rate limits and never stores it. Workers Logs keeps, for 7
+  days, the lines the collector writes on its scheduled runs (problem codes and
+  the per-run `COLLECTOR_CHAIN_INDEX_RUN` counts) and possibly uncaught
+  exceptions. Invocation logs, which hold request metadata, and traces are off.
 - Prompts, responses, keys and endpoint addresses are never sent.
 
 **Receipts:**
