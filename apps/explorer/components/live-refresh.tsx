@@ -3,12 +3,13 @@
 // Owns the page's live refresh: while the tab is visible, the server sections are re-rendered in place
 // once a minute (router.refresh: no reload, no scroll jump; figures roll to new values), and a tab
 // that comes back after longer than that refreshes at once. Shows when the data was last fetched.
+import NumberFlow from '@number-flow/react';
 import { Clock3 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { LIVE } from '../lib/constants';
-import { refreshAge, utc } from '../lib/format';
+import { refreshAgeParts, utc } from '../lib/format';
 
 export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
   const router = useRouter();
@@ -25,7 +26,7 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') refresh();
     }, LIVE.refreshMs);
-    const label = window.setInterval(() => setNow(Date.now()), LIVE.labelMs);
+    const label = window.setInterval(() => setNow(Date.now()), LIVE.tickMs);
     const onVisible = () => {
       if (
         document.visibilityState === 'visible' &&
@@ -41,20 +42,28 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
     };
   }, [router, updatedAt]);
 
+  const age = refreshAgeParts(now - updatedAt);
   return (
     <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-dim"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap text-dim"
       aria-live="off"
       aria-busy={pending}
+      title={`Last update ${utc(updatedAt)}`}
     >
       <Clock3 aria-hidden className="size-3.5 shrink-0" />
-      Last update
       <time
         dateTime={new Date(updatedAt).toISOString()}
-        title={utc(updatedAt)}
-        className="tabular-nums"
+        className="tabular-nums text-xs"
       >
-        {refreshAge(now - updatedAt)}
+        {age ? (
+          <NumberFlow
+            value={age.n}
+            suffix={`${age.unit} ago`}
+            locales="en-US"
+          />
+        ) : (
+          'just now'
+        )}
       </time>
     </span>
   );

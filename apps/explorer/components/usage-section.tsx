@@ -294,7 +294,7 @@ function DailyTable({
     day: (day) => day.day,
   });
   const head = [
-    { label: 'Day (UTC)', sort: 'day', ascendingFirst: true },
+    { label: 'Day', sort: 'day', ascendingFirst: true },
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),
@@ -306,7 +306,7 @@ function DailyTable({
   return (
     <section id={PAGING.anchors.daily} className="mt-10 scroll-mt-4">
       <Table
-        heading={<h2 className="text-xl font-medium">Daily</h2>}
+        heading={<h2 className="text-title-3-medium">Daily</h2>}
         compactLabel="Daily usage metrics"
         minWidth={DISPLAY.dailyTable}
         head={head}

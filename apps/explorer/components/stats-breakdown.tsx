@@ -44,7 +44,7 @@ function breakdownRows(period: Report['period'], metric: StatsMetric) {
 }
 function breakdownHead(metric: StatsMetric, payments: boolean): Column[] {
   return [
-    { label: 'Day (UTC)', sort: 'day', ascendingFirst: true },
+    { label: 'Day', sort: 'day', ascendingFirst: true },
     ...(payments
       ? []
       : [

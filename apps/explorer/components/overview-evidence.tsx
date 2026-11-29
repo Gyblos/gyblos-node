@@ -61,7 +61,7 @@ const sortOffers = {
     BigInt(model.pricing.outputAtomicPerMtok),
 };
 const OPERATION_HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   { label: 'USDC', right: true },
   { label: 'Signature' },

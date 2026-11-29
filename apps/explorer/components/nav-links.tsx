@@ -1,28 +1,38 @@
 'use client';
 
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { Menu as MenuIcon } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import {
+  Button as AriaButton,
+  Menu as AriaMenu,
+  MenuItem as AriaMenuItem,
+  MenuTrigger as AriaMenuTrigger,
+  Popover as AriaPopover,
+  RouterProvider,
+} from 'react-aria-components';
 
-import { SITE_LINKS } from '../lib/config';
+import {
+  MENU_ITEM,
+  MENU_ITEM_ACTIVE,
+  MENU_ITEM_COMPACT,
+  MENU_ITEM_INTERACTIVE,
+  MENU_ITEMS_CONTAINER,
+  MENU_POPOVER_COMPACT,
+  MENU_POPOVER_ORIGIN_END,
+  MENU_POPOVER_SURFACE,
+  MENU_POPOVER_WIDTH,
+} from '../boardui/components/base/dropdown/menu-styles';
 import { PAGE_LINKS } from '../lib/constants';
 import { currentPage, isCurrentPage } from '../lib/layout';
 import { cx } from './board/cx';
 
-const ITEM = 'block rounded-lg px-3 py-1.5 hover:bg-raised hover:text-ink';
-const STACKED = 'flex min-h-11 items-center py-2';
-const MENU_ID = 'explorer-menu';
+const ITEM =
+  'block rounded-md px-3 py-1.5 transition-colors hover:bg-raised hover:text-ink';
+const STACKED = 'flex min-h-8 items-center py-2';
 
-function Items({
-  pathname,
-  onPick,
-  stacked,
-}: {
-  pathname: string;
-  onPick?: () => void;
-  stacked: boolean;
-}) {
+function Items({ pathname, stacked }: { pathname: string; stacked: boolean }) {
   return (
     <ul
       className={cx(
@@ -36,7 +46,6 @@ function Items({
           <li key={link.href}>
             <Link
               href={link.href}
-              onClick={onPick}
               aria-current={
                 pathname === link.href ? 'page' : current ? 'true' : undefined
               }
@@ -51,27 +60,39 @@ function Items({
           </li>
         );
       })}
-      <li>
-        <a
-          href={SITE_LINKS.docs}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cx(
-            ITEM,
-            stacked && STACKED,
-            'inline-flex items-center gap-1 text-muted',
-          )}
-        >
-          Docs
-          <ArrowUpRight aria-hidden className="size-3" />
-        </a>
-      </li>
     </ul>
   );
 }
 
-export function NavLinks() {
-  const pathname = usePathname();
+function MenuRows({ pathname }: { pathname: string }) {
+  return PAGE_LINKS.map((link) => (
+    <AriaMenuItem
+      key={link.href}
+      href={link.href}
+      aria-current={
+        pathname === link.href
+          ? 'page'
+          : isCurrentPage(pathname, link.href)
+            ? 'true'
+            : undefined
+      }
+      className={cx(
+        MENU_ITEM,
+        MENU_ITEM_COMPACT,
+        MENU_ITEM_INTERACTIVE,
+        isCurrentPage(pathname, link.href) && MENU_ITEM_ACTIVE,
+      )}
+    >
+      <span className="flex flex-col">
+        <span className="text-sm">{link.label}</span>
+        <span className="text-xs text-dim">{link.description}</span>
+      </span>
+    </AriaMenuItem>
+  ));
+}
+
+function PageMenu({ pathname }: { pathname: string }) {
+  const router = useRouter();
   const location = `${pathname}?${useSearchParams().toString()}`;
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(location);
@@ -79,47 +100,59 @@ export function NavLinks() {
     setSeen(location);
     setOpen(false);
   }
-  const button = useRef<HTMLButtonElement>(null);
-  const close = () => setOpen(false);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || !open) return;
-    close();
-    button.current?.focus();
-  };
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 48em)');
+    const close = () => setOpen(false);
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, []);
   const here = currentPage(pathname);
   return (
-    <>
-      <div className="hidden sm:block">
-        <Items pathname={pathname} stacked={false} />
-      </div>
-      <div className="sm:hidden" onKeyDown={onKeyDown}>
-        <button
-          ref={button}
-          type="button"
-          aria-expanded={open}
-          aria-controls={MENU_ID}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-11 w-full items-center justify-between rounded-lg bg-raised px-3 py-2 text-sm text-ink"
-        >
-          <span>
-            <span className="sr-only">Pages, current: </span>
-            {here?.label ?? 'Pages'}
+    <RouterProvider navigate={router.push}>
+      <AriaMenuTrigger isOpen={open} onOpenChange={setOpen}>
+        <AriaButton className="flex size-8 items-center justify-center rounded-md text-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-signal">
+          <span className="sr-only">
+            Pages, current: {here?.label ?? 'none'}
           </span>
-          <ChevronDown
-            aria-hidden
-            className={cx(
-              'size-4 text-muted transition-transform',
-              open && 'rotate-180',
-            )}
-          />
-        </button>
-        <div id={MENU_ID} hidden={!open} className="mt-2">
-          <Items pathname={pathname} stacked onPick={close} />
-        </div>
-        <noscript>
-          <Items pathname={pathname} stacked />
-        </noscript>
-      </div>
+          <MenuIcon aria-hidden className="size-5" />
+        </AriaButton>
+        <AriaPopover
+          isNonModal
+          offset={4}
+          placement="bottom end"
+          className={cx(
+            MENU_POPOVER_SURFACE,
+            MENU_POPOVER_COMPACT,
+            MENU_POPOVER_WIDTH,
+            MENU_POPOVER_ORIGIN_END,
+          )}
+        >
+          <AriaMenu aria-label="Pages" className={MENU_ITEMS_CONTAINER}>
+            <MenuRows pathname={pathname} />
+          </AriaMenu>
+        </AriaPopover>
+      </AriaMenuTrigger>
+    </RouterProvider>
+  );
+}
+
+export function NavLinks() {
+  const pathname = usePathname();
+  return (
+    <div className="hidden md:block">
+      <Items pathname={pathname} stacked={false} />
+    </div>
+  );
+}
+
+export function NavMenu() {
+  const pathname = usePathname();
+  return (
+    <>
+      <PageMenu pathname={pathname} />
+      <noscript>
+        <Items pathname={pathname} stacked />
+      </noscript>
     </>
   );
 }

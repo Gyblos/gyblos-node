@@ -9,7 +9,7 @@ import { FETCH, HELP_TRIGGER } from '@gyblos/explorer/constants';
 import { fetchJson } from '@gyblos/explorer/fetch-json';
 import {
   percent,
-  refreshAge,
+  refreshAgeParts,
   settlementCount,
   tokensPerSecond,
   usdcDecimal,
@@ -27,12 +27,12 @@ afterEach(() => {
 });
 
 void test('last update displays elapsed time from the last server render', () => {
-  assert.equal(refreshAge(-100), 'just now');
-  assert.equal(refreshAge(0), 'just now');
-  assert.equal(refreshAge(5_100), '5s ago');
-  assert.equal(refreshAge(62_000), '1m ago');
-  assert.equal(refreshAge(7_200_000), '2h ago');
-  assert.equal(refreshAge(86_400_000), '1d ago');
+  assert.equal(refreshAgeParts(-100), null);
+  assert.equal(refreshAgeParts(0), null);
+  assert.deepEqual(refreshAgeParts(5_100), { n: 5, unit: 's' });
+  assert.deepEqual(refreshAgeParts(62_000), { n: 1, unit: 'm' });
+  assert.deepEqual(refreshAgeParts(7_200_000), { n: 2, unit: 'h' });
+  assert.deepEqual(refreshAgeParts(86_400_000), { n: 1, unit: 'd' });
 });
 
 void test('settlement counts use singular only for one settlement', () => {

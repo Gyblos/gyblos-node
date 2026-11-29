@@ -27,7 +27,7 @@ function OptionIcon({ src }: { src?: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3.5 shrink-0 bg-contain bg-center bg-no-repeat"
+      className="inline-block size-3 shrink-0 bg-contain bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${src})` }}
     />
   );
@@ -40,6 +40,7 @@ export function Select<Id extends string>({
   onChange,
   leadingIcon,
   size = 'md',
+  triggerClassName,
 }: {
   label: string;
   leadingIcon?: ReactNode;
@@ -47,6 +48,7 @@ export function Select<Id extends string>({
   options: SelectOption<Id>[];
   selected: Id;
   onChange?: (id: Id) => void;
+  triggerClassName?: string;
 }) {
   const active = options.find((option) => option.id === selected);
   return (
@@ -59,8 +61,9 @@ export function Select<Id extends string>({
         .map((option) => option.id)}
       triggerClassName={cx(
         SURFACE.control,
-        size === 'sm' && 'pointer-fine:h-7 sm:pointer-fine:h-7',
+        size === 'sm' && 'h-8 pointer-fine:h-7',
         'font-mono text-xs',
+        triggerClassName,
       )}
       renderValue={() => (
         <>
@@ -101,7 +104,7 @@ function OptionRow<Id extends string>({
         <OptionIcon src={option.icon} />
         {option.label}
         {option.hint ? (
-          <span className="rounded-md bg-raised px-1.5 py-0.5 text-[10px] text-muted">
+          <span className="rounded-sm bg-raised px-1.5 py-0.5 text-[10px] text-muted">
             {option.hint}
           </span>
         ) : null}

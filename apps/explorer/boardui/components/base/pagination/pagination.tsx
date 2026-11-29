@@ -33,7 +33,7 @@ function paginationRange(
   return [1, DOTS, current, DOTS, total];
 }
 const PAGE_CELL =
-  'flex size-11 sm:pointer-fine:size-6 shrink-0 items-center justify-center rounded-md text-caption-1-medium';
+  'flex size-8 pointer-fine:size-6 shrink-0 items-center justify-center rounded-md text-caption-1-medium';
 
 function Step({
   href,
@@ -52,7 +52,7 @@ function Step({
       variant="secondary"
       size="xs"
       iconOnly
-      className="size-11 sm:pointer-fine:size-6"
+      className="size-8 rounded-md pointer-fine:size-6"
       aria-label={label}
       leadingIcon={Icon}
     />
@@ -61,7 +61,7 @@ function Step({
       variant="secondary"
       size="xs"
       iconOnly
-      className="size-11 sm:pointer-fine:size-6"
+      className="size-8 rounded-md pointer-fine:size-6"
       aria-label={label}
       disabled
       leadingIcon={Icon}
@@ -99,7 +99,7 @@ export function Pagination({
                 aria-hidden
                 className={cx(
                   PAGE_CELL,
-                  'size-auto px-1 text-text-tertiary sm:pointer-fine:size-6 sm:px-0',
+                  'size-auto px-1 text-text-tertiary pointer-fine:size-6 sm:px-0',
                 )}
               >
                 …
@@ -136,7 +136,7 @@ function PageCell({
 }) {
   const className = cx(
     PAGE_CELL,
-    'outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring',
+    'outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring',
     current
       ? 'border border-border-button-default bg-background-primary-default text-text-primary shadow-xs'
       : 'text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary',

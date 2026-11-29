@@ -263,7 +263,7 @@ export default async function ModelPage({
       <SectionTitle
         id={PAGING.anchors.models}
         title={`Activity, ${displayRange(days)}`}
-        meta={query.closed ? 'Completed UTC days' : undefined}
+        meta={query.closed ? 'Completed days' : undefined}
         range={{ section: 'models', days }}
       />
       {collector.error ? (

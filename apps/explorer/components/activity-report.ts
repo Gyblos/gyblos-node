@@ -45,7 +45,7 @@ type Period = Awaited<ReturnType<typeof readPeriod>>;
 
 const WEEK = 7;
 export const interval = (dates: string[]) =>
-  dates.length ? `${dates[0]} – ${dates.at(-1)} UTC` : 'Dates unavailable';
+  dates.length ? `${dates[0]} – ${dates.at(-1)}` : 'Dates unavailable';
 
 function metrics(period: Period, compared: Period, previous: Period) {
   const days = compared.dates.length;

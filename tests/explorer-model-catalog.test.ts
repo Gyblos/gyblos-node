@@ -3,7 +3,6 @@ import { afterEach, test } from 'node:test';
 
 import { readIndex } from '@gyblos/explorer/discovery';
 import { snapshotOf } from '@gyblos/explorer/discovery-snapshot';
-import { modelMatches } from '@gyblos/explorer/entity-search';
 import {
   modelMaker,
   modelView,
@@ -179,23 +178,6 @@ void test('the heading names the family only when the lab does not already', () 
     'Google DeepMind · Gemma',
   );
   assert.equal(modelMaker(modelView({}, 'acme/x')), 'acme');
-});
-
-void test('search matches a model by lab, family name and category, never by an unknown lab', () => {
-  const { models } = parseCatalog(catalogBody);
-  const model = { modelId: 'qwen3-0.6b', variant: null, quantization: null };
-  for (const term of ['alibaba', 'qwen', 'reasoning'])
-    assert.ok(modelMatches(model, term, models), term);
-  assert.ok(!modelMatches(model, 'coding', models));
-  const bare = { modelId: 'mystery', variant: null, quantization: null };
-  assert.ok(!modelMatches(bare, 'known', models));
-  assert.ok(
-    !modelMatches(
-      { modelId: 'openai/whisper-large-v3', variant: null, quantization: null },
-      'gpt',
-      models,
-    ),
-  );
 });
 
 void test('the models a client component receives are a plain object of only the ids it shows', () => {

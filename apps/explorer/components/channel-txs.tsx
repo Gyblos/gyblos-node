@@ -58,7 +58,7 @@ export const TX_AMOUNT_HEAD = [
 ];
 
 const HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   ...TX_AMOUNT_HEAD,
   { label: 'Transaction' },

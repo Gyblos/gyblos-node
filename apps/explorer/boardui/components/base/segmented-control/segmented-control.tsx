@@ -21,6 +21,8 @@ import { useDirection } from '../../foundations/direction/direction';
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+const SOLID_TRACK = 'bg-segmented-control-background p-0 pointer-fine:p-1';
+
 export type SegmentedControlVariant = 'solid' | 'plain';
 
 export interface SegmentedControlProps extends Omit<
@@ -33,6 +35,26 @@ export interface SegmentedControlProps extends Omit<
 }
 
 type Thumb = { left: number; top: number; width: number; height: number };
+
+function ThumbPill({ thumb }: { thumb: Thumb | null }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden rounded-md"
+    >
+      {thumb && (
+        <span
+          className="absolute left-0 top-0 rounded-sm bg-segmented-control-selected-background shadow-2xs transition-[transform,width,height] duration-200 ease motion-reduce:transition-none"
+          style={{
+            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
+            width: thumb.width,
+            height: thumb.height,
+          }}
+        />
+      )}
+    </span>
+  );
+}
 
 export function SegmentedControl({
   className,
@@ -96,23 +118,13 @@ export function SegmentedControl({
       {...props}
       className={(state) =>
         cx(
-          'relative inline-flex items-start gap-0.5 rounded-2lg',
-          variant === 'solid' && 'bg-segmented-control-background p-1',
+          'relative inline-flex items-start gap-0.5 rounded-md',
+          variant === 'solid' && SOLID_TRACK,
           typeof className === 'function' ? className(state) : className,
         )
       }
     >
-      {variant === 'solid' && thumb && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-md bg-segmented-control-selected-background shadow-2xs transition-[transform,width,height] duration-200 ease motion-reduce:transition-none"
-          style={{
-            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
-            width: thumb.width,
-            height: thumb.height,
-          }}
-        />
-      )}
+      {variant === 'solid' && <ThumbPill thumb={thumb} />}
       {children}
     </AriaToggleButtonGroup>
   );
@@ -138,7 +150,7 @@ export function SegmentedControlItem({
       {...props}
       className={(state) =>
         cx(
-          'relative z-10 inline-flex cursor-pointer items-center justify-center rounded-md px-2.5 py-1 text-center whitespace-nowrap',
+          'relative z-10 inline-flex cursor-pointer items-center justify-center rounded-sm px-2.5 py-1 text-center whitespace-nowrap',
           'transition-colors duration-200 ease motion-reduce:transition-none',
           'outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring',
           state.isSelected

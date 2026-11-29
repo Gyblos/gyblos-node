@@ -141,8 +141,8 @@ function VerifiedFilter({ query }: { query: ExplorerQuery }) {
       aria-current={current ? 'true' : undefined}
       className={
         current
-          ? 'rounded-md bg-raised px-1.5 py-0.5 text-ink'
-          : 'rounded-md px-1.5 py-0.5 hover:text-ink'
+          ? 'rounded-sm bg-raised px-1.5 py-0.5 text-ink'
+          : 'rounded-sm px-1.5 py-0.5 hover:text-ink'
       }
     >
       {label}
