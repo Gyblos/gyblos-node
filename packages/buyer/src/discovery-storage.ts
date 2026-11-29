@@ -249,6 +249,7 @@ export async function buyerDiscoveryState(
           rows,
           admission?.evictable,
         );
+        if (acquired.reclaimed) await writeRows(path, directory, current);
         const result = admittedObservation(
           current,
           incoming,
@@ -260,7 +261,7 @@ export async function buyerDiscoveryState(
           return false;
         }
         const heldRow = current.get(incoming.nodeId);
-        if (!acquired.reclaimed && sameDiscoveryRow(heldRow, result.row)) {
+        if (sameDiscoveryRow(heldRow, result.row)) {
           rows = current;
           return result.accepted;
         }
