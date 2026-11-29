@@ -108,9 +108,11 @@ until the desktop app closes, and its payment journal persists separately.
 
 ## End the session
 
-1. In **Usage & payments → Overview**, open **Manage session** or **Review
-   session** on the PayPal row. If the session is still active, choose **End
-   session**. A native confirmation shows the recorded amount.
+1. In **Usage & payments → Overview**, select **Manage session** on the PayPal
+   row. If the authorization has expired or the session has reached its spending
+   or attempt limit, select **Review session** instead. Either button opens the
+   same panel. If it offers **End session**, select it. A native confirmation
+   shows the recorded amount.
 2. Confirm to capture that amount, or to void an unused authorization.
    Cancelling leaves the session open.
 
