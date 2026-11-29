@@ -237,7 +237,7 @@ void test('Gyblos channels indexed before migration 0006 are followed, and the l
   assert.deepEqual(rows(database, 'SELECT * FROM collector_chain_cursor'), []);
 });
 
-void test('migration 0009 re-follows only closed Gyblos channels left behind', async () => {
+void test('migration 0010 re-follows only closed Gyblos channels left behind', async () => {
   const database = createCollectorD1();
   database.raw.exec(
     `INSERT INTO collector_chain_channels (channel, gyblos, status, following, follow_until, last_signature, last_slot, updated_at)
@@ -250,7 +250,7 @@ void test('migration 0009 re-follows only closed Gyblos channels left behind', a
   );
   const migration = readFileSync(
     new URL(
-      '../apps/metrics-collector/migrations/0009_chain_refollow_closed.sql',
+      '../apps/metrics-collector/migrations/0010_chain_refollow_closed.sql',
       import.meta.url,
     ),
     'utf8',

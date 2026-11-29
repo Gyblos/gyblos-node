@@ -790,18 +790,26 @@ is `no-store`, and it writes nothing.
   transaction records its slot on the channel row, the follow stops once the
   scan moves past that slot, and the cursor still advances monotonically — a
   spent budget inside the slot only postpones the stop to a later poll, never
-  re-reads and never forgets it. Channels already drained before this rule
-  instead stop when a poll finds nothing new once the close is at least one
-  interval old and a distribute or reclaim is already indexed — row evidence is
-  not proof the scan reached it, so for that finite legacy population a batched
-  row plus a lagging empty answer can finalize an incomplete tail; that residue
-  is accepted rather than re-scanned. Entries still referencing the channel keep
-  the polls non-empty — each is read once, and the follow continues at one poll
-  per interval. A close re-funded in the same transaction never zeroes, so a
-  channel can be kept followed at the cost of locking its rent forever, the same
-  griefing as never closing it. Channels closed before this rule are re-enabled
-  once by migration 0009 — those with a stored follow position, resumed from it:
-  the writes are idempotent, so nothing counts twice.
+  re-reads and never forgets it. Finishing the slot relies on the scan-level
+  assumption that signature retrieval order is stable across polls: within one
+  slot that order is not execution order and is not guaranteed stable across
+  endpoints, so after a mid-slot cursor the remaining same-slot entries can be
+  omitted from later pages and a slot-crossing or exhausted answer can then
+  finalize a tail with valid settlements still unread. That retrieval residue is
+  accepted — it predates this rule, costs nothing extra to an attacker, and
+  holds only for entries sharing the deallocating slot. Channels already drained
+  before this rule instead stop when a poll finds nothing new once the close is
+  at least one interval old and a distribute or reclaim is already indexed — row
+  evidence is not proof the scan reached it, so for that finite legacy
+  population a batched row plus a lagging empty answer can finalize an
+  incomplete tail; that residue is accepted rather than re-scanned. Entries
+  still referencing the channel keep the polls non-empty — each is read once,
+  and the follow continues at one poll per interval. A close re-funded in the
+  same transaction never zeroes, so a channel can be kept followed at the cost
+  of locking its rent forever, the same griefing as never closing it. Channels
+  closed before this rule are re-enabled once by migration 0010 — those with a
+  stored follow position, resumed from it: the writes are idempotent, so nothing
+  counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
@@ -1090,14 +1098,14 @@ each day's batch has statements whose plan scans an intermediate result.
 
 Deploying, applying remote migrations, setting secrets and rebuilding aggregates
 for this service is a maintainer procedure kept outside the repository.
-Migration 0010 is additive and safe to apply before deploying: the worker writes
-`dealloc_slot` on every follow update, so it must exist before this version
-runs. Migration 0009 must only be applied once a worker running this version is
-deployed: an older worker would poll the re-enabled closed channels
-indefinitely, since their accounts are never read again. Recovery is at the
-mercy of endpoint retention — a ledger that has purged a victim's tail cannot
-return it. The resource names, bindings and Cron Trigger are in
-`apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
+Migration 0009 is additive and safe to apply before deploying: every follow poll
+selects `dealloc_slot` and normal follow updates write it, so the column must
+exist before this version runs. Migration 0010 must only be applied once a
+worker running this version is deployed: an older worker would poll the
+re-enabled closed channels indefinitely, since their accounts are never read
+again. Recovery is at the mercy of endpoint retention — a ledger that has purged
+a victim's tail cannot return it. The resource names, bindings and Cron Trigger
+are in `apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
 
 ```sh
 curl -s https://collector.gyblos.com/v1/health
