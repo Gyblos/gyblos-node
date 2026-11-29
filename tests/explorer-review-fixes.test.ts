@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import * as collector from '@gyblos/explorer/collector';
 import { LATENCY_BUCKETS_MS } from '@gyblos/explorer/constants';
 import * as modelTable from '@gyblos/explorer/model-table';
 import * as overview from '@gyblos/explorer/overview-activity';
@@ -74,22 +75,57 @@ void test('changes compare fully elapsed periods of equal length', () => {
   }
 });
 
-void test('a baseline that starts before collection started is never compared', () => {
+void test('a baseline that starts before the collector history is never compared', () => {
   const comparableSource = Reflect.get(overview, 'comparableSource');
-  const source = (start: number) => ({
+  const captured = Date.parse('2026-11-16T00:00:00Z');
+  const source = (start: number, historyStart: number | null = captured) => ({
     start,
+    historyStart,
     days: [{ day: 'a', coverage: 'final' as const, free: null, paid: null }],
     version: 4,
     updated: null,
   });
-  const captured = Date.parse('2026-11-16T00:00:00Z');
   const current = source(captured + 30 * 24 * HOUR);
-  assert.equal(
-    comparableSource(current, source(captured - HOUR), captured),
-    null,
-  );
+  assert.equal(comparableSource(current, source(captured - HOUR)), null);
+  assert.equal(comparableSource(current, source(captured, null)), null);
   const baseline = source(captured);
-  assert.equal(comparableSource(current, baseline, captured), baseline);
+  assert.equal(comparableSource(current, baseline), baseline);
+});
+
+void test('the window historyStart is read at the boundary', async (context) => {
+  const window = range.rollingWindow(1, NOW, 'UTC');
+  const slots = [{ day: 'whole' }];
+  for (const [historyStart, expected] of [
+    [Date.parse('2026-11-16T00:00:00Z'), Date.parse('2026-11-16T00:00:00Z')],
+    [null, null],
+    ['2026-11-16', 'rejected'],
+    [Date.parse('2026-11-16T05:00:00Z'), 'rejected'],
+  ] as const) {
+    context.mock.method(globalThis, 'fetch', async () =>
+      Response.json({
+        start: window.start,
+        end: window.end,
+        historyStart,
+        buckets: [
+          {
+            start: window.start,
+            end: window.end,
+            coverage: 'final',
+            free: null,
+            paid: null,
+          },
+        ],
+      }),
+    );
+    const network = await collector.getWindowNetwork(
+      { ...window, cuts: [] },
+      slots,
+      false,
+    );
+    if (expected === 'rejected') assert.equal(network, null);
+    else assert.equal(Reflect.get(network ?? {}, 'historyStart'), expected);
+    context.mock.restoreAll();
+  }
 });
 
 void test('a 22-hour local day keeps its own midnight and its Monday', () => {
