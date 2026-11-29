@@ -1,19 +1,22 @@
+import type { CompleteDays } from './collector';
 import type {
   BuyerCount,
-  CollectorSnapshot,
   NetworkBuyers,
   NetworkDay,
   Totals,
+  WindowDay,
 } from './collector-shape';
 import {
   ALL_TIME,
   COVERAGE_NOTES,
   COVERAGE_STATES,
   DISPLAY,
+  type BucketUnit,
   type CoverageState,
 } from './constants';
-import { count, latencyMs, percent, utc } from './format';
+import { count, latencyMs, percent, type ZoneFormat } from './format';
 import { mergedLatency } from './latency';
+import { measured } from './overview-activity';
 import { previousRange, type RangeDays } from './range';
 
 type Section = Totals | null | undefined;
@@ -34,7 +37,6 @@ export function successRate(sections: Section[]): number | null {
   return all ? done / all : null;
 }
 
-// One side's figures over any number of daily or model sections.
 export function sideFigures(sections: Section[]) {
   return {
     requests: sections.reduce(
@@ -68,13 +70,22 @@ export const rateText = (rate: number | null) =>
 export const countText = count;
 export const latencyText = latencyMs;
 
-export function summarizeUsage(snapshot: Pick<CollectorSnapshot, 'days'>) {
+const demandOf = (day: WindowDay | NetworkDay) =>
+  'demand' in day ? day.demand : [];
+
+export function summarizeUsage(snapshot: {
+  days: readonly (WindowDay | NetworkDay)[];
+}) {
   const active = snapshot.days.filter(
-    (day) => day.free || day.paid || day.observed || day.demand.length,
+    (day) =>
+      day.free ||
+      day.paid ||
+      ('observed' in day && day.observed) ||
+      demandOf(day).length,
   );
   const demand = new Map<string, number>();
   for (const day of active)
-    for (const model of day.demand)
+    for (const model of demandOf(day))
       demand.set(
         model.modelId,
         (demand.get(model.modelId) ?? 0) + model.requests,
@@ -92,7 +103,7 @@ export function summarizeUsage(snapshot: Pick<CollectorSnapshot, 'days'>) {
   const authorized = snapshot.days.flatMap((day) =>
     day.paid?.authorizedAtomic != null
       ? [BigInt(day.paid.authorizedAtomic)]
-      : !day.paid && day.coverage === COVERAGE_STATES.FINAL
+      : !day.paid && measured(day.coverage)
         ? [0n]
         : [],
   );
@@ -115,20 +126,53 @@ export function relayText(day: NetworkDay): string {
   return routes && routed ? percent(routes.relay / routed) : '—';
 }
 
+export function unservedTotal(days: readonly NetworkDay[]): number | null {
+  const totals = days.flatMap((day) =>
+    day.demandTotal == null ? [] : [day.demandTotal],
+  );
+  return totals.length ? totals.reduce((sum, value) => sum + value, 0) : null;
+}
+
+function measuredDemand(days: readonly NetworkDay[]): number | null {
+  if (!days.length) return null;
+  let total = 0;
+  for (const day of days) {
+    if (day.coverage !== COVERAGE_STATES.FINAL || day.demandTotal == null)
+      return null;
+    total += day.demandTotal;
+  }
+  return total;
+}
+
+export function unservedBaseline(
+  current: CompleteDays,
+  previous: CompleteDays | null,
+) {
+  if (!previous || current.error || previous.error) return null;
+  if (!current.version || current.version !== previous.version) return null;
+  const now = measuredDemand(current.days);
+  const then = measuredDemand(previous.days);
+  return now !== null && then !== null && then > 0
+    ? { current: now, previous: then }
+    : null;
+}
+
 export function dailyRequests(
   days: readonly {
     day: string;
     free: Section;
     paid: Section;
     coverage?: CoverageState | null;
+    note?: string;
   }[],
   dates = days.map((row) => row.day),
 ) {
   const rows = new Map(days.map((row) => [row.day, row]));
   return dates.map((day) => {
     const row = rows.get(day);
-    const empty = row?.coverage === COVERAGE_STATES.FINAL ? 0 : null;
-    const note = row?.coverage ? COVERAGE_NOTES[row.coverage] : undefined;
+    const empty = measured(row?.coverage) ? 0 : null;
+    const note =
+      row?.note ?? (row?.coverage ? COVERAGE_NOTES[row.coverage] : undefined);
     return {
       ...(note ? { note } : {}),
       day,
@@ -150,9 +194,10 @@ export function usageMeta(
   days: RangeDays,
   aggregatedAt: number | null,
   compared: boolean,
+  format: ZoneFormat,
 ): string {
   if (!aggregatedAt) return 'no data yet';
-  const updated = `updated ${utc(aggregatedAt)}`;
+  const updated = `updated ${format.zoned(aggregatedAt)}`;
   return compared && days !== ALL_TIME
     ? `vs ${previousRange(days)}, ${updated}`
     : updated;
@@ -167,5 +212,15 @@ export const buyersText = (side: BuyerCount | null) =>
 
 export const newBuyersText = (buyers: NetworkBuyers | null, days: RangeDays) =>
   buyers && days !== ALL_TIME
-    ? `New in the ${days === 1 ? 'last complete UTC day' : `last ${days} days`}: ${buyersText(buyers.free.newInRange)} free · ${buyersText(buyers.paid.newInRange)} paid`
+    ? `New in the ${days === 1 ? 'last complete UTC day' : `last ${days} complete UTC days`}: ${buyersText(buyers.free.newInRange)} free · ${buyersText(buyers.paid.newInRange)} paid`
     : undefined;
+
+export const completeDaysText = (days: RangeDays) =>
+  days === ALL_TIME
+    ? 'Complete UTC days'
+    : days === 1
+      ? 'Last complete UTC day'
+      : `Last ${days} complete UTC days`;
+
+export const periodColumn = (unit: BucketUnit, zone?: string) =>
+  `${unit.charAt(0).toUpperCase()}${unit.slice(1)}${zone ? ` (${zone})` : ''}`;

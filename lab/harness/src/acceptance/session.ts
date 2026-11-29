@@ -9,7 +9,7 @@ import { NODE_KEY_BYTES } from '@gyblos/node/constants';
 
 import { createAcceptanceClock, type AcceptanceClock } from './clock';
 import type { AcceptanceMode } from './constants';
-import { createAcceptanceEngine } from './engine';
+import { createAcceptanceEngine, type EnginePace } from './engine';
 import {
   startAcceptanceHost,
   type AcceptanceHost,
@@ -24,14 +24,15 @@ export async function createAcceptanceSession(
   signal: AbortSignal,
   extras: Pick<
     AcceptanceHostOptions,
-    'offer' | 'tokenizer' | 'admissionClock'
+    'offer' | 'tokenizer' | 'admissionClock' | 'offerSet'
   > & {
     index?: AcceptanceIndex;
     clock?: AcceptanceClock;
+    pace?: EnginePace;
   } = {},
 ) {
   const workspace = await createAcceptanceWorkspace();
-  const engine = createAcceptanceEngine(mode);
+  const engine = createAcceptanceEngine(mode, extras.pace);
   let host: AcceptanceHost | undefined;
   let closeWire: (() => Promise<void>) | undefined;
   try {
@@ -61,6 +62,7 @@ export async function createAcceptanceSession(
       signal,
       offer: extras.offer,
       tokenizer: extras.tokenizer,
+      offerSet: extras.offerSet,
     };
     host = await startAcceptanceHost({ ...options, wire });
     let state = await buyerDiscoveryState(workspace.environment);

@@ -1,6 +1,8 @@
 // Structural native Iroh ports for reusable sessions and deterministic stream tests.
 import type { Connection } from '@number0/iroh';
 
+import type { BatchExecutionRequest } from '@gyblos/protocol/batch-channel';
+
 import type { ControlStream } from './control-io';
 
 export interface BatchDestination {
@@ -15,4 +17,16 @@ export interface BatchConnection extends Pick<Connection, 'close' | 'paths'> {
 export interface BatchEndpoint<Remote extends BatchDestination> {
   id(): { toString(): string };
   connect(remote: Remote, alpn: number[]): Promise<BatchConnection>;
+}
+
+export interface BatchClientOptions {
+  blocks?: boolean;
+  onProgress?(request: BatchExecutionRequest): void;
+  beforeExecute?(request: BatchExecutionRequest): void;
+  now?: () => number;
+  requestMs?: number;
+  operationMs?: number;
+  openMs?: number;
+  relayOnly?: boolean;
+  relayAllowed?: (origin: string) => boolean;
 }

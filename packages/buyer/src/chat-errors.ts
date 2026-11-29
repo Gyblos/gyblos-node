@@ -5,6 +5,7 @@ import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import {
   FreeExecutionError,
@@ -17,6 +18,7 @@ import { defaultChatApi, type ChatApi } from './chat-api';
 import { FREE_BUYER, FREE_BUYER_CODES, FREE_CHAT_DETAILS } from './constants';
 import { sellerContextFull } from './context-full';
 import { FreeBuyerError } from './free-chat';
+import { UnsentAdmissionTimeout } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import {
   replyFreeSseError,
@@ -42,6 +44,7 @@ export interface ChatErrorView {
 export type ChatErrorClassifier = (error: unknown) => ChatErrorView | undefined;
 // True only when the prompt certainly never left this process; anything else may have been sent.
 function neverSent(error: unknown) {
+  if (error instanceof UnsentAdmissionTimeout) return true;
   if (error instanceof FreeClientError) return !error.sent && !error.remote;
   if (error instanceof FreeExecutionError) return !error.remote;
   if (error instanceof FreeBuyerError)
@@ -64,7 +67,7 @@ function errorStatus(error: unknown, code: string) {
     return HTTP_STATUS.serviceUnavailable;
   return HTTP_STATUS.internalServerError;
 }
-function freeErrorView(error: unknown): ChatErrorView {
+export function freeErrorView(error: unknown): ChatErrorView {
   const keyError = buyerApiKeyErrorView(error);
   if (keyError) return keyError;
   const known =
@@ -121,17 +124,15 @@ export function replyError(
   const headers: Record<string, string> = {
     'content-type': 'application/json',
   };
-  const status = api.errorStatus?.(view.status, view.neverSent) ?? view.status;
+  const retryAllowed = view.neverSent && code !== BUYER_KEY_CODES.REVIEW;
+  const status = api.errorStatus?.(view.status, retryAllowed) ?? view.status;
   // OpenAI and Anthropic SDKs retry 408/409/429/5xx by default; a resend after a possible send would
   // repeat the prompt, possibly to another seller. Only local BUSY and unsent unavailability stay retryable.
   const callerFault = status < HTTP_STATUS.internalServerError;
-  if (
-    status !== HTTP_STATUS.tooManyRequests &&
-    (callerFault || !view.neverSent)
-  )
+  if (status !== HTTP_STATUS.tooManyRequests && (callerFault || !retryAllowed))
     headers[FREE_BUYER.noRetryHeader] = 'false';
   const retry =
-    view.neverSent && view.cooldownUntil !== undefined
+    retryAllowed && view.cooldownUntil !== undefined
       ? secondsUntil(view.cooldownUntil)
       : undefined;
   if (retry !== undefined) headers[FREE_BUYER.retryAfterHeader] = String(retry);

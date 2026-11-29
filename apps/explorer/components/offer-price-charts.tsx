@@ -1,13 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { count, short, usdcDecimal, utcMinute } from '../lib/format';
+import { count, short, usdcDecimal, zoneFormat } from '../lib/format';
+import type { CatalogModels } from '../lib/model-catalog';
+import type { GithubAccount } from '../lib/network-status';
 import type { getOfferPriceHistory } from '../lib/offer-price-history';
+import { offerPricePoints } from '../lib/offer-price-points';
 import { BarChartCard } from './board/bar-chart-card';
 import { Select } from './board/select';
 import { SellerCell } from './seller-cell';
 import { ModelName } from './ui';
+
+export interface SellerIdentity {
+  name: string | null;
+  github: GithubAccount | null;
+}
 
 type Series = Awaited<
   ReturnType<typeof getOfferPriceHistory>
@@ -16,11 +24,18 @@ type Series = Awaited<
 export function OfferPriceCharts({
   series,
   bySeller,
+  models,
+  sellers = {},
+  zone,
 }: {
   series: Series[];
   bySeller: boolean;
+  zone: string;
+  models?: CatalogModels;
+  sellers?: Readonly<Record<string, SellerIdentity>>;
 }) {
   const [key, setKey] = useState('');
+  const format = useMemo(() => zoneFormat(zone), [zone]);
   const selected = series.find((item) => item.key === key) ?? series[0];
   const latest = selected?.points.at(-1);
   if (!selected || !latest) return null;
@@ -39,9 +54,13 @@ export function OfferPriceCharts({
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         {bySeller ? (
-          <SellerCell nodeId={selected.nodeId} github={null} />
+          <SellerCell
+            nodeId={selected.nodeId}
+            name={sellers[selected.nodeId]?.name ?? null}
+            github={sellers[selected.nodeId]?.github ?? null}
+          />
         ) : (
-          <ModelName {...selected} />
+          <ModelName {...selected} models={models} />
         )}
         {options.length > 1 ? (
           <Select
@@ -68,17 +87,7 @@ export function OfferPriceCharts({
             countAxis={false}
             total={usdcDecimal(latest[side])}
             summary={`Latest quoted rate · ${selected.points.length} offer ${selected.points.length === 1 ? 'period' : 'periods'}`}
-            points={selected.points.map((point) => {
-              const [band, tick] = utcMinute(point.at).split(' ');
-              return {
-                day: new Date(point.at).toISOString(),
-                band,
-                tick,
-                amount: usdcDecimal(point[side]),
-                value: Number(point[side]),
-                detail: 'Through ' + utcMinute(point.end) + ' UTC',
-              };
-            })}
+            points={offerPricePoints(selected.points, side, format)}
           />
         ))}
       </div>

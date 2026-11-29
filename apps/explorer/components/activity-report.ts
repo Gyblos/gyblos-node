@@ -2,54 +2,96 @@ import { cache } from 'react';
 
 import { dailyPayouts } from '../lib/chain-shape';
 import { getChainStats } from '../lib/chain-stats';
-import { getOverviewNetwork } from '../lib/collector';
-import { ALL_TIME } from '../lib/constants';
-import { usdcDecimal } from '../lib/format';
+import { getWindowNetwork } from '../lib/collector';
+import { ALL_TIME, RANGE } from '../lib/constants';
+import { usdcDecimal, type ZoneFormat } from '../lib/format';
 import {
-  firstOverviewDay,
+  comparableSource,
+  firstShown,
   observedBaseline,
   overviewActivity,
 } from '../lib/overview-activity';
-import { overviewWindow, type RangeDays } from '../lib/range';
-import { inclusiveDates } from '../lib/stats-window';
+import { payoutNotes } from '../lib/period-bars';
+import {
+  elapsedWindow,
+  previousRange,
+  previousWindow,
+  windowSlots,
+  type RangeDays,
+  type Slot,
+  type StatsWindow,
+} from '../lib/range';
+import { requestWindow } from '../lib/request-window';
 import { delta } from './board/delta';
 
-const readPeriod = cache(
-  async (days: RangeDays, now: number, periodsBack: number) => {
-    const [source, chain] = await Promise.all([
-      getOverviewNetwork(days, now, periodsBack),
-      getChainStats(days, periodsBack, true, now),
-    ]);
-    const first =
-      days === ALL_TIME
-        ? firstOverviewDay(source?.days ?? [], chain.days)
-        : null;
-    const last = source?.to ?? chain.days.at(-1)?.day;
-    const dates =
-      days === ALL_TIME
-        ? first && last
-          ? inclusiveDates(first, last)
-          : []
-        : overviewWindow(days, now, periodsBack);
-    return {
-      dates,
-      source,
-      chain,
-      activity: overviewActivity(dates, source),
-      paid: dailyPayouts(dates, chain),
-    };
-  },
-);
+type PeriodKind = 'current' | 'elapsed' | 'previous';
+
+function periodWindow(
+  kind: PeriodKind,
+  window: StatsWindow,
+  now: number,
+): StatsWindow {
+  if (kind === 'current') return window;
+  const elapsed = elapsedWindow(window, now);
+  return kind === 'elapsed' ? elapsed : previousWindow(elapsed);
+}
+
+const readPeriod = cache(async (days: RangeDays, kind: PeriodKind) => {
+  const range = await requestWindow(days);
+  const window = periodWindow(kind, range.window, range.now);
+  const slots =
+    kind === 'current'
+      ? range.slots
+      : windowSlots(window, days, range.format.zone, range.now);
+  const [source, chain] = await Promise.all([
+    getWindowNetwork(window, slots),
+    getChainStats(window, slots),
+  ]);
+  const first =
+    days === ALL_TIME ? firstShown(source?.days ?? null, chain.days) : 0;
+  const raw = slots.slice(first);
+  const shown = raw.map((slot, index) => {
+    const note = source?.days[first + index]?.note;
+    return note ? { ...slot, note } : slot;
+  });
+  const dates = shown.map((slot) => slot.day);
+  const network = source && { ...source, days: source.days.slice(first) };
+  const onChain = { ...chain, days: chain.days.slice(first) };
+  const paid = dailyPayouts(dates, onChain);
+  return {
+    now: range.now,
+    slots: shown,
+    dates,
+    source: network,
+    chain: onChain,
+    activity: overviewActivity(dates, network),
+    paid,
+    paidNotes: payoutNotes(raw, paid.points),
+  };
+});
 
 type Period = Awaited<ReturnType<typeof readPeriod>>;
 
-const WEEK = 7;
-export const interval = (dates: string[]) =>
-  dates.length ? `${dates[0]} – ${dates.at(-1)} UTC` : 'Dates unavailable';
+export const interval = (
+  slots: readonly Slot[],
+  format: ZoneFormat,
+  now: number,
+) => {
+  const first = slots[0];
+  const last = slots.at(-1);
+  if (!first || !last) return 'Dates unavailable';
+  const end = last.end > now ? 'now' : format.zoned(last.end);
+  return `${format.zoned(first.start)} – ${end}`;
+};
 
-function metrics(period: Period, compared: Period, previous: Period) {
-  const days = compared.dates.length;
-  const comparison = days === 1 ? 'Daily change' : `${days}d change`;
+function metrics(
+  period: Period,
+  compared: Period,
+  previous: Period,
+  comparisonDays: RangeDays,
+  comparable: boolean,
+) {
+  const comparison = `vs ${previousRange(comparisonDays)}`;
   const receipt = (key: 'tokens' | 'requests') => {
     const { activity: current } = compared;
     const baseline = observedBaseline(
@@ -60,10 +102,7 @@ function metrics(period: Period, compared: Period, previous: Period) {
     );
     const value = current[key];
     const change =
-      value !== null &&
-      baseline !== null &&
-      current.finalDays === days &&
-      previous.activity.finalDays === days
+      value !== null && baseline !== null && comparable
         ? delta(value, baseline)
         : null;
     return {
@@ -92,17 +131,20 @@ function metrics(period: Period, compared: Period, previous: Period) {
   };
 }
 
-export async function readComparison(days: RangeDays, now: number) {
-  const comparisonDays = days === ALL_TIME ? WEEK : days;
+export async function readComparison(days: RangeDays) {
+  const comparisonDays = days === ALL_TIME ? RANGE.allComparisonDays : days;
   const [period, compared, previous] = await Promise.all([
-    readPeriod(days, now, 0),
-    readPeriod(comparisonDays, now, 0),
-    readPeriod(comparisonDays, now, 1),
+    readPeriod(days, 'current'),
+    readPeriod(comparisonDays, 'elapsed'),
+    readPeriod(comparisonDays, 'previous'),
   ]);
+  const comparable =
+    comparableSource(compared.source, previous.source) !== null;
   return {
     period,
     compared,
     previous,
-    metrics: metrics(period, compared, previous),
+    comparable,
+    metrics: metrics(period, compared, previous, comparisonDays, comparable),
   };
 }

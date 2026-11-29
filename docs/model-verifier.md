@@ -38,7 +38,11 @@ make honest sellers fail, so it is not a signal here.
 model catalog shares one tokenizer and chat template
 (`packages/protocol/src/models.ts`), so a count cannot tell `qwen3-0.6b` from
 `qwen3-32b`. It could only catch a seller that serves another model family, and
-the chosen signal already catches that. It is not used.
+the chosen signal already catches that. Token counts are not an identity signal.
+Separately, the verifier recounts every seller answer with the pinned tokenizer
+and does not score one over the requested output limit; that closes a
+length-dilution escape but says nothing by itself about which model wrote the
+answer.
 
 **Throughput.** Tokens per second depend on the seller's hardware, load and
 batching as much as on model size. A large GPU serving a small model looks like
@@ -57,9 +61,27 @@ its 20 most likely next tokens with their log probabilities. The point is a
 most probable candidate that is has a probability below 0.1 % (1,000 parts per
 million). An answer that contains a chat template marker such as `<|im_end|>` is
 not scored and counts as unanswered, because those markers could steer the
-reference. A point where the declared model's most likely next token ends the
-answer is not counted: Ollama returns no probabilities there, so the point says
-nothing either way.
+reference. An answer whose pinned-tokenizer recount exceeds the requested
+`maxTokens` is also not scored and counts as unanswered. A point where the
+declared model's most likely next token ends the answer is not counted: Ollama
+returns no probabilities there, so the point says nothing either way.
+
+Reference responses are read with a one MiB body cap. An over-limit, incomplete
+or malformed response envelope is invalid reference data, not a deviation by the
+seller; this includes an empty, incomplete or malformed candidate list. A
+complete list can contain empty display strings for non-matching low-probability
+alternatives, such as control or incomplete UTF-8 tokens; those entries are
+ignored. An empty alternative at or above the deviation probability floor is
+ambiguous when it could change the point's binary deviation decision: no
+non-empty candidate matches the continuation at or above that floor. An empty
+alternative is ignored when a non-empty match already makes the point
+non-deviant, and a list with no usable non-empty token is invalid.
+Candidate-list requests retry failures to obtain a well-formed response,
+including connection, timeout and HTTP-status failures. If they do not recover,
+or a complete list is ambiguous as above, the run stops with
+`REFERENCE_UNAVAILABLE` and does not issue a signed result. Ollama's display
+strings do not always preserve raw token bytes, so byte-level token fidelity
+remains a reference-runtime limitation.
 
 This approach needs no log probabilities from the seller and no protocol change,
 it tolerates sampling, and it works for any engine that serves an open-weight
@@ -93,8 +115,8 @@ deviant answers.
 
 `failAt` is the smallest number of deviant answers whose probability under a
 binomial distribution over the scored answers, with the assumed honest rate, is
-at most 0.01 %. With 30 answers it is 12. An empty answer, or one with no point
-left to check, counts as unanswered.
+at most 0.01 %. With 30 answers it is 12. An empty answer, one over the output
+token limit, or one with no point left to check counts as unanswered.
 
 - `fail`: deviant answers ≥ `failAt`. This holds even when prompts went
   unanswered, because `failAt` is computed for the answers actually scored.
@@ -118,8 +140,9 @@ Assumptions behind the bound:
   are not measured separately. A prompt above the rate would risk failing an
   honest seller; it would not help a substitute.
 - The rate holds among scored answers. Answers are excluded only when they are
-  blank, carry a chat template marker, fail in transport or leave no point to
-  check, none of which depends on whether their checked points deviate.
+  blank, exceed the recounted output token limit, carry a chat template marker,
+  fail in transport or leave no point to check, none of which depends on whether
+  their checked points deviate.
 - Partial runs are not measured separately. Excluded answers tend to be short,
   and a longer answer has more chances to deviate, so the worst case restricted
   to full-length answers (24 checks) is the relevant one: 17 deviant answers in
@@ -142,15 +165,23 @@ What the rule catches, and what it does not:
 The reference is the declared model run by the verifier in its own Ollama, under
 the catalog alias of that model (for example `qwen3-1.7b` → `qwen3:1.7b`). The
 verifier refuses models without a catalog alias or without the pinned Qwen3
-tokenizer and template. The prompt is rendered with the Qwen3 template the
-Ollama engine adapter uses (`renderChat` in `packages/engine-ollama`, thinking
-off). The reference model's Ollama digest is recorded in the signed result.
+tokenizer and template. It loads the hash-pinned public tokenizer artifacts
+prepared in the Gyblos home directory and recounts each seller answer with them.
+The prompt is rendered with the Qwen3 template the Ollama engine adapter uses
+(`renderChat` in `packages/engine-ollama`, thinking off). The reference model's
+Ollama digest is recorded in the signed result.
 
 What that makes reproducible, and what it does not:
 
 - The digest pins the reference **weights**. It does not pin the runtime that
   scores with them: the Ollama version, hardware and numeric path can move a
   probability near the 0.1 % floor or a candidate near rank 20.
+- Neither does it pin the **endpoint**: the digest is reported by the endpoint
+  itself, so a hostile or simply wrong endpoint can name the expected digest
+  while serving anything. The reference endpoint is the oracle behind every
+  signed verdict, so the verifier only trusts a loopback endpoint by default and
+  treats any remote one as an explicit operator decision (see
+  [Run it](#run-it)).
 - From the evidence file anyone can **recompute** the verdict: count the stored
   checks, recompute `failAt` from the signed rule and compare. That trusts the
   stored checks.
@@ -214,7 +245,13 @@ A run takes a few minutes on this machine, mostly the seller's generation.
 From a checkout of the repository set up as in
 [CONTRIBUTING.md](../CONTRIBUTING.md#set-up-nodejs-and-pnpm), with
 [Ollama](https://ollama.com) running and the declared model pulled
-(`ollama pull qwen3:1.7b`), write the seller's public details to `seller.json`:
+(`ollama pull qwen3:1.7b`), prepare the pinned tokenizer artifacts once:
+
+```sh
+pnpm node:tokenizer
+```
+
+Then write the seller's public details to `seller.json`:
 
 ```json
 {
@@ -232,18 +269,32 @@ pnpm model-verifier verify --seller seller.json --model qwen3-1.7b
 pnpm model-verifier check RESULT_DIRECTORY/result.json
 ```
 
-`verify` runs the challenge set against one seller, prints the verdict and
-writes `result.json` (the signed result) and `evidence.json` (the prompts, the
-answers and every check, plus any reply that could not be scored and why) to a
-new result directory. `check` verifies a result's signature and that its rule
-matches the published challenge set, and prints its verdict.
+`verify` requires those artifacts and stops with `TOKENIZER_UNAVAILABLE` when
+they are missing or fail their pinned hashes. The reference endpoint is
+`http://127.0.0.1:11434` unless `--ollama` overrides it, and the override must
+be a loopback URL (`localhost`, `[::1]` or any `127.` address): the endpoint is
+the oracle behind the signed verdict, so the run stops with `REMOTE_REFERENCE`
+rather than silently trusting a third party. An operator who deliberately trusts
+a remote endpoint passes `--allow-remote-ollama` as well; the flag only records
+that the decision was explicit and adds no protection by itself. The value must
+be a plain HTTP or HTTPS origin in any case: an unparsable value, another
+scheme, credentials, a path, a query or a fragment stops the run with `USAGE`,
+with or without the opt-in. It runs the challenge set against one seller, prints
+the verdict and publishes `result.json` (the signed result) and `evidence.json`
+(the prompts, the answers and every check, plus any reply that could not be
+scored and why) together in a new result directory. Publication is atomic for
+readers, but it does not fsync the files or directories, so an operating-system
+crash or power loss can still lose the new directory or leave incomplete
+artifacts. If you pass `--out`, choose a path that does not already exist.
+`check` verifies a result's signature and that its rule and evidence counts fit
+the published challenge set, and prints its verdict.
 `pnpm model-verifier address` prints the verifier's public address. The verifier
 key is created on first use in `model-verifier/verifier.key` inside the Gyblos
 home directory. The docs site explains the results for sellers:
 [Model verification](https://docs.gyblos.com/en/sellers/model-verification). The
 app uses public package entries only (protocol, core, the Iroh transport and the
-Ollama engine's chat template) and never imports the buyer, node or desktop
-code.
+Ollama engine's chat template and pinned tokenizer) and never imports the buyer,
+node or desktop code.
 
 ## Signed result
 
@@ -256,8 +307,14 @@ honest rate and false positive bound, `failAt`, the nonce and one SHA-256 digest
 per answer) and the verdict, signed with the verifier's Ed25519 key. The parser
 recomputes `failAt` and the verdict from the evidence and refuses any result
 that does not match; a consumer still compares the signed rule with the
-challenge set's. The evidence file next to it keeps the prompts, answers and
-every check, and each reply that could not be scored with its reason.
+challenge set's. For a completed run, `evidence.json` has one outcome per
+prompt, with a one-based `challenge` number in either `answers` or `unscored`.
+Unscored entries include a normalized `code` and `phase`: `quote` when the
+verifier could not obtain a usable quote, `execution` for a request that failed
+after quoting, or `scoring` for a reply that could not be scored. An
+unrecognized error code is recorded as `UNKNOWN`. Of the unscored entries, only
+scoring entries retain reply text; quote and execution failures never include
+exception details.
 
 ## Limits
 

@@ -9,13 +9,15 @@ import { FETCH, HELP_TRIGGER } from '@gyblos/explorer/constants';
 import { fetchJson } from '@gyblos/explorer/fetch-json';
 import {
   percent,
-  refreshAge,
+  refreshAgeParts,
   settlementCount,
   tokensPerSecond,
   usdcDecimal,
+  zoneFormat,
 } from '@gyblos/explorer/format';
 import { notOnline, parseNetworkStatus } from '@gyblos/explorer/network-status';
-import { displayRange, parseRange, rangeQuery } from '@gyblos/explorer/range';
+import { displayRange, parseRange } from '@gyblos/explorer/range';
+import { completeDaysQuery } from '@gyblos/explorer/stats-window';
 import { dailyRequests, usageMeta } from '@gyblos/explorer/usage';
 import { modelFamily } from '@gyblos/protocol/model-family';
 
@@ -27,12 +29,12 @@ afterEach(() => {
 });
 
 void test('last update displays elapsed time from the last server render', () => {
-  assert.equal(refreshAge(-100), 'just now');
-  assert.equal(refreshAge(0), 'just now');
-  assert.equal(refreshAge(5_100), '5s ago');
-  assert.equal(refreshAge(62_000), '1m ago');
-  assert.equal(refreshAge(7_200_000), '2h ago');
-  assert.equal(refreshAge(86_400_000), '1d ago');
+  assert.equal(refreshAgeParts(-100), null);
+  assert.equal(refreshAgeParts(0), null);
+  assert.deepEqual(refreshAgeParts(5_100), { n: 5, unit: 's' });
+  assert.deepEqual(refreshAgeParts(62_000), { n: 1, unit: 'm' });
+  assert.deepEqual(refreshAgeParts(7_200_000), { n: 2, unit: 'h' });
+  assert.deepEqual(refreshAgeParts(86_400_000), { n: 1, unit: 'd' });
 });
 
 void test('settlement counts use singular only for one settlement', () => {
@@ -87,17 +89,21 @@ void test('the range defaults to all public history and accepts the finite prese
     assert.equal(parseRange(value), 'all');
 });
 
-void test('a range maps to the collector days ending today, inclusive', () => {
+void test('figures published by UTC day only read the last complete UTC days', () => {
   const now = Date.parse('2026-11-18T13:45:00.000Z');
-  assert.equal(rangeQuery(7, now), '?from=2026-11-12&to=2026-11-18');
-  assert.equal(rangeQuery(30, now), '?from=2026-10-20&to=2026-11-18');
-  assert.equal(rangeQuery(90, now), '?from=2026-08-21&to=2026-11-18');
-});
-
-void test('the previous period is the span of the same length just before the range', () => {
-  const now = Date.parse('2026-11-18T13:45:00.000Z');
-  assert.equal(rangeQuery(7, now, 1), '?from=2026-11-05&to=2026-11-11');
-  assert.equal(rangeQuery(30, now, 1), '?from=2026-09-20&to=2026-10-19');
+  assert.equal(
+    completeDaysQuery(1, now).query,
+    '?from=2026-11-17&to=2026-11-17',
+  );
+  assert.equal(
+    completeDaysQuery(7, now).query,
+    '?from=2026-11-11&to=2026-11-17',
+  );
+  assert.equal(
+    completeDaysQuery(30, now).query,
+    '?from=2026-10-19&to=2026-11-17',
+  );
+  assert.equal(completeDaysQuery('all', now).query, '?range=all&to=2026-11-17');
 });
 
 void test('a change says its direction and whether it is good news', () => {
@@ -165,7 +171,14 @@ void test('daily series distinguish an unobserved day from a covered zero', () =
   const settled = dailySettled({
     aggregatedAt: null,
     backfillDone: false,
-    days: [{ day: '2026-11-17', program: null, gyblos: null }],
+    days: [
+      {
+        day: '2026-11-17',
+        start: Date.parse('2026-11-17'),
+        end: Date.parse('2026-11-18'),
+        gyblos: null,
+      },
+    ],
     error: null,
   });
   assert.deepEqual(settled, [
@@ -287,12 +300,20 @@ void test('a source that never answers is given up after the fetch timeout', asy
 
 void test('the Usage note names the comparison only when the earlier span was read', () => {
   const at = Date.UTC(2026, 10, 19, 20, 10);
+  const utcFormat = zoneFormat('UTC');
   assert.equal(
-    usageMeta(30, at, true),
+    usageMeta(30, at, true, utcFormat),
     'vs previous 30 days, updated 2026-11-19 20:10 UTC',
   );
-  assert.equal(usageMeta(30, at, false), 'updated 2026-11-19 20:10 UTC');
-  assert.equal(usageMeta(30, null, true), 'no data yet');
+  assert.equal(
+    usageMeta(30, at, false, utcFormat),
+    'updated 2026-11-19 20:10 UTC',
+  );
+  assert.equal(
+    usageMeta(30, at, false, zoneFormat('America/Santiago')),
+    'updated 2026-11-19 17:10 UTC−3',
+  );
+  assert.equal(usageMeta(30, null, true, utcFormat), 'no data yet');
 });
 
 void test('a chart hover picks a bar only at a real index, never the first day off the bars', () => {

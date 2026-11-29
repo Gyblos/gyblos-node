@@ -220,6 +220,7 @@ export async function startSeller(
     const sessions = paid?.sessions
       ? await startSellerSessionHost({
           ...paid.sessions,
+          longRequests: settings.limits.longRequests,
           receipts: (index) => ({
             publisher: receipts.paidPublisher,
             engineKind: settings.offers[index]!.engine.engine.kind,

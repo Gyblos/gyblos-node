@@ -7,9 +7,11 @@ export {
   decodeSessionBlock,
   sessionBlockDigest,
   sessionBlockRequestDigest,
+  sealSessionCheckpoint,
   type SessionBlockBinding,
   type SessionBlockFrame,
   type SessionCheckpoint,
+  type SessionSealed,
   type SessionBlockApproval,
   type SessionBlockAck,
 } from './session-block-wire';

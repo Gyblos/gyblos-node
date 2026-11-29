@@ -28,7 +28,7 @@ import {
   RECEIPT_FILE_FORMAT,
 } from '@gyblos/telemetry-file/receipt-store';
 
-import { receiptBytes } from './support/receipt-collector';
+import { collectBytes, receiptBytes } from './support/receipt-collector';
 import { receiptFileFixture } from './support/receipt-file-fixture';
 
 void test('private collector preserves its duplicate/conflict decisions with a real file backend', async (context) => {
@@ -36,7 +36,7 @@ void test('private collector preserves its duplicate/conflict decisions with a r
   const first = await createReceiptFileStore({ path: fixture.path });
   const collector = createPrivateReceiptCollector(first);
   assert.deepEqual(
-    await collector.collect(receiptBytes(fixture.entry.receipt)),
+    await collectBytes(collector, receiptBytes(fixture.entry.receipt)),
     { status: RECEIPT_COLLECTOR_STATUSES.STORED },
   );
   await first.close();
@@ -44,11 +44,11 @@ void test('private collector preserves its duplicate/conflict decisions with a r
   try {
     const reopened = createPrivateReceiptCollector(second);
     assert.deepEqual(
-      await reopened.collect(receiptBytes(fixture.entry.receipt)),
+      await collectBytes(reopened, receiptBytes(fixture.entry.receipt)),
       { status: RECEIPT_COLLECTOR_STATUSES.DUPLICATE },
     );
     await assert.rejects(
-      reopened.collect(receiptBytes(fixture.conflict.receipt)),
+      collectBytes(reopened, receiptBytes(fixture.conflict.receipt)),
       { code: RECEIPT_COLLECTOR_CODES.CONFLICT },
     );
   } finally {

@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",
-    "@gyblos/protocol": "workspace:*"
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*"
   }
 }

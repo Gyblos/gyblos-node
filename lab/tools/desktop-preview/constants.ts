@@ -3,6 +3,24 @@ export const PREVIEW_DENSITY = {
   COMPACT: 'compact',
   COMFORTABLE: 'comfortable',
 } as const;
+export const PREVIEW_NETWORK = {
+  TESTNET: 'Testnet',
+  MAINNET: 'Mainnet',
+} as const;
+
+export const PREVIEW_QUERY = {
+  NETWORK: 'network',
+  NETWORK_MAINNET: 'mainnet',
+  TESTNET: 'testnet',
+  TESTNET_HIDDEN: 'hidden',
+} as const;
+
+export const PREVIEW_FUNDING = {
+  READY: 'ready',
+  CHECKING: 'checking',
+  READY_ATOMIC: 2_000_000,
+  ATOMIC_PER_USDC: 1_000_000,
+} as const;
 export const CHAT_FILTER = {
   ALL: 'All chats',
   UNREAD: 'Unread',
@@ -25,6 +43,7 @@ export const PREVIEW = {
   minuteMs: 60000,
   halfHourMs: 1800000,
   replyDelayMs: 1400,
+  balanceCheckDelayMs: 10000,
   priceScale: 1_000_000,
   medianMinOffers: 3,
   replyCents: 10,
@@ -39,4 +58,21 @@ export const PREVIEW = {
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
+} as const;
+
+export const PREVIEW_FAILURE = {
+  SHARED: 'failed-turn',
+  STOP: 'live-stop',
+  SHARED_UNSENT: 'unsent-shared-review',
+  DECLINED: 'declined-turn',
+  EXPIRED: 'expired-quote',
+  PAYPAL: 'paypal-turn',
+  PAYPAL_PROMPT: 'paypal-invalid-question',
+  CLOSED: 'closed-channel',
+  BINDING: 'seller-changed',
+  OTHER_TURN: 'unbound-review',
+  REVIEW_ERROR: 'review-error',
+  INTERRUPTED: 'uncertain-turn',
+  PARTIAL_LIMIT: 'partial-free-limit',
+  EMPTY_LIMIT: 'empty-free-limit',
 } as const;

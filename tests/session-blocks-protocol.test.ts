@@ -40,7 +40,10 @@ for (const [name, value] of [
   ['fractional index', { ...block, index: 0.1 }],
   ['exhausted index', { ...block, index: SESSION_BLOCKS.maxBlocks }],
   ['negative usage', { ...block, usage: { ...block.usage, outputTokens: -1 } }],
-  ['excess output', { ...block, usage: { ...block.usage, outputTokens: 129 } }],
+  [
+    'excess output',
+    { ...block, usage: { ...block.usage, outputTokens: 4097 } },
+  ],
   [
     'noncanonical amount',
     { ...block, bill: { ...block.bill, chargedAtomic: '03' } },
@@ -72,6 +75,7 @@ for (const [name, value] of [
         usage: { inputTokens: 2, outputTokens: 2 },
         finishReason: ENGINE_DONE_REASONS.STOP,
       },
+      salt: 'ab'.repeat(32),
     },
   ],
 ]) {
@@ -88,9 +92,11 @@ void test('session blocks accept final usage and native voucher exchange', async
     usage: block.usage,
     finishReason: ENGINE_DONE_REASONS.STOP,
   };
-  assert.deepEqual(parseSessionBlock({ ...block, terminal }), {
+  const salt = 'ab'.repeat(32);
+  assert.deepEqual(parseSessionBlock({ ...block, terminal, salt }), {
     ...block,
     terminal,
+    salt,
   });
   const blockDigest = await sessionBlockDigest(block);
   for (const frame of [
@@ -169,4 +175,15 @@ void test('session failure never reflects arbitrary remote messages', () => {
       }),
     invalid(SESSION_CODES.INVALID),
   );
+});
+
+void test('a bound engine progress frame carries no output, bill or voucher', () => {
+  const event = {
+    ...binding,
+    version: SESSION_BLOCKS.version,
+    index: 0,
+    kind: 'progress',
+  };
+  assert.deepEqual(decodeSessionBlock(encodeSessionBlock(event)), event);
+  assert.throws(() => encodeSessionBlock({ ...event, text: 'unverified' }));
 });

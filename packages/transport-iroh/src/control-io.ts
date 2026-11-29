@@ -7,6 +7,7 @@ import {
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 export interface ControlStream {
   recv: Pick<BiStream['recv'], 'readExact' | 'read'>;
@@ -31,9 +32,8 @@ export async function writeControlFrame(
   await stream.send.writeAll([...encodeControlFrame(value, maximum)]);
   await stream.send.finish();
 }
-// One absolute deadline covers ingress, policy/signing and egress; cancellation never returns late data.
 export async function controlDeadline<T>(
-  run: (signal: AbortSignal) => Promise<T>,
+  run: (signal: AbortSignal, progress: () => void) => Promise<T>,
   milliseconds: number,
   cancel: () => void,
   external?: AbortSignal,
@@ -44,7 +44,7 @@ export async function controlDeadline<T>(
     return controlFail(CONTROL_CODES.CANCELLED);
   }
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof idleTimeout> | undefined;
   let abort = () => {};
   const cancelled = new Promise<never>((_resolve, reject) => {
     abort = () => {
@@ -54,12 +54,15 @@ export async function controlDeadline<T>(
       reject(new ControlError(CONTROL_CODES.CANCELLED));
     };
     external?.addEventListener('abort', abort, { once: true });
-    timer = setTimeout(abort, milliseconds);
+    timer = idleTimeout(abort, milliseconds);
   });
   try {
-    return await Promise.race([run(controller.signal), cancelled]);
+    return await Promise.race([
+      run(controller.signal, () => timer?.refresh()),
+      cancelled,
+    ]);
   } finally {
-    clearTimeout(timer);
+    timer?.close();
     external?.removeEventListener('abort', abort);
   }
 }

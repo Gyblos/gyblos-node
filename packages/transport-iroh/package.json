@@ -28,8 +28,9 @@
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",
+    "@gyblos/core": "workspace:*",
     "@gyblos/protocol": "workspace:*",
-    "@number0/iroh": "1.2.0",
-    "@gyblos/core": "workspace:*"
+    "@gyblos/runtime": "workspace:*",
+    "@number0/iroh": "1.2.0"
   }
 }

@@ -195,3 +195,20 @@ void test('a proven-unsent free attempt can use a positive quote on another sell
     OFFER_PRICING_KINDS.PAID,
   );
 });
+
+void test('a pinned paid route renews its request deadline on seller progress', async (t) => {
+  const f = await fixture();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = await executeBuyerQuote({
+    ...f.dependencies,
+    paid: async (_winner, signal, progress) => {
+      for (let i = 0; i < 3; i++) {
+        t.mock.timers.tick(90000);
+        signal.throwIfAborted();
+        progress();
+      }
+      return 'long answer';
+    },
+  });
+  assert.equal(result.result, 'long answer');
+});

@@ -11,7 +11,7 @@ import {
   COLLECTOR_LIMITS,
 } from '@gyblos/metrics-collector/constants';
 import { plausibleReceipt } from '@gyblos/metrics-collector/ingest';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { counts, latency } from '@gyblos/metrics-collector/stats-shape';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 import {

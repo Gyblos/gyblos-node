@@ -1,28 +1,51 @@
-import { utcMinute } from '../lib/format';
+import type { ReactNode } from 'react';
+
+import { pickModels, type CatalogModels } from '../lib/model-catalog';
 import type { getOfferPriceHistory } from '../lib/offer-price-history';
-import { OfferPriceCharts } from './offer-price-charts';
+import { requestTimeZone } from '../lib/request-time-zone';
+import { OfferPriceCharts, type SellerIdentity } from './offer-price-charts';
 import { SectionTitle, Unavailable } from './ui';
 
 type History = Awaited<ReturnType<typeof getOfferPriceHistory>>;
 
-export function OfferPriceHistory({
+export async function OfferPriceHistory({
   history,
   bySeller = false,
+  models,
+  sellers,
+  overview,
 }: {
   history: History;
   bySeller?: boolean;
+  models?: CatalogModels;
+  sellers?: Readonly<Record<string, SellerIdentity>>;
+  overview?: ReactNode;
 }) {
   const title = 'Published offer prices';
+  const { format } = await requestTimeZone();
   if (history.error)
     return <Unavailable title={title} anchors={['price-history']} />;
   return (
     <section id="price-history">
       <SectionTitle
         title={title}
-        meta={utcMinute(history.from) + ' – ' + utcMinute(history.to) + ' UTC'}
+        meta={`${format.minute(history.from)} – ${format.minute(history.to)}`}
       />
+      {overview}
       {history.series.length ? (
-        <OfferPriceCharts series={history.series} bySeller={bySeller} />
+        <OfferPriceCharts
+          series={history.series}
+          bySeller={bySeller}
+          zone={format.zone}
+          sellers={sellers}
+          models={
+            models &&
+            pickModels(
+              models,
+              history.series.map((series) => series.modelId),
+            )
+          }
+        />
       ) : (
         <p className="text-sm text-muted">
           No indexed USDC offers in this period.

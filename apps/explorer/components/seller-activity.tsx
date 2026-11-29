@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 
 import type { SellerDay } from '../lib/collector-shape';
-import { DISPLAY, PAGING } from '../lib/constants';
+import { DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { count, pricePerMtok, usdcDecimal } from '../lib/format';
+import type { CatalogModels } from '../lib/model-catalog';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
 import { displayRange } from '../lib/range';
+import { requestWindow } from '../lib/request-window';
 import {
   modelsNote,
   modelsServedText,
@@ -20,13 +22,13 @@ import {
   sellerProfile,
   sellerTotals,
 } from '../lib/seller-profile';
-import { getSellerStats } from '../lib/seller-stats';
+import { getSellerStats, getSellerUtcDays } from '../lib/seller-stats';
 import {
-  buyersText,
   countText,
   dailyRequests,
   latencyText,
   observedSum,
+  periodColumn,
   rateText,
   sideFigures,
   usageMeta,
@@ -48,6 +50,7 @@ import {
   td,
   Unavailable,
 } from './ui';
+import { UtcBuyersTable } from './utc-days-table';
 
 type Section = Parameters<typeof sideFigures>[0][number];
 type Figure = 'requests' | 'successRate' | 'outputTokens' | 'firstToken';
@@ -78,26 +81,33 @@ function FigureCells({
   );
 }
 
-function RequestCharts({ days }: { days: SellerDay[] }) {
+function RequestCharts({
+  days,
+  unit,
+}: {
+  days: SellerDay[];
+  unit: BucketUnit;
+}) {
   const series = dailyRequests(days);
   const chart = (side: 'free' | 'paid') =>
     series.map((day) => ({
       day: day.day,
       value: day[side],
       amount: day[side],
+      detail: day.note,
     }));
   const total = (side: 'free' | 'paid') =>
     observedSum(series.map((day) => day[side]));
   return (
     <div className="mt-4 grid gap-3 md:grid-cols-2">
       <BarChartCard
-        title="Free requests per day"
+        title={`Free requests per ${unit}`}
         kind="count"
         total={total('free')}
         points={chart('free')}
       />
       <BarChartCard
-        title="Paid requests per day"
+        title={`Paid requests per ${unit}`}
         kind="count"
         total={total('paid')}
         points={chart('paid')}
@@ -121,11 +131,13 @@ function ModelsTable({
   rows,
   served,
   offersKnown,
+  models,
 }: {
   query: ExplorerQuery;
   rows: ReturnType<typeof sellerModelRows>;
   served: boolean;
   offersKnown: boolean;
+  models: CatalogModels;
 }) {
   const shown = pagedRows(query, 'models', rows);
   const figure = (row: (typeof rows)[number], name: Figure) => (
@@ -159,10 +171,10 @@ function ModelsTable({
             <td className={td}>
               <ModelName
                 days={rangeOf(query, 'activity')}
-                closed={query.closed}
                 modelId={row.modelId}
                 variant={row.variant}
                 quantization={row.quantization}
+                models={models}
               />
             </td>
             <td className={numberCell}>
@@ -191,33 +203,35 @@ function ModelsTable({
 function DailyTable({
   query,
   days,
+  unit,
 }: {
   query: ExplorerQuery;
   days: SellerDay[];
+  unit: BucketUnit;
 }) {
   const head = [
-    { label: 'Day (UTC)' },
+    { label: periodColumn(unit) },
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),
-    ...sideColumns('Buyers'),
   ];
   const active = [...days].reverse();
   const shown = pagedRows(query, 'daily', active);
   return (
     <>
-      <SectionTitle id={PAGING.anchors.daily} title="Daily" />
+      <SectionTitle id={PAGING.anchors.daily} title={`By ${unit}`} />
       <Table
         minWidth={DISPLAY.dailyTable}
         head={head}
         footer={
-          <Pager label="Daily" view={tablePager(query, 'daily', shown)} />
+          <Pager
+            label={`By ${unit}`}
+            view={tablePager(query, 'daily', shown)}
+          />
         }
       >
         {active.length ? null : (
-          <EmptyRow columns={head.length}>
-            No daily activity in this range.
-          </EmptyRow>
+          <EmptyRow columns={head.length}>No activity in this range.</EmptyRow>
         )}
         {shown.rows.map((day) => (
           <tr key={day.day} className="border-t border-line">
@@ -229,15 +243,9 @@ function DailyTable({
               paid={day.paid}
               figure="outputTokens"
             />
-            <SideCells free={day.free} paid={day.paid} show={buyersText} />
           </tr>
         ))}
       </Table>
-      <p className="mt-2 text-xs text-dim">
-        Buyers are distinct per day and side, never added up; counts below{' '}
-        {DISPLAY.minPublicBuyers} are withheld and shown as &lt;{' '}
-        {DISPLAY.minPublicBuyers}.
-      </p>
     </>
   );
 }
@@ -310,10 +318,14 @@ export async function SellerActivity({
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'activity');
-  const [stats, snapshot] = await Promise.all([
-    getSellerStats(nodeId, days, query.closed),
+  const [range, snapshot, utc] = await Promise.all([
+    requestWindow(days),
     getDiscovery(),
+    getSellerUtcDays(nodeId, days),
   ]);
+  const { format } = range;
+  const unit = range.window.unit;
+  const stats = await getSellerStats(nodeId, range.window, range.slots);
   const offers = snapshot.error ? [] : sellerProfile(nodeId, snapshot).offers;
   const totals = sellerTotals(stats.days);
   return (
@@ -327,7 +339,7 @@ export async function SellerActivity({
         <>
           <SectionTitle
             title="Activity"
-            meta={`${query.closed ? 'Completed UTC days · ' : ''}${usageMeta(days, stats.aggregatedAt, false)}`}
+            meta={usageMeta(days, stats.aggregatedAt, false, format)}
             range={{ section: 'activity', days }}
           />
           <Figures totals={totals} served={stats.models.length} />
@@ -335,7 +347,7 @@ export async function SellerActivity({
             No earned total is shown: there is no per-seller on-chain total yet.
             Payouts are listed per transaction below.
           </p>
-          <RequestCharts days={stats.days} />
+          <RequestCharts days={stats.days} unit={unit} />
         </>
       )}
       <ModelsTable
@@ -343,8 +355,14 @@ export async function SellerActivity({
         rows={sellerModelRows(offers, stats.models)}
         served={!stats.error}
         offersKnown={!snapshot.error}
+        models={snapshot.models}
       />
-      {stats.error ? null : <DailyTable query={query} days={totals.active} />}
+      {stats.error ? null : (
+        <DailyTable query={query} days={totals.active} unit={unit} />
+      )}
+      {utc.error ? null : (
+        <UtcBuyersTable query={query} rows={utc.days} days={days} />
+      )}
     </>
   );
 }

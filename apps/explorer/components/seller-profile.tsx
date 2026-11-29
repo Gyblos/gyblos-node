@@ -3,14 +3,17 @@ import type { ReactNode } from 'react';
 
 import { NODE_STATE } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
-import { count, percent, utc } from '../lib/format';
+import { count, percent, type ZoneFormat } from '../lib/format';
+import { requestTimeZone } from '../lib/request-time-zone';
 import {
   SELLER_STATUS_LABELS,
   sellerProfile,
   type SellerProfile,
 } from '../lib/seller-profile';
+import { cx } from './board/cx';
 import { StatCard } from './board/stat-card';
 import { StatusDot } from './board/status-dot';
+import { SURFACE } from './board/styles';
 import { SellerCell } from './seller-cell';
 import { Addr, SectionTitle, Unavailable } from './ui';
 
@@ -41,12 +44,14 @@ function Identity({ profile }: { profile: SellerProfile }) {
   );
 }
 
-function statusCaption(profile: SellerProfile) {
+function statusCaption(profile: SellerProfile, format: ZoneFormat) {
   if (profile.status === NODE_STATE.online)
     return profile.firstSeenAt
-      ? `Online since ${utc(profile.firstSeenAt)}`
+      ? `Online since ${format.zoned(profile.firstSeenAt)}`
       : '';
-  return profile.lastSeenAt ? `Last seen ${utc(profile.lastSeenAt)}` : '';
+  return profile.lastSeenAt
+    ? `Last seen ${format.zoned(profile.lastSeenAt)}`
+    : '';
 }
 
 const uptimeCaption = (profile: SellerProfile) =>
@@ -68,7 +73,7 @@ function OwnerField({ profile }: { profile: SellerProfile }) {
 
 function ProfileFields({ profile }: { profile: SellerProfile }) {
   return (
-    <div className="rounded-xl border border-line bg-panel p-4 text-sm sm:p-5">
+    <div className={cx(SURFACE.panel, 'p-4 text-sm sm:p-5')}>
       <Identity profile={profile} />
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="NodeId">
@@ -89,14 +94,17 @@ export async function SellerProfileSection({
   nodeId: string;
   directory: ReactNode;
 }) {
-  const snapshot = await getDiscovery();
+  const [snapshot, { format }] = await Promise.all([
+    getDiscovery(),
+    requestTimeZone(),
+  ]);
   if (snapshot.error) return <Unavailable title="Seller" />;
   const dated = [
     snapshot.datedAt
-      ? `Sellers and models as of ${utc(snapshot.datedAt)}.`
+      ? `Sellers and models as of ${format.zoned(snapshot.datedAt)}.`
       : null,
     snapshot.networkDatedAt
-      ? `Online, offline and not published status as of ${utc(snapshot.networkDatedAt)}; a seller in the newer seller list shows as online.`
+      ? `Online, offline and not published status as of ${format.zoned(snapshot.networkDatedAt)}; a seller in the newer seller list shows as online.`
       : null,
   ].filter(Boolean);
   const profile = sellerProfile(nodeId, snapshot);
@@ -106,7 +114,7 @@ export async function SellerProfileSection({
         title="Seller"
         meta={
           <span className="flex flex-wrap gap-3">
-            <span>Index read {utc(snapshot.generatedAt)}</span>
+            <span>Index read {format.zoned(snapshot.generatedAt)}</span>
             {directory}
           </span>
         }
@@ -125,7 +133,7 @@ export async function SellerProfileSection({
               {SELLER_STATUS_LABELS[profile.status]}
             </span>
           }
-          caption={statusCaption(profile) || undefined}
+          caption={statusCaption(profile, format) || undefined}
         />
         <StatCard
           icon={Activity}

@@ -8,7 +8,7 @@ import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 
 import {
-  CHAIN_CHANNEL_CLOSED,
+  CHAIN_CURSOR_ID,
   CHAIN_INSTRUCTIONS,
   COLLECTOR_LIMITS,
   GYBLOS_OPEN_MEMOS,
@@ -26,9 +26,9 @@ import {
 } from '../schema';
 import type { ChannelState } from './channel-account';
 import type { ChainTransaction } from './decode';
+import { owned, ownedInsert, type BatchItem } from './owned';
 import type { ChainSignature } from './rpc';
 
-type BatchItem = Parameters<CollectorDatabase['batch']>[0][number];
 export interface ChainCursorState {
   newest: string | null;
   newestSlot: number | null;
@@ -45,11 +45,15 @@ export interface ChainCursorState {
 const atomic = (value: bigint | null) =>
   value === null ? null : value.toString();
 // Rows per statement so every column of `table` fits under the parameter limit.
-function chunksFor<T>(table: SQLiteTable, rows: readonly T[]): T[][] {
+function chunksFor<T>(
+  table: SQLiteTable,
+  rows: readonly T[],
+  reserved = 0,
+): T[][] {
   const columns = Object.keys(getTableColumns(table)).length;
   const size = Math.max(
     1,
-    Math.floor(COLLECTOR_LIMITS.maxBoundParameters / columns),
+    Math.floor((COLLECTOR_LIMITS.maxBoundParameters - reserved) / columns),
   );
   const result: T[][] = [];
   for (let start = 0; start < rows.length; start += size)
@@ -57,28 +61,29 @@ function chunksFor<T>(table: SQLiteTable, rows: readonly T[]): T[][] {
   return result;
 }
 
-export function cursorUpsert(
+export function cursorUpdate(
   orm: CollectorDatabase,
-  id: number,
   cursor: ChainCursorState,
   now: number,
+  lease: number | null,
 ) {
-  const values = {
-    newestSignature: cursor.newest,
-    newestSlot: cursor.newestSlot,
-    gapUntil: cursor.gapUntil,
-    gapUntilSlot: cursor.gapUntilSlot,
-    gapBefore: cursor.gapBefore,
-    gapFull: cursor.gapFull ? 1 : 0,
-    backfillBefore: cursor.backfillBefore,
-    backfillFull: cursor.backfillFull ? 1 : 0,
-    backfillDone: cursor.backfillDone ? 1 : 0,
-    updatedAt: now,
-  };
   return orm
-    .insert(chainCursor)
-    .values({ id, ...values })
-    .onConflictDoUpdate({ target: chainCursor.id, set: values });
+    .update(chainCursor)
+    .set({
+      newestSignature: cursor.newest,
+      newestSlot: cursor.newestSlot,
+      gapUntil: cursor.gapUntil,
+      gapUntilSlot: cursor.gapUntilSlot,
+      gapBefore: cursor.gapBefore,
+      gapFull: cursor.gapFull ? 1 : 0,
+      backfillBefore: cursor.backfillBefore,
+      backfillFull: cursor.backfillFull ? 1 : 0,
+      backfillDone: cursor.backfillDone ? 1 : 0,
+      updatedAt: now,
+    })
+    .where(
+      sql`${chainCursor.id} = ${CHAIN_CURSOR_ID} and ${chainCursor.leaseUntil} = ${lease}`,
+    );
 }
 
 const isGyblosMemo = (memo: string) =>
@@ -118,6 +123,7 @@ const blankChannel = (
   following: 0,
   followUntil: null,
   followedAt: null,
+  deallocSlot: null,
 });
 
 // One merged row per channel the successful transactions name (every row has every column).
@@ -183,6 +189,7 @@ const channelMerge = {
   // Following starts once; progress already made through the channel's list is kept.
   following: sql`max(${chainChannels.following}, excluded.following)`,
   followUntil: sql`coalesce(${chainChannels.followUntil}, excluded.follow_until)`,
+  deallocSlot: keep(chainChannels.deallocSlot),
 };
 
 function rowsOf(transactions: ChainTransaction[], now: number) {
@@ -229,20 +236,21 @@ export function transactionWrites(
   orm: CollectorDatabase,
   transactions: ChainTransaction[],
   now: number,
+  lease: number | null,
 ): BatchItem[] {
   const rows = rowsOf(transactions, now);
   return [
-    ...chunksFor(chainTxs, rows.txs).map((chunk) =>
-      orm.insert(chainTxs).values(chunk).onConflictDoNothing(),
+    ...chunksFor(chainTxs, rows.txs, 2).map((chunk) =>
+      ownedInsert(orm, chainTxs, chunk, lease).onConflictDoNothing(),
     ),
-    ...chunksFor(chainInstructions, rows.instructions).map((chunk) =>
-      orm.insert(chainInstructions).values(chunk).onConflictDoNothing(),
+    ...chunksFor(chainInstructions, rows.instructions, 2).map((chunk) =>
+      ownedInsert(orm, chainInstructions, chunk, lease).onConflictDoNothing(),
     ),
-    ...chunksFor(chainTokenDeltas, rows.deltas).map((chunk) =>
-      orm.insert(chainTokenDeltas).values(chunk).onConflictDoNothing(),
+    ...chunksFor(chainTokenDeltas, rows.deltas, 2).map((chunk) =>
+      ownedInsert(orm, chainTokenDeltas, chunk, lease).onConflictDoNothing(),
     ),
-    ...chunksFor(chainChannels, rows.channels).map((chunk) =>
-      orm.insert(chainChannels).values(chunk).onConflictDoUpdate({
+    ...chunksFor(chainChannels, rows.channels, 2).map((chunk) =>
+      ownedInsert(orm, chainChannels, chunk, lease).onConflictDoUpdate({
         target: chainChannels.channel,
         set: channelMerge,
       }),
@@ -256,6 +264,7 @@ export function channelStateUpserts(
   orm: CollectorDatabase,
   states: { channel: string; state: ChannelState }[],
   now: number,
+  lease: number | null,
 ): BatchItem[] {
   const rows = states.map(({ channel, state }) => ({
     ...blankChannel(channel, '', 0, now),
@@ -265,23 +274,18 @@ export function channelStateUpserts(
     payoutAtomic: atomic(state.payoutAtomic),
     accountReadAt: now,
   }));
-  return chunksFor(chainChannels, rows).map((chunk) =>
-    orm
-      .insert(chainChannels)
-      .values(chunk)
-      .onConflictDoUpdate({
-        target: chainChannels.channel,
-        set: {
-          status: sql`excluded.status`,
-          depositAtomic: sql`coalesce(excluded.deposit_atomic, ${chainChannels.depositAtomic})`,
-          settledAtomic: sql`coalesce(excluded.settled_atomic, ${chainChannels.settledAtomic})`,
-          payoutAtomic: sql`coalesce(excluded.payout_atomic, ${chainChannels.payoutAtomic})`,
-          accountReadAt: sql`excluded.account_read_at`,
-          updatedAt: sql`excluded.updated_at`,
-          // A closed channel is no longer followed.
-          following: sql`case when excluded.status = ${CHAIN_CHANNEL_CLOSED} then 0 else ${chainChannels.following} end`,
-        },
-      }),
+  return chunksFor(chainChannels, rows, 2).map((chunk) =>
+    ownedInsert(orm, chainChannels, chunk, lease).onConflictDoUpdate({
+      target: chainChannels.channel,
+      set: {
+        status: sql`excluded.status`,
+        depositAtomic: sql`coalesce(excluded.deposit_atomic, ${chainChannels.depositAtomic})`,
+        settledAtomic: sql`coalesce(excluded.settled_atomic, ${chainChannels.settledAtomic})`,
+        payoutAtomic: sql`coalesce(excluded.payout_atomic, ${chainChannels.payoutAtomic})`,
+        accountReadAt: sql`excluded.account_read_at`,
+        updatedAt: sql`excluded.updated_at`,
+      },
+    }),
   );
 }
 
@@ -292,6 +296,7 @@ export function programCounts(
   orm: CollectorDatabase,
   entries: readonly ChainSignature[],
   now: number,
+  lease: number | null,
 ): BatchItem[] {
   const days = new Map<string, { transactions: number; failed: number }>();
   for (const entry of entries) {
@@ -308,24 +313,23 @@ export function programCounts(
     updatedAt: now,
   }));
   return [
-    ...chunksFor(chainProgramDaily, rows).map((chunk) =>
-      orm
-        .insert(chainProgramDaily)
-        .values(chunk)
-        .onConflictDoUpdate({
-          target: chainProgramDaily.day,
-          set: {
-            transactions: sql`${chainProgramDaily.transactions} + excluded.transactions`,
-            failed: sql`${chainProgramDaily.failed} + excluded.failed`,
-            updatedAt: sql`excluded.updated_at`,
-          },
-        }),
+    ...chunksFor(chainProgramDaily, rows, 2).map((chunk) =>
+      ownedInsert(orm, chainProgramDaily, chunk, lease).onConflictDoUpdate({
+        target: chainProgramDaily.day,
+        set: {
+          transactions: sql`${chainProgramDaily.transactions} + excluded.transactions`,
+          failed: sql`${chainProgramDaily.failed} + excluded.failed`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      }),
     ),
-    ...chunksFor(aggChainDirtyDays, rows).map((chunk) =>
-      orm
-        .insert(aggChainDirtyDays)
-        .values(chunk.map(({ day }) => ({ day })))
-        .onConflictDoNothing(),
+    ...chunksFor(aggChainDirtyDays, rows, 2).map((chunk) =>
+      ownedInsert(
+        orm,
+        aggChainDirtyDays,
+        chunk.map(({ day }) => ({ day })),
+        lease,
+      ).onConflictDoNothing(),
     ),
   ];
 }
@@ -335,8 +339,13 @@ export function programCounts(
 export function followUpdate(
   orm: CollectorDatabase,
   channel: string,
-  follow: { until: string | null; following: boolean },
+  follow: {
+    until: string | null;
+    following: boolean;
+    deallocSlot?: number | null;
+  },
   now: number,
+  lease: number | null,
 ): BatchItem {
   return orm
     .update(chainChannels)
@@ -344,6 +353,9 @@ export function followUpdate(
       followUntil: follow.until,
       following: follow.following ? 1 : 0,
       followedAt: now,
+      ...(follow.deallocSlot !== undefined
+        ? { deallocSlot: follow.deallocSlot }
+        : {}),
     })
-    .where(sql`${chainChannels.channel} = ${channel}`);
+    .where(sql`${chainChannels.channel} = ${channel} and ${owned(lease)}`);
 }

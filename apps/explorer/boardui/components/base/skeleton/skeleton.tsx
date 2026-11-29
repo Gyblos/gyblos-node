@@ -8,8 +8,8 @@ export type SkeletonShape = 'rect' | 'text' | 'circle';
 const styles = sortCx({
   block: 'bui-skeleton block bg-text-primary/8',
   shape: {
-    rect: 'rounded-xl',
-    text: 'rounded-md',
+    rect: 'rounded-lg',
+    text: 'rounded-sm',
     circle: 'rounded-full',
   },
 });

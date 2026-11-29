@@ -12,11 +12,19 @@ lifetime spending limit. Two credentials are involved:
 You create and manage keys in the [desktop app](desktop.md). Keep the app and
 its local buyer running while a client uses a key.
 
+The endpoint admits up to four active or queued chat requests. A request waiting
+for an execution slot keeps its original deadline and cancellation signal, and
+acquires its delegated-key operation only when dispatched. After a possible free
+send, safe failover can retry a lost connection or a local read timeout before
+the first visible output using only signed free quotes. A request that reaches
+its deadline waiting for an execution slot returns HTTP 504 with
+`gyblos_never_sent: true` and can safely be retried.
+
 ## Create a key
 
-1. In **Payments**, check that the local buyer is running. The app starts its
-   own buyer; use **Retry local buyer** or **Connect a running buyer** if it is
-   not.
+1. The app starts its own local buyer. If it is not running, open **Usage &
+   payments → Limits → Manage chat budget** and choose **Retry local buyer** or
+   **Connect a running buyer**.
 2. Open **Connections**.
 3. Choose **Create your first API key** or **New API key**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
@@ -34,10 +42,11 @@ or chat history, and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
-is taken, startup fails and **Payments → Retry local buyer** tries again; the
-app never picks another port. A separately running buyer that the user connects
-explicitly keeps its own Base URL. Configurations written by versions that used
-a changing port must be copied or written again once.
+is taken, startup fails. Free the port and choose **Retry local buyer** under
+**Usage & payments → Limits → Manage chat budget**; the app never picks another
+port. A separately running buyer that the user connects explicitly keeps its own
+Base URL. Configurations written by versions that used a changing port must be
+copied or written again once.
 
 Clients send the key as a bearer token to the Base URL:
 
@@ -86,7 +95,10 @@ What the generated configuration does:
   output tokens, or the buyer's lower output limit
   (`packages/node/src/agent-setup-constants.ts`). Codex profiles carry this
   limit so compaction starts earlier. The fallback is not a verified seller
-  capacity: a seller can offer a smaller window and refuse the request.
+  capacity: the buyer lowers `max_tokens` to fit the chosen seller, and a
+  conversation that does not fit gets a full-context error
+  (`context_length_exceeded`, or `prompt is too long` in the Anthropic format)
+  so the tool compacts it ([running-a-node.md](running-a-node.md)).
 
 No extra inference server starts. Switching models uses the same buyer, key and
 limits.
@@ -103,16 +115,32 @@ pnpm buyer:auto 0.052 0.208
 ```
 
 The buyer needs open discovery with no pinned or configured seller, a channel
-policy and a positive per-response limit. `pnpm buyer:auto off` returns Auto to
-free offers only; restart the buyer afterwards.
+policy and a positive per-response limit. Under the default single-channel
+policy, an owner request can switch sellers under this policy within the
+remaining deposit authority. With single-channel renewal enabled by the owner, a
+delegated request can replace an exhausted healthy channel with the same seller,
+subject to the operator's total and per-deposit limits and the key's remaining
+allowance. Other replacements require owner review. `pnpm buyer:auto off`
+returns Auto to free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
-| Code                      | HTTP | Meaning                                                                 |
-| ------------------------- | ---- | ----------------------------------------------------------------------- |
-| `BUYER_KEY_LIMIT_REACHED` | 400  | The key's remaining limit cannot cover this request; nothing was sent   |
-| `BUYER_KEY_REVOKED`       | 403  | The key was revoked; nothing was sent                                   |
-| `BUYER_KEY_NEEDS_REVIEW`  | 503  | An earlier paid request on this key has an uncertain outcome; see below |
+| Code                      | HTTP                                                        | Meaning                                                               |
+| ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
+| `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
+| `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
+
+The table gives the HTTP status before the response headers are sent. For a key
+review, the buyer sends `x-should-retry: false`. Configure your client to stop
+automatic retries while the ledger requires review. For a key review in a
+Responses JSON body, the Gyblos code appears in `error.code` for a verified
+unsent request or `error.gyblos_code` after possible dispatch.
+
+Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
+data event with `error.code`. Anthropic Messages sends an `error` event with
+`error.code`. Responses sends a `response.failed` event with
+`response.error.gyblos_code`.
 
 A refusal for local validation, such as input that does not fit the model's
 context, leaves the key usable; it is not an uncertain payment.
@@ -163,13 +191,29 @@ has a single-process lock and durable writes. It stores no prompts, responses or
 signed payments. After a restart, keys keep their limits and usage, and a
 configured client keeps working with the same key.
 
-An interrupted paid reservation, a failed write or an inconsistent state fails
-closed. Unknown reservations also block operator inference and the creation of
-new keys. Revocation stays available and does not clear an obligation. The buyer
-does not reconcile a delegated reservation from financial history; inspect the
-payment state with the [recovery](recovery.md) commands first.
+A cancellation proven to precede financial preparation and dispatch releases its
+own reservation. An interrupted paid reservation, a failed write or an
+inconsistent state fails closed. Unknown reservations also block operator
+inference and the creation of new keys. Revocation stays available and does not
+clear an obligation. The buyer checks the matching channel for finalized
+settlement after an interrupted request, at startup and on the next request.
+Checks start immediately and again at two and six seconds, with a ten-second
+deadline. Each abandoned reservation can be released or charged its attributable
+amount when the settlement matches the private usage records. A settlement using
+an earlier recorded voucher can establish a full, partial or zero charge for a
+request with a verified execution digest and cumulative spending baseline. Older
+reservations without an execution digest require proof of zero charge. Missing
+or conflicting proof keeps spending paused for both Desktop and coding tools.
+The buyer operator can request another check from Payments. A status check
+cannot fund a replacement or resubmit the original prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded
 > obligations, and the buyer cannot tell that spending authority was rolled
 > back.
+
+Desktop queries the running buyer with an owner-authenticated, policy-bound POST
+to `/v1/gyblos/channel-eligibility` carrying the selected listing. It returns a
+refusal code and available escrow for that route. The lookup never reserves
+funds or dispatches a request. A verified response ceiling above the available
+escrow requires replacement authorization.

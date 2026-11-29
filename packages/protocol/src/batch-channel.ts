@@ -2,6 +2,7 @@
 export type * from './batch-channel-types';
 export type { BatchMethod } from './batch/constants';
 export {
+  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   withBatchOutputLimit,
@@ -12,6 +13,8 @@ export {
   batchFail,
 } from './batch-channel-validation';
 export {
+  requiresAgentLimits,
+  batchRequestMs,
   batchExecutionInput,
   buildBatchExecutionRequest,
   parseBatchChannelRequest,

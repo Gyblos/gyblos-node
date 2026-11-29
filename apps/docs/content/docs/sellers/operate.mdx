@@ -111,6 +111,21 @@ After updating, check status, and add `--online` if you publish. If it fails, ke
 image (`docker compose images seller`, or `gyblos --version` on a native seller) and the error code. Do not
 keep restarting to clear a lock or get past a refusal.
 
+The seller now starts with `gyblos seller start`; `gyblos start` no longer exists. The installer reinstalls
+the background service on every update, so it already uses the new command. If you installed the native
+seller another way (for example with `npm install -g gyblos`) and `gyblos seller status` says the service was
+installed by an older release, or `gyblos seller service restart` stops with `SERVICE_OUTDATED`, reinstall the
+service:
+
+```sh
+gyblos seller service uninstall
+gyblos seller service install
+```
+
+Run both in the same environment you installed the service from (the same `GYBLOS_HOME` and `GYBLOS_CONFIG`,
+if you set them), and add again any `--memory` or `--cpu` you passed to the first `service install`: the new
+service does not keep the old one's settings.
+
 If you charge for inference, update as soon as a release changes how buyers pay. Since beta.12, buyers pay
 only through [payment channels](/en/sellers/get-paid), and a beta.11 seller accepts no new channels, so paid
 buyers cannot use it until it updates. Beta.12 no longer settles beta.11 per-request payments: if your

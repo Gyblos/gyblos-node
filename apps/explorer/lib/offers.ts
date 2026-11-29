@@ -20,18 +20,13 @@ export const modelKey = (model: {
 }) => JSON.stringify([model.modelId, model.variant, model.quantization]);
 type ModelIdentity = Pick<OfferedModel, 'modelId' | 'variant' | 'quantization'>;
 
-export function modelHref(
-  model: ModelIdentity,
-  days?: RangeDays,
-  closed = false,
-) {
+export function modelHref(model: ModelIdentity, days?: RangeDays) {
   const slug = encodeURIComponent(modelKey(model))
     .replaceAll('~', '%7E')
     .replaceAll('%', '~');
   const params = new URLSearchParams();
   if (days && days !== RANGE.defaultDays)
     params.set(RANGE.param, rangeValue(days));
-  if (closed) params.set(RANGE.closedParam, '1');
   const search = params.toString();
   return `${PAGES.models}/${slug}${search ? `?${search}` : ''}`;
 }

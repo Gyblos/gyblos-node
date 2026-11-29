@@ -64,12 +64,19 @@ settings for its local payment-channel records.
   failures, request deadlines and client disconnects. Each admitted chat request
   emits at most one terminal failure. At level `debug` the buyer also records
   successful chat and count-token completions, without content.
+- **Buyer key ledger.** A failed durable write emits
+  `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
+  `persist` and phase `write`. The record omits key and request identifiers.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw
   stderr. The duration runs from when the parent began spawning the child. If
   the child never starts, the last phase is `startup`. A phase is the last
   observed boundary, not proof of a cause.
+- **Interrupted buyer payment channels.** Component `buyer-channel`, operation
+  `settle-interrupted`, phase `cleanup`. An unconfirmed close records
+  `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
+  reaches the client.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
@@ -89,6 +96,20 @@ settings for its local payment-channel records.
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
 
+- **Desktop catalog lookup.** If a signed search result has more pages and the
+  next page fails, the main process writes one local warning to stderr. The code
+  is `CATALOG_PAGE_FAILED`, operation `lookup`, phase `continuation`. The record
+  omits model and seller identifiers, URLs, cursors and error text. The picker
+  can still use verified listings from pages it received.
+
+- **Model verifier output publication.** Component `model-verifier`, operation
+  `publish-output`, phase `cleanup`: failure to remove the temporary staging
+  directory after output publication fails. The only code is
+  `OUTPUT_CLEANUP_FAILED`, with outcome `cleanup_failure` and a fixed cause
+  category. The one-shot verifier command emits the content-free record as JSON
+  on stderr before its separate `ok:false` result; it is not stored in buyer,
+  seller or lab diagnostic logs.
+
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure
   after successful work still fails the operation. Nested receipt-startup
@@ -96,7 +117,7 @@ settings for its local payment-channel records.
   startup error.
 
 Other seller, transport, discovery and payment paths write no diagnostics. Other
-service output does not pass through this channel.
+service output does not pass through this channel unless listed above.
 
 ## Record contract
 

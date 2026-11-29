@@ -1,14 +1,17 @@
-// Static desktop explanations for validated buyer failures; remote text is never displayed.
-// Presentation does not change retry decisions, budget reservations or payment uncertainty.
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
   type SellerSelectionCode,
 } from '@gyblos/core/constants';
+import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+// Static desktop explanations for validated buyer failures; remote text is never displayed.
+// Presentation does not change retry decisions, budget reservations or payment uncertainty.
 import {
   BUYER_API,
   BUYER_SIDECAR,
+  isChannelBlocker,
   type BuyerApiPolicy,
+  type ChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import {
   FREE_EXECUTION_CODES,
@@ -17,6 +20,8 @@ import {
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { CHAT_FAILURE } from './constants';
 
 export class BuyerSessionRequired extends Error {
   constructor(
@@ -33,6 +38,7 @@ export class BuyerSessionRequired extends Error {
 }
 
 type BuyerCode =
+  | ChannelBlocker
   | typeof BUYER_API.TOKENIZER_UNAVAILABLE
   | typeof BUYER_ROUTING_CODES.BUSY
   | typeof PAID_EXECUTION_CODES.EXPIRED
@@ -50,12 +56,15 @@ export class DesktopBuyerFailure extends Error {
   constructor(
     readonly code: BuyerCode,
     message: string,
+    readonly neverSent = false,
   ) {
     super(message);
     this.name = 'DesktopBuyerFailure';
   }
 }
 function explanation(code: BuyerCode, reason: unknown, free: boolean) {
+  if (code === CHAT_FAILURE.KEY_REVIEW)
+    return 'An API key reservation needs review. Desktop and connected tools are paused until its spending status is confirmed.';
   if (code === BUYER_ROUTING_CODES.BUSY)
     return 'The selected seller or channel is busy. If your buyer uses one channel, settle the existing channel before switching sellers.';
   if (code === SESSION_CODES.REQUEST_DECLINED)
@@ -66,8 +75,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     return 'The network has not confirmed the channel deposit yet. Wait a moment and try again with the same seller. Your message has not been sent.';
   if (code === SESSION_CODES.OPENING_ABSENT)
     return 'The deposit did not reach the chain. You can send your message again.';
-  if (code === SESSION_CODES.BINDING)
-    return 'The selected seller or terms changed. Refresh the listing before sending.';
+  if (isChannelBlocker(code)) return channelBlockerMessage(code);
   if (code === SESSION_CODES.UNVERIFIED)
     return 'The local buyer could not verify this seller. Review the listing and buyer settings.';
   if (code === SESSION_CODES.LIMIT)
@@ -117,6 +125,12 @@ export function desktopBuyerFailure(
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+  if (row[BUYER_API.NEVER_SENT_FIELD] === true && isChannelBlocker(row.code))
+    return new DesktopBuyerFailure(
+      row.code,
+      channelBlockerMessage(row.code),
+      true,
+    );
   if (
     row.code === PAID_EXECUTION_CODES.EXPIRED &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
@@ -124,6 +138,7 @@ export function desktopBuyerFailure(
     return new DesktopBuyerFailure(
       PAID_EXECUTION_CODES.EXPIRED,
       'The seller quote expired before payment. Refresh the listing and send your message again.',
+      true,
     );
   if (
     row.code === BUYER_API.TOKENIZER_UNAVAILABLE &&
@@ -132,6 +147,7 @@ export function desktopBuyerFailure(
     return new DesktopBuyerFailure(
       BUYER_API.TOKENIZER_UNAVAILABLE,
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
+      true,
     );
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
@@ -140,8 +156,16 @@ export function desktopBuyerFailure(
     return new DesktopBuyerFailure(
       PAID_EXECUTION_CODES.PEER,
       'The selected seller could not open a payment channel. Choose another seller.',
+      true,
     );
+  const reportedCode =
+    row.code === BUYER_API.CONTEXT_LENGTH_EXCEEDED &&
+    row[BUYER_API.ERROR_CODE_FIELD] === FREE_EXECUTION_CODES.LIMIT &&
+    typeof row[BUYER_API.NEVER_SENT_FIELD] === 'boolean'
+      ? FREE_EXECUTION_CODES.LIMIT
+      : row.code;
   const code = [
+    CHAT_FAILURE.KEY_REVIEW,
     BUYER_ROUTING_CODES.BUSY,
     SESSION_CODES.REQUEST_DECLINED,
     SESSION_CODES.OPENING_ABSENT,
@@ -152,11 +176,12 @@ export function desktopBuyerFailure(
     SESSION_CODES.LIMIT,
     ...Object.values(FREE_EXECUTION_CODES),
     ...Object.values(SELLER_SELECTION_CODES),
-  ].find((code) => code === row.code);
+  ].find((code) => code === reportedCode);
   return code
     ? new DesktopBuyerFailure(
         code,
         explanation(code, row.reason, policy.maxAtomic === '0'),
+        row[BUYER_API.NEVER_SENT_FIELD] === true,
       )
     : new Error('Buyer did not complete the request');
 }

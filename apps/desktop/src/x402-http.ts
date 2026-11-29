@@ -14,6 +14,8 @@ import {
   DESKTOP_X402,
   PaidSellerLimitError,
   paidSellerLimitNotice,
+  StaleSellerOffer,
+  x402Policy,
 } from './x402-model';
 
 export type DesktopSellerChoice =
@@ -38,6 +40,20 @@ export function policyForSeller(
     model: choice.modelId,
     maxTokens: Math.min(choice.contextTokens, policy.maxTokens),
   });
+}
+export function chatHeaders(
+  token: string,
+  policyId: string,
+  explicitFree?: boolean,
+) {
+  return {
+    authorization: 'Bearer ' + token,
+    'content-type': 'application/json',
+    'if-match': '"' + policyId + '"',
+    ...(explicitFree && {
+      [BUYER_API.EXPLICIT_FREE_HEADER]: OFFER_PRICING_KINDS.FREE,
+    }),
+  };
 }
 export function sellerFields(choice?: DesktopSellerChoice) {
   if (choice === OFFER_PRICING_KINDS.FREE)
@@ -131,7 +147,7 @@ export async function waitForPaidBuyer(
   external.throwIfAborted();
   if (status === HTTP_STATUS.noContent) {
     if (expiresAt !== undefined && expiresAt <= Date.now())
-      throw new PaidSellerLimitError(
+      throw new StaleSellerOffer(
         'The selected seller or terms changed. Refresh the listing before sending.',
       );
     return;
@@ -190,7 +206,7 @@ export function validateChoice(
     if (choice === BUYER_API.AUTO && !policy.paidAuto)
       throw new PaidSellerLimitError('Enable paid Auto in Payments first.');
     if (typeof choice === 'object' && choice.expiresAt <= Date.now())
-      throw new Error('Seller listing expired');
+      throw new StaleSellerOffer('Seller listing expired');
     const notice = paidSellerLimitNotice(
       policy,
       current,
@@ -198,4 +214,25 @@ export function validateChoice(
     );
     if (notice) throw new PaidSellerLimitError(notice);
   }
+}
+
+export async function buyerConnection(
+  response: Response,
+  url: URL,
+  token: string,
+  managed: boolean,
+) {
+  const policy = x402Policy(await readJson(response));
+  return {
+    url,
+    token,
+    managed,
+    policy,
+    reconcilesPool:
+      response.headers.get(BUYER_API.RECONCILE_POOL_HEADER) ===
+      BUYER_API.RECONCILE_POOL_PATH,
+    preparesPaidChat:
+      response.headers.get(BUYER_API.PAID_PREPARATION_HEADER) ===
+      BUYER_API.PAID_PREPARATION_PATH,
+  };
 }

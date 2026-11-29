@@ -49,10 +49,10 @@ To keep a private copy of the events on disk, add this table to `config.toml`:
 file = true
 ```
 
-Then start the seller (`gyblos start`, or `pnpm node:start` from a checkout) or
-the free buyer (`pnpm buyer:free`). Both read the file named by `GYBLOS_CONFIG`,
-else `./config.toml`. The setting is read once at startup; there is no hot
-reload, flag or variable for it. Key details are in
+Then start the seller (`gyblos seller start`, or `pnpm node:start` from a
+checkout) or the free buyer (`pnpm buyer:free`). Both read the file named by
+`GYBLOS_CONFIG`, else `./config.toml`. The setting is read once at startup;
+there is no hot reload, flag or variable for it. Key details are in
 [configuration.md](configuration.md).
 
 Startup refuses with a static error when an explicitly named file is missing,

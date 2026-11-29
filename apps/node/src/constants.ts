@@ -40,7 +40,7 @@ export const SERVICE = {
   // Relative to the repository, which is also the working directory so `--import tsx` resolves; the
   // daemon is its `start` command.
   entry: 'apps/node/src/bin.ts',
-  start: 'start',
+  start: ['seller', 'start'],
   systemdUserDirectory: '.config/systemd/user',
   launchAgentsDirectory: 'Library/LaunchAgents',
   // The daemon withdraws its listing and writes its public sequence after the first SIGINT.
@@ -138,6 +138,7 @@ export const SERVICE_ERRORS = {
   DOCTOR_NOT_READY: 'SERVICE_DOCTOR_NOT_READY',
   COMMAND_FAILED: 'SERVICE_COMMAND_FAILED',
   EPHEMERAL_INSTALL: 'SERVICE_EPHEMERAL_INSTALL',
+  OUTDATED: 'SERVICE_OUTDATED',
 } as const;
 export type ServiceErrorCode =
   (typeof SERVICE_ERRORS)[keyof typeof SERVICE_ERRORS];

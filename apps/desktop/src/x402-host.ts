@@ -14,6 +14,7 @@ import {
 import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import {
   acquireProcessLock,
   readPrivateFile,
@@ -44,21 +45,21 @@ function managedBuyer(
     // Packaged releases upload receipts to the metrics collector; development runs do not.
     app.isPackaged ? app.getVersion() : undefined,
   );
+  const fork = (args: string[]) =>
+    utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
+      cwd: profile,
+      stdio: 'ignore',
+      env: environment,
+    });
   const service = new ManagedBuyer(
     (_home, _token, maxAtomic, autoPrices) =>
-      utilityProcess.fork(
-        join(directory, DESKTOP_X402.SERVICE_FILE),
+      fork(
         maxAtomic === undefined
           ? []
           : [
               maxAtomic,
               ...(autoPrices === undefined ? [] : [JSON.stringify(autoPrices)]),
             ],
-        {
-          cwd: profile,
-          stdio: 'ignore',
-          env: environment,
-        },
       ),
     () => client.disconnect(),
   );
@@ -67,6 +68,27 @@ function managedBuyer(
       start: (maxAtomic, autoPrices) =>
         service.start(profile, undefined, maxAtomic, autoPrices),
       stop: () => service.stop(),
+      stopWhenIdle: () =>
+        service.stopWhenIdle(() => {
+          if (!client.policy()) void managed.start().catch(() => {});
+        }),
+      setRenewalBudget: (amount) =>
+        new Promise<void>((resolve, reject) => {
+          const writer = fork([
+            BUYER_SIDECAR.SET_RENEWAL,
+            JSON.stringify(amount),
+          ]);
+          const timeout = setTimeout(
+            () => writer.kill(),
+            DESKTOP_X402.START_MS,
+          );
+          writer.once('exit', (code) => {
+            clearTimeout(timeout);
+            if (code === 0) resolve();
+            else
+              reject(new Error('Could not save the channel renewal budget.'));
+          });
+        }),
       close: () => service.close(),
     },
     client,
@@ -126,6 +148,7 @@ export function registerDesktopX402(
     environment,
     () => client.policy(),
     () => client.managed(),
+    (seller) => client.inspectChannel(seller),
     resolveOffer.resolve,
   );
   const owner = frameOwner(window);
@@ -136,7 +159,8 @@ export function registerDesktopX402(
     (url) => shell.openExternal(url),
     {
       ...managed,
-      review: (ref, policy) => reviewDesktopCharge(environment, ref, policy),
+      review: (ref, policy, signal) =>
+        reviewDesktopCharge(environment, ref, policy, signal),
     },
     (value) => clipboard.writeText(value),
     (progress) =>

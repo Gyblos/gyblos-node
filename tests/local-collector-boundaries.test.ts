@@ -118,6 +118,29 @@ void test('local collector applies buyer quotas and resets the window while reta
     f.entry.receipt,
   );
 });
+void test('local collector admission survives the clock jumping backwards', async (context) => {
+  const f = await managedReceiptFixture(context);
+  let now = 10_000_000;
+  const server = f.manage(
+    await startLocalCollector({
+      ...options(f.path, f.entry.receipt.seller.record.buyerNodeId),
+      now: () => now,
+    }),
+  );
+  for (let index = 0; index < 10; index++)
+    assert.equal(
+      (await raw(server.url, receiptBytes(f.entry.receipt), {})).status,
+      200,
+    );
+  assert.equal(
+    (await raw(server.url, receiptBytes(f.entry.receipt), {})).status,
+    429,
+  );
+  now -= 30000;
+  const result = await raw(server.url, receiptBytes(f.entry.receipt), {});
+  assert.equal(result.status, 200);
+});
+
 void test('local collector cuts off a slow body and releases its buyer admission', async (context) => {
   const f = await managedReceiptFixture(context);
   const server = f.manage(
@@ -308,4 +331,31 @@ void test('local collector has one storage cleanup owner when the port is occupi
     await openRetainedReceiptStore({ path, retentionMs: 100, now: () => 1000 }),
   );
   await reopened.close();
+});
+
+void test('admission no longer re-parses a receipt the store layer validates', async (context) => {
+  const f = await managedReceiptFixture(context);
+  const server = f.manage(
+    await startLocalCollector(
+      options(f.path, f.entry.receipt.seller.record.buyerNodeId),
+    ),
+  );
+  const body = receiptBytes(f.entry.receipt);
+  const marker = f.entry.receipt.seller.record.requestDigest;
+  const original = JSON.parse;
+  let parses = 0;
+  JSON.parse = ((value: unknown, ...rest: unknown[]) => {
+    if (typeof value === 'string' && value.includes(marker)) parses += 1;
+    return (original as (...args: unknown[]) => unknown).call(
+      JSON,
+      value,
+      ...rest,
+    );
+  }) as typeof JSON.parse;
+  try {
+    assert.equal((await raw(server.url, body, {})).status, 200);
+  } finally {
+    JSON.parse = original;
+  }
+  assert.equal(parses, 2);
 });

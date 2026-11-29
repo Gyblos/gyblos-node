@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { TextLink } from '../../../components/board/text-link';
 import { OfferPriceHistory } from '../../../components/offer-price-history';
 import { PageFrame } from '../../../components/page-frame';
 import { QueryRegion } from '../../../components/query-region';
@@ -15,6 +15,8 @@ import { getDiscovery } from '../../../lib/discovery-render';
 import { short } from '../../../lib/format';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
+import { lifetimeWindow } from '../../../lib/range';
+import { requestNow } from '../../../lib/request-now';
 import { sellerHref } from '../../../lib/seller-identity';
 import { missingSellerHistory, sellerNodeId } from '../../../lib/seller-page';
 import { sellerProfile, unknownSeller } from '../../../lib/seller-profile';
@@ -55,8 +57,13 @@ export default async function SellerPage({ params, searchParams }: Props) {
   const days = rangeOf(query, 'activity');
   const [snapshot, stats, history] = await Promise.all([
     getDiscovery(),
-    getSellerStats(nodeId, ALL_TIME),
-    getOfferPriceHistory({ nodeId, days, closed: query.closed }),
+    getSellerStats(
+      nodeId,
+      lifetimeWindow(requestNow()),
+      [{ day: ALL_TIME }],
+      false,
+    ),
+    getOfferPriceHistory({ nodeId, days }),
   ]);
   if (
     unknownSeller(nodeId, snapshot, stats) &&
@@ -74,12 +81,12 @@ export default async function SellerPage({ params, searchParams }: Props) {
         <SellerProfileSection
           nodeId={nodeId}
           directory={
-            <Link
-              className="hover:text-ink hover:underline"
+            <TextLink
+              variant="quiet"
               href={directoryHref(PAGES.sellers, query, 'activity')}
             >
               All sellers →
-            </Link>
+            </TextLink>
           }
         />
       </Suspense>
@@ -87,7 +94,7 @@ export default async function SellerPage({ params, searchParams }: Props) {
         <Suspense fallback={<Loading cards />}>
           <SellerActivity nodeId={nodeId} query={query} />
         </Suspense>
-        <OfferPriceHistory history={history} />
+        <OfferPriceHistory history={history} models={snapshot.models} />
       </QueryRegion>
       <Suspense fallback={<Loading />}>
         <SellerTxs nodeId={nodeId} query={query} />

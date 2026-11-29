@@ -5,9 +5,10 @@ import { operationHref, txRow } from '../lib/chain-txs-shape';
 import { PAGES, PAGING } from '../lib/constants';
 import type { OfferedModel } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
-import { count, pricePerMtok, utc } from '../lib/format';
+import { count, pricePerMtok, type ZoneFormat } from '../lib/format';
 import { modelKey } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import {
   emptySellersMessage,
   githubByNode,
@@ -61,7 +62,7 @@ const sortOffers = {
     BigInt(model.pricing.outputAtomicPerMtok),
 };
 const OPERATION_HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   { label: 'USDC', right: true },
   { label: 'Signature' },
@@ -107,10 +108,12 @@ function OfferTerms({ model }: { model: OfferedModel }) {
 
 export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
   const snapshot = await getDiscovery();
+  const { format } = await requestTimeZone();
   if (snapshot.error)
     return <Unavailable title={OFFERS} anchors={[PAGING.anchors.sellers]} />;
   const accounts = githubByNode(snapshot.network);
   const names = namesByNode(snapshot.network);
+  const catalog = snapshot.models;
   const sellers = query.verified
     ? verifiedOnly(snapshot.sellers, accounts)
     : snapshot.sellers;
@@ -139,7 +142,7 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
         {count(models)} {models === 1 ? 'model' : 'models'} ·{' '}
         {count(sellers.length)} {query.verified ? 'verified ' : ''}
         {sellers.length === 1 ? 'seller' : 'sellers'} online · Updated{' '}
-        {utc(snapshot.datedAt ?? snapshot.generatedAt)}
+        {format.zoned(snapshot.datedAt ?? snapshot.generatedAt)}
       </p>
       <Table
         head={OFFERS_HEAD}
@@ -154,18 +157,14 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
             className="border-t border-line"
           >
             <td className={td}>
-              <ModelName {...model} days={days} closed />
+              <ModelName {...model} days={days} models={catalog} />
             </td>
             <td className={td}>
               <SellerCell
                 nodeId={seller.nodeId}
                 github={accounts.get(seller.nodeId) ?? null}
                 name={names.get(seller.nodeId)}
-                href={sellerHref(seller.nodeId, {
-                  ...query,
-                  days,
-                  closed: true,
-                })}
+                href={sellerHref(seller.nodeId, { ...query, days })}
               >
                 <Addr value={seller.owner} />
               </SellerCell>
@@ -185,7 +184,10 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
 }
 
 export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
-  const page = await getTransactionTable(query);
+  const [page, { format }] = await Promise.all([
+    getTransactionTable(query),
+    requestTimeZone(),
+  ]);
   if (page.error)
     return (
       <Unavailable title={OPERATIONS} anchors={[PAGING.anchors.transactions]} />
@@ -206,7 +208,9 @@ export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
           const row = txRow(tx, new Map(), page.treasury);
           return (
             <tr key={row.key} className="border-t border-line">
-              <td className={timeCell}>{row.time}</td>
+              <td className={timeCell} title={format.zoned(row.at)}>
+                {format.minute(row.at)}
+              </td>
               <td className={td}>
                 <OperationChip kind={row.kind} />
               </td>

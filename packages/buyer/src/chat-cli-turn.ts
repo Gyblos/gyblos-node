@@ -1,5 +1,5 @@
 // Performs one bounded interactive request to the local buyer, never retries or follows redirects.
-import { LOCALHOST, PORTS, ROUTES, UNITS } from '@gyblos/config';
+import { LOCALHOST, PORTS, ROUTES } from '@gyblos/config';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
@@ -17,6 +17,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { createChatText } from './chat-cli-text';
 import {
@@ -24,11 +25,11 @@ import {
   BUYER_SELECTION_CODES,
   CHAT_INPUT_BYTES,
   CHAT_TURN_STATUSES,
+  CHAT_TURN_TIMEOUT_MS,
   FREE_BUYER,
   FREE_BUYER_CODES,
   PAID_BUYER,
   PAID_BUYER_CODES,
-  PAID_BUYER_HTTP_MS,
   PAID_VERDICTS,
 } from './constants';
 
@@ -72,7 +73,7 @@ const BOUNDS = {
   responseBytes:
     FREE_STREAM.totalBytes * SSE_FRAMING.jsonExpansion +
     FREE_STREAM.maxEvents * SSE_FRAMING.envelopeBytes,
-  timeoutMs: PAID_BUYER_HTTP_MS + UNITS.millisecondsPerSecond,
+  timeoutMs: CHAT_TURN_TIMEOUT_MS,
 } as const;
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -213,12 +214,14 @@ export async function chatTurn(
     CHAT_INPUT_BYTES,
   );
   if (!messages) return { status: CHAT_TURN_STATUSES.REJECTED };
+  const idle = new AbortController();
+  const timer = idleTimeout(() => idle.abort(), BOUNDS.timeoutMs);
   const signal = AbortSignal.any([
-    AbortSignal.timeout(BOUNDS.timeoutMs),
+    idle.signal,
     ...(options.signal ? [options.signal] : []),
   ]);
-  if (signal.aborted) return { status: CHAT_TURN_STATUSES.REJECTED };
   try {
+    if (signal.aborted) return { status: CHAT_TURN_STATUSES.REJECTED };
     const response = await request(
       `http://${LOCALHOST}:${PORTS.buyerProxy}${ROUTES.inference}`,
       {
@@ -247,9 +250,11 @@ export async function chatTurn(
         ?.startsWith(FREE_BUYER.streamContentType)
     )
       return { status: CHAT_TURN_STATUSES.UNCERTAIN };
-    return await readStream(response.body, options);
+    return await readStream(response.body, options, () => timer.refresh());
   } catch {
     return { status: CHAT_TURN_STATUSES.UNCERTAIN };
+  } finally {
+    timer.close();
   }
 }
 
@@ -301,6 +306,7 @@ const uncertain = (requestDigest?: string): ChatTurnResult =>
 async function readStream(
   body: ReadableStream<Uint8Array>,
   options: ChatTurnOptions,
+  progress: () => void,
 ): Promise<ChatTurnResult> {
   const reader = body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -358,6 +364,8 @@ async function readStream(
           const delta = record(choice?.delta);
           if (!choice || !delta) throw new Error('choice');
           output.append(delta.content);
+          if (typeof delta.content === 'string' && delta.content.length)
+            progress();
           if (choice.finish_reason !== null) {
             terminal = completeResult(choice, body, options);
           }

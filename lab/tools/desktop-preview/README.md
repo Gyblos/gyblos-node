@@ -16,11 +16,20 @@ Open `http://127.0.0.1:5196/?screen=connections&connection-state=ready`. The
 an unconfigured example. Subsequent navigation uses the normal desktop controls.
 The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
 `limit=0&keys=empty` for the free-models-only limit without earlier spending.
-Account-wide settings start off: use `fallback=on` for the free-model fallback
-and `testnet=hidden` for the post-launch network menu without Testnet. Example
-changes last only until the page reloads. A copied API key is deliberately
-invalid. Connection examples can be copied from the setup guide on the
-Connections screen.
+Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
+review the balance while its synthetic check is still in progress. Account-wide
+settings start off: use `fallback=on` for the free-model fallback and
+`testnet=hidden` for the post-launch network menu without Testnet. The Testnet
+switch stays in the URL across reloads; other example changes last only until
+the page reloads. A copied API key is deliberately invalid. Connection examples
+can be copied from the setup guide on the Connections screen.
+
+Open `?screen=models&channel=unknown` to review paid channel status. The fixture
+also accepts `eligible`, `expired` and `settled`. **Check status** on the
+unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
+`wallet=zero` to inspect wallet evidence independently. The
+`reservation=pending` fixture shows the reserved amount, usage approval and
+settlement separately.
 
 ## Approved brand assets
 
@@ -76,6 +85,12 @@ app version and, with `update=available`, an "Update to" button for a synthetic
 newer version. The button opens a dialog; nothing is downloaded and no release
 page is opened. Open `review=system-status` to start with the checklist open,
 combined with `node-state=error` or `backup=needed`.
+
+Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
+shared-key spending record under review, an unfinished code block and a newer
+draft. Use `review=declined-turn` to edit a refused question while keeping a
+newer draft in its conversation. Use `review=paypal-turn` for an interrupted
+PayPal response.
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

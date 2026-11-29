@@ -1,11 +1,13 @@
 // Checkpoints wrap the common generation lifecycle. Only certified prefixes become payable; no engine retry.
-import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
+import { randomBytes } from 'node:crypto';
+
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BATCH_CHANNEL,
   batchFail,
+  batchRequestMs,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
@@ -87,6 +89,9 @@ async function sendBlock(
     usage: { inputTokens: state.inputTokens, outputTokens },
     bill: blockBill(state, blockCharge(state, outputTokens)),
     terminal,
+    salt: terminal
+      ? randomBytes(SESSION_BLOCKS.saltBytes).toString('hex')
+      : null,
   };
   const intent: SessionBlockIntent = {
     index: state.index,
@@ -101,9 +106,9 @@ async function sendBlock(
   await state.exchange(frame, async (voucher) => {
     check();
     await state.session.acceptBlock(intent, voucher, state.peer);
-    check();
+    if (!terminal) check();
   });
-  check();
+  if (!terminal) check();
   state.delivered = end;
   state.approvedTokens = outputTokens;
   state.index++;
@@ -172,7 +177,7 @@ export async function createSellerBlockPlan(
   )
     return batchFail(SESSION_CODES.LIMIT);
   const deadline = Math.min(
-    options.now() + TRANSPORT_TIMEOUTS.requestMs,
+    options.now() + batchRequestMs(request.input),
     options.terms.expiresAt - BATCH_SESSION_DEFAULTS.operationMs,
   );
   const pending = {

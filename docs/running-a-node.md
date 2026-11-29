@@ -813,8 +813,12 @@ Then run `gyblos seller init`,
 the machine's own Ollama as in [Without Docker](#without-docker).
 `gyblos seller status` says to update with `npm install -g gyblos@latest` and
 then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). `npx gyblos` runs commands, but the
-service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+nvm-managed Node follows that Node version). A service that still starts the
+seller with the removed `gyblos start` is flagged by `gyblos seller status`, and
+`gyblos seller service restart` refuses it, or a definition it cannot read, with
+`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
+run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -877,13 +881,14 @@ The build checks the Node archive against the SHA-256 pinned in
 for a local build of this machine's target, with no download.
 
 The packaged seller keeps its home and `config.toml` in `~/.gyblos` and runs as
-`gyblos start`; `gyblos seller service install` makes the service run the
+`gyblos seller start`; `gyblos seller service install` makes the service run the
 launcher.
 
 ## Buyer
 
-The local buyer runs from a checkout; the installers and the npm package contain
-the seller only. The
+The packaged release (the npm package and the native archives) runs the local
+buyer as `gyblos buyer <command>`; from a checkout the `pnpm buyer*` scripts run
+the same commands. The
 [desktop app](https://docs.gyblos.com/en/buyers/desktop-app) runs the same buyer
 for people who do not use a terminal.
 
@@ -915,10 +920,11 @@ endpoints on `127.0.0.1:4031`:
 | `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One request at a time (`PAID_BUYER_BUSY`)     |
 | `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller |
 
-Both use the same `selection.json`. Every `pnpm buyer*` script runs the one
-buyer executable, `apps/buyer/src/bin.ts`, with a subcommand: `start`, `free`,
-`chat`, `init`, `setup`, `auto`, `agent` or `withdraw`.
-`node --import tsx apps/buyer/src/bin.ts --help` lists them; `pnpm buyer --help`
+Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
+with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
+`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
+packaged release runs the same commands as `gyblos buyer <command>`, with its
+home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
 does not, because that script already passes `start`. Client setup, formats,
 tools, coding agents and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
@@ -1011,8 +1017,9 @@ to at most 32768 (default 4096, the sellers' default answer limit; a seller
 refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `pnpm buyer:init` or
-`node:setup`), `SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
+and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+`gyblos setup --role buyer` when the buyer settings already exist),
+`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
 `SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
 `IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
 `SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
@@ -1033,6 +1040,17 @@ details matter when you change or debug the endpoint:
   text. A body declared larger than 384 KiB gets 413 before it is read; a larger
   streamed body gets the same 413 once it passes the limit. Both close the
   connection. Requests must send `Content-Type: application/json`.
+- **History tolerance.** In the Chat Completions format, prompt-cache marks
+  (`cache_control`) on messages and text parts, and another provider's reasoning
+  (`reasoning`, `reasoning_content`, `reasoning_details`) on a message are
+  ignored, never sent to a seller. A `system` message later in the conversation
+  is added to the leading instructions, as the Anthropic format does, instead of
+  being refused; the Responses route keeps it in place as user text.
+- **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
+  `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
+  refused for the whole list; the other limits name the tool by its index
+  (`tools[3]: ...`). A description longer than 8 KiB is shortened to fit rather
+  than refused.
 - **Browser isolation.** Invalid UTF-8, requests with an `Origin` header and
   other content types get 400, and a foreign `Host` gets 421, so a web page
   cannot reach the endpoint. There is no CORS.
@@ -1047,14 +1065,30 @@ details matter when you change or debug the endpoint:
   is `response.failed` with code `invalid_prompt` and the Gyblos code in
   `gyblos_code`. A conversation larger than the network carries, or one a seller
   refuses as too long, gets `context_length_exceeded`, so Codex compacts it.
+- **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
+  the chosen seller's advertised context, estimating four bytes per token of the
+  conversation and tools; the answer then ends with finish reason `length` if it
+  runs out. A seller that would leave less than 256 tokens (or less than the
+  requested limit, if smaller) for the answer does not receive the prompt, and
+  the buyer tries another seller, on the free route, through a session and with
+  an API key alike. Offers that meter declared usage are fitted with the same
+  count their seller admits by (`DECLARED_METER`). When no seller can hold the
+  conversation, when a seller refuses it as too long before answering, or when
+  it is over this endpoint's own size or message count, the error is a 400 that
+  coding agents read as a full context: in the OpenAI format `code` is
+  `context_length_exceeded` (the Gyblos code in `gyblos_code`) and the message
+  says the request exceeds the maximum context length; in the Anthropic format
+  the message starts with `prompt is too long`. OpenCode and Claude Code then
+  compact the conversation instead of stopping. A network where every fitting
+  seller is cooling down still answers 503 with `Retry-After`.
 - **Status codes.** 400 for an invalid request or one beyond the quote's limits,
-  413 for an oversized body, 429 when the endpoint already runs as many requests
-  as it can (safe to retry), 503 when no seller could take the request, 504 when
-  the 180-second deadline expires, and 500 for an unexpected failure. Whenever
-  the prompt may already have reached a seller, or the request is the caller's
-  fault, the error carries `x-should-retry: false`. Clients that retry 5xx on
-  their own must check it: a retry would resend the prompt, possibly to another
-  seller.
+  413 for an oversized body, 429 when the local admission queue is full (safe to
+  retry), 503 when no seller could take the request, 504 when the deadline
+  expires. Expiry in the local queue sets `gyblos_never_sent: true` and is safe
+  to retry. An unexpected failure returns 500. Whenever the prompt may already
+  have reached a seller, or the request is the caller's fault, the error carries
+  `x-should-retry: false`. Clients that retry 5xx on their own must check it: a
+  retry would resend the prompt, possibly to another seller.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
@@ -1128,6 +1162,11 @@ Paid execution is devnet only and needs:
   and `asset` the role's mint, with `maxAtomic` the maximum charge for one
   response and `priceCeilings` the highest prices it accepts (protocol fee
   included).
+
+A paid request above 128 output tokens or 64 KiB of input needs an updated
+seller, and runs for at most 20 minutes; a seller can turn these off with
+`[limits] long_requests = false`. See
+[long requests](payment-sessions.md#long-requests).
 
 If a channel needs recovery, stop the buyer and follow the
 [channel recovery guide](recovery.md#reusable-batch-recovery). Never reset or

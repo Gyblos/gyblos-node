@@ -74,6 +74,7 @@ export async function generateInference(options: {
   onText?: (text: string) => Promise<void>;
   check?: () => void;
   generated?: (durationNs: number) => void;
+  onFragment?: () => Promise<void>;
 }): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
@@ -86,6 +87,7 @@ export async function generateInference(options: {
       ? { toolChoice: options.input.toolChoice }
       : {}),
     signal: options.signal,
+    ...(options.onFragment && { onFragment: options.onFragment }),
     ...(options.onText ? { onText: options.onText } : {}),
   });
   options.signal.throwIfAborted();
@@ -155,6 +157,25 @@ export function verifyInferenceUsage(
   )
     throw new InferenceError(INFERENCE_CODES.INVALID);
   return { inputTokens, outputTokens };
+}
+
+export function verifyInferenceClaim(
+  input: InferenceBuildInput,
+  usage: InferenceResult['usage'],
+  meter: ChatTokenizer,
+): InferenceResult['usage'] {
+  if (inferenceNeedsTools(input) && !meter.output)
+    throw new InferenceError(INFERENCE_CODES.UNSUPPORTED);
+  const inputTokens = meter.chat(input.messages, input.tools, input.toolChoice);
+  if (
+    !Number.isSafeInteger(inputTokens) ||
+    inputTokens !== usage.inputTokens ||
+    !Number.isSafeInteger(usage.outputTokens) ||
+    usage.outputTokens < 0 ||
+    usage.outputTokens > input.maxTokens
+  )
+    throw new InferenceError(INFERENCE_CODES.INVALID);
+  return { inputTokens, outputTokens: usage.outputTokens };
 }
 
 // A nonterminal checkpoint includes the space proving the preceding prefix is stable, but does not

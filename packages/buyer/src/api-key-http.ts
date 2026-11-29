@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';
 import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -13,6 +14,7 @@ import {
   parseBuyerApiKeyCommand,
 } from '@gyblos/protocol/buyer-api-keys';
 
+import { UnsentKeyReview } from './api-key-execution';
 import { FREE_BUYER } from './constants';
 import type { ChatErrorView } from './free-http';
 
@@ -102,11 +104,14 @@ export function buyerApiKeyErrorView(
         : error.code === BUYER_KEY_CODES.REVOKED
           ? HTTP_STATUS.forbidden
           : HTTP_STATUS.badRequest,
-    neverSent: error.code !== BUYER_KEY_CODES.REVIEW,
+    neverSent:
+      error.code !== BUYER_KEY_CODES.REVIEW || error instanceof UnsentKeyReview,
     stop: {},
     detail:
       error.code === BUYER_KEY_CODES.LIMIT
         ? 'The API key spend limit cannot cover this request.'
-        : undefined,
+        : error.code === BUYER_KEY_CODES.REVIEW
+          ? channelBlockerMessage(BUYER_KEY_CODES.REVIEW)
+          : undefined,
   };
 }

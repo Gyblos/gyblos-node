@@ -7,21 +7,35 @@ import {
   Wallet,
 } from 'lucide-react';
 
-import { type NetworkBuyers, type NetworkDay } from '../lib/collector';
-import { DISPLAY, PAGING } from '../lib/constants';
-import { count, usdcDecimal } from '../lib/format';
+import {
+  getCompleteDays,
+  type NetworkBuyers,
+  type WindowDay,
+} from '../lib/collector';
+import {
+  ALL_TIME,
+  DISPLAY,
+  PAGING,
+  RANGE,
+  type BucketUnit,
+} from '../lib/constants';
+import { getDiscovery } from '../lib/discovery-render';
+import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import type { RangeDays } from '../lib/range';
+import { requestWindow } from '../lib/request-window';
 import {
-  buyersText,
+  completeDaysText,
   countText,
   dailyRequests,
   latencyText,
   observedSum,
+  periodColumn,
   rateText,
-  relayText,
   sideFigures,
   summarizeUsage,
+  unservedBaseline,
+  unservedTotal,
   type SideFigures,
 } from '../lib/usage';
 import type { readComparison } from './activity-report';
@@ -30,20 +44,11 @@ import { BarChartCard } from './board/bar-chart-card';
 import { delta, type Delta } from './board/delta';
 import { StatCard } from './board/stat-card';
 import { BuyersCard } from './buyers-card';
+import { DemandTable } from './demand-table';
 import { pagedRows, Pager } from './pager';
 import { StatsBreakdown } from './stats-breakdown';
-import {
-  EmptyRow,
-  ModelName,
-  numberCell,
-  prefixedColumn,
-  SectionTitle,
-  SideCells,
-  sideColumns,
-  Table,
-  td,
-  Unavailable,
-} from './ui';
+import { EmptyRow, SideCells, sideColumns, Table, td, Unavailable } from './ui';
+import { NetworkUtcDays } from './utc-days-table';
 
 function FigureCells({ free, paid }: { free: SideFigures; paid: SideFigures }) {
   return (
@@ -96,11 +101,6 @@ function changes(
         ? delta(current.authorized, previous.authorized)
         : null,
     ],
-    unserved: [
-      current.active.some((row) => row.demand.length) && previous.unserved > 0
-        ? delta(current.unserved, previous.unserved, 'down')
-        : null,
-    ],
   };
 }
 
@@ -110,11 +110,13 @@ function UsageCards({
   usage,
   change,
   buyers,
+  unserved,
   days,
 }: {
   usage: ReturnType<typeof summarizeUsage>;
   change: ReturnType<typeof changes>;
   buyers: NetworkBuyers | null;
+  unserved: { total: number | null; change: Delta | null };
   days: RangeDays;
 }) {
   const { free, paid } = usage;
@@ -176,12 +178,50 @@ function UsageCards({
         icon={CircleOff}
         label="Unserved demand"
         hint="Requests buyers could not get served: no seller offered the model, or the seller refused."
-        value={counted(usage.unserved)}
-        deltas={change?.unserved ?? [null]}
+        value={counted(unserved.total)}
+        deltas={[unserved.change]}
+        caption={completeDaysText(days)}
       />
     </div>
   );
 }
+
+async function readUsage(
+  days: RangeDays,
+  reportPromise: ReturnType<typeof readComparison>,
+) {
+  const all = days === ALL_TIME;
+  const [report, complete, recent, before, range] = await Promise.all([
+    reportPromise,
+    getCompleteDays(days),
+    all ? getCompleteDays(RANGE.allComparisonDays) : null,
+    getCompleteDays(all ? RANGE.allComparisonDays : days, true),
+    requestWindow(days),
+  ]);
+  return {
+    report,
+    complete,
+    unservedChange: unservedDelta(unservedBaseline(recent ?? complete, before)),
+    unit: range.window.unit,
+  };
+}
+
+const unservedDelta = (
+  baseline: { current: number; previous: number } | null,
+) => (baseline ? delta(baseline.current, baseline.previous, 'down') : null);
+
+function reportChanges(report: Awaited<ReturnType<typeof readComparison>>) {
+  const previous = report.comparable ? report.previous.source : null;
+  return changes(
+    summarizeUsage({ days: report.compared.source?.days ?? [] }),
+    previous ? summarizeUsage(previous) : null,
+  );
+}
+
+const usageFocus = (query: ExplorerQuery) =>
+  query.metric === 'tokens' || query.metric === 'requests'
+    ? query.metric
+    : undefined;
 
 export async function UsageSection({
   query,
@@ -191,11 +231,12 @@ export async function UsageSection({
   reportPromise: ReturnType<typeof readComparison>;
 }) {
   const days = query.days;
-  const report = await reportPromise;
-  const focus =
-    query.metric === 'tokens' || query.metric === 'requests'
-      ? query.metric
-      : undefined;
+  const discovery = getDiscovery();
+  const { report, complete, unit, ...read } = await readUsage(
+    days,
+    reportPromise,
+  );
+  const focus = usageFocus(query);
   const snapshot = report.period.source;
   if (!snapshot)
     return (
@@ -205,13 +246,13 @@ export async function UsageSection({
       />
     );
   const usage = summarizeUsage(snapshot);
-  const change = changes(
-    summarizeUsage({ days: report.compared.source?.days ?? [] }),
-    report.compared.source?.version &&
-      report.compared.source.version === report.previous.source?.version
-      ? summarizeUsage(report.previous.source)
-      : null,
-  );
+  const demand = complete.error ? null : summarizeUsage(complete);
+  const models = demand?.demand.length ? (await discovery).models : {};
+  const change = reportChanges(report);
+  const unserved = {
+    total: complete.error ? null : unservedTotal(complete.days),
+    change: read.unservedChange,
+  };
   return (
     <section aria-labelledby="usage">
       <h2 id="usage" className="mb-5 text-title-2-medium">
@@ -219,35 +260,53 @@ export async function UsageSection({
       </h2>
       {focus && (
         <div className="mb-6">
-          <StatsBreakdown query={query} report={report} metric={focus} />
+          <StatsBreakdown
+            query={query}
+            report={report}
+            metric={focus}
+            unit={unit}
+          />
         </div>
       )}
       <UsageCards
         usage={usage}
         change={change}
-        buyers={snapshot.buyerTotals}
+        buyers={complete.buyerTotals}
+        unserved={unserved}
         days={days}
       />
       <RequestCharts
         days={snapshot.days}
         dates={report.period.dates}
         change={change?.requests ?? null}
+        unit={unit}
       />
-      {!focus && <DailyTable query={query} days={usage.active} />}
-      <DemandTable query={query} demand={usage.demand} />
+      {!focus && (
+        <>
+          <DailyTable query={query} days={usage.active} unit={unit} />
+          <NetworkUtcDays query={query} days={complete.days} range={days} />
+        </>
+      )}
+      <DemandTable
+        query={query}
+        demand={demand?.demand ?? []}
+        models={models}
+        days={days}
+      />
     </section>
   );
 }
 
-// Small multiples, never stacked: free and paid requests per day, each in its own chart.
 function RequestCharts({
   days,
   dates,
   change,
+  unit,
 }: {
-  days: NetworkDay[];
+  days: WindowDay[];
   dates: string[];
   change: (Delta | null)[] | null;
+  unit: BucketUnit;
 }) {
   const series = dailyRequests(days, dates);
   const chart = (side: 'free' | 'paid') =>
@@ -262,14 +321,14 @@ function RequestCharts({
   return (
     <div className="mt-6 grid gap-3 sm:mt-8 md:grid-cols-2">
       <BarChartCard
-        title="Free requests per day"
+        title={`Free requests per ${unit}`}
         kind="count"
         change={change?.[0]}
         total={total('free')}
         points={chart('free')}
       />
       <BarChartCard
-        title="Paid requests per day"
+        title={`Paid requests per ${unit}`}
         kind="count"
         change={change?.[1]}
         total={total('paid')}
@@ -282,37 +341,37 @@ function RequestCharts({
 function DailyTable({
   query,
   days,
+  unit,
 }: {
   query: ExplorerQuery;
-  days: NetworkDay[];
+  days: WindowDay[];
+  unit: BucketUnit;
 }) {
   const page = pagedRows(query, 'daily', [...days].reverse(), true, {
     day: (day) => day.day,
   });
   const head = [
-    { label: 'Day (UTC)', sort: 'day', ascendingFirst: true },
+    { label: periodColumn(unit), sort: 'day', ascendingFirst: true },
     ...sideColumns('Requests'),
     ...sideColumns('Success'),
     ...sideColumns('Output tokens'),
     ...sideColumns('Seller first token p50'),
     ...sideColumns('Input tokens'),
-    ...sideColumns('Buyers'),
-    { label: 'Relay', right: true },
   ];
   return (
     <section id={PAGING.anchors.daily} className="mt-10 scroll-mt-4">
       <Table
-        heading={<h2 className="text-xl font-medium">Daily</h2>}
-        compactLabel="Daily usage metrics"
+        heading={<h2 className="text-title-3-medium">By {unit}</h2>}
+        compactLabel={`Usage metrics by ${unit}`}
         minWidth={DISPLAY.dailyTable}
         head={head}
         sorting={{ query, table: 'daily' }}
-        footer={<Pager label="Daily" view={tablePager(query, 'daily', page)} />}
+        footer={
+          <Pager label={`By ${unit}`} view={tablePager(query, 'daily', page)} />
+        }
       >
         {days.length ? null : (
-          <EmptyRow columns={head.length}>
-            No daily activity in this range.
-          </EmptyRow>
+          <EmptyRow columns={head.length}>No activity in this range.</EmptyRow>
         )}
         {page.rows.map((day) => (
           <tr key={day.day} className="border-t border-line">
@@ -326,67 +385,9 @@ function DailyTable({
               paid={day.paid?.tokens.input ?? null}
               show={(value) => (value === null ? '—' : countText(value))}
             />
-            <SideCells free={day.free} paid={day.paid} show={buyersText} />
-            <td className={numberCell}>{relayText(day)}</td>
           </tr>
         ))}
       </Table>
     </section>
-  );
-}
-
-function DemandTable({
-  query,
-  demand,
-}: {
-  query: ExplorerQuery;
-  demand: [string, number][];
-}) {
-  const page = pagedRows(query, 'demand', demand, true, {
-    requests: ([, requests]) => requests,
-  });
-  return (
-    <>
-      <SectionTitle id={PAGING.anchors.demand} title="Unserved demand" />
-      <Table
-        minWidth={DISPLAY.narrowTable}
-        sorting={{ query, table: 'demand' }}
-        head={[
-          prefixedColumn('Requested model', 'model'),
-          {
-            label: 'Requests',
-            right: true,
-            sort: 'requests',
-            ascendingFirst: true,
-          },
-        ]}
-        footer={
-          <Pager
-            label="Unserved demand"
-            view={tablePager(query, 'demand', page)}
-          />
-        }
-      >
-        {!page.total && (
-          <EmptyRow columns={2}>
-            No published unserved demand in this period.
-          </EmptyRow>
-        )}
-        {page.rows.map(([model, requests]) => (
-          <tr key={model} className="border-t border-line">
-            <td className={td}>
-              <ModelName
-                days={query.days}
-                closed={query.closed}
-                modelId={model}
-                variant={null}
-                quantization={null}
-              />
-            </td>
-            <td className={numberCell}>{count(requests)}</td>
-          </tr>
-        ))}
-      </Table>
-    </>
   );
 }

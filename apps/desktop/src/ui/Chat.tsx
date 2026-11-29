@@ -25,6 +25,7 @@ import {
 } from 'react';
 
 import { CHAT_STORAGE_STATE, DESKTOP_ACTIVITY } from '../constants';
+import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
 import {
   PAYMENT_METHOD,
   paypalDollars,
@@ -42,7 +43,11 @@ import type { ChatController } from './chat-controller';
 import { conversationSummary } from './chat-history';
 import { canSendPaypal, sendPaypalMessage } from './chat-paypal';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
-import { toggleToolSelection, type ChatMessage } from './chat-state';
+import {
+  MESSAGE_STATE,
+  toggleToolSelection,
+  type ChatMessage,
+} from './chat-state';
 import { ChatAnswer } from './ChatAnswer';
 import { ChatComposer } from './ChatComposer';
 import { ToolsDropdown } from './ChatTools';
@@ -56,6 +61,7 @@ import {
   MODEL_SOURCE,
 } from './constants';
 import type { DemoAuthorizationStatus } from './demo-account';
+import { FailedTurn } from './FailedTurn';
 import { Modal } from './Modal';
 import { ModelDropdown, type ModelOption } from './ModelDropdown';
 import { MotionPresence } from './Motion';
@@ -101,6 +107,7 @@ type Props = {
   models: readonly ModelOption[];
   onSelectModel: (id: string) => void;
   confirmedPolicy?: string;
+  replacement?: ReplacementTerms;
   onDefaultModel?: () => void;
   autoModels?: readonly string[];
   onAutoModel?: (name: string) => void;
@@ -163,6 +170,7 @@ export function Chat({
   models,
   onSelectModel,
   confirmedPolicy,
+  replacement,
   onDefaultModel,
   autoModels,
   onAutoModel,
@@ -190,8 +198,9 @@ export function Chat({
   const [reasoning, setReasoning] = useState<ReasoningSelection | null>(null);
   const usingPaypal = paymentMethod === PAYMENT_METHOD.PAYPAL;
   const usingX402 = !usingPaypal && !!x402;
-  const payer = x402?.state.policy?.payer;
-  const { funding, loading, refresh } = useBuyerFunding(
+  const policy = x402?.state.policy;
+  const payer = policy?.payer;
+  const { funding, loading, refresh, verify } = useBuyerFunding(
     payer,
     model.offerId,
     active && usingX402 && !!payer,
@@ -220,9 +229,10 @@ export function Chat({
     (freeOnly ||
       !x402.state.summary.active ||
       x402.state.summary.policy?.policyId === x402.state.policy.policyId);
-  const notice = usingPaypal
-    ? paypal.state.notice || session.notice
-    : session.notice;
+  const notice = session.noticeIsTurnFailure ? '' : session.notice;
+  const paypalNotice = paypal.state.noticeIsTurnFailure
+    ? ''
+    : paypal.state.notice;
   const [nearBottom, setNearBottom] = useState(true);
   const [modelPulse, setModelPulse] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -275,8 +285,38 @@ export function Chat({
                   model.name,
                 )
               : undefined;
+  const pinnedPaid =
+    usingX402 && !!model.offerId && !model.automatic && !model.free;
+  const channelNotice = pinnedPaid
+    ? loading
+      ? 'Checking finalized channel status…'
+      : pinnedFundingNotice(funding, policy, replacement)
+    : undefined;
+  const verification = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      verification.current = null;
+    },
+    [
+      active,
+      activeId,
+      model,
+      paymentMethod,
+      confirmedPolicy,
+      replacement,
+      session.draftRevision,
+      loadingHistory,
+      online,
+      busy,
+      x402Ready,
+      limitNotice,
+      payer,
+      policy?.policyId,
+    ],
+  );
   const canSend =
     !limitNotice &&
+    !channelNotice &&
     !loadingHistory &&
     online &&
     !busy &&
@@ -363,6 +403,12 @@ export function Chat({
     follow.current = true;
     setNearBottom(true);
   }
+  function editFailedQuestion(text: string) {
+    if (session.draft && session.draft !== text) reset(text);
+    else setDraft(text);
+    input.current?.focus();
+  }
+
   useImperativeHandle(ref, () => ({
     newChat: () => reset(),
     prefill: (text) => reset(text),
@@ -473,16 +519,28 @@ export function Chat({
     setNearBottom(true);
     input.current?.focus();
   }
-  function submit() {
+  function prepareChatSend() {
+    if (!session.messages.length) captureComposer();
+    follow.current = true;
+    setNearBottom(true);
+  }
+  async function submit() {
     if (!canSend || !session.draft.trim()) return;
     if (usingX402 && x402) {
       if (!x402Ready) {
         onReviewX402?.();
         return;
       }
-      if (!session.messages.length) captureComposer();
-      follow.current = true;
-      setNearBottom(true);
+      if (pinnedPaid) {
+        if (verification.current) return;
+        const token = Symbol();
+        verification.current = token;
+        const observation = await verify();
+        if (verification.current !== token) return;
+        verification.current = null;
+        if (pinnedFundingNotice(observation, policy, replacement)) return;
+      }
+      prepareChatSend();
       const id = crypto.randomUUID();
       const conversation = chat.startPaypal(
         session.draft,
@@ -529,14 +587,13 @@ export function Chat({
               id,
               result?.error ??
                 'Response unavailable. Review the chat budget in Payments before trying again.',
+              result?.failureReason,
             );
         });
       return;
     }
     if (usingPaypal) {
-      if (!session.messages.length) captureComposer();
-      follow.current = true;
-      setNearBottom(true);
+      prepareChatSend();
       void sendPaypalMessage(chat, paypal.chat, crypto.randomUUID());
       return;
     }
@@ -581,9 +638,9 @@ export function Chat({
         storageState === CHAT_STORAGE_STATE.PINS_UNAVAILABLE) && (
         <Note>{chatArchiveLabel(storageState)}</Note>
       )}
-      {usingPaypal && notice && (
+      {usingPaypal && paypalNotice && (
         <div className="paypal-chat-alert" role="status">
-          <p>{notice}</p>
+          <p>{paypalNotice}</p>
           <Button onClick={onReviewPaypal}>Review in Payments</Button>
         </div>
       )}
@@ -656,9 +713,7 @@ export function Chat({
                                 : 'Copy message'
                             }
                             title="Copy message"
-                            onClick={() => {
-                              void copy(user.text, user.id);
-                            }}
+                            onClick={() => void copy(user.text, user.id)}
                           >
                             {copied === user.id ? (
                               <Check size={14} />
@@ -683,15 +738,35 @@ export function Chat({
                   {answer && (
                     <ChatAnswer
                       message={answer}
+                      recovery={
+                        (answer.failureReason ||
+                          answer.state === MESSAGE_STATE.FAILED) && (
+                          <FailedTurn
+                            message={answer}
+                            onConnections={onConnections}
+                            onSellers={onBrowseModels}
+                            buyer={x402}
+                            separateDraft={
+                              !!user &&
+                              !!session.draft &&
+                              session.draft !== user.text
+                            }
+                            onReview={
+                              answer.paymentMethod === PAYMENT_METHOD.PAYPAL
+                                ? onReviewPaypal
+                                : onReviewX402
+                            }
+                            onEdit={() => user && editFailedQuestion(user.text)}
+                          />
+                        )
+                      }
                       run={session.run}
                       copied={copied === answer.id}
                       canReuse={
                         answer === session.messages.at(-1) && !!lastUser
                       }
                       reuseDisabled={busy || !online}
-                      onCopy={() => {
-                        void copy(answer.text, answer.id);
-                      }}
+                      onCopy={() => void copy(answer.text, answer.id)}
                       onReuse={() => {
                         if (!lastUser) return;
                         setDraft(lastUser.text);
@@ -738,6 +813,7 @@ export function Chat({
               buyer={x402}
               funding={funding}
               balanceStatus={balanceStatus}
+              checking={active && usingX402 && !!payer && loading}
             />
           )}
           <ChatComposer
@@ -753,7 +829,7 @@ export function Chat({
             }
             value={session.draft}
             onChange={setDraft}
-            onSubmit={submit}
+            onSubmit={() => void submit()}
           >
             <div className="composer-leading">
               <ModelDropdown
@@ -781,7 +857,6 @@ export function Chat({
                 }
                 networkOnly={usingX402}
                 funding={funding}
-                balanceStatus={balanceStatus}
                 refreshFunding={usingX402 && payer ? refresh : undefined}
                 showBrowse={!usingPaypal}
                 contextLabel={
@@ -875,7 +950,8 @@ export function Chat({
           )}
           <p className="composer-note" role="status">
             {limitNotice ||
-              (!usingPaypal && notice) ||
+              channelNotice ||
+              notice ||
               (busy && session.draft.trim()
                 ? run
                   ? 'Draft kept · stop or wait to send'

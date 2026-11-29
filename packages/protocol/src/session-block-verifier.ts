@@ -13,22 +13,22 @@ import {
   sessionBlockDigest,
   type SessionBlockBinding,
   type SessionCheckpoint,
+  type SessionSealed,
 } from './session-block-wire';
 
+interface Verified {
+  inputTokens: number;
+  outputTokens: number;
+  chargedAtomic: string;
+}
 export interface SessionBlockVerification {
   binding: SessionBlockBinding;
   request: SessionRequest;
   baseAtomic: string;
   depositAtomic: string;
   maxTokens: number;
-  verify(
-    text: string,
-    terminal: ExecutionResult | null,
-  ): Promise<{
-    inputTokens: number;
-    outputTokens: number;
-    chargedAtomic: string;
-  }>;
+  verify(text: string, terminal: ExecutionResult | null): Promise<Verified>;
+  claim(usage: SessionSealed['usage']): Promise<Verified>;
 }
 interface Transcript {
   binding: SessionBlockBinding;
@@ -38,6 +38,8 @@ interface Transcript {
   maximum: bigint;
   maxTokens: number;
   verify: SessionBlockVerification['verify'];
+  claim: SessionBlockVerification['claim'];
+  sealed?: SessionSealed;
   text: string;
   index: number;
   charged: bigint;
@@ -47,7 +49,7 @@ interface Transcript {
   ended: boolean;
   failed: boolean;
   wireBytes: number;
-  pending?: { digest: string; total: string; terminal: boolean };
+  pending?: { digest: string; total: string };
 }
 function bound(
   state: Transcript,
@@ -70,8 +72,9 @@ function budget(state: Transcript, value: unknown) {
 }
 function checked(
   state: Transcript,
-  block: SessionCheckpoint,
-  verified: Awaited<ReturnType<SessionBlockVerification['verify']>>,
+  block: Pick<SessionCheckpoint, 'usage' | 'bill'>,
+  terminal: boolean,
+  verified: Verified,
 ) {
   const amount = BigInt(controlAtomic(verified.chargedAtomic));
   if (
@@ -90,35 +93,39 @@ function checked(
     state.base + amount > state.deposit ||
     verified.outputTokens < state.outputTokens ||
     verified.outputTokens > state.maxTokens ||
-    (!block.terminal && verified.outputTokens === state.outputTokens)
+    (!terminal && verified.outputTokens === state.outputTokens)
   )
     return batchFail(SESSION_CODES.LIMIT);
   return amount;
 }
-async function accept(state: Transcript, value: unknown) {
-  if (state.working || state.pending || state.ended || state.failed)
+function idle(state: Transcript) {
+  if (
+    state.working ||
+    state.pending ||
+    state.sealed ||
+    state.ended ||
+    state.failed
+  )
     return batchFail(SESSION_CODES.BUSY);
+}
+async function accept(state: Transcript, value: unknown) {
+  idle(state);
   state.working = true;
   try {
     const block = parseSessionBlock(value);
     budget(state, block);
     bound(state, block);
-    if (block.kind !== SESSION_BLOCK_KINDS.CHECKPOINT) return batchFail();
+    if (block.kind !== SESSION_BLOCK_KINDS.CHECKPOINT || block.terminal)
+      return batchFail();
     const next = state.text + block.text;
     if (new TextEncoder().encode(next).length > FREE_EXECUTION.outputBytes)
       return batchFail(SESSION_CODES.LIMIT);
-    if (block.terminal && block.terminal.text !== next)
-      return batchFail(SESSION_CODES.BINDING);
-    const verified = await state.verify(next, block.terminal);
+    const verified = await state.verify(next, null);
     if (state.failed) return batchFail();
-    const amount = checked(state, block, verified);
+    const amount = checked(state, block, false, verified);
     const digest = await sessionBlockDigest(block);
     if (state.failed) return batchFail();
-    state.pending = {
-      digest,
-      total: block.bill.cumulativeAtomic,
-      terminal: block.terminal !== null,
-    };
+    state.pending = { digest, total: block.bill.cumulativeAtomic };
     state.text = next;
     state.charged = amount;
     state.outputTokens = verified.outputTokens;
@@ -144,16 +151,88 @@ function acknowledge(state: Transcript, value: unknown) {
       ack.cumulativeAtomic !== state.pending.total
     )
       return batchFail(SESSION_CODES.BINDING);
-    state.ended = state.pending.terminal;
     state.pending = undefined;
-    state.index++;
+    if (!state.sealed) state.index++;
   } catch (error) {
     state.failed = true;
     throw batchError(error);
   }
 }
+async function acceptSealed(state: Transcript, value: unknown) {
+  idle(state);
+  state.working = true;
+  try {
+    const sealed = parseSessionBlock(value);
+    budget(state, sealed);
+    bound(state, sealed);
+    if (sealed.kind !== SESSION_BLOCK_KINDS.SEALED) return batchFail();
+    const verified = await state.claim(sealed.usage);
+    if (state.failed) return batchFail();
+    const amount = checked(state, sealed, true, verified);
+    state.pending = {
+      digest: sealed.blockDigest,
+      total: sealed.bill.cumulativeAtomic,
+    };
+    state.sealed = sealed;
+    state.charged = amount;
+    state.outputTokens = verified.outputTokens;
+    state.inputTokens = verified.inputTokens;
+    return { block: sealed, digest: sealed.blockDigest };
+  } catch (error) {
+    state.failed = true;
+    throw batchError(error);
+  } finally {
+    state.working = false;
+  }
+}
+async function reveal(state: Transcript, value: unknown) {
+  if (state.working) return batchFail(SESSION_CODES.BUSY);
+  state.working = true;
+  try {
+    const sealed = state.sealed;
+    if (!sealed || state.pending || state.ended || state.failed)
+      return batchFail();
+    const block = parseSessionBlock(value);
+    budget(state, block);
+    bound(state, block);
+    if (block.kind !== SESSION_BLOCK_KINDS.CHECKPOINT || !block.terminal)
+      return batchFail();
+    const next = state.text + block.text;
+    if (
+      (await sessionBlockDigest(block)) !== sealed.blockDigest ||
+      canonicalJson([block.usage, block.bill]) !==
+        canonicalJson([sealed.usage, sealed.bill]) ||
+      block.terminal.text !== next
+    )
+      return batchFail(SESSION_CODES.BINDING);
+    const verified = await state.verify(next, block.terminal);
+    if (state.failed) return batchFail();
+    if (
+      verified.inputTokens !== sealed.usage.inputTokens ||
+      verified.outputTokens !== sealed.usage.outputTokens ||
+      verified.chargedAtomic !== sealed.bill.chargedAtomic
+    )
+      return batchFail(SESSION_CODES.UNVERIFIED);
+    state.text = next;
+    state.sealed = undefined;
+    state.ended = true;
+    state.index++;
+    return block;
+  } catch (error) {
+    state.failed = true;
+    throw batchError(error);
+  } finally {
+    state.working = false;
+  }
+}
 function finish(state: Transcript) {
-  if (state.working || state.pending || !state.ended || state.failed) {
+  if (
+    state.working ||
+    state.pending ||
+    state.sealed ||
+    !state.ended ||
+    state.failed
+  ) {
     state.failed = true;
     return batchFail();
   }
@@ -171,6 +250,7 @@ export function createSessionBlockVerifier(options: SessionBlockVerification) {
       BATCH_CHANNEL.maxOutputTokens,
     ),
     verify: options.verify,
+    claim: options.claim,
     text: '',
     index: 0,
     charged: 0n,
@@ -188,6 +268,8 @@ export function createSessionBlockVerifier(options: SessionBlockVerification) {
     return batchFail(SESSION_CODES.BINDING);
   return {
     accept: (value: unknown) => accept(state, value),
+    acceptSealed: (value: unknown) => acceptSealed(state, value),
+    reveal: (value: unknown) => reveal(state, value),
     acknowledge: (value: unknown) => acknowledge(state, value),
     finish: () => finish(state),
   };

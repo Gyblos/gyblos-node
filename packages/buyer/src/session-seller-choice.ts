@@ -1,11 +1,17 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import type { FreeWinner } from './free-execution';
-import type { PreparedSelection } from './free-selection';
-import { UnsentSellerChoiceError } from './seller-choice-error';
+import type { SelectionRoute } from './free-route';
+import type {
+  FreeSelectionOptions,
+  PreparedSelection,
+  selectWinner,
+} from './free-selection';
+import { selectForSettledPartial } from './quote-selection';
 
 export function prepareChosenSeller(
   prepared: PreparedSelection,
@@ -63,4 +69,70 @@ export function verifyChosenOffer(
     offer.prices.outputAtomicPerMtok !== choice.outputAtomicPerMtok
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
+}
+
+type PreviousSeller = () => Promise<
+  { nodeId: string; partial: boolean } | undefined
+>;
+async function selectForChannel<Winner>(
+  config: PreparedSelection['config'],
+  candidate: PreparedSelection['config']['request'],
+  selectionRoute: SelectionRoute | undefined,
+  previousSeller: PreviousSeller,
+  excluded: ReadonlySet<string>,
+  current: AbortSignal,
+  pick: (
+    request: PreparedSelection['config']['request'],
+    route?: SelectionRoute,
+  ) => Promise<Winner>,
+) {
+  if (!config.discovery?.paidAuto || candidate.maxAtomic === '0')
+    return pick(candidate, selectionRoute);
+  const previous = await previousSeller();
+  if (previous?.partial)
+    return selectForSettledPartial(
+      candidate,
+      {
+        pinnedNodeId: config.pinnedNodeId,
+        open: config.discovery.open,
+        ...selectionRoute,
+      },
+      previous.nodeId,
+      excluded,
+      current,
+      pick,
+    );
+  return pick(
+    candidate,
+    selectionRoute?.open && !selectionRoute.previousSeller
+      ? { ...selectionRoute, previousSeller: previous?.nodeId }
+      : selectionRoute,
+  );
+}
+
+export function channelSelector(
+  prepared: PreparedSelection,
+  options: FreeSelectionOptions,
+  excluded: ReadonlySet<string>,
+  signal: AbortSignal,
+  previousSeller: PreviousSeller,
+  select: typeof selectWinner,
+) {
+  const pick = (
+    request: PreparedSelection['config']['request'],
+    route?: SelectionRoute,
+  ) => select(prepared, options, excluded, signal, request, route);
+  return (
+    request: PreparedSelection['config']['request'],
+    route?: SelectionRoute,
+  ) =>
+    selectForChannel(
+      prepared.config,
+      request,
+      route,
+      previousSeller,
+      excluded,
+      signal,
+      pick,
+    );
 }

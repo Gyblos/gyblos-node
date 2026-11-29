@@ -34,7 +34,7 @@ import { sessionNativeRpc } from '../support/session-native-rpc';
 
 for (const blocks of [false, true]) {
   void test(
-    `one pilot pair (${blocks ? 'v5' : 'v4'}) renews only after proved refunds and retains historical spending across restart`,
+    `one pilot pair (${blocks ? 'v6' : 'v4'}) renews only after proved refunds and retains historical spending across restart`,
     {},
     async (t) => {
       let now = 1_800_000_000_000;

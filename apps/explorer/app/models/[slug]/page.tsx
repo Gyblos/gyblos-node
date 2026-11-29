@@ -1,9 +1,9 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { modelLab } from '@gyblos/protocol/model-family';
-
-import { ModelLogo } from '../../../components/model-logo';
+import { ModelActivity } from '../../../components/model-activity';
+import { ModelHero, ModelTitle } from '../../../components/model-hero';
+import { ModelPrices } from '../../../components/model-prices';
 import { OfferPriceHistory } from '../../../components/offer-price-history';
 import { PageFrame } from '../../../components/page-frame';
 import { pagedRows, Pager } from '../../../components/pager';
@@ -11,7 +11,6 @@ import { SellerCell } from '../../../components/seller-cell';
 import {
   Addr,
   EmptyRow,
-  ModelName,
   moneyCell,
   numberCell,
   prefixedColumn,
@@ -20,27 +19,33 @@ import {
   td,
   Unavailable,
 } from '../../../components/ui';
-import { getCollector } from '../../../lib/collector';
-import type { ModelSide, ModelStat } from '../../../lib/collector-shape';
-import { DISPLAY, PAGES, PAGING } from '../../../lib/constants';
+import {
+  getCompleteDays,
+  getWindowModels,
+  getWindowNetwork,
+} from '../../../lib/collector';
+import type { ModelStat } from '../../../lib/collector-shape';
+import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
   OfferedModel,
   Seller,
 } from '../../../lib/discovery';
 import { getDiscovery } from '../../../lib/discovery-render';
+import { count, percent, pricePerMtok } from '../../../lib/format';
+import { modelView } from '../../../lib/model-catalog';
+import { modelNow } from '../../../lib/model-page';
 import {
-  count,
-  latencyMs,
-  percent,
-  pricePerMtok,
-  tokensPerSecond,
-  usdcFixed,
-  utc,
-} from '../../../lib/format';
-import { mergedLatency } from '../../../lib/latency';
-import { getOfferPriceHistory } from '../../../lib/offer-price-history';
-import { modelFromSlug, modelHref, modelKey } from '../../../lib/offers';
+  getOfferPriceHistory,
+  type OfferPriceHistory as PriceHistory,
+} from '../../../lib/offer-price-history';
+import {
+  modelFromSlug,
+  modelHref,
+  modelKey,
+  uptimeRatio,
+} from '../../../lib/offers';
+import { comparableSource } from '../../../lib/overview-activity';
 import {
   directoryHref,
   rangeOf,
@@ -48,134 +53,52 @@ import {
   tablePager,
   type ExplorerQuery,
 } from '../../../lib/paging';
-import { displayRange } from '../../../lib/range';
+import {
+  displayRange,
+  elapsedWindow,
+  previousWindow,
+  type RangeDays,
+} from '../../../lib/range';
+import { requestTimeZone } from '../../../lib/request-time-zone';
+import { requestWindow } from '../../../lib/request-window';
 import {
   githubByNode,
   namesByNode,
   sellerHref,
 } from '../../../lib/seller-identity';
+import { SITE } from '../../../lib/site';
+import { completeDaysText } from '../../../lib/usage';
 
 export const dynamic = 'force-dynamic';
 type Params = Promise<{ slug: string }>;
 
-export async function generateMetadata({ params }: { params: Params }) {
-  const model = modelFromSlug((await params).slug);
-  return model ? { title: `${model.modelId} · Gyblos Explorer` } : {};
-}
-
-function sampled(value: string, samples: number | undefined) {
-  if (!samples) return '—';
-  return `${value} · ${count(samples)} ${samples === 1 ? 'sample' : 'samples'}`;
-}
-
-const measures: { label: string; value: (side: ModelSide) => string }[] = [
-  {
-    label: 'Recorded requests',
-    value: (side) => count(side.requests.headline),
-  },
-  { label: 'Completed', value: (side) => count(side.outcomes.completed) },
-  { label: 'Failed', value: (side) => count(side.outcomes.failed) },
-  { label: 'Cancelled', value: (side) => count(side.outcomes.cancelled) },
-  {
-    label: 'Success rate',
-    value: (side) =>
-      side.successRate === null ? '—' : percent(side.successRate),
-  },
-  { label: 'Input tokens', value: (side) => count(side.tokens.input) },
-  { label: 'Output tokens', value: (side) => count(side.tokens.output) },
-  {
-    label: 'Bilateral receipts',
-    value: (side) => count(side.requests.bilateral),
-  },
-  {
-    label: 'Seller-only receipts',
-    value: (side) => count(side.requests.sellerOnly),
-  },
-  {
-    label: 'Disputed receipts',
-    value: (side) => count(side.requests.disputed),
-  },
-  {
-    label: 'Authorized USDC',
-    value: (side) =>
-      side.authorizedAtomic === null
-        ? '—'
-        : usdcFixed(BigInt(side.authorizedAtomic)),
-  },
-  {
-    label: 'Seller first token p50',
-    value: (side) =>
-      sampled(
-        latencyMs(
-          mergedLatency([side.sellerLatency.firstToken], DISPLAY.median),
-        ),
-        side.sellerLatency.firstToken.samples,
-      ),
-  },
-  {
-    label: 'Buyer first token p50',
-    value: (side) =>
-      sampled(
-        latencyMs(
-          mergedLatency([side.observed?.buyerFirstToken], DISPLAY.median),
-        ),
-        side.observed?.buyerFirstToken.samples,
-      ),
-  },
-  {
-    label: 'Engine speed p50',
-    value: (side) =>
-      sampled(
-        tokensPerSecond(
-          side.observed?.engineSpeed.p50MinTokensPerSecond ?? null,
-        ),
-        side.observed?.engineSpeed.samples,
-      ),
-  },
-];
-
-function ActivityTable({
-  stat,
-  query,
+export async function generateMetadata({
+  params,
 }: {
-  stat: ModelStat | undefined;
-  query: ExplorerQuery;
-}) {
-  const page = pagedRows(query, 'models', stat ? measures : []);
-  return (
-    <Table
-      minWidth={320}
-      footer={
-        <Pager
-          label="Activity metrics"
-          view={tablePager(query, 'models', page)}
-        />
-      }
-      head={[
-        { label: 'Metric' },
-        { label: 'Free', right: true },
-        { label: 'Paid', right: true },
-      ]}
-    >
-      {!stat && (
-        <EmptyRow columns={3}>
-          No published aggregate for this variant in the selected period.
-        </EmptyRow>
-      )}
-      {page.rows.map(({ label, value }) => (
-        <tr key={label} className="border-t border-line">
-          <td className={td}>{label}</td>
-          <td className={numberCell}>{stat?.free ? value(stat.free) : '—'}</td>
-          <td className={numberCell}>{stat?.paid ? value(stat.paid) : '—'}</td>
-        </tr>
-      ))}
-    </Table>
-  );
+  params: Params;
+}): Promise<Metadata> {
+  const model = modelFromSlug((await params).slug);
+  if (!model) return {};
+  const path = modelHref(model);
+  const title = `${model.modelId} · ${SITE.name}`;
+  const description = `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`;
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: 'website', url: path, title, description },
+    twitter: { title, description },
+  };
 }
 
+interface Offer {
+  seller: Seller;
+  offer: OfferedModel;
+}
 const OFFER_HEAD = [
   prefixedColumn('Seller', 'seller'),
   { label: 'Context', right: true, sort: 'context' },
+  { label: 'Uptime 7 d', right: true, sort: 'uptimeWeek' },
   {
     label: 'Input / 1M',
     right: true,
@@ -191,21 +114,24 @@ const OFFER_HEAD = [
     ascendingFirst: true,
   },
 ];
+const weekUptime = (seller: Seller) => uptimeRatio(seller, DISPLAY.weekWindow);
 
-function OffersTable({
+async function OffersTable({
   discovery,
   offers,
   query,
 }: {
   discovery: DiscoverySnapshot;
-  offers: { seller: Seller; offer: OfferedModel }[];
+  offers: Offer[];
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'models');
+  const { format } = await requestTimeZone();
   const accounts = githubByNode(discovery.network);
   const names = namesByNode(discovery.network);
   const page = pagedRows(query, 'sellers', offers, !discovery.error, {
     context: ({ offer }) => offer.contextTokens,
+    uptimeWeek: ({ seller }) => weekUptime(seller),
     input: ({ offer }) => BigInt(offer.pricing.inputAtomicPerMtok),
     output: ({ offer }) => BigInt(offer.pricing.outputAtomicPerMtok),
   });
@@ -214,10 +140,10 @@ function OffersTable({
       <SectionTitle
         id="sellers"
         title="Current offers"
-        meta={`As of ${utc(discovery.datedAt ?? discovery.generatedAt)}`}
+        meta={`As of ${format.zoned(discovery.datedAt ?? discovery.generatedAt)}`}
       />
       <Table
-        minWidth={560}
+        minWidth={DISPLAY.defaultTable}
         sorting={{ query, table: 'sellers' }}
         head={OFFER_HEAD}
         footer={
@@ -227,54 +153,116 @@ function OffersTable({
           />
         }
       >
-        {page.rows.map(({ seller, offer }) => (
-          <tr key={seller.nodeId} className="border-t border-line">
-            <td className={td}>
-              <SellerCell
-                nodeId={seller.nodeId}
-                name={names.get(seller.nodeId)}
-                github={accounts.get(seller.nodeId) ?? null}
-                href={sellerHref(seller.nodeId, { ...query, days })}
-              >
-                <Addr value={seller.owner} />
-              </SellerCell>
-            </td>
-            <td className={numberCell}>{count(offer.contextTokens)}</td>
-            <td className={moneyCell}>
-              {pricePerMtok(offer.pricing.inputAtomicPerMtok)}
-            </td>
-            <td className={moneyCell}>
-              {pricePerMtok(offer.pricing.outputAtomicPerMtok)}
-            </td>
-          </tr>
-        ))}
+        {page.rows.map(({ seller, offer }) => {
+          const uptime = weekUptime(seller);
+          return (
+            <tr key={seller.nodeId} className="border-t border-line">
+              <td className={td}>
+                <SellerCell
+                  nodeId={seller.nodeId}
+                  name={names.get(seller.nodeId)}
+                  github={accounts.get(seller.nodeId) ?? null}
+                  href={sellerHref(seller.nodeId, { ...query, days })}
+                >
+                  <Addr value={seller.owner} />
+                </SellerCell>
+              </td>
+              <td className={numberCell}>{count(offer.contextTokens)}</td>
+              <td className={numberCell}>
+                {uptime === undefined ? '—' : percent(uptime)}
+              </td>
+              <td className={moneyCell}>
+                {pricePerMtok(offer.pricing.inputAtomicPerMtok)}
+              </td>
+              <td className={moneyCell}>
+                {pricePerMtok(offer.pricing.outputAtomicPerMtok)}
+              </td>
+            </tr>
+          );
+        })}
         {!offers.length && (
-          <EmptyRow columns={4}>No current offers for this variant.</EmptyRow>
+          <EmptyRow columns={OFFER_HEAD.length}>
+            No current offers for this variant.
+          </EmptyRow>
         )}
       </Table>
     </>
   );
 }
 
-function ModelHeading({
-  model,
-}: {
-  model: NonNullable<ReturnType<typeof modelFromSlug>>;
-}) {
-  return (
-    <span className="flex items-center gap-3">
-      <ModelLogo modelId={model.modelId} />
-      <span className="min-w-0">
-        <span className="block text-sm text-muted">
-          {modelLab(model.modelId)}
-        </span>
-        <span className="block break-all">{model.modelId}</span>
-        <span className="block font-mono text-sm text-muted">
-          {[model.variant, model.quantization].filter(Boolean).join(' · ')}
-        </span>
-      </span>
-    </span>
+function sellerIdentities(discovery: DiscoverySnapshot, history: PriceHistory) {
+  const nodeIds = history.series.map((item) => item.nodeId);
+  const accounts = githubByNode(discovery.network);
+  const names = namesByNode(discovery.network);
+  return Object.fromEntries(
+    nodeIds.map((nodeId) => [
+      nodeId,
+      {
+        name: names.get(nodeId) ?? null,
+        github: accounts.get(nodeId) ?? null,
+      },
+    ]),
   );
+}
+
+function otherVariants(
+  model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  },
+  listed: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  }[],
+) {
+  const key = modelKey(model);
+  const variants = new Map(
+    listed
+      .filter(
+        (item) => item.modelId === model.modelId && modelKey(item) !== key,
+      )
+      .map((item) => [modelKey(item), item]),
+  );
+  return [...variants.values()];
+}
+
+async function readModel(
+  model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  },
+  days: RangeDays,
+) {
+  const [discovery, range, complete, history] = await Promise.all([
+    getDiscovery(),
+    requestWindow(days),
+    getCompleteDays(days),
+    getOfferPriceHistory({ model, days }),
+  ]);
+  const elapsed = elapsedWindow(range.window, range.now);
+  const before = previousWindow(elapsed);
+  const whole = [{ day: String(days) }];
+  const compare = days !== ALL_TIME;
+  const [collector, recent, earlier, current, previous] = await Promise.all([
+    getWindowModels(range.window),
+    compare ? getWindowModels(elapsed) : null,
+    compare ? getWindowModels(before) : null,
+    compare ? getWindowNetwork(elapsed, whole, false) : null,
+    compare ? getWindowNetwork(before, whole, false) : null,
+  ]);
+  const comparable = comparableSource(current, previous) !== null;
+  return {
+    discovery,
+    range,
+    complete,
+    history,
+    collector,
+    recent: comparable && !recent?.error ? recent : null,
+    earlier: comparable && !earlier?.error ? earlier : null,
+  };
 }
 
 export default async function ModelPage({
@@ -288,65 +276,66 @@ export default async function ModelPage({
   if (!model) notFound();
   const query = readQuery(await searchParams, modelHref(model));
   const days = rangeOf(query, 'models');
-  const [discovery, collector, history] = await Promise.all([
-    getDiscovery(),
-    getCollector(days, 0, query.closed),
-    getOfferPriceHistory({ model, days, closed: query.closed }),
-  ]);
+  const read = await readModel(model, days);
+  const { discovery, range, complete, history, collector } = read;
   const key = modelKey(model);
+  const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
     seller.models
       .filter((offer) => modelKey(offer) === key)
       .map((offer) => ({ seller, offer })),
   );
-  const stat = collector.models.find((stat) => modelKey(stat) === key);
-  const siblings = new Map(
-    [
-      ...discovery.sellers.flatMap((seller) => seller.models),
-      ...collector.models,
-    ]
-      .filter(
-        (item) => item.modelId === model.modelId && modelKey(item) !== key,
-      )
-      .map((item) => [modelKey(item), item]),
-  );
+  const find = (models: readonly ModelStat[] | undefined) =>
+    models?.find((item) => modelKey(item) === key);
+  const stat = find(collector.models);
   return (
-    <PageFrame title={<ModelHeading model={model} />} crumb="Model">
-      <Link
-        className="mt-2 inline-block text-sm text-muted hover:text-ink hover:underline"
-        href={directoryHref(PAGES.models, query, 'models')}
-      >
-        All models →
-      </Link>
+    <PageFrame
+      title={<ModelTitle modelId={model.modelId} view={view} />}
+      crumb="Model"
+    >
+      <ModelHero
+        model={model}
+        view={view}
+        now={modelNow(offers)}
+        known={!discovery.error}
+        variants={otherVariants(model, [
+          ...discovery.sellers.flatMap((seller) => seller.models),
+          ...collector.models,
+        ])}
+        directory={directoryHref(PAGES.models, query, 'models')}
+        days={days}
+      />
+      <SectionTitle
+        id={PAGING.anchors.models}
+        title={`Activity, ${displayRange(days)}`}
+        meta={`Buyer first token, engine speed and unserved demand: ${completeDaysText(days)}`}
+        range={{ section: 'models', days }}
+      />
+      {collector.error ? (
+        <p className="text-sm text-muted">
+          The metrics collector did not answer for this period.
+        </p>
+      ) : (
+        <ModelActivity
+          stat={stat}
+          compared={read.recent ? find(read.recent.models) : null}
+          previous={read.earlier ? find(read.earlier.models) : null}
+          observed={find(complete.models)}
+          days={complete.days}
+          modelId={model.modelId}
+        />
+      )}
       {discovery.error ? (
         <Unavailable title="Current offers" />
       ) : (
         <OffersTable discovery={discovery} offers={offers} query={query} />
       )}
-      <OfferPriceHistory history={history} bySeller />
-      <SectionTitle
-        id={PAGING.anchors.models}
-        title={`Recorded activity, ${displayRange(days)}`}
-        meta={query.closed ? 'Completed UTC days' : undefined}
-        range={{ section: 'models', days }}
+      <OfferPriceHistory
+        history={history}
+        bySeller
+        sellers={sellerIdentities(discovery, history)}
+        overview={<ModelPrices history={history} zone={range.format.zone} />}
       />
-      {collector.error ? (
-        <p className="text-sm text-muted">Metrics collector unavailable.</p>
-      ) : (
-        <ActivityTable stat={stat} query={query} />
-      )}
-      {siblings.size > 0 && (
-        <>
-          <SectionTitle title="Other variants" />
-          <ul className="grid gap-2">
-            {Array.from(siblings, ([id, sibling]) => (
-              <li key={id}>
-                <ModelName {...sibling} days={days} closed={query.closed} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </PageFrame>
   );
 }

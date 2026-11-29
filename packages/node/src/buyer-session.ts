@@ -1,9 +1,7 @@
 // One explicitly authorized reusable session for shared buyer hosts; no selection or prompt retry.
-import { PROTOCOL_FEE } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { recountSessionInput } from '@gyblos/core/session-input';
 import type { BatchStoredSession } from '@gyblos/payments-upto/batch-session';
-import { verifyBatchQuote } from '@gyblos/protocol/batch-channel';
+import { BuyerApiKeyError } from '@gyblos/protocol/buyer-api-keys';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
@@ -24,33 +22,62 @@ import type {
 import { createBuyerBatchSession } from './batch-buyer';
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import {
+  channelTurnAuthority,
   prepareNewChannel,
+  prepareOpening,
   UnsentChannelRequestError,
+  UnsentLongRequestError,
+  verifyOpeningQuote,
   type PreparedChannel,
+  type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import { checkPreviousOpening, disposeAbsent } from './buyer-opening-state';
+import {
+  checkFundedChannel,
+  checkPreviousOpening,
+  disconnectChannel,
+  disposeAbsent,
+} from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
-import { prepareRenewal } from './buyer-session-renewal';
-import { sessionApproval } from './session-accounting';
-import type { BuyerSessionBackend } from './session-backend';
 import {
+  checkInterruptedQuestion,
+  prepareRenewal,
+  verifyPreparationRefusal,
+  verifyQuestion,
+} from './buyer-session-renewal';
+import { sessionApproval } from './session-accounting';
+import { getBackend, type BuyerSessionBackend } from './session-backend';
+import {
+  checkChannelAuthority,
   newSessionTerms,
   parseBuyerSessionPolicy,
   replacementTerms,
+  spendingAuthority,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
 } from './session-policy';
 
-export { UnsentChannelRequestError } from './buyer-channel-prepare';
+export {
+  UnsentSellerChoiceError,
+  UnsentChannelRequestError,
+  UnsentLongRequestError,
+} from './buyer-channel-prepare';
 
 export interface BuyerSessionOptions<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
   financialPermission?: BuyerBatchSessionOptions<Remote>['financialPermission'];
+  authorizeRequest?: (
+    quote: SignedOfferV2,
+    signal: AbortSignal,
+  ) => Promise<(() => Promise<void>) | undefined>;
+  diagnostics?: BuyerBatchSessionOptions<Remote>['diagnostics'];
+  credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
+  unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
-  switchingAllowed?(): Promise<boolean>;
+  checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
+  switchingAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
@@ -78,75 +105,62 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   active: boolean;
 }
-function getBackend<Remote extends BatchDestination>(
-  state: State<Remote>,
-  signal: AbortSignal,
-) {
-  if (!state.backend) {
-    const pending = state.options.backend();
-    state.backend = pending;
-    void pending.catch(() => {
-      if (state.backend === pending) state.backend = undefined;
-    });
-  }
-  return bounded(state.backend, signal);
-}
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
   signal: AbortSignal,
+  start: StartChannelWork,
+  extended: boolean,
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
+  checkFundedChannel(options.policy.fundedChannelId, stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
-    const backend = await getBackend(state, signal);
-    if (!backend.renew) return sessionFail(SESSION_CODES.CLOSED);
     const replacement = replacementTerms(
       options.policy,
       options.now,
       quote,
       stored.priorSpentAtomic,
     )('0');
-    await verifyBatchQuote(
-      quote,
-      replacement,
-      options.endpoint.id().toString(),
-      options.now(),
-    );
-    signal.throwIfAborted();
-    await backend.renew(
-      stored.snapshot.channelId,
-      replacement,
-      options.policy.depositAtomic,
+    await verifyOpeningQuote(options, quote, replacement);
+    const switching =
       stored.terms.sellerNodeId !== replacement.sellerNodeId &&
-        (await options.switchingAllowed?.()),
+      (await options.switchingAllowed?.(quote.offer.requestId));
+    if (extended)
+      await start(() =>
+        prepareNewChannel(options, quote, replacement, signal, true),
+      );
+    const backend = await getBackend(state, signal, start);
+    const renew = backend.renew?.bind(backend);
+    if (!renew) return sessionFail(SESSION_CODES.CLOSED);
+    await start(() =>
+      renew(
+        stored.snapshot.channelId,
+        replacement,
+        spendingAuthority(options.policy),
+        switching,
+      ),
     );
     const renewed = await options.inspect();
     if (!renewed || renewed.notCreated || renewed.openingReturned)
       return sessionFail(SESSION_CODES.UNVERIFIED);
-    return openCurrent(state, quote, signal);
+    return openCurrent(state, quote, signal, start, extended);
   }
   const terms =
     stored?.terms ??
     (quote ? newSessionTerms(quote, options.policy, options.now()) : undefined);
   if (!terms) return sessionFail(SESSION_CODES.UNAVAILABLE);
-  if (quote && !stored)
-    await verifyBatchQuote(
-      quote,
-      terms,
-      options.endpoint.id().toString(),
-      options.now(),
-    );
+  if (quote && !stored) await verifyOpeningQuote(options, quote, terms);
   const preparation =
-    quote && !stored && options.openingSupportsBlocks !== undefined
-      ? await prepareNewChannel(options, quote, terms, signal)
+    quote && !stored
+      ? await prepareOpening(options, quote, terms, signal, extended, start)
       : options.preparation;
   signal.throwIfAborted();
   const destination = options.destination(terms);
-  const backend = await getBackend(state, signal);
+  const backend = await getBackend(state, signal, start);
   signal.throwIfAborted();
-  const financial = await backend.create(terms);
+  const financial = await start(() => backend.create(terms));
   try {
     if (signal.aborted || state.lifetime.signal.aborted)
       return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -157,6 +171,7 @@ async function openCurrent<Remote extends BatchDestination>(
       host: createBuyerBatchSession({
         ...options,
         preparation,
+        settleInterrupted: !!options.policy.renewalBudgetAtomic,
         declared: quote?.offer.meteringMode === CONTROL_METERING_MODES.DECLARED,
         terms,
         buyer: financial,
@@ -173,9 +188,11 @@ function current<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
   signal: AbortSignal,
+  start: StartChannelWork = (work) => work(),
+  extended = false,
 ) {
   if (!state.current) {
-    const pending = openCurrent(state, quote, signal);
+    const pending = openCurrent(state, quote, signal, start, extended);
     state.current = pending;
     void pending.catch(() => {
       if (state.current === pending) state.current = undefined;
@@ -187,48 +204,45 @@ async function run<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
-  external: AbortSignal,
+  signal: AbortSignal,
+  start: StartChannelWork,
   onDelta?: (text: string) => Promise<void>,
 ) {
-  const signal = AbortSignal.any([external, state.lifetime.signal]);
-  recountSessionInput(quote, input, state.options.meter);
-  await bounded(state.options.verify(quote, signal), signal);
-  if (await bounded(state.options.unresolved(), signal))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  const opened = await current(state, quote, signal);
-  if (
-    BigInt(opened.priorSpentAtomic) + BigInt(opened.terms.depositAtomic) >
-      BigInt(state.options.policy.depositAtomic) ||
-    opened.terms.withdrawDelaySeconds >
-      state.options.policy.withdrawDelaySeconds ||
-    opened.terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-    opened.terms.treasury !== PROTOCOL_FEE.treasury ||
-    opened.terms.expiresAt - state.options.now() >
-      state.options.policy.lifetimeMs
-  )
-    return sessionFail(SESSION_CODES.LIMIT);
+  const { options } = state;
+  const extended = await verifyQuestion(state, quote, input, signal);
+  const opened = await current(state, quote, signal, start, extended);
+  checkChannelAuthority(
+    options.policy,
+    opened.terms,
+    opened.priorSpentAtomic,
+    options.now(),
+    quote.offer.nodeId,
+  );
   const switching =
     opened.terms.sellerNodeId !== quote.offer.nodeId ||
     opened.terms.owner !== quote.offer.owner;
-  if (switching && !(await state.options.switchingAllowed?.()))
+  if (switching && !(await options.switchingAllowed?.(quote.offer.requestId)))
     throw new UnsentSellerBusyError(quote.offer.nodeId);
-  const renew = () => renewable(state, opened, quote, signal, switching);
+  const renew = () =>
+    renewable(state, opened, quote, signal, switching, start, extended);
   const ready =
-    switching && state.options.financialPermission
-      ? await state.options.financialPermission(renew)
+    switching && options.financialPermission
+      ? await options.financialPermission(renew)
       : await renew();
   const before = ready.financial.snapshot();
-  const value = await ready.host
-    .execute(quote, input, signal, onDelta)
-    .catch(async (error: unknown) => {
-      if (
-        error instanceof UnsentOpeningError &&
-        error.code === SESSION_CODES.OPENING_ABSENT
-      ) {
-        await disposeAbsent(state, ready);
-      }
-      throw error;
-    });
+  if (before.channelId) await options.checkReusableChannel?.(quote, signal);
+  const value = await start(() =>
+    ready.host.execute(quote, input, signal, onDelta),
+  ).catch(async (error: unknown) => {
+    await verifyPreparationRefusal(error, options.inspect, quote.offer.nodeId);
+    if (
+      error instanceof UnsentOpeningError &&
+      error.code === SESSION_CODES.OPENING_ABSENT
+    ) {
+      await disposeAbsent(state, ready);
+    }
+    throw error;
+  });
   const after = ready.financial.snapshot();
   return {
     value,
@@ -241,13 +255,14 @@ async function run<Remote extends BatchDestination>(
     }),
   };
 }
-
 async function renewable<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
   switching: boolean,
+  start: StartChannelWork,
+  extended: boolean,
 ): Promise<Current<Remote>> {
   const backend = await state.backend!;
   const plan = await prepareRenewal(
@@ -257,9 +272,14 @@ async function renewable<Remote extends BatchDestination>(
     signal,
     switching,
     !!backend.renew,
+    extended,
+    start,
   ).catch((cause: unknown) => {
     if (
+      signal.aborted ||
       !switching ||
+      cause instanceof BuyerApiKeyError ||
+      cause instanceof UnsentLongRequestError ||
       cause instanceof UnsentSellerBusyError ||
       cause instanceof UnsentChannelLimitError
     )
@@ -268,14 +288,17 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
-  await backend.renew!(
-    plan.channelId,
-    plan.terms,
-    state.options.policy.depositAtomic,
-    switching,
+  await start(() =>
+    backend.renew!(
+      plan.channelId,
+      plan.terms,
+      spendingAuthority(state.options.policy),
+      switching,
+    ),
   );
   signal.throwIfAborted();
-  return current(state, quote, signal);
+  await plan.verify();
+  return current(state, quote, signal, start);
 }
 
 async function unresolved<Remote extends BatchDestination>(
@@ -317,6 +340,11 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
     active: false,
   };
   return {
+    checkInterruptedQuestion: (
+      input: FreeExecutionBuildInput,
+      keyId: string | undefined,
+      signal: AbortSignal,
+    ) => checkInterruptedQuestion(options.inspect, input, keyId, signal),
     unresolved: () => unresolved(state),
     async execute(
       quote: SignedOfferV2,
@@ -325,10 +353,24 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       onDelta?: (text: string) => Promise<void>,
     ) {
       if (state.active) return sessionFail(SESSION_CODES.BUSY);
+      const currentSignal = AbortSignal.any([signal, state.lifetime.signal]);
+      const authority = channelTurnAuthority(
+        options.authorizeRequest,
+        quote,
+        currentSignal,
+      );
       state.active = true;
       try {
-        return await run(state, quote, data, signal, onDelta);
+        return await run(
+          state,
+          quote,
+          data,
+          currentSignal,
+          authority.start,
+          onDelta,
+        );
       } finally {
+        await authority.settled();
         state.active = false;
       }
     },
@@ -350,11 +392,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
     async close() {
       state.lifetime.abort();
       const opened = await state.current?.catch(() => undefined);
-      if (opened) {
-        await opened.host.disconnect();
-        await opened.host.settled();
-        await opened.financial.dispose();
-      }
+      if (opened) await disconnectChannel(opened);
     },
   };
 }

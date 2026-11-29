@@ -5,18 +5,36 @@
 // one with a Gyblos memo) never starve known channels. A list that fills a whole page in one poll is a
 // flood (only an attack produces it): the channel is no longer listed, but its account state is still
 // read with the other Gyblos channels'.
-import { and, asc, eq, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+} from 'drizzle-orm';
 
-import { CHAIN_CHANNEL_CLOSED, CHAIN_INDEX } from '../constants';
-import { chainChannels } from '../schema';
+import {
+  CHAIN_CHANNEL_CLOSED,
+  CHAIN_INDEX,
+  CHAIN_INSTRUCTIONS,
+} from '../constants';
+import { chainChannels, chainInstructions } from '../schema';
 import { channelState } from './channel-account';
 import type { ChainTransaction } from './decode';
+import { ownedBatch } from './owned';
 import { readTransaction, type ChainRun } from './run';
 import { channelStateUpserts, followUpdate, transactionWrites } from './writes';
 
 const followed = {
   channel: chainChannels.channel,
   until: chainChannels.followUntil,
+  status: chainChannels.status,
+  accountReadAt: chainChannels.accountReadAt,
+  deallocSlot: chainChannels.deallocSlot,
 };
 
 async function dueChannels(run: ChainRun) {
@@ -51,49 +69,148 @@ async function dueChannels(run: ChainRun) {
 }
 
 export async function followChannels(run: ChainRun) {
-  for (const { channel, until } of await dueChannels(run)) {
-    if (run.rpc.remaining() <= 0) break;
-    await followChannel(run, channel, until);
+  for (const channel of await dueChannels(run)) {
+    if (run.rpc.remaining() <= 0 || run.leaseLost) break;
+    await followChannel(run, channel);
   }
   return run.followed;
 }
 
-async function followChannel(
+interface FollowedChannel {
+  channel: string;
+  until: string | null;
+  status: string | null;
+  accountReadAt: number | null;
+  deallocSlot: number | null;
+}
+
+function tailDrained(
+  followed: FollowedChannel,
+  page: unknown[],
+  now: number,
+): boolean {
+  return (
+    page.length === 0 &&
+    followed.status === CHAIN_CHANNEL_CLOSED &&
+    followed.accountReadAt !== null &&
+    followed.accountReadAt <= now - CHAIN_INDEX.followIntervalMs
+  );
+}
+
+async function terminalIndexed(
   run: ChainRun,
   channel: string,
-  until: string | null,
-) {
+): Promise<boolean> {
+  const rows = await run.orm
+    .select({ kind: chainInstructions.kind })
+    .from(chainInstructions)
+    .where(
+      and(
+        eq(chainInstructions.channel, channel),
+        inArray(chainInstructions.kind, [
+          CHAIN_INSTRUCTIONS.RECLAIM,
+          CHAIN_INSTRUCTIONS.DISTRIBUTE,
+        ]),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+async function followChannel(run: ChainRun, followed: FollowedChannel) {
+  const { channel, until } = followed;
   const page = await run.rpc.signatures(channel, until ? { until } : {});
   run.followed += 1;
   if (page.length >= CHAIN_INDEX.signaturesPerPage) {
+    const owned = await ownedBatch(
+      run.orm,
+      [
+        followUpdate(
+          run.orm,
+          channel,
+          { until, following: false },
+          run.now,
+          run.lease,
+        ),
+      ],
+      run.lease,
+    );
+    if (!owned) {
+      run.leaseLost = true;
+      return;
+    }
     run.flooded += 1;
-    await run.orm.batch([
-      followUpdate(run.orm, channel, { until, following: false }, run.now),
-    ]);
+    return;
+  }
+  if (
+    tailDrained(followed, page, run.now) &&
+    (await terminalIndexed(run, channel))
+  ) {
+    const owned = await ownedBatch(
+      run.orm,
+      [
+        followUpdate(
+          run.orm,
+          channel,
+          { until, following: false },
+          run.now,
+          run.lease,
+        ),
+      ],
+      run.lease,
+    );
+    if (!owned) run.leaseLost = true;
     return;
   }
   const read: ChainTransaction[] = [];
   let newest = until;
   let failure: unknown;
+  let deallocSlot = followed.deallocSlot;
+  let deallocSlotDone = false;
+  let interrupted = false;
   try {
     for (const entry of [...page].reverse()) {
+      if (deallocSlot !== null && entry.slot > deallocSlot) {
+        deallocSlotDone = true;
+        break;
+      }
       if (!entry.failed) {
         if (
           read.length >= CHAIN_INDEX.maxReadsPerChannelPoll ||
           run.rpc.remaining() <= 0
-        )
+        ) {
+          interrupted = true;
           break;
-        read.push(await readTransaction(run, entry.signature));
+        }
+        const tx = await readTransaction(run, entry.signature);
+        read.push(tx);
+        if (deallocSlot === null && tx.zeroedAccounts.includes(channel))
+          deallocSlot = entry.slot;
       }
       newest = entry.signature;
     }
+    if (deallocSlot !== null && !interrupted) deallocSlotDone = true;
   } catch (error) {
     failure = error;
   }
-  await run.orm.batch([
-    followUpdate(run.orm, channel, { until: newest, following: true }, run.now),
-    ...transactionWrites(run.orm, read, run.now),
-  ]);
+  const deallocated = deallocSlotDone && !failure;
+  if (!run.leaseLost) {
+    const owned = await ownedBatch(
+      run.orm,
+      [
+        followUpdate(
+          run.orm,
+          channel,
+          { until: newest, following: !deallocated, deallocSlot },
+          run.now,
+          run.lease,
+        ),
+        ...transactionWrites(run.orm, read, run.now, run.lease),
+      ],
+      run.lease,
+    );
+    if (!owned) run.leaseLost = true;
+  }
   if (failure) throw failure;
 }
 
@@ -126,7 +243,7 @@ export async function refreshChannels(run: ChainRun) {
   let read = 0;
   for (
     let start = 0;
-    start < channels.length && run.rpc.remaining() > 0;
+    start < channels.length && run.rpc.remaining() > 0 && !run.leaseLost;
     start += CHAIN_INDEX.accountsPerRequest
   ) {
     const batch = channels.slice(start, start + CHAIN_INDEX.accountsPerRequest);
@@ -138,8 +255,12 @@ export async function refreshChannels(run: ChainRun) {
         state: channelState(accounts[index] ?? null),
       })),
       run.now,
+      run.lease,
     );
-    if (first) await run.orm.batch([first, ...rest]);
+    if (first && !run.leaseLost) {
+      const owned = await ownedBatch(run.orm, [first, ...rest], run.lease);
+      if (!owned) run.leaseLost = true;
+    }
     read += batch.length;
   }
   return read;

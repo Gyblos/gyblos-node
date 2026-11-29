@@ -30,6 +30,12 @@ gyblos seller status
 | `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Native: run the installer again |
 | `NOT_CONFIRMED` | Status couldn't confirm the process: check that the container or service is actually up |
 
+If status says the service was installed by an older release, or `gyblos seller service restart` stops with
+`SERVICE_OUTDATED` (its service still starts the seller with the removed `gyblos start`, or its definition
+cannot be read), reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`,
+repeating any `--memory` or `--cpu` you installed it with
+([Update the seller](/en/sellers/operate#update-the-beta-image)).
+
 If `exec` says the service is stopped or restarting, run doctor instead:
 
 ```sh
@@ -181,10 +187,17 @@ make a check pass, don't run setup into another home, and never run `docker comp
 | macOS says it can't verify the developer, or Windows shows "Windows protected your PC" | Expected for the unsigned beta app; follow the [first-run steps](/en/buyers/desktop-app#install)                                                                  |
 | The wallet shows **Locked**                                                            | Expected until you unlock it; free chat doesn't need it. To use it, see [Protected wallet](/en/buyers/desktop-app#protected-wallet)                               |
 | The wallet shows **Not available**                                                     | macOS: allow "Gyblos Safe Storage" in the Keychain dialog. Linux: run GNOME Keyring or KWallet and restart the app. Then choose **Set up or unlock wallet** again |
-| `Local buyer is unavailable`                                                           | Choose **Payments → Retry local buyer**. It retries startup only                                                                                                  |
+| `Local buyer is unavailable`                                                           | Open **Usage & payments → Limits → Manage chat budget** and choose **Retry local buyer**. It retries startup only                                                 |
 | An answer fails with HTTP 503, or no seller is available                               | No registered seller is online for that model right now. Wait and try again; check that you can reach the internet                                                |
 | An error says the seller was too slow (`engine_timeout`)                               | Send the message again; another seller usually answers. With a coding agent, you can also shorten or compact the conversation                                     |
-| `An unfinished payment needs review. New messages are blocked.`                        | Open **Payments** and review the payment. Don't delete app data to clear it; ask for help if it stays unresolved                                                  |
+| `An unfinished payment needs review. New messages are blocked.`                        | Open **Usage & payments → Limits → Manage chat budget** and review the payment. Don't delete app data to clear it; ask for help if it stays unresolved            |
+
+A paid request can be refused even when the wallet has USDC. An expired
+channel or a channel with verified final settlement cannot fund another turn.
+Check its status under **Usage & payments → Limits → Manage chat budget** before authorizing a new deposit. An uncertain
+channel stays blocked while the buyer checks the evidence. A delegated key
+under review pauses Desktop and connected coding tools. A status check never
+sends the question or creates a deposit.
 
 ## Ask for help safely [#ask-for-help-safely]
 
@@ -200,3 +213,5 @@ docker compose images seller
 For a native seller, send the output of `gyblos seller status` and `gyblos --version`. If status doesn't
 run, send the doctor code instead. Review the output before you send it. Never send `seller.env`, invite
 codes, raw logs, environment dumps, `docker inspect` output, receipts, key files or volume contents.
+
+Desktop checks the selected seller against the running buyer before sending. If the selected response limit exceeds the verified channel funds, review the replacement deposit. Refresh the wallet separately when its balance is unavailable.

@@ -1,5 +1,5 @@
 import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT } from './constants';
-import { short, usdcFixed, utcMinute } from './format';
+import { short, usdcFixed } from './format';
 import {
   flag,
   integerText,
@@ -236,7 +236,7 @@ export function txRow(
   const shared = (tx.split?.channels ?? 1) > 1;
   return {
     key: `${tx.signature}:${tx.instructionIndex}`,
-    time: utcMinute(tx.blockTime),
+    at: tx.blockTime,
     kind: tx.kind,
     label: CHAIN_TX_LABELS[tx.kind],
     channel: tx.channel,

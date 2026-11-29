@@ -31,6 +31,7 @@ import {
   openAccount,
   plain,
   readCount,
+  real,
   RECLAIM,
   rows,
   SETTLE,
@@ -39,6 +40,255 @@ import {
   createCollectorD1,
   type SqliteD1,
 } from './support/metrics-collector-d1';
+
+void test('a settlement landing after the channel poll is read even when the account closes before the next poll is due', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  const first = await runChainIndex(database, endpoints(rpc, 3), 1000);
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: null, following: 1 }],
+  );
+  history.unshift(real(RECLAIM), real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 1 }],
+  );
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ),
+    [{ kind: 'settle_and_seal' }],
+  );
+});
+
+void test('a close whose distribute deallocates the account ends the follow with no reclaim at all', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  const fastClose = structuredClone(real(SETTLE));
+  const fastTx = fastClose.tx as {
+    transaction: { message: { accountKeys: { pubkey: string }[] } };
+    meta: { postBalances: number[] };
+  };
+  const at = fastTx.transaction.message.accountKeys.findIndex(
+    (key) => key.pubkey === CHANNEL,
+  );
+  fastTx.meta.postBalances[at] = 0;
+  history.unshift(fastClose);
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.deepEqual(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ),
+    [{ kind: 'settle_and_seal' }],
+  );
+});
+
+void test('a settle sharing the deallocating slot is read even when the page orders it after the close', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  const closeTx = structuredClone(SETTLE) as {
+    transaction: { message: { accountKeys: { pubkey: string }[] } };
+    meta: { postBalances: number[] };
+  };
+  const at = closeTx.transaction.message.accountKeys.findIndex(
+    (key) => key.pubkey === CHANNEL,
+  );
+  closeTx.meta.postBalances[at] = 0;
+  const close = withSignature('sig-close', closeTx, { slot: 517686000 });
+  const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
+  history.unshift(settle, close);
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.equal(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ).length,
+    2,
+  );
+});
+
+void test('an interrupted deallocating-slot scan still terminates without re-reading', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  let closeReads = 0;
+  const counted = {
+    ...rpc,
+    transaction: (signature: string) => {
+      if (signature === 'sig-close') closeReads += 1;
+      return rpc.transaction(signature);
+    },
+  };
+  await runChainIndex(database, endpoints(counted, 3), 1000);
+  const closeTx = structuredClone(SETTLE) as {
+    transaction: { message: { accountKeys: { pubkey: string }[] } };
+    meta: { postBalances: number[] };
+  };
+  const at = closeTx.transaction.message.accountKeys.findIndex(
+    (key) => key.pubkey === CHANNEL,
+  );
+  closeTx.meta.postBalances[at] = 0;
+  const close = withSignature('sig-close', closeTx, { slot: 517686000 });
+  const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
+  history.unshift(settle, close);
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(counted), 1001);
+  await runChainIndex(
+    database,
+    endpoints(counted, 3),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 1 }],
+  );
+  await runChainIndex(
+    database,
+    endpoints(counted),
+    1001 + CHAIN_INDEX.followIntervalMs * 2,
+  );
+  assert.equal(closeReads, 1);
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.equal(
+    rows(
+      database,
+      "SELECT kind FROM collector_chain_instructions WHERE kind = 'settle_and_seal'",
+    ).length,
+    2,
+  );
+});
+
+void test('empty polls never stop the follow while its reclaim is not indexed', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  history.unshift(real(RECLAIM), real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  const lying = {
+    ...rpc,
+    signatures(
+      address: string,
+      range: { until?: string; before?: string },
+    ): ReturnType<typeof rpc.signatures> {
+      if (range.until) return Promise.resolve([]);
+      return rpc.signatures(address, range);
+    },
+  };
+  await runChainIndex(
+    database,
+    endpoints(lying),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 1 }],
+  );
+});
+
+void test('a legacy drained channel with its reclaim indexed stops on the empty poll', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  let txReads = 0;
+  const counted = {
+    ...rpc,
+    transaction: (signature: string) => {
+      txReads += 1;
+      return rpc.transaction(signature);
+    },
+  };
+  await runChainIndex(database, endpoints(counted, 3), 1000);
+  history.unshift(real(RECLAIM), real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(counted), 1001);
+  await runChainIndex(
+    database,
+    endpoints(counted),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  database.raw.exec(
+    'UPDATE collector_chain_channels SET following = 1, dealloc_slot = NULL',
+  );
+  txReads = 0;
+  await runChainIndex(
+    database,
+    endpoints(counted),
+    1001 + CHAIN_INDEX.followIntervalMs * 2,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.equal(txReads, 0);
+});
 
 void test('a Gyblos channel is read in full from its open on, and an idle run costs one call', async () => {
   const database = createCollectorD1();
@@ -55,7 +305,6 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     database,
     'SELECT gyblos, status, following FROM collector_chain_channels',
   );
-  // Reclaimed: closed, and no longer followed.
   assert.deepEqual(channel, { gyblos: 1, status: 'closed', following: 0 });
   assert.deepEqual(
     rows(
@@ -76,6 +325,18 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
   assert.equal(idle.usage.primary.calls, 1);
   assert.equal(readCount(database), 3);
   assert.equal(counted(database), 3);
+
+  const drained = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.equal(drained.followed, 0);
+  // Reclaimed: closed, and no longer followed.
+  assert.deepEqual(
+    rows(database, 'SELECT following FROM collector_chain_channels'),
+    [{ following: 0 }],
+  );
 });
 
 void test("other projects' traffic is counted from the list and never read", async () => {
@@ -216,7 +477,7 @@ void test('a followed channel that floods its list is dropped unread', async () 
     ...Array.from({ length: CHAIN_INDEX.signaturesPerPage }, (_, index) =>
       withSignature(`spam${index}`, undefined, {
         // Newer than the open.
-        slot: 1e12 - index,
+        slot: 6e8 - index,
         addresses: [PROGRAM, channel],
       }),
     ),

@@ -63,7 +63,6 @@ export const ENVELOPE_KINDS = {
 export type EnvelopeKind = (typeof ENVELOPE_KINDS)[keyof typeof ENVELOPE_KINDS];
 // Static code for unexpected failures; nothing else is reported.
 export const COLLECTOR_INTERNAL_ERROR = 'COLLECTOR_INTERNAL_ERROR';
-// Log code of a scheduled run whose days failed; followed by the UTC day names only.
 export const COLLECTOR_AGGREGATION_FAILED = 'COLLECTOR_AGGREGATION_FAILED';
 
 export const COLLECTOR_HEADERS = {
@@ -163,6 +162,17 @@ export const AGGREGATES = {
   hourMs: 3_600_000,
   msPerSecond: 1_000,
 } as const;
+export const STATS_QUERY = {
+  range: 'range',
+  from: 'from',
+  to: 'to',
+  start: 'start',
+  end: 'end',
+  cuts: 'cuts',
+  cutSeparator: ',',
+} as const;
+export const WINDOWS = { maxBuckets: 100 } as const;
+export const ATOMIC_ZERO = '0';
 // Breakdown labels: a receipt no buyer upload carried, and unserved demand, which has no reason.
 export const BREAKDOWNS = {
   unknownClient: 'unknown',
@@ -313,6 +323,8 @@ export const CHAIN_INDEX = {
   maxResponseBytes: 8_388_608,
   // Highest Solana transaction version asked for: devnet already carries version 1 transactions.
   maxTransactionVersion: 1,
+  maxSlot: 2 ** 32,
+  maxBlockTimeSec: 4_294_967_295,
   msPerSecond: 1000,
 } as const;
 // Keyed providers whose key serves every Solana cluster under a per-cluster host: a configured

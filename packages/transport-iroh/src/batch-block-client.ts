@@ -1,4 +1,3 @@
-// Verifies each received block before invoking financial approval; native vouchers never authorize prompt retries.
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
@@ -21,6 +20,7 @@ import {
   type SessionBlockFrame,
   type SessionBlockIntent,
   type SessionCheckpoint,
+  type SessionSealed,
 } from '@gyblos/protocol/session-blocks';
 
 import {
@@ -58,6 +58,7 @@ interface BlockReader {
   stage: BlockStage;
   onDelta: (text: string) => Promise<void>;
   index: number;
+  progress: () => void;
 }
 async function nextFrame(state: BlockReader, waitMs: number) {
   const maximum = state.incoming.remaining() - CONTROL_LIMITS.prefixBytes;
@@ -72,28 +73,33 @@ async function nextFrame(state: BlockReader, waitMs: number) {
   state.incoming(encodeSessionBlock(frame).length);
   return frame;
 }
-async function nextCheckpoint(state: BlockReader) {
+async function nextBlock(state: BlockReader) {
   state.check();
-  const frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  let frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  while (frame.kind === SESSION_BLOCK_KINDS.PROGRESS) {
+    matchBlockBinding(frame, state.binding, state.index);
+    state.progress();
+    frame = await nextFrame(state, TRANSPORT_TIMEOUTS.requestMs);
+  }
   reportedFailure(frame, state.binding, state.index);
-  if (frame.kind !== SESSION_BLOCK_KINDS.CHECKPOINT) return batchFail();
+  if (
+    frame.kind !== SESSION_BLOCK_KINDS.CHECKPOINT &&
+    frame.kind !== SESSION_BLOCK_KINDS.SEALED
+  )
+    return batchFail();
   if (
     frame.usage.outputTokens > state.request.params.input.maxTokens ||
     frame.usage.inputTokens + frame.usage.outputTokens >
       state.request.params.quote.offer.model.contextTokens
   )
     return batchFail(SESSION_CODES.LIMIT);
-  // The terminal's grammar and tool allowlists are checked before signing, not after returning content.
-  if (frame.terminal)
-    await batchChannelResponse(state.request, {
-      value: frame.terminal,
-      bill: frame.bill,
-    });
-  return state.verifier.accept(frame);
+  return frame.kind === SESSION_BLOCK_KINDS.SEALED
+    ? state.verifier.acceptSealed(frame)
+    : state.verifier.accept(frame);
 }
-async function approveCheckpoint(
+async function approveBlock(
   state: BlockReader,
-  block: SessionCheckpoint,
+  block: SessionCheckpoint | SessionSealed,
   digest: string,
 ) {
   state.check();
@@ -102,7 +108,7 @@ async function approveCheckpoint(
     digest,
     bill: block.bill,
     usage: block.usage,
-    terminal: block.terminal !== null,
+    terminal: block.kind === SESSION_BLOCK_KINDS.SEALED,
   };
   const voucher = await state.stage(
     state.options.approve(intent, state.check),
@@ -137,13 +143,27 @@ async function approveCheckpoint(
     BATCH_SESSION_DEFAULTS.operationMs,
   );
   state.check();
+}
+async function deliver(state: BlockReader, block: SessionCheckpoint) {
   // A consumer is not owned financial work: cancellation cannot wait for arbitrary application code.
   await state.stage(state.onDelta(block.text), IROH_DEADLINES.egressMs, false);
   state.check();
 }
+async function revealBlock(state: BlockReader) {
+  const frame = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
+  reportedFailure(frame, state.binding, state.index);
+  const block = await state.verifier.reveal(frame);
+  state.check();
+  const response = await batchChannelResponse(state.request, {
+    value: block.terminal,
+    bill: block.bill,
+  });
+  await deliver(state, block);
+  return response;
+}
 async function completeTranscript(
   state: BlockReader,
-  block: SessionCheckpoint,
+  response: Awaited<ReturnType<typeof batchChannelResponse>>,
 ) {
   await state.stage(state.stream.send.finish(), IROH_DEADLINES.egressMs);
   state.check();
@@ -154,10 +174,7 @@ async function completeTranscript(
     return batchFail();
   state.check();
   state.verifier.finish();
-  return batchChannelResponse(state.request, {
-    value: block.terminal,
-    bill: block.bill,
-  });
+  return response;
 }
 export async function readBatchBlocks(
   stream: ControlStream,
@@ -168,6 +185,7 @@ export async function readBatchBlocks(
   stage: BlockStage,
   onDelta: (text: string) => Promise<void>,
   initialBytes: number,
+  progress: () => void,
 ) {
   const binding = {
     channelId: request.params.channelId,
@@ -193,6 +211,7 @@ export async function readBatchBlocks(
     outgoing: blockBudget(BATCH_CHANNEL.requestBytes, initialBytes),
     incoming: blockBudget(BATCH_CHANNEL.responseBytes),
     index: 0,
+    progress,
   };
   const poison = () => {
     try {
@@ -205,9 +224,11 @@ export async function readBatchBlocks(
   if (signal.aborted) poison();
   try {
     for (;;) {
-      const { block, digest } = await nextCheckpoint(state);
-      await approveCheckpoint(state, block, digest);
-      if (block.terminal) return await completeTranscript(state, block);
+      const { block, digest } = await nextBlock(state);
+      await approveBlock(state, block, digest);
+      if (block.kind === SESSION_BLOCK_KINDS.SEALED)
+        return await completeTranscript(state, await revealBlock(state));
+      await deliver(state, block);
       state.index++;
     }
   } finally {

@@ -13,7 +13,13 @@ import {
   parseAnthropicChat,
 } from './anthropic-chat';
 import { openAiCallsOut } from './chat-tools';
-import { CHAT_ROUTES, FREE_BUYER } from './constants';
+import {
+  CHAT_ROUTES,
+  CONTEXT_FULL_ERRORS,
+  FREE_BUYER,
+  RESPONSES_CODES,
+} from './constants';
+import { contextFull } from './context-full';
 import { parseFreeChat, type FreeChatInput } from './free-chat';
 import {
   executionFields,
@@ -58,7 +64,7 @@ export interface ChatApi {
   completion(model: string, result: ChatResult): unknown;
   stream(model: string, includeDigest: boolean): ChatStreamFormat;
   error(body: ChatErrorBody): unknown;
-  errorStatus?(status: number, neverSent: boolean): number;
+  errorStatus?(status: number, retryAllowed: boolean): number;
 }
 
 const openAi: ChatApi = {
@@ -93,16 +99,20 @@ const openAi: ChatApi = {
     ...executionFields(result),
   }),
   stream: openAiStream,
-  error: (body) => ({
-    error: {
-      message: body.message,
-      type: FREE_BUYER.errorType,
-      param: body.param,
-      code: body.code,
-      ...body.extra,
-      ...paymentFields(body.payment),
-    },
-  }),
+  error: (body) => {
+    const full = contextFull(body);
+    return {
+      error: {
+        message: full ? CONTEXT_FULL_ERRORS.openAi(body.message) : body.message,
+        type: full ? anthropicErrorKind(body.status) : FREE_BUYER.errorType,
+        param: body.param,
+        code: full ? RESPONSES_CODES.contextFull : body.code,
+        ...(full ? { [RESPONSES_CODES.field]: body.code } : {}),
+        ...body.extra,
+        ...paymentFields(body.payment),
+      },
+    };
+  },
 };
 
 const anthropic: ChatApi = {
@@ -113,7 +123,9 @@ const anthropic: ChatApi = {
     type: 'error',
     error: {
       type: anthropicErrorKind(body.status),
-      message: body.message,
+      message: contextFull(body)
+        ? CONTEXT_FULL_ERRORS.anthropic(body.message)
+        : body.message,
       code: body.code,
       ...(body.param ? { param: body.param } : {}),
       ...body.extra,
@@ -129,8 +141,8 @@ const responses: ChatApi = {
   stream: (model) => responsesStream(model),
   error: responsesError,
   // Codex retries HTTP 5xx without consulting x-should-retry. A possible send must stop it.
-  errorStatus: (status, neverSent) =>
-    neverSent ? status : HTTP_STATUS.badRequest,
+  errorStatus: (status, retryAllowed) =>
+    retryAllowed ? status : HTTP_STATUS.badRequest,
 };
 
 // The format a path speaks; a query string (some clients add one) does not change the route.

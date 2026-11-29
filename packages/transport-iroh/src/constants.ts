@@ -13,6 +13,7 @@ export const HTTP_OVER_IROH = {
 } as const;
 
 export const IROH_DEADLINES = {
+  engineProgressMs: 10_000,
   ingressMs: 5_000,
   egressMs: 5_000,
   connectionIdleMs: 30_000,

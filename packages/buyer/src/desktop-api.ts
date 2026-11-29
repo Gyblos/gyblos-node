@@ -11,10 +11,15 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import {
+  inspectChannelRequest,
+  type InspectBuyerChannel,
+} from './channel-eligibility-http';
 import { CHAT_ROUTES } from './constants';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export interface BuyerDesktopOptions {
+  inspectChannel?: InspectBuyerChannel;
   token?: string;
   reconcilePool?: () => Promise<void>;
   preparePaidChat?: () => Promise<void>;
@@ -26,6 +31,7 @@ export interface BuyerDesktopOptions {
     | 'maxAtomic'
     | 'depositAtomic'
     | 'lifetimeMs'
+    | 'renewalBudgetAtomic'
     | 'totalDepositAtomic'
     | 'paidAuto'
     | 'autoPrices'
@@ -50,6 +56,9 @@ export function configuredBuyerAccess(
             ...(session && {
               depositAtomic: session.depositAtomic,
               lifetimeMs: session.lifetimeMs,
+              ...(session.renewalBudgetAtomic !== undefined && {
+                renewalBudgetAtomic: session.renewalBudgetAtomic,
+              }),
               ...(session.totalDepositAtomic !== undefined && {
                 totalDepositAtomic: session.totalDepositAtomic,
               }),
@@ -101,12 +110,17 @@ function metadataRequest(
   response: ServerResponse,
   policy: BuyerApiPolicy | undefined,
   authenticated: boolean,
+  owner: boolean,
   preparePaidChat: boolean,
   reconcilePool: boolean,
 ) {
   if (!authenticated || request.headers.origin !== undefined) return false;
   const path = request.url?.split('?')[0];
   if (request.method === 'GET' && path === BUYER_API.STATUS_PATH && policy) {
+    if (!owner) {
+      response.writeHead(HTTP_STATUS.forbidden).end();
+      return true;
+    }
     response
       .writeHead(HTTP_STATUS.ok, {
         'content-type': 'application/json',
@@ -192,8 +206,14 @@ async function prepareRequest(
 export function createDesktopApi(
   policy: BuyerApiPolicy | undefined,
   authenticated: boolean,
-  preparePaidChat?: () => Promise<void>,
-  reconcilePool?: () => Promise<void>,
+  {
+    preparePaidChat,
+    reconcilePool,
+    inspectChannel,
+  }: Pick<
+    BuyerDesktopOptions,
+    'preparePaidChat' | 'reconcilePool' | 'inspectChannel'
+  > = {},
 ) {
   return {
     async handled(
@@ -201,6 +221,15 @@ export function createDesktopApi(
       response: ServerResponse,
       owner: boolean,
     ) {
+      if (request.url === BUYER_API.CHANNEL_ELIGIBILITY_PATH) {
+        await inspectChannelRequest(
+          request,
+          response,
+          policy,
+          authenticated && owner ? inspectChannel : undefined,
+        );
+        return true;
+      }
       const reconcile = request.url === BUYER_API.RECONCILE_POOL_PATH;
       if (reconcile || request.url === BUYER_API.PAID_PREPARATION_PATH) {
         await prepareRequest(
@@ -217,6 +246,7 @@ export function createDesktopApi(
         response,
         policy,
         authenticated,
+        owner,
         !!preparePaidChat && owner,
         !!reconcilePool && owner,
       );

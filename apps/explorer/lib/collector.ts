@@ -6,94 +6,105 @@ import { cache } from 'react';
 import {
   aggregatedAt,
   optionalNetworkBuyers,
+  parseHistoryStart,
   parseModel,
   parseNetworkDay,
-  type CollectorSnapshot,
+  parseWindowRows,
+  type ModelStat,
+  type NetworkBuyers,
+  type UtcNetworkDay,
+  type WindowDay,
 } from './collector-shape';
-import { rangeEnd, type RangeDays } from './range';
-import { readStats } from './stats-window';
-import { list, text } from './validate';
+import type { RangeDays, StatsWindow } from './range';
+import { requestNow } from './request-now';
+import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import { list } from './validate';
 
 export type {
-  CollectorSnapshot,
   NetworkBuyers,
   NetworkDay,
-  NetworkSide,
   Totals,
+  WindowDay,
 } from './collector-shape';
 
-// The last `days` UTC days of network totals and models, as aggregated by the collector, or the
-// span just before them with `periodsBack` 1. Read once per render and span: the Models and Usage
-// sections share the answer.
-export const getCollector = (days: RangeDays, periodsBack = 0, closed = true) =>
-  readCollector(days, periodsBack, closed);
-// Memoized on both arguments always passed, so a default and an explicit 0 share one read.
-const readCollector = cache(
-  async (
-    days: RangeDays,
-    periodsBack: number,
-    closed: boolean,
-  ): Promise<CollectorSnapshot> => {
-    try {
-      return await loadCollector(
-        days,
-        rangeEnd(days, Date.now(), closed),
-        periodsBack,
-      );
-    } catch (error) {
-      return {
-        aggregatedAt: null,
-        days: [],
-        models: [],
-        buyerTotals: null,
-        error: error instanceof Error ? error.message : 'collector unavailable',
-      };
-    }
-  },
-);
-
-async function loadCollector(
-  days: RangeDays,
-  end: number,
-  periodsBack: number,
-): Promise<CollectorSnapshot> {
-  const [network, models] = await Promise.all([
-    readStats('network', days, end, periodsBack),
-    readStats('models', days, end, periodsBack),
-  ]);
-  return {
-    error: null,
-    aggregatedAt: Math.max(aggregatedAt(network), aggregatedAt(models)) || null,
-    days: list(network.days, 'network.days').map(parseNetworkDay),
-    models: list(models.models, 'models.models').map(parseModel),
-    buyerTotals: optionalNetworkBuyers(network.buyerTotals),
-  };
+export interface WindowNetwork {
+  start: number;
+  historyStart: number | null;
+  days: WindowDay[];
+  version: number | null;
+  updated: number | null;
 }
 
-export async function getOverviewNetwork(
-  days: RangeDays,
-  now: number,
-  periodsBack = 0,
-) {
+const version = (body: Record<string, unknown>) =>
+  typeof body.formulaVersion === 'number' ? body.formulaVersion : null;
+
+export async function getWindowNetwork(
+  window: StatsWindow,
+  days: readonly { day: string }[],
+  withCuts = true,
+): Promise<WindowNetwork | null> {
   try {
-    const source = await readStats(
-      'network',
-      days,
-      rangeEnd(days, now, true),
-      periodsBack,
-    );
+    const body = await readWindow('network', window, withCuts);
     return {
-      buyerTotals: optionalNetworkBuyers(source.buyerTotals),
-      from: text(source.from, 'network.from'),
-      to: text(source.to, 'network.to'),
-      days: list(source.days, 'network.days').map(parseNetworkDay),
-      version:
-        typeof source.formulaVersion === 'number'
-          ? source.formulaVersion
-          : null,
-      updated: aggregatedAt(source),
+      start: window.start,
+      historyStart: parseHistoryStart(body.historyStart),
+      days: parseWindowRows(windowBuckets(body, window, withCuts), days),
+      version: version(body),
+      updated: aggregatedAt(body) || null,
     };
   } catch {
     return null;
   }
 }
+
+export async function getWindowModels(window: StatsWindow) {
+  try {
+    const body = await readWindow('models', window, false);
+    return {
+      aggregatedAt: aggregatedAt(body) || null,
+      models: list(body.models, 'models.models').map(parseModel),
+      error: null,
+    };
+  } catch (error) {
+    return {
+      aggregatedAt: null,
+      models: [],
+      error: error instanceof Error ? error.message : 'collector unavailable',
+    };
+  }
+}
+
+export interface CompleteDays {
+  days: UtcNetworkDay[];
+  models: ModelStat[];
+  buyerTotals: NetworkBuyers | null;
+  version: number | null;
+  error: string | null;
+}
+
+export const getCompleteDays = cache(
+  async (days: RangeDays, before = false): Promise<CompleteDays> => {
+    const now = requestNow();
+    try {
+      const [network, models] = await Promise.all([
+        readCompleteDays('network', days, now, before),
+        readCompleteDays('models', days, now, before),
+      ]);
+      return {
+        days: list(network.days, 'network.days').map(parseNetworkDay),
+        models: list(models.models, 'models.models').map(parseModel),
+        buyerTotals: optionalNetworkBuyers(network.buyerTotals),
+        version: version(network),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        days: [],
+        models: [],
+        buyerTotals: null,
+        version: null,
+        error: error instanceof Error ? error.message : 'collector unavailable',
+      };
+    }
+  },
+);

@@ -24,40 +24,64 @@ const inactiveDay = utcDay(now - 2 * AGGREGATES.dayMs);
 
 type State = 'empty' | 'populated' | 'unavailable';
 
-function networkWindow(
-  query: URLSearchParams,
-  state: State,
-  generatedAt: number,
-) {
-  const from = query.get('from');
+const latency = {
+  samples: 0,
+  p50Ms: null,
+  p95Ms: null,
+  bucketsMs: [],
+  counts: [],
+};
+const freeSide = {
+  requests: { headline: 7, bilateral: 7, sellerOnly: 0, disputed: 0 },
+  outcomes: { completed: 3, failed: 4, cancelled: 0 },
+  successRate: 3 / 7,
+  tokens: { input: 1, output: 2, reasoning: 0, reasoningUnknown: 0 },
+  sellerLatency: { firstToken: latency, total: latency },
+};
+
+function windowBuckets(query: URLSearchParams, state: State, now: number) {
+  const cuts = query.get('cuts')?.split(',').map(Number) ?? [];
+  const points = [query.get('start'), ...cuts, query.get('end')].map(Number);
+  return points.slice(1).map((end, index) => ({
+    start: points[index]!,
+    end,
+    coverage: end > now ? 'partial' : 'final',
+    free:
+      state === 'populated' && utcDay(points[index]!) === activeDay
+        ? freeSide
+        : null,
+  }));
+}
+
+const STATS = ['network', 'models', 'chain'].map((name) => `/stats/${name}`);
+
+function stats(path: string, query: URLSearchParams, state: State) {
+  const generatedAt = Date.now();
+  const range = query.get('range') ? { range: query.get('range') } : {};
+  if (query.has('start'))
+    return {
+      ...range,
+      start: Number(query.get('start')),
+      end: Number(query.get('end')),
+      aggregatedAt: generatedAt,
+      formulaVersion: AGGREGATES.formulaVersion,
+      index: { backfillDone: true, updatedAt: generatedAt },
+      buckets: windowBuckets(query, state, generatedAt),
+      models: [],
+    };
   const to = query.get('to');
-  assert.ok(from && to, 'the seven-day view requests explicit UTC bounds');
+  const from = query.get('from') ?? to;
+  assert.ok(from && to, 'a complete-day read requests explicit UTC bounds');
   const days = [];
   for (
     let day = Date.parse(from);
     day <= Date.parse(to);
     day += AGGREGATES.dayMs
-  ) {
-    const date = utcDay(day);
-    days.push({
-      day: date,
-      free: null,
-      paid: null,
-      observed:
-        state === 'populated' && date === activeDay
-          ? { routes: { direct: 4, relay: 3, unknown: 0 } }
-          : null,
-      demand: [],
-    });
-  }
-  const observed = days.some((row) => row.observed);
-  return {
-    from,
-    to,
-    days,
-    aggregatedAt: observed ? generatedAt : null,
-    formulaVersion: observed ? AGGREGATES.formulaVersion : null,
-  };
+  )
+    days.push({ day: utcDay(day), free: null, paid: null, demand: [] });
+  return path === '/stats/network'
+    ? { ...range, from, to, days, aggregatedAt: null, formulaVersion: null }
+    : { ...range, from, to, models: [] };
 }
 
 function sources(state: State) {
@@ -70,7 +94,22 @@ function sources(state: State) {
   };
   const models = state === 'populated' ? [model] : [];
   const payloads = new Map<string, unknown>([
-    ['/models', { generatedAt, models: [{ id: modelId }] }],
+    [
+      '/models/catalog',
+      {
+        generatedAt,
+        models: [
+          {
+            id: modelId,
+            sellers: 1,
+            family: 'qwen',
+            lab: 'Alibaba · Qwen',
+            source: 'rules',
+            categories: [],
+          },
+        ],
+      },
+    ],
     [
       '/sellers',
       {
@@ -98,8 +137,6 @@ function sources(state: State) {
       },
     ],
     ['/uptime', { firstSeenAt: generatedAt, windows: [] }],
-    ['/stats/models', { models: [] }],
-    ['/stats/chain', { days: [], index: { backfillDone: true } }],
   ]);
   return createServer((request, response) => {
     if (state === 'unavailable') {
@@ -107,10 +144,9 @@ function sources(state: State) {
       return;
     }
     const url = new URL(request.url ?? '/', 'http://' + HOST);
-    const payload =
-      url.pathname === '/stats/network'
-        ? networkWindow(url.searchParams, state, generatedAt)
-        : payloads.get(url.pathname);
+    const payload = STATS.includes(url.pathname)
+      ? stats(url.pathname, url.searchParams, state)
+      : payloads.get(url.pathname);
     if (!payload) {
       response.writeHead(404).end();
       return;
@@ -294,7 +330,7 @@ void test('Explorer gives offerless Sellers and inactive Daily one spanning row 
   );
   assert.match(
     emptyBody(empty, 'Seller first token p50'),
-    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No daily activity in this range\.<\/span><\/td><\/tr>$/i,
+    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No activity in this range\.<\/span><\/td><\/tr>$/i,
   );
 });
 
@@ -308,7 +344,7 @@ void test('Explorer shows offer and active-day rows without empty rows', async (
   const sellers = tableFor(populated, 'Online since').body;
   const daily = tableFor(populated, 'Seller first token p50').body;
   assert.match(sellers, /fixture-model/);
-  assert.match(populated, /Complete UTC days/);
+  assert.match(populated, /Last 7 complete UTC days/);
   assert.match(populated, /id="usage"/);
   assert.match(populated, /id="payments"/);
   assert.match(populated, /id="daily-on-chain"/);

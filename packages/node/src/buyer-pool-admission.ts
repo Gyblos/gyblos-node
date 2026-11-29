@@ -1,10 +1,17 @@
 // In-process ownership for bounded seller concurrency; durable journals remain the financial authority.
 import { TRANSPORT_LIMITS } from '@gyblos/config';
+import type {
+  BatchBuyerPool,
+  BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
 import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
+
+import type { BuyerSessionPolicy } from './session-policy';
 
 export interface PoolLease {
   requestId: string;
@@ -36,6 +43,9 @@ function trackOperation<T>(
 function forbid(): never {
   return sessionFail(SESSION_CODES.BUSY);
 }
+function ownsRequest(lease: PoolLease | undefined, id: string | null) {
+  return !!lease?.registered && lease.running && lease.requestId === id;
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
@@ -57,6 +67,8 @@ export function createPoolAdmissions() {
     trackOperation(pending, operation);
   return {
     leases,
+    ownsRequest: (id: string | null, seller: string) =>
+      ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
       if (
         closing ||
@@ -113,4 +125,19 @@ export function createPoolAdmissions() {
       await queue;
     },
   };
+}
+
+export async function checkPoolBudget(
+  policy: BuyerSessionPolicy,
+  pool: BatchBuyerPool,
+  existing: BatchPoolEntry | undefined,
+  terms: BatchPoolEntry['terms'],
+) {
+  const { totalDepositAtomic, depositAtomic } = policy;
+  const { committedAtomic, availableAtomic } = await pool.budget();
+  if (
+    BigInt(committedAtomic) > BigInt(totalDepositAtomic ?? depositAtomic) ||
+    (!existing && BigInt(availableAtomic) < BigInt(terms.depositAtomic))
+  )
+    throw new UnsentChannelLimitError(terms.sellerNodeId);
 }

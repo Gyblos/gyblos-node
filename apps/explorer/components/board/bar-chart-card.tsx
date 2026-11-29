@@ -10,9 +10,18 @@ import { cx } from './cx';
 import { DayBars, type BarPoint } from './day-bars';
 import type { Delta } from './delta';
 import { DeltaChip } from './delta-chip';
+import { pointName } from './hovered';
 import { SURFACE } from './styles';
 
 export type { BarPoint } from './day-bars';
+
+function activeDetail(active: BarPoint) {
+  const detail =
+    active.amount === null
+      ? (active.detail ?? 'No observation')
+      : active.detail;
+  return [pointName(active), detail].filter(Boolean).join(', ');
+}
 
 export function BarChartCard({
   title,
@@ -23,6 +32,7 @@ export function BarChartCard({
   countAxis = true,
   comparison,
   summary,
+  startAtEnd,
 }: {
   title: string;
   kind: FlowKind;
@@ -34,6 +44,7 @@ export function BarChartCard({
   countAxis?: boolean;
   comparison?: string;
   summary?: string;
+  startAtEnd?: boolean;
 }) {
   const [index, setIndex] = useState<number | null>(null);
   const active = index === null ? null : points[index];
@@ -43,27 +54,20 @@ export function BarChartCard({
   );
   return (
     <div className={cx('min-w-0 p-4 sm:p-5', SURFACE.card)}>
-      <div className="text-sm text-muted">{title}</div>
+      <div className="text-body-medium text-muted">{title}</div>
       <ChartReadout
         kind={kind}
         value={active ? active.amount : total}
         badge={
           !active &&
           (change ? (
-            <DeltaChip delta={change} />
+            <DeltaChip delta={change} size="md" />
           ) : comparison ? (
             <Chip>No baseline</Chip>
           ) : null)
         }
         detail={
-          active
-            ? [
-                active.day,
-                active.amount === null ? 'No observation' : active.detail,
-              ]
-                .filter(Boolean)
-                .join(', ')
-            : (summary ?? `${points.length} days`)
+          active ? activeDetail(active) : (summary ?? `${points.length} days`)
         }
       />
       <div className="flex min-w-0 gap-2">
@@ -84,6 +88,7 @@ export function BarChartCard({
             label={title}
             active={index}
             setActive={setIndex}
+            startAtEnd={startAtEnd}
           />
         </div>
       </div>

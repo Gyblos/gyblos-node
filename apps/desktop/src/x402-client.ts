@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto';
 
 import { AGENT_SETUP_CODES, AgentSetupError } from '@gyblos/node/agent-setup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_API,
+  type BuyerApiPolicy,
+  type BuyerSellerChoice,
+} from '@gyblos/protocol/buyer-api';
 import type { BuyerApiKeyCommand } from '@gyblos/protocol/buyer-api-keys';
 import {
   FREE_CHAT_ROLES,
@@ -13,11 +17,14 @@ import {
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
+import { inspectDesktopChannel } from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
 import {
   assertFreeBudget,
+  buyerConnection,
   buyerEndpoint,
+  chatHeaders,
   policyForRoute,
   policyForSeller,
   readJson,
@@ -27,7 +34,7 @@ import {
   waitForPaidBuyer,
   type DesktopSellerChoice,
 } from './x402-http';
-import { DESKTOP_X402, PaidSellerLimitError, x402Policy } from './x402-model';
+import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
 import {
   buyerReplyMetrics,
   buyerResponseObject as object,
@@ -39,14 +46,7 @@ export { buyerEndpoint } from './x402-http';
 export { parseBuyerReply } from './x402-reply';
 export type { DesktopSellerChoice } from './x402-http';
 export class X402Client {
-  private connection: {
-    url: URL;
-    token: string;
-    managed: boolean;
-    preparesPaidChat: boolean;
-    reconcilesPool: boolean;
-    policy: BuyerApiPolicy;
-  } | null = null;
+  private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
   private closed = false;
   private controller: AbortController | null = null;
@@ -63,7 +63,7 @@ export class X402Client {
   policy() {
     return this.connection ? { ...this.connection.policy } : null;
   }
-  disconnectForPolicyChange(
+  assertPolicyChange(
     owner: { url: string; token: string } | undefined,
     policyId?: string,
   ) {
@@ -84,6 +84,12 @@ export class X402Client {
       throw new PaidSellerLimitError(
         'The buyer changed. Select the seller again.',
       );
+  }
+  disconnectForPolicyChange(
+    owner: { url: string; token: string } | undefined,
+    policyId?: string,
+  ) {
+    this.assertPolicyChange(owner, policyId);
     this.disconnect();
   }
   disconnect() {
@@ -109,20 +115,8 @@ export class X402Client {
         redirect: 'error',
         signal: AbortSignal.timeout(DESKTOP_X402.STATUS_MS),
       });
-      const policy = x402Policy(await readJson(response));
-      this.connection = {
-        url,
-        token,
-        managed,
-        policy,
-        reconcilesPool:
-          response.headers.get(BUYER_API.RECONCILE_POOL_HEADER) ===
-          BUYER_API.RECONCILE_POOL_PATH,
-        preparesPaidChat:
-          response.headers.get(BUYER_API.PAID_PREPARATION_HEADER) ===
-          BUYER_API.PAID_PREPARATION_PATH,
-      };
-      return policy;
+      this.connection = await buyerConnection(response, url, token, managed);
+      return this.connection.policy;
     } finally {
       this.busy = false;
     }
@@ -135,6 +129,15 @@ export class X402Client {
     if (!connection?.reconcilesPool) return;
     await reconcileBuyerPool(connection, expected, this.request);
     if (this.connection !== connection) throw new Error('Unconfirmed payment');
+  }
+  inspectChannel(seller: BuyerSellerChoice) {
+    const connection = this.connection;
+    return inspectDesktopChannel(
+      connection,
+      seller,
+      this.request,
+      () => !this.closed && connection === this.connection,
+    );
   }
   manageApiKeys(command?: BuyerApiKeyCommand) {
     if (!this.connection || this.closed || (command && this.busy))
@@ -251,6 +254,7 @@ export class X402Client {
         external,
         onDelta,
         choice,
+        { explicitFree: route === undefined },
       );
     }
     if (
@@ -294,7 +298,7 @@ export class X402Client {
         external,
         onDelta,
         choice,
-        intent,
+        { intent },
       );
     } catch (error) {
       if (intent) await this.budget.recoverOpening();
@@ -315,7 +319,7 @@ export class X402Client {
     external: AbortSignal,
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
-    intent?: string,
+    { intent, explicitFree }: { intent?: string; explicitFree?: boolean } = {},
   ) {
     const started = performance.now();
     const signal = AbortSignal.any([
@@ -332,11 +336,7 @@ export class X402Client {
         method: 'POST',
         redirect: 'error',
         signal,
-        headers: {
-          authorization: 'Bearer ' + connection.token,
-          'content-type': 'application/json',
-          'if-match': '"' + policy.policyId + '"',
-        },
+        headers: chatHeaders(connection.token, policy.policyId, explicitFree),
         body: JSON.stringify({
           ...sellerFields(choice),
           ...(intent && { [BUYER_API.OPENING_INTENT_FIELD]: intent }),

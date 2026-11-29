@@ -19,16 +19,21 @@ import {
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { bounded } from './buyer-operation';
-import { PaidBuyerError } from './buyer-paid-error';
+import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
   executeBuyerQuote,
   type BuyerQuoteDependencies,
   type BuyerQuoteWinner,
 } from './buyer-quote-execution';
-import { createBuyerQueue, type BuyerWaitScope } from './buyer-routing-queue';
+import {
+  createBuyerQueue,
+  createQuoteQueue,
+  type BuyerWaitScope,
+} from './buyer-routing-queue';
 import {
   createRoutingReferences,
+  nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
 } from './buyer-routing-reference';
@@ -36,14 +41,7 @@ import { PAID_BUYER_CODES } from './constants';
 
 export type { BuyerRouteScope, BuyerRouteSelection };
 
-export class UnsentSellerBusyError extends Error {
-  readonly code = BUYER_ROUTING_CODES.BUSY;
-  readonly neverSent = true;
-  constructor(readonly nodeId: string) {
-    super(BUYER_ROUTING_CODES.BUSY);
-    this.name = 'UnsentSellerBusyError';
-  }
-}
+export { UnsentSellerBusyError } from './buyer-paid-error';
 export interface BuyerRouteOptions<
   S extends BuyerRouteScope = BuyerRouteScope,
 > {
@@ -59,10 +57,9 @@ export interface BuyerRouteOptions<
     scope: S | undefined,
   ): Promise<TokenPricesV2 | undefined>;
 }
-export type BuyerRoutePorts<T> = Omit<
-  BuyerQuoteDependencies<T>,
-  'enter' | 'unresolved' | 'select' | 'free' | 'paid'
-> & {
+export interface BuyerRoutePorts<T> {
+  takeFreeResend?(): boolean;
+  takeRefusal?(): boolean;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
     winner: BuyerQuoteWinner,
@@ -73,13 +70,14 @@ export type BuyerRoutePorts<T> = Omit<
     winner: BuyerQuoteWinner,
     signal: AbortSignal,
     sending?: () => void,
+    progress?: () => void,
   ): Promise<T | undefined>;
   select(
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
     policy: BuyerRouteSelection,
   ): ReturnType<BuyerQuoteDependencies<T>['select']>;
-};
+}
 interface State {
   options: BuyerRouteOptions;
   references: ReturnType<typeof createRoutingReferences>;
@@ -87,10 +85,11 @@ interface State {
   requests: Set<symbol>;
   pending: Set<Promise<unknown>>;
   lifetime: AbortController;
-  selection: Promise<unknown>;
+  selection: ReturnType<typeof createQuoteQueue>;
   queue: ReturnType<typeof createBuyerQueue>;
 }
 interface Request<T> extends BuyerRouteSelection {
+  progress?: () => void;
   ports: BuyerRoutePorts<T>;
   excluded: Set<string>;
   owner: symbol;
@@ -189,7 +188,7 @@ async function select<T>(
         );
     }
     const checking = request.wait?.signal ?? signal;
-    const running = state.selection.then(() => {
+    const running = state.selection.run(request.scope?.key, () => {
       checking.throwIfAborted();
       return request.ports.select(
         new Set([...excluded, ...request.excluded]),
@@ -201,10 +200,6 @@ async function select<T>(
         },
       );
     });
-    state.selection = running.then(
-      () => undefined,
-      () => undefined,
-    );
     try {
       return await bounded(running, checking);
     } catch (error) {
@@ -283,23 +278,23 @@ async function attempt<T>(
   state.references.remember(winner, request.owner, request.scope?.key);
   try {
     const current = request.wait?.signal ?? signal;
-    const result = await run(winner, current, () => {
+    const sending = () => {
       current.throwIfAborted();
       request.wait?.dispose();
       request.wait = undefined;
+      if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
       request.waitingFor = undefined;
-    });
-    if (
-      result === undefined &&
-      state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT
-    )
-      throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
-    if (result === undefined)
-      request.priceCeilings = fallbackPriceCeilings(
+      request.progress?.();
+    };
+    const result = await run(winner, current, sending, request.progress);
+    if (result === undefined && !request.ports.takeRefusal?.())
+      request.priceCeilings = nextQuoteCeilings(
         state.options.policy,
         prices,
         request.priceCeilings,
-      )!;
+        request.kind === OFFER_PRICING_KINDS.FREE &&
+          request.ports.takeFreeResend?.() === true,
+      );
     return result;
   } catch (error) {
     if (
@@ -347,10 +342,14 @@ function run<T>(
       },
       unresolved: () => unresolved(state),
       select: (excluded, current) => select(state, request, excluded, current),
-      free: (winner, current) =>
-        attempt(state, request, winner, current, ports.free),
-      paid: (winner, current) =>
-        attempt(state, request, winner, current, ports.paid),
+      free: (winner, current, progress) => {
+        request.progress = progress;
+        return attempt(state, request, winner, current, ports.free);
+      },
+      paid: (winner, current, progress) => {
+        request.progress = progress;
+        return attempt(state, request, winner, current, ports.paid);
+      },
     },
     signal,
   );
@@ -383,7 +382,7 @@ export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(
     requests: new Set(),
     pending: new Set(),
     lifetime: new AbortController(),
-    selection: Promise.resolve(),
+    selection: createQuoteQueue(),
   };
   return {
     activeRequests: () => state.requests.size,
@@ -393,7 +392,7 @@ export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(
       state.lifetime.abort();
       state.queue.cancel(state.lifetime.signal.reason);
       while (state.pending.size) await Promise.allSettled([...state.pending]);
-      await state.selection;
+      await state.selection.drain();
       state.queue.dispose();
     },
   };

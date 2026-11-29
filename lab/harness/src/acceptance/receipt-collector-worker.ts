@@ -1,6 +1,9 @@
 // Child-only restart probe. Reads one owned synthetic snapshot and sends only a duplicate count over IPC.
 import { RECEIPT_COLLECTOR_STATUSES } from '@gyblos/core/constants';
-import { createPrivateReceiptCollector } from '@gyblos/core/receipt-collector';
+import {
+  createPrivateReceiptCollector,
+  prepareCollectedReceipt,
+} from '@gyblos/core/receipt-collector';
 import { isMain } from '@gyblos/runtime';
 import { openReceiptFileStore } from '@gyblos/telemetry-file/receipt-store';
 
@@ -45,8 +48,11 @@ async function main() {
     let duplicates = 0;
     for (const entry of snapshot.entries) {
       acceptanceAssert(
-        (await collector.collect(collectorBytes(entry.receipt))).status ===
-          RECEIPT_COLLECTOR_STATUSES.DUPLICATE,
+        (
+          await collector.collectEntry(
+            await prepareCollectedReceipt(collectorBytes(entry.receipt)),
+          )
+        ).status === RECEIPT_COLLECTOR_STATUSES.DUPLICATE,
       );
       duplicates++;
     }

@@ -1,5 +1,6 @@
 // Public local-buyer API names; these do not change the signed inference protocol.
 export const BUYER_API = {
+  CHANNEL_ELIGIBILITY_PATH: '/v1/gyblos/channel-eligibility',
   STATUS_PATH: '/v1/gyblos/status',
   RECONCILE_POOL_HEADER: 'gyblos-pool-reconciliation',
   RECONCILE_POOL_PATH: '/v1/gyblos/reconcile-pool',
@@ -7,6 +8,7 @@ export const BUYER_API = {
   PAID_PREPARATION_HEADER: 'gyblos-paid-preparation',
   CHANNEL_CHAT_PATH: '/v1/gyblos/channel-chat',
   AUTO: 'auto',
+  EXPLICIT_FREE_HEADER: 'gyblos-explicit-free',
   AUTO_FIELD: 'gyblos_auto',
   FREE_ONLY_FIELD: 'gyblos_free_only',
   OPENING_INTENT_FIELD: 'gyblos_opening_intent',
@@ -14,6 +16,8 @@ export const BUYER_API = {
   CHAT_PATH: '/v1/gyblos/chat',
   PAYMENT_FIELD: 'gyblos_payment',
   EXECUTION_FIELD: 'gyblos_execution',
+  ERROR_CODE_FIELD: 'gyblos_code',
+  CONTEXT_LENGTH_EXCEEDED: 'context_length_exceeded',
   NEVER_SENT_FIELD: 'gyblos_never_sent',
   VERSION: 1,
   POLICY_CHANGED_STATUS: 412,
@@ -26,6 +30,10 @@ export const BUYER_API = {
   ADDRESS_PATTERN: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
 } as const;
 export const BUYER_SIDECAR = {
+  SET_RENEWAL: 'set-renewal',
+  STOP_IF_IDLE: 'stop-if-idle',
+  IDLE: 'buyer-idle',
+  BUSY: 'buyer-busy',
   READY: 'buyer-ready',
   ERROR: 'buyer-error',
   DEPOSIT_MINIMUM: 'BUYER_SESSION_DEPOSIT_BELOW_MINIMUM',

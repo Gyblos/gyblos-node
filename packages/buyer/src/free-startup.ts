@@ -7,7 +7,7 @@ import {
 import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
-  ConfirmUnchargedKey,
+  ConfirmKeyCharge,
 } from '@gyblos/node/buyer-api-keys';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
@@ -52,6 +52,7 @@ export type BuyerExecutionFactory = (context: {
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
   relayOnly: boolean;
   dependencies: FreeBuyerDependencies;
+  diagnostics?: DiagnosticSink;
 }) => Promise<{
   execute(
     input: FreeExecutionBuildInput,
@@ -62,12 +63,12 @@ export type BuyerExecutionFactory = (context: {
     permission?: BuyerApiKeyOperation,
   ): Promise<ChatResult>;
   sellerChoice?: boolean;
-  singlePaidChannel?: boolean;
   preparePaidChat?: () => Promise<void>;
+  inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
   reconcilePool?: () => Promise<void>;
   token?: string;
   apiKeys?: BuyerApiKeys;
-  confirmUnchargedKey?: ConfirmUnchargedKey;
+  confirmKeyCharge?: ConfirmKeyCharge;
   requestMs?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): ReturnType<typeof ownedChat> & { automatic?: boolean };
@@ -209,7 +210,10 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        singlePaidChannel: execution?.singlePaidChannel,
+        parallel:
+          execution && !session?.totalDepositAtomic
+            ? 1
+            : TRANSPORT_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         selection: request.selection,
         maxTokens: request.maxTokens,
@@ -234,6 +238,7 @@ function buyerHttp(
         classify: execution?.classify,
         preparePaidChat: execution?.preparePaidChat,
         reconcilePool: execution?.reconcilePool,
+        inspectChannel: execution?.inspectChannel,
       },
     ),
   );
@@ -249,6 +254,7 @@ function buyerHost(
 ) {
   return {
     url: host.url,
+    pauseWhenIdle: host.pauseWhenIdle,
     chat: execution?.chat(host.url) ?? freeChat(request, host.url),
     receipts: receipts.health,
     telemetry: telemetry.health,
@@ -352,6 +358,7 @@ async function startOwnedFreeBuyer(
       endpoint,
       relayOnly,
       dependencies,
+      diagnostics,
     });
     const run: Awaited<ReturnType<BuyerExecutionFactory>>['execute'] =
       execution?.execute ??

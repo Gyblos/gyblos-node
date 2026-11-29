@@ -7,12 +7,13 @@
 // lagging node that ignored `until`) is refused rather than counted twice.
 import { CHANNEL_PROGRAM } from '@gyblos/config/network';
 
-import { CHAIN_CURSOR_ID, CHAIN_INDEX } from '../constants';
+import { CHAIN_INDEX } from '../constants';
 import type { ChainTransaction } from './decode';
+import { ownedBatch } from './owned';
 import { ChainRpcError, type ChainSignature } from './rpc';
 import { readTransaction, type ChainRun } from './run';
 import {
-  cursorUpsert,
+  cursorUpdate,
   listsGyblosMemo,
   programCounts,
   transactionWrites,
@@ -28,6 +29,7 @@ async function storeListPage(
   lastPage: boolean,
   after: (stored: ChainSignature[], complete: boolean) => ChainCursorState,
 ) {
+  if (run.leaseLost) return 0;
   const read: ChainTransaction[] = [];
   let covered = 0;
   let failure: unknown;
@@ -45,13 +47,23 @@ async function storeListPage(
   const stored = page.slice(0, covered);
   if (stored.length) {
     const cursor = after(stored, lastPage && stored.length === page.length);
-    await run.orm.batch([
-      cursorUpsert(run.orm, CHAIN_CURSOR_ID, cursor, run.now),
-      ...programCounts(run.orm, stored, run.now),
-      ...transactionWrites(run.orm, read, run.now),
-    ]);
-    run.cursor = cursor;
-    run.listed += stored.length;
+    const owned = await ownedBatch(
+      run.orm,
+      [
+        cursorUpdate(run.orm, cursor, run.now, run.lease),
+        ...programCounts(run.orm, stored, run.now, run.lease),
+        ...transactionWrites(run.orm, read, run.now, run.lease),
+      ],
+      run.lease,
+    );
+    if (!owned) {
+      run.leaseLost = true;
+    } else {
+      run.cursor = cursor;
+      run.listed += stored.length;
+    }
+    if (failure) throw failure;
+    return owned ? stored.length : 0;
   }
   if (failure) throw failure;
   return stored.length;
@@ -61,6 +73,8 @@ async function storeListPage(
 const fullyCoveredFullPage = (page: unknown[], stored: unknown[]) =>
   page.length === CHAIN_INDEX.signaturesPerPage &&
   stored.length === page.length;
+const withinFloor = (entry: ChainSignature) =>
+  entry.blockTimeMs === null || entry.blockTimeMs >= CHAIN_INDEX.historyFloorMs;
 const listPage = (run: ChainRun, range: { until?: string; before?: string }) =>
   run.rpc.signatures(CHANNEL_PROGRAM, range);
 const isLastPage = (page: unknown[]) =>
@@ -71,16 +85,24 @@ function refuseOlder(page: ChainSignature[], untilSlot: number | null) {
     throw new ChainRpcError('page older than its range');
 }
 async function saveCursor(run: ChainRun, cursor: ChainCursorState) {
+  if (run.leaseLost) return;
+  const owned = await ownedBatch(
+    run.orm,
+    [cursorUpdate(run.orm, cursor, run.now, run.lease)],
+    run.lease,
+  );
+  if (!owned) {
+    run.leaseLost = true;
+    return;
+  }
   run.cursor = cursor;
-  await run.orm.batch([
-    cursorUpsert(run.orm, CHAIN_CURSOR_ID, cursor, run.now),
-  ]);
 }
 
 // (1) New signatures strictly between gapUntil and gapBefore, several pages per run.
 export async function fillGap(run: ChainRun) {
   let total = 0;
   for (let pages = 0; pages < CHAIN_INDEX.maxListPagesPerRun; pages += 1) {
+    if (run.leaseLost) break;
     const { gapUntil, gapBefore, gapUntilSlot } = run.cursor;
     if (!gapUntil || !gapBefore || run.rpc.remaining() <= 0) break;
     const page = await listPage(run, { until: gapUntil, before: gapBefore });
@@ -103,9 +125,21 @@ export async function fillGap(run: ChainRun) {
       break;
     }
     refuseOlder(page, gapUntilSlot);
+    const counted = page.filter(withinFloor);
+    if (!counted.length) {
+      const complete = isLastPage(page);
+      await saveCursor(run, {
+        ...run.cursor,
+        gapUntil: complete ? null : gapUntil,
+        gapBefore: complete ? null : page.at(-1)!.signature,
+        gapUntilSlot: complete ? null : gapUntilSlot,
+        gapFull: !complete,
+      });
+      continue;
+    }
     total += await storeListPage(
       run,
-      page,
+      counted,
       isLastPage(page),
       (stored, complete) => ({
         ...run.cursor,
@@ -127,7 +161,16 @@ export async function readForward(run: ChainRun) {
   if (!page.length) return 0;
   refuseOlder(page, newestSlot);
   const top = page[0]!;
-  return storeListPage(run, page, isLastPage(page), (stored, complete) => ({
+  const counted = page.filter(withinFloor);
+  if (!counted.length) {
+    await saveCursor(run, {
+      ...run.cursor,
+      newest: top.signature,
+      newestSlot: top.slot,
+    });
+    return 0;
+  }
+  return storeListPage(run, counted, isLastPage(page), (stored, complete) => ({
     ...run.cursor,
     newest: top.signature,
     newestSlot: top.slot,
@@ -143,6 +186,7 @@ export async function readForward(run: ChainRun) {
 export async function readBackfill(run: ChainRun) {
   let total = 0;
   for (let pages = 0; pages < CHAIN_INDEX.maxListPagesPerRun; pages += 1) {
+    if (run.leaseLost) break;
     if (run.cursor.backfillDone || run.rpc.remaining() <= 0) break;
     const stored = await backfillPage(run);
     total += stored;
@@ -160,11 +204,7 @@ async function backfillPage(run: ChainRun) {
     if (!run.cursor.backfillFull) throw new ChainRpcError('history page empty');
   }
   // Signatures older than the floor are not read: the page ends the history there.
-  const page = listed.filter(
-    (entry) =>
-      entry.blockTimeMs === null ||
-      entry.blockTimeMs >= CHAIN_INDEX.historyFloorMs,
-  );
+  const page = listed.filter(withinFloor);
   const reachedFloor = page.length < listed.length;
   const top = listed[0];
   const start = {

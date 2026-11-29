@@ -4,9 +4,6 @@ import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 
-import { modelLab } from '@gyblos/protocol/model-family';
-
-import { Skeleton } from '../boardui/components/base/skeleton/skeleton';
 import { addressHref } from '../lib/config';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { short } from '../lib/format';
@@ -15,19 +12,23 @@ import {
   FULL_OVERVIEW,
   overviewLayout,
 } from '../lib/layout';
+import * as catalog from '../lib/model-catalog';
 import { modelHref } from '../lib/offers';
 import { sortHref, type ExplorerQuery, type SortedTable } from '../lib/paging';
-import type { RangeDays, RangeSection } from '../lib/range';
+import type { RangeDays } from '../lib/range';
+import { Skeleton } from './board/skeleton';
+import { SURFACE } from './board/styles';
+import { TextLink } from './board/text-link';
 import { ModelLogo } from './model-logo';
-import { RangeControl } from './range-control';
-import { SectionHelp } from './section-help';
+import { SectionTitle } from './section-title';
 import { HeaderText, type Column } from './table-cells';
 import { TableScroll } from './table-scroll';
 import { isToken, TokenLogo } from './token-logo';
 
 export { EmptyRow, prefixedColumn, type Column } from './table-cells';
+export { SectionTitle };
 
-export const th = 'px-3 py-2 text-xs font-medium text-muted';
+export const th = 'px-3 py-2 text-caption-1-medium text-muted';
 export const td = 'px-3 py-2';
 export const numberCell = `${td} text-right font-mono`;
 export const moneyCell = `${numberCell} text-money`;
@@ -61,7 +62,7 @@ export function Loading({
         <div className={OVERVIEW_LOADING.grid}>
           {OVERVIEW_LOADING.spans.map((span, card) => (
             <div key={card} className={`grid ${span}`}>
-              <Skeleton shape="rect" className="h-36 rounded-xl" />
+              <Skeleton shape="rect" className="h-36 rounded-lg" />
             </div>
           ))}
         </div>
@@ -73,11 +74,11 @@ export function Loading({
       {cards ? (
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {LOADING_CARDS.map((card) => (
-            <Skeleton key={card} shape="rect" className="h-28 rounded-xl" />
+            <Skeleton key={card} shape="rect" className="h-28 rounded-lg" />
           ))}
         </div>
       ) : null}
-      <div className="overflow-hidden rounded-xl border border-line bg-panel">
+      <div className={`overflow-hidden ${SURFACE.panel}`}>
         <Skeleton shape="rect" className="h-11 rounded-none" />
         {LOADING_ROWS.map((row) => (
           <div
@@ -90,40 +91,6 @@ export function Loading({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-export function SectionTitle({
-  title,
-  meta,
-  id,
-  help,
-  range,
-}: {
-  title: string;
-  meta?: ReactNode;
-  id?: string;
-  help?: string;
-  range?: { section: RangeSection; days: RangeDays };
-}) {
-  return (
-    <div
-      id={id}
-      className="mt-6 mb-3 flex scroll-mt-4 flex-wrap items-baseline justify-between gap-2"
-    >
-      <div className="flex items-center gap-2">
-        <h2 className="text-xl font-medium">{title}</h2>
-        {help ? <SectionHelp title={title} text={help} /> : null}
-      </div>
-      {meta || range ? (
-        <div className="flex flex-wrap items-center gap-3">
-          {meta ? (
-            <span className="font-mono text-xs text-dim">{meta}</span>
-          ) : null}
-          {range ? <RangeControl {...range} /> : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -142,7 +109,7 @@ export function Unavailable({
         <span key={anchor} id={anchor} className="block scroll-mt-4" />
       ))}
       <SectionTitle id={first} title={title} />
-      <div className="rounded-xl border border-line bg-panel p-5 text-sm text-muted">
+      <div className={`${SURFACE.panel} p-5 text-sm text-muted`}>
         Source unavailable.
       </div>
     </>
@@ -339,12 +306,7 @@ export function SideCells<T>({
 export function MoreLink({ href, label }: { href: string; label: string }) {
   return (
     <div className="mt-2 flex justify-end">
-      <Link
-        className="text-sm text-muted underline-offset-2 hover:text-ink hover:underline"
-        href={href}
-      >
-        {label} →
-      </Link>
+      <TextLink href={href}>{label} →</TextLink>
     </div>
   );
 }
@@ -352,42 +314,38 @@ export function MoreLink({ href, label }: { href: string; label: string }) {
 export function Addr({ value }: { value: string | null }) {
   if (!value) return <>—</>;
   return (
-    <Link
-      className="underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current"
-      href={addressHref(value)}
-      title={value}
-    >
+    <TextLink variant="address" href={addressHref(value)} title={value}>
       {short(value)}
-    </Link>
+    </TextLink>
   );
 }
 
 // A model as published: its maker's mark, the id, then variant and quantization when present.
 export function ModelName({
-  closed,
   days,
   modelId,
   variant,
   quantization,
+  models,
 }: {
   days?: RangeDays;
-  closed?: boolean;
   modelId: string;
   variant: string | null;
   quantization: string | null;
+  models?: Readonly<catalog.CatalogModels>;
 }) {
+  const view = catalog.modelView(models, modelId);
+  const maker = catalog.modelMaker(view);
   const detail = [variant, quantization].filter(Boolean).join(' ');
   return (
     <Link
-      href={modelHref({ modelId, variant, quantization }, days, closed)}
+      href={modelHref({ modelId, variant, quantization }, days)}
       className="hover:underline underline-offset-2 inline-flex max-w-full items-center gap-2"
       title={[modelId, detail].filter(Boolean).join(' ')}
     >
-      <ModelLogo modelId={modelId} />
+      <ModelLogo modelId={modelId} view={view} />
       <span className="truncate">
-        <span className="block text-xs font-sans text-muted">
-          {modelLab(modelId)}
-        </span>
+        <span className="block text-xs font-sans text-muted">{maker}</span>
         {modelId}
         {detail ? (
           <span className="ml-2 font-mono text-xs text-dim">{detail}</span>

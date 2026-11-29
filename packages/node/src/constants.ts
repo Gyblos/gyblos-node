@@ -420,6 +420,11 @@ export const GENESIS_READ_MS = 10000;
 export * from './paypal/constants';
 
 // Buyer orchestration values shared by every host, with no process or network actions.
+export const BUYER_PAYMENT_REVIEW = {
+  offsetsMs: [0, 2000, 6000],
+  deadlineMs: 10000,
+  concurrency: 4,
+} as const;
 export const BUYER_PAID_TIMEOUTS = {
   requestMs: 180000,
   receiptMs: 30000,
@@ -470,6 +475,19 @@ export const SELLER_REGISTRATION_STATE = {
   secretBytes: 64,
 } as const;
 
+export const BUYER_CHANNEL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'settle-interrupted',
+  phase: 'cleanup',
+  code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
+} as const;
+
+export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
+  component: 'buyer-key-ledger',
+  operation: 'persist',
+  phase: 'write',
+  code: 'BUYER_KEY_LEDGER_WRITE_FAILED',
+} as const;
 // Bounded private delegated-key ledger; it never contains inference content or signed payments.
 export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 

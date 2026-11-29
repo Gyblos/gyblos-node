@@ -2,25 +2,36 @@
 import { HTTP_STATUS } from '@gyblos/config';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   DeclinedChannelRequest,
   UnsentChannelPeerError,
   UnsentOpeningError,
+  UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
+import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
-import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
+import {
+  UnsentChannelRequestError,
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
 import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 import { PaymentSessionError } from '@gyblos/protocol/payment-session';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
+import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
+import { AfterFreeDispatch } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
-import { UnsentSellerChoiceError } from './seller-choice-error';
 
 const unavailable = (
   code: ChatErrorView['code'],
@@ -34,8 +45,6 @@ const unavailable = (
   neverSent,
   stop: {},
 });
-
-class UnsentSessionPreflightError extends BatchChannelError {}
 
 export function unaffordableSessionQuote(
   error: unknown,
@@ -54,6 +63,7 @@ export async function unsentSessionPreflight<T>(
   try {
     return await bounded(operation, signal);
   } catch (error) {
+    if (error instanceof SessionContextOverflow) throw error;
     if (
       error instanceof PaymentSessionError ||
       (error instanceof BatchChannelError && !error.remote)
@@ -67,12 +77,45 @@ export async function unsentSessionPreflight<T>(
 
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(error: unknown): ChatErrorView | undefined {
+  if (error instanceof SessionContextOverflow)
+    return freeErrorView(
+      new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
+    );
+  if (error instanceof AfterFreeDispatch) {
+    const view =
+      classifyPaidError(error.subsequent) ?? freeErrorView(error.subsequent);
+    return {
+      ...view,
+      neverSent: false,
+      status:
+        view.status === HTTP_STATUS.tooManyRequests
+          ? HTTP_STATUS.serviceUnavailable
+          : view.status,
+    };
+  }
+  if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
+    return {
+      ...unavailable(error.code, true),
+      status: HTTP_STATUS.badRequest,
+      detail: channelBlockerMessage(error.code),
+    };
+  if (error instanceof UnsentChannelLimitError)
+    return {
+      ...unavailable(error.code, true),
+      detail:
+        'The available funds or spending limits cannot cover this request. Check the wallet balance, renewal budget and deposit cap before sending again.',
+    };
+  if (error instanceof UnsentLongRequestError)
+    return {
+      ...unavailable(error.code, true),
+      detail:
+        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
+    };
   if (
     error instanceof UnsentOpeningError ||
     error instanceof UnsentSessionPreflightError ||
     error instanceof UnsentSellerChoiceError ||
     error instanceof UnsentChannelRequestError ||
-    error instanceof UnsentChannelLimitError ||
     error instanceof UnsentChannelPeerError
   )
     return unavailable(error.code, true);

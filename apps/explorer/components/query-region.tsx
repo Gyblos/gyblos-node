@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { Skeleton } from '../boardui/components/base/skeleton/skeleton';
+import { Skeleton } from './board/skeleton';
 
 const Busy = createContext(false);
 const ScrollIntent = createContext<RefObject<string | null> | null>(null);
@@ -84,8 +84,12 @@ export function PagedSurface({
     return () => observer.disconnect();
   }, [busy]);
   useLayoutEffect(() => {
-    if (busy && root.current)
-      root.current.style.minHeight = root.current.offsetHeight + 'px';
+    const element = root.current;
+    if (!busy || !element) return;
+    element.style.minHeight = element.offsetHeight + 'px';
+    return () => {
+      element.style.removeProperty('min-height');
+    };
   }, [busy]);
   return (
     <div ref={root} className={className}>

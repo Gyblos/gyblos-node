@@ -146,6 +146,26 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.desktop-frame .ui-inline-spinner {
+  display: inline-flex;
+  width: var(--space-3);
+  height: var(--space-3);
+  flex: none;
+  border: 2px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  border-top-color: var(--ink);
+  border-radius: var(--radius-circle);
+  animation: pk-spin 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop-frame .ui-inline-spinner {
+    animation: none;
+  }
+}
+@keyframes pk-spin {
+  to {
+    rotate: 360deg;
+  }
+}
 .desktop-frame .ui-swatch {
   display: inline-flex;
   align-items: end;
@@ -330,17 +350,6 @@
   flex: 1;
   min-width: 180px;
   max-width: 360px;
-}
-.desktop-frame .ui-segmented {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--side-elevated);
-}
-.desktop-frame .ui-segmented .ui-button[aria-pressed='true'] {
-  color: var(--selected-ink);
-  background: var(--selected-surface);
 }
 .desktop-frame .ui-section-title {
   display: flex;
@@ -750,15 +759,6 @@
 }
 .desktop-frame .output-scroll > .ui-empty {
   min-height: 100%;
-}
-.desktop-frame .sidebar-meta .ui-icon-button {
-  width: var(--control-size);
-  height: var(--control-size);
-}
-.desktop-frame .sidebar-toggle > svg {
-  animation: none;
-  transition: none;
-  transform: none;
 }
 @media (max-width: 700px) {
   .desktop-frame {
@@ -1357,25 +1357,8 @@
   gap: 4px;
 }
 
-/* Sidebar-owned controls start at the window edge, above its own menu. */
-.sidebar-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 100%;
-  height: var(--shell-header-height);
-  margin-bottom: 4px;
-  flex-shrink: 0;
-}
-.desktop-frame .sidebar-controls,
 .desktop-frame > .topbar {
   --control-size: var(--shell-control-size);
-}
-.desktop-frame .sidebar-controls .ui-segmented {
-  padding: 0;
-  gap: 2px;
-  background: var(--raised);
 }
 .ui-tooltip {
   position: fixed;
@@ -1412,11 +1395,6 @@
   top: anchor(top);
   left: anchor(right);
   margin: 0 0 0 var(--overlay-gap);
-}
-.sidebar-controls .ui-tooltip {
-  top: anchor(bottom);
-  left: anchor(left);
-  margin: var(--overlay-gap) 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-tooltip {
@@ -1533,9 +1511,6 @@
   color: var(--muted);
   font-size: var(--ui-font);
   font-weight: 450;
-}
-.top-up-amounts .ui-button {
-  flex: 1;
 }
 
 /* Buyer payment choice and planned application catalog use shared tokens. */

@@ -2,12 +2,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { runBatchSellerExecution } from '@gyblos/node/batch-session';
+import {
+  UnsentChannelRequestError,
+  UnsentLongRequestError,
+} from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { blockProduct } from './support/batch-block-product';
 import {
   batchConversation,
   CONVERSATION_INPUT,
@@ -16,12 +22,12 @@ import { batchDeferred } from './support/batch-deferred';
 import { sessionRig } from './support/batch-session';
 import { within } from './support/test-deadline';
 
-function result(text: string): EngineResult {
+function result(text: string, inputTokens = 12): EngineResult {
   return {
     text,
     finishReason: ENGINE_DONE_REASONS.STOP,
     usage: {
-      inputTokens: 12,
+      inputTokens,
       outputTokens: text.length,
       totalDurationNs: 0,
       loadDurationNs: 0,
@@ -275,4 +281,104 @@ void test('lost streamed approval ACK recovers only the original financial appro
   );
   assert.equal(f.generated.length, 1);
   assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a legacy seller cannot receive a deposit for an extended paid request', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const original = f.service.exchange.bind(f.service);
+  t.mock.method(
+    f.service,
+    'exchange',
+    (...args: Parameters<typeof original>) => {
+      if ('agentLimits' in args[0].params) throw new Error('legacy parser');
+      return original(...args);
+    },
+  );
+  await assert.rejects(
+    f
+      .buyer()
+      .execute(
+        await f.quote(1, { maxTokens: 256, maxAtomic: '1000' }),
+        { ...CONVERSATION_INPUT, maxTokens: 256 },
+        new AbortController().signal,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof UnsentLongRequestError);
+      const view = classifyPaidError(error);
+      assert.equal(view?.neverSent, true);
+      assert.match(view?.detail ?? '', /older Gyblos version/);
+      assert.match(view?.detail ?? '', /128 output tokens or fewer/);
+      return true;
+    },
+  );
+  assert.deepEqual(f.rig.calls, []);
+  const next = await f
+    .buyer()
+    .execute(
+      await f.quote(2),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+    );
+  assert.ok(next.value.text);
+});
+
+void test('expiry during the final local recount releases the unsent delegated request', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const manager = f.buyer();
+  await manager.execute(
+    await f.quote(1),
+    CONVERSATION_INPUT,
+    new AbortController().signal,
+  );
+  const quote = await f.quote(2, { maxTokens: 256, maxAtomic: '1000' });
+  const chat = f.meter.chat.bind(f.meter);
+  let counts = 0;
+  t.mock.method(f.meter, 'chat', (...args: Parameters<typeof chat>) => {
+    if (++counts === 2) f.rig.time(quote.offer.expiresAt);
+    return chat(...args);
+  });
+  await assert.rejects(
+    manager.execute(
+      quote,
+      { ...CONVERSATION_INPUT, maxTokens: 256 },
+      new AbortController().signal,
+    ),
+    UnsentChannelRequestError,
+  );
+  assert.equal(f.generated.length, 1);
+});
+
+void test('a seller reports hidden engine activity before the first payable checkpoint', async (t) => {
+  let activity = 0;
+  const f = await blockProduct({
+    progress: () => {
+      activity++;
+    },
+  });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onFragment?.();
+    await input.onText?.('ok');
+    return result('ok', 2);
+  });
+  const quote = await f.offers.quote(1, {
+    maxTokens: 256,
+    prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '1000000' },
+    maxAtomic: '300',
+  });
+  const visible: string[] = [];
+  const reply = await f.buyer.execute(
+    quote,
+    { ...f.offers.input, maxTokens: 256 },
+    undefined,
+    async (text) => {
+      visible.push(text);
+    },
+  );
+  assert.equal(reply.text, 'ok');
+  assert.deepEqual(visible, ['ok']);
+  assert.equal(activity, 2);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '4');
 });

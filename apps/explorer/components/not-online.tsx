@@ -1,14 +1,18 @@
 import Link from 'next/link';
 
 import { DISPLAY, PAGING } from '../lib/constants';
-import { short, utc } from '../lib/format';
+import { short, type ZoneFormat } from '../lib/format';
 import {
   notOnline,
   type GithubAccount,
   type NetworkStatus,
 } from '../lib/network-status';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
-import { notOnlineMeta, sellerHref } from '../lib/seller-identity';
+import {
+  notOnlineMeta,
+  sellerDisplayName,
+  sellerHref,
+} from '../lib/seller-identity';
 import { SELLER_STATUS_LABELS } from '../lib/seller-profile';
 import { Chip } from './board/chip';
 import { pagedRows, Pager } from './pager';
@@ -26,16 +30,23 @@ export function NotOnline({
   query,
   network,
   accounts,
+  format,
 }: {
   query: ExplorerQuery;
   network: NetworkStatus | null;
   accounts: Map<string, GithubAccount> | null;
+  format: ZoneFormat;
 }) {
   return (
     <>
       {network ? (
         <>
-          <NotOnlineTable query={query} network={network} accounts={accounts} />
+          <NotOnlineTable
+            query={query}
+            network={network}
+            accounts={accounts}
+            format={format}
+          />
           {network.truncated ? (
             <p className="mt-2 text-xs text-dim">
               The index reached one of its limits: these lists and their counts
@@ -57,10 +68,12 @@ function NotOnlineTable({
   query,
   network,
   accounts,
+  format,
 }: {
   query: ExplorerQuery;
   network: NetworkStatus;
   accounts: Map<string, GithubAccount> | null;
+  format: ZoneFormat;
 }) {
   const nodes = notOnline(network).filter(
     (node) => !accounts || accounts.has(node.nodeId),
@@ -100,7 +113,7 @@ function NotOnlineTable({
               <SellerCell
                 nodeId={node.nodeId}
                 github={node.github}
-                name={node.name}
+                name={sellerDisplayName(node.name)}
                 href={sellerHref(node.nodeId, query)}
               >
                 {node.github ? (
@@ -116,8 +129,8 @@ function NotOnlineTable({
             <td className={td}>
               <Chip>{SELLER_STATUS_LABELS[node.state]}</Chip>
             </td>
-            <td className={timeCell}>{utc(node.lastSeenAt)}</td>
-            <td className={timeCell}>{utc(node.firstSeenAt)}</td>
+            <td className={timeCell}>{format.zoned(node.lastSeenAt)}</td>
+            <td className={timeCell}>{format.zoned(node.firstSeenAt)}</td>
           </tr>
         ))}
       </Table>

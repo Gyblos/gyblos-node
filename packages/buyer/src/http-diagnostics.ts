@@ -37,6 +37,7 @@ import {
   diagnosticCause,
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
@@ -47,6 +48,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat';
+import { AfterFreeDispatch } from './free-chat-error';
 
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
@@ -127,7 +129,9 @@ export function httpDiagnostics(sink?: DiagnosticSink) {
       failure: (error: unknown) =>
         report({
           phase,
-          code: failureCode(error),
+          code: failureCode(
+            error instanceof AfterFreeDispatch ? error.subsequent : error,
+          ),
           cause: diagnosticCause(error),
         }),
       timeout: () =>
@@ -169,15 +173,16 @@ export function httpRequestLifecycle(
     if (!response.writableEnded) diagnostic.cancelled();
     cancel();
   };
-  const timer = setTimeout(() => {
+  const timer = idleTimeout(() => {
     diagnostic.timeout();
     expire(cancel);
   }, requestMs);
   response.once('close', disconnected);
   return {
     controller,
+    progress: () => timer.refresh(),
     close() {
-      clearTimeout(timer);
+      timer.close();
       response.removeListener('close', disconnected);
     },
   };

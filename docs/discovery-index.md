@@ -19,23 +19,23 @@ approval.
 Routes sit at the root of the index host. The client base URL is
 `https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL` in `@gyblos/config`).
 
-| Route                              | Purpose                                                                                         |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                   |
-| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                      |
-| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                    |
-| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab` and `source` ([Model catalog](#model-catalog)). |
-| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).              |
-| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                       |
-| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).          |
-| `GET /v1/network/history`          | Average and peak sellers online per UTC day ([Network history](#network-history)).              |
-| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).   |
-| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).    |
-| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.       |
-| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)). |
-| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                      |
-| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).               |
-| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                               |
+| Route                              | Purpose                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                 |
+| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                    |
+| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                  |
+| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)). |
+| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                            |
+| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                     |
+| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                        |
+| `GET /v1/network/history`          | Average and peak sellers online per UTC day ([Network history](#network-history)).                            |
+| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
+| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
+| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
+| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
+| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
+| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
+| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                             |
 
 Common behavior:
 
@@ -414,7 +414,7 @@ is `400 INVALID_QUERY`):
 ## Model catalog
 
 `GET /v1/models/catalog` takes no parameters and returns the `/v1/models` list
-(at most 500 models) with three more fields per model:
+(at most 500 models) with four more fields per model:
 
 ```json
 {
@@ -424,22 +424,62 @@ is `400 INVALID_QUERY`):
       "sellers": 2,
       "family": "qwen",
       "lab": "Alibaba · Qwen",
-      "source": "rules"
+      "source": "registry",
+      "categories": ["general", "reasoning"]
     }
   ],
   "generatedAt": 1764028800000
 }
 ```
 
-`family`, `lab` and `source` are read from the model id itself
-(`@gyblos/protocol/model-family`), never from a seller's claim; rules ignore
-case, and are never `null`. A known publisher (`meta-llama/Llama-3.1-8B`)
+Without a registry entry, `family`, `lab` and `source` are read from the model
+id itself (`@gyblos/protocol/model-family`), never from a seller's claim; rules
+ignore case, and are never `null`. A known publisher (`meta-llama/Llama-3.1-8B`)
 decides the family (`google/gemma-…` is `gemma`); otherwise the name does, with
 or without a publisher (`unsloth/Qwen3-8B` and `qwen3-0.6b` are `qwen`). Those
 carry `source: "rules"`. An id no rule knows has `family: "other"`, its
 publisher as written as `lab` (`acme/foo-7b` gives `acme`, a bare id `Unknown`)
 and `source: "fallback"`. `/v1/models` keeps its two fields, because released
 buyers reject extra keys there.
+
+A model with an entry in the operator's registry (`discovery_model_registry`)
+takes its `family`, `lab` and `categories` from that entry instead, with
+`source: "registry"`. Without one, `categories` is `[]`. Categories come from
+one fixed list (`MODEL_CATEGORIES` in `@gyblos/protocol/constants`): `general`,
+`coding`, `agentic`, `reasoning`, `classification`, `extraction`, `embedding`,
+`reranking`, `vision`, `speech-to-text`, `text-to-speech`, `translation`,
+`moderation`, `image-generation`, `image-editing`, `image-upscaling`,
+`video-generation`, `audio-generation` and `document-understanding`. They
+describe the model, not a seller's offer: modalities, context, quantization and
+price stay with each offer. A cache miss reads the registry rows of the listed
+models once, by exact id (case matters, unlike the rules), so an edit shows
+after the response cache expires (up to 10 seconds per location). A registry
+that cannot be read (for example before migration `0012` is applied) or a stored
+row outside the taxonomy never fails the route: those models fall back to the
+rules with `categories: []`.
+
+### Model registry
+
+`pnpm index:models [--remote]`
+(`apps/discovery-index/scripts/model-registry.ts`) lists the registry by model
+id (columns `model`, `family`, `lab`, `categories`, `updatedAt`; it stops at
+1,000 rows and says so).
+`pnpm index:models --set <model> --family <family> --lab <lab> --categories <a,b> --local|--remote`
+adds or replaces an entry: the model is a protocol identifier (at most 128
+characters), `family` is one of the rule families or `other`, `lab` has 1 to 64
+characters with no surrounding spaces or control characters, and at least one
+category is required, each in the list above (spaces after commas are ignored,
+duplicates dropped). `pnpm index:models --remove <model> --local|--remote`
+deletes one. Like the other operator scripts, it compiles its SQL with Drizzle
+and runs it through Wrangler; the index has no admin route.
+
+`pnpm index:models --unclassified [--remote]` is the check for new models: it
+lists every model offered now (a live catalog with a matching live presence, not
+withdrawn; up to 1,000, and it says when it stops there) that has no valid
+registry entry, and exits with code 1 while any remain, so it can run on a
+schedule. A usage error or a failed D1 call exits with code 2, so a schedule can
+tell the two apart. A model the rules recognize still counts until it has an
+entry, because only the registry carries categories.
 
 ## Network history
 
@@ -845,11 +885,11 @@ stored or logged.
   and the migration is generated from it (see the migrations below); tests check
   its metadata against the migrations.
 - `storage-queries.ts`, `storage-writes.ts`, `registration-queries.ts`,
-  `uptime-d1.ts`, `github-claim-store-d1.ts` and `profile-store-d1.ts` build
-  every query through Drizzle. `d1-client.ts` runs only ORM-generated statements
-  and native transactional batches. The admin script uses the same schema and
-  mutation builders, rendered through Drizzle's SQLite dialect because the
-  Wrangler CLI takes SQL rather than bind parameters.
+  `uptime-d1.ts`, `github-claim-store-d1.ts`, `profile-store-d1.ts` and
+  `model-registry-d1.ts` build every query through Drizzle. `d1-client.ts` runs
+  only ORM-generated statements and native transactional batches. The admin
+  script uses the same schema and mutation builders, rendered through Drizzle's
+  SQLite dialect because the Wrangler CLI takes SQL rather than bind parameters.
 - A publish is one D1 batch (one transaction) that admits the high-water mark
   and NodeId quota together before writing the record. A failed batch rolls both
   back.
@@ -867,34 +907,37 @@ stored or logged.
 
 The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
-| Expression               | Why Drizzle can't express it                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `INDEXED BY`             | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it. |
-| `(VALUES (1))`           | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.       |
-| Two-argument `min`/`max` | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.    |
-| `coalesce`               | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.  |
-| `CASE`                   | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                   |
-| `length`                 | No scalar builder; the schema keeps the database text-length checks.                                                            |
-| Bitwise OR               | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                              |
-| `json_each`              | No builder; the network read matches names to the NodeIds it lists, and offer history rows come from one catalog JSON value.    |
-| `json_extract`, `cast`   | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.               |
-| `NULL` select item       | The insert-select of a new offer period must name its still-empty end columns.                                                  |
-| Scalar subquery          | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                 |
+| Expression                | Why Drizzle can't express it                                                                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INDEXED BY`              | No index-hint builder. Without it SQLite reads tables holding signed JSON before pagination; a key-only `EXPLAIN` test pins it.                                                                    |
+| `(VALUES (1))`            | The select builder needs a `FROM`; initial admission must still check capacity and references atomically on empty tables.                                                                          |
+| Two-argument `min`/`max`  | Drizzle's versions are aggregates; retention, quota windows and uptime sightings need the scalar form inside atomic updates.                                                                       |
+| `coalesce`                | No builder; an inconclusive GitHub check moves `checked_at` forward from `NULL`, and a new offer period starts after the last.                                                                     |
+| `CASE`                    | No conditional builder; quota resets, uptime admission and closing an expired offer period use it atomically.                                                                                      |
+| `length`                  | No scalar builder; the schema keeps the database text-length checks.                                                                                                                               |
+| Bitwise OR                | No bitwise builder; concurrent uptime observations combine slot bits in one write.                                                                                                                 |
+| `json_each`               | No builder; the network read matches names to the NodeIds it lists, the catalog reads registry rows for up to 500 ids in one bound value, and offer history rows come from one catalog JSON value. |
+| `json_valid`, `json_type` | No builder; the registry checks that its stored categories are a JSON array.                                                                                                                       |
+| `json_extract`, `cast`    | No builder; each offer row's fields and position are read from that catalog JSON value inside the guarded insert.                                                                                  |
+| `NULL` select item        | The insert-select of a new offer period must name its still-empty end columns.                                                                                                                     |
+| Scalar subquery           | No correlated subquery in a SELECT list; the network read takes each NodeId's newest uptime row by primary key.                                                                                    |
 
 Migrations, applied in order:
 
-| Migration                     | Adds                                                                                    |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                        |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).              |
-| `0003_registrations.sql`      | Invite and registration tables.                                                         |
-| `0004_uptime.sql`             | Uptime tables.                                                                          |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).            |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index. |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.     |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                       |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                        |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.         |
+| Migration                     | Adds                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
+| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
+| `0003_registrations.sql`      | Invite and registration tables.                                                          |
+| `0004_uptime.sql`             | Uptime tables.                                                                           |
+| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).             |
+| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.  |
+| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.      |
+| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                        |
+| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                         |
+| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.          |
+| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
+| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -928,6 +971,62 @@ Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
 (`tests/support/d1-sqlite.ts`). They also check the listing query plan and count
 written rows, so CI needs no Cloudflare account.
+
+## Cost
+
+D1 bills rows read, rows written and storage. Statements and round trips are not
+billed by themselves, but they set latency and count toward Worker limits. Two
+root scripts measure both; neither stores anything.
+
+`pnpm d1:analytics` reads seven complete UTC days of account-level D1 analytics
+(Cloudflare GraphQL `d1AnalyticsAdaptiveGroups`) and the size of both databases
+(`wrangler d1 info`). It takes `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` from the environment, or Wrangler's own login, and
+prints only the table or a static error code. It runs Wrangler with
+`WRANGLER_WRITE_LOGS=false`, so the login token never reaches Wrangler's debug
+log file. Baseline for `gyblos-discovery`, 2026-11-20 to 2026-11-26:
+
+```text
+database          size MB  read queries  write queries  rows read  rows written  p50 ms  p95 ms
+----------------  -------  ------------  -------------  ---------  ------------  ------  ------
+gyblos-discovery  0.29     403574        320358         2566597    712950        0.22    0.88
+```
+
+`pnpm d1:bench` builds the index as the Worker does, with every D1 store
+(records, registrations, GitHub claims, seller names and the model registry)
+over the SQLite-backed D1 test harness, and runs each operation once. It counts
+statements, round trips (direct statements plus batches), batches, the most
+bound parameters in one statement (D1 refuses more than 100) and full scans:
+
+```text
+operation            statements  round trips  batches  max params  full scans
+-------------------  ----------  -----------  -------  ----------  ----------
+publish.catalog1     11          3            1        18          3
+publish.catalog64    11          3            1        68          3
+read.network         7           7            0        5           7
+read.models          1           1            0        5           1
+read.offerHistory    2           2            0        4           1
+read.networkHistory  3           3            0        14          0
+cron.rollup          13          13           0        14          0
+```
+
+`publish.catalog1` and `publish.catalog64` are a registered NodeId publishing
+its first catalog, of 1 and of 64 models (the most a record allows); the
+64-model catalog still writes in one batch. The prune of expired rows adds one
+batch of 7 statements to the first new NodeId per minute per instance and is not
+counted above. `read.network` lists two online sellers. The read rows bypass the
+response cache, `read.offerHistory` asks for the longest window of one node and
+`read.networkHistory` for 90 days. `cron.rollup` is a catch-up run that rolls up
+the most days a run allows; a run with nothing to roll up sends one statement,
+and the scheduled heartbeat write and GitHub claim recheck are not counted. The
+counts come from a small synthetic dataset; rows read grow with the data. A full
+scan is a statement whose local SQLite plan has a `SCAN` step, which includes
+small tables and intermediate results such as a `WITH` clause, so the count
+flags a plan change rather than a cost by itself.
+
+`tests/d1-load.test.ts` caps every operation at these counts, so a change that
+sends more statements, round trips, batches, bound parameters or full scans
+fails until the cap is raised on purpose.
 
 ## Operations
 

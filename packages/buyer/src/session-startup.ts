@@ -1,6 +1,7 @@
 // Activates the shared session manager for explicit buyer policy; free quotes never build financial services.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -20,21 +21,22 @@ import {
 import { ownedChat } from './chat-owned';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import { observeBuyerExecution } from './execution-observation';
-import { executeSelectedBuyerFree } from './free-execution';
-import type { SelectionRoute } from './free-route';
 import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
+import { longRefusals } from './long-refusals';
 import { routedRequest } from './model-routes';
 import {
   automaticPoolRoute,
+  delegatedFreeResends,
   openDiscoveryRequest,
   selectAffordableAutoQuote,
   selectConfiguredThenOpen,
 } from './quote-selection';
 import { classifyPaidError } from './session-errors';
+import { fittingSelect, freeSessionExecution } from './session-free';
 import { makeManager, type SessionState } from './session-manager';
 import {
   checkDesktopPool,
@@ -44,6 +46,7 @@ import {
 } from './session-requirements';
 import { pinnedBusy, routeScope, sessionRouter } from './session-routing';
 import {
+  channelSelector,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -61,17 +64,20 @@ async function executePaidSession(
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
+  progress?: () => void,
 ): Promise<ChatResult> {
+  const { quote } = winner;
   current.throwIfAborted();
-  await manager.preflight(winner.quote, input, current);
+  await manager.preflight(quote, input, current);
   current.throwIfAborted();
-  await reserveApiKey(permission, winner.quote, current);
-  const id = winner.quote.offer.requestId;
+  await manager.checkChannel(quote, current, openingIntent, !!permission);
+  current.throwIfAborted();
+  const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   const scope = (state.openingIntent ??= new AsyncLocalStorage<
     string | undefined
   >());
-  state.selections.set(id, winner);
+  state.selections.set(id, { ...winner, permission, progress });
   if (sending) state.sending.set(id, sending);
   let result: Awaited<ReturnType<typeof manager.execute>>;
   try {
@@ -105,24 +111,15 @@ async function executePaidSession(
   await recordApiKeyPayment(permission, payment);
   return { ...result.value, payment };
 }
-async function preferChannel(
-  selectionRoute: SelectionRoute | undefined,
-  paidAuto: boolean | undefined,
-  previousSeller: () => Promise<string | undefined>,
-) {
-  return selectionRoute?.open && paidAuto && !selectionRoute.previousSeller
-    ? { ...selectionRoute, previousSeller: await previousSeller() }
-    : selectionRoute;
-}
 function sessionSelection(
   context: Context,
   options: BuyerStartupOptions,
   buyer: string,
-  request: Context['prepared']['config']['request'],
+  getRequest: () => Context['prepared']['config']['request'],
   input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
   permission: Parameters<typeof reserveApiKey>[0],
   router: ReturnType<typeof sessionRouter> | undefined,
-  previousSeller: () => Promise<string | undefined>,
+  previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
@@ -131,6 +128,7 @@ function sessionSelection(
     current: AbortSignal,
     route: Parameters<BuyerRoutePorts<ChatResult>['select']>[2],
   ) => {
+    const request = getRequest();
     const policy = {
       ...request,
       maxAtomic: permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
@@ -138,28 +136,20 @@ function sessionSelection(
         request.maxAtomic === '0' ? request.priceCeilings : route.priceCeilings,
       ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
     };
-    const select = async (
-      candidate: typeof request,
-      selectionRoute?: SelectionRoute,
-    ) =>
-      selectWinner(
-        prepared,
-        {
-          endpoint,
-          buyer,
-          relayOnly,
-          onSellerFailure: options.onSellerFailure,
-          ...(router ? { onPinnedBusy: pinnedBusy } : {}),
-        },
-        excluded,
-        current,
-        candidate,
-        await preferChannel(
-          selectionRoute,
-          prepared.config.discovery?.paidAuto,
-          previousSeller,
-        ),
-      );
+    const select = channelSelector(
+      prepared,
+      {
+        endpoint,
+        buyer,
+        relayOnly,
+        onSellerFailure: options.onSellerFailure,
+        ...(router ? { onPinnedBusy: pinnedBusy } : {}),
+      },
+      excluded,
+      current,
+      previousSeller,
+      selectWinner,
+    );
     if (choice) {
       if (permission) return sessionFail(SESSION_CODES.BINDING);
       const chosen = prepareChosenSeller(prepared, choice);
@@ -193,29 +183,6 @@ function sessionSelection(
     return selectConfiguredThenOpen(prepared.config, policy, current, select);
   };
 }
-function freeSessionExecution(
-  context: Context,
-  manager: ReturnType<typeof makeManager>,
-  input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
-  permission: Parameters<typeof reserveApiKey>[0],
-  onDelta: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[2],
-): BuyerRoutePorts<ChatResult>['free'] {
-  return (winner, current, sending) =>
-    executeApiKeyFree(permission, winner.quote, current, () =>
-      executeSelectedBuyerFree(
-        input,
-        context.dependencies,
-        winner,
-        current,
-        onDelta,
-        () => {
-          if ('checkBeforeExternalExecution' in manager)
-            manager.checkBeforeExternalExecution();
-          sending?.();
-        },
-      ),
-    );
-}
 function executeSingleRoute(
   ports: BuyerRoutePorts<ChatResult>,
   dependencies: Context['dependencies'],
@@ -229,6 +196,9 @@ function executeSingleRoute(
   return executeBuyerQuote(
     {
       ...ports,
+      free: (winner, current) => ports.free(winner, current),
+      paid: (winner, current, progress) =>
+        ports.paid(winner, current, progress, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
       select: (excluded, current) =>
@@ -262,20 +232,30 @@ function sessionExecutor(
     const request = routedRequest(config.request, model);
     if (model?.sellerChoice && !permission && request.maxAtomic !== '0')
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
+    const retries = delegatedFreeResends(
+      Boolean(permission && context.dependencies.resendAfterSend),
+    );
     const select = sessionSelection(
       context,
       options,
       buyer,
-      request,
+      () => retries.request(request),
       input,
       permission,
       router,
       manager.previousSeller,
       model?.sellerChoice,
     );
+    let unfit = false;
+    const long = longRefusals();
+    const onUnfit = () => {
+      unfit = true;
+    };
     const paidInput = withBatchOutputLimit(input);
     const ports: BuyerRoutePorts<ChatResult> = {
-      select:
+      takeFreeResend: retries.takeFreeResend,
+      takeRefusal: long.takeRefusal,
+      select: fittingSelect(
         config.discovery?.paidAuto && !model?.sellerChoice
           ? (excluded, current, route) =>
               selectAffordableAutoQuote(
@@ -285,36 +265,55 @@ function sessionExecutor(
                 (quote) => manager.preflight(quote, paidInput, current),
               )
           : select,
-      free: freeSessionExecution(context, manager, input, permission, onDelta),
-      paid: (winner, current, sending) => {
-        if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-        return observeBuyerExecution(
-          context.dependencies,
-          winner,
-          paidInput,
-          current,
-          onDelta,
-          (emit) => {
-            checkPaidSellerRequest(request, context.role, winner.quote);
-            return executePaidSession(
-              manager,
-              state,
-              winner,
-              paidInput,
-              current,
-              emit,
-              sending,
-              permission,
-              model?.openingIntent,
-            );
-          },
-        );
-      },
+        input,
+        onUnfit,
+        parseBuyerRoutingPolicy(config.routing),
+      ),
+      free: freeSessionExecution(
+        context,
+        manager,
+        input,
+        permission,
+        onDelta,
+        onUnfit,
+        retries,
+        model?.explicitFree === true,
+      ),
+      paid: (winner, current, sending, progress) =>
+        long.paid(winner.nodeId, async () => {
+          if (retries.failure()) throw retries.failure();
+          if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+          return observeBuyerExecution(
+            context.dependencies,
+            winner,
+            paidInput,
+            current,
+            onDelta,
+            (emit) => {
+              checkPaidSellerRequest(request, context.role, winner.quote);
+              return executePaidSession(
+                manager,
+                state,
+                winner,
+                paidInput,
+                current,
+                emit,
+                sending,
+                permission,
+                model?.openingIntent,
+                () => {
+                  progress?.();
+                  model?.progress?.();
+                },
+              );
+            },
+          );
+        }),
     };
-    const routed =
+    const routed = await (
       router && !model?.sellerChoice
-        ? await router.execute(ports, signal, routeScope(request))
-        : await executeSingleRoute(
+        ? router.execute(ports, signal, routeScope(request))
+        : executeSingleRoute(
             ports,
             context.dependencies,
             manager.unresolved,
@@ -323,7 +322,8 @@ function sessionExecutor(
             Boolean(onDelta),
             model?.selection,
             signal,
-          );
+          )
+    ).catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
 }
@@ -357,9 +357,9 @@ export async function startSessionQuoteRuntime(
     router,
   );
   return {
-    confirmUnchargedKey: manager.confirmUnchargedKey,
+    confirmKeyCharge: manager.confirmKeyCharge,
+    inspectChannel: manager.inspectChannel,
     sellerChoice: true,
-    singlePaidChannel: !router && prepared.config.request.maxAtomic !== '0',
     reconcilePool: router
       ? () => checkDesktopPool(manager, () => router.activeRequests() > 0)
       : undefined,

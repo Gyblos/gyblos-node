@@ -10,11 +10,16 @@ give them the app's **Base URL** and an **API key**. You don't install anything 
 Your prompt reaches the seller that answers it. That seller's machine runs the model and can read your
 prompt. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
 
+If a paid reply is interrupted, keep the partial text and send a new question. With renewal authorized, the buyer checks the charge and refund and can open one replacement with the same seller. After a signed partial reply, the buyer asks the seller to settle the channel. Keep the same conversation and API key. The next paid question can take longer while the buyer confirms settlement and the new deposit. While payment is uncertain, paid calls stay blocked.
+
+If your tool retries the interrupted question with the same API key, automatic routing also blocks that retry when it finds a free seller. Send a new question to continue. In Desktop you can explicitly select Free to ask the original question again.
+
 ## Automatic seller selection
 
 Auto lets your buyer pick a seller for you. By default it uses free offers only. To let it use paid offers, open
-**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. Under **Automatic seller
-selection**, check **Allow paid offers in Auto**, then enter:
+**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. If a paid Chat budget
+is active, choose **Finish session** before changing Auto settings. Under **Automatic seller selection**,
+check **Allow paid offers in Auto**, then enter:
 
 - the maximum per response, in USDC;
 - the maximum input price and the maximum output price, in USDC per million tokens.
@@ -22,19 +27,23 @@ selection**, check **Allow paid offers in Auto**, then enter:
 Then choose **Save Auto settings**. The section appears when your buyer finds sellers on its own (open
 discovery), and you can save it only for the buyer the app manages: for a buyer you connected separately, the app refuses the change. In chat, open the model and select **Auto**. For now, paid Auto in chat covers `qwen3-0.6b` only;
 for other models Auto still uses free offers only, though you can still pick a specific paid seller from the model menu.
+When you select Auto in Chat, the app checks the listed input and output prices against your saved limits before counting a seller’s channel funds. If the catalog is partial, Chat checks more listings for that model. You can retry with your draft intact if it still cannot verify a seller within your limits.
+If a later page fails, the desktop app can write a local diagnostic code without the model, seller, or search details.
 
 These limits apply to chat and to every API key on this buyer, so your coding tools follow them too. The maximum
 per response is the buyer's limit for every paid answer, not only Auto's, and it stays when you turn paid offers
 off. Auto asks verified sellers for signed offers. The remaining budget of each API key still applies, and a key
-with a limit of `0` can only use free offers. Auto may settle the previous channel before opening a replacement
-within the remaining deposit authority. To return Auto to free offers only, clear **Allow paid offers in Auto**
+with a limit of `0` can only use free offers. Before enabling, changing or disabling renewal, let the app-managed buyer finish its current requests and open **Usage & payments → Limits**. If a paid Chat budget is active, choose **Manage chat budget → Finish session**. To enable renewal, choose **Set budget**, enter a total, and choose **Authorize renewal**. Under **Manage budget**, you can change the total or choose **Turn off renewal**. After disabling renewal your tools can still use the funded channel’s available balance. With renewal enabled, OpenCode and API clients can keep using the same seller when a channel has too little escrow for the next response. The buyer verifies settlement and opens one replacement within the per-deposit cap, the shared total budget and the key’s limit. Token prices may change within your approved input and output ceilings. If the budget runs out or a payment needs review, the tool receives an error. Under the default channel policy, an owner-authorized Auto seller switch can settle the previous channel and use the remaining deposit authority. To return Auto to free offers only, clear **Allow paid offers in Auto**
 and choose **Save Auto settings**.
 
 ## Prerequisites [#before-you-start]
 
 - The [Gyblos desktop app](/en/buyers/desktop-app), installed and open. Keep it open while your tools use
   it.
-- For priced models: a budget authorized in the app's **Payments**. Free models need no wallet.
+- For priced models: a positive API key spending limit and a buyer configured for paid offers. For paid Auto,
+  [enable paid offers and set a positive maximum per response](#automatic-seller-selection); the managed
+  buyer sets up the required payment-channel policy. A positive key limit alone does not enable paid
+  offers. Free models need no wallet.
 
 ## Create an API key [#create-an-api-key]
 
@@ -70,13 +79,29 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Replace `YOUR_API_KEY` with the key you copied.
 
-When the app can't learn a model's context size, the configuration uses 32,768 tokens of context, and the
-output limit is the buyer's answer limit. A seller can still offer a smaller window and refuse a request.
+When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
+output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
+seller capacity. The buyer shortens the answer limit to fit the seller it picks.
+When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
+conversation instead of stopping.
 When the models change, choose **Write configuration** again.
 
 Then pick a Gyblos model with `/models` (OpenCode), `/model` (pi and Claude Code) or
 `codex --profile gyblos`. Agents that send many tools and long instructions, such as Claude Code, need a
 seller that serves a larger model.
+
+With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
+
+A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
+before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
+that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
+accepts, the answer explains why.
+
+When the seller's model is recounted with its public tokenizer, as most Ollama models are, the answer arrives in
+parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
+count the seller states, and then checks that count and the content. If they don't match, the request fails and
+that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
+release to pay in parts.
 
 ## Use the key in your own code [#use-the-key]
 
@@ -165,7 +190,11 @@ that require them don't work. In every client, turn off HTTP and stream retries.
 
 Send `tools` as each API defines them. When the model wants a tool, the answer ends with
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) and carries the call. Your program
-runs the tool and sends the result back in the next request, with the whole conversation:
+runs the tool and sends the result back in the next request, with the whole conversation. A tool description
+longer than 8 KiB is shortened to fit. More than 128 tools gets an error for the whole list; a name that is not 1
+to 64 letters, digits, `_` or `-`, a repeated name, or a schema over 64 KiB gets an error naming the tool, such as
+`tools[3]: ...`. In the Chat Completions and Messages formats, prompt-cache marks and reasoning fields from other
+providers in the history are ignored:
 
 ```js
 import OpenAI from 'openai';
@@ -232,6 +261,10 @@ What happens when a seller fails depends on how far the answer got:
 | After text reached your tool                                                | The request ends with an error; the answer is not restarted elsewhere                                    |
 | The seller itself answers with an error (busy, daily limit, engine failure) | The request ends with that error                                                                         |
 
+When your agent sends several requests together, the buyer can hold four at a time. Requests wait for an execution slot within their original deadline. Cancelling a queued request removes it before the buyer contacts a seller. A full queue returns HTTP 429. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
+
+With an API key, automatic resending after a lost connection or a local timeout while waiting for the first output is limited to verified free offers and stops as soon as your tool receives any output. A possible paid dispatch ends automatic resending.
+
 A broken connection may deliver no response headers at all, so turn off HTTP and stream retries in your
 tool. Resending a request yourself starts a new seller selection.
 
@@ -260,15 +293,23 @@ finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). A cut answer c
 seller doesn't receive the sequences and keeps generating, so a stream closes only when the seller
 finishes, and `usage` counts everything it generated.
 
-| Answer                        | Meaning                                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------------------- |
-| 400                           | The request uses something Gyblos doesn't support; the message and `param` name it          |
-| 400 `BUYER_KEY_LIMIT_REACHED` | The key's remaining limit can't cover this request; nothing was sent. Create a new key      |
-| 403 `BUYER_KEY_REVOKED`       | The key was revoked; nothing was sent                                                       |
-| 404                           | The app can't use that model; the message lists the ones it can                             |
-| 503                           | No seller is available. `Retry-After` suggests when to try again; retrying is your decision |
-| 503 `BUYER_KEY_NEEDS_REVIEW`  | An earlier paid request on this key has an uncertain outcome. Review it in **Payments**     |
-| 504                           | The seller didn't answer in time                                                            |
+| Answer                                                                               | Meaning                                                                                     |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it          |
+| 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key      |
+| 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                       |
+| 404                                                                                  | The app can't use that model; the message lists the ones it can                             |
+| 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Check its status in **Connections**.                    |
+| 504                                                                                  | The local queue deadline expired or the seller timed out                                    |
+
+If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.
+
+The table gives the HTTP status before the response headers are sent. For a key review, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries while the ledger requires review. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
+
+Once streaming starts, the HTTP status stays 200. Chat Completions sends a final data event with `error.code`. Anthropic Messages sends an `error` event with `error.code`. Responses sends a `response.failed` event with `response.error.gyblos_code`.
+
+If the buyer confirms a cancellation before payment preparation and dispatch, the reserved allowance becomes available again.
 
 Errors use each API's own shape, so SDKs raise their usual exceptions. For other problems, see
 [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop).

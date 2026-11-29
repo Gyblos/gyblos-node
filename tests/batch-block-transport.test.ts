@@ -1,177 +1,16 @@
 // Real TCP streams and financial ports enforce a duplex checkpoint handshake without prompt retries.
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 
-import { chargeV2 } from '@gyblos/core/pricing-v2';
-import {
-  BATCH_CHANNEL,
-  BATCH_METHODS,
-  buildBatchExecutionRequest,
-  type BatchChannelRequest,
-} from '@gyblos/protocol/batch-channel';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import {
-  SESSION_BLOCK_KINDS,
-  SESSION_BLOCKS,
-  sessionBlockDigest,
-  sessionBlockRequestDigest,
-  type SessionBlockIntent,
-  type SessionCheckpoint,
-} from '@gyblos/protocol/session-blocks';
+import type { SessionCheckpoint } from '@gyblos/protocol/session-blocks';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
-import {
-  createBatchChannelClient,
-  type BatchBlockClient,
-} from '@gyblos/transport-iroh/batch-client';
 
+import { blockTransportFixture as fixture } from './support/batch-block-transport';
 import { batchDeferred } from './support/batch-deferred';
-import { batchOfferFixture } from './support/batch-iroh-offer';
-import { batchLoopback } from './support/batch-loopback';
-import { sessionRig } from './support/batch-session';
 import { within } from './support/test-deadline';
 
-async function fixture(t: TestContext) {
-  const f = await sessionRig();
-  t.after(f.dispose);
-  await f.open();
-  const offers = await batchOfferFixture(f.terms, f.owner, f.now);
-  const quote = await offers.quote(1);
-  const execution = buildBatchExecutionRequest(
-    f.buyer.snapshot().channelId,
-    quote,
-    offers.input,
-  );
-  const pending = {
-    requestId: execution.requestId,
-    requestDigest: await sessionBlockRequestDigest(execution),
-    maxAtomic: quote.offer.maxAtomic,
-  };
-  await f.buyer.beginBlocks(pending);
-  const prepared: SessionBlockIntent[] = [];
-  let calls = 0;
-  let mutate = (value: SessionCheckpoint) => value;
-  const wire = await batchLoopback(
-    {
-      async exchange(request, peer, _signal, _onDelta, blocks) {
-        assert.equal(request.method, BATCH_METHODS.EXECUTE);
-        assert.ok(blocks);
-        calls++;
-        await f.seller().reserveBlocks(pending, peer);
-        let last: SessionCheckpoint | undefined;
-        try {
-          for (let index = 0; index < 2; index++) {
-            const terminal = index === 1;
-            const usage = { inputTokens: 2, outputTokens: terminal ? 3 : 1 };
-            const amount = String(
-              chargeV2(
-                { input: 2, output: usage.outputTokens },
-                quote.offer.prices,
-              ),
-            );
-            const checkpoint: SessionCheckpoint = {
-              version: SESSION_BLOCKS.version,
-              channelId: execution.channelId,
-              requestId: pending.requestId,
-              requestDigest: pending.requestDigest,
-              index,
-              kind: SESSION_BLOCK_KINDS.CHECKPOINT,
-              text: terminal ? 'b' : 'a ',
-              usage,
-              bill: {
-                ...pending,
-                chargedAtomic: amount,
-                cumulativeAtomic: amount,
-              },
-              terminal: terminal
-                ? { text: 'a b', usage, finishReason: ENGINE_DONE_REASONS.STOP }
-                : null,
-            };
-            const intent = {
-              index,
-              digest: await sessionBlockDigest(checkpoint),
-              usage,
-              bill: checkpoint.bill,
-              terminal,
-            };
-            await f.seller().checkpoint(intent);
-            prepared.push(intent);
-            await blocks(mutate(checkpoint), (voucher) =>
-              f.seller().acceptBlock(intent, voucher, peer),
-            );
-            last = checkpoint;
-          }
-          assert.ok(last?.terminal);
-          return { value: last.terminal, bill: last.bill };
-        } finally {
-          await f.seller().releaseBlocks(pending.requestId);
-        }
-      },
-    },
-    f.terms,
-    true,
-  );
-  t.after(wire.close);
-  const client = createBatchChannelClient(
-    wire.endpoint,
-    wire.destination,
-    f.terms.sellerNodeId,
-    { blocks: true, now: f.now },
-  );
-  t.after(async () => {
-    await client.close();
-    await client.settled();
-  });
-  let approve = async (_intent: SessionBlockIntent) => {};
-  const blockClient: BatchBlockClient = {
-    verification: {
-      binding: { channelId: execution.channelId, ...pending },
-      request: pending,
-      baseAtomic: '0',
-      depositAtomic: f.terms.depositAtomic,
-      maxTokens: 10,
-      verify: async (text, terminal) => {
-        const outputTokens = terminal ? text.length : text.length - 1;
-        return {
-          inputTokens: 2,
-          outputTokens,
-          chargedAtomic: String(
-            chargeV2({ input: 2, output: outputTokens }, quote.offer.prices),
-          ),
-        };
-      },
-    },
-    approve: async (intent, check) => {
-      await approve(intent);
-      return f.buyer.approveBlock(intent, intent.bill.chargedAtomic, check);
-    },
-    acknowledge: (intent) => f.buyer.acknowledgeBlock(intent),
-  };
-  const request: BatchChannelRequest = {
-    version: BATCH_CHANNEL.version,
-    requestId: '44'.repeat(16),
-    method: BATCH_METHODS.EXECUTE,
-    params: execution,
-  };
-  return {
-    f,
-    prepared,
-    blockClient,
-    client,
-    mutate: (next: typeof mutate) => {
-      mutate = next;
-    },
-    calls: () => calls,
-    approve: (next: typeof approve) => {
-      approve = next;
-    },
-    execute: (
-      signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
-    ) => client.exchange(request, signal, onDelta, blockClient),
-  };
-}
 void test('two response blocks share one duplex execution and approve only the verified total', async (t) => {
   const f = await fixture(t);
   const response = await f.execute();
@@ -294,7 +133,7 @@ void test('cancellation while verification is pending cannot publish a late appr
   assert.equal(f.prepared.length, 1);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
 });
-void test('terminal tool calls outside the requested allowlist are rejected before their approval', async (t) => {
+void test('terminal tool calls outside the requested allowlist are paid but never delivered', async (t) => {
   const f = await fixture(t);
   let signatures = 0;
   f.approve(async () => {
@@ -315,8 +154,9 @@ void test('terminal tool calls outside the requested allowlist are rejected befo
       : value,
   );
   await assert.rejects(f.execute(), { code: SESSION_CODES.INVALID });
-  assert.equal(signatures, 1);
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '24');
+  assert.equal(signatures, 2);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '40');
+  assert.ok(!f.events.includes('delta:b'));
   assert.equal(f.calls(), 1);
 });
 void test('the seller cannot publish the next block before the first approval and durable acceptance', async (t) => {

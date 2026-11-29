@@ -2,7 +2,7 @@
 // Never stores prompts, signed offers, authorization journals or private identity material.
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
+import { link, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
@@ -31,6 +31,29 @@ import { BuyerSelectionError } from './selection-config';
 
 function unavailable(): never {
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.DISCOVERY_STATE);
+}
+async function acquireLock(lock: string) {
+  for (let attempts = 0; ; attempts += 1) {
+    try {
+      return await open(lock, 'wx', FILE_MODES.privateFile);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempts > 0)
+        throw error;
+    }
+    const claim = `${lock}.${randomUUID()}.claim`;
+    try {
+      await rename(lock, claim);
+    } catch {
+      continue;
+    }
+    const info = await lstat(claim);
+    if (Date.now() - info.mtimeMs < BUYER_DISCOVERY.lockStaleMs) {
+      await link(claim, lock).catch(() => undefined);
+      await rm(claim, { force: true });
+      unavailable();
+    }
+    await rm(claim, { force: true });
+  }
 }
 async function privateDirectory(directory: string) {
   try {
@@ -89,10 +112,12 @@ async function readRows(path: string) {
 async function readMonotonicRows(
   path: string,
   held: ReadonlyMap<string, DiscoveryRow>,
+  evicted?: (row: DiscoveryRow) => boolean,
 ) {
   const next = await readRows(path);
   for (const [nodeId, row] of held) {
     const current = next.get(nodeId);
+    if (evicted?.(row)) continue;
     if (
       !current ||
       (current.owner !== row.owner &&
@@ -141,7 +166,7 @@ async function writeRows(
 }
 // Capacity refusals preserve the observed snapshot without becoming permanent storage failures.
 function admittedObservation(
-  current: ReadonlyMap<string, DiscoveryRow>,
+  current: Map<string, DiscoveryRow>,
   incoming: DiscoveryRow,
   allowOwnerChange: boolean | undefined,
   admission: ReturnType<typeof discoveryAdmission>,
@@ -151,8 +176,7 @@ function admittedObservation(
     incoming,
     allowOwnerChange,
   );
-  if (admission && !admission.accepts(current, result.row, admission.now()))
-    return undefined;
+  if (admission && !admission.admit(current, incoming.nodeId)) return undefined;
   if (
     !current.has(incoming.nodeId) &&
     current.size >= BUYER_DISCOVERY.maxStateRows
@@ -178,16 +202,16 @@ export async function buyerDiscoveryState(
     ) {
       if (failed) unavailable();
       return identities.filter((identity) =>
-        matchesDiscovery(rows, identity, now, admission),
+        matchesDiscovery(rows, identity, now),
       );
     },
     async permits(owner: string, nodeId: string, digest: string, now: number) {
       if (failed) unavailable();
       await privateDirectory(directory);
-      rows = await readMonotonicRows(path, rows);
+      rows = await readMonotonicRows(path, rows, admission?.evictable);
       return (
         rows.get(nodeId)?.catalogDigest === digest &&
-        matchesDiscovery(rows, { owner, nodeId }, now, admission)
+        matchesDiscovery(rows, { owner, nodeId }, now)
       );
     },
     async observe(
@@ -205,8 +229,12 @@ export async function buyerDiscoveryState(
       try {
         if (failed) unavailable();
         await privateDirectory(directory);
-        handle = await open(lock, 'wx', FILE_MODES.privateFile);
-        const current = await readMonotonicRows(path, rows);
+        handle = await acquireLock(lock);
+        const current = await readMonotonicRows(
+          path,
+          rows,
+          admission?.evictable,
+        );
         const result = admittedObservation(
           current,
           incoming,
@@ -227,8 +255,15 @@ export async function buyerDiscoveryState(
       } finally {
         try {
           if (handle) {
+            const held = await handle.stat();
+            const onDisk = await lstat(lock).catch(() => undefined);
             await handle.close();
-            await rm(lock);
+            if (
+              onDisk !== undefined &&
+              onDisk.dev === held.dev &&
+              onDisk.ino === held.ino
+            )
+              await rm(lock);
           }
         } catch {
           failed = true;

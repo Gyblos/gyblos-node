@@ -31,6 +31,7 @@ import {
   sellerChannelDiagnostics,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
+import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
 import type { SellerSessionBackend } from './session-backend';
 
@@ -55,6 +56,7 @@ export interface SellerSessionOptions {
 }
 export interface SellerSessionHost {
   ownsSession?: () => boolean;
+  chargedAtomic?: () => string | undefined;
   service: BatchChannelService;
   close(): Promise<void>;
 }
@@ -124,6 +126,11 @@ async function refuseBusyOrRebind(
   replacing: boolean,
   opening: boolean,
 ) {
+  if (
+    replacing &&
+    state.current?.session.snapshot().state === SESSION_STATES.OPEN
+  )
+    await state.current.session.observeSettlement?.();
   const snapshot = state.current?.session.snapshot();
   const preparing =
     snapshot?.state === SESSION_STATES.OPENING && snapshot.channelId === '';
@@ -162,11 +169,6 @@ async function operation(
       state.current !== undefined &&
       canonicalJson(state.current.terms) !== canonicalJson(proposed);
     const terms = ownTerms(proposed, options, !state.current || replacing);
-    await refuseBusyOrRebind(
-      state,
-      replacing,
-      request.method === BATCH_METHODS.OPEN,
-    );
     const offer = await verifyBatchQuote(
       request.params.quote,
       terms,
@@ -174,12 +176,22 @@ async function operation(
       options.now(),
     );
     signal.throwIfAborted();
-    const checkedAt = options.now();
-    validateOfferV2Time(offer, checkedAt);
-    if (checkedAt >= terms.expiresAt) return batchFail(SESSION_CODES.LIMIT);
     const live = batchLiveOffer(offer, options.offers(), options.now());
     if (blockMode && !live.meter.stablePrefix)
       return batchFail(SESSION_CODES.UNAVAILABLE);
+    requireBlocksForLongRequest(request, live, Boolean(blockMode));
+    await refuseBusyOrRebind(
+      state,
+      replacing,
+      request.method === BATCH_METHODS.OPEN,
+    );
+    const check = () => {
+      signal.throwIfAborted();
+      const now = options.now();
+      validateOfferV2Time(offer, now);
+      if (now >= terms.expiresAt) return batchFail(SESSION_CODES.LIMIT);
+    };
+    check();
     if (request.method === BATCH_METHODS.PREPARE || !state.current || replacing)
       await options.admit?.();
     if (request.method === BATCH_METHODS.PREPARE) return { terms };
@@ -188,6 +200,7 @@ async function operation(
       const expected = state.current.session.snapshot().channelId;
       await state.current.session.dispose();
       state.current = undefined;
+      check();
       await options.backend.renew(expected, terms, request.params.payload);
     }
     if (!state.current) {
@@ -244,6 +257,13 @@ export async function startSellerSessions(
     }
   };
   return {
+    chargedAtomic: () => {
+      try {
+        return state.current?.session.snapshot().cumulativeAtomic;
+      } catch {
+        return undefined;
+      }
+    },
     ownsSession: () => {
       if (!state.current) return false;
       try {

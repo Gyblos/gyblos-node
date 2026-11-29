@@ -25,6 +25,8 @@ Develop visual proposals in the isolated browser preview first:
 
 The desktop uses the approved terminal mark and palette. The isolated preview supplies example records to exercise the same components. The Electron renderer obtains wallet, key, catalog and spending observations through its existing host bridges.
 
+Failed Chat turns use the shared `Notice` component beside their recovery action. The notice stays with the question in history.
+
 ## Shared sources
 
 - `src/theme.ts`: light/dark semantic colors. The primary accent is `#0a28f0`.
@@ -137,7 +139,7 @@ and fresh shared-session information.
 Models uses a searchable list with laboratory artwork, a filter menu and a
 network-check dialog. Artwork does not establish availability. Applications
 shows unavailable web services as such, without pretend connection actions.
-Settings holds Appearance, the visual-system preview and version information.
+Settings holds seller and funding preferences, Appearance, developer network preferences, the visual-system preview and version information.
 An update notice sits in the status bar when a newer release exists; it opens
 the release page and never installs anything.
 

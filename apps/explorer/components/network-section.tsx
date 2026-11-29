@@ -1,16 +1,16 @@
-import { Server } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Chip as CountChip } from '../boardui/components/base/badges/chip';
 import { HELP_TEXT } from '../lib/config';
 import { DISPLAY, PAGES, PAGING } from '../lib/constants';
 import type { DiscoverySnapshot, Seller } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
-import { count, percent, pricePerMtok, utc } from '../lib/format';
+import { count, percent, pricePerMtok, type ZoneFormat } from '../lib/format';
+import type { CatalogModels } from '../lib/model-catalog';
 import type { GithubAccount } from '../lib/network-status';
 import { uptimeRatio } from '../lib/offers';
 import { queryHref, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import {
   emptySellersMessage,
   githubByNode,
@@ -20,9 +20,7 @@ import {
   sellerHref,
   verifiedOnly,
 } from '../lib/seller-identity';
-import { Flow } from './board/animated-number';
 import { Chip } from './board/chip';
-import { StatCard } from './board/stat-card';
 import { StatusDot } from './board/status-dot';
 import { NotOnline } from './not-online';
 import { pagedRows, Pager } from './pager';
@@ -53,7 +51,10 @@ export async function NetworkSection({
   preview?: boolean;
 }) {
   const { verified } = query;
-  const snapshot = await getDiscovery();
+  const [snapshot, { format }] = await Promise.all([
+    getDiscovery(),
+    requestTimeZone(),
+  ]);
   if (snapshot.error)
     return (
       <Unavailable
@@ -70,10 +71,10 @@ export async function NetworkSection({
       {snapshot.datedAt || snapshot.networkDatedAt ? (
         <p className="mt-10 -mb-8 text-xs text-dim">
           {snapshot.datedAt
-            ? `Sellers and models as of ${utc(snapshot.datedAt)}. `
+            ? `Sellers and models as of ${format.zoned(snapshot.datedAt)}. `
             : null}
           {snapshot.networkDatedAt
-            ? `Online, offline and not published status as of ${utc(snapshot.networkDatedAt)}.`
+            ? `Online, offline and not published status as of ${format.zoned(snapshot.networkDatedAt)}.`
             : null}
         </p>
       ) : null}
@@ -83,6 +84,8 @@ export async function NetworkSection({
         accounts={accounts}
         names={names}
         accountsKnown={!!snapshot.network && !snapshot.network.truncated}
+        models={snapshot.models}
+        format={format}
       />
       {preview ? (
         <MoreLink href={PAGES.sellers} label="All sellers" />
@@ -91,50 +94,10 @@ export async function NetworkSection({
           query={query}
           network={snapshot.network}
           accounts={verified ? accounts : null}
+          format={format}
         />
       )}
     </>
-  );
-}
-
-// Online sellers out of every registered or recently seen one; without the index's network status,
-// only the online count is known.
-export function SellersOnline({
-  snapshot,
-  variant,
-}: {
-  snapshot: DiscoverySnapshot;
-  variant?: 'footer' | 'plain';
-}) {
-  const counts = snapshot.network?.counts;
-  return (
-    <StatCard
-      variant={variant}
-      icon={Server}
-      label="Sellers online"
-      value={
-        <Flow value={counts?.online ?? snapshot.sellers.length} kind="count" />
-      }
-      caption={
-        counts ? (
-          <span className="flex flex-wrap gap-1.5">
-            <CountChip variant="caption" color="soft">
-              {count(counts.total)} registered
-            </CountChip>
-            {counts.offline ? (
-              <CountChip variant="caption" color="soft">
-                {count(counts.offline)} offline
-              </CountChip>
-            ) : null}
-            {counts.unpublished ? (
-              <CountChip variant="caption" color="soft">
-                {count(counts.unpublished)} not published
-              </CountChip>
-            ) : null}
-          </span>
-        ) : undefined
-      }
-    />
   );
 }
 
@@ -144,12 +107,16 @@ function SellersBlock({
   accounts,
   names,
   accountsKnown,
+  models,
+  format,
 }: {
   query: ExplorerQuery;
   sellers: Seller[];
   accounts: Map<string, GithubAccount>;
   names: Map<string, string>;
   accountsKnown: boolean;
+  models: CatalogModels;
+  format: ZoneFormat;
 }) {
   return (
     <>
@@ -165,6 +132,8 @@ function SellersBlock({
         accounts={accounts}
         names={names}
         accountsKnown={accountsKnown}
+        models={models}
+        format={format}
       />
     </>
   );
@@ -181,8 +150,8 @@ function VerifiedFilter({ query }: { query: ExplorerQuery }) {
       aria-current={current ? 'true' : undefined}
       className={
         current
-          ? 'rounded-md bg-raised px-1.5 py-0.5 text-ink'
-          : 'rounded-md px-1.5 py-0.5 hover:text-ink'
+          ? 'rounded-sm bg-raised px-1.5 py-0.5 text-ink'
+          : 'rounded-sm px-1.5 py-0.5 hover:text-ink'
       }
     >
       {label}
@@ -224,16 +193,18 @@ const sellerOffers = (sellers: Seller[]) =>
 
 function OfferRow({
   days,
-  closed,
   seller,
   model,
   cell,
+  models,
+  format,
 }: {
   seller: Seller;
   model: Seller['models'][number];
   cell: ReactNode;
   days: ExplorerQuery['days'];
-  closed?: boolean;
+  models: CatalogModels;
+  format: ZoneFormat;
 }) {
   return (
     <tr className="border-t border-line">
@@ -241,7 +212,7 @@ function OfferRow({
         {cell}
       </td>
       <td className={td}>
-        <Chip tone="online">
+        <Chip color="lime">
           <StatusDot />
           Online
         </Chip>
@@ -249,10 +220,10 @@ function OfferRow({
       <td className={td}>
         <ModelName
           days={days}
-          closed={closed}
           modelId={model.modelId}
           variant={model.variant}
           quantization={model.quantization}
+          models={models}
         />
       </td>
       <td className={numberCell}>{count(model.contextTokens)}</td>
@@ -268,7 +239,9 @@ function OfferRow({
       <td className={numberCell}>
         {ratioText(uptimeRatio(seller, DISPLAY.weekWindow))}
       </td>
-      <td className={timeCell}>{utc(seller.uptime?.firstSeenAt ?? null)}</td>
+      <td className={timeCell}>
+        {format.zoned(seller.uptime?.firstSeenAt ?? null)}
+      </td>
     </tr>
   );
 }
@@ -279,12 +252,16 @@ function SellersTable({
   accounts,
   names,
   accountsKnown,
+  models,
+  format,
 }: {
   query: ExplorerQuery;
   sellers: Seller[];
   accounts: Map<string, GithubAccount>;
   names: Map<string, string>;
   accountsKnown: boolean;
+  models: CatalogModels;
+  format: ZoneFormat;
 }) {
   const empty = emptySellersMessage(sellers, query.verified, accountsKnown);
   const offers = sellerOffers(sellers);
@@ -311,10 +288,11 @@ function SellersTable({
         {page.rows.map(({ seller, model }) => (
           <OfferRow
             days={query.days}
-            closed={query.closed}
             key={`${seller.nodeId}:${model.modelId}:${model.variant}:${model.quantization}`}
             seller={seller}
             model={model}
+            models={models}
+            format={format}
             cell={
               <SellerCell
                 nodeId={seller.nodeId}

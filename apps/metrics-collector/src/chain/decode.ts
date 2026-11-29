@@ -14,7 +14,14 @@ import {
   type ChainInstructionKind,
 } from '../constants';
 import { base58Decode, base58Encode } from './base58';
-import { ChainShapeError, list, nullable, num, record, text } from './json';
+import {
+  boundedNum,
+  ChainShapeError,
+  list,
+  nullable,
+  record,
+  text,
+} from './json';
 
 export interface SplitRecipient {
   owner: string;
@@ -53,6 +60,7 @@ export interface ChainTransaction {
   instructions: ChainInstruction[];
   memos: string[];
   deltas: TokenDelta[];
+  zeroedAccounts: string[];
 }
 
 // Little-endian reads that refuse to run past the data.
@@ -312,11 +320,11 @@ export function decodeTransaction(value: unknown): ChainTransaction {
     ? { instructions: [], memos: [], undecodable: 0 }
     : programInstructions(message);
   const blockTime = nullable(tx.blockTime, (present) =>
-    num(present, 'blockTime'),
+    boundedNum(present, 'blockTime', 0, CHAIN_INDEX.maxBlockTimeSec),
   );
   return {
     signature,
-    slot: num(tx.slot, 'slot'),
+    slot: boundedNum(tx.slot, 'slot', 0, CHAIN_INDEX.maxSlot),
     blockTimeMs:
       blockTime === null ? null : blockTime * CHAIN_INDEX.msPerSecond,
     failed,
@@ -324,5 +332,32 @@ export function decodeTransaction(value: unknown): ChainTransaction {
     instructions,
     memos,
     deltas: failed ? [] : tokenDeltas(meta),
+    zeroedAccounts: failed ? [] : zeroedAccounts(message, meta),
   };
+}
+
+function lamports(value: unknown, where: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    throw new ChainShapeError(where);
+  return value;
+}
+
+function zeroedAccounts(
+  message: Record<string, unknown>,
+  meta: Record<string, unknown>,
+): string[] {
+  const keys = list(message.accountKeys, 'accountKeys').map((key) =>
+    text(record(key, 'accountKey').pubkey, 'accountKey.pubkey'),
+  );
+  const pre = list(meta.preBalances, 'preBalances');
+  const post = list(meta.postBalances, 'postBalances');
+  if (pre.length !== keys.length || post.length !== keys.length)
+    throw new ChainShapeError('balances do not match account keys');
+  const zeroed: string[] = [];
+  for (const [index, key] of keys.entries()) {
+    const before = lamports(pre[index], 'preBalance');
+    const after = lamports(post[index], 'postBalance');
+    if (before > 0 && after === 0) zeroed.push(key);
+  }
+  return zeroed;
 }

@@ -1,26 +1,31 @@
 // Opens one owner-only buyer permission ledger; lifecycle owns the lock and never repairs unsafe files.
 import { buyerApiKeyPathsIn, type HomeEnvironment } from '@gyblos/config/home';
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { createBuyerApiKeys, type ConfirmUnchargedKey } from './buyer-api-keys';
+import { createBuyerApiKeys, type ConfirmKeyCharge } from './buyer-api-keys';
 import { BUYER_API_KEY_STORAGE } from './constants';
 
 export async function openBuyerApiKeys(
   environment: HomeEnvironment,
   scope: BuyerKeyScope,
-  confirmUncharged?: ConfirmUnchargedKey,
+  confirmCharge?: ConfirmKeyCharge,
+  diagnostics?: DiagnosticSink,
+  reviewOnRequest = false,
 ) {
   const paths = buyerApiKeyPathsIn(environment);
   const lock = await acquireProcessLock(paths.lock);
   try {
     return await createBuyerApiKeys({
       scope,
-      confirmUncharged,
+      confirmCharge,
+      diagnostics,
+      reviewOnRequest,
       files: {
         read: () =>
           readPrivateFile(paths.state, BUYER_API_KEY_STORAGE.MAX_BYTES),

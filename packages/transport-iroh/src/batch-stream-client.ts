@@ -21,6 +21,7 @@ export async function readBatchStreamResponse(
   check: () => void,
   stage: <T>(operation: Promise<T>, milliseconds: number) => Promise<T>,
   onDelta: (text: string) => Promise<void>,
+  progress: () => void,
 ) {
   const verifier = await createBatchStreamVerifier(request);
   let bytes = 0;
@@ -57,6 +58,7 @@ export async function readBatchStreamResponse(
     check();
     const accepted = await verifier.accept(decodeBatchStreamEvent(frame));
     check();
+    if (accepted.progress) progress();
     if (accepted.delta !== undefined) {
       await stage(onDelta(accepted.delta), IROH_DEADLINES.egressMs);
       check();

@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { sellerFailureLine } from '@gyblos/buyer-app/free-main';
 import {
   BUYER_SELECTION,
   ERROR_DIAGNOSTICS,
@@ -24,6 +23,7 @@ import {
   type LocalSellerStats,
 } from '@gyblos/buyer/selection-stats';
 import { DEVNET_USDC } from '@gyblos/config';
+import { sellerFailureLine } from '@gyblos/node-app/buyer-free-main';
 import { setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -60,6 +60,17 @@ void test('without a backoff every failure cools for 30 s, as before', () => {
   const stats = new Map<string, LocalSellerStats>();
   for (let index = 0; index < 4; index++)
     assert.equal(recordQuote(stats, NODE, false, 0, 1000), 31_000);
+});
+
+void test('a failed quote keeps prior latency, and a new failure has none', () => {
+  const stats = new Map<string, LocalSellerStats>();
+  recordQuote(stats, NODE, true, 25, 0);
+  assert.equal(stats.get(NODE)?.latencyMs, 25);
+  recordQuote(stats, NODE, false, 0, 1000);
+  assert.equal(stats.get(NODE)?.latencyMs, 25);
+  const fresh = 'b'.repeat(64);
+  recordQuote(stats, fresh, false, 0, 1000);
+  assert.equal(stats.get(fresh)?.latencyMs, null);
 });
 
 void test('the failure line says when the seller is tried again', () => {

@@ -1,13 +1,16 @@
+import { Notice } from './Notice';
+export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
 import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
-import { AddBuyerFunds } from './BuyerFunding';
+import type { BuyerFunding } from '../funding/model';
+import { AddBuyerFunds, fundingAmount } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { CopyField, FormActions, FormField, FormInput } from './Form';
@@ -39,15 +42,8 @@ export function Tag({ tone = TONE.NEUTRAL, dot = false, pill = false, children }
   );
 }
 
-/** One-line notice with a tone: replacement, fallback or limit messages that must stay visible. */
-export function Notice({ tone = TONE.WARNING, children }: { tone?: Tone; children: ReactNode }) {
-  const Glyph = tone === TONE.WARNING || tone === TONE.DANGER ? Warning : Info;
-  return (
-    <p className="pk-notice" data-tone={tone} role="status">
-      <Glyph size={15} weight="fill" aria-hidden="true" />
-      <span>{children}</span>
-    </p>
-  );
+export function PreviewInlineSpinner() {
+  return <span className="ui-inline-spinner" aria-hidden="true" />;
 }
 
 /** On/off control for a global setting; the row beside it carries the label and help. */
@@ -288,6 +284,11 @@ export function PreviewKitShowcase() {
           <PreviewAgentLogos />
           <PreviewChatState state={CHAT_STATE.RUNNING} />
           <PreviewChatState state={CHAT_STATE.UNREAD} />
+          <span className="pk-tab-item">
+            <Wallet size={14} aria-hidden="true" />
+            <PreviewInlineSpinner />
+            Checking balance…
+          </span>
         </div>
       </Panel>
       <Panel title="Tags">
@@ -358,11 +359,11 @@ declare global {
 }
 export const FUNDS_HOST = { CHAT: 'chat', PAYMENTS: 'payments' } as const;
 type FundsHost = (typeof FUNDS_HOST)[keyof typeof FUNDS_HOST];
-const FUNDS = { READY_ATOMIC: 2_000_000, ATOMIC_PER_USDC: 1_000_000 } as const;
 const fundsListeners = new Set<() => void>();
 function fundsState() {
+  const funding = new URLSearchParams(location.search).get('funding');
   window.previewFunds ??= {
-    atomic: new URLSearchParams(location.search).get('funding') === 'ready' ? FUNDS.READY_ATOMIC : 0,
+    atomic: funding === PREVIEW_FUNDING.READY || funding === PREVIEW_FUNDING.CHECKING ? PREVIEW_FUNDING.READY_ATOMIC : 0,
     open: false,
   };
   return window.previewFunds;
@@ -384,7 +385,7 @@ export function usePreviewBalance() {
   return useSyncExternalStore(subscribeFunds, () => fundsState().atomic);
 }
 export function previewUsdc(atomic: number) {
-  return (atomic / FUNDS.ATOMIC_PER_USDC).toFixed(2) + ' USDC';
+  return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2) + ' USDC';
 }
 type FundsModel = { id: string; name: string; free: boolean };
 export function usePreviewFunds(model: { name: string; free: boolean }, applies: boolean, models: readonly FundsModel[]) {
@@ -425,7 +426,7 @@ function settingsState() {
   const query = new URLSearchParams(location.search);
   window.previewSettings ??= {
     freeFallback: query.get('fallback') === 'on',
-    showTestnet: query.get('testnet') !== 'hidden',
+    showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
     sellerMode: 'Auto',
   };
   return window.previewSettings;
@@ -449,7 +450,10 @@ export function previewSetting<K extends keyof PreviewSettings>(key: K) {
 }
 
 export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update' } as const;
-export const PREVIEW_NETWORKS = ['Testnet', 'Mainnet'] as const;
+export const PREVIEW_NETWORKS = [
+  PREVIEW_NETWORK.TESTNET,
+  PREVIEW_NETWORK.MAINNET,
+] as const;
 
 let availableUpdate: string | null = null;
 let stopUpdates: (() => void) | undefined;
@@ -580,7 +584,8 @@ function subscribeNetwork(listener: () => void) {
 export function usePreviewNetwork(): PreviewNetworkName {
   const showTestnet = usePreviewSetting('showTestnet');
   return useSyncExternalStore(subscribeNetwork, (): PreviewNetworkName =>
-    !showTestnet || new URLSearchParams(location.search).get('network') === 'mainnet' ? 'Mainnet' : 'Testnet',
+    !showTestnet || new URLSearchParams(location.search).get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ? PREVIEW_NETWORK.MAINNET
+    : PREVIEW_NETWORK.TESTNET,
   );
 }
 
@@ -597,12 +602,18 @@ export function useSpending() {
 /** Context tab attached above the composer: network, balance and limit, or the funds-needed notice. */
 export function PreviewComposerTab({
   funds,
+  funding,
   models,
   onSelectModel,
+  checking = false,
+  refreshFunding,
 }: {
   funds: ReturnType<typeof usePreviewFunds>;
+  funding: BuyerFunding | null;
   models: readonly { id: string; name: string; free: boolean }[];
   onSelectModel: (id: string) => void;
+  checking?: boolean;
+  refreshFunding?(): void;
 }) {
   const atomic = usePreviewBalance();
   const { spent, limit, limited, freeOnly } = useSpending();
@@ -641,9 +652,21 @@ export function PreviewComposerTab({
               <span className="pk-dot" aria-hidden="true" />
               {network}
             </span>
-            <span className="pk-tab-item">
+            <span className="pk-tab-item" aria-live="polite" aria-busy={checking}>
               <Wallet size={14} aria-hidden="true" />
-              {previewUsdc(atomic)}
+              {checking ? (
+                <>
+                  <PreviewInlineSpinner />
+                  Checking balance…
+                </>
+              ) : (
+                <>
+                  <span className="sr-only">Balance · last checked · </span>
+                  {funding?.balanceAtomic == null
+                    ? previewUsdc(atomic)
+                    : fundingAmount(funding.balanceAtomic)}
+                </>
+              )}
             </span>
             <span className="pk-tab-item pk-tab-limit" title="Spending limit used">
               <span
@@ -656,21 +679,24 @@ export function PreviewComposerTab({
           </>
         )}
       </div>
-      <PreviewFundsDialog host={FUNDS_HOST.CHAT} description="Your draft stays in the chat." />
+      <PreviewFundsDialog host={FUNDS_HOST.CHAT} description="Your draft stays in the chat." refreshFunding={refreshFunding} />
     </>
   );
 }
 
 /* Testnet funds come from the Circle faucet; Mainnet funds are real USDC, so the faucet never appears there. */
-export function PreviewFundsDialog({ host, description }: { host: FundsHost; description?: string }) {
+export function PreviewFundsDialog({ host, description, refreshFunding }: { host: FundsHost; description?: string; refreshFunding?(): void }) {
   const open = useSyncExternalStore(subscribeFunds, () => fundsState().open && (fundsState().host ?? FUNDS_HOST.CHAT) === host);
   const network = usePreviewNetwork();
   return (
     <MotionPresence>
       {open && (
         <Modal title={'Add funds · ' + network} description={description} close={() => updateFunds({ open: false })}>
-          {network === 'Testnet' ? <AddBuyerFunds /> : <PreviewMainnetFunds />}
-          <Button className="wide" onClick={() => updateFunds({ atomic: FUNDS.READY_ATOMIC, open: false })}>
+          {network === PREVIEW_NETWORK.TESTNET ? <AddBuyerFunds /> : <PreviewMainnetFunds />}
+          <Button className="wide" onClick={() => {
+            updateFunds({ atomic: PREVIEW_FUNDING.READY_ATOMIC, open: false });
+            refreshFunding?.();
+          }}>
             Preview: simulate 2 USDC arriving
           </Button>
         </Modal>

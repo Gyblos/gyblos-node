@@ -8,13 +8,31 @@ import {
   type PaypalResult,
 } from './paypal-model';
 import type { DesktopPaypalStatus } from './paypal-session';
+import type { CHAT_ROLE } from './ui/constants';
+
+type Message = {
+  role: (typeof CHAT_ROLE)[keyof typeof CHAT_ROLE];
+  text: string;
+};
+export type PaypalChatSnapshot = {
+  sessionId?: string | null;
+  status: DesktopPaypalStatus | null;
+  statusFresh: boolean;
+  model: string | null;
+  messages: Message[];
+  draft: string;
+  pendingPrompt: string | null;
+  busy: boolean;
+  notice: string;
+  noticeIsTurnFailure?: boolean;
+  pendingMessageId: string | null;
+};
 
 export function paypalCommandNotice(
   request: PaypalRequest,
   result: PaypalResult,
   previous: DesktopPaypalStatus | null,
   pendingMessageId: string | null,
-  currentNotice: string,
 ) {
   if (request.action === PAYPAL_ACTION.CHECK_VOID) {
     return !result.error &&
@@ -35,9 +53,12 @@ export function paypalCommandNotice(
     return 'A prior response awaits confirmation. Review the session.';
   return request.action === PAYPAL_ACTION.STATUS &&
     result.status?.phase === previous?.phase
-    ? currentNotice
+    ? undefined
     : '';
 }
+
+export const paypalPromptCorrection =
+  'Shorten the message or remove reserved model control markers, then try again.';
 
 export function paypalChatFailure(result: PaypalResult) {
   if (
@@ -53,8 +74,8 @@ export function paypalChatFailure(result: PaypalResult) {
         result.status.limitCents)
   )
     return 'The sandbox session limit has been reached. Close it to settle recorded usage.';
-  if (result.error === PAYPAL_DESKTOP_ERROR.INVALID_PROMPT)
-    return 'Shorten the message or remove reserved model control markers, then try again.';
+  if (result.error === PAYPAL_DESKTOP_ERROR.PROMPT_REJECTED)
+    return paypalPromptCorrection;
   if (result.error === PAYPAL_DESKTOP_ERROR.NOT_APPROVED)
     return result.status?.approvalLinkAvailable
       ? 'Approve the request in PayPal Sandbox before starting the session.'

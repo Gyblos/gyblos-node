@@ -1,3 +1,4 @@
+import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
   parseAutoPrices,
@@ -10,17 +11,20 @@ import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
+import { CHAT_FAILURE, chatFailureReason } from './constants';
 import { LegacyPaymentReview, type X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
 import {
   effectiveX402Policy,
   PaidSellerLimitError,
+  StaleSellerOffer,
   X402_ACTION,
   x402Explorer,
   x402Id,
   type X402Progress,
   type X402Result,
 } from './x402-model';
+import { canConfigureRenewal } from './x402-startup';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
@@ -42,6 +46,32 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
       ? `${error.message} The request was not retried.`
       : 'Response unavailable. The request was not retried.';
   return 'The action could not complete.';
+}
+function actionFailure(action: unknown, blocked: boolean, error: unknown) {
+  const failure = { error: actionError(action, blocked, error) };
+  if (action !== X402_ACTION.SEND) return failure;
+  if (error instanceof StaleSellerOffer)
+    return { ...failure, failureReason: CHAT_FAILURE.STALE_OFFER };
+  if (!(error instanceof DesktopBuyerFailure)) return failure;
+  if (error.code === CHAT_FAILURE.KEY_REVIEW)
+    return {
+      ...failure,
+      failureReason: error.neverSent
+        ? CHAT_FAILURE.KEY_REVIEW_NOT_SENT
+        : CHAT_FAILURE.KEY_REVIEW,
+    };
+  if (blocked) return failure;
+  if (
+    error.code === CHAT_FAILURE.DECLINED ||
+    error.code === CHAT_FAILURE.FREE_LIMIT
+  )
+    return { ...failure, failureReason: error.code };
+  if (error.neverSent)
+    return {
+      ...failure,
+      failureReason: chatFailureReason(error.code) ?? CHAT_FAILURE.NOT_SENT,
+    };
+  return failure;
 }
 async function referenceAction(
   input: Record<string, unknown>,
@@ -78,7 +108,12 @@ export interface ManagedBuyerPorts {
     autoPrices?: TokenPricesV2 | null,
   ): Promise<void>;
   changing?(): boolean;
-  review?: Parameters<X402Budget['review']>[0];
+  configureRenewal?(amount: string | null, policyId: string): Promise<void>;
+  review?: (
+    ref: Parameters<Parameters<X402Budget['review']>[0]>[0],
+    policy: BuyerApiPolicy,
+    signal?: AbortSignal,
+  ) => ReturnType<Parameters<X402Budget['review']>[0]>;
 }
 function sendResponse(
   client: X402Client,
@@ -162,7 +197,7 @@ async function selectedOffer(
       ? await resolveOffer?.(input.offerId)
       : undefined;
   if ('offerId' in input && !selected)
-    throw new PaidSellerLimitError(
+    throw new StaleSellerOffer(
       'Refresh the model list to verify this seller and its current price.',
     );
   if (selected && (!input.policyId || input.policyId !== policy?.policyId))
@@ -198,6 +233,13 @@ function configureAction(
     throw new PaidSellerLimitError(
       'Wait for the buyer settings to finish updating.',
     );
+  if (input.action === X402_ACTION.CONFIGURE_RENEWAL) {
+    if (!managed?.configureRenewal || typeof input.policyId !== 'string')
+      throw new Error('Buyer unavailable');
+    const amount =
+      input.limitAtomic === null ? null : controlAtomic(input.limitAtomic);
+    return managed.configureRenewal(amount, input.policyId).then(() => true);
+  }
   if (input.action !== X402_ACTION.CONFIGURE_PAID || !managed?.configure)
     return false;
   if (input.policyId !== undefined && typeof input.policyId !== 'string')
@@ -237,11 +279,23 @@ async function checkPayment(
 }
 async function buyerStatus(client: X402Client, budget: X402Budget) {
   return {
+    ...(canConfigureRenewal(client) && { canConfigureRenewal: true as const }),
     ...(client.canCheckChannels() && { canCheckChannels: true as const }),
     summary: await budget.summary(),
     policy: client.policy(),
   };
 }
+async function autoReview(budget: X402Budget, managed?: ManagedBuyerPorts) {
+  const review = managed?.review;
+  if (review)
+    await budget
+      .review(
+        (ref, policy) => reviewPayment((signal) => review(ref, policy, signal)),
+        true,
+      )
+      .catch(() => false);
+}
+
 export function createX402Handlers(
   client: X402Client,
   budget: X402Budget,
@@ -263,6 +317,8 @@ export function createX402Handlers(
   ): Promise<X402Result> => {
     const input = buyerAction(owner, event, args);
     try {
+      if (input.action === X402_ACTION.STATUS)
+        await autoReview(budget, managed);
       if (await configureAction(managed, input)) return await summary();
       if (await manageBuyer(input.action, managed, client, budget))
         return await summary();
@@ -311,10 +367,11 @@ export function createX402Handlers(
         throw new Error('Unsupported buyer request');
       return await summary();
     } catch (error) {
+      if (input.action === X402_ACTION.SEND) await autoReview(budget, managed);
       const current = await summary();
       return {
         ...current,
-        error: actionError(input.action, current.summary.blocked, error),
+        ...actionFailure(input.action, current.summary.blocked, error),
       };
     }
   };

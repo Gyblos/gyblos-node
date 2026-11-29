@@ -14,6 +14,7 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { chatFailureReason, type ChatFailureReason } from './constants';
 import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -100,6 +101,7 @@ export function paidSellerLimitNotice(
   return undefined;
 }
 export class PaidSellerLimitError extends Error {}
+export class StaleSellerOffer extends PaidSellerLimitError {}
 export function x402Id(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -263,7 +265,7 @@ export function x402ShortAmount(
   atomic: string,
   policy: Pick<BuyerApiPolicy, 'mint'>,
 ) {
-  const [whole, fraction] = x402Amount(atomic, policy).split('.');
+  const [whole = '', fraction] = x402Amount(atomic, policy).split('.');
   const decimals = fraction?.replace(/0+$/, '');
   return decimals ? whole + '.' + decimals : whole;
 }
@@ -286,7 +288,9 @@ export function x402BudgetInput(
   return String(atomic);
 }
 export interface X402Result {
+  failureReason?: ChatFailureReason;
   canCheckChannels?: true;
+  canConfigureRenewal?: true;
   summary: X402Summary;
   policy: BuyerApiPolicy | null;
   reply?: { text: string; model: string; metrics?: ResponseMetrics };
@@ -312,6 +316,7 @@ export function parseX402Result(input: unknown): X402Result {
   if (!input || typeof input !== 'object') throw new Error('Buyer unavailable');
   const value = input as Record<string, unknown>;
   const result: X402Result = {
+    ...(value.canConfigureRenewal === true && { canConfigureRenewal: true }),
     ...(value.canCheckChannels === true && { canCheckChannels: true }),
     summary: parseX402Summary(value.summary),
     policy: value.policy === null ? null : x402Policy(value.policy),
@@ -323,6 +328,8 @@ export function parseX402Result(input: unknown): X402Result {
     )
       throw new Error('Invalid buyer error');
     result.error = value.error;
+    const reason = chatFailureReason(value.failureReason);
+    if (reason) result.failureReason = reason;
   }
   if (value.reply !== undefined) {
     if (!value.reply || typeof value.reply !== 'object')

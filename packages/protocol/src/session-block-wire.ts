@@ -42,15 +42,26 @@ interface Header extends SessionBlockBinding {
   version: typeof SESSION_BLOCKS.version;
   index: number;
 }
-export type SessionCheckpoint = Header & {
-  kind: typeof SESSION_BLOCK_KINDS.CHECKPOINT;
-  text: string;
+interface Claim {
   usage: { inputTokens: number; outputTokens: number };
   bill: SessionBill;
-  terminal: ExecutionResult | null;
-};
+}
+export type SessionCheckpoint = Header &
+  Claim & {
+    kind: typeof SESSION_BLOCK_KINDS.CHECKPOINT;
+    text: string;
+    terminal: ExecutionResult | null;
+    salt: string | null;
+  };
+export type SessionSealed = Header &
+  Claim & {
+    kind: typeof SESSION_BLOCK_KINDS.SEALED;
+    blockDigest: string;
+  };
 export type SessionBlockFrame =
   | SessionCheckpoint
+  | SessionSealed
+  | (Header & { kind: typeof SESSION_BLOCK_KINDS.PROGRESS })
   | (Header & {
       kind: typeof SESSION_BLOCK_KINDS.APPROVAL;
       blockDigest: string;
@@ -74,14 +85,9 @@ export type SessionBlockAck = Extract<
   { kind: typeof SESSION_BLOCK_KINDS.ACK }
 >;
 
-function checkpoint(
-  header: Header,
-  row: ReturnType<typeof controlObject>,
-): SessionCheckpoint {
+function claimed(header: Header, row: ReturnType<typeof controlObject>): Claim {
   const usage = controlObject(row.usage, ['inputTokens', 'outputTokens']);
   const bill = batchBill(row.bill);
-  const terminal =
-    row.terminal === null ? null : parseExecutionResult(row.terminal);
   const parsed = {
     inputTokens: controlInteger(
       usage.inputTokens,
@@ -96,10 +102,25 @@ function checkpoint(
   };
   if (
     bill.requestId !== header.requestId ||
-    bill.requestDigest !== header.requestDigest ||
-    (terminal &&
-      (terminal.usage.inputTokens !== parsed.inputTokens ||
-        terminal.usage.outputTokens !== parsed.outputTokens))
+    bill.requestDigest !== header.requestDigest
+  )
+    return batchFail(SESSION_CODES.BINDING);
+  return { usage: parsed, bill };
+}
+function checkpoint(
+  header: Header,
+  row: ReturnType<typeof controlObject>,
+): SessionCheckpoint {
+  const terminal =
+    row.terminal === null ? null : parseExecutionResult(row.terminal);
+  const salt =
+    row.salt === null ? null : controlHex(row.salt, SESSION_BLOCKS.saltBytes);
+  if ((terminal === null) !== (salt === null)) return batchFail();
+  const { usage, bill } = claimed(header, row);
+  if (
+    terminal &&
+    (terminal.usage.inputTokens !== usage.inputTokens ||
+      terminal.usage.outputTokens !== usage.outputTokens)
   )
     return batchFail(SESSION_CODES.BINDING);
   const text = freeExecutionText(row.text, FREE_EXECUTION.outputBytes);
@@ -108,9 +129,10 @@ function checkpoint(
     ...header,
     kind: SESSION_BLOCK_KINDS.CHECKPOINT,
     text,
-    usage: parsed,
+    usage,
     bill,
     terminal,
+    salt,
   };
 }
 export function parseSessionBlock(value: unknown): SessionBlockFrame {
@@ -121,13 +143,17 @@ export function parseSessionBlock(value: unknown): SessionBlockFrame {
     );
     const kind = shape.kind;
     const fields =
-      kind === SESSION_BLOCK_KINDS.CHECKPOINT
-        ? ['text', 'usage', 'bill', 'terminal']
-        : kind === SESSION_BLOCK_KINDS.APPROVAL
-          ? ['blockDigest', 'voucher']
-          : kind === SESSION_BLOCK_KINDS.ACK
-            ? ['blockDigest', 'cumulativeAtomic']
-            : ['code'];
+      kind === SESSION_BLOCK_KINDS.PROGRESS
+        ? []
+        : kind === SESSION_BLOCK_KINDS.CHECKPOINT
+          ? ['text', 'usage', 'bill', 'terminal', 'salt']
+          : kind === SESSION_BLOCK_KINDS.SEALED
+            ? ['blockDigest', 'usage', 'bill']
+            : kind === SESSION_BLOCK_KINDS.APPROVAL
+              ? ['blockDigest', 'voucher']
+              : kind === SESSION_BLOCK_KINDS.ACK
+                ? ['blockDigest', 'cumulativeAtomic']
+                : ['code'];
     const row = controlObject(value, [
       'version',
       'channelId',
@@ -146,8 +172,16 @@ export function parseSessionBlock(value: unknown): SessionBlockFrame {
       index: controlInteger(row.index, 0, SESSION_BLOCKS.maxBlocks - 1),
     };
     let frame: SessionBlockFrame;
-    if (kind === SESSION_BLOCK_KINDS.CHECKPOINT)
+    if (kind === SESSION_BLOCK_KINDS.PROGRESS) frame = { ...header, kind };
+    else if (kind === SESSION_BLOCK_KINDS.CHECKPOINT)
       frame = checkpoint(header, row);
+    else if (kind === SESSION_BLOCK_KINDS.SEALED)
+      frame = {
+        ...header,
+        kind,
+        blockDigest: controlHex(row.blockDigest),
+        ...claimed(header, row),
+      };
     else if (kind === SESSION_BLOCK_KINDS.APPROVAL) {
       const voucher = batchVoucher(row.voucher);
       if (voucher.channelId !== header.channelId)
@@ -204,6 +238,24 @@ export async function sessionBlockDigest(value: unknown): Promise<string> {
   const frame = parseSessionBlock(value);
   if (frame.kind !== SESSION_BLOCK_KINDS.CHECKPOINT) return batchFail();
   return digest(SESSION_BLOCKS.digestDomain, frame);
+}
+export async function sealSessionCheckpoint(
+  value: unknown,
+): Promise<SessionSealed> {
+  const frame = parseSessionBlock(value);
+  if (frame.kind !== SESSION_BLOCK_KINDS.CHECKPOINT || !frame.terminal)
+    return batchFail();
+  return {
+    version: frame.version,
+    channelId: frame.channelId,
+    requestId: frame.requestId,
+    requestDigest: frame.requestDigest,
+    index: frame.index,
+    kind: SESSION_BLOCK_KINDS.SEALED,
+    blockDigest: await sessionBlockDigest(frame),
+    usage: frame.usage,
+    bill: frame.bill,
+  };
 }
 export async function sessionBlockRequestDigest(
   request: BatchExecutionRequest,
