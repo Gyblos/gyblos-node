@@ -201,7 +201,7 @@ export function payoutParts() {
 // bundled with the payout) counts none, so payouts never exceed money the program released. Payouts
 // are per transaction, so in the gyblos scope a transaction counts only when every paying instruction
 // in it is for a Gyblos channel.
-export function payoutTransactions(
+function payoutTransactions(
   bounds: Pick<DayBounds, 'start' | 'end'>,
   scope: ChainAggregateScope,
 ) {
