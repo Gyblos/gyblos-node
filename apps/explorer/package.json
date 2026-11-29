@@ -9,6 +9,7 @@
     "./board-delta": "./components/board/delta.ts",
     "./board-hovered": "./components/board/hovered.ts",
     "./chain-shape": "./lib/chain-shape.ts",
+    "./chain-stats": "./lib/chain-stats.ts",
     "./chain-txs": "./lib/chain-txs.ts",
     "./chain-txs-shape": "./lib/chain-txs-shape.ts",
     "./collector": "./lib/collector.ts",
@@ -37,7 +38,9 @@
     "./seller-identity": "./lib/seller-identity.ts",
     "./seller-page": "./lib/seller-page.ts",
     "./seller-profile": "./lib/seller-profile.ts",
+    "./seller-stats": "./lib/seller-stats.ts",
     "./sellers-online": "./lib/sellers-online.ts",
+    "./stats-window": "./lib/stats-window.ts",
     "./time-zone": "./lib/time-zone.ts",
     "./usage": "./lib/usage.ts"
   },
