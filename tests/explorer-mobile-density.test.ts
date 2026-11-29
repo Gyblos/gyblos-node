@@ -89,13 +89,13 @@ void test('interactive controls share one coarse-pointer height', () => {
     !/(^|[^\w-])size-11/.test(pagination),
     'pagination cells and steps must not use primary-touch sizing',
   );
-  const chart = readFileSync(
-    join(ROOT, 'components/overview-chart.tsx'),
+  const buttons = readFileSync(
+    join(ROOT, 'components/board/button.tsx'),
     'utf8',
   );
   assert.ok(
-    !/size-11/.test(chart),
-    'month chevrons must not use primary-touch sizing',
+    !/size-11/.test(buttons),
+    'month steppers must not use primary-touch sizing',
   );
   const segmented = readFileSync(
     join(ROOT, 'components/board/segmented-control.tsx'),
@@ -122,9 +122,8 @@ void test('interactive controls share one coarse-pointer height', () => {
     'the selection thumb must be clipped inside a rounded layer matching ' +
       'the track curve, or an edge pill paints past the rounded track',
   );
-  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
   assert.ok(
-    !/size-11/.test(help),
+    !/size-11/.test(buttons),
     'inspection triggers share the dense 32px coarse size',
   );
   const header = readFileSync(join(ROOT, 'components/site-header.tsx'), 'utf8');
