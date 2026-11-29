@@ -144,14 +144,14 @@ export function rollingWindow(
 ): StatsWindow {
   const end = windowEnd(now);
   const all = days === ALL_TIME;
-  const start = all
-    ? Math.min(WINDOW.allStartMs, end - HOUR)
-    : end - days * UNITS.msPerDay;
+  const start = all ? allStart(end) : end - days * UNITS.msPerDay;
   return { start, end, all, ...windowCuts(start, end, days, zone) };
 }
 
+const allStart = (end: number) => Math.min(WINDOW.allStartMs, end - HOUR);
+
 export const lifetimeWindow = (now: number): StatsWindow => ({
-  start: Math.min(WINDOW.allStartMs, windowEnd(now) - HOUR),
+  start: allStart(windowEnd(now)),
   end: windowEnd(now),
   cuts: [],
   all: true,
@@ -201,13 +201,12 @@ function slotLabel(unit: BucketUnit, minute: string, day: string) {
 
 export function windowSlots(
   window: StatsWindow,
-  days: RangeDays,
   zone: string,
   now: number,
 ): Slot[] {
   const format = zoneFormat(zone);
   const { opens, opening } = localDays(zone);
-  const unit = days === 1 ? UNIT.HOUR : window.unit;
+  const { unit } = window;
   const points = [window.start, ...window.cuts, window.end];
   const seen = new Set<string>();
   return points.slice(1).map((end, index) => {

@@ -57,6 +57,7 @@ import {
   displayRange,
   elapsedWindow,
   previousWindow,
+  windowSlots,
   type RangeDays,
 } from '../../../lib/range';
 import { requestTimeZone } from '../../../lib/request-time-zone';
@@ -244,14 +245,25 @@ async function readModel(
   ]);
   const elapsed = elapsedWindow(range.window, range.now);
   const before = previousWindow(elapsed);
-  const whole = [{ day: String(days) }];
   const compare = days !== ALL_TIME;
   const [collector, recent, earlier, current, previous] = await Promise.all([
     getWindowModels(range.window),
     compare ? getWindowModels(elapsed) : null,
     compare ? getWindowModels(before) : null,
-    compare ? getWindowNetwork(elapsed, whole, false) : null,
-    compare ? getWindowNetwork(before, whole, false) : null,
+    compare
+      ? getWindowNetwork(
+          elapsed,
+          windowSlots(elapsed, range.format.zone, range.now),
+          false,
+        )
+      : null,
+    compare
+      ? getWindowNetwork(
+          before,
+          windowSlots(before, range.format.zone, range.now),
+          false,
+        )
+      : null,
   ]);
   const comparable = comparableSource(current, previous) !== null;
   return {

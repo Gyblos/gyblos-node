@@ -42,7 +42,7 @@ const readPeriod = cache(async (days: RangeDays, kind: PeriodKind) => {
   const slots =
     kind === 'current'
       ? range.slots
-      : windowSlots(window, days, range.format.zone, range.now);
+      : windowSlots(window, range.format.zone, range.now);
   const [source, chain] = await Promise.all([
     getWindowNetwork(window, slots),
     getChainStats(window, slots),

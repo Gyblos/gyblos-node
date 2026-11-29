@@ -9,7 +9,7 @@ const zone = 'America/Santiago';
 
 void test('each bar is one bucket, named and ticked in the chosen zone', () => {
   const window = rollingWindow(1, now, zone);
-  const slots = windowSlots(window, 1, zone, now);
+  const slots = windowSlots(window, zone, now);
   const points = slots.map((slot) => ({
     day: slot.day,
     tokens: 12,
@@ -26,7 +26,7 @@ void test('each bar is one bucket, named and ticked in the chosen zone', () => {
 
 void test('daily bars carry the local day and mark a partial first day', () => {
   const window = rollingWindow(7, now, zone);
-  const slots = windowSlots(window, 7, zone, now);
+  const slots = windowSlots(window, zone, now);
   const bars = periodBars(
     slots.map((slot) => ({
       day: slot.day,

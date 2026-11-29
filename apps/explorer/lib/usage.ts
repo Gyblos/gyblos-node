@@ -157,6 +157,23 @@ export function unservedBaseline(
     : null;
 }
 
+export function bucketNote(
+  coverage: CoverageState | null,
+  slotNote?: string,
+): string | undefined {
+  if (
+    coverage === COVERAGE_STATES.PENDING ||
+    coverage === COVERAGE_STATES.UNKNOWN
+  )
+    return COVERAGE_NOTES[coverage];
+  return (
+    slotNote ??
+    (coverage === COVERAGE_STATES.PARTIAL
+      ? COVERAGE_NOTES[COVERAGE_STATES.PARTIAL]
+      : undefined)
+  );
+}
+
 export function dailyRequests(
   days: readonly {
     day: string;
