@@ -882,8 +882,9 @@ launcher.
 
 ## Buyer
 
-The local buyer runs from a checkout; the installers and the npm package contain
-the seller only. The
+The packaged release (the npm package and the native archives) runs the local
+buyer as `gyblos buyer <command>`; from a checkout the `pnpm buyer*` scripts run
+the same commands. The
 [desktop app](https://docs.gyblos.com/en/buyers/desktop-app) runs the same buyer
 for people who do not use a terminal.
 

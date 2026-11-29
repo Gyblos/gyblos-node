@@ -139,6 +139,10 @@ void test('the buyer executable runs each subcommand and keeps its exit code and
     assert.notEqual(missing.status, 0, args.join(' '));
     assert.match(missing.stderr, /`gyblos buyer init` first/, args.join(' '));
   }
+  assert.match(
+    spawn(BUYER_COMMANDS.WITHDRAW).stderr,
+    /the buyer role or its wallet key is missing or does not match/,
+  );
 });
 
 void test('buyer startup hints name the installed commands', () => {
