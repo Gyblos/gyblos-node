@@ -235,8 +235,15 @@ void test('restart reads the definition only for a systemd unit or a launch agen
   try {
     const unreadable = join(root, 'task');
     await mkdir(unreadable);
+    const bareStart = join(root, 'bare-start');
+    await writeFile(bareStart, 'ExecStart=/x start\n');
     const account = { accountHome: root, uid: undefined };
     await requireCurrentService({ ...account, platform: 'win32' }, unreadable);
+    await requireCurrentService({ ...account, platform: 'win32' }, bareStart);
+    await requireCurrentService(
+      { accountHome: root, uid: 501, platform: 'linux' },
+      unreadable,
+    );
     await assert.rejects(
       requireCurrentService(
         { ...account, platform: 'win32' },
