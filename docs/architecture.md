@@ -69,6 +69,14 @@ the catalog's lab and family logo and, once Gyblos classifies it, its
 categories; search matches a model id, lab, family name or category. These live
 reads are separate from the scheduled discovery snapshot.
 
+The Explorer shows times in the visitor's time zone or in UTC. A Local/UTC
+switch in the header stores the choice in the `gyblos_tz` cookie: the browser's
+IANA zone name with the mode, or only the mode in UTC mode, kept for one year.
+Server components read the cookie once per request and format every time in that
+zone, falling back to UTC when the cookie is missing, blocked or names an
+unknown zone; chart and table days stay UTC days. The cookie carries no
+identifier and is not stored by the server; the public privacy page lists it.
+
 Deploying a Worker or publishing a site is a maintainer action; see
 [public-decisions.md](public-decisions.md).
 
