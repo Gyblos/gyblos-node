@@ -32,8 +32,8 @@ gyblos seller status
 | `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha |
 
 Si status dice que el servicio lo instaló una versión anterior, o `gyblos seller service restart` se detiene
-con `SERVICE_OUTDATED`, el servicio todavía arranca el vendedor con el comando eliminado `gyblos start`.
-Reinstálalo con `gyblos seller service uninstall` y luego `gyblos seller service install`
+con `SERVICE_OUTDATED` (su servicio todavía arranca el vendedor con el comando eliminado `gyblos start`),
+reinstálalo con `gyblos seller service uninstall` y luego `gyblos seller service install`
 ([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)).
 
 Si `exec` dice que el servicio está detenido o reiniciándose, ejecuta doctor:

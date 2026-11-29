@@ -51,6 +51,12 @@ void test('restart keeps the installed unit and its limits; without a service it
     assert.match(outdated.output, new RegExp(SERVICE_ERRORS.OUTDATED));
     assert.match(outdated.output, /seller service uninstall/);
     assert.deepEqual(commands, []);
+    await writeFile(
+      path,
+      before.replace(/ \S+ seller start$/m, ' apps/node/src/main.ts'),
+    );
+    const shim = await service(run, ['restart'], system);
+    assert.equal(shim.code, 0, shim.output);
   }));
 
 void test('each platform restarts its service in place: launchd bootout then bootstrap, Windows graceful stop then run', () => {

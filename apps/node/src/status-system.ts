@@ -183,7 +183,8 @@ export async function requireCurrentService(
       throw new ServiceError(SERVICE_ERRORS.NOT_INSTALLED);
     throw error;
   }
-  if (await legacyService(system))
+  const kind = serviceKind(system);
+  if (kind && startsBareDaemon(await readFile(path, 'utf8'), kind))
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
