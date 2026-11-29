@@ -784,29 +784,39 @@ is `no-store`, and it writes nothing.
   first-hand: a transaction that zeroes the channel account's lamports — the
   fast-path distribute once the open slot window has passed, or the later
   reclaim otherwise — is the deallocating one, and when the channel's own
-  ordered follow reads it everything before is already indexed and nothing valid
-  can follow. Ordering inside one slot is not execution order, so the scan
-  finishes the deallocating slot before stopping: reading the zeroing
-  transaction records its slot on the channel row, the follow stops once the
-  scan moves past that slot, and the cursor still advances monotonically — a
-  spent budget inside the slot only postpones the stop to a later poll, never
-  re-reads and never forgets it. Finishing the slot relies on the scan-level
-  assumption that signature retrieval order is stable across polls: within one
-  slot that order is not execution order and is not guaranteed stable across
-  endpoints, so after a mid-slot cursor the remaining same-slot entries can be
-  omitted from later pages and a slot-crossing or exhausted answer can then
-  finalize a tail with valid settlements still unread. That retrieval residue is
-  accepted — it predates this rule, costs nothing extra to an attacker, and
-  holds only for entries sharing the deallocating slot. Channels already drained
+  ordered follow reads it, everything the retrieval order exposed before it is
+  already indexed and nothing valid can follow. Ordering inside one slot is not
+  execution order, so the scan finishes the deallocating slot before stopping:
+  reading the zeroing transaction records its slot on the channel row, the
+  follow stops once the scan moves past that slot, and the cursor still advances
+  monotonically — a spent budget inside the slot only postpones the stop to a
+  later poll, never re-reads and never forgets it. That first-hand guarantee is
+  bounded by what signature retrieval order exposes, and three retrieval
+  residues are accepted rather than fixed here, all pre-existing at scan level.
+  First, within one slot retrieval order is not execution order and is not
+  guaranteed stable across endpoints, so after a mid-slot cursor the remaining
+  same-slot entries can be omitted from later pages and a slot-crossing answer
+  can then finalize a tail with valid settlements still unread. Second, the
+  initial cursor is the open signature itself, so a valid instruction sharing
+  the open slot whose retrieval order places it before the open is never
+  returned to the scan at all — no instability, interruption or endpoint fault
+  is needed, and the omission can reach any later slot's tail because
+  termination still arrives eventually. Third, once a deallocating slot is
+  pending, an empty page is read as the end of the tail, and an endpoint that
+  does not recognize the cursor — because it lags behind the one that served it
+  — can answer empty and finalize an incomplete tail. Channels already drained
   before this rule instead stop when a poll finds nothing new once the close is
   at least one interval old and a distribute or reclaim is already indexed — row
   evidence is not proof the scan reached it, so for that finite legacy
   population a batched row plus a lagging empty answer can finalize an
-  incomplete tail; that residue is accepted rather than re-scanned. Entries
-  still referencing the channel keep the polls non-empty — each is read once,
-  and the follow continues at one poll per interval. A close re-funded in the
-  same transaction never zeroes, so a channel can be kept followed at the cost
-  of locking its rent forever, the same griefing as never closing it. Channels
+  incomplete tail; that residue is accepted rather than re-scanned. That
+  migration also re-enables channels dropped for flooding whose accounts later
+  closed, since the rows cannot be told apart: each costs one signature call
+  before the flood drops it again, and the cost is accepted. Entries still
+  referencing the channel keep the polls non-empty — each is read once, and the
+  follow continues at one poll per interval. A close re-funded in the same
+  transaction never zeroes, so a channel can be kept followed at the cost of
+  locking its rent forever, the same griefing as never closing it. Channels
   closed before this rule are re-enabled once by migration 0010 — those with a
   stored follow position, resumed from it: the writes are idempotent, so nothing
   counts twice.

@@ -245,6 +245,32 @@ void test('empty polls never stop the follow while its reclaim is not indexed', 
   );
 });
 
+void test('a legacy drained channel with its reclaim indexed stops on the empty poll', async () => {
+  const database = createCollectorD1();
+  const open = real(OPEN);
+  const history = [open];
+  const accounts: Record<string, { owner: string; data: string } | null> = {
+    [CHANNEL]: openAccount,
+  };
+  const { rpc } = fakeChainRpc(history, accounts);
+  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  history.unshift(real(RECLAIM), real(SETTLE));
+  accounts[CHANNEL] = null;
+  await runChainIndex(database, endpoints(rpc), 1001);
+  database.raw.exec(
+    'UPDATE collector_chain_channels SET following = 1, dealloc_slot = NULL',
+  );
+  await runChainIndex(
+    database,
+    endpoints(rpc),
+    1001 + CHAIN_INDEX.followIntervalMs,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+});
+
 void test('a Gyblos channel is read in full from its open on, and an idle run costs one call', async () => {
   const database = createCollectorD1();
   const { rpc, calls } = fakeChainRpc(lifecycle(), { [CHANNEL]: null });
