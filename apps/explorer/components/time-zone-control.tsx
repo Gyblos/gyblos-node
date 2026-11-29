@@ -9,6 +9,7 @@ import {
   effectiveMode,
   needsZoneSync,
   serializeTimeZone,
+  switchLabel,
   zoneName,
   type TimeZonePreference,
 } from '../lib/time-zone';
@@ -74,7 +75,7 @@ export function TimeZoneControl({
       <Button
         variant="header"
         type="button"
-        aria-label={`Times in ${label}. Switch to ${other.label}`}
+        aria-label={switchLabel(current.label, other.label, label)}
         onClick={() => choose(other.value)}
       >
         {current.label}
