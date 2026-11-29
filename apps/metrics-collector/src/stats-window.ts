@@ -29,14 +29,14 @@ export interface TotalsBucket extends Bucket {
 }
 type Sellers = { sellers: number };
 export interface NetworkWindowStats extends WindowEnvelope {
-  historyStart?: number | null;
+  historyStart: number | null;
   buckets: TotalsBucket[];
 }
 export interface ModelWindowStats extends WindowEnvelope {
   models: ModelEntry<Sellers, Sellers>[];
 }
 export interface SellerWindowStats extends WindowEnvelope {
-  historyStart?: number | null;
+  historyStart: number | null;
   nodeId: string;
   buckets: TotalsBucket[];
   models: ModelEntry[];
@@ -48,16 +48,21 @@ export const windowBounds = (window: StatsWindow) => ({
   ...(window.all ? { range: AGGREGATES.allTimeRange } : {}),
 });
 
+export function historyStart(rows: WindowCoverageRows): number | null {
+  const first = captureStartDay(rows.receiptStart, rows.eventStart);
+  return first === null ? null : (dayBounds(first)?.start ?? null);
+}
+
 export function bucketCoverage(
   rows: WindowCoverageRows,
   bucket: Bucket,
   now: number,
 ): CoverageState {
-  const first = captureStartDay(rows.receiptStart, rows.eventStart);
-  const captured = first === null ? undefined : dayBounds(first);
-  if (!captured || bucket.end <= captured.start) return COVERAGE_STATES.UNKNOWN;
+  const captured = historyStart(rows);
+  if (captured === null || bucket.end <= captured)
+    return COVERAGE_STATES.UNKNOWN;
   const days = daysOverlapping({
-    start: Math.max(bucket.start, captured.start),
+    start: Math.max(bucket.start, captured),
     end: bucket.end,
   });
   const dirty = new Set(rows.pending.map((row) => row.day));
@@ -96,6 +101,7 @@ export async function networkWindowStats(
   const { totals, coverage } = await reader.networkWindow(window);
   return {
     ...envelope(windowBounds(window), totals.map(fromTotals)),
+    historyStart: historyStart(coverage),
     buckets: totalsBuckets(window, totals, coverage, now),
   };
 }
@@ -124,6 +130,7 @@ export async function sellerWindowStats(
   return {
     nodeId,
     ...envelope(windowBounds(window), [...totals, ...models].map(fromTotals)),
+    historyStart: historyStart(coverage),
     buckets: totalsBuckets(window, totals, coverage, now),
     models: modelEntries(models, () => ({})),
   };

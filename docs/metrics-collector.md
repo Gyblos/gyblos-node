@@ -529,15 +529,15 @@ and `aggregatedAt`, from the rows as for days. A request to a day route that
 carries `start`, `end` or `cuts` is read as a window, so a day range mixed with
 them answers `400 INVALID_QUERY`.
 
-- network: `buckets`, each `start`, `end`, `coverage` and the `free` and `paid`
-  totals sections (`requests`, `outcomes`, `successRate`, `tokens`,
-  `sellerLatency`, and `authorizedAtomic` and `feeAtomic` for paid), `null`
-  without data.
+- network: `historyStart` and `buckets`, each `start`, `end`, `coverage` and the
+  `free` and `paid` totals sections (`requests`, `outcomes`, `successRate`,
+  `tokens`, `sellerLatency`, and `authorizedAtomic` and `feeAtomic` for paid),
+  `null` without data.
 - models: `models` over the whole window, capped and ordered as above, each side
   with its totals and `sellers` (distinct sellers with a receipt of the model in
   the window); no `observed`.
-- seller: `nodeId`, `buckets` (as for the network, for that seller) and
-  `models`.
+- seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
+  seller) and `models`.
 - chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
   `end` and `gyblosClaimed`, read from the chain index tables, which are public
   chain data, from `historyFloorMs` at the earliest. Its envelope differs: the
@@ -558,6 +558,15 @@ UTC days it overlaps:
 - `partial`: otherwise, a bucket that includes the hour in progress;
 - `final`: otherwise. A day the last scan left unmarked counts as counted
   through that scan.
+
+`historyStart` is the capture start: the start, in epoch milliseconds, of the
+first UTC day with a headline receipt or an observation, or `null` when nothing
+was captured, the same start the day routes use. Coverage covers the days from
+it on, so a bucket that begins before it can still read `final`; a reader that
+compares a window with an earlier one (a previous 24 hours, a previous week)
+treats a baseline that begins before `historyStart` as incomplete. Receipts
+disputed before the first headline receipt do not move it: those days read
+`unknown` on both the day and window routes, with only `requests.disputed` set.
 
 A window aligned to UTC days answers the same totals as the day routes for those
 days. Hourly totals, including the hour in progress, are updated at every
