@@ -8,5 +8,6 @@
   "0007_model_observed.sql": "fb1c02e8843424bb339e84da8e1260c7251e8f75f3d7cc2c3086faab934b7ff4",
   "0008_day_coverage.sql": "f5e09d7bd28d1beee6c9e275879847eea57bf41917303c227ff1a652adc8bec4",
   "0009_chain_channel_dealloc_slot.sql": "48d4bb687f621cf7183ecd9b8564be1161cb62c013dd3450e2d7262f002b1716",
-  "0010_chain_refollow_closed.sql": "b3d018c4fff3c99a18babd31b4db089b8b7b57b4ac5188afecd7bd470acd29f8"
+  "0010_chain_refollow_closed.sql": "b3d018c4fff3c99a18babd31b4db089b8b7b57b4ac5188afecd7bd470acd29f8",
+  "0011_seller_hourly_by_seller.sql": "efabc717b7a47a8a97552c70d52ed190786cfc4fc54e62226e13a1e035e5a0e7"
 }

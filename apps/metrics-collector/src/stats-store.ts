@@ -10,6 +10,7 @@ import type {
 import type { aggFailuresDaily, aggOriginDaily } from './schema-breakdowns';
 import type { aggChainDaily } from './schema-chain';
 import type { CoverageRows } from './stats-coverage';
+import type { StatsWindow } from './windows';
 
 // Summed receipt totals of grouped rows, with the newest computation time and the formula versions
 // they were computed with.
@@ -78,7 +79,64 @@ export interface IntradayRow {
   tokens: number;
   paidOut: string;
 }
-export interface StatsReader {
+type InBucket<T> = T & { bucket: number };
+export interface WindowCoverageRows {
+  days: { day: string; cutoff: number }[];
+  pending: { day: string }[];
+  scannedAt: number | null;
+  receiptStart: { day: string | null }[];
+  eventStart: { at: number | null }[];
+}
+export type ChainInstructionBucketRow = InBucket<
+  Pick<
+    ChainDayRow,
+    | 'transactions'
+    | 'opens'
+    | 'settles'
+    | 'topUps'
+    | 'settleAndSeals'
+    | 'requestCloses'
+    | 'seals'
+    | 'distributes'
+    | 'reclaims'
+    | 'channels'
+    | 'payers'
+    | 'payees'
+    | 'depositedAtomic'
+  >
+>;
+export type ChainPayoutBucketRow = InBucket<
+  Pick<
+    ChainDayRow,
+    | 'gyblosFeesAtomic'
+    | 'programTreasuryAtomic'
+    | 'refundedAtomic'
+    | 'paidOutAtomic'
+  >
+>;
+export interface StatsWindowReader {
+  networkWindow(window: StatsWindow): Promise<{
+    totals: InBucket<TotalsRow>[];
+    coverage: WindowCoverageRows;
+  }>;
+  modelsWindow(window: StatsWindow): Promise<ModelRow[]>;
+  sellerWindow(
+    nodeId: string,
+    window: StatsWindow,
+  ): Promise<{
+    totals: InBucket<TotalsRow>[];
+    models: SellerModelRow[];
+    coverage: WindowCoverageRows;
+  }>;
+  chainWindow(window: StatsWindow): Promise<{
+    instructions: ChainInstructionBucketRow[];
+    undecodable: InBucket<{ undecodable: number }>[];
+    settled: InBucket<{ settledAtomic: string }>[];
+    payouts: ChainPayoutBucketRow[];
+    index: ChainIndexState | null;
+  }>;
+}
+export interface StatsDayReader {
   intraday?(bounds: IntradayBounds): Promise<IntradayRow[]>;
   firstDay(
     resource: StatsResource,
@@ -118,3 +176,4 @@ export interface StatsReader {
     range: DayRange,
   ): Promise<{ days: ChainDayRow[]; index: ChainIndexState | null }>;
 }
+export interface StatsReader extends StatsDayReader, StatsWindowReader {}

@@ -80,6 +80,12 @@ function instructionTotals(bounds: DayBounds, scope: ChainAggregateScope) {
       ${instructionColumns()}
     ${instructionSource(bounds, scope)}) as ins`;
 }
+export const instructionBuckets = (
+  bounds: Pick<DayBounds, 'start' | 'end'>,
+  bucket: (at: SQL) => SQL,
+) =>
+  sql`(select ${bucket(col('t', chainTxs.blockTime))} as bucket, ${instructionColumns()}
+    ${instructionSource(bounds, CHAIN_AGGREGATE_SCOPES.GYBLOS)} group by 1)`;
 
 // Read transactions (all of them Gyblos: opens with a Gyblos memo, then followed channels) with a
 // program instruction the decoder could not read. Failed program transactions are counted in the
@@ -91,6 +97,12 @@ function transactionTotals(bounds: DayBounds) {
       ${undecodableCount()}
     from ${from(chainTxs, 't')} where ${inDay('t', bounds)}) as tx`;
 }
+export const transactionBuckets = (
+  bounds: Pick<DayBounds, 'start' | 'end'>,
+  bucket: (at: SQL) => SQL,
+) =>
+  sql`(select ${bucket(col('t', chainTxs.blockTime))} as bucket, ${undecodableCount()}
+    from ${from(chainTxs, 't')} where ${inDay('t', bounds)} group by 1)`;
 
 // New settled amount of the day: each settle's cumulative above the highest one the channel settled
 // before it, in chain order (the address derives from the open slot, so a channel is never reopened).
@@ -130,6 +142,12 @@ function settledTotal(bounds: DayBounds, scope: ChainAggregateScope) {
     scope === CHAIN_AGGREGATE_SCOPES.GYBLOS ? sql` and gyblos = 1` : sql``
   }) as st`;
 }
+export const settledBuckets = (
+  bounds: Pick<DayBounds, 'start' | 'end'>,
+  bucket: (at: SQL) => SQL,
+) =>
+  sql`(select ${bucket(sql`${sql.identifier('at')}`)} as bucket, ${settledSum()}
+    from ${settleIncrements(bounds)} where at >= ${number(bounds.start)} and gyblos = 1 group by 1)`;
 
 export function payoutParts() {
   const owner = col('d', chainTokenDeltas.owner);
@@ -235,6 +253,17 @@ function payoutTotals(bounds: DayBounds, scope: ChainAggregateScope) {
   return sql`(select
       ${payoutColumns(shown)}
     from ${perTx}) as dl`;
+}
+export function payoutBuckets(
+  bounds: Pick<DayBounds, 'start' | 'end'>,
+  bucket: (at: SQL) => SQL,
+) {
+  const { perTx, shown } = payoutTransactions(
+    bounds,
+    CHAIN_AGGREGATE_SCOPES.GYBLOS,
+  );
+  return sql`(select ${bucket(sql`${sql.identifier('at')}`)} as bucket, ${payoutColumns(shown)}
+    from ${perTx} group by 1)`;
 }
 
 // One SELECT field per table column, in the table's order (Drizzle inserts positionally).

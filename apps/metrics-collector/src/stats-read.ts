@@ -15,11 +15,7 @@ import {
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { AGGREGATES, FIRST_SEEN_KINDS } from './constants';
-import {
-  createD1Orm,
-  type CollectorDatabase,
-  type D1Database,
-} from './d1-client';
+import type { CollectorDatabase } from './d1-client';
 import type { DayRange } from './days';
 import {
   aggChainDaily,
@@ -45,7 +41,7 @@ import { distinctWhere, histogramSum, total } from './sql-primitives';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
 import { intradayRows } from './stats-intraday';
-import type { StatsReader } from './stats-store';
+import type { StatsDayReader } from './stats-store';
 
 export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
 type TotalsTable = SellerTable | typeof aggNetworkDaily;
@@ -316,8 +312,7 @@ function chain(orm: CollectorDatabase, range: DayRange) {
   ]);
 }
 
-export function statsReader(database: D1Database): StatsReader {
-  const orm = createD1Orm(database);
+export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
   return {
     intraday: (bounds) => intradayRows(orm, bounds),
     firstDay: (resource, to, nodeId) =>

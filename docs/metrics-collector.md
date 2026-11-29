@@ -27,11 +27,11 @@ rules. The local receipt receiver for private testing is a different app
 | `POST /v1/receipts`             | Upload one signed envelope of 1 to 50 receipts.                          |
 | `POST /v1/observations`         | Upload one signed envelope of 1 to 200 content-free telemetry events.    |
 | `GET /v1/health`                | `{ "ok": true }` once storage and every limiter exist.                   |
-| `GET /v1/stats/network`         | Network totals per UTC day ([public stats](#public-stats-api)).          |
+| `GET /v1/stats/network`         | Network totals per UTC day, or per hour-grid [window](#time-windows).    |
 | `GET /v1/stats/intraday`        | Network requests, tokens and seller payouts per closed UTC half hour.    |
-| `GET /v1/stats/models`          | Totals per model over a day range.                                       |
-| `GET /v1/stats/sellers/:nodeId` | One seller's totals per day and per model.                               |
-| `GET /v1/stats/chain`           | Payment-channels program activity per UTC day ([chain](#chain-stats)).   |
+| `GET /v1/stats/models`          | Totals per model over a day range or a time window.                      |
+| `GET /v1/stats/sellers/:nodeId` | One seller's totals per day or window bucket, and per model.             |
+| `GET /v1/stats/chain`           | Program activity per UTC day, or Gyblos activity per window bucket.      |
 | `GET /v1/stats/chain/txs`       | Gyblos channel instructions, newest first ([list](#chain-transactions)). |
 | `GET /v1/admin/rpc-probe`       | Operator check of the chain RPC endpoints ([probe](#chain-index)).       |
 
@@ -497,6 +497,97 @@ for models, two for chain, whatever the range; the chain transaction list is one
 statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
 grouped count over every first-seen buyer row, whatever the range.
+
+### Time windows
+
+The network, models, seller and chain routes also answer a time window on the
+UTC hour grid: `?start=<ms>&end=<ms>&cuts=<ms>,<ms>,...`, with an optional
+leading `range=all`. Every value is epoch milliseconds and a multiple of 3600000
+(a whole UTC hour). `start` is inclusive and `end` exclusive. `end` may be the
+end of the hour in progress (`end - 3600000 < now`), so "the last 24 hours" is
+the 24 hours ending at the next full hour. `cuts` (omitted when there is one
+bucket) splits the window into buckets, each `[previous cut, next cut)`. The
+collector never knows a time zone: a reader sends its local midnights (or hours,
+or weeks) as cuts, and a 23- or 25-hour day on a daylight-saving change needs
+nothing special. A time zone whose offset is not a whole number of hours (+5:30,
++5:45) gets its days cut at the nearest hour of the grid it chooses. Values must
+be strictly increasing (`start < cuts < end`), there are at most 100 buckets,
+and without `range=all` the window is at most 92 days long. `range=all` lifts
+that span limit and is echoed as `range: "all"`. The models route takes no
+`cuts`. The query must be exactly in that order, with plain commas: a missing,
+repeated, extra, padded, encoded or reordered parameter answers
+`400 INVALID_QUERY` before any read, so equal windows share one edge-cache
+entry.
+
+A window answer publishes receipt totals only, summed from the hourly seller
+aggregates (`collector_agg_seller_hourly`) that the 10-minute aggregation run
+writes with the daily ones. Unique buyer counts, new buyers, sellers active,
+models served, conflicts, observations, unserved demand, origins and failures
+stay daily: they come only from the day routes, over whole UTC days, as above.
+For network, models and seller the envelope is `start`, `end`, `formulaVersion`
+and `aggregatedAt`, from the rows as for days. A request to a day route that
+carries `start`, `end` or `cuts` is read as a window, so a day range mixed with
+them answers `400 INVALID_QUERY`.
+
+- network: `historyStart` and `buckets`, each `start`, `end`, `coverage` and the
+  `free` and `paid` totals sections (`requests`, `outcomes`, `successRate`,
+  `tokens`, `sellerLatency`, and `authorizedAtomic` and `feeAtomic` for paid),
+  `null` without data.
+- models: `models` over the whole window, capped and ordered as above, each side
+  with its totals and `sellers` (distinct sellers with a receipt of the model in
+  the window); no `observed`.
+- seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
+  seller) and `models`.
+- chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
+  `end` and `gyblosClaimed`, read from the chain index tables, which are public
+  chain data, from `historyFloorMs` at the earliest. Its envelope differs: the
+  rows are computed for the request, so `formulaVersion` is the current formula
+  and `aggregatedAt` the time the answer was computed. Program-wide transaction
+  counts exist only per UTC day (from the signature list), so window buckets
+  have no `program`. A bucket ends after the index last moved when
+  `index.updatedAt` is before its `end`.
+
+Each network and seller bucket has `coverage`, from the aggregation state of the
+UTC days it overlaps:
+
+- `unknown`: it ends at or before the capture start (or nothing was captured);
+- `pending`: one of its days from the capture start on is marked for
+  recomputation, or was last counted before the earlier of the bucket's end and
+  that day's end, when that moment has passed (an in-progress bucket over a past
+  day not yet counted to its end is pending too);
+- `partial`: otherwise, a bucket that includes the hour in progress;
+- `final`: otherwise. A day the last scan left unmarked counts as counted
+  through that scan.
+
+`historyStart` is the capture start: the start, in epoch milliseconds, of the
+first UTC day with a headline receipt or an observation anywhere on the network,
+or `null` when nothing was captured, the same start the day routes use. The
+seller route returns the same network-wide value, not the seller's first
+activity. Coverage covers the days from it on, so a bucket that begins before it
+can still read `final`; a reader that compares a window with an earlier one (a
+previous 24 hours, a previous week) treats a baseline that begins before
+`historyStart` as incomplete. Receipts disputed before the first headline
+receipt do not move it: those days read `unknown` on both the day and window
+routes, with only `requests.disputed` set.
+
+A window aligned to UTC days answers the same totals as the day routes for those
+days. Hourly totals, including the hour in progress, are updated at every
+aggregation run (at most 10 minutes late) and cached for 300 seconds. In a quiet
+hour a request count of one shows the token total and latency of a single
+request, and the seller route shows it for one seller, as a quiet day already
+does at day resolution.
+
+Each window answer is one round trip: a batch of six statements for the network
+(the bucketed totals and five coverage reads), seven for the seller and five for
+chain, and a single statement for models. Bucket bounds are written into the SQL
+as validated integers, so a window binds at most a few parameters. Network and
+model reads follow the hourly table's primary key, which starts with the hour,
+and seller reads its `(seller_node_id, hour)` index, so a read starts at the
+first stored hour of the window; its cost grows with the hourly rows inside it
+(for `range=all`, the whole hourly history from the first captured hour, one row
+per seller, model, variant, quantization, side and hour), not with the number of
+buckets. Coverage is evaluated per bucket from the capture start, never from an
+earlier `start`.
 
 ### Intraday network activity
 
@@ -1004,13 +1095,14 @@ production and stay byte-for-byte unchanged. drizzle-kit's baseline
 generated file `0008_<change>.sql`, the only one Wrangler then applies. Apply
 migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                     | Tables                                                    |
-| ------------------------------ | ----------------------------- | --------------------------------------------------------- |
-| `src/schema.ts`                | `0001_metrics_collector.sql`  | Raw envelopes, reports, receipts, conflicts, observations |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql` | `collector_agg_*`, `collector_first_seen`                 |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`        | `collector_chain_*`                                       |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`     | `collector_agg_model_observed_daily`                      |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`       | `collector_agg_days`, an index on `first_day`             |
+| Schema file                    | Migration                          | Tables                                                                                                                                          |
+| ------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/schema.ts`                | `0001_metrics_collector.sql`       | Raw envelopes, reports, receipts, conflicts, observations                                                                                       |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`      | `collector_agg_*`, `collector_first_seen`                                                                                                       |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`             | `collector_chain_*`                                                                                                                             |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`          | `collector_agg_model_observed_daily`                                                                                                            |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`            | `collector_agg_days`, an index on `first_day`                                                                                                   |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql` | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows; not yet applied remotely, which needs founder approval |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1062,17 +1154,17 @@ Cloudflare counts it per location, so it is approximate.
 
 ## Code layout
 
-| Layer       | Files                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry       | `src/worker.ts`: bindings, the scheduled run and the stats edge cache; inert on import.                                                                                         |
-| HTTP        | `src/app.ts`, `src/http.ts`, `src/stats-routes.ts`, `src/rpc-probe.ts`; shared runtime rate-limit key: `@gyblos/runtime/ip-key`.                                                |
-| Use cases   | `src/ingest.ts`, `src/ingest-observations.ts`, `src/stats.ts`, `src/stats-chain.ts`, `src/stats-chain-txs.ts` (with its read port)                                              |
-| Policy      | `@gyblos/core/public-receipts`: receipt verification, classification and merge rules.                                                                                           |
-| Storage     | `src/storage.ts` (port), `src/storage-d1*.ts` and `src/storage-memory.ts` (adapters)                                                                                            |
-| Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                    |
-| Stats reads | `src/stats-store.ts` (port), `src/stats-read.ts` and `src/stats-coverage.ts` (D1); `src/stats-chain-txs-read.ts` (D1, chain index tables)                                       |
-| Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts` |
-| Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                             |
+| Layer       | Files                                                                                                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry       | `src/worker.ts`: bindings, the scheduled run and the stats edge cache; inert on import.                                                                                                                                     |
+| HTTP        | `src/app.ts`, `src/http.ts`, `src/stats-routes.ts`, `src/rpc-probe.ts`; shared runtime rate-limit key: `@gyblos/runtime/ip-key`.                                                                                            |
+| Use cases   | `src/ingest.ts`, `src/ingest-observations.ts`, `src/stats.ts`, `src/stats-window.ts`, `src/stats-chain.ts`, `src/stats-chain-txs.ts` (with its read port)                                                                   |
+| Policy      | `@gyblos/core/public-receipts`: receipt verification, classification and merge rules.                                                                                                                                       |
+| Storage     | `src/storage.ts` (port), `src/storage-d1*.ts` and `src/storage-memory.ts` (adapters)                                                                                                                                        |
+| Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                                                                |
+| Stats reads | `src/stats-store.ts` (port), `src/stats-read*.ts`, `src/stats-window*-read.ts`, `src/stats-reader.ts` (both combined) and `src/stats-coverage.ts` (D1); `src/windows.ts` (hour-grid windows); `src/stats-chain-txs-read.ts` |
+| Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts`                                             |
+| Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                                                                         |
 
 ## Cost
 
@@ -1089,20 +1181,26 @@ gyblos-collector  4.23     41086         16077          1321991    29697        
 ```
 
 `pnpm d1:bench` runs one aggregation over three synthetic receipts per day on 1
-and on 31 pending days (the most one run takes) against the SQLite-backed D1
-test harness:
+and on 31 pending days (the most one run takes), and window reads over those 31
+aggregated days (network in 30 daily buckets and in 100 `range=all` buckets,
+chain in 30 daily buckets over a funded Gyblos channel per day with a settle and
+a balanced distribute payout), against the SQLite-backed D1 test harness:
 
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
 agg.day1             40          9            3        6           6
 agg.days31           760         39           33       6           66
+window.network30     6           1            1        2           0
+window.networkAll    6           1            1        2           0
+window.chain30       5           1            1        8           5
 ```
 
 Each pending day is one batch of 24 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
-each day's batch has statements whose plan scans an intermediate result.
-`tests/d1-load.test.ts` caps both runs at these counts.
+each day's batch has statements whose plan scans an intermediate result. The
+chain window's full scans are its grouped intermediate results and the
+single-row index cursor. `tests/d1-load.test.ts` caps every row at these counts.
 
 ## Operations
 

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
 import { COLLECTOR_LIMITERS } from '@gyblos/metrics-collector/constants';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
 import { COLLECTOR_ORIGIN, fakeLimiter } from './support/metrics-collector';

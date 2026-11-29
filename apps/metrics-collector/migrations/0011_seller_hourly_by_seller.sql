@@ -1,0 +1,1 @@
+CREATE INDEX `collector_agg_seller_hourly_by_seller` ON `collector_agg_seller_hourly` (`seller_node_id`,`hour`);
