@@ -322,7 +322,8 @@ async function run<Remote extends BatchDestination>(
           if (
             (error instanceof UnsentOpeningError ||
               ((error instanceof UnsentSellerChoiceError ||
-                error instanceof UnsentChannelRequestError) &&
+                error instanceof UnsentChannelRequestError ||
+                error instanceof UnsentSellerBusyError) &&
                 error.nodeId === id)) &&
             !lease.sent &&
             (await state.admission.serial(async () =>

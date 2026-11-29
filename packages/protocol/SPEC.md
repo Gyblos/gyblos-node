@@ -1345,8 +1345,8 @@ local persistence remains opt-in and no external export is enabled implicitly.
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
 262144 bytes, 1024 messages and 4096 output tokens; definitions and tool JSON
-consume the input bound. A stream carries at most 32768 events. Admission,
-budgets and prices are unchanged. Deltas remain text. Calls are held until the terminal,
+consume the input bound. A stream carries at most 32768 events. Prices are
+unchanged; long requests add the admission rules below. Deltas remain text. Calls are held until the terminal,
 validated against the offered tools and choice, and included in independent
 usage verification before any new cumulative voucher is signed. Incomplete or
 invalid terminals authorize no new charge; prior accepted obligations remain

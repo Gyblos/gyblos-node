@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import {
+  executeApiKeySession,
+  reserveApiKey,
+} from '@gyblos/buyer/api-key-execution';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import {
   createBuyerRouter,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
+import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import {
   CONTROL_METERING_MODES,
   FREE_CHAT_ROLES,
@@ -142,4 +149,64 @@ void test('a checkpointing channel probes a long declared request over the whole
     meteringMode: CONTROL_METERING_MODES.DECLARED,
   });
   await f.buyer.checkAgentLimits(quote, AbortSignal.timeout(3000));
+});
+
+void test('a busy long PREPARE on a funded single channel releases the delegated key reservation', async (t) => {
+  const f = await multisellerLoopback('20000', '20000');
+  t.after(() => f.close());
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope: {
+      network: f.a.terms.network,
+      mint: f.a.terms.mint,
+      payer: f.a.terms.buyer,
+    },
+  });
+  t.after(() => keys.close());
+  const key = await keys.create('Synthetic tools', '100000');
+  const op = keys.operation(key.id);
+  let delegated = false;
+  const inspect = () => inspectBatchSession(f.a.buyerOptions.paths);
+  const buyer = createBuyerSessionManager({
+    ...f.options,
+    inspect,
+    authorizeRequest: async (signed, signal) => {
+      if (!delegated) return undefined;
+      await reserveApiKey(op, signed, signal);
+      return op.releaseUnsent;
+    },
+    backend: async () => ({
+      inspect,
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      renew: async () => assert.fail('unexpected renewal'),
+    }),
+  });
+  t.after(() => buyer.close());
+  const offer = f.offers[0]!;
+  await buyer.execute(
+    await offer.quote(1),
+    offer.input,
+    AbortSignal.timeout(3000),
+  );
+  delegated = true;
+  offer.busy(true);
+  const quote = await offer.quote(2);
+  await assert.rejects(
+    executeApiKeySession(op, quote.offer.nodeId, () =>
+      buyer.execute(
+        quote,
+        {
+          ...offer.input,
+          messages: [{ role: FREE_CHAT_ROLES.USER, content: LONG }],
+        },
+        AbortSignal.timeout(3000),
+      ),
+    ),
+    { name: 'UnsentSellerBusyError' },
+  );
+  const snapshot = await keys.snapshot();
+  assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
+  assert.equal(snapshot.blocked, false);
+  assert.equal(offer.generations(), 1);
 });

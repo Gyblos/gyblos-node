@@ -46,6 +46,7 @@ import type {
 } from './batch-buyer-types';
 import { UnsentChannelRequestError } from './buyer-channel-prepare';
 import { bounded } from './buyer-operation';
+import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 
 export { DeclinedChannelRequest } from './buyer-declined-request';
@@ -209,7 +210,11 @@ async function exclusive<T, Remote extends BatchDestination>(
   } catch (error) {
     if (signal.aborted)
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
-    if (error instanceof UnsentChannelRequestError) throw error;
+    if (
+      error instanceof UnsentChannelRequestError ||
+      error instanceof UnsentSellerBusyError
+    )
+      throw error;
     throw batchError(error);
   }
 }
