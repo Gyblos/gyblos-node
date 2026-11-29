@@ -813,11 +813,12 @@ Then run `gyblos seller init`,
 the machine's own Ollama as in [Without Docker](#without-docker).
 `gyblos seller status` says to update with `npm install -g gyblos@latest` and
 then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). A service installed before the
-seller started with `gyblos seller start` is flagged by `gyblos seller status`,
-and `gyblos seller service restart` refuses it with `SERVICE_OUTDATED`;
-reinstall it (uninstall, then install). `npx gyblos` runs commands, but the
-service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+nvm-managed Node follows that Node version). A service that still starts the
+seller with the removed `gyblos start` is flagged by `gyblos seller status`, and
+`gyblos seller service restart` refuses it with `SERVICE_OUTDATED`; reinstall it
+(uninstall, then install with the same `--memory` and `--cpu`). `npx gyblos`
+runs commands, but the service refuses to run from a temporary cache (npx, pnpm
+dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -885,8 +886,9 @@ launcher.
 
 ## Buyer
 
-The local buyer runs from a checkout; the installers and the npm package contain
-the seller only. The
+The packaged release (the npm package and the native archives) runs the local
+buyer as `gyblos buyer <command>`; from a checkout the `pnpm buyer*` scripts run
+the same commands. The
 [desktop app](https://docs.gyblos.com/en/buyers/desktop-app) runs the same buyer
 for people who do not use a terminal.
 

@@ -124,6 +124,10 @@ gyblos seller service uninstall
 gyblos seller service install
 ```
 
+Ejecuta ambos en el mismo entorno desde el que instalaste el servicio (el mismo `GYBLOS_HOME` y
+`GYBLOS_CONFIG`, si los definiste) y vuelve a añadir cualquier `--memory` o `--cpu` que pasaste al primer
+`service install`: el servicio nuevo no conserva los ajustes del anterior.
+
 Si cobras por la inferencia, actualiza en cuanto un release cambie cómo pagan los compradores. Desde la
 beta.12, los compradores pagan solo con [canales de pago](/es/sellers/get-paid), y un vendedor beta.11 no
 acepta canales nuevos, así que los compradores que pagan no pueden usarlo hasta que actualice. La beta.12 ya no

@@ -32,8 +32,8 @@ gyblos seller status
 
 If status says the service was installed by an older release, or `gyblos seller service restart` stops with
 `SERVICE_OUTDATED` (its service still starts the seller with the removed `gyblos start`), reinstall it with
-`gyblos seller service uninstall`, then `gyblos seller service install`
-([Update the seller](/en/sellers/operate#update-the-beta-image)).
+`gyblos seller service uninstall`, then `gyblos seller service install`, repeating any `--memory` or `--cpu` you
+installed it with ([Update the seller](/en/sellers/operate#update-the-beta-image)).
 
 If `exec` says the service is stopped or restarting, run doctor instead:
 

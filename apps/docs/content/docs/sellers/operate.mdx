@@ -122,6 +122,10 @@ gyblos seller service uninstall
 gyblos seller service install
 ```
 
+Run both in the same environment you installed the service from (the same `GYBLOS_HOME` and `GYBLOS_CONFIG`,
+if you set them), and add again any `--memory` or `--cpu` you passed to the first `service install`: the new
+service does not keep the old one's settings.
+
 If you charge for inference, update as soon as a release changes how buyers pay. Since beta.12, buyers pay
 only through [payment channels](/en/sellers/get-paid), and a beta.11 seller accepts no new channels, so paid
 buyers cannot use it until it updates. Beta.12 no longer settles beta.11 per-request payments: if your
