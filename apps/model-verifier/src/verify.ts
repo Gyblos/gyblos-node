@@ -131,19 +131,19 @@ async function scoreAnswer(
       rule.topLogprobs,
     );
     if (candidates) {
+      const rest = text.slice(at);
+      const deviation = isDeviation(rest, candidates, floor);
       if (
         candidates.length === 0 ||
         candidates.some(
-          ({ token, logprob }) => token.length === 0 && logprob >= floor,
+          ({ token, logprob }) =>
+            token.length === 0 && logprob >= floor && deviation,
         )
       )
         throw new ModelVerifierError(
           MODEL_VERIFIER_CODES.REFERENCE_UNAVAILABLE,
         );
-      checks.push({
-        at,
-        deviation: isDeviation(text.slice(at), candidates, floor),
-      });
+      checks.push({ at, deviation });
     }
   }
   return { challenge, prompt, text, digest, checks };

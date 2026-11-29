@@ -20,7 +20,7 @@ import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 export { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 
 const USAGE =
-  'Usage: pnpm buyer:agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]';
+  'Usage: gyblos buyer agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]';
 
 export async function agentEndpoint(
   environment: NodeJS.ProcessEnv,
@@ -108,7 +108,7 @@ function failure(error: unknown) {
   if (error instanceof AgentSetupError)
     return error.code === AGENT_SETUP_CODES.FILE
       ? 'That file has comments (or is opencode.jsonc), is not plain JSON, already defines gyblos outside the managed block, or a gyblos*.config.toml profile was not written by this command; print the configuration without --write and paste it yourself.'
-      : 'Could not read the models from selection.json; run pnpm buyer:init first.';
+      : 'Could not read the models from selection.json; run `gyblos buyer init` first.';
   const { code, path } = error as NodeJS.ErrnoException;
   return code
     ? `Could not write ${path ?? 'the configuration'} (${code}).`

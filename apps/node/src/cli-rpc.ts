@@ -32,7 +32,7 @@ export interface RpcCommandContext {
 const USAGE =
   'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public devnet RPC)\n';
 const RESTART =
-  'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos start` and run it again.\n';
+  'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
 const NO_SELLER =
   'gyblos seller rpc: no seller is set up in this home; run setup first.\n';
 const UNWRITABLE =

@@ -312,6 +312,122 @@
         }
       ],
       "registryDependencies": ["gyblos-theme"]
+    },
+    {
+      "name": "button",
+      "type": "registry:component",
+      "title": "Button",
+      "description": "The explorer's raw buttons as one component: month steppers and the section help button.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/button.tsx",
+          "type": "registry:component",
+          "target": "components/board/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "text-link",
+      "type": "registry:component",
+      "title": "Text link",
+      "description": "Inline text links in the explorer's three styles: muted, address and quiet.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/text-link.tsx",
+          "type": "registry:component",
+          "target": "components/board/text-link.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tooltip",
+      "type": "registry:component",
+      "title": "Tooltip",
+      "description": "Hover help tooltip.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/tooltip.tsx",
+          "type": "registry:component",
+          "target": "components/board/tooltip.tsx"
+        },
+        {
+          "path": "boardui/components/base/tooltip/tooltip.tsx",
+          "type": "registry:file",
+          "target": "boardui/components/base/tooltip/tooltip.tsx"
+        }
+      ],
+      "dependencies": ["react-aria-components@1.22.1"]
+    },
+    {
+      "name": "skeleton",
+      "type": "registry:component",
+      "title": "Skeleton",
+      "description": "Loading placeholder block.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/skeleton.tsx",
+          "type": "registry:component",
+          "target": "components/board/skeleton.tsx"
+        },
+        {
+          "path": "boardui/components/base/skeleton/skeleton.tsx",
+          "type": "registry:file",
+          "target": "boardui/components/base/skeleton/skeleton.tsx"
+        }
+      ]
+    },
+    {
+      "name": "pagination",
+      "type": "registry:component",
+      "title": "Pagination",
+      "description": "Page navigation control.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/pagination.tsx",
+          "type": "registry:component",
+          "target": "components/board/pagination.tsx"
+        },
+        {
+          "path": "boardui/components/base/pagination/pagination.tsx",
+          "type": "registry:file",
+          "target": "boardui/components/base/pagination/pagination.tsx"
+        },
+        {
+          "path": "boardui/components/base/buttons/button.tsx",
+          "type": "registry:file",
+          "target": "boardui/components/base/buttons/button.tsx"
+        },
+        {
+          "path": "boardui/utils/directional-icon.ts",
+          "type": "registry:file",
+          "target": "boardui/utils/directional-icon.ts"
+        }
+      ],
+      "dependencies": ["@remixicon/react@4.9.0"]
+    },
+    {
+      "name": "menu-styles",
+      "type": "registry:lib",
+      "title": "Menu styles",
+      "description": "Shared class lists for dropdown menus.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/menu-styles.ts",
+          "type": "registry:lib",
+          "target": "components/board/menu-styles.ts"
+        },
+        {
+          "path": "boardui/components/base/dropdown/menu-styles.ts",
+          "type": "registry:file",
+          "target": "boardui/components/base/dropdown/menu-styles.ts"
+        }
+      ]
     }
   ]
 }

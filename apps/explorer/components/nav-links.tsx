@@ -13,6 +13,9 @@ import {
   RouterProvider,
 } from 'react-aria-components';
 
+import { PAGE_LINKS } from '../lib/constants';
+import { currentPage, isCurrentPage } from '../lib/layout';
+import { cx } from './board/cx';
 import {
   MENU_ITEM,
   MENU_ITEM_ACTIVE,
@@ -23,10 +26,7 @@ import {
   MENU_POPOVER_ORIGIN_END,
   MENU_POPOVER_SURFACE,
   MENU_POPOVER_WIDTH,
-} from '../boardui/components/base/dropdown/menu-styles';
-import { PAGE_LINKS } from '../lib/constants';
-import { currentPage, isCurrentPage } from '../lib/layout';
-import { cx } from './board/cx';
+} from './board/menu-styles';
 
 const ITEM =
   'block rounded-md px-3 py-1.5 transition-colors hover:bg-raised hover:text-ink';

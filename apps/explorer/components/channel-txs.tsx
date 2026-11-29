@@ -13,7 +13,6 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Chip, type ChipColor } from '../boardui/components/base/badges/chip';
 import { getTransactionTable } from '../lib/chain-txs';
 import {
   CHAIN_TX_LABELS,
@@ -33,6 +32,7 @@ import type { GithubAccount } from '../lib/network-status';
 import { type ExplorerQuery } from '../lib/paging';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
+import { Chip, type ChipColor } from './board/chip';
 import { Pager } from './pager';
 import { SellerCell } from './seller-cell';
 import {
@@ -142,7 +142,7 @@ const OPERATIONS: Record<ChainTxKind, { color: ChipColor; icon: LucideIcon }> =
 export function OperationChip({ kind }: { kind: ChainTxKind }) {
   const { color, icon: Icon } = OPERATIONS[kind];
   return (
-    <Chip variant="caption" color={color}>
+    <Chip color={color} mono={false}>
       <Icon aria-hidden className="size-3.5 shrink-0" />
       {CHAIN_TX_LABELS[kind]}
     </Chip>

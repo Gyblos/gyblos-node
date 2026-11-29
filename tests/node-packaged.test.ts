@@ -29,6 +29,7 @@ import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 import {
   daemonReady,
   installUnit,
+  PLIST,
   status,
   system,
   UNIT,
@@ -92,7 +93,7 @@ void test('packaged: the user unit runs the launcher from the home with no Node 
   for (const line of [
     'WorkingDirectory=/home/ana/.gyblos',
     'Environment="PATH=/usr/local/bin:/usr/bin:/bin"',
-    'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" start',
+    'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" seller start',
   ])
     assert.ok(lines.includes(line), line);
   assert.ok(!lines.some((line) => line.includes('tsx')));
@@ -105,7 +106,7 @@ void test('packaged: the launch agent execs the launcher after loading the envir
   }).contents;
   assert.match(
     contents,
-    /<string>\/home\/ana\/\.gyblos\/seller\.env<\/string>\s*<string>\/home\/ana\/\.gyblos\/app\/current\/bin\/gyblos<\/string>\s*<string>start<\/string>\s*<\/array>/,
+    /<string>\/home\/ana\/\.gyblos\/seller\.env<\/string>\s*<string>\/home\/ana\/\.gyblos\/app\/current\/bin\/gyblos<\/string>\s*<string>seller<\/string>\s*<string>start<\/string>\s*<\/array>/,
   );
   assert.match(
     contents,
@@ -237,11 +238,36 @@ void test('seller status asks to reinstall a service written by an older release
     const old = await status(home, system(home));
     assert.match(
       old.stdout,
-      /installed by an older release: reinstall it with `pnpm gyblos seller service uninstall`/,
+      /installed by an older release, or its definition cannot be read: reinstall it with `pnpm gyblos seller service uninstall`/,
+    );
+    await writeFile(
+      join(home.account, UNIT),
+      'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" start\n',
+    );
+    assert.match(
+      (await status(home, system(home))).stdout,
+      /installed by an older release/,
     );
     await installUnit(home);
     assert.doesNotMatch(
       (await status(home, system(home))).stdout,
       /older release/,
+    );
+    const mac = system(home, { platform: 'darwin', uid: 501 });
+    const agent = (args: string) =>
+      writeFile(
+        join(home.account, PLIST),
+        `<array>\n    <string>/home/ana/.gyblos/app/current/bin/gyblos</string>\n${args}  </array>\n`,
+      );
+    await mkdir(join(home.account, PLIST, '..'), { recursive: true });
+    await agent('    <string>start</string>\n');
+    assert.match((await status(home, mac)).stdout, /older release/);
+    await agent('    <string>seller</string>\n    <string>start</string>\n');
+    assert.doesNotMatch((await status(home, mac)).stdout, /older release/);
+    await rm(join(home.account, UNIT));
+    await mkdir(join(home.account, UNIT));
+    assert.match(
+      (await status(home, system(home))).stdout,
+      /or its definition cannot be read: reinstall it/,
     );
   }));
