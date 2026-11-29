@@ -239,6 +239,7 @@ for (const flag of ['--help', '-h']) {
     assert.ifError(result.error);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /^Usage: gyblos seller start/);
+    assert.doesNotMatch(result.stdout, /gyblos start\b/);
     assert.match(result.stdout, /gyblos config validate/);
     assert.equal(result.stderr, '');
   });

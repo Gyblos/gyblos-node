@@ -239,6 +239,14 @@ void test('seller status asks to reinstall a service written by an older release
       old.stdout,
       /installed by an older release: reinstall it with `pnpm gyblos seller service uninstall`/,
     );
+    await writeFile(
+      join(home.account, UNIT),
+      'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" start\n',
+    );
+    assert.match(
+      (await status(home, system(home))).stdout,
+      /installed by an older release/,
+    );
     await installUnit(home);
     assert.doesNotMatch(
       (await status(home, system(home))).stdout,

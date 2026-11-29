@@ -17,6 +17,7 @@ import {
   SERVICE_KINDS,
   SERVICE_STATES,
   STATUS,
+  type ServiceKind,
   type ServiceState,
 } from './constants';
 import { serviceLocation } from './service';
@@ -137,12 +138,32 @@ function serviceKind(system: StatusSystem) {
 // shim (apps/node/src/main.ts); status asks their operators to reinstall.
 export const LEGACY_SERVICE_ENTRY = 'apps/node/src/main.ts';
 
+function startsBareDaemon(definition: string, kind: ServiceKind) {
+  const [seller, start] = SERVICE.start;
+  if (kind === SERVICE_KINDS.LAUNCHD)
+    return new RegExp(
+      `<string>(?!${seller}<)[^<]*</string>\\s*<string>${start}</string>`,
+    ).test(definition);
+  return definition
+    .split('\n')
+    .some(
+      (line) =>
+        line.startsWith('ExecStart=') &&
+        line.endsWith(` ${start}`) &&
+        !line.endsWith(` ${seller} ${start}`),
+    );
+}
+
 export async function legacyService(system: StatusSystem) {
   const kind = serviceKind(system);
   if (!kind || system.uid === undefined) return false;
   try {
     const path = serviceLocation(kind, system.accountHome, system.uid).path;
-    return (await readFile(path, 'utf8')).includes(LEGACY_SERVICE_ENTRY);
+    const definition = await readFile(path, 'utf8');
+    return (
+      definition.includes(LEGACY_SERVICE_ENTRY) ||
+      startsBareDaemon(definition, kind)
+    );
   } catch {
     return false;
   }
