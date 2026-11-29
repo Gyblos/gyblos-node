@@ -73,3 +73,13 @@ void test('intraday bars stay distinct through a repeated daylight-saving hour',
   assert.ok(bars.some((row) => row.day === '2026-11-01 01:00 UTC−4'));
   assert.ok(bars.some((row) => row.day === '2026-11-01 01:00 UTC−5'));
 });
+
+void test('weekly ticks keep the minutes of half and quarter hour zones', () => {
+  const week = periodBars([point], 7, samples, zoneFormat('Asia/Kathmandu'));
+  assert.deepEqual(
+    week.map((row) => row.tick),
+    ['05:45', '08:45', '11:45', '14:45', '17:45', '20:45', '23:45', '02:45'],
+  );
+  const kolkata = periodBars([point], 7, samples, zoneFormat('Asia/Kolkata'));
+  assert.equal(kolkata[0]?.tick, '05:30');
+});

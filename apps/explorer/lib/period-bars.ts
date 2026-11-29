@@ -98,7 +98,8 @@ function slices(
     return {
       day: format.stamp(at),
       band: weekday.format(at),
-      tick: slots === WEEK_SLOTS ? hour.slice(0, 2) : hour,
+      tick:
+        slots === WEEK_SLOTS && hour.endsWith(':00') ? hour.slice(0, 2) : hour,
       blockStart:
         clock % SIX_HOURS === 0 &&
         hours[index - 1]?.slice(0, 2) !== hour.slice(0, 2),

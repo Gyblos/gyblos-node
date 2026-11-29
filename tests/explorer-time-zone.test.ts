@@ -10,6 +10,7 @@ import {
   needsZoneSync,
   parseTimeZone,
   serializeTimeZone,
+  switchLabel,
   zoneLabel,
 } from '@gyblos/explorer/time-zone';
 
@@ -149,4 +150,15 @@ void test('a bar with a zoned label reads that label instead of its UTC day', ()
   const label = '2026-11-28 03:10 UTC−3';
   assert.equal(pointName({ day, label }), label);
   assert.equal(pointName({ day }), day);
+});
+
+void test('the switch name starts with its visible mode text', () => {
+  assert.equal(
+    switchLabel('Local', 'UTC', 'Asia/Kolkata · UTC+5:30'),
+    'Local — times in Asia/Kolkata · UTC+5:30. Switch to UTC',
+  );
+  assert.equal(
+    switchLabel('UTC', 'Local', 'UTC'),
+    'UTC — times in UTC. Switch to Local',
+  );
 });
