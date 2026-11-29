@@ -1625,7 +1625,7 @@
   "tests/lab/desktop-preview-motion.test.ts": 1,
   "tests/lab/desktop-preview.test.ts": 1,
   "tests/lab/entrypoint-inertness.test.ts": 2,
-  "tests/lab/explorer-table-states.test.ts": 3,
+  "tests/lab/explorer-table-states.test.ts": 1,
   "tests/lab/free-acceptance-review.test.ts": 2,
   "tests/lab/free-acceptance.test.ts": 1,
   "tests/lab/free-stream-acceptance.test.ts": 1,

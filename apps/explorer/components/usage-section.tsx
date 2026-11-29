@@ -9,16 +9,11 @@ import {
 
 import {
   getCompleteDays,
+  getUnservedBaseline,
   type NetworkBuyers,
   type WindowDay,
 } from '../lib/collector';
-import {
-  ALL_TIME,
-  DISPLAY,
-  PAGING,
-  RANGE,
-  type BucketUnit,
-} from '../lib/constants';
+import { DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -34,7 +29,6 @@ import {
   rateText,
   sideFigures,
   summarizeUsage,
-  unservedBaseline,
   unservedTotal,
   type SideFigures,
 } from '../lib/usage';
@@ -190,18 +184,16 @@ async function readUsage(
   days: RangeDays,
   reportPromise: ReturnType<typeof readComparison>,
 ) {
-  const all = days === ALL_TIME;
-  const [report, complete, recent, before, range] = await Promise.all([
+  const [report, complete, baseline, range] = await Promise.all([
     reportPromise,
     getCompleteDays(days),
-    all ? getCompleteDays(RANGE.allComparisonDays) : null,
-    getCompleteDays(all ? RANGE.allComparisonDays : days, true),
+    getUnservedBaseline(days),
     requestWindow(days),
   ]);
   return {
     report,
     complete,
-    unservedChange: unservedDelta(unservedBaseline(recent ?? complete, before)),
+    unservedChange: unservedDelta(baseline),
     unit: range.window.unit,
   };
 }
