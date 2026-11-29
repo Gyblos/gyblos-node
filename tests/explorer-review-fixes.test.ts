@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
+import * as shape from '@gyblos/explorer/collector-shape';
 import { LATENCY_BUCKETS_MS } from '@gyblos/explorer/constants';
 import * as modelTable from '@gyblos/explorer/model-table';
 import * as overview from '@gyblos/explorer/overview-activity';
 import * as bars from '@gyblos/explorer/period-bars';
 import * as range from '@gyblos/explorer/range';
+import * as usage from '@gyblos/explorer/usage';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-11-28T06:10:00Z');
@@ -164,4 +166,93 @@ void test('payout bars read chain coverage, and slots carry no unused markers', 
   assert.equal(notes[0], 'not indexed');
   assert.equal(notes[1], undefined);
   assert.equal(notes.at(-1), 'so far');
+});
+
+const demandDay = (
+  day: string,
+  ranked: number,
+  demandTotal: number | undefined,
+  state = 'final',
+) =>
+  shape.parseNetworkDay({
+    day,
+    coverage: { state },
+    free: null,
+    paid: null,
+    observed: null,
+    demand: ranked
+      ? [
+          {
+            modelId: 'listed',
+            unserved: ranked,
+            refusedBeforeSelection: 0,
+            connectFailed: 0,
+          },
+        ]
+      : [],
+    ...(demandTotal === undefined ? {} : { demandTotal }),
+  });
+const completeDays = (days: ReturnType<typeof demandDay>[]) => ({
+  days,
+  models: [],
+  buyerTotals: null,
+  version: 4,
+  error: null,
+});
+
+void test('the weekly unserved change sums each day total, not the ranked list', () => {
+  const recent = completeDays([demandDay('2026-11-17', 5, 120)]);
+  const earlier = completeDays([demandDay('2026-11-10', 60, 80)]);
+  assert.deepEqual(usage.unservedBaseline(recent, earlier), {
+    current: 120,
+    previous: 80,
+  });
+});
+
+void test('a captured week without unmet requests still compares, missing data does not', () => {
+  const earlier = completeDays([demandDay('2026-11-10', 50, 50)]);
+  const quiet = completeDays([demandDay('2026-11-17', 0, 0)]);
+  assert.deepEqual(usage.unservedBaseline(quiet, earlier), {
+    current: 0,
+    previous: 50,
+  });
+  const pending = completeDays([demandDay('2026-11-17', 0, 0, 'pending')]);
+  assert.equal(usage.unservedBaseline(pending, earlier), null);
+  const unknown = completeDays([demandDay('2026-11-17', 0, undefined)]);
+  assert.equal(usage.unservedBaseline(unknown, earlier), null);
+  assert.equal(usage.unservedBaseline(completeDays([]), earlier), null);
+});
+
+void test('a payout bar names its chain coverage, other bars their receipt note', () => {
+  const barNote = Reflect.get(bars, 'barNote');
+  assert.equal(typeof barNote, 'function');
+  const bar = { note: 'pending', paidNote: 'not indexed' };
+  assert.equal(barNote(bar, 'paidOut'), 'not indexed');
+  assert.equal(barNote(bar, 'tokens'), 'pending');
+});
+
+void test('hourly bars keep the minutes of half and quarter hour zones', () => {
+  for (const [zone, minutes] of [
+    ['Asia/Kathmandu', ':45'],
+    ['Asia/Kolkata', ':30'],
+  ] as const) {
+    const window = range.rollingWindow(1, NOW, zone);
+    const slots = range.windowSlots(window, 1, zone, NOW);
+    const ticks = bars
+      .periodBars(
+        slots.map((slot) => ({
+          day: slot.day,
+          tokens: 1,
+          requests: 1,
+          paidOut: null,
+        })),
+        slots,
+      )
+      .map((bar) => bar.tick);
+    assert.equal(ticks.length, 24);
+    assert.ok(
+      ticks.every((tick) => tick.endsWith(minutes)),
+      ticks.join(),
+    );
+  }
 });
