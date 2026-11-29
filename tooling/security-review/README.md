@@ -146,9 +146,15 @@ checks, human review and an external audit remain necessary.
 The workflows run only when the repository variable `AI_REVIEW_ENABLED` is
 `true`. They read the model from the `PI_REVIEW_MODEL` variable
 (`openai/<model-id>`, passed to the runner as `PI_MODEL`) and the key from the
-`OPENAI_API_KEY` Actions secret. They use the labels `ai-review:queued`,
-`ai-review:clean`, `ai-review:needs-validation` and `ai-review:error`, and clear
-a leftover `ai-review:running` label.
+`OPENAI_API_KEY` Actions secret. The optional `PI_REVIEW_THINKING` variable sets
+the Pi thinking level (passed as `PI_THINKING`); when it is unset the runner
+default applies. Before any checkout, the PR review sends one minimal OpenAI
+request with that key and model. If OpenAI reports an exhausted quota, a refused
+key or a model the key cannot use, the run stops without starting Pi and the
+comment names that cause; any other preflight outcome lets the review run. They
+use the labels `ai-review:queued`, `ai-review:clean`,
+`ai-review:needs-validation` and `ai-review:error`, and clear a leftover
+`ai-review:running` label.
 
 A green request check only records the event. A review ran only when the
 separate **AI security review** run executed Pi, uploaded its report and posted

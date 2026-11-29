@@ -66,6 +66,39 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             'pr=' + reference.number + '\nhead=' + pr.head.sha + '\nmerge=' + pr.merge_commit_sha + '\nbase=' + pr.base.sha + '\n');
           NODE
+      - name: Confirm OpenAI accepts the key, quota and model before review
+        id: preflight
+        if: steps.context.outputs.pr
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PI_MODEL: ${{ vars.PI_REVIEW_MODEL }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const key = process.env.OPENAI_API_KEY ?? '';
+          const model = (process.env.PI_MODEL ?? '').replace(/^openai\//, '');
+          if (!key || !model) process.exit(0);
+          let response;
+          try {
+            response = await fetch('https://api.openai.com/v1/responses', {
+              method: 'POST',
+              headers: {authorization: 'Bearer ' + key, 'content-type': 'application/json'},
+              body: JSON.stringify({model, input: 'ok', max_output_tokens: 16, store: false}),
+              signal: AbortSignal.timeout(30_000),
+            });
+          } catch {
+            process.exit(0);
+          }
+          if (response.ok) process.exit(0);
+          const body = await response.json().catch(() => null);
+          const code = typeof body?.error?.code === 'string' ? body.error.code : '';
+          const reason = code === 'insufficient_quota' ? 'quota' :
+            response.status === 401 || code === 'invalid_api_key' ? 'invalid_key' :
+            code === 'model_not_found' ? 'unavailable_model' : '';
+          if (!reason) process.exit(0);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'reason=' + reason + '\n');
+          process.exit(1);
+          NODE
       - name: Checkout trusted runner
         id: trusted
         if: steps.context.outputs.pr
@@ -123,10 +156,12 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PI_MODEL: ${{ vars.PI_REVIEW_MODEL }}
+          PI_REVIEW_THINKING: ${{ vars.PI_REVIEW_THINKING }}
           PI_COMMAND: ${{ github.workspace }}/runner/tooling/security-review/runtime/node_modules/.bin/pi
           REVIEW_HEAD: ${{ steps.context.outputs.merge }}
           REVIEW_BASE: ${{ steps.context.outputs.base }}
         run: |
+          if [ -n "$PI_REVIEW_THINKING" ]; then export PI_THINKING="$PI_REVIEW_THINKING"; fi
           if [ -z "$PI_MODEL" ]; then echo "reason=model" >> "$GITHUB_OUTPUT"; exit 1; fi
           if [ -z "$OPENAI_API_KEY" ]; then echo "reason=key" >> "$GITHUB_OUTPUT"; exit 1; fi
           pnpm --dir runner security-review run pr \
@@ -146,7 +181,8 @@ jobs:
         if: failure()
         env:
           FAILED_STEP: >-
-            ${{ steps.trusted.outcome == 'failure' && 'trusted' ||
+            ${{ steps.preflight.outputs.reason ||
+                steps.trusted.outcome == 'failure' && 'trusted' ||
                 steps.source.outcome == 'failure' && 'source' ||
                 steps.pnpm.outcome == 'failure' && 'pnpm' ||
                 steps.snapshot.outcome == 'failure' && 'snapshot' ||
@@ -218,6 +254,9 @@ jobs:
           }));
           const phases = new Map(Object.entries({review:'Source review', verify1:'First independent verification', verify2:'Second independent verification', schedule:'Scheduling'}));
           const stages = new Map(Object.entries({
+            quota: 'OpenAI preflight: the API quota is exhausted. No Pi review ran.',
+            invalid_key: 'OpenAI preflight: authentication failed. No Pi review ran.',
+            unavailable_model: 'OpenAI preflight: the configured model is not offered to this key. No Pi review ran.',
             trusted: 'Trusted runner checkout failed.', source: 'PR snapshot checkout failed.',
             pnpm: 'pnpm setup failed.', snapshot: 'Merge snapshot parent verification failed.',
             node: 'Node setup failed.', install: 'Trusted dependency installation failed.',
