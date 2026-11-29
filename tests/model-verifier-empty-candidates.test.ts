@@ -8,6 +8,7 @@ import { CHALLENGE_SET } from '@gyblos/model-verifier/challenge-set';
 import { loadVerifierKey } from '@gyblos/model-verifier/key';
 import type { ReferenceModel } from '@gyblos/model-verifier/reference';
 import { runVerification } from '@gyblos/model-verifier/verify';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { MODEL_VERIFICATION_VERDICTS } from '@gyblos/protocol/model-verification';
 
 const DIGEST = 'cd'.repeat(32);
@@ -16,24 +17,35 @@ async function runReferenceVerification(
   home: string,
   reference: ReferenceModel,
 ) {
-  const key = await loadVerifierKey(join(home, 'verifier.key'), true);
-  return runVerification({
-    target: {
-      owner: key.address,
-      nodeId: 'ab'.repeat(32),
-      relayUrl: null,
-      directAddresses: [],
-    },
-    seller: {
-      selection: { modelId: 'qwen3-1.7b', variant: null, quantization: null },
-      ask: async () => Array.from({ length: 40 }, () => 'word').join(' '),
-    },
-    reference,
-    set: CHALLENGE_SET,
-    key,
-    now: () => 1_800_000_000_000,
-    outputTokens: (text) => text.length,
-  });
+  const previousHome = process.env.GYBLOS_HOME;
+  process.env.GYBLOS_HOME = home;
+  try {
+    const key = await loadVerifierKey(join(home, 'verifier.key'), true);
+    return await runVerification({
+      target: {
+        owner: key.address,
+        nodeId: 'ab'.repeat(32),
+        relayUrl: null,
+        directAddresses: [],
+      },
+      seller: {
+        selection: {
+          modelId: MODEL_IDS.QWEN3_1_7B,
+          variant: null,
+          quantization: null,
+        },
+        ask: async () => Array.from({ length: 40 }, () => 'word').join(' '),
+      },
+      reference,
+      set: CHALLENGE_SET,
+      key,
+      now: () => 1_800_000_000_000,
+      outputTokens: (text) => text.length,
+    });
+  } finally {
+    if (previousHome === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = previousHome;
+  }
 }
 
 void test('an empty reference alternative below a matching candidate does not reject the point', async () => {
