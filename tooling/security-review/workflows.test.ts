@@ -318,7 +318,7 @@ function runBinder(
           read++;
           return JSON.stringify({
             state: 'open',
-            base: { ref: 'develop', sha: BASE },
+            base: { ref: 'main', sha: BASE },
             merge_commit_sha: step?.merge,
             head: { sha: HEAD, repo: { full_name: 'Gyblos/gyblos-node' } },
           });

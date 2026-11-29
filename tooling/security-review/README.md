@@ -89,8 +89,8 @@ and economics, P2P and identity, concurrency and recovery, desktop and local,
 supply chain, tests and evidence) are chosen deterministically from paths,
 including deleted files and consumers in cross-cutting flows. Repository rules,
 tests, deployment files and unclassified public files have visible coverage
-units. Path rules decide which reviews run; nothing may remove a required
-review.
+units. The mode and path rules decide which reviews run; nothing may remove a
+review the mode requires.
 
 Each candidate finding gets two fresh, independent verification sessions, and a
 disagreement stays pending. Code validates JSON keys, verdicts, evidence
@@ -129,12 +129,14 @@ checks, human review and an external audit remain necessary.
 ## GitHub Actions
 
 1. **AI review request** runs on release PRs into `main`. It records the event,
-   with no model credentials and no checkout. Each run is capped at 40 Pi calls.
+   with no model credentials and no checkout.
 2. **AI security review** responds through `workflow_run`, so GitHub loads it
    from the default branch. It checks that the PR, head, base and repository are
    current, waits up to about a minute for GitHub to rebuild the merge commit
    after the base moves, and runs the trusted runner against the immutable PR
-   merge snapshot as data.
+   merge snapshot as data, capped at 40 Pi calls. A large release can exhaust
+   that budget: skipped tasks or verifications then publish `needs-validation`
+   or `error` instead of `clean`, and a single-unit baseline covers the rest.
 3. Its publisher validates the fixed status, rechecks that the head, base and
    merge commit are unchanged, applies one fixed label and posts a deterministic
    summary. It never runs or renders model text. Stale heads and forks get no

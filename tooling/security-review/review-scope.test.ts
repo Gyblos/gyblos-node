@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { REVIEW_VALUES, REVIEWER_IDS } from './constants';
 import { buildBaselinePlan, buildPullRequestPlan } from './plan';
@@ -45,6 +47,23 @@ void test('baseline rejects an unknown unit instead of reviewing everything', ()
   assert.throws(
     () => buildBaselinePlan(FILES, REVIEW_VALUES.HEAD, 'package-missing'),
     /Unknown review unit: package-missing/,
+  );
+});
+
+void test('pull-request mode rejects a unit option', async () => {
+  await assert.rejects(
+    promisify(execFile)(process.execPath, [
+      '--import',
+      'tsx',
+      'tooling/security-review/cli.ts',
+      'plan',
+      'pr',
+      '--base-ref',
+      'HEAD',
+      '--unit',
+      'package-core',
+    ]),
+    /--unit applies only to baseline mode\./,
   );
 });
 
