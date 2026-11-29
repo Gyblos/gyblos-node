@@ -49,6 +49,8 @@ try {
           WRANGLER_SEND_METRICS: 'false',
           WRANGLER_WRITE_LOGS: 'false',
           XDG_CONFIG_HOME: join(out, 'config'),
+          HOME: join(out, 'home'),
+          USERPROFILE: join(out, 'home'),
         },
       },
     );
