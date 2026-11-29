@@ -21,6 +21,7 @@
     "./stats-read": "./src/stats-read.ts",
     "./stats-shape": "./src/stats-shape.ts",
     "./stats": "./src/stats.ts",
+    "./stats-window": "./src/stats-window.ts",
     "./stats-chain": "./src/stats-chain.ts",
     "./stats-chain-txs": "./src/stats-chain-txs.ts",
     "./stats-chain-txs-read": "./src/stats-chain-txs-read.ts",

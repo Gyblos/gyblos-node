@@ -8,6 +8,8 @@ import { CHAIN_AGGREGATE_SCOPES, CHAIN_INDEX } from './constants';
 import { daysOf, type DayRange } from './days';
 import { envelope, fromRow, groupBy, type StatsEnvelope } from './stats';
 import type { ChainDayRow, ChainIndexState, StatsReader } from './stats-store';
+import type { WindowEnvelope } from './stats-window';
+import type { Bucket } from './windows';
 
 export interface ChainSection {
   // Successful transactions with at least one instruction in scope.
@@ -51,6 +53,17 @@ export interface ChainStats extends StatsEnvelope {
   mint: string;
   index: (ChainIndexState & { historyFloorMs: number }) | null;
   days: ChainDay[];
+}
+
+export interface ChainBucket extends Bucket {
+  gyblosClaimed: (ChainSection & { undecodable: number }) | null;
+}
+export interface ChainWindowStats extends WindowEnvelope {
+  network: string;
+  programId: string;
+  mint: string;
+  index: (ChainIndexState & { historyFloorMs: number }) | null;
+  buckets: ChainBucket[];
 }
 
 function section(row: ChainDayRow): ChainSection {
