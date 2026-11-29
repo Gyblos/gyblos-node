@@ -18,7 +18,7 @@ export function NetworkSelect() {
       label="Network"
       options={OPTIONS}
       selected={NETWORKS[0].id}
-      triggerClassName="border-transparent bg-transparent hover:border-transparent hover:bg-raised"
+      triggerClassName="border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-raised"
     />
   );
 }

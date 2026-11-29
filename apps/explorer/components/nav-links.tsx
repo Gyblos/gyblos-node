@@ -137,24 +137,20 @@ function PageMenu({ pathname }: { pathname: string }) {
 export function NavLinks() {
   const pathname = usePathname();
   return (
-    <>
-      <div className="hidden md:block">
-        <Items pathname={pathname} stacked={false} />
-      </div>
-      <noscript>
-        <div className="md:hidden">
-          <Items pathname={pathname} stacked />
-        </div>
-      </noscript>
-    </>
+    <div className="hidden md:block">
+      <Items pathname={pathname} stacked={false} />
+    </div>
   );
 }
 
-export function NavMenuButton() {
+export function NavMenu() {
   const pathname = usePathname();
   return (
-    <div className="md:hidden">
+    <>
       <PageMenu pathname={pathname} />
-    </div>
+      <noscript>
+        <Items pathname={pathname} stacked />
+      </noscript>
+    </>
   );
 }

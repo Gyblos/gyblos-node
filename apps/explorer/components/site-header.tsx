@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { LiveRefresh } from './live-refresh';
-import { NavLinks, NavMenuButton } from './nav-links';
+import { NavLinks, NavMenu } from './nav-links';
 import { NetworkSelect } from './network-select';
 
 export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
@@ -18,7 +18,7 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           </Link>
           {crumb ? (
             <>
-              <span aria-hidden className="text-dim">
+              <span aria-hidden className="text-dim max-[22rem]:hidden">
                 /
               </span>
               <span
@@ -32,14 +32,16 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
         </div>
         <nav
           aria-label="Explorer"
-          className="min-w-0 md:flex md:flex-1 md:justify-center lg:absolute lg:top-1/2 lg:left-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2"
+          className="hidden min-w-0 md:flex md:flex-1 md:justify-center lg:absolute lg:top-1/2 lg:left-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2"
         >
           <NavLinks />
         </nav>
         <div className="ms-auto flex items-center gap-x-3">
           <LiveRefresh updatedAt={Date.now()} />
           <NetworkSelect />
-          <NavMenuButton />
+          <nav aria-label="Pages" className="md:hidden">
+            <NavMenu />
+          </nav>
         </div>
       </div>
     </header>
