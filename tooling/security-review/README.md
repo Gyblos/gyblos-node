@@ -3,8 +3,10 @@
 `tooling/security-review` runs an advisory, model-based review of repository
 source. It has two modes:
 
-- **Baseline**: a manual review of every app, package and cross-cutting flow.
-- **Pull request**: an incremental review of a PR into `develop` or `main`.
+- **Baseline**: a manual review of every app, package and cross-cutting flow, or
+  of one of them with `--unit`.
+- **Pull request**: an incremental security review of a release PR into `main`.
+  Everyday PRs into `develop` are left to the regular PR reviewers.
 
 It is advisory. The required Security and Static analysis checks keep their
 roles
@@ -55,6 +57,7 @@ artifact filename is rejected.
 | -------------------- | ------------------------------------------------------------------------------ |
 | `--output <dir>`     | Where artifacts go (required for `run`).                                       |
 | `--base-ref <sha>`   | The base commit, for pull-request mode.                                        |
+| `--unit <id>`        | Baseline only: review one unit, such as `flow-payments` (see `plan baseline`). |
 | `--source-ref <sha>` | The commit to review. Defaults to `HEAD`.                                      |
 | `--root <dir>`       | Review this committed checkout instead of the current one.                     |
 | `--model <model>`    | An explicit `openai/<model-id>` that your Pi supports. Defaults to `PI_MODEL`. |
@@ -79,13 +82,15 @@ payments, accesses live services or deploys.
 
 ## Reviewers and verification
 
-Every unit gets security, architecture and maintainability, and behavior
-reviewers. Specialists (protocol and crypto, payments and economics, P2P and
-identity, concurrency and recovery, desktop and local, supply chain, tests and
-evidence) are chosen deterministically from paths, including deleted files and
-consumers in cross-cutting flows. Repository rules, tests, deployment files and
-unclassified public files have visible coverage units. Path rules decide which
-reviews run; nothing may remove a required review.
+In a baseline, every unit gets security, architecture and maintainability, and
+behavior reviewers. A pull-request review keeps only the security reviewer and
+the specialists, to bound its cost. Specialists (protocol and crypto, payments
+and economics, P2P and identity, concurrency and recovery, desktop and local,
+supply chain, tests and evidence) are chosen deterministically from paths,
+including deleted files and consumers in cross-cutting flows. Repository rules,
+tests, deployment files and unclassified public files have visible coverage
+units. Path rules decide which reviews run; nothing may remove a required
+review.
 
 Each candidate finding gets two fresh, independent verification sessions, and a
 disagreement stays pending. Code validates JSON keys, verdicts, evidence
@@ -123,8 +128,8 @@ checks, human review and an external audit remain necessary.
 
 ## GitHub Actions
 
-1. **AI review request** runs on PRs into `develop` or `main`. It records the
-   event, with no model credentials and no checkout.
+1. **AI review request** runs on release PRs into `main`. It records the event,
+   with no model credentials and no checkout. Each run is capped at 40 Pi calls.
 2. **AI security review** responds through `workflow_run`, so GitHub loads it
    from the default branch. It checks that the PR, head, base and repository are
    current, waits up to about a minute for GitHub to rebuild the merge commit
@@ -141,7 +146,8 @@ checks, human review and an external audit remain necessary.
    model credentials.
 5. **AI security baseline** accepts a manual dispatch only on the default branch
    (`develop`), records the dispatch commit and requires an explicit model and
-   invocation budget.
+   invocation budget (40 by default). An optional unit id limits it to one app,
+   package or flow; an unknown id fails before Pi starts.
 
 The workflows run only when the repository variable `AI_REVIEW_ENABLED` is
 `true`. They read the model from the `PI_REVIEW_MODEL` variable
