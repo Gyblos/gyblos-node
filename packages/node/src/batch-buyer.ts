@@ -309,7 +309,10 @@ function requestTimeout(
   } catch {
     requestMs = TRANSPORT_TIMEOUTS.requestMs;
   }
-  return Math.max(1, Math.min(remaining, requestMs));
+  return Math.max(
+    1,
+    Math.min(remaining + BATCH_SESSION_DEFAULTS.operationMs, requestMs),
+  );
 }
 export function createBuyerBatchSession<Remote extends BatchDestination>(
   options: BuyerBatchSessionOptions<Remote>,

@@ -97,10 +97,11 @@ before the first words of the answer. If your tool or code sets its own time lim
 that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
 accepts, the answer explains why.
 
-When the seller's model is recounted, as Ollama models are, the answer arrives in parts and your buyer pays each
-part before it gets the next. It pays the last part before receiving it, at the count the seller states, and then
-checks that count and the content. If they don't match, the request fails and that part stays paid, within the
-request's spending limit. For these models, your app and the seller need the same release to pay in parts.
+When the seller's model is recounted with its public tokenizer, as most Ollama models are, the answer arrives in
+parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
+count the seller states, and then checks that count and the content. If they don't match, the request fails and
+that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
+release to pay in parts.
 
 ## Use the key in your own code [#use-the-key]
 

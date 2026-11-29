@@ -323,10 +323,11 @@ The risk of the final block is the buyer's, bounded by the signed quote's
 maximum for the request and by the deposit:
 
 - If the revealed content doesn't match the hash or the claim, the request fails
-  with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, it
-  fails with `PAYMENT_SESSION_UNVERIFIED`, and a tool call the request didn't
-  offer fails with `PAYMENT_SESSION_INVALID`. In each case the signed amount
-  stays signed, and the channel takes the next request.
+  with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, or it
+  calls a tool the request didn't offer, it fails with
+  `PAYMENT_SESSION_UNVERIFIED`. In each case the signed amount stays signed, the
+  delegated key that sent it is charged that amount, and the channel takes the
+  next request.
 - If the connection breaks between the signature and the reveal, recovery
   confirms the signed amount and that block's content is lost.
 - The buyer doesn't yet stop choosing a seller after such a failure.

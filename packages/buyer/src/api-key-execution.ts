@@ -7,6 +7,7 @@ import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
 } from '@gyblos/node/buyer-api-keys';
+import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
@@ -79,6 +80,15 @@ export async function executeApiKeySession<T>(
       operation?.reserved()
     )
       await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
+    if (
+      error instanceof PaidUndeliveredError &&
+      error.nodeId === nodeId &&
+      operation?.reserved()
+    )
+      await operation.complete(
+        error.approval.approvedAtomic,
+        BUYER_KEY_CHARGE.APPROVED,
+      );
     // Only locally proven unsent requests release their matching reservation.
     if (
       (error instanceof UnsentSellerChoiceError ||

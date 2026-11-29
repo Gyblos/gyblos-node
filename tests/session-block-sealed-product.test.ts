@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import {
+  executeApiKeySession,
+  reserveApiKey,
+} from '@gyblos/buyer/api-key-execution';
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
@@ -151,7 +156,7 @@ void test('a crash after the sealed payment recovers its voucher once and never 
   assert.deepEqual(f.f.calls, ['deposit']);
 });
 
-void test('a paid final block is still revealed when the seller deadline passes during its acceptance', async (t) => {
+void test('a paid final block is still revealed when the deadline and the channel expire during its acceptance', async (t) => {
   const f = await blockProduct();
   t.after(f.close);
   const original = f.f.seller().acceptBlock.bind(f.f.seller());
@@ -160,11 +165,43 @@ void test('a paid final block is still revealed when the seller deadline passes 
     'acceptBlock',
     async (...args: Parameters<typeof original>) => {
       await original(...args);
-      if (args[0].terminal) f.f.time(f.f.now() + 21 * 60_000);
+      if (args[0].terminal) f.f.time(f.f.terms.expiresAt + 1);
     },
   );
   const value = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
   assert.equal(value.text, BLOCK_TEXT);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '80');
   assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+});
+
+void test('a paid final block that fails its reveal is charged to the delegated key', async (t) => {
+  const f = await blockProduct();
+  t.after(f.close);
+  f.offers.live.meter = recountedMeter({
+    ...blockTestMeter,
+    count: (text) => text.length + 1,
+  });
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope: {
+      network: f.f.terms.network,
+      mint: f.f.terms.mint,
+      payer: f.f.terms.buyer,
+    },
+  });
+  t.after(() => keys.close());
+  const key = await keys.create('Synthetic tools', '100000');
+  const op = keys.operation(key.id);
+  const quote = await f.offers.quote(1);
+  await reserveApiKey(op, quote);
+  await assert.rejects(
+    executeApiKeySession(op, quote.offer.nodeId, () =>
+      f.buyer.execute(quote, f.offers.input),
+    ),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
+  const snapshot = await keys.snapshot();
+  assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
+  assert.equal(snapshot.keys[0]?.approvedAtomic, '88');
+  assert.equal(snapshot.blocked, false);
 });
