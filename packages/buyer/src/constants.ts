@@ -1,8 +1,10 @@
 // Buyer call outcomes, phases, journal states, proxy error codes, measurement schema version, call and
 // proof bounds, error diagnostic codes and synthetic inference case names.
-import { ROLE_FILES, TRANSPORT_TIMEOUTS } from '@gyblos/config';
+import { ROLE_FILES, TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
 
@@ -227,6 +229,16 @@ export const PAID_BUYER_HTTP_MS =
   PAID_BUYER.requestMs +
   TRANSPORT_TIMEOUTS.connectMs +
   2 * PAID_BUYER.receiptMs;
+export const CHAT_TURN_TIMEOUT_MS =
+  PAID_BUYER_HTTP_MS -
+  PAID_BUYER.requestMs +
+  Math.max(
+    PAID_BUYER.requestMs,
+    AGENT_REQUEST_LIMITS.maxRequestMs +
+      BATCH_SESSION_DEFAULTS.openMs +
+      AGENT_REQUEST_LIMITS.buyerMarginMs,
+  ) +
+  UNITS.millisecondsPerSecond;
 // Preserve the existing buyer entry for shared payment outcomes.
 export { PAID_VERDICTS, type PaidVerdict } from '@gyblos/node/constants';
 // The OpenAI-compatible subset the free buyer accepts, and the fixed reasons it gives for refusing one.

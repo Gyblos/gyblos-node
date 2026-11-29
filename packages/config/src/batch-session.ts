@@ -42,7 +42,7 @@ export const SELLER_LONG_REQUESTS = {
   windowMs: 60 * 60 * 1000,
   unpaidBudgetMs: 10 * 60 * 1000,
   maxBuyers: 1024,
-  maxCuts: 64,
+  maxCuts: 8,
 } as const;
 
 export const BUYER_DEPOSIT_MINIMUM_HINT = `Set session.depositAtomic to at least ${BATCH_SESSION_DEFAULTS.minDepositAtomic} (0.01 USDC) to open a payment channel.`;

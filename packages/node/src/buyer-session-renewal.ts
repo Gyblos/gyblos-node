@@ -142,10 +142,12 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       await checkWallet(state, opened, expected, signal);
   }
   if (extended)
-    await checkReplacementLimits(opened, quote, proposed, signal, {
-      options,
-      switching,
-    });
+    await start(() =>
+      checkReplacementLimits(opened, quote, proposed, signal, {
+        options,
+        switching,
+      }),
+    );
   const settlement = await settlePrevious(snapshot, opened, signal, start);
   const terms = replacement(settlement?.chargedAtomic ?? '0');
   signal.throwIfAborted();

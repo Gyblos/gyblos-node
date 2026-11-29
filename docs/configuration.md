@@ -487,7 +487,7 @@ transaction fees. See [payment sessions](payment-sessions.md).
 ## Seller limits
 
 `[limits]` sets how much one seller accepts. Every key is optional; an omitted
-key keeps the built-in value. Each value is an integer from 1 to a hard ceiling,
+key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 

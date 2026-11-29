@@ -8,6 +8,14 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+const SELLER_FAULTS: readonly string[] = [
+  PAID_EXECUTION_CODES.ENGINE,
+  PAID_EXECUTION_CODES.TIMEOUT,
+  PAID_EXECUTION_CODES.INTERNAL,
+  SESSION_CODES.UNAVAILABLE,
+  SESSION_CODES.BUSY,
+];
+
 interface Cut {
   at: number;
   ms: number;
@@ -32,13 +40,26 @@ export function createLongRequestGate(enabled: boolean, now: () => number) {
       else cuts.delete(peer);
     }
   };
+  const evictStalest = () => {
+    let stalest: [string, number] | undefined;
+    for (const [peer, list] of cuts) {
+      const last = list.at(-1)?.at ?? 0;
+      if (!stalest || last < stalest[1]) stalest = [peer, last];
+    }
+    if (stalest) cuts.delete(stalest[0]);
+  };
   const record = (peer: string, started: number) => {
     prune();
-    if (!cuts.has(peer) && cuts.size >= SELLER_LONG_REQUESTS.maxBuyers) return;
+    if (!cuts.has(peer) && cuts.size >= SELLER_LONG_REQUESTS.maxBuyers)
+      evictStalest();
     const at = now();
+    const ms = Math.max(
+      at - started,
+      SELLER_LONG_REQUESTS.unpaidBudgetMs / SELLER_LONG_REQUESTS.maxCuts,
+    );
     cuts.set(
       peer,
-      [...(cuts.get(peer) ?? []), { at, ms: Math.max(0, at - started) }].slice(
+      [...(cuts.get(peer) ?? []), { at, ms }].slice(
         -SELLER_LONG_REQUESTS.maxCuts,
       ),
     );
@@ -56,7 +77,9 @@ export function createLongRequestGate(enabled: boolean, now: () => number) {
         return batchFail(SESSION_CODES.LIMIT);
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
-      return () => record(peer, started);
+      return (code: string) => {
+        if (!SELLER_FAULTS.includes(code)) record(peer, started);
+      };
     },
   };
 }

@@ -243,19 +243,30 @@ sellers before buyers when rolling out these higher bounds
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
   per estimated input token (4 bytes each) plus 100 ms per output token above
   128, at most 20 minutes (`batchRequestMs`). The seller stops generating at
-  that deadline and the buyer gives up 10 seconds later.
+  that deadline and closes the stream 5 seconds later. The buyer's own limit
+  also covers preparing and opening the channel, so it adds the opening window
+  and 10 seconds.
 - During a long request the seller may send content-free progress frames, at
   most one every 10 seconds. They renew idle timers but authorize no payment.
   The buyer refuses progress on a request within the former bounds and after 128
   frames.
 - The input is billed with the first answer block, so a long request cut while
   the seller still reads it pays nothing. A seller counts that unpaid time per
-  buyer: after 10 minutes of cut, unpaid long requests in one hour, it refuses
-  that buyer's long requests until the hour passes. Short requests stay open.
+  buyer: every long request that fails without a new payment counts its
+  duration, at least 75 seconds (so at most 8 per hour), unless the seller's own
+  engine or deadline failed. After 10 minutes in one hour, it refuses that
+  buyer's long requests until the hour passes. Short requests stay open. The
+  count is per NodeId and in memory, so a new identity, which needs its own
+  channel and deposit, or a seller restart starts again.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.
-  `pnpm buyer:chat` waits up to 20 minutes and 10 seconds.
+  `pnpm buyer:chat` waits for the longest request plus its opening, connection
+  and receipt allowances.
+- The deadline is a ceiling, not a promise: the engine must still produce its
+  first output within its own limit (about 3 minutes), and a seller that
+  measured its reading speed refuses at quote time an input it cannot read in
+  time.
 
 ### Streaming
 

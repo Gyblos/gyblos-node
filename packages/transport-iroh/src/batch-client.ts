@@ -35,7 +35,8 @@ import type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-import { clientProgress, readBatchFrame } from './batch-io';
+import { readBatchFrame } from './batch-io';
+import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';

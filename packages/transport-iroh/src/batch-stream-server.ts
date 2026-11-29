@@ -17,7 +17,7 @@ import {
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { engineProgress } from './batch-io';
+import { engineProgress } from './batch-progress';
 import type { BatchChannelService } from './batch-server';
 
 type Write = (frame: Uint8Array) => Promise<void>;

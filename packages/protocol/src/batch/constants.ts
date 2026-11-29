@@ -24,6 +24,7 @@ export const AGENT_REQUEST_LIMITS = {
   msPerInputToken: 10,
   msPerOutputToken: 100,
   maxRequestMs: 20 * 60 * 1000,
+  transportMarginMs: 5_000,
   buyerMarginMs: 10_000,
   progressFrames: 128,
 } as const;

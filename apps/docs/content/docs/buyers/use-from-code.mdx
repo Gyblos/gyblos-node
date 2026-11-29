@@ -87,9 +87,11 @@ seller that serves a larger model.
 
 With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
 
-A long request can take up to 20 minutes, and nothing arrives before the first words of the answer. If your
-tool or code sets its own time limit, allow that long. Sellers that have not updated, or that turned long
-requests off, refuse them; the answer then says so, and asking for 128 output tokens or fewer works with them.
+A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
+before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
+that have not updated, or that turned long requests off, refuse them before any payment. Your buyer then tries
+another seller; if none accepts, the answer explains why. A request with at most 128 output tokens and 64 KiB of
+input still works with those sellers.
 
 ## Use the key in your own code [#use-the-key]
 

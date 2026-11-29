@@ -276,3 +276,57 @@ void test('a long pooled request is authorized before the seller sees its quote'
   );
   assert.equal(connections, 0);
 });
+
+void test('switching sellers for a long request is authorized before the new seller sees its quote', async (t) => {
+  const f = await multisellerLoopback('20000', '20000');
+  t.after(() => f.close());
+  const inspect = () => inspectBatchSession(f.a.buyerOptions.paths);
+  let refusal: BuyerApiKeyError | undefined;
+  let watching = false;
+  let connections = 0;
+  const buyer = createBuyerSessionManager({
+    ...f.options,
+    endpoint: {
+      ...f.options.endpoint,
+      connect: async (...args) => {
+        if (watching) connections++;
+        return f.options.endpoint.connect(...args);
+      },
+    },
+    inspect,
+    switchingAllowed: async () => true,
+    authorizeRequest: async () => {
+      if (refusal) throw refusal;
+      return undefined;
+    },
+    backend: async () => ({
+      inspect,
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      renew: async () => assert.fail('unexpected renewal'),
+    }),
+  });
+  t.after(() => buyer.close());
+  const a = f.offers[0]!;
+  const b = f.offers[1]!;
+  await buyer.execute(await a.quote(1), a.input, AbortSignal.timeout(3000));
+  refusal = new BuyerApiKeyError(BUYER_KEY_CODES.REVOKED);
+  watching = true;
+  await assert.rejects(
+    buyer.execute(
+      await b.quote(2, {
+        maxTokens: 256,
+        maxAtomic: '1000',
+        prices: {
+          inputAtomicPerMtok: '1000000',
+          outputAtomicPerMtok: '1000000',
+        },
+      }),
+      { ...b.input, maxTokens: 256 },
+      AbortSignal.timeout(3000),
+    ),
+    (error) => error === refusal,
+  );
+  assert.equal(connections, 0);
+  assert.equal(b.generations(), 0);
+});

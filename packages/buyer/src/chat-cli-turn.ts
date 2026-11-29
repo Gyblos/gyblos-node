@@ -1,5 +1,5 @@
 // Performs one bounded interactive request to the local buyer, never retries or follows redirects.
-import { LOCALHOST, PORTS, ROUTES, UNITS } from '@gyblos/config';
+import { LOCALHOST, PORTS, ROUTES } from '@gyblos/config';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
@@ -7,7 +7,6 @@ import {
   sessionApproval,
   type SessionApproval,
 } from '@gyblos/node/session-accounting';
-import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   ENGINE_DONE_REASONS,
@@ -26,11 +25,11 @@ import {
   BUYER_SELECTION_CODES,
   CHAT_INPUT_BYTES,
   CHAT_TURN_STATUSES,
+  CHAT_TURN_TIMEOUT_MS,
   FREE_BUYER,
   FREE_BUYER_CODES,
   PAID_BUYER,
   PAID_BUYER_CODES,
-  PAID_BUYER_HTTP_MS,
   PAID_VERDICTS,
 } from './constants';
 
@@ -74,11 +73,7 @@ const BOUNDS = {
   responseBytes:
     FREE_STREAM.totalBytes * SSE_FRAMING.jsonExpansion +
     FREE_STREAM.maxEvents * SSE_FRAMING.envelopeBytes,
-  timeoutMs:
-    Math.max(
-      PAID_BUYER_HTTP_MS,
-      AGENT_REQUEST_LIMITS.maxRequestMs + AGENT_REQUEST_LIMITS.buyerMarginMs,
-    ) + UNITS.millisecondsPerSecond,
+  timeoutMs: CHAT_TURN_TIMEOUT_MS,
 } as const;
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value)

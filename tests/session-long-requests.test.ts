@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { PROMPT_READING, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { createLongRequestGate } from '@gyblos/node/seller-long-requests';
@@ -57,6 +58,14 @@ void test('a request within the former bounds keeps the former absolute deadline
   assert.equal(batchRequestMs(input), LEGACY_MS);
 });
 
+void test('session deadlines keep the transport base and prompt reading pace', () => {
+  assert.equal(LEGACY_MS, TRANSPORT_TIMEOUTS.requestMs);
+  assert.equal(
+    AGENT_REQUEST_LIMITS.msPerInputToken,
+    PROMPT_READING.msPerInputToken,
+  );
+});
+
 void test('the absolute deadline grows with the input and the answer and stops at twenty minutes', async () => {
   const { input } = await requests();
   const answer = batchRequestMs({ ...input, maxTokens: 1024 });
@@ -101,7 +110,7 @@ void test('a buyer that keeps cutting long requests unpaid is refused long reque
     const cut = gate.admit(long, BUYER);
     assert.ok(cut);
     now += half;
-    cut();
+    cut(PAID_EXECUTION_CODES.CANCELLED);
   }
   assert.throws(() => gate.admit(long, BUYER), code(SESSION_CODES.LIMIT));
   assert.throws(() => gate.admit(prepare, BUYER), code(SESSION_CODES.LIMIT));
@@ -120,6 +129,29 @@ void test('long requests that end without being cut never count against the buye
     now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
   }
   assert.ok(gate.admit(long, BUYER));
+});
+
+void test('many quick unpaid cuts reach the budget and seller faults never count', async () => {
+  const { long } = await requests();
+  let now = 0;
+  const gate = createLongRequestGate(true, () => now);
+  for (const code of [
+    PAID_EXECUTION_CODES.TIMEOUT,
+    PAID_EXECUTION_CODES.ENGINE,
+    SESSION_CODES.UNAVAILABLE,
+  ]) {
+    const cut = gate.admit(long, BUYER);
+    assert.ok(cut);
+    now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
+    cut(code);
+  }
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = gate.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut(SESSION_CODES.BINDING);
+  }
+  assert.throws(() => gate.admit(long, BUYER), code(SESSION_CODES.LIMIT));
 });
 
 void test('config.toml turns long paid requests off with a boolean that defaults to on', () => {

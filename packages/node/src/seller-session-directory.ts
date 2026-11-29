@@ -116,8 +116,8 @@ export async function startSellerSessionHost(
             );
             return reply;
           } catch (error) {
-            if (cut && signal.aborted && current.chargedAtomic?.() === charged)
-              cut();
+            if (cut && current.chargedAtomic?.() === charged)
+              cut(batchError(error).code);
             throw error;
           } finally {
             // An OPEN with a lost acknowledgement still owns its live recovery timer.

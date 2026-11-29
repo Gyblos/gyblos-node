@@ -109,7 +109,7 @@ export function classifyPaidError(error: unknown): ChatErrorView | undefined {
     return {
       ...unavailable(error.code, true),
       detail:
-        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It runs an older Gyblos version that must be updated, or its operator turned long requests off. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
+        'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
   if (
     error instanceof UnsentOpeningError ||

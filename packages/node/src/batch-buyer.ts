@@ -298,6 +298,7 @@ function requestTimeout(
   try {
     requestMs =
       batchRequestMs(batchExecutionInput(quote, input)) +
+      BATCH_SESSION_DEFAULTS.openMs +
       AGENT_REQUEST_LIMITS.buyerMarginMs;
   } catch {
     requestMs = TRANSPORT_TIMEOUTS.requestMs;

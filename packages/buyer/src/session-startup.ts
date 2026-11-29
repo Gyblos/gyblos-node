@@ -26,6 +26,7 @@ import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
+import { longRefusals } from './long-refusals';
 import { routedRequest } from './model-routes';
 import {
   automaticPoolRoute,
@@ -246,6 +247,7 @@ function sessionExecutor(
       model?.sellerChoice,
     );
     let unfit = false;
+    const long = longRefusals();
     const onUnfit = () => {
       unfit = true;
     };
@@ -276,35 +278,36 @@ function sessionExecutor(
         retries,
         model?.explicitFree === true,
       ),
-      paid: (winner, current, sending, progress) => {
-        if (retries.failure()) throw retries.failure();
-        if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-        return observeBuyerExecution(
-          context.dependencies,
-          winner,
-          paidInput,
-          current,
-          onDelta,
-          (emit) => {
-            checkPaidSellerRequest(request, context.role, winner.quote);
-            return executePaidSession(
-              manager,
-              state,
-              winner,
-              paidInput,
-              current,
-              emit,
-              sending,
-              permission,
-              model?.openingIntent,
-              () => {
-                progress?.();
-                model?.progress?.();
-              },
-            );
-          },
-        );
-      },
+      paid: (winner, current, sending, progress) =>
+        long.paid(winner.nodeId, async () => {
+          if (retries.failure()) throw retries.failure();
+          if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+          return observeBuyerExecution(
+            context.dependencies,
+            winner,
+            paidInput,
+            current,
+            onDelta,
+            (emit) => {
+              checkPaidSellerRequest(request, context.role, winner.quote);
+              return executePaidSession(
+                manager,
+                state,
+                winner,
+                paidInput,
+                current,
+                emit,
+                sending,
+                permission,
+                model?.openingIntent,
+                () => {
+                  progress?.();
+                  model?.progress?.();
+                },
+              );
+            },
+          );
+        }),
     };
     const routed = await (
       router && !model?.sellerChoice
@@ -320,7 +323,7 @@ function sessionExecutor(
             signal,
           )
     ).catch((error: unknown) => {
-      throw retries.selectionError(error, unfit);
+      throw retries.selectionError(long.outcome(error), unfit);
     });
     return { ...routed.result, execution: routed.kind };
   };

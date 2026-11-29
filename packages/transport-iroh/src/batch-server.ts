@@ -3,6 +3,7 @@ import type { Connection } from '@number0/iroh';
 
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
+  AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
   BATCH_METHODS,
   batchChannelDigest,
@@ -103,7 +104,11 @@ async function respondExecution(
       limits.progress?.();
       return value;
     });
-  const absolute = setTimeout(cancel, batchRequestMs(request.params.input));
+  const absolute = setTimeout(
+    cancel,
+    batchRequestMs(request.params.input) +
+      AGENT_REQUEST_LIMITS.transportMarginMs,
+  );
   try {
     if (limits.blocks)
       return await streamBatchBlocks(

@@ -26,6 +26,7 @@ import {
   prepareNewChannel,
   prepareOpening,
   UnsentChannelRequestError,
+  UnsentLongRequestError,
   verifyOpeningQuote,
   type PreparedChannel,
   type StartChannelWork,
@@ -127,7 +128,9 @@ async function openCurrent<Remote extends BatchDestination>(
       stored.terms.sellerNodeId !== replacement.sellerNodeId &&
       (await options.switchingAllowed?.(quote.offer.requestId));
     if (extended)
-      await prepareNewChannel(options, quote, replacement, signal, true);
+      await start(() =>
+        prepareNewChannel(options, quote, replacement, signal, true),
+      );
     const backend = await getBackend(state, signal, start);
     const renew = backend.renew?.bind(backend);
     if (!renew) return sessionFail(SESSION_CODES.CLOSED);
@@ -276,6 +279,7 @@ async function renewable<Remote extends BatchDestination>(
       signal.aborted ||
       !switching ||
       cause instanceof BuyerApiKeyError ||
+      cause instanceof UnsentLongRequestError ||
       cause instanceof UnsentSellerBusyError ||
       cause instanceof UnsentChannelLimitError
     )
