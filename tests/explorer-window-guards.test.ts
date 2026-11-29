@@ -140,6 +140,7 @@ void test('Usage cards and the model page drop a change when a bucket is pending
   assert.equal(typeof comparableSource, 'function');
   const source = (coverage: CoverageState, version: number | null = 4) => ({
     start: 0,
+    historyStart: 0 as number | null,
     days: [
       { day: 'a', coverage: 'final' as const, free: null, paid: null },
       { day: 'b', coverage, free: null, paid: null },
@@ -148,12 +149,12 @@ void test('Usage cards and the model page drop a change when a bucket is pending
     updated: null,
   });
   const final = source('final');
-  assert.equal(comparableSource(source('partial'), final, 0), final);
-  assert.equal(comparableSource(source('pending'), final, 0), null);
-  assert.equal(comparableSource(final, source('pending'), 0), null);
-  assert.equal(comparableSource(final, source('unknown'), 0), null);
-  assert.equal(comparableSource(final, source('final', 3), 0), null);
-  assert.equal(comparableSource(null, final, 0), null);
-  assert.equal(comparableSource(final, null, 0), null);
-  assert.equal(comparableSource(final, final, null), null);
+  assert.equal(comparableSource(source('partial'), final), final);
+  assert.equal(comparableSource(source('pending'), final), null);
+  assert.equal(comparableSource(final, source('pending')), null);
+  assert.equal(comparableSource(final, source('unknown')), null);
+  assert.equal(comparableSource(final, source('final', 3)), null);
+  assert.equal(comparableSource(null, final), null);
+  assert.equal(comparableSource(final, null), null);
+  assert.equal(comparableSource(final, { ...final, historyStart: null }), null);
 });

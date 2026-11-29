@@ -17,18 +17,15 @@ export const fullyMeasured = (
 export function comparableSource<
   T extends {
     start: number;
+    historyStart: number | null;
     days: readonly WindowDay[];
     version: number | null;
   },
->(
-  current: T | null | undefined,
-  previous: T | null | undefined,
-  captureStart: number | null,
-): T | null {
+>(current: T | null | undefined, previous: T | null | undefined): T | null {
   return current &&
     previous &&
-    captureStart !== null &&
-    previous.start >= captureStart &&
+    previous.historyStart !== null &&
+    previous.start >= previous.historyStart &&
     fullyMeasured(current.days) &&
     fullyMeasured(previous.days) &&
     current.version !== null &&

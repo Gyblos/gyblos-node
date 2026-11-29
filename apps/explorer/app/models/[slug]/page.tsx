@@ -20,7 +20,6 @@ import {
   Unavailable,
 } from '../../../components/ui';
 import {
-  getCaptureStart,
   getCompleteDays,
   getWindowModels,
   getWindowNetwork,
@@ -247,16 +246,14 @@ async function readModel(
   const before = previousWindow(elapsed);
   const whole = [{ day: String(days) }];
   const compare = days !== ALL_TIME;
-  const [collector, recent, earlier, current, previous, captureStart] =
-    await Promise.all([
-      getWindowModels(range.window),
-      compare ? getWindowModels(elapsed) : null,
-      compare ? getWindowModels(before) : null,
-      compare ? getWindowNetwork(elapsed, whole, false) : null,
-      compare ? getWindowNetwork(before, whole, false) : null,
-      getCaptureStart(),
-    ]);
-  const comparable = comparableSource(current, previous, captureStart) !== null;
+  const [collector, recent, earlier, current, previous] = await Promise.all([
+    getWindowModels(range.window),
+    compare ? getWindowModels(elapsed) : null,
+    compare ? getWindowModels(before) : null,
+    compare ? getWindowNetwork(elapsed, whole, false) : null,
+    compare ? getWindowNetwork(before, whole, false) : null,
+  ]);
+  const comparable = comparableSource(current, previous) !== null;
   return {
     discovery,
     range,

@@ -14,11 +14,11 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
-import { ALL_TIME } from './constants';
+import { UNITS } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
-import { list } from './validate';
+import { list, SourceShapeError } from './validate';
 
 export type {
   NetworkBuyers,
@@ -29,9 +29,22 @@ export type {
 
 export interface WindowNetwork {
   start: number;
+  historyStart: number | null;
   days: WindowDay[];
   version: number | null;
   updated: number | null;
+}
+
+function historyStartOf(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value % UNITS.msPerDay !== 0
+  )
+    throw new SourceShapeError('network.historyStart');
+  return value;
 }
 
 const version = (body: Record<string, unknown>) =>
@@ -46,6 +59,7 @@ export async function getWindowNetwork(
     const body = await readWindow('network', window, withCuts);
     return {
       start: window.start,
+      historyStart: historyStartOf(body.historyStart),
       days: parseWindowRows(windowBuckets(body, window, withCuts), days),
       version: version(body),
       updated: aggregatedAt(body) || null,
@@ -77,7 +91,6 @@ export interface CompleteDays {
   models: ModelStat[];
   buyerTotals: NetworkBuyers | null;
   version: number | null;
-  historyStart: number | null;
   error: string | null;
 }
 
@@ -94,10 +107,6 @@ export const getCompleteDays = cache(
         models: list(models.models, 'models.models').map(parseModel),
         buyerTotals: optionalNetworkBuyers(network.buyerTotals),
         version: version(network),
-        historyStart:
-          days === ALL_TIME && network.historyAvailable === true
-            ? Date.parse(String(network.from))
-            : null,
         error: null,
       };
     } catch (error) {
@@ -106,13 +115,8 @@ export const getCompleteDays = cache(
         models: [],
         buyerTotals: null,
         version: null,
-        historyStart: null,
         error: error instanceof Error ? error.message : 'collector unavailable',
       };
     }
   },
-);
-
-export const getCaptureStart = cache(
-  async () => (await getCompleteDays(ALL_TIME)).historyStart,
 );

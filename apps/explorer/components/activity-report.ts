@@ -2,7 +2,7 @@ import { cache } from 'react';
 
 import { dailyPayouts } from '../lib/chain-shape';
 import { getChainStats } from '../lib/chain-stats';
-import { getCaptureStart, getWindowNetwork } from '../lib/collector';
+import { getWindowNetwork } from '../lib/collector';
 import { ALL_TIME } from '../lib/constants';
 import { usdcDecimal, type ZoneFormat } from '../lib/format';
 import {
@@ -134,14 +134,13 @@ function metrics(
 
 export async function readComparison(days: RangeDays) {
   const comparisonDays = days === ALL_TIME ? WEEK : days;
-  const [period, compared, previous, captureStart] = await Promise.all([
+  const [period, compared, previous] = await Promise.all([
     readPeriod(days, 'current'),
     readPeriod(comparisonDays, 'elapsed'),
     readPeriod(comparisonDays, 'previous'),
-    getCaptureStart(),
   ]);
   const comparable =
-    comparableSource(compared.source, previous.source, captureStart) !== null;
+    comparableSource(compared.source, previous.source) !== null;
   return {
     period,
     compared,
