@@ -17,8 +17,9 @@ If your tool retries the interrupted question with the same API key, automatic r
 ## Automatic seller selection
 
 Auto lets your buyer pick a seller for you. By default it uses free offers only. To let it use paid offers, open
-**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. Under **Automatic seller
-selection**, check **Allow paid offers in Auto**, then enter:
+**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. If a paid Chat budget
+is active, choose **Finish session** before changing Auto settings. Under **Automatic seller selection**,
+check **Allow paid offers in Auto**, then enter:
 
 - the maximum per response, in USDC;
 - the maximum input price and the maximum output price, in USDC per million tokens.
@@ -39,7 +40,10 @@ and choose **Save Auto settings**.
 
 - The [Gyblos desktop app](/en/buyers/desktop-app), installed and open. Keep it open while your tools use
   it.
-- For priced models: a budget authorized in the app's **Payments**. Free models need no wallet.
+- For priced models: a positive API key spending limit and a buyer configured for paid offers. For paid Auto,
+  [enable paid offers and set a positive maximum per response](#automatic-seller-selection); the managed
+  buyer sets up the required payment-channel policy. A positive key limit alone does not enable paid
+  offers. Free models need no wallet.
 
 ## Create an API key [#create-an-api-key]
 
@@ -75,8 +79,9 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Replace `YOUR_API_KEY` with the key you copied.
 
-When the app can't learn a model's context size, the configuration uses 32,768 tokens of context, and the
-output limit is the buyer's answer limit. The buyer shortens the answer limit to fit the seller it picks.
+When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
+output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
+seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
 conversation instead of stopping.
 When the models change, choose **Write configuration** again.

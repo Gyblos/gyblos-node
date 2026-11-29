@@ -12,15 +12,14 @@ The app is experimental and runs on Solana devnet. Its packages are unsigned.
 
 ## Screens
 
-| Screen       | What it does                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| Chat         | One transcript and draft; the composer picks model, thinking, tools and payment method               |
-| Connections  | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md))     |
-| Models       | Searchable model list with a network check against the discovery index                               |
-| Applications | Web tools; unavailable services show as unavailable                                                  |
-| Activity     | Chat consumption, agent inference and confirmed payments                                             |
-| Payments     | The local buyer and Chat budget, the protected wallet and its backup, and the PayPal Sandbox summary |
-| Settings     | Appearance, the design-system preview and version information                                        |
+| Screen           | What it does                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
+| Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
+| Models           | Searchable model list with a network check against the discovery index                           |
+| Applications     | Web tools; unavailable services show as unavailable                                              |
+| Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
+| Settings         | Appearance, the design-system preview and version information                                    |
 
 The status bar shows **Update to** when a newer release exists. Open the notice,
 then choose **Open download page** to view the release on GitHub
@@ -64,13 +63,17 @@ configuration uses free models only. The buyer is the same buyer-owned
 executable the CLI runs (`apps/buyer/src/desktop-worker.ts`, staged as
 `buyer-service.cjs`); the renderer never imports another app.
 
-The buyer listens on an ephemeral loopback port, and its bearer credential stays
-in the host. If the start fails, use **Retry local buyer**.
+The managed buyer listens on loopback port `4033`, so its Base URL stays the
+same across restarts, and its operator token stays in the host. If the port is
+taken, startup fails instead of choosing another port. Free the port and use
+**Retry local buyer** under **Usage & payments → Limits → Manage chat budget**.
 
-To use a buyer you configured yourself instead, choose **Connect a running
-buyer** and enter its **Local buyer URL** and **Private buyer connection key**.
+If the app has no connected buyer policy, **Usage & payments → Limits → Manage
+chat budget** offers **Connect a running buyer**. Enter the separately
+configured buyer's **Local buyer URL** and **Private buyer connection key**.
 Only literal `127.0.0.1` HTTP endpoints are accepted. Stop any other buyer that
-uses the same home first.
+uses the same home first. The button is not available while the app already has
+a buyer policy; it does not switch an active managed buyer.
 
 Relays: the Gyblos relays need no token. Set `GYBLOS_RELAY_TOKEN` in the app's
 launch environment only for an owned relay that requires one. `GYBLOS_RELAYS`,
@@ -81,14 +84,14 @@ from that environment are passed to the managed buyer.
 
 1. Choose a paid seller in **Models** and confirm the rates, maximum per
    response, channel deposit and duration. You can set an optional total Chat
-   budget in **Payments**.
+   budget in **Usage & payments → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
 3. Channel approvals accumulate for batch settlement. A zero-price offer never
    creates a transaction.
 4. Finish the session to close this desktop's permission. Confirmed payment
-   references stay in **Payments** and **Activity**.
+   references stay in **Usage & payments → Payments**.
 
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
@@ -111,9 +114,11 @@ qualifies and the result is still partial, the draft stays available for a later
 check.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
-the buyer's devnet, model, reasoning, identity, recount and journal checks; the
-paid runtime supports the pinned Qwen3 0.6B with reasoning off. Finishing does
-not submit a deferred aggregate payment or prove a refund.
+the buyer's devnet, model, reasoning, identity and journal checks. The buyer
+recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
+other eligible models, it checks the provider's declared usage against
+byte-based bounds. Finishing does not submit a deferred aggregate payment or
+prove a refund.
 
 The paying account is the buyer role's wallet, not the protected desktop wallet.
 Only the known devnet USDC mint is labelled USDC; other assets show atomic
@@ -212,13 +217,14 @@ uploaded.
 The app creates its private data folder and starts the buyer without asking for
 a folder and without touching protected custody. The wallet starts **locked**:
 no address, backup-verification claim or balance is exposed. Passive status,
-opening **Payments** and quitting with an unused wallet never consult OS
+opening **Usage & payments** and quitting with an unused wallet never consult OS
 encryption.
 
 Custody starts only on request:
 
-1. In **Payments → Wallet details**, the user chooses **Set up or unlock
-   wallet**.
+1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet**
+   row, then **Set up or unlock wallet**. The row shows the buyer's paying
+   balance, not the protected wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
    chat running with the wallet locked.

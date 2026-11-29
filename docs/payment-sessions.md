@@ -14,8 +14,10 @@ is busy ([Buyer routing](#buyer-routing)).
 - The seller and the buyer run the same Gyblos release. Older and newer peers
   are not mixed (see [Upgrading and downgrading](#upgrading-and-downgrading)).
 - Windows checks the payment directory and journal ACLs before reuse.
-- The seller serves a priced offer with a recountable model and a funded fee
-  payer ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
+- The seller serves a priced offer and has a funded fee payer. A pinned
+  tokenizer is not required: other eligible offers bill provider-declared usage
+  within buyer-enforced bounds
+  ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
 - The buyer holds devnet USDC for the deposit.
 
 ## Seller setup
@@ -395,9 +397,12 @@ only a paid reply carries `gyblos_payment`. A paid completion without payment
 information is never reported as a free success.
 
 One deadline and one seller-exclusion set cover the whole request. An attempt
-proven unsent may move to another seller, even across free and paid. A possibly
-sent prompt, delivered text, remote failure or uncertain authorization is never
-retried. Routing never stores prompts or answers.
+proven unsent may move to another seller, even across free and paid. A possible
+paid dispatch, visible output, remote refusal or uncertain authorization stops
+rerouting. The exception for a possibly sent free prompt is
+[safe failover](#when-the-selected-seller-is-busy): a delegated request may move
+to another verified free seller after a lost connection or a local read timeout
+before visible output. Routing never stores prompts or answers.
 
 ### When the selected seller is busy
 

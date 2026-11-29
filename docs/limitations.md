@@ -64,7 +64,12 @@ For seller fees and channel closure, see
 - Windows validates access to payment folders, locks and journals using ACLs.
 - A buyer holds at most 16 seller channels. Each channel runs one request at a
   time.
-- There is no automatic top-up, channel rotation or seller failover.
+- There is no automatic top-up. A single-channel buyer can replace a verified
+  closed, expired or exhausted channel for the same seller within its configured
+  spending authority. Seller fallback is bounded: a possible paid dispatch or
+  uncertain authorization stops it. See
+  [renewal](payment-sessions.md#renewal-and-spending-authority) and
+  [buyer routing](payment-sessions.md#buyer-routing).
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop
