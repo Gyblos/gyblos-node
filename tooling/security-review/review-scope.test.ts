@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
@@ -33,6 +35,22 @@ void test('full baseline keeps architecture and behavior reviewers', () => {
   assert.ok(reviewers.has(REVIEWER_IDS.BEHAVIOR));
 });
 
+void test('budgeted runs spend calls on security reviewers before other passes', () => {
+  for (const plan of [
+    buildBaselinePlan(FILES, REVIEW_VALUES.HEAD),
+    buildPullRequestPlan(FILES, FILES, REVIEW_VALUES.HEAD, REVIEW_VALUES.BASE),
+  ]) {
+    const reviewers = plan.tasks.map((task) => task.reviewer);
+    const lastSecurity = reviewers.lastIndexOf(REVIEWER_IDS.SECURITY);
+    assert.ok(lastSecurity >= 0);
+    assert.ok(
+      reviewers
+        .slice(0, lastSecurity + 1)
+        .every((reviewer) => reviewer === REVIEWER_IDS.SECURITY),
+    );
+  }
+});
+
 void test('baseline restricted to one unit plans only that unit', () => {
   const plan = buildBaselinePlan(FILES, REVIEW_VALUES.HEAD, 'package-core');
   assert.deepEqual(
@@ -50,21 +68,30 @@ void test('baseline rejects an unknown unit instead of reviewing everything', ()
   );
 });
 
-void test('pull-request mode rejects a unit option', async () => {
-  await assert.rejects(
-    promisify(execFile)(process.execPath, [
-      '--import',
-      'tsx',
-      'tooling/security-review/cli.ts',
-      'plan',
-      'pr',
-      '--base-ref',
-      'HEAD',
-      '--unit',
-      'package-core',
-    ]),
-    /--unit applies only to baseline mode\./,
-  );
+void test('pull-request mode rejects a unit option before reading Git', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-review-unit-'));
+  try {
+    await assert.rejects(
+      promisify(execFile)(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          resolve('tooling/security-review/cli.ts'),
+          'plan',
+          'pr',
+          '--base-ref',
+          'HEAD',
+          '--unit',
+          'package-core',
+        ],
+        { env: { ...process.env, SECURITY_REVIEW_ROOT: root } },
+      ),
+      /--unit applies only to baseline mode\./,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 void test('release review caps each run at 40 Pi calls', async () => {
