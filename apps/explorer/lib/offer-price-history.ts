@@ -15,7 +15,8 @@ import {
 import { DISCOVERY_URL } from './config';
 import { ALL_TIME, FETCH, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
-import { rangeEnd, type RangeDays } from './range';
+import type { RangeDays } from './range';
+import { requestNow } from './request-now';
 import { flag, record, SourceShapeError } from './validate';
 
 type Identity = Pick<OfferedModel, 'modelId' | 'variant' | 'quantization'>;
@@ -23,7 +24,6 @@ interface HistoryQuery {
   model?: Identity;
   nodeId?: string;
   days: RangeDays;
-  closed?: boolean;
 }
 export interface OfferPricePoint {
   at: number;
@@ -135,18 +135,14 @@ function addOffer(
 function historyWindow(
   days: RangeDays,
   now: number,
-  closed: boolean,
   retainedFrom: number,
   snapshot: number,
 ) {
-  const dayMs = UNITS.msPerDay;
-  const windowEnd =
-    (Math.floor(rangeEnd(days, now, closed) / dayMs) + 1) * dayMs;
   const from =
     days === ALL_TIME
       ? retainedFrom
-      : Math.max(retainedFrom, windowEnd - days * dayMs);
-  const to = days === ALL_TIME ? snapshot : Math.min(windowEnd, snapshot);
+      : Math.max(retainedFrom, now - days * UNITS.msPerDay);
+  const to = Math.min(now, snapshot);
   if (to < from) throw new SourceShapeError('offer history coverage');
   return { from, to };
 }
@@ -155,7 +151,6 @@ export async function getOfferPriceHistory({
   model,
   nodeId,
   days,
-  closed = true,
 }: HistoryQuery): Promise<OfferPriceHistory> {
   try {
     const field = nodeId === undefined ? 'model' : 'node';
@@ -163,11 +158,9 @@ export async function getOfferPriceHistory({
       nodeId === undefined
         ? controlIdentifier(model?.modelId)
         : controlHex(nodeId);
-    const now = Date.now();
+    const now = requestNow();
     const count =
-      days === ALL_TIME
-        ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays
-        : days + (closed || days === 1 ? 1 : 0);
+      days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
     const url = `${DISCOVERY_URL}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
     const source = record(await fetchHistory(url), 'offer history');
     const retainedFrom = controlInteger(source.from);
@@ -178,13 +171,7 @@ export async function getOfferPriceHistory({
       snapshot - retainedFrom !== count * UNITS.msPerDay
     )
       throw new SourceShapeError('offer history window');
-    const { from, to } = historyWindow(
-      days,
-      now,
-      closed,
-      retainedFrom,
-      snapshot,
-    );
+    const { from, to } = historyWindow(days, now, retainedFrom, snapshot);
     const periods = controlArray(
       source.periods,
       DISCOVERY_READ_LIMITS.maxOfferHistoryPeriods,

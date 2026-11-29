@@ -15,6 +15,8 @@ import { getDiscovery } from '../../../lib/discovery-render';
 import { short } from '../../../lib/format';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
+import { lifetimeWindow } from '../../../lib/range';
+import { requestNow } from '../../../lib/request-now';
 import { sellerHref } from '../../../lib/seller-identity';
 import { missingSellerHistory, sellerNodeId } from '../../../lib/seller-page';
 import { sellerProfile, unknownSeller } from '../../../lib/seller-profile';
@@ -55,8 +57,13 @@ export default async function SellerPage({ params, searchParams }: Props) {
   const days = rangeOf(query, 'activity');
   const [snapshot, stats, history] = await Promise.all([
     getDiscovery(),
-    getSellerStats(nodeId, ALL_TIME),
-    getOfferPriceHistory({ nodeId, days, closed: query.closed }),
+    getSellerStats(
+      nodeId,
+      lifetimeWindow(requestNow()),
+      [{ day: ALL_TIME }],
+      false,
+    ),
+    getOfferPriceHistory({ nodeId, days }),
   ]);
   if (
     unknownSeller(nodeId, snapshot, stats) &&

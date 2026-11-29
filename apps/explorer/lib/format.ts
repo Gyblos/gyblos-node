@@ -1,5 +1,3 @@
-// Owns display formatting: USDC amounts from atomic units, short addresses, UTC times, percentages,
-// latency bounds and counts. Pure functions, no I/O.
 import {
   DISPLAY,
   FIRST_SPEED_BOUND,
@@ -89,6 +87,12 @@ export function short(
     : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
+const DAY: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+};
+const ISO_DAY_LOCALE = 'en-CA';
 const MINUTE: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: '2-digit',
@@ -106,6 +110,7 @@ export interface ZoneFormat {
   offset: (at: number) => string;
   zoned: (ms: number | null) => string;
   stamp: (ms: number | null) => string;
+  day: (at: number) => string;
 }
 
 function formatters(zone: string) {
@@ -113,6 +118,7 @@ function formatters(zone: string) {
     zone,
     minute: new Intl.DateTimeFormat(LOCALE, { ...MINUTE, timeZone: zone }),
     offset: new Intl.DateTimeFormat(LOCALE, { ...OFFSET, timeZone: zone }),
+    day: new Intl.DateTimeFormat(ISO_DAY_LOCALE, { ...DAY, timeZone: zone }),
   };
 }
 
@@ -153,6 +159,7 @@ export function zoneFormat(requested: string): ZoneFormat {
     offset,
     zoned,
     stamp: built.zone === TIME_ZONE.utc ? minute : zoned,
+    day: (at) => built.day.format(at),
   };
 }
 

@@ -29,18 +29,11 @@ export default async function StatsPage({
   const canonical = canonicalPageHref(params, PAGES.stats);
   if (canonical) redirect(canonical);
   const query = readQuery(params, PAGES.stats);
-  const report = readComparison(query.days, Date.now());
+  const report = readComparison(query.days);
   return (
     <PageFrame
       title="Stats"
-      toolbar={
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-caption-1-medium text-text-tertiary">
-            Complete days
-          </span>
-          <RangeControl section="usage" days={query.days} />
-        </div>
-      }
+      toolbar={<RangeControl section="usage" days={query.days} />}
     >
       <div className="mt-5 space-y-8 sm:space-y-10">
         <Suspense fallback={<Loading cards />}>

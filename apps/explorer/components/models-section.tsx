@@ -1,7 +1,7 @@
 // Owns the Models section: one row per model as published, with what is offered now (sellers, lowest
 // paid prices, context) next to what was served over the range (completed requests, cancellations, the
 // first token as the seller and the buyer measured it, and the engine's speed), free and paid apart.
-import { getCollector } from '../lib/collector';
+import { getCompleteDays, getWindowModels } from '../lib/collector';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import {
@@ -20,7 +20,8 @@ import {
 } from '../lib/model-table';
 import { summarizeOffers } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
-import { requestTimeZone } from '../lib/request-time-zone';
+import { requestWindow } from '../lib/request-window';
+import { completeDaysText } from '../lib/usage';
 import { ModelCategories } from './model-categories';
 import { pagedRows, Pager } from './pager';
 import {
@@ -95,17 +96,20 @@ const MODEL_SORTS = {
 
 export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'models');
-  const [discovery, collector, { format }] = await Promise.all([
+  const [discovery, range, complete] = await Promise.all([
     getDiscovery(),
-    getCollector(days, 0, query.closed),
-    requestTimeZone(),
+    requestWindow(days),
+    getCompleteDays(days),
   ]);
+  const { format } = range;
+  const collector = await getWindowModels(range.window);
   if (discovery.error && collector.error)
     return <Unavailable title="Models" anchors={[PAGING.anchors.models]} />;
   const offersKnown = !discovery.error;
   const rows = modelRows(
     offersKnown ? summarizeOffers(discovery).models : new Map(),
     collector.error ? [] : collector.models,
+    complete.error ? [] : complete.models,
   );
   const page = pagedRows(
     query,
@@ -138,7 +142,6 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
         {page.rows.map((row) => (
           <ModelRowView
             days={days}
-            closed={query.closed}
             key={`${row.modelId}:${row.variant}:${row.quantization}`}
             row={row}
             offersKnown={offersKnown}
@@ -146,6 +149,9 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
           />
         ))}
       </Table>
+      <p className="mt-1 text-xs text-dim">
+        Buyer first token and engine speed: {completeDaysText(days)}.
+      </p>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">
           Offers as of {format.zoned(discovery.datedAt)}.
@@ -169,13 +175,11 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
 // answer, what is offered now reads unknown, never "not offered".
 function ModelRowView({
   days,
-  closed,
   row,
   offersKnown,
   models,
 }: {
   days: ExplorerQuery['days'];
-  closed?: boolean;
   row: ModelRow;
   offersKnown: boolean;
   models: CatalogModels;
@@ -185,7 +189,6 @@ function ModelRowView({
       <td className={td}>
         <ModelName
           days={days}
-          closed={closed}
           modelId={row.modelId}
           variant={row.variant}
           quantization={row.quantization}
@@ -220,13 +223,13 @@ function ModelRowView({
         show={latencyMs}
       />
       <SideCells
-        free={row.free?.buyerFirstToken ?? null}
-        paid={row.paid?.buyerFirstToken ?? null}
+        free={row.seen.free?.buyerFirstToken ?? null}
+        paid={row.seen.paid?.buyerFirstToken ?? null}
         show={latencyMs}
       />
       <SideCells
-        free={row.free?.engineSpeed ?? null}
-        paid={row.paid?.engineSpeed ?? null}
+        free={row.seen.free?.engineSpeed ?? null}
+        paid={row.seen.paid?.engineSpeed ?? null}
         show={tokensPerSecond}
       />
     </tr>

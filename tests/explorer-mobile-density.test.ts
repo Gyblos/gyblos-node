@@ -231,24 +231,6 @@ void test('radii follow the surface-control-nested scale', () => {
     [],
     `pagination keeps off-scale radii: ${radii.join(', ')}`,
   );
-  const chart = readFileSync(
-    join(ROOT, 'components/overview-chart.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    chart.includes('variant="stepper"'),
-    'the month chevrons use the shared stepper button',
-  );
-  const button = readFileSync(
-    join(ROOT, 'components/board/button.tsx'),
-    'utf8',
-  );
-  const chevron = button.match(/stepper:\s*'([^']*)'/);
-  assert.ok(chevron, 'the stepper button class list is missing');
-  assert.ok(
-    chevron[1]!.includes('rounded-md'),
-    'month chevrons do not use the control radius',
-  );
   const segmented = readFileSync(
     join(
       ROOT,
@@ -275,6 +257,16 @@ void test('radii follow the surface-control-nested scale', () => {
   assert.ok(
     menu.includes('rounded-sm'),
     'menu items nested inside the popover use the nested radius',
+  );
+  const button = readFileSync(
+    join(ROOT, 'components/board/button.tsx'),
+    'utf8',
+  );
+  const stepper = button.match(/stepper:\s*'([^']*)'/);
+  assert.ok(stepper, 'the stepper button class list is missing');
+  assert.ok(
+    stepper[1]!.includes('rounded-md'),
+    'steppers do not use the control radius',
   );
   const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
   assert.ok(

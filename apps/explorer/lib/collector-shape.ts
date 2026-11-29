@@ -1,6 +1,11 @@
 // Owns the shape of the metrics collector's public stats answers (gyblos-node docs/metrics-collector.md,
 // Public stats API) and their checks at the boundary. Pure, no I/O.
-import { COVERAGE_STATES, type CoverageState } from './constants';
+import {
+  COVERAGE_NOTES,
+  COVERAGE_STATES,
+  UNITS,
+  type CoverageState,
+} from './constants';
 import type { Latency } from './latency';
 import {
   flag,
@@ -41,20 +46,20 @@ export type NetworkSide = Totals & {
   withheld: boolean;
 };
 export type SellerSide = Totals & BuyerCount;
-export interface SellerDay {
-  day: string;
-  free: SellerSide | null;
-  paid: SellerSide | null;
-}
-export interface NetworkDay {
+export interface WindowDay {
   day: string;
   coverage: CoverageState | null;
-  free: NetworkSide | null;
-  paid: NetworkSide | null;
+  free: Totals | null;
+  paid: Totals | null;
+  note?: string;
+}
+export type SellerDay = WindowDay;
+export interface NetworkDay extends WindowDay {
   observed: {
     routes: { direct: number; relay: number; unknown: number };
   } | null;
   demand: { modelId: string; requests: number }[];
+  demandTotal?: number | null;
 }
 // Output tokens per second of generation, from engines that report their generation time: the lower
 // bound of the bucket holding the median, null without samples. The explorer reads the median only.
@@ -88,13 +93,6 @@ export interface BuyerTotals {
 export interface NetworkBuyers {
   free: BuyerTotals;
   paid: BuyerTotals;
-}
-export interface CollectorSnapshot {
-  aggregatedAt: number | null;
-  days: NetworkDay[];
-  models: ModelStat[];
-  buyerTotals: NetworkBuyers | null;
-  error: string | null;
 }
 
 function latency(value: unknown, where: string): Latency {
@@ -211,6 +209,49 @@ function networkSide(value: unknown, where: string): NetworkSide {
     modelsServed: num(source.modelsServed, `${where}.modelsServed`),
   };
 }
+function bucketCoverage(value: unknown): CoverageState {
+  const state = Object.values(COVERAGE_STATES).find(
+    (option) => option === value,
+  );
+  if (!state) throw new SourceShapeError('bucket.coverage');
+  return state;
+}
+export function bucketNote(
+  coverage: CoverageState | null,
+  slotNote?: string,
+): string | undefined {
+  if (
+    coverage === COVERAGE_STATES.PENDING ||
+    coverage === COVERAGE_STATES.UNKNOWN
+  )
+    return COVERAGE_NOTES[coverage];
+  return (
+    slotNote ??
+    (coverage === COVERAGE_STATES.PARTIAL
+      ? COVERAGE_NOTES[COVERAGE_STATES.PARTIAL]
+      : undefined)
+  );
+}
+export function parseWindowRows(
+  buckets: readonly JsonRecord[],
+  days: readonly { day: string; note?: string }[],
+): WindowDay[] {
+  return buckets.map((bucket, index) => {
+    const coverage = bucketCoverage(bucket.coverage);
+    const note = bucketNote(coverage, days[index]?.note);
+    return {
+      day: days[index]!.day,
+      coverage,
+      free: nullable(bucket.free, (present) =>
+        totals(record(present, 'free'), 'free'),
+      ),
+      paid: nullable(bucket.paid, (present) =>
+        totals(record(present, 'paid'), 'paid'),
+      ),
+      ...(note ? { note } : {}),
+    };
+  });
+}
 function coverageState(value: unknown): CoverageState | null {
   if (value === undefined) return null;
   const state = text(record(value, 'coverage').state, 'coverage.state');
@@ -218,7 +259,16 @@ function coverageState(value: unknown): CoverageState | null {
     Object.values(COVERAGE_STATES).find((option) => option === state) ?? null
   );
 }
-export function parseNetworkDay(value: unknown): NetworkDay {
+export type UtcNetworkDay = NetworkDay & {
+  free: NetworkSide | null;
+  paid: NetworkSide | null;
+};
+export interface UtcSellerDay {
+  day: string;
+  free: SellerSide | null;
+  paid: SellerSide | null;
+}
+export function parseNetworkDay(value: unknown): UtcNetworkDay {
   const source = record(value, 'day');
   const observed = nullable(source.observed, (present) =>
     record(present, 'observed'),
@@ -237,6 +287,12 @@ export function parseNetworkDay(value: unknown): NetworkDay {
           ),
         }
       : null,
+    demandTotal: nullable(source.demandTotal, (present) => {
+      const total = num(present, 'day.demandTotal');
+      if (!Number.isSafeInteger(total) || total < 0)
+        throw new SourceShapeError('day.demandTotal');
+      return total;
+    }),
     demand: list(source.demand, 'demand').map((entry) => {
       const model = counts(
         entry,
@@ -286,19 +342,39 @@ export function parseModel(value: unknown): ModelStat {
 export const aggregatedAt = (source: JsonRecord) =>
   nullable(source.aggregatedAt, (present) => num(present, 'aggregatedAt')) ?? 0;
 
-function sellerDay(value: unknown): SellerDay {
-  const source = record(value, 'seller.day');
-  return {
-    day: text(source.day, 'seller.day.day'),
-    free: nullable(source.free, (present) => sellerSide(present, 'free')),
-    paid: nullable(source.paid, (present) => sellerSide(present, 'paid')),
-  };
-}
-export function parseSellerStats(value: unknown) {
+export function parseSellerWindow(
+  value: unknown,
+  buckets: readonly JsonRecord[],
+  days: readonly { day: string }[],
+) {
   const source = record(value, 'seller');
   return {
     aggregatedAt: aggregatedAt(source) || null,
-    days: list(source.days, 'seller.days').map(sellerDay),
+    days: parseWindowRows(buckets, days),
     models: list(source.models, 'seller.models').map(parseModel),
   };
+}
+
+export function parseSellerDays(value: unknown): UtcSellerDay[] {
+  const source = record(value, 'seller');
+  return list(source.days, 'seller.days').map((entry) => {
+    const day = record(entry, 'seller.day');
+    return {
+      day: text(day.day, 'seller.day.day'),
+      free: nullable(day.free, (present) => sellerSide(present, 'free')),
+      paid: nullable(day.paid, (present) => sellerSide(present, 'paid')),
+    };
+  });
+}
+
+export function parseHistoryStart(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value % UNITS.msPerDay !== 0
+  )
+    throw new SourceShapeError('network.historyStart');
+  return value;
 }

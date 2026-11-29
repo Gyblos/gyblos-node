@@ -1,6 +1,3 @@
-// Owns the Payments section: what Gyblos channels moved on Solana devnet, from the collector's chain
-// index (GET /v1/stats/chain): settled USDC, payouts to sellers, Gyblos fees, refunds, volume per day,
-// and the whole program's traffic for scale. Gyblos traffic is a label the channel's open declares.
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -18,9 +15,12 @@ import {
   type ChainSnapshot,
   type ChainSummary,
 } from '../lib/chain-shape';
-import { PAGING, UNITS } from '../lib/constants';
+import { getProgramDays } from '../lib/chain-stats';
+import { PAGING, UNITS, type BucketUnit } from '../lib/constants';
 import { count, settlementCount, usdc, usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestWindow } from '../lib/request-window';
+import { periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
 import { Flow } from './board/animated-number';
 import { BarChartCard } from './board/bar-chart-card';
@@ -29,6 +29,7 @@ import { StatCard } from './board/stat-card';
 import { pagedRows, Pager } from './pager';
 import { StatsBreakdown } from './stats-breakdown';
 import { EmptyRow, numberCell, Table, timeCell, Unavailable } from './ui';
+import { ProgramDaysTable } from './utc-days-table';
 
 const money = (atomic: bigint) => (
   <Flow value={usdcDecimal(atomic)} kind="usdc" />
@@ -84,7 +85,12 @@ export async function PaymentsSection({
   query: ExplorerQuery;
   reportPromise: ReturnType<typeof readComparison>;
 }) {
-  const report = await reportPromise;
+  const [report, range, program] = await Promise.all([
+    reportPromise,
+    requestWindow(query.days),
+    getProgramDays(query.days),
+  ]);
+  const unit = range.window.unit;
   const focus = query.metric === 'paidOut';
   const chain = report.period.chain;
   const before = report.previous.chain;
@@ -105,7 +111,12 @@ export async function PaymentsSection({
       </h2>
       {focus && (
         <div className="mb-6">
-          <StatsBreakdown query={query} report={report} metric="paidOut" />
+          <StatsBreakdown
+            query={query}
+            report={report}
+            metric="paidOut"
+            unit={unit}
+          />
         </div>
       )}
       <PaymentStats
@@ -118,13 +129,18 @@ export async function PaymentsSection({
         chain={chain}
         total={totals.settled}
         change={change?.settled[0]}
+        unit={unit}
       />
       {!focus && (
         <ChainHistory
           query={query}
           summary={summary}
           complete={chain.backfillDone === true}
+          unit={unit}
         />
+      )}
+      {!focus && !program.error && (
+        <ProgramDaysTable query={query} rows={program.days} days={query.days} />
       )}
     </section>
   );
@@ -194,23 +210,23 @@ function PaymentStats({
         label="Gyblos transactions"
         deltas={change?.transactions ?? [null]}
         value={count(totals.transactions)}
-        caption={`of ${count(summary.programTransactions)} in the payments program`}
       />
     </div>
   );
 }
 
-// Settled USDC per day; the bar height is approximate, the labels exact.
 function SettledChart({
   dates,
   chain,
   total,
   change,
+  unit,
 }: {
   chain: ChainSnapshot;
   dates: string[];
   total: bigint;
   change?: Delta | null;
+  unit: BucketUnit;
 }) {
   const points = dailySettled(chain, dates).map((day) => ({
     day: day.day,
@@ -223,7 +239,7 @@ function SettledChart({
   return (
     <div className="mt-6 sm:mt-8">
       <BarChartCard
-        title="Settled per day"
+        title={`Settled per ${unit}`}
         kind="usdc"
         total={
           points.some((row) => row.amount !== null) ? usdcDecimal(total) : null
@@ -236,26 +252,28 @@ function SettledChart({
   );
 }
 
-const CHAIN_HEAD = [
-  { label: 'Day', sort: 'day', ascendingFirst: true },
+const chainHead = (period: string) => [
+  { label: period, sort: 'day', ascendingFirst: true },
   { label: 'Settled', right: true, group: 'USDC', sort: 'settled' },
   { label: 'To sellers', right: true, group: 'USDC', sort: 'paidOut' },
   { label: 'Gyblos fees', right: true, group: 'USDC' },
   { label: 'Refunded', right: true, group: 'USDC' },
   { label: 'Channels opened', right: true, group: 'Activity' },
   { label: 'Settlements', right: true, group: 'Activity' },
-  { label: 'All program txs', right: true, group: 'Activity' },
 ];
 
 function ChainHistory({
   query,
   summary,
   complete,
+  unit,
 }: {
   query: ExplorerQuery;
   summary: ChainSummary;
   complete: boolean;
+  unit: BucketUnit;
 }) {
+  const head = chainHead(periodColumn(unit));
   const page = pagedRows(
     query,
     'chainDaily',
@@ -276,23 +294,23 @@ function ChainHistory({
       <Table
         heading={
           <h3 id="chain-history-title" className="text-title-3-medium">
-            Daily on chain
+            On chain by {unit}
           </h3>
         }
-        head={CHAIN_HEAD}
+        head={head}
         sorting={{ query, table: 'chainDaily' }}
-        compactLabel="Daily on-chain columns"
+        compactLabel="On-chain columns"
         footer={
           <Pager
-            label="Daily on chain"
+            label="On chain"
             view={tablePager(query, 'chainDaily', page)}
           />
         }
       >
-        {page.rows.map(({ day, gyblos, program }) => (
+        {page.rows.map(({ day, start, gyblos }) => (
           <tr key={day} className="border-t border-line">
             <td className={timeCell}>
-              <time dateTime={day}>{day}</time>
+              <time dateTime={new Date(start).toISOString()}>{day}</time>
             </td>
             <td className={numberCell}>{usdc(gyblos.settled)}</td>
             <td className={numberCell}>{usdc(gyblos.paidOut)}</td>
@@ -300,13 +318,10 @@ function ChainHistory({
             <td className={numberCell}>{usdc(gyblos.refunded)}</td>
             <td className={numberCell}>{count(gyblos.opens)}</td>
             <td className={numberCell}>{count(gyblos.settles)}</td>
-            <td className={numberCell}>
-              {program ? count(program.transactions) : '—'}
-            </td>
           </tr>
         ))}
         {!page.total && (
-          <EmptyRow columns={CHAIN_HEAD.length}>
+          <EmptyRow columns={head.length}>
             No indexed channel activity in this period.
           </EmptyRow>
         )}

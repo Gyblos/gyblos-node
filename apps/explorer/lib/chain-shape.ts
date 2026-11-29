@@ -2,7 +2,7 @@
 // docs/metrics-collector.md) and their summary: what the payment-channels program carried per day, and
 // the full detail of channels that claim Gyblos traffic. Checked at the boundary; amounts stay exact
 // as bigint. Pure, no I/O.
-import { UNITS } from './constants';
+import { UNITS, WINDOW } from './constants';
 import {
   flag,
   integerText,
@@ -32,8 +32,8 @@ export interface ChainSection {
 }
 export interface ChainDay {
   day: string;
-  // The whole program (anyone's traffic): counted, never read in full.
-  program: { transactions: number; failed: number } | null;
+  start: number;
+  end: number;
   // Channels that claim Gyblos traffic (a self-declared label).
   gyblos: ChainSection | null;
 }
@@ -72,7 +72,11 @@ function parseSection(value: unknown): ChainSection {
   };
 }
 
-export function parseChainStats(value: unknown): Omit<ChainSnapshot, 'error'> {
+export function parseChainStats(
+  value: unknown,
+  buckets: readonly JsonRecord[],
+  days: readonly { day: string }[],
+): Omit<ChainSnapshot, 'error'> {
   const body = record(value, 'chain');
   const index = nullable(body.index, (present) =>
     record(present, 'chain.index'),
@@ -95,29 +99,17 @@ export function parseChainStats(value: unknown): Omit<ChainSnapshot, 'error'> {
     backfillDone: index
       ? flag(index.backfillDone, 'chain.index.backfillDone')
       : null,
-    days: list(body.days, 'chain.days').map((entry) => {
-      const day = record(entry, 'chain.day');
-      return {
-        day: text(day.day, 'chain.day.day'),
-        program: nullable(day.program, (present) => {
-          const program = record(present, 'chain.program');
-          return {
-            transactions: num(
-              program.transactions,
-              'chain.program.transactions',
-            ),
-            failed: num(program.failed, 'chain.program.failed'),
-          };
-        }),
-        gyblos: nullable(day.gyblosClaimed, parseSection),
-      };
-    }),
+    days: buckets.map((bucket, position) => ({
+      day: days[position]!.day,
+      start: num(bucket.start, 'chain.bucket.start'),
+      end: num(bucket.end, 'chain.bucket.end'),
+      gyblos: nullable(bucket.gyblosClaimed, parseSection),
+    })),
   };
 }
 
 export interface ChainSummary {
   totals: ChainSection;
-  programTransactions: number;
   // Gyblos fees over what the payouts carried (fees plus paid to sellers); null without payouts.
   feeShare: number | null;
   // Days with Gyblos activity, oldest first.
@@ -141,14 +133,10 @@ const empty = (): ChainSection => ({
   paidOut: 0n,
 });
 
-// Sums the range. Distinct counts (channels, payers, payees) are per day and cannot be added across
-// days: the totals keep the largest daily value as a lower bound.
 export function summarizeChain(snapshot: ChainSnapshot): ChainSummary {
   const totals = empty();
-  let programTransactions = 0;
   const days: ChainSummary['days'] = [];
   for (const day of snapshot.days) {
-    programTransactions += day.program?.transactions ?? 0;
     const gyblos = day.gyblos;
     if (!gyblos) continue;
     days.push({ ...day, gyblos });
@@ -175,7 +163,6 @@ export function summarizeChain(snapshot: ChainSnapshot): ChainSummary {
   const charged = totals.gyblosFees + totals.paidOut;
   return {
     totals,
-    programTransactions,
     feeShare: charged
       ? Number((totals.gyblosFees * BigInt(UNITS.ratioScale)) / charged) /
         UNITS.ratioScale
@@ -184,17 +171,15 @@ export function summarizeChain(snapshot: ChainSnapshot): ChainSummary {
   };
 }
 
-// One point per day of the range, oldest first: what Gyblos channels settled that day (0 without
-// activity), for the daily chart.
-function indexedDay(chain: ChainSnapshot, date: string) {
-  const start = Date.parse(date);
+function indexedDay(chain: ChainSnapshot, row: ChainDay | undefined) {
+  if (!row || chain.error || chain.backfillDone !== true) return false;
+  const readAt = chain.aggregatedAt ?? row.end;
+  const needed = row.end > readAt ? readAt - WINDOW.indexLagMs : row.end;
   return (
-    !chain.error &&
-    chain.backfillDone === true &&
     chain.historyFloorMs != null &&
-    start >= chain.historyFloorMs &&
+    row.start >= chain.historyFloorMs &&
     chain.indexedAt != null &&
-    chain.indexedAt >= start + UNITS.msPerDay
+    chain.indexedAt >= needed
   );
 }
 
@@ -205,7 +190,7 @@ export function dailySettled(
   const rows = new Map(snapshot.days.map((row) => [row.day, row]));
   return dates.map((day) => {
     const row = rows.get(day);
-    const covered = !!row && indexedDay(snapshot, day);
+    const covered = indexedDay(snapshot, row);
     return {
       day,
       settled: row?.gyblos?.settled ?? (covered ? 0n : null),
@@ -223,7 +208,7 @@ export const chainHistoryNote = (backfillDone: boolean | null) =>
 
 export function dailyPayouts(dates: string[], chain: ChainSnapshot) {
   const rows = new Map(chain.days.map((day) => [day.day, day]));
-  const covered = (date: string) => indexedDay(chain, date);
+  const covered = (date: string) => indexedDay(chain, rows.get(date));
   const points = dates.map((date) => {
     const row = rows.get(date);
     if (!row || chain.error) return null;
@@ -238,4 +223,24 @@ export function dailyPayouts(dates: string[], chain: ChainSnapshot) {
       : null,
     complete,
   };
+}
+
+export interface ProgramDay {
+  day: string;
+  program: { transactions: number; failed: number } | null;
+}
+export function parseProgramDays(value: unknown): ProgramDay[] {
+  return list(record(value, 'chain').days, 'chain.days').map((entry) => {
+    const day = record(entry, 'chain.day');
+    return {
+      day: text(day.day, 'chain.day.day'),
+      program: nullable(day.program, (present) => {
+        const program = record(present, 'chain.program');
+        return {
+          transactions: num(program.transactions, 'chain.program.transactions'),
+          failed: num(program.failed, 'chain.program.failed'),
+        };
+      }),
+    };
+  });
 }

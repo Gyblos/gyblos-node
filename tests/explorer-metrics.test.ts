@@ -13,7 +13,8 @@ import {
 import {
   parseModel,
   parseNetworkDay,
-  type CollectorSnapshot,
+  type ModelStat,
+  type NetworkDay,
 } from '@gyblos/explorer/collector-shape';
 import { mergedLatency, type Latency } from '@gyblos/explorer/latency';
 import { completion, modelRows } from '@gyblos/explorer/model-table';
@@ -66,11 +67,7 @@ void test('histograms are merged bucket by bucket, past the last bound reads abo
 });
 
 void test('free and paid figures are never added up', () => {
-  const snapshot: CollectorSnapshot = {
-    aggregatedAt: 1,
-    models: [],
-    buyerTotals: null,
-    error: null,
+  const snapshot: { days: NetworkDay[] } = {
     days: [
       {
         day: '2026-11-16',
@@ -169,28 +166,29 @@ void test('chain stats are checked at the boundary, summed exactly, and the fee 
     },
     usdc: usdc(settled, fees, paidOut),
   });
+  const bucket = (day: string) => ({
+    start: Date.parse(day),
+    end: Date.parse(day) + 86_400_000,
+  });
+  const days = ['2026-11-15', '2026-11-16', '2026-11-17'].map((day) => ({
+    day,
+  }));
   const snapshot = {
-    ...parseChainStats({
-      aggregatedAt: 5,
-      index: { backfillDone: true, updatedAt: 4 },
-      days: [
+    ...parseChainStats(
+      { aggregatedAt: 5, index: { backfillDone: true, updatedAt: 4 } },
+      [
         {
-          day: '2026-11-15',
-          program: { transactions: 200, failed: 1 },
+          ...bucket('2026-11-15'),
           gyblosClaimed: section('9007199254740993', '400', '9600', 2),
         },
+        { ...bucket('2026-11-16'), gyblosClaimed: null },
         {
-          day: '2026-11-16',
-          program: { transactions: 300, failed: 0 },
-          gyblosClaimed: null,
-        },
-        {
-          day: '2026-11-17',
-          program: null,
+          ...bucket('2026-11-17'),
           gyblosClaimed: section('7', '0', '0', 1),
         },
       ],
-    }),
+      days,
+    ),
     error: null,
   };
   const beforeFloor = {
@@ -212,7 +210,6 @@ void test('chain stats are checked at the boundary, summed exactly, and the fee 
   const summary = summarizeChain(snapshot);
   // Exact beyond 2^53, never a float.
   assert.equal(summary.totals.settled, 9007199254741000n);
-  assert.equal(summary.programTransactions, 500);
   // Distinct counts are per day: the largest daily value, never a sum.
   assert.equal(summary.totals.channels, 2);
   // 400 of 10000 paid out in all is 4%.
@@ -223,17 +220,16 @@ void test('chain stats are checked at the boundary, summed exactly, and the fee 
   );
   assert.throws(
     () =>
-      parseChainStats({
-        aggregatedAt: null,
-        index: null,
-        days: [
+      parseChainStats(
+        { aggregatedAt: null, index: null },
+        [
           {
-            day: 'x',
-            program: null,
+            ...bucket('2026-11-15'),
             gyblosClaimed: { ...section('1.5', '0', '0', 1) },
           },
         ],
-      }),
+        days,
+      ),
     { name: 'SourceShapeError' },
   );
 });
@@ -311,7 +307,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
     };
   };
   const speed = { samples: 3, p50MinTokensPerSecond: 20 };
-  const rows = modelRows(offers.models, [
+  const stats: ModelStat[] = [
     {
       modelId: 'served',
       variant: null,
@@ -343,7 +339,8 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       free: withCancel(0, 0, 0),
       paid: null,
     },
-  ]);
+  ];
+  const rows = modelRows(offers.models, stats, stats);
   assert.deepEqual(
     rows.map((row) => [row.modelId, row.variant]),
     [
@@ -366,11 +363,11 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
   });
   assert.equal(served?.paid?.cancelled, 3);
   assert.equal(served?.paid?.firstToken, 200);
-  assert.equal(served?.paid?.buyerFirstToken, 2000);
-  assert.equal(served?.paid?.engineSpeed, 20);
+  assert.equal(served?.seen.paid?.buyerFirstToken, 2000);
+  assert.equal(served?.seen.paid?.engineSpeed, 20);
   // No observation on that side: no data, never zero.
-  assert.equal(gone?.free?.buyerFirstToken, null);
-  assert.equal(gone?.free?.engineSpeed, null);
+  assert.equal(gone?.seen.free?.buyerFirstToken, undefined);
+  assert.equal(gone?.seen.free?.engineSpeed, undefined);
   assert.equal(fresh?.free, null);
   assert.equal(gone?.now, null);
 });

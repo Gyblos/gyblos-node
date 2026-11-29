@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 
-import { getCollector } from '@gyblos/explorer/collector';
+import { getCompleteDays } from '@gyblos/explorer/collector';
 import {
   parseNetworkBuyers,
   type NetworkBuyers,
@@ -69,7 +69,7 @@ void test('withheld buyer counts read as "< 5", never zero, and new buyers keep 
       },
       30,
     ),
-    'New in the last 30 days: 6 free · < 5 paid',
+    'New in the last 30 complete UTC days: 6 free · < 5 paid',
   );
   assert.equal(newBuyersText(null, 7), undefined);
 });
@@ -110,15 +110,21 @@ void test('a malformed buyerTotals empties only the Buyers card, not the collect
     days: [{ day: DAY, free: null, paid: null, observed: null, demand: [] }],
     buyerTotals: { free: { allTime: { buyers: '7' } } },
   };
-  globalThis.fetch = ((input: string | URL) =>
-    Promise.resolve(
+  globalThis.fetch = ((input: string | URL) => {
+    const url = new URL(input);
+    const bounds = {
+      from: url.searchParams.get('from'),
+      to: url.searchParams.get('to'),
+    };
+    return Promise.resolve(
       Response.json(
-        String(input).includes('/stats/network')
-          ? network
-          : { aggregatedAt: 1, models: [] },
+        url.pathname.endsWith('/stats/network')
+          ? { ...network, ...bounds }
+          : { aggregatedAt: 1, models: [], ...bounds },
       ),
-    )) as typeof fetch;
-  const snapshot = await getCollector(7);
+    );
+  }) as typeof fetch;
+  const snapshot = await getCompleteDays(7);
   assert.equal(snapshot.error, null);
   assert.equal(snapshot.days.length, 1);
   assert.equal(snapshot.buyerTotals, null);
@@ -134,7 +140,7 @@ void test('All rejects collector responses that silently default to a bounded wi
       models: [],
     }),
   );
-  const result = await getCollector('all');
+  const result = await getCompleteDays('all');
   assert.ok(result.error);
 });
 
@@ -153,7 +159,7 @@ void test('All requests the entire published history without a fixed start date'
       models: [],
     });
   });
-  const result = await getCollector('all');
+  const result = await getCompleteDays('all');
   assert.equal(result.error, null);
   assert.equal(urls.length, 2);
   assert.ok(

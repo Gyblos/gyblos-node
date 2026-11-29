@@ -322,7 +322,6 @@ export function Addr({ value }: { value: string | null }) {
 
 // A model as published: its maker's mark, the id, then variant and quantization when present.
 export function ModelName({
-  closed,
   days,
   modelId,
   variant,
@@ -330,7 +329,6 @@ export function ModelName({
   models,
 }: {
   days?: RangeDays;
-  closed?: boolean;
   modelId: string;
   variant: string | null;
   quantization: string | null;
@@ -341,7 +339,7 @@ export function ModelName({
   const detail = [variant, quantization].filter(Boolean).join(' ');
   return (
     <Link
-      href={modelHref({ modelId, variant, quantization }, days, closed)}
+      href={modelHref({ modelId, variant, quantization }, days)}
       className="hover:underline underline-offset-2 inline-flex max-w-full items-center gap-2"
       title={[modelId, detail].filter(Boolean).join(' ')}
     >
