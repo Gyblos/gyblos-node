@@ -44,6 +44,13 @@ void test('restart keeps the installed unit and its limits; without a service it
       ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
     ]);
     assert.equal(await readFile(path, 'utf8'), before);
+    await writeFile(path, before.replace(/ seller start$/m, ' start'));
+    commands.length = 0;
+    const outdated = await service(run, ['restart'], system);
+    assert.equal(outdated.code, 1);
+    assert.match(outdated.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(outdated.output, /seller service uninstall/);
+    assert.deepEqual(commands, []);
   }));
 
 void test('each platform restarts its service in place: launchd bootout then bootstrap, Windows graceful stop then run', () => {

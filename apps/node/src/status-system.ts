@@ -14,13 +14,14 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   EXIT,
   SERVICE,
+  SERVICE_ERRORS,
   SERVICE_KINDS,
   SERVICE_STATES,
   STATUS,
   type ServiceKind,
   type ServiceState,
 } from './constants';
-import { serviceLocation } from './service';
+import { ServiceError, serviceLocation } from './service';
 import { windowsServiceRunning } from './service-run';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
@@ -126,7 +127,7 @@ export const inContainer = (
 // Windows has no uid; its service is the account's scheduled task.
 const NO_UID = -1;
 
-function serviceKind(system: StatusSystem) {
+function serviceKind(system: Pick<StatusSystem, 'platform' | 'uid'>) {
   if (system.platform === 'win32') return SERVICE_KINDS.SCHEDULED_TASK;
   if (system.uid === undefined || system.uid === 0) return undefined;
   if (system.platform === 'linux') return SERVICE_KINDS.SYSTEMD_USER;
@@ -154,7 +155,9 @@ function startsBareDaemon(definition: string, kind: ServiceKind) {
     );
 }
 
-export async function legacyService(system: StatusSystem) {
+export async function legacyService(
+  system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
+) {
   const kind = serviceKind(system);
   if (!kind || system.uid === undefined) return false;
   try {
@@ -167,6 +170,21 @@ export async function legacyService(system: StatusSystem) {
   } catch {
     return false;
   }
+}
+
+export async function requireCurrentService(
+  system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
+  path: string,
+) {
+  try {
+    await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw new ServiceError(SERVICE_ERRORS.NOT_INSTALLED);
+    throw error;
+  }
+  if (await legacyService(system))
+    throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
 // The seller image's container, else the unit or agent `gyblos seller service install` writes, and whether

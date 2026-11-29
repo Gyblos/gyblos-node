@@ -113,6 +113,17 @@ Después de actualizar, comprueba el estado y añade `--online` si publicas. Si 
 informa de la imagen (`docker compose images seller`, o `gyblos --version` en un vendedor nativo) y del código
 de error. No reinicies una y otra vez para quitar un lock o saltarte un rechazo.
 
+El vendedor ahora arranca con `gyblos seller start`; `gyblos start` ya no existe. El instalador reinstala el
+servicio en segundo plano en cada actualización, así que ya usa el comando nuevo. Si instalaste el vendedor
+nativo de otra forma (por ejemplo con `npm install -g gyblos`) y `gyblos seller status` dice que el servicio lo
+instaló una versión anterior, o `gyblos seller service restart` se detiene con `SERVICE_OUTDATED`, reinstala
+el servicio:
+
+```sh
+gyblos seller service uninstall
+gyblos seller service install
+```
+
 Si cobras por la inferencia, actualiza en cuanto un release cambie cómo pagan los compradores. Desde la
 beta.12, los compradores pagan solo con [canales de pago](/es/sellers/get-paid), y un vendedor beta.11 no
 acepta canales nuevos, así que los compradores que pagan no pueden usarlo hasta que actualice. La beta.12 ya no

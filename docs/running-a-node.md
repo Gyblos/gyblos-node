@@ -813,7 +813,10 @@ Then run `gyblos seller init`,
 the machine's own Ollama as in [Without Docker](#without-docker).
 `gyblos seller status` says to update with `npm install -g gyblos@latest` and
 then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). `npx gyblos` runs commands, but the
+nvm-managed Node follows that Node version). A service installed before the
+seller started with `gyblos seller start` is flagged by `gyblos seller status`,
+and `gyblos seller service restart` refuses it with `SERVICE_OUTDATED`;
+reinstall it (uninstall, then install). `npx gyblos` runs commands, but the
 service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`

@@ -161,9 +161,10 @@ command that exists when the step lands, under the names decided there:
   seller gets the new definition; the Windows service's supervisor starts the
   seller with the release's own arguments. A service defined by an older release
   (for example after an npm update) is not rewritten: `gyblos seller status`
-  asks to reinstall it. The seller image keeps its `start` verb, which its
-  entrypoint runs as `seller start`, so existing compose files are unchanged;
-  the documented commands use `gyblos seller start`.
+  asks to reinstall it and `gyblos seller service restart` refuses it. The
+  seller image keeps its `start` verb, which its entrypoint runs as
+  `seller start`, so existing compose files are unchanged; the documented
+  commands use `gyblos seller start`.
 - Every command accepts `--json` and then prints exactly one JSON document, the
   operation result, on standard output. Without it, the command prints text for
   a person.
@@ -380,14 +381,14 @@ Steps 5, 2 and 3 give an agent a buyer without a window.
 
 ## Decisions
 
-| Decision                                        | Outcome                                                                                                                           |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.                 |
-| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. Installers reinstall the service; status flags an older definition. |
-| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                                 |
-| When to split `packages/node`                   | After the mainnet launch.                                                                                                         |
-| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                                 |
-| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                                     |
+| Decision                                        | Outcome                                                                                                                                                  |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.                                        |
+| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. Installers reinstall the service; status flags an older definition and restart refuses it. |
+| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                                                        |
+| When to split `packages/node`                   | After the mainnet launch.                                                                                                                                |
+| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                                                        |
+| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                                                            |
 
 One question stays open for the router market design: whether a buyer may choose
 to share its private history with a remote router.

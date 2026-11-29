@@ -48,6 +48,7 @@ import {
 } from './service-restart';
 import { servicePipe, stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
+import { requireCurrentService } from './status-system';
 
 const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.UNSAFE_PATH]:
@@ -77,6 +78,8 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'this gyblos runs from a temporary cache (npx, pnpm dlx, bunx) the service could not rely on: install it with `npm install -g gyblos`, then run `gyblos seller service install`',
   [SERVICE_ERRORS.COMMAND_FAILED]:
     'see the error above; `gyblos seller service uninstall` removes the unit',
+  [SERVICE_ERRORS.OUTDATED]:
+    'this service was installed by an older release that started the seller with `gyblos start`: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
 };
 
 // Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service
@@ -334,8 +337,7 @@ async function restart(
 ) {
   const { kind, uid } = account(system);
   const location = serviceLocation(kind, system.accountHome, uid);
-  if (!(await exists(location.path)))
-    throw new ServiceError(SERVICE_ERRORS.NOT_INSTALLED);
+  await requireCurrentService(system, location.path);
   if (options.dryRun) {
     output.stdout('Commands:\n');
     for (const command of location.restart)
