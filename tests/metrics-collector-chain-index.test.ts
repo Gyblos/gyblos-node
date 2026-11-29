@@ -253,22 +253,41 @@ void test('a legacy drained channel with its reclaim indexed stops on the empty 
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  let txReads = 0;
+  const counted = {
+    ...rpc,
+    transaction: (signature: string) => {
+      txReads += 1;
+      return rpc.transaction(signature);
+    },
+  };
+  await runChainIndex(database, endpoints(counted, 3), 1000);
   history.unshift(real(RECLAIM), real(SETTLE));
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
-  database.raw.exec(
-    'UPDATE collector_chain_channels SET following = 1, dealloc_slot = NULL',
-  );
+  await runChainIndex(database, endpoints(counted), 1001);
   await runChainIndex(
     database,
-    endpoints(rpc),
+    endpoints(counted),
     1001 + CHAIN_INDEX.followIntervalMs,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: 'closed', following: 0 }],
   );
+  database.raw.exec(
+    'UPDATE collector_chain_channels SET following = 1, dealloc_slot = NULL',
+  );
+  txReads = 0;
+  await runChainIndex(
+    database,
+    endpoints(counted),
+    1001 + CHAIN_INDEX.followIntervalMs * 2,
+  );
+  assert.deepEqual(
+    rows(database, 'SELECT status, following FROM collector_chain_channels'),
+    [{ status: 'closed', following: 0 }],
+  );
+  assert.equal(txReads, 0);
 });
 
 void test('a Gyblos channel is read in full from its open on, and an idle run costs one call', async () => {
