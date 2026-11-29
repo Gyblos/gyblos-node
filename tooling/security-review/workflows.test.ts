@@ -372,3 +372,16 @@ void test('the request binder waits for a merge snapshot of the current base and
     assert.match(result.output, new RegExp('base=' + BASE), name);
   }
 });
+
+void test('publisher names each OpenAI preflight cause', async () => {
+  const code = await publisher();
+  for (const [reason, phrase] of [
+    ['quota', /quota is exhausted/],
+    ['invalid_key', /authentication failed/],
+    ['unavailable_model', /model is not offered/],
+  ] as const)
+    assert.match(
+      runPublisher(code, BASE, MERGE, '', 'error', reason).flat().join(' '),
+      phrase,
+    );
+});
