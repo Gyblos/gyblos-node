@@ -785,13 +785,21 @@ is `no-store`, and it writes nothing.
   fast-path distribute once the open slot window has passed, or the later
   reclaim otherwise — is the deallocating one, and when the channel's own
   ordered follow reads it everything before is already indexed and nothing valid
-  can follow, so it stops in the same batch. Channels already drained before
-  this rule instead stop when a poll finds nothing new once the close is at
-  least one interval old and a distribute or reclaim is already indexed. Entries
-  still referencing the channel keep the polls non-empty — each is read once,
-  and the follow continues at one poll per interval. Channels closed before this
-  rule are re-enabled once by migration 0009 — those with a stored follow
-  position, resumed from it: the writes are idempotent, so nothing counts twice.
+  can follow, so it stops in the same batch. Ordering inside one slot is not
+  execution order, so the scan finishes the deallocating slot before stopping; a
+  spent budget inside it defers the stop rather than risking a missed entry.
+  Channels already drained before this rule instead stop when a poll finds
+  nothing new once the close is at least one interval old and a distribute or
+  reclaim is already indexed — row evidence is not proof the scan reached it, so
+  for that finite legacy population a batched row plus a lagging empty answer
+  can finalize an incomplete tail; that residue is accepted rather than
+  re-scanned. Entries still referencing the channel keep the polls non-empty —
+  each is read once, and the follow continues at one poll per interval. A close
+  re-funded in the same transaction never zeroes, so a channel can be kept
+  followed at the cost of locking its rent forever, the same griefing as never
+  closing it. Channels closed before this rule are re-enabled once by migration
+  0009 — those with a stored follow position, resumed from it: the writes are
+  idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
