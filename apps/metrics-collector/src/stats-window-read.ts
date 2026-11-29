@@ -63,7 +63,7 @@ function sellerModels(orm: CollectorDatabase, condition: SQL | undefined) {
       quantization: hourly.quantization,
     })
     .from(hourly)
-    .where(and(condition, topModels(orm, condition, hourly, hourly)))
+    .where(and(condition, topModels(orm, condition, hourly)))
     .groupBy(...modelColumns(hourly), hourly.paid)
     .orderBy(...byModelCompleted(hourly));
 }

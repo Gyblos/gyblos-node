@@ -94,6 +94,7 @@ void test('a network window publishes only receipt totals: no buyers, sellers, m
     'buckets',
     'end',
     'formulaVersion',
+    'historyStart',
     'start',
   ]);
   const [bucket] = answer.body.buckets as Record<string, unknown>[];
@@ -155,6 +156,7 @@ void test('each bucket says whether it is unknown, final, pending or partial fro
   );
   assert.equal(empty.body.formulaVersion, null);
   assert.equal(empty.body.aggregatedAt, null);
+  assert.equal(empty.body.historyStart, null);
 });
 
 void test('an in-progress bucket is pending while a past day it spans is dirty or was counted before that day ended', async () => {

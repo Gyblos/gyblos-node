@@ -1,3 +1,4 @@
+import { DEVNET_GYBLOS_TREASURY, DEVNET_USDC } from '@gyblos/config/network';
 import {
   runAggregation,
   type AggregationResult,
@@ -12,7 +13,14 @@ import {
   NOW,
   SELLER_B,
 } from './metrics-collector-aggregates';
-import { createCollectorD1 } from './metrics-collector-d1';
+import {
+  channel,
+  delta,
+  fund,
+  instruction,
+  tx,
+} from './metrics-collector-chain-rows';
+import { createCollectorD1, type SqliteD1 } from './metrics-collector-d1';
 import { windowCollector, windowQuery } from './metrics-collector-windows';
 
 const RECEIPTS_PER_DAY = 3;
@@ -48,6 +56,28 @@ function aggregation(label: D1LoadRow['label'], days: number) {
   );
 }
 
+function seedChain(database: SqliteD1, days: number) {
+  for (let day = 0; day < days; day++) {
+    const vault = `vault-${day}`;
+    const at = DAY_START - day * AGGREGATES.dayMs;
+    channel(database, vault, {
+      payer: `payer-${day}`,
+      payee: `payee-${day}`,
+      mint: DEVNET_USDC,
+    });
+    fund(database, vault);
+    tx(database, `settle-${day}`, at + 2 * HOUR, NOW);
+    instruction(database, `settle-${day}`, 0, 'settle', vault, {
+      cumulative: '100',
+    });
+    tx(database, `distribute-${day}`, at + 3 * HOUR, NOW);
+    instruction(database, `distribute-${day}`, 0, 'distribute', vault);
+    delta(database, `distribute-${day}`, vault, '-100');
+    delta(database, `distribute-${day}`, `payee-${day}`, '80');
+    delta(database, `distribute-${day}`, DEVNET_GYBLOS_TREASURY, '20');
+  }
+}
+
 async function windowRead(
   label: D1LoadRow['label'],
   resource: string,
@@ -56,6 +86,7 @@ async function windowRead(
 ) {
   const database = seeded(AGGREGATES.maxDaysPerRun);
   await runAggregation(database, NOW);
+  seedChain(database, AGGREGATES.maxDaysPerRun);
   const start = NOW - buckets * AGGREGATES.dayMs;
   const cuts = Array.from(
     { length: buckets - 1 },
@@ -67,6 +98,11 @@ async function windowRead(
       `/v1/stats/${resource}?${windowQuery(start, NOW, cuts, all)}`,
     );
     if (answer.status !== 200) throw new Error('window read failed');
+    if (
+      resource === 'chain' &&
+      !JSON.stringify(answer.body).includes('"paidOutAtomic":"80"')
+    )
+      throw new Error('chain window read no settled history');
   });
 }
 
