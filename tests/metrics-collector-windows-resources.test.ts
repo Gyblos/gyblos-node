@@ -149,6 +149,7 @@ void test('a seller window buckets one seller per side without buyer counts, lik
   assert.equal(windowed.status, 200);
   assert.equal(batchesSince(database, before), 1);
   assert.equal(windowed.body.nodeId, SELLER_A);
+  assert.equal(windowed.body.historyStart, DAY_START);
   assert.deepEqual(
     windowed.body.buckets.map((bucket) => [
       bucket.start,

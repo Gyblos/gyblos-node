@@ -29,12 +29,14 @@ export interface TotalsBucket extends Bucket {
 }
 type Sellers = { sellers: number };
 export interface NetworkWindowStats extends WindowEnvelope {
+  historyStart?: number | null;
   buckets: TotalsBucket[];
 }
 export interface ModelWindowStats extends WindowEnvelope {
   models: ModelEntry<Sellers, Sellers>[];
 }
 export interface SellerWindowStats extends WindowEnvelope {
+  historyStart?: number | null;
   nodeId: string;
   buckets: TotalsBucket[];
   models: ModelEntry[];
