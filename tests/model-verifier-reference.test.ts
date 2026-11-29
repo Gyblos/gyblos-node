@@ -283,6 +283,25 @@ void test('an empty reference alternative below a matching candidate does not re
   }
 });
 
+void test('an empty reference alternative cannot change a point already matched above the floor', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-ref-'));
+  try {
+    const { signed } = await runReferenceVerification(home, {
+      tag: 'qwen3:1.7b',
+      digest: DIGEST,
+      candidates: async () => [
+        { token: '', logprob: -0.05 },
+        { token: ' word', logprob: -0.1 },
+        { token: ' unlikely', logprob: -0.3 },
+      ],
+      confirm: async () => {},
+    });
+    assert.equal(signed.result.verdict, MODEL_VERIFICATION_VERDICTS.PASS);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 void test('a decision-changing empty reference alternative is unavailable', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-ref-'));
   try {
