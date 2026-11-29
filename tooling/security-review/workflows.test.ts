@@ -376,9 +376,9 @@ void test('the request binder waits for a merge snapshot of the current base and
 void test('publisher names each OpenAI preflight cause', async () => {
   const code = await publisher();
   for (const [reason, phrase] of [
-    ['insufficient_quota', /preflight: the API quota is exhausted/],
-    ['invalid_api_key', /preflight: authentication failed/],
-    ['model_unavailable', /preflight: the configured model is not offered/],
+    [REVIEW_FAILURE.QUOTA, /preflight: the API quota is exhausted/],
+    [REVIEW_FAILURE.KEY, /preflight: authentication failed/],
+    [REVIEW_FAILURE.MODEL, /preflight: the configured model is not offered/],
     ['preflight', /OpenAI preflight failed/],
   ] as const)
     assert.match(

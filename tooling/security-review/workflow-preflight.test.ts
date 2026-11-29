@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { REVIEW_FAILURE } from './constants';
+
 const WORKFLOW = resolve('.github/workflows/ai-security-review.yml');
 
 async function runPreflight(
@@ -67,16 +69,16 @@ void test('preflight stops the review when OpenAI refuses quota, key or model', 
     [
       429,
       '{"error":{"code":"insufficient_quota","message":"canary"}}',
-      'insufficient_quota',
+      REVIEW_FAILURE.QUOTA,
     ],
     [
       429,
       '{"error":{"code":"billing_hard_limit_reached"}}',
-      'insufficient_quota',
+      REVIEW_FAILURE.QUOTA,
     ],
-    [401, '{"error":{"code":"invalid_api_key"}}', 'invalid_api_key'],
-    [401, '{"error":{"code":null}}', 'invalid_api_key'],
-    [404, '{"error":{"code":"model_not_found"}}', 'model_unavailable'],
+    [401, '{"error":{"code":"invalid_api_key"}}', REVIEW_FAILURE.KEY],
+    [401, '{"error":{"code":null}}', REVIEW_FAILURE.KEY],
+    [404, '{"error":{"code":"model_not_found"}}', REVIEW_FAILURE.MODEL],
   ] as const) {
     const result = await runPreflight(code, { status, body });
     assert.equal(result.exit, 1, reason);
@@ -106,7 +108,11 @@ void test('preflight lets the review run on success or an unclassified failure',
     max_output_tokens: 16,
     store: false,
   });
-  for (const env of [{}, { OPENAI_API_KEY: 'sk-synthetic' }]) {
+  const partial: Record<string, string>[] = [
+    {},
+    { OPENAI_API_KEY: 'sk-synthetic' },
+  ];
+  for (const env of partial) {
     const empty = await runPreflight(code, { status: 200, body: '{}' }, env);
     assert.equal(empty.requests.length, 0);
     assert.equal(empty.output, '');
@@ -118,6 +124,10 @@ void test('preflight runs before any checkout and its reason selects the failed 
   const step = content.indexOf('id: preflight');
   assert.ok(step > 0);
   assert.ok(step < content.indexOf('Checkout trusted runner'));
+  assert.match(
+    content,
+    /id: upload\n\s*if: always\(\) && steps\.context\.outputs\.pr && steps\.preflight\.outcome != 'failure'\n/,
+  );
   assert.match(
     content,
     /steps\.preflight\.outputs\.reason \|\|\n\s*steps\.preflight\.outcome == 'failure' && 'preflight' \|\|\n\s*steps\.trusted/,
