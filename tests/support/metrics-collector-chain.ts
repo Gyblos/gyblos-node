@@ -35,8 +35,18 @@ export function plainTx(
   return {
     slot: 1,
     blockTime: BLOCK_TIME_S,
-    meta: { err: null, preTokenBalances: [], postTokenBalances: [], ...meta },
-    transaction: { signatures: [signature], message: { instructions } },
+    meta: {
+      err: null,
+      preTokenBalances: [],
+      postTokenBalances: [],
+      preBalances: [],
+      postBalances: [],
+      ...meta,
+    },
+    transaction: {
+      signatures: [signature],
+      message: { instructions, accountKeys: [] },
+    },
   };
 }
 

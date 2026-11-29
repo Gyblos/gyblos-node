@@ -15,6 +15,20 @@
       "when": 1795565807648,
       "tag": "0008_day_coverage",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795918802276,
+      "tag": "0009_chain_channel_dealloc_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795918815355,
+      "tag": "0010_chain_refollow_closed",
+      "breakpoints": true
     }
   ]
 }

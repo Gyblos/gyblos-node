@@ -237,6 +237,41 @@ void test('Gyblos channels indexed before migration 0006 are followed, and the l
   assert.deepEqual(rows(database, 'SELECT * FROM collector_chain_cursor'), []);
 });
 
+void test('migration 0010 re-follows only closed Gyblos channels left behind', async () => {
+  const database = createCollectorD1();
+  database.raw.exec(
+    `INSERT INTO collector_chain_channels (channel, gyblos, status, following, follow_until, last_signature, last_slot, updated_at)
+       VALUES ('lost', 1, 'closed', 0, 'sig-tail', 'sig-tail', 1, 0),
+              ('draining', 1, 'closed', 1, 'sig-mid', 'sig-mid', 1, 0),
+              ('flooded', 1, 'open', 0, 'sig-flood', 'sig-flood', 1, 0),
+              ('foreign', 0, 'closed', 0, 'sig-x', 'sig-x', 1, 0),
+              ('legacy', 1, 'closed', 0, NULL, 'sig-old', 1, 0),
+              ('treasury', 1, 'closed', 0, NULL, 'sig-pay', 1, 0)`,
+  );
+  const migration = readFileSync(
+    new URL(
+      '../apps/metrics-collector/migrations/0010_chain_refollow_closed.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  database.raw.exec(migration);
+  assert.deepEqual(
+    rows(
+      database,
+      'SELECT channel, following, follow_until FROM collector_chain_channels ORDER BY channel',
+    ),
+    [
+      { channel: 'draining', following: 1, follow_until: 'sig-mid' },
+      { channel: 'flooded', following: 0, follow_until: 'sig-flood' },
+      { channel: 'foreign', following: 0, follow_until: 'sig-x' },
+      { channel: 'legacy', following: 0, follow_until: null },
+      { channel: 'lost', following: 1, follow_until: 'sig-tail' },
+      { channel: 'treasury', following: 0, follow_until: null },
+    ],
+  );
+});
+
 void test('an endpoint of another network hands the run on and is never counted as a rate limit', async () => {
   const refuse = () =>
     Promise.reject(new ChainRpcError(WRONG_NETWORK, false, true));
