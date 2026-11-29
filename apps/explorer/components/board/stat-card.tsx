@@ -18,7 +18,7 @@ const VALUE = {
     'max-w-full min-w-0 font-mono text-[clamp(1rem,11cqi,1.375rem)] leading-tight tabular-nums',
 } as const;
 
-type Variant = keyof typeof VALUE;
+export type Variant = keyof typeof VALUE;
 type Sides = Record<(typeof SIDES)[number], ReactNode>;
 
 function Pills({

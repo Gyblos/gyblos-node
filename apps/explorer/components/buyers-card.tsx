@@ -4,7 +4,7 @@ import type { NetworkBuyers } from '../lib/collector';
 import { DISPLAY } from '../lib/constants';
 import type { RangeDays } from '../lib/range';
 import { buyersText, newBuyersText } from '../lib/usage';
-import { StatCard } from './board/stat-card';
+import { StatCard, type Variant } from './board/stat-card';
 
 const MIN = DISPLAY.minPublicBuyers;
 
@@ -16,7 +16,7 @@ export function BuyersCard({
 }: {
   buyers: NetworkBuyers | null;
   days: RangeDays;
-  variant?: 'footer' | 'plain';
+  variant?: Variant;
   className?: string;
 }) {
   const side = (figure: 'free' | 'paid') =>

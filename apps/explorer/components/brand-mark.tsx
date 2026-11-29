@@ -18,7 +18,7 @@ export function BrandMark({ className }: { className?: string }) {
           transform="translate(247.097444 169.580225) scale(0.399317)"
         />
         <path
-          fill="var(--brand-blue)"
+          className="fill-brand"
           d="M72 -107L72 0L528 0L528 -107Z"
           transform="translate(246.046609 163.101756) scale(0.40282)"
         />

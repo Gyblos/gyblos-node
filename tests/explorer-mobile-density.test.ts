@@ -268,6 +268,27 @@ void test('the selected stat card signals selection without a loud ring', () => 
   );
 });
 
+void test('the buyers card wrapper mirrors its stat card row spans', () => {
+  const card = readFileSync(
+    join(ROOT, 'components/board/stat-card.tsx'),
+    'utf8',
+  );
+  const buyers = readFileSync(join(ROOT, 'components/buyers-card.tsx'), 'utf8');
+  const wrapperSpans = [...buyers.matchAll(/row-span-(\d+)/g)].map(
+    (match) => match[1],
+  );
+  assert.ok(
+    wrapperSpans.length > 0 &&
+      wrapperSpans.every((span) => card.includes(`row-span-${span}`)),
+    'the buyers card wrapper must reserve only row spans its inner ' +
+      'stat card variant uses, or siblings fall off the grid row again',
+  );
+  assert.ok(
+    /variant === 'footer'\s*\?\s*'row-span-4'\s*:\s*'row-span-3'/.test(buyers),
+    'the footer variant keeps the four-row span while plain keeps three',
+  );
+});
+
 void test('delta badges scale up in card contexts', () => {
   const pill = readFileSync(
     join(ROOT, 'boardui/components/application/dashboard/stat-cards.tsx'),

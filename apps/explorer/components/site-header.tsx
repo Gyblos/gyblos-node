@@ -14,7 +14,7 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           <Link
             href="/"
             aria-label="gyblos explorer home"
-            className="flex items-center gap-3 max-[22rem]:hidden"
+            className="flex items-center max-[22rem]:hidden"
           >
             <BrandMark className="size-[22px] text-ink" />
           </Link>
