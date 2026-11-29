@@ -44,6 +44,7 @@ pnpm lint            # includes comments:check, prettier --check, tooling:test, 
 pnpm test
 pnpm test:lab
 pnpm tooling:test
+pnpm docs:build && pnpm docs:test   # when docs content changes (CI's docs job)
 ```
 
 Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
@@ -96,7 +97,8 @@ Focus lines, one per reviewer:
 
 ## 5. Single-writer fix loop
 
-1. Collect all reviewer findings; verify each against the code yourself.
+1. Collect all reviewer findings, including every automated review on the current
+   head (Devin, the AI source review); verify each against the code yourself.
 2. One writer (you, or one designated agent) fixes the confirmed P1/P2 items in
    small commits; reviewers never edit.
 3. Re-run all gates (section 3) and push.

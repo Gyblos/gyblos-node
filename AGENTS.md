@@ -39,6 +39,7 @@ pnpm lint           # eslint + comments:check + typescript:check + prettier --ch
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)
 pnpm test:lab       # lab suites tests/lab/
 pnpm tooling:test   # boundary checker and lint rule tests
+pnpm docs:test      # docs site export tests, after pnpm docs:build (CI's docs job); run when docs change
 pnpm format         # prettier --write, sorts imports
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
@@ -98,6 +99,7 @@ None of these needs a funded wallet, engine or Docker. `gate:*`, funding, identi
 - Small coherent commits; never rewrite pushed commits without authorization.
 - Review each substantive PR with a team of three independent read-only agents covering structure, behavior equivalence and security. Each reviewer works in a separate detached worktree at the PR head and reports findings with evidence.
 - One writer verifies each finding. For every confirmed bug, first add a regression test and observe it fail for the reported reason, then fix the bug and run the test again. Resolve confirmed findings before handoff and record the reasoning for any dismissed finding. Re-run the required checks, have the team verify the final head, and include the red and green results and reviewer verdicts in the PR.
+- Before asking for merge approval, read every automated review on the PR's current head (Devin, the repository's AI source review) and treat each finding as a reviewer finding: verify it, then fix it (with a red/green test for a confirmed bug) or record why it is dismissed. Report an automated review that failed to run as not run, never as clean.
 - PRs are merged with merge commits, never squash.
 - Branches: work lands in `develop`; open every PR against `develop`. `main` receives only release PRs from `develop`, and release tags are cut from `main`. Both branches are protected: changes arrive only through PRs, with merge commits.
 - Before opening a PR, search the open issues for one it resolves. A PR that completes an issue says `Closes #N` in its description, so the merge into `develop` closes it. A PR that is one part of a larger issue says `Part of #N`; whoever merges the last part closes the issue.
