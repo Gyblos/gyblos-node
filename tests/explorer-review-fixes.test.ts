@@ -26,8 +26,8 @@ const latency = (sample: number) => {
 void test('All keeps buckets with indexed payouts before the first captured receipts', () => {
   const firstShown = Reflect.get(overview, 'firstShown');
   assert.equal(typeof firstShown, 'function');
-  const unknown = { coverage: 'unknown' };
-  const final = { coverage: 'final' };
+  const unknown = { coverage: 'unknown' as const };
+  const final = { coverage: 'final' as const };
   const paid = { gyblos: { paidOut: 1n } };
   const quiet = { gyblos: null };
   assert.equal(firstShown([unknown, unknown, final], [quiet, paid, quiet]), 1);
@@ -78,7 +78,7 @@ void test('a baseline that starts before collection started is never compared', 
   const comparableSource = Reflect.get(overview, 'comparableSource');
   const source = (start: number) => ({
     start,
-    days: [{ day: 'a', coverage: 'final', free: null, paid: null }],
+    days: [{ day: 'a', coverage: 'final' as const, free: null, paid: null }],
     version: 4,
     updated: null,
   });

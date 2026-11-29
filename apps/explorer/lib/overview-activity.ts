@@ -15,10 +15,20 @@ export const fullyMeasured = (
 ) => rows.length > 0 && rows.every((row) => measured(row.coverage));
 
 export function comparableSource<
-  T extends { days: readonly WindowDay[]; version: number | null },
->(current: T | null | undefined, previous: T | null | undefined): T | null {
+  T extends {
+    start: number;
+    days: readonly WindowDay[];
+    version: number | null;
+  },
+>(
+  current: T | null | undefined,
+  previous: T | null | undefined,
+  captureStart: number | null,
+): T | null {
   return current &&
     previous &&
+    captureStart !== null &&
+    previous.start >= captureStart &&
     fullyMeasured(current.days) &&
     fullyMeasured(previous.days) &&
     current.version !== null &&
@@ -27,12 +37,21 @@ export function comparableSource<
     : null;
 }
 
-export function firstCaptured(rows: readonly WindowDay[]) {
-  const first = rows.findIndex(
-    (row) => row.coverage !== COVERAGE_STATES.UNKNOWN,
-  );
-  return first < 0 ? rows.length : first;
+export function firstShown(
+  receipts: readonly { coverage: CoverageState | null }[] | null,
+  chain: readonly { gyblos: unknown }[],
+) {
+  const length = Math.max(receipts?.length ?? 0, chain.length);
+  for (let index = 0; index < length; index++)
+    if (
+      (receipts?.[index] &&
+        receipts[index]!.coverage !== COVERAGE_STATES.UNKNOWN) ||
+      chain[index]?.gyblos
+    )
+      return index;
+  return length;
 }
+
 export interface TokenPoint {
   day: string;
   tokens: number | null;

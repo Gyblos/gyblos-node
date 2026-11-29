@@ -13,6 +13,7 @@ import {
 import {
   parseModel,
   parseNetworkDay,
+  type ModelStat,
   type NetworkDay,
 } from '@gyblos/explorer/collector-shape';
 import { mergedLatency, type Latency } from '@gyblos/explorer/latency';
@@ -306,7 +307,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
     };
   };
   const speed = { samples: 3, p50MinTokensPerSecond: 20 };
-  const rows = modelRows(offers.models, [
+  const stats: ModelStat[] = [
     {
       modelId: 'served',
       variant: null,
@@ -338,7 +339,8 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       free: withCancel(0, 0, 0),
       paid: null,
     },
-  ]);
+  ];
+  const rows = modelRows(offers.models, stats, stats);
   assert.deepEqual(
     rows.map((row) => [row.modelId, row.variant]),
     [
@@ -361,11 +363,11 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
   });
   assert.equal(served?.paid?.cancelled, 3);
   assert.equal(served?.paid?.firstToken, 200);
-  assert.equal(served?.paid?.buyerFirstToken, 2000);
-  assert.equal(served?.paid?.engineSpeed, 20);
+  assert.equal(served?.seen.paid?.buyerFirstToken, 2000);
+  assert.equal(served?.seen.paid?.engineSpeed, 20);
   // No observation on that side: no data, never zero.
-  assert.equal(gone?.free?.buyerFirstToken, null);
-  assert.equal(gone?.free?.engineSpeed, null);
+  assert.equal(gone?.seen.free?.buyerFirstToken, undefined);
+  assert.equal(gone?.seen.free?.engineSpeed, undefined);
   assert.equal(fresh?.free, null);
   assert.equal(gone?.now, null);
 });

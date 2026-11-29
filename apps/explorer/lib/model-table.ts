@@ -13,6 +13,8 @@ export interface Served {
   cancelled: number;
   // Seller-measured time to the first token, median bucket bound.
   firstToken: LatencyBound;
+}
+export interface Seen {
   // Buyer-observed time to the first token of streaming requests, median bucket bound.
   buyerFirstToken: LatencyBound;
   // Engine output tokens per second: the lower bound of the median's bucket, null without samples.
@@ -27,6 +29,7 @@ export interface ModelRow {
   // Null without receipts on that side in the range.
   free: Served | null;
   paid: Served | null;
+  seen: { free: Seen | null; paid: Seen | null };
 }
 
 function served(side: ModelSide | null): Served | null {
@@ -38,13 +41,23 @@ function served(side: ModelSide | null): Served | null {
     failed,
     cancelled,
     firstToken: mergedLatency([side.sellerLatency.firstToken], DISPLAY.median),
-    buyerFirstToken: mergedLatency(
-      [side.observed?.buyerFirstToken],
-      DISPLAY.median,
-    ),
-    engineSpeed: side.observed?.engineSpeed.p50MinTokensPerSecond ?? null,
   };
 }
+
+type Observed = Pick<ModelStat, 'modelId' | 'variant' | 'quantization'> & {
+  free: Pick<ModelSide, 'observed'> | null;
+  paid: Pick<ModelSide, 'observed'> | null;
+};
+function seen(side: Pick<ModelSide, 'observed'> | null): Seen | null {
+  const observed = side?.observed;
+  if (!observed?.buyerFirstToken.samples && !observed?.engineSpeed.samples)
+    return null;
+  return {
+    buyerFirstToken: mergedLatency([observed.buyerFirstToken], DISPLAY.median),
+    engineSpeed: observed.engineSpeed.p50MinTokensPerSecond,
+  };
+}
+const unseen = () => ({ free: null, paid: null });
 
 // Completed out of the requests that ended in success or failure; cancellations are not failures.
 export function completion(side: Served): {
@@ -64,6 +77,7 @@ const finishedCount = (row: ModelRow) =>
 export function modelRows(
   offered: Map<string, ModelOffers>,
   stats: ModelStat[],
+  observed: readonly Observed[] = [],
 ): ModelRow[] {
   const rows = new Map<string, ModelRow>();
   for (const [key, offer] of offered)
@@ -74,6 +88,7 @@ export function modelRows(
       now: offer,
       free: null,
       paid: null,
+      seen: unseen(),
     });
   for (const stat of stats) {
     const key = modelKey(stat);
@@ -91,7 +106,25 @@ export function modelRows(
         now: null,
         free,
         paid,
+        seen: unseen(),
       });
+  }
+  for (const model of observed) {
+    const free = seen(model.free);
+    const paid = seen(model.paid);
+    if (!free && !paid) continue;
+    const key = modelKey(model);
+    const row = rows.get(key) ?? {
+      modelId: model.modelId,
+      variant: model.variant,
+      quantization: model.quantization,
+      now: null,
+      free: null,
+      paid: null,
+      seen: unseen(),
+    };
+    row.seen = { free, paid };
+    rows.set(key, row);
   }
   return [...rows.values()].sort(
     (left, right) =>

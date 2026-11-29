@@ -74,7 +74,8 @@ function pointDetail(
   if (!point)
     return metric === 'paidOut' ? props.paymentNote : props.receiptNote;
   const status = point[metric] === null ? 'No observation' : '';
-  return [point.day, point.note, status].filter(Boolean).join(' · ');
+  const note = metric === 'paidOut' ? point.paidNote : point.note;
+  return [point.day, note, status].filter(Boolean).join(' · ');
 }
 
 export function OverviewChart(props: OverviewChartProps) {

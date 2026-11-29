@@ -1,14 +1,15 @@
+import { CHAIN_NOTES } from './constants';
 import type { usdcDecimal } from './format';
 import type { TokenPoint } from './overview-activity';
 import type { Slot } from './range';
 
 type Measured = TokenPoint & {
   paidOut: ReturnType<typeof usdcDecimal> | null;
+  paidNote?: string;
 };
 export type PeriodBar = Measured & {
   band: string;
   tick: string;
-  blockStart: boolean;
   note?: string;
 };
 
@@ -22,8 +23,16 @@ export function periodBars(
       ...point,
       band: slot?.band ?? '',
       tick: slot?.tick ?? point.day,
-      blockStart: slot?.blockStart ?? false,
       ...(slot?.note ? { note: slot.note } : {}),
     };
   });
+}
+
+export function payoutNotes(
+  slots: readonly { note?: string }[],
+  paid: readonly (bigint | null)[],
+) {
+  return slots.map((slot, index) =>
+    paid[index] == null ? CHAIN_NOTES.unindexed : slot.note,
+  );
 }

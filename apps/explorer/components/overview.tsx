@@ -15,7 +15,8 @@ export async function Overview({ query }: { query: ExplorerQuery }) {
     requestWindow(chartRange),
   ]);
   const { format, now } = range;
-  const { dates, slots, source, activity, paid, chain } = chart.period;
+  const { dates, slots, source, activity, paid, paidNotes, chain } =
+    chart.period;
   return (
     <section aria-label="Period activity">
       <SectionTitle
@@ -27,9 +28,11 @@ export async function Overview({ query }: { query: ExplorerQuery }) {
         points={periodBars(
           activity.points.map((point, index) => {
             const amount = paid.points[index];
+            const paidNote = paidNotes[index];
             return {
               ...point,
               paidOut: amount == null ? null : usdcDecimal(amount),
+              ...(paidNote ? { paidNote } : {}),
             };
           }),
           slots,

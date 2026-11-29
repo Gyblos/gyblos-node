@@ -204,7 +204,7 @@ void test('an empty day before the chain history floor stays unknown', () => {
 });
 
 void test('lifetime activity begins at the first captured bucket', async () => {
-  const { firstCaptured } = await import('@gyblos/explorer/overview-activity');
+  const { firstShown } = await import('@gyblos/explorer/overview-activity');
   const row = (coverage: 'unknown' | 'final' | 'partial') => ({
     day: coverage,
     coverage,
@@ -213,9 +213,9 @@ void test('lifetime activity begins at the first captured bucket', async () => {
     observed: null,
     demand: [],
   });
-  assert.equal(firstCaptured([row('unknown'), row('unknown')]), 2);
+  assert.equal(firstShown([row('unknown'), row('unknown')], []), 2);
   assert.equal(
-    firstCaptured([row('unknown'), row('final'), row('partial')]),
+    firstShown([row('unknown'), row('final'), row('partial')], []),
     1,
   );
 });

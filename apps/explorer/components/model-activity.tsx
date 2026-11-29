@@ -40,7 +40,11 @@ function sampled(value: string, samples: number | undefined) {
   return `${value} · ${count(samples)} ${samples === 1 ? 'sample' : 'samples'}`;
 }
 
-const measures: { label: string; value: (side: ModelSide) => string }[] = [
+const measures: {
+  label: string;
+  value: (side: ModelSide) => string;
+  observed?: true;
+}[] = [
   { label: 'Completed', value: (side) => count(side.outcomes.completed) },
   { label: 'Failed', value: (side) => count(side.outcomes.failed) },
   { label: 'Cancelled', value: (side) => count(side.outcomes.cancelled) },
@@ -60,6 +64,7 @@ const measures: { label: string; value: (side: ModelSide) => string }[] = [
   },
   {
     label: 'Buyer first token p50',
+    observed: true,
     value: (side) =>
       sampled(
         latencyMs(
@@ -70,6 +75,7 @@ const measures: { label: string; value: (side: ModelSide) => string }[] = [
   },
   {
     label: 'Engine speed p50',
+    observed: true,
     value: (side) =>
       sampled(
         tokensPerSecond(
@@ -102,11 +108,15 @@ function sides(stat: ModelStat | undefined, show: (side: ModelSide) => string) {
 
 function Kpis({
   stat,
+  compared,
   previous,
 }: {
   stat: ModelStat | undefined;
+  compared: ModelStat | undefined | null;
   previous: ModelStat | undefined | null;
 }) {
+  const change = (figure: Figure) =>
+    compared === null ? undefined : changes(compared, previous, figure);
   const shown = (figure: Figure, kind: 'count' | 'percent') => ({
     free: <Flow value={stat?.free ? figure(stat.free) : null} kind={kind} />,
     paid: <Flow value={stat?.paid ? figure(stat.paid) : null} kind={kind} />,
@@ -118,7 +128,7 @@ function Kpis({
         icon={MessagesSquare}
         label="Requests"
         sides={shown(figures.requests, 'count')}
-        deltas={changes(stat, previous, figures.requests)}
+        deltas={change(figures.requests)}
       />
       <StatCard
         icon={CircleCheck}
@@ -126,14 +136,14 @@ function Kpis({
         sides={sides(stat, (side) =>
           side.successRate === null ? '—' : percent(side.successRate),
         )}
-        deltas={changes(stat, previous, figures.success)}
+        deltas={change(figures.success)}
         hint="Completed requests out of completed and failed ones. Cancellations are not counted as failures."
       />
       <StatCard
         icon={Hash}
         label="Output tokens"
         sides={shown(figures.output, 'count')}
-        deltas={changes(stat, previous, figures.output)}
+        deltas={change(figures.output)}
       />
       <StatCard
         icon={Timer}
@@ -156,13 +166,19 @@ function Kpis({
         icon={Server}
         label="Sellers that served it"
         sides={shown(figures.sellers, 'count')}
-        deltas={changes(stat, previous, figures.sellers)}
+        deltas={change(figures.sellers)}
       />
     </div>
   );
 }
 
-function DetailTable({ stat }: { stat: ModelStat }) {
+function DetailTable({
+  stat,
+  observed,
+}: {
+  stat: ModelStat | undefined;
+  observed: ModelStat | undefined;
+}) {
   return (
     <Table
       minWidth={DISPLAY.narrowTable}
@@ -177,31 +193,42 @@ function DetailTable({ stat }: { stat: ModelStat }) {
         { label: 'Paid', right: true },
       ]}
     >
-      {measures.map(({ label, value }) => (
-        <tr key={label} className="border-t border-line">
-          <td className={td}>{label}</td>
-          <td className={numberCell}>{stat.free ? value(stat.free) : '—'}</td>
-          <td className={numberCell}>{stat.paid ? value(stat.paid) : '—'}</td>
-        </tr>
-      ))}
+      {measures.map(({ label, value, observed: seen }) => {
+        const source = seen ? observed : stat;
+        return (
+          <tr key={label} className="border-t border-line">
+            <td className={td}>{label}</td>
+            <td className={numberCell}>
+              {source?.free ? value(source.free) : '—'}
+            </td>
+            <td className={numberCell}>
+              {source?.paid ? value(source.paid) : '—'}
+            </td>
+          </tr>
+        );
+      })}
     </Table>
   );
 }
 
 export function ModelActivity({
   stat,
+  compared,
   previous,
+  observed,
   days,
   modelId,
 }: {
   stat: ModelStat | undefined;
+  compared: ModelStat | undefined | null;
   previous: ModelStat | undefined | null;
+  observed: ModelStat | undefined;
   days: NetworkDay[];
   modelId: string;
 }) {
   return (
     <>
-      <Kpis stat={stat} previous={previous} />
+      <Kpis stat={stat} compared={compared} previous={previous} />
       {stat ? null : (
         <p className="mt-2 text-xs text-dim">
           No published aggregate for this variant in the selected period. The
@@ -210,10 +237,10 @@ export function ModelActivity({
         </p>
       )}
       <ModelCharts stat={stat} days={days} modelId={modelId} />
-      {stat ? (
+      {stat || observed ? (
         <>
           <h3 className="mt-6 mb-2 text-body-medium text-muted">Detail</h3>
-          <DetailTable stat={stat} />
+          <DetailTable stat={stat} observed={observed} />
         </>
       ) : null}
     </>

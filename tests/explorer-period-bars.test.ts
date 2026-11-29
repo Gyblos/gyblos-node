@@ -21,7 +21,6 @@ void test('each bar is one bucket, named and ticked in the chosen zone', () => {
   assert.equal(bars.at(-1)?.tick, '03:00');
   assert.equal(bars.at(-1)?.note, 'so far');
   assert.equal(bars.at(-1)?.band, '2026-11-28');
-  assert.equal(bars.filter((row) => row.blockStart).length, 4);
   assert.equal(bars[0]?.tokens, 12);
 });
 

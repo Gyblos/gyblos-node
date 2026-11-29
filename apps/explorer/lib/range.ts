@@ -3,6 +3,7 @@ import {
   COVERAGE_NOTES,
   COVERAGE_STATES,
   RANGE,
+  TIME_ZONE,
   UNITS,
   WINDOW,
   type BucketUnit,
@@ -64,13 +65,11 @@ export interface Slot {
   day: string;
   tick: string;
   band: string;
-  blockStart: boolean;
   note?: string;
 }
 
 const HOUR = UNITS.msPerHour;
 const UNIT = WINDOW.units;
-const BLOCK_HOURS = 6;
 const TIME_START = RANGE.dayPrecision + 1;
 const MONTH_LENGTH = 7;
 const MONTH_DAY_START = 5;
@@ -79,9 +78,30 @@ const YEAR_LENGTH = 4;
 const hourCeil = (at: number) => Math.floor(at / HOUR) * HOUR + HOUR;
 const windowEnd = (now: number) => hourCeil(now - WINDOW.clockSkewMs);
 
+const DAY_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+};
+const ISO_DAY_LOCALE = 'en-CA';
+
+function dayFormat(zone: string) {
+  try {
+    return new Intl.DateTimeFormat(ISO_DAY_LOCALE, {
+      ...DAY_FORMAT,
+      timeZone: zone,
+    });
+  } catch {
+    return new Intl.DateTimeFormat(ISO_DAY_LOCALE, {
+      ...DAY_FORMAT,
+      timeZone: TIME_ZONE.utc,
+    });
+  }
+}
+
 function localDays(zone: string) {
-  const format = zoneFormat(zone);
-  const dayAt = (at: number) => format.minute(at).slice(0, RANGE.dayPrecision);
+  const format = dayFormat(zone);
+  const dayAt = (at: number) => format.format(at);
   return {
     dayAt,
     opens: (hour: number) => dayAt(hour + HOUR - 1) !== dayAt(hour - 1),
@@ -90,12 +110,13 @@ function localDays(zone: string) {
 }
 
 function dayCuts(start: number, end: number, zone: string) {
-  const { opens } = localDays(zone);
+  const { dayAt } = localDays(zone);
   const cuts: number[] = [];
+  let before = dayAt(start + HOUR - 1);
   for (let hour = start + HOUR; hour < end; hour += HOUR) {
-    if (!opens(hour)) continue;
-    cuts.push(hour);
-    hour += (WINDOW.hoursPerDay - 2) * HOUR;
+    const opening = dayAt(hour + HOUR - 1);
+    if (opening !== before) cuts.push(hour);
+    before = opening;
   }
   return cuts;
 }
@@ -159,6 +180,17 @@ export const lifetimeWindow = (now: number): StatsWindow => ({
   all: true,
   unit: UNIT.YEAR,
 });
+
+export function elapsedWindow(window: StatsWindow, now: number): StatsWindow {
+  const shift = window.end > now ? HOUR : 0;
+  return {
+    start: window.start - shift,
+    end: window.end - shift,
+    cuts: [],
+    all: false,
+    unit: window.unit,
+  };
+}
 
 export function previousWindow(window: StatsWindow): StatsWindow {
   const length = window.end - window.start;
@@ -232,8 +264,6 @@ export function windowSlots(
           : unit === UNIT.DAY
             ? day.slice(0, MONTH_LENGTH)
             : day.slice(0, YEAR_LENGTH),
-      blockStart:
-        unit === UNIT.HOUR && Number(time.slice(0, 2)) % BLOCK_HOURS === 0,
       ...(note ? { note } : {}),
     };
   });

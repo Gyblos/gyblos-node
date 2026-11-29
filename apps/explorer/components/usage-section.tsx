@@ -15,7 +15,6 @@ import {
 import { ALL_TIME, DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { usdcDecimal } from '../lib/format';
-import { comparableSource } from '../lib/overview-activity';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import type { RangeDays } from '../lib/range';
 import { requestWindow } from '../lib/request-window';
@@ -180,20 +179,24 @@ function UsageCards({
   );
 }
 
+const WEEK = 7;
+
 async function readUsage(
   days: RangeDays,
   reportPromise: ReturnType<typeof readComparison>,
 ) {
-  const [report, complete, before, range] = await Promise.all([
+  const all = days === ALL_TIME;
+  const [report, complete, recent, before, range] = await Promise.all([
     reportPromise,
     getCompleteDays(days),
-    days === ALL_TIME ? null : getCompleteDays(days, true),
+    all ? getCompleteDays(WEEK) : null,
+    getCompleteDays(all ? WEEK : days, true),
     requestWindow(days),
   ]);
   return {
     report,
     complete,
-    unservedChange: unservedDelta(unservedBaseline(complete, before)),
+    unservedChange: unservedDelta(unservedBaseline(recent ?? complete, before)),
     unit: range.window.unit,
   };
 }
@@ -203,10 +206,7 @@ const unservedDelta = (
 ) => (baseline ? delta(baseline.current, baseline.previous, 'down') : null);
 
 function reportChanges(report: Awaited<ReturnType<typeof readComparison>>) {
-  const previous = comparableSource(
-    report.compared.source,
-    report.previous.source,
-  );
+  const previous = report.comparable ? report.previous.source : null;
   return changes(
     summarizeUsage({ days: report.compared.source?.days ?? [] }),
     previous ? summarizeUsage(previous) : null,

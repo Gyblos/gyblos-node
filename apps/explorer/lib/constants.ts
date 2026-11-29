@@ -306,6 +306,7 @@ export const COVERAGE_STATES = {
 } as const;
 export type CoverageState =
   (typeof COVERAGE_STATES)[keyof typeof COVERAGE_STATES];
+export const CHAIN_NOTES = { unindexed: 'not indexed' } as const;
 export const COVERAGE_NOTES: Partial<Record<CoverageState, string>> = {
   [COVERAGE_STATES.PARTIAL]: 'so far',
   [COVERAGE_STATES.PENDING]: 'pending',

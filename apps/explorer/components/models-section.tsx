@@ -1,11 +1,7 @@
 // Owns the Models section: one row per model as published, with what is offered now (sellers, lowest
 // paid prices, context) next to what was served over the range (completed requests, cancellations, the
 // first token as the seller and the buyer measured it, and the engine's speed), free and paid apart.
-import {
-  getCompleteDays,
-  getWindowModels,
-  withObserved,
-} from '../lib/collector';
+import { getCompleteDays, getWindowModels } from '../lib/collector';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import {
@@ -112,7 +108,8 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   const offersKnown = !discovery.error;
   const rows = modelRows(
     offersKnown ? summarizeOffers(discovery).models : new Map(),
-    collector.error ? [] : withObserved(collector.models, complete.models),
+    collector.error ? [] : collector.models,
+    complete.error ? [] : complete.models,
   );
   const page = pagedRows(
     query,
@@ -226,13 +223,13 @@ function ModelRowView({
         show={latencyMs}
       />
       <SideCells
-        free={row.free?.buyerFirstToken ?? null}
-        paid={row.paid?.buyerFirstToken ?? null}
+        free={row.seen.free?.buyerFirstToken ?? null}
+        paid={row.seen.paid?.buyerFirstToken ?? null}
         show={latencyMs}
       />
       <SideCells
-        free={row.free?.engineSpeed ?? null}
-        paid={row.paid?.engineSpeed ?? null}
+        free={row.seen.free?.engineSpeed ?? null}
+        paid={row.seen.paid?.engineSpeed ?? null}
         show={tokensPerSecond}
       />
     </tr>

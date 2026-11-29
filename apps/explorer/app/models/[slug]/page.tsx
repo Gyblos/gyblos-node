@@ -20,11 +20,12 @@ import {
   Unavailable,
 } from '../../../components/ui';
 import {
+  getCaptureStart,
   getCompleteDays,
   getWindowModels,
   getWindowNetwork,
-  withObserved,
 } from '../../../lib/collector';
+import type { ModelStat } from '../../../lib/collector-shape';
 import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
@@ -55,6 +56,7 @@ import {
 } from '../../../lib/paging';
 import {
   displayRange,
+  elapsedWindow,
   previousWindow,
   type RangeDays,
 } from '../../../lib/range';
@@ -241,23 +243,28 @@ async function readModel(
     getCompleteDays(days),
     getOfferPriceHistory({ model, days }),
   ]);
-  const before = previousWindow(range.window);
+  const elapsed = elapsedWindow(range.window, range.now);
+  const before = previousWindow(elapsed);
   const whole = [{ day: String(days) }];
-  const [collector, earlier, current, previous] = await Promise.all([
-    getWindowModels(range.window),
-    days === ALL_TIME ? null : getWindowModels(before),
-    getWindowNetwork(range.window, whole, false),
-    days === ALL_TIME ? null : getWindowNetwork(before, whole, false),
-  ]);
-  const comparable = comparableSource(current, previous) !== null;
+  const compare = days !== ALL_TIME;
+  const [collector, recent, earlier, current, previous, captureStart] =
+    await Promise.all([
+      getWindowModels(range.window),
+      compare ? getWindowModels(elapsed) : null,
+      compare ? getWindowModels(before) : null,
+      compare ? getWindowNetwork(elapsed, whole, false) : null,
+      compare ? getWindowNetwork(before, whole, false) : null,
+      getCaptureStart(),
+    ]);
+  const comparable = comparableSource(current, previous, captureStart) !== null;
   return {
     discovery,
     range,
     complete,
     history,
     collector,
-    earlier: comparable ? earlier : null,
-    models: withObserved(collector.models, complete.models),
+    recent: comparable && !recent?.error ? recent : null,
+    earlier: comparable && !earlier?.error ? earlier : null,
   };
 }
 
@@ -272,8 +279,8 @@ export default async function ModelPage({
   if (!model) notFound();
   const query = readQuery(await searchParams, modelHref(model));
   const days = rangeOf(query, 'models');
-  const { discovery, range, complete, history, collector, earlier, models } =
-    await readModel(model, days);
+  const read = await readModel(model, days);
+  const { discovery, range, complete, history, collector } = read;
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -281,11 +288,9 @@ export default async function ModelPage({
       .filter((offer) => modelKey(offer) === key)
       .map((offer) => ({ seller, offer })),
   );
-  const stat = models.find((item) => modelKey(item) === key);
-  const previous =
-    !earlier || earlier.error
-      ? null
-      : earlier.models.find((item) => modelKey(item) === key);
+  const find = (models: readonly ModelStat[] | undefined) =>
+    models?.find((item) => modelKey(item) === key);
+  const stat = find(collector.models);
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
@@ -316,7 +321,9 @@ export default async function ModelPage({
       ) : (
         <ModelActivity
           stat={stat}
-          previous={previous}
+          compared={read.recent ? find(read.recent.models) : null}
+          previous={read.earlier ? find(read.earlier.models) : null}
+          observed={find(complete.models)}
           days={complete.days}
           modelId={model.modelId}
         />

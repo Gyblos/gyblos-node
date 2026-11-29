@@ -14,7 +14,7 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
-import { modelKey } from './offers';
+import { ALL_TIME } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
@@ -28,6 +28,7 @@ export type {
 } from './collector-shape';
 
 export interface WindowNetwork {
+  start: number;
   days: WindowDay[];
   version: number | null;
   updated: number | null;
@@ -44,6 +45,7 @@ export async function getWindowNetwork(
   try {
     const body = await readWindow('network', window, withCuts);
     return {
+      start: window.start,
       days: parseWindowRows(windowBuckets(body, window, withCuts), days),
       version: version(body),
       updated: aggregatedAt(body) || null,
@@ -75,6 +77,7 @@ export interface CompleteDays {
   models: ModelStat[];
   buyerTotals: NetworkBuyers | null;
   version: number | null;
+  historyStart: number | null;
   error: string | null;
 }
 
@@ -91,6 +94,10 @@ export const getCompleteDays = cache(
         models: list(models.models, 'models.models').map(parseModel),
         buyerTotals: optionalNetworkBuyers(network.buyerTotals),
         version: version(network),
+        historyStart:
+          days === ALL_TIME && network.historyAvailable === true
+            ? Date.parse(String(network.from))
+            : null,
         error: null,
       };
     } catch (error) {
@@ -99,25 +106,13 @@ export const getCompleteDays = cache(
         models: [],
         buyerTotals: null,
         version: null,
+        historyStart: null,
         error: error instanceof Error ? error.message : 'collector unavailable',
       };
     }
   },
 );
 
-export function withObserved(
-  models: readonly ModelStat[],
-  observed: readonly ModelStat[],
-): ModelStat[] {
-  const byKey = new Map(observed.map((model) => [modelKey(model), model]));
-  return models.map((model) => {
-    const seen = byKey.get(modelKey(model));
-    const side = (key: 'free' | 'paid') => {
-      const current = model[key];
-      return current
-        ? { ...current, observed: seen?.[key]?.observed ?? null }
-        : null;
-    };
-    return { ...model, free: side('free'), paid: side('paid') };
-  });
-}
+export const getCaptureStart = cache(
+  async () => (await getCompleteDays(ALL_TIME)).historyStart,
+);
