@@ -1,8 +1,10 @@
 // Supplies synthetic signed receipt pairs and an atomic in-memory backend for ingestion tests only.
 import { RECEIPT_COLLECTOR_WRITES } from '@gyblos/core/constants';
-import type {
-  PrivateFreeReceipt,
-  PrivateReceiptStore,
+import {
+  createPrivateReceiptCollector,
+  prepareCollectedReceipt,
+  type PrivateFreeReceipt,
+  type PrivateReceiptStore,
 } from '@gyblos/core/receipt-collector';
 import { canonicalJson } from '@gyblos/protocol';
 import {
@@ -18,6 +20,13 @@ import { buyerRecord, receiptSigner, sellerRecord } from './receipt-fixture';
 
 export const receiptBytes = (value: unknown) =>
   new TextEncoder().encode(canonicalJson(value));
+export async function collectBytes(
+  collector: ReturnType<typeof createPrivateReceiptCollector>,
+  body: Uint8Array,
+  signal?: AbortSignal,
+) {
+  return collector.collectEntry(await prepareCollectedReceipt(body), signal);
+}
 export async function collectorPair(
   changeSeller: (value: SellerReceiptV1) => SellerReceiptV1 = (value) => value,
   changeBuyer: (value: BuyerReceiptV1) => BuyerReceiptV1 = (value) => value,

@@ -341,8 +341,7 @@ void test('admission no longer re-parses a receipt the store layer validates', a
     ),
   );
   const body = receiptBytes(f.entry.receipt);
-  const marker = JSON.parse(Buffer.from(body).toString('utf8')).seller.record
-    .requestDigest as string;
+  const marker = f.entry.receipt.seller.record.requestDigest;
   const original = JSON.parse;
   let parses = 0;
   JSON.parse = ((value: unknown, ...rest: unknown[]) => {

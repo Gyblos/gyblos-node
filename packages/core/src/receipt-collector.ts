@@ -11,7 +11,6 @@ import type {
   PrivateReceiptStore,
   ReceiptCollectorResult,
 } from './receipt-collector-types';
-import { prepareCollectedReceipt } from './receipt-collector-validation';
 
 export type * from './receipt-collector-types';
 export { ReceiptCollectorError } from './receipt-collector-errors';
@@ -42,15 +41,8 @@ async function storeReceipt(
 export function createPrivateReceiptCollector(store: PrivateReceiptStore) {
   let active = 0;
   return {
-    async collect(
-      body: Uint8Array,
-      signal?: AbortSignal,
-    ): Promise<ReceiptCollectorResult> {
-      const entry = await prepareCollectedReceipt(body);
-      return this.collectEntry(entry, signal);
-    },
     async collectEntry(
-      entry: Awaited<ReturnType<typeof prepareCollectedReceipt>>,
+      entry: PrivateFreeReceipt,
       signal?: AbortSignal,
     ): Promise<ReceiptCollectorResult> {
       collectorSignal(signal);
