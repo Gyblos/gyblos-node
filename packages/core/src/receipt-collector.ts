@@ -46,12 +46,18 @@ export function createPrivateReceiptCollector(store: PrivateReceiptStore) {
       body: Uint8Array,
       signal?: AbortSignal,
     ): Promise<ReceiptCollectorResult> {
+      const entry = await prepareCollectedReceipt(body);
+      return this.collectEntry(entry, signal);
+    },
+    async collectEntry(
+      entry: Awaited<ReturnType<typeof prepareCollectedReceipt>>,
+      signal?: AbortSignal,
+    ): Promise<ReceiptCollectorResult> {
       collectorSignal(signal);
       if (active >= RECEIPT_COLLECTOR_LIMITS.active)
         return collectorFail(RECEIPT_COLLECTOR_CODES.BUSY);
       active++;
       try {
-        const entry = await prepareCollectedReceipt(body);
         collectorSignal(signal);
         return await storeReceipt(store, entry, signal);
       } finally {

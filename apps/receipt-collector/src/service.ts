@@ -69,7 +69,7 @@ function handler(
       const entry = await prepareCollectedReceipt(body);
       if (entry.receipt.buyer.record.buyerNodeId !== lease.buyerNodeId)
         return collectorFail(LOCAL_COLLECTOR_CODES.FORBIDDEN);
-      const result = await collector.collect(body, controller.signal);
+      const result = await collector.collectEntry(entry, controller.signal);
       if (!controller.signal.aborted) {
         collectorReply(request, response, HTTP_STATUS.ok, result);
       }
