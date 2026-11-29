@@ -5,6 +5,7 @@ import { pointName } from '@gyblos/explorer/board-hovered';
 import { TIME_ZONE } from '@gyblos/explorer/constants';
 import { zoneFormat } from '@gyblos/explorer/format';
 import {
+  effectiveMode,
   effectiveZone,
   needsZoneSync,
   parseTimeZone,
@@ -55,6 +56,13 @@ void test('a browser zone that names the stored zone differently does not ask fo
     needsZoneSync({ mode: UTC_MODE, local: null }, 'Asia/Kolkata'),
     false,
   );
+});
+
+void test('the control shows the mode in effect: UTC until a local zone is known', () => {
+  assert.equal(effectiveMode({ mode: LOCAL, local: null }), UTC_MODE);
+  assert.equal(effectiveMode({ mode: LOCAL, local: 'Europe/Berlin' }), LOCAL);
+  assert.equal(effectiveMode({ mode: UTC_MODE, local: null }), UTC_MODE);
+  assert.equal(effectiveMode(parseTimeZone(undefined)), UTC_MODE);
 });
 
 void test('UTC mode stores and keeps only the mode', () => {
