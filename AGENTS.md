@@ -40,6 +40,7 @@ pnpm test           # product suites tests/*.test.ts and packages/*/test (requir
 pnpm test:lab       # lab suites tests/lab/
 pnpm tooling:test   # boundary checker and lint rule tests
 pnpm format         # prettier --write, sorts imports
+pnpm workers:check  # wrangler dry-run bundles of the collector and discovery Workers
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
 

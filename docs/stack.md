@@ -58,6 +58,17 @@ Iroh docs: [what is iroh](https://docs.iroh.computer/what-is-iroh) ·
 [address lookup](https://docs.iroh.computer/concepts/address-lookup) ·
 [security and privacy](https://docs.iroh.computer/concepts/security-privacy)
 
+## Cloudflare Workers and Wrangler
+
+Wrangler is a root `devDependency` pinned to one exact version; every package
+that declares it uses the same one (`tooling/wrangler-version.test.ts`), and the
+discovery index operator scripts run that version through npx. Use the installed
+one with `pnpm exec wrangler` from a Worker's directory, for example
+`pnpm exec wrangler deploy` (deploys need founder approval; the explorer runs
+`pnpm build:cloudflare` first). `pnpm workers:check` runs
+`wrangler deploy --dry-run` for the metrics collector and the discovery index,
+offline and without Cloudflare credentials, and CI runs it on every change.
+
 ## When to use Rust
 
 TypeScript is the default. Most latency is network round-trips and model

@@ -15,7 +15,7 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import type { DiscoveryDatabase } from '../src/d1-client';
 import * as schema from '../src/schema';
 
-const WRANGLER = 'wrangler@4.151.1';
+const WRANGLER = 'wrangler@4.164.0';
 const DATABASE = 'gyblos-discovery';
 
 // Drizzle's dialect safely renders its bound values; this compilation-only client fails if a query is
