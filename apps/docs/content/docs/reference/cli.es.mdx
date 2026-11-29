@@ -135,8 +135,13 @@ antes de ejecutarlo.
 `seller rpc` muestra el origen del RPC de Solana que usa el vendedor. `seller rpc set` pide la URL en una
 terminal interactiva (un script sin terminal usa `GYBLOS_RPC_URL`), nunca la recibe como argumento, la guarda solo después de que
 responde como devnet y no cambia nada más; `seller rpc reset` vuelve al RPC público de devnet. El vendedor
-la lee al arrancar, así que reinícialo después con `gyblos seller service restart` (mira
-[Cambiar el RPC de un vendedor instalado](/es/sellers/beta-guide#cambiar-rpc)).
+lee el RPC guardado al arrancar. Después de `set` o `reset`, reinícialo según cómo lo ejecutes:
+
+- **Docker:** ejecuta `docker compose restart seller` desde la carpeta del vendedor.
+- **Servicio nativo en segundo plano:** ejecuta `gyblos seller service restart`.
+- **En primer plano:** detén `gyblos seller start` y vuelve a ejecutarlo.
+
+Consulta [Cambiar el RPC de un vendedor instalado](/es/sellers/beta-guide#cambiar-rpc).
 
 ## seller verify github [#verificar-github]
 

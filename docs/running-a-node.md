@@ -915,10 +915,10 @@ pnpm buyer:chat
 To serve OpenAI- and Anthropic-compatible clients instead, run one of these
 endpoints on `127.0.0.1:4031`:
 
-| Command           | What it executes                                                         | Token                | Concurrency                                   |
-| ----------------- | ------------------------------------------------------------------------ | -------------------- | --------------------------------------------- |
-| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One request at a time (`PAID_BUYER_BUSY`)     |
-| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller |
+| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
+| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller                                                                                         |
 
 Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
@@ -1156,12 +1156,15 @@ Paid execution is devnet only and needs:
   [Solana devnet faucet](https://faucet.solana.com) and
   [Circle's devnet faucet](https://faucet.circle.com). No Gyblos command funds a
   role;
-- the pinned public tokenizer (`pnpm node:tokenizer`), because the buyer
-  recounts every answer itself;
-- `request.selection.modelId` `qwen3-0.6b`, reasoning `off`, `network` devnet
-  and `asset` the role's mint, with `maxAtomic` the maximum charge for one
-  response and `priceCeilings` the highest prices it accepts (protocol fee
-  included).
+- `request.selection.modelId` matching an eligible seller offer, reasoning
+  `off`, `network` devnet and `asset` the role's mint, with `maxAtomic` the
+  maximum charge for one response and `priceCeilings` the highest prices it
+  accepts (protocol fee included).
+
+Models the buyer can recount use recounted quotes and need the pinned public
+tokenizer (`pnpm buyer:setup`). Other models can use provider-declared usage
+without the tokenizer (see
+[Payment sessions](payment-sessions.md#prerequisites)).
 
 A paid request above 128 output tokens or 64 KiB of input needs an updated
 seller, and runs for at most 20 minutes; a seller can turn these off with
