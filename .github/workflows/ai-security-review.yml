@@ -28,7 +28,7 @@ jobs:
       failed_step: ${{ steps.failure.outputs.stage }}
       runner: ${{ github.sha }}
     steps:
-      - name: Bind the request to a current same-repository PR into develop or main
+      - name: Bind the request to a current same-repository PR into main
         id: context
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,7 +60,7 @@ jobs:
             }
           }
           if (!pr) process.exit(0);
-          if (pr.state !== 'open' || !['develop', 'main'].includes(pr.base.ref) ||
+          if (pr.state !== 'open' || pr.base.ref !== 'main' ||
               pr.head.repo?.full_name !== repo || request.head_sha !== pr.head.sha) process.exit(0);
           if (!/^[0-9a-f]{40}$/.test(pr.merge_commit_sha) || !/^[0-9a-f]{40}$/.test(pr.base.sha)) process.exit(0);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
@@ -166,7 +166,7 @@ jobs:
           if [ -z "$OPENAI_API_KEY" ]; then echo "reason=key" >> "$GITHUB_OUTPUT"; exit 1; fi
           pnpm --dir runner security-review run pr \
             --root "$GITHUB_WORKSPACE/source" --source-ref "$REVIEW_HEAD" --base-ref "$REVIEW_BASE" \
-            --output "$RUNNER_TEMP/ai-review" --max-calls 300
+            --output "$RUNNER_TEMP/ai-review" --max-calls 40
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         if: always() && steps.context.outputs.pr && steps.preflight.outcome != 'failure'
@@ -233,7 +233,7 @@ jobs:
           if (!/^[1-9][0-9]*$/.test(number)) throw new Error('Invalid PR identity.');
           const api = (...args) => execFileSync('gh', ['api', ...args], {encoding:'utf8'});
           const pr = JSON.parse(api('repos/' + repo + '/pulls/' + number));
-          if (pr.state !== 'open' || !['develop', 'main'].includes(pr.base.ref) ||
+          if (pr.state !== 'open' || pr.base.ref !== 'main' ||
               pr.head.repo?.full_name !== repo || pr.head.sha !== process.env.REVIEW_HEAD ||
               pr.base.sha !== process.env.REVIEW_BASE || pr.merge_commit_sha !== process.env.REVIEW_MERGE) process.exit(0);
           const reasons = new Map(Object.entries({

@@ -14,6 +14,8 @@ const BASE_REVIEWERS: ReviewerId[] = [
   REVIEWER_IDS.BEHAVIOR,
 ];
 
+const RELEASE_REVIEWERS: ReviewerId[] = [REVIEWER_IDS.SECURITY];
+
 const REVIEWER_ORDER: ReviewerId[] = [
   REVIEWER_IDS.SECURITY,
   REVIEWER_IDS.PROTOCOL,
@@ -27,8 +29,10 @@ const REVIEWER_ORDER: ReviewerId[] = [
   REVIEWER_IDS.TESTS,
 ];
 
-function reviewersForUnit(unit: ReviewUnit): ReviewerId[] {
-  const reviewers = new Set<ReviewerId>(BASE_REVIEWERS);
+function reviewersForUnit(mode: ReviewMode, unit: ReviewUnit): ReviewerId[] {
+  const reviewers = new Set<ReviewerId>(
+    mode === REVIEW_VALUES.PR ? RELEASE_REVIEWERS : BASE_REVIEWERS,
+  );
   const paths = unit.paths;
 
   if (paths.some((path) => path.startsWith('packages/protocol/')))
@@ -132,7 +136,7 @@ function plan(
   }
 
   const tasks = units.flatMap((unit) =>
-    reviewersForUnit(unit).map((reviewer) =>
+    reviewersForUnit(mode, unit).map((reviewer) =>
       taskFor(mode, unit, reviewer, changedFiles),
     ),
   );
@@ -151,8 +155,17 @@ function plan(
 export function buildBaselinePlan(
   files: string[],
   sourceRef: string,
+  unitId?: string,
 ): ReviewPlan {
-  return plan(REVIEW_VALUES.BASELINE, files, [], sourceRef, undefined);
+  const full = plan(REVIEW_VALUES.BASELINE, files, [], sourceRef, undefined);
+  if (unitId === undefined) return full;
+  if (!full.units.some((unit) => unit.id === unitId))
+    throw new Error(`Unknown review unit: ${unitId}`);
+  return {
+    ...full,
+    units: full.units.filter((unit) => unit.id === unitId),
+    tasks: full.tasks.filter((task) => task.unit.id === unitId),
+  };
 }
 
 export function buildPullRequestPlan(

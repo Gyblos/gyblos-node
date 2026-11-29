@@ -37,6 +37,7 @@ function usage(): string {
     '  --output <dir>        Write artifacts outside the checkout.',
     '  --source-ref <sha>    Git source ref; defaults to HEAD.',
     '  --base-ref <sha>      Git base ref for pull-request mode.',
+    '  --unit <id>           Baseline only: review one unit.',
     '  --model <model>       Pi model; defaults to PI_MODEL.',
     '  --thinking <level>    Pi thinking level; defaults to high.',
     '  --concurrency <n>     Maximum parallel Pi tasks; defaults to 3.',
@@ -73,6 +74,7 @@ interface ArgumentState {
   output: string;
   sourceRef?: string;
   baseRef?: string;
+  unit?: string;
   model?: string;
   thinking: PiThinkingLevel;
   concurrency: number;
@@ -135,6 +137,10 @@ function applyArgument(
     state.baseRef = requiredValue(argumentsList, index, argument);
     return index + 2;
   }
+  if (argument === '--unit') {
+    state.unit = requiredValue(argumentsList, index, argument);
+    return index + 2;
+  }
   if (argument === '--model') {
     state.model = requiredValue(argumentsList, index, argument);
     return index + 2;
@@ -195,7 +201,9 @@ async function createPlan(options: CliOptions) {
     : await repositoryRef(options.root);
   const files = await trackedFiles(options.root, sourceRef);
   if (options.mode === REVIEW_VALUES.BASELINE)
-    return buildBaselinePlan(files, sourceRef);
+    return buildBaselinePlan(files, sourceRef, options.unit);
+  if (options.unit !== undefined)
+    throw new Error('--unit applies only to baseline mode.');
   if (options.baseRef === undefined)
     throw new Error(
       'Pull-request mode requires --base-ref or GITHUB_BASE_SHA.',
