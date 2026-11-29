@@ -223,6 +223,17 @@ export const RANGE = {
   dayPrecision: 10,
 } as const;
 
+export const TIME_ZONE = {
+  cookie: 'gyblos_tz',
+  separator: '|',
+  modes: { LOCAL: 'local', UTC: 'utc' },
+  utc: 'UTC',
+  maxLength: 64,
+  maxAgeSeconds: 31_536_000,
+} as const;
+export type TimeZoneMode =
+  (typeof TIME_ZONE.modes)[keyof typeof TIME_ZONE.modes];
+
 // The open page refreshes its data in place: the discovery index changes within seconds, the
 // collector's aggregates every 10 minutes (its cron), so once a minute is fresh enough. Only a visible
 // tab refreshes; a tab coming back after longer than this refreshes at once.

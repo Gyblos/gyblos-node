@@ -9,9 +9,15 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { LIVE } from '../lib/constants';
-import { refreshAgeParts, utc } from '../lib/format';
+import { refreshAgeParts, zoneFormat } from '../lib/format';
 
-export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
+export function LiveRefresh({
+  updatedAt,
+  zone,
+}: {
+  updatedAt: number;
+  zone: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const attemptedAt = useRef(updatedAt);
@@ -48,7 +54,7 @@ export function LiveRefresh({ updatedAt }: { updatedAt: number }) {
       className="inline-flex items-center gap-1.5 whitespace-nowrap text-dim"
       aria-live="off"
       aria-busy={pending}
-      title={`Last update ${utc(updatedAt)}`}
+      title={`Last update ${zoneFormat(zone).zoned(updatedAt)}`}
     >
       <Clock3 aria-hidden className="size-3.5 shrink-0" />
       <time

@@ -10,7 +10,6 @@ import {
   percent,
   tokensPerSecond,
   usdc,
-  utc,
 } from '../lib/format';
 import { modelView, type CatalogModels } from '../lib/model-catalog';
 import {
@@ -21,6 +20,7 @@ import {
 } from '../lib/model-table';
 import { summarizeOffers } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { ModelCategories } from './model-categories';
 import { pagedRows, Pager } from './pager';
 import {
@@ -95,9 +95,10 @@ const MODEL_SORTS = {
 
 export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'models');
-  const [discovery, collector] = await Promise.all([
+  const [discovery, collector, { format }] = await Promise.all([
     getDiscovery(),
     getCollector(days, 0, query.closed),
+    requestTimeZone(),
   ]);
   if (discovery.error && collector.error)
     return <Unavailable title="Models" anchors={[PAGING.anchors.models]} />;
@@ -147,7 +148,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
       </Table>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">
-          Offers as of {utc(discovery.datedAt)}.
+          Offers as of {format.zoned(discovery.datedAt)}.
         </p>
       ) : null}
       {offersKnown ? null : (

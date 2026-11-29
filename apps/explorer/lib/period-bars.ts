@@ -1,4 +1,4 @@
-import { DISPLAY, RANGE, UNITS } from './constants';
+import { DISPLAY, RANGE, TIME_ZONE, UNITS } from './constants';
 import { usdcDecimal } from './format';
 import type { TokenPoint } from './overview-activity';
 import type { RangeDays } from './range';
@@ -19,12 +19,12 @@ export type PeriodBar = Daily & {
 const month = new Intl.DateTimeFormat('en-US', {
   month: 'long',
   year: 'numeric',
-  timeZone: 'UTC',
+  timeZone: TIME_ZONE.utc,
 });
 const weekday = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
-  timeZone: 'UTC',
+  timeZone: TIME_ZONE.utc,
 });
 const HOURS = 24;
 const SIX_HOURS = 6;

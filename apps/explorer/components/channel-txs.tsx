@@ -28,8 +28,10 @@ import {
 } from '../lib/config';
 import { DISPLAY, PAGES, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
+import { type ZoneFormat } from '../lib/format';
 import type { GithubAccount } from '../lib/network-status';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
 import { Pager } from './pager';
 import { SellerCell } from './seller-cell';
@@ -171,10 +173,18 @@ export function TxAmount({ row }: { row: Row }) {
   );
 }
 
-export function TxLine({ row, seller }: { row: Row; seller?: ReactNode }) {
+export function TxLine({
+  row,
+  format,
+  seller,
+}: {
+  row: Row;
+  format: ZoneFormat;
+  seller?: ReactNode;
+}) {
   return (
     <tr className="border-t border-line">
-      <td className={timeCell}>{row.time}</td>
+      <td className={timeCell}>{format.minute(row.at)}</td>
       <td className={td} title={row.kind}>
         <OperationChip kind={row.kind} />
       </td>
@@ -200,9 +210,10 @@ export async function ChannelTxs({
   preview?: boolean;
 }) {
   const { before } = query;
-  const [page, discovery] = await Promise.all([
+  const [page, discovery, { format }] = await Promise.all([
     getTransactionTable(query),
     getDiscovery(),
+    requestTimeZone(),
   ]);
   if (page.error)
     return (
@@ -238,6 +249,7 @@ export async function ChannelTxs({
             <TxLine
               key={row.key}
               row={row}
+              format={format}
               seller={
                 <Seller
                   accounts={accounts}

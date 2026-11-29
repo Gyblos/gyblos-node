@@ -18,8 +18,9 @@ import { txRow } from '../../../lib/chain-txs-shape';
 import { addressHref, explorerAddressUrl } from '../../../lib/config';
 import { DISPLAY, PAGING } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { short } from '../../../lib/format';
+import { short, type ZoneFormat } from '../../../lib/format';
 import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
+import { requestTimeZone } from '../../../lib/request-time-zone';
 import { githubByNode, namesByNode } from '../../../lib/seller-identity';
 
 export const dynamic = 'force-dynamic';
@@ -27,9 +28,11 @@ export const dynamic = 'force-dynamic';
 function RecipientTable({
   page,
   query,
+  format,
 }: {
   page: Awaited<ReturnType<typeof getTransactionTable>>;
   query: ExplorerQuery;
+  format: ZoneFormat;
 }) {
   return (
     <>
@@ -55,6 +58,7 @@ function RecipientTable({
           <TxLine
             key={`${tx.signature}:${tx.instructionIndex}`}
             row={txRow(tx, new Map(), page.treasury)}
+            format={format}
           />
         ))}
         {!page.transactions.length && (
@@ -78,9 +82,10 @@ export default async function AddressPage({
   const { address } = await params;
   if (!addressLookup(address)) notFound();
   const query = readQuery(await searchParams, addressHref(address));
-  const [discovery, page] = await Promise.all([
+  const [discovery, page, { format }] = await Promise.all([
     getDiscovery(),
     getTransactionTable(query, address),
+    requestTimeZone(),
   ]);
   const sellers = pagedRows(
     query,
@@ -142,7 +147,7 @@ export default async function AddressPage({
       {page.error ? (
         <Unavailable title="First-recipient transactions" />
       ) : (
-        <RecipientTable page={page} query={query} />
+        <RecipientTable page={page} query={query} format={format} />
       )}
     </PageFrame>
   );

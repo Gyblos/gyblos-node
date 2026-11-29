@@ -2,7 +2,13 @@
 
 import { useState } from 'react';
 
-import { count, short, usdcDecimal, utcMinute } from '../lib/format';
+import {
+  count,
+  short,
+  usdcDecimal,
+  zoneFormat,
+  type ZoneFormat,
+} from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import type { GithubAccount } from '../lib/network-status';
 import type { getOfferPriceHistory } from '../lib/offer-price-history';
@@ -20,18 +26,40 @@ type Series = Awaited<
   ReturnType<typeof getOfferPriceHistory>
 >['series'][number];
 
+function pricePoints(
+  points: Series['points'],
+  side: 'input' | 'output',
+  format: ZoneFormat,
+) {
+  return points.map((point) => {
+    const [band, tick] = format.minute(point.at).split(' ');
+    return {
+      day: new Date(point.at).toISOString(),
+      label: format.minute(point.at),
+      band,
+      tick,
+      amount: usdcDecimal(point[side]),
+      value: Number(point[side]),
+      detail: 'Through ' + format.minute(point.end),
+    };
+  });
+}
+
 export function OfferPriceCharts({
   series,
   bySeller,
   models,
   sellers = {},
+  zone,
 }: {
   series: Series[];
   bySeller: boolean;
+  zone: string;
   models?: CatalogModels;
   sellers?: Readonly<Record<string, SellerIdentity>>;
 }) {
   const [key, setKey] = useState('');
+  const format = zoneFormat(zone);
   const selected = series.find((item) => item.key === key) ?? series[0];
   const latest = selected?.points.at(-1);
   if (!selected || !latest) return null;
@@ -83,17 +111,7 @@ export function OfferPriceCharts({
             countAxis={false}
             total={usdcDecimal(latest[side])}
             summary={`Latest quoted rate · ${selected.points.length} offer ${selected.points.length === 1 ? 'period' : 'periods'}`}
-            points={selected.points.map((point) => {
-              const [band, tick] = utcMinute(point.at).split(' ');
-              return {
-                day: new Date(point.at).toISOString(),
-                band,
-                tick,
-                amount: usdcDecimal(point[side]),
-                value: Number(point[side]),
-                detail: 'Through ' + utcMinute(point.end),
-              };
-            })}
+            points={pricePoints(selected.points, side, format)}
           />
         ))}
       </div>

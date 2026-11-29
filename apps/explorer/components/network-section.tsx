@@ -5,11 +5,12 @@ import { HELP_TEXT } from '../lib/config';
 import { DISPLAY, PAGES, PAGING } from '../lib/constants';
 import type { DiscoverySnapshot, Seller } from '../lib/discovery';
 import { getDiscovery } from '../lib/discovery-render';
-import { count, percent, pricePerMtok, utc } from '../lib/format';
+import { count, percent, pricePerMtok, type ZoneFormat } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import type { GithubAccount } from '../lib/network-status';
 import { uptimeRatio } from '../lib/offers';
 import { queryHref, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import {
   emptySellersMessage,
   githubByNode,
@@ -50,7 +51,10 @@ export async function NetworkSection({
   preview?: boolean;
 }) {
   const { verified } = query;
-  const snapshot = await getDiscovery();
+  const [snapshot, { format }] = await Promise.all([
+    getDiscovery(),
+    requestTimeZone(),
+  ]);
   if (snapshot.error)
     return (
       <Unavailable
@@ -67,10 +71,10 @@ export async function NetworkSection({
       {snapshot.datedAt || snapshot.networkDatedAt ? (
         <p className="mt-10 -mb-8 text-xs text-dim">
           {snapshot.datedAt
-            ? `Sellers and models as of ${utc(snapshot.datedAt)}. `
+            ? `Sellers and models as of ${format.zoned(snapshot.datedAt)}. `
             : null}
           {snapshot.networkDatedAt
-            ? `Online, offline and not published status as of ${utc(snapshot.networkDatedAt)}.`
+            ? `Online, offline and not published status as of ${format.zoned(snapshot.networkDatedAt)}.`
             : null}
         </p>
       ) : null}
@@ -81,6 +85,7 @@ export async function NetworkSection({
         names={names}
         accountsKnown={!!snapshot.network && !snapshot.network.truncated}
         models={snapshot.models}
+        format={format}
       />
       {preview ? (
         <MoreLink href={PAGES.sellers} label="All sellers" />
@@ -89,6 +94,7 @@ export async function NetworkSection({
           query={query}
           network={snapshot.network}
           accounts={verified ? accounts : null}
+          format={format}
         />
       )}
     </>
@@ -102,6 +108,7 @@ function SellersBlock({
   names,
   accountsKnown,
   models,
+  format,
 }: {
   query: ExplorerQuery;
   sellers: Seller[];
@@ -109,6 +116,7 @@ function SellersBlock({
   names: Map<string, string>;
   accountsKnown: boolean;
   models: CatalogModels;
+  format: ZoneFormat;
 }) {
   return (
     <>
@@ -125,6 +133,7 @@ function SellersBlock({
         names={names}
         accountsKnown={accountsKnown}
         models={models}
+        format={format}
       />
     </>
   );
@@ -189,6 +198,7 @@ function OfferRow({
   model,
   cell,
   models,
+  format,
 }: {
   seller: Seller;
   model: Seller['models'][number];
@@ -196,6 +206,7 @@ function OfferRow({
   days: ExplorerQuery['days'];
   closed?: boolean;
   models: CatalogModels;
+  format: ZoneFormat;
 }) {
   return (
     <tr className="border-t border-line">
@@ -231,7 +242,9 @@ function OfferRow({
       <td className={numberCell}>
         {ratioText(uptimeRatio(seller, DISPLAY.weekWindow))}
       </td>
-      <td className={timeCell}>{utc(seller.uptime?.firstSeenAt ?? null)}</td>
+      <td className={timeCell}>
+        {format.zoned(seller.uptime?.firstSeenAt ?? null)}
+      </td>
     </tr>
   );
 }
@@ -243,6 +256,7 @@ function SellersTable({
   names,
   accountsKnown,
   models,
+  format,
 }: {
   query: ExplorerQuery;
   sellers: Seller[];
@@ -250,6 +264,7 @@ function SellersTable({
   names: Map<string, string>;
   accountsKnown: boolean;
   models: CatalogModels;
+  format: ZoneFormat;
 }) {
   const empty = emptySellersMessage(sellers, query.verified, accountsKnown);
   const offers = sellerOffers(sellers);
@@ -281,6 +296,7 @@ function SellersTable({
             seller={seller}
             model={model}
             models={models}
+            format={format}
             cell={
               <SellerCell
                 nodeId={seller.nodeId}

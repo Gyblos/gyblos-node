@@ -12,7 +12,7 @@ import {
   DISPLAY,
   type CoverageState,
 } from './constants';
-import { count, latencyMs, percent, utc } from './format';
+import { count, latencyMs, percent, type ZoneFormat } from './format';
 import { mergedLatency } from './latency';
 import { previousRange, type RangeDays } from './range';
 
@@ -150,9 +150,10 @@ export function usageMeta(
   days: RangeDays,
   aggregatedAt: number | null,
   compared: boolean,
+  format: ZoneFormat,
 ): string {
   if (!aggregatedAt) return 'no data yet';
-  const updated = `updated ${utc(aggregatedAt)}`;
+  const updated = `updated ${format.zoned(aggregatedAt)}`;
   return compared && days !== ALL_TIME
     ? `vs ${previousRange(days)}, ${updated}`
     : updated;

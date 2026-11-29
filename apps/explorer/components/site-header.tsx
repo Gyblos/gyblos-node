@@ -1,12 +1,17 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { requestTimeZone } from '../lib/request-time-zone';
+import { zoneLabel } from '../lib/time-zone';
 import { BrandMark } from './brand-mark';
 import { LiveRefresh } from './live-refresh';
 import { NavLinks, NavMenu } from './nav-links';
 import { NetworkSelect } from './network-select';
+import { TimeZoneControl } from './time-zone-control';
 
-export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
+export async function SiteHeader({ crumb }: { crumb?: ReactNode }) {
+  const { preference, format } = await requestTimeZone();
+  const now = Date.now();
   return (
     <header className="relative border-b border-line">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 py-2 md:gap-x-3">
@@ -39,7 +44,11 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
           <NavLinks />
         </nav>
         <div className="ms-auto flex items-center gap-x-3">
-          <LiveRefresh updatedAt={Date.now()} />
+          <LiveRefresh updatedAt={now} zone={format.zone} />
+          <TimeZoneControl
+            preference={preference}
+            label={zoneLabel(format, now)}
+          />
           <NetworkSelect />
           <nav aria-label="Pages" className="md:hidden">
             <NavMenu />

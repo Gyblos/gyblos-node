@@ -5,6 +5,7 @@ import {
   FIRST_SPEED_BOUND,
   LATENCY_BUCKETS_MS,
   LIVE,
+  TIME_ZONE,
   UNITS,
 } from './constants';
 import type { LatencyBound } from './latency';
@@ -88,16 +89,67 @@ export function short(
     : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
-export function utcMinute(ms: number | null): string {
-  if (!ms) return '—';
-  return new Date(ms)
-    .toISOString()
-    .replace('T', ' ')
-    .slice(0, DISPLAY.minutePrecision);
+const MINUTE: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+};
+const OFFSET: Intl.DateTimeFormatOptions = { timeZoneName: 'shortOffset' };
+const OFFSET_NAME = /^GMT([+\-\u2212])(\d+)(?::(\d+))?$/;
+
+export interface ZoneFormat {
+  zone: string;
+  minute: (ms: number | null) => string;
+  offset: (at: number) => string;
+  zoned: (ms: number | null) => string;
 }
 
-export function utc(ms: number | null): string {
-  return ms ? `${utcMinute(ms)} UTC` : '—';
+function formatters(zone: string) {
+  return {
+    zone,
+    minute: new Intl.DateTimeFormat(LOCALE, { ...MINUTE, timeZone: zone }),
+    offset: new Intl.DateTimeFormat(LOCALE, { ...OFFSET, timeZone: zone }),
+  };
+}
+
+function offsetText(name: string) {
+  const [, sign, hours, minutes] = OFFSET_NAME.exec(name) ?? [];
+  if (!sign || (Number(hours) === 0 && !Number(minutes))) return TIME_ZONE.utc;
+  const clock = Number(minutes)
+    ? `${Number(hours)}:${minutes}`
+    : String(Number(hours));
+  return `${TIME_ZONE.utc}${sign === '+' ? '+' : '−'}${clock}`;
+}
+
+export function zoneFormat(requested: string): ZoneFormat {
+  let built: ReturnType<typeof formatters>;
+  try {
+    built = formatters(requested);
+  } catch {
+    built = formatters(TIME_ZONE.utc);
+  }
+  const minute = (ms: number | null) => {
+    if (!ms) return '—';
+    const parts = Object.fromEntries(
+      built.minute.formatToParts(ms).map((part) => [part.type, part.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  };
+  const offset = (at: number) =>
+    offsetText(
+      built.offset
+        .formatToParts(at)
+        .find((part) => part.type === 'timeZoneName')?.value ?? '',
+    );
+  return {
+    zone: built.zone,
+    minute,
+    offset,
+    zoned: (ms) => (ms ? `${minute(ms)} ${offset(ms)}` : '—'),
+  };
 }
 
 export function percent(ratio: number): string {
