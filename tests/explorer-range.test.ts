@@ -10,22 +10,7 @@ import {
 import { parseNetworkDay } from '@gyblos/explorer/collector-shape';
 import { pricePerMtok } from '@gyblos/explorer/format';
 import { overviewActivity } from '@gyblos/explorer/overview-activity';
-import { overviewWindow } from '@gyblos/explorer/range';
-
-void test('overview compares consecutive closed UTC days across a leap day', () => {
-  const now = Date.parse('2024-03-01T18:00:00Z');
-  for (const days of [7, 30] as const) {
-    const current = overviewWindow(days, now);
-    const previous = overviewWindow(days, now, 1);
-    assert.equal(current.at(-1), '2024-02-29');
-    assert.equal(current.length, days);
-    assert.equal(previous.length, days);
-    assert.equal(
-      Date.parse(current[0]!) - Date.parse(previous.at(-1)!),
-      86400000,
-    );
-  }
-});
+import { rollingWindow } from '@gyblos/explorer/range';
 
 void test('overview reconciles observed tokens and daily points without filling gaps', () => {
   const latency = {
@@ -75,8 +60,6 @@ void test('overview reconciles observed tokens and daily points without filling 
   );
   assert.equal(current.tokens, 120);
   assert.equal(current.requests, 100);
-  assert.equal(current.complete, false);
-  assert.equal(current.demand, null);
   assert.equal(current.free?.tokens, 100);
   assert.deepEqual(
     current.points.map((point) => point.tokens),
@@ -102,31 +85,6 @@ void test('a finalized empty receipt day is measured zero', () => {
   });
   assert.equal(activity.tokens, 0);
   assert.equal(activity.points[0]?.requests, 0);
-});
-
-void test('an aggregate timestamp alone cannot certify a complete observation window', () => {
-  const dates = ['2026-11-16'];
-  const source = {
-    version: 4,
-    updated: Date.parse('2026-11-18'),
-    days: [
-      parseNetworkDay({
-        day: dates[0],
-        free: null,
-        paid: null,
-        observed: null,
-        demand: [
-          {
-            modelId: 'test',
-            unserved: 20,
-            refusedBeforeSelection: 0,
-            connectFailed: 0,
-          },
-        ],
-      }),
-    ],
-  };
-  assert.equal(overviewActivity(dates, source).demandComplete, false);
 });
 
 void test('a malformed cached offer price stays unavailable', () => {
@@ -157,20 +115,33 @@ void test('model labels name a recognized lab, else the id publisher or Unknown'
   assert.equal(modelIdentity('unsloth/Qwen3-8B-GGUF').lab, 'Alibaba · Qwen');
 });
 
-void test('zero payouts require a closed and indexed day', () => {
+const DAY_MS = 86_400_000;
+const bucketsOf = (dates: readonly string[]) =>
+  dates.map((day) => ({
+    start: Date.parse(day),
+    end: Date.parse(day) + DAY_MS,
+    gyblosClaimed: null,
+  }));
+const chainOf = (
+  dates: readonly string[],
+  index: Record<string, unknown>,
+  aggregatedAt: number | null = null,
+) => ({
+  ...parseChainStats(
+    { aggregatedAt, index },
+    bucketsOf(dates),
+    dates.map((day) => ({ day })),
+  ),
+  error: null,
+});
+
+void test('zero payouts require an indexed bucket', () => {
   const dates = ['2026-11-17', '2026-11-18'];
-  const chain = {
-    ...parseChainStats({
-      days: dates.map((day) => ({ day, gyblosClaimed: null, program: null })),
-      index: {
-        backfillDone: true,
-        historyFloorMs: Date.parse('2026-11-17'),
-        updatedAt: Date.parse('2026-11-18'),
-      },
-      aggregatedAt: null,
-    }),
-    error: null,
-  };
+  const chain = chainOf(dates, {
+    backfillDone: true,
+    historyFloorMs: Date.parse('2026-11-17'),
+    updatedAt: Date.parse('2026-11-18'),
+  });
   const stale = dailyPayouts(dates, chain);
   assert.equal(stale.complete, false);
   assert.deepEqual(stale.points, [0n, null]);
@@ -183,20 +154,37 @@ void test('zero payouts require a closed and indexed day', () => {
   assert.deepEqual(fresh.points, [0n, 0n]);
 });
 
+void test('a bucket still in progress counts as indexed once the index ran within its interval', () => {
+  const dates = ['2026-11-17', '2026-11-18'];
+  const readAt = Date.parse('2026-11-18T12:00:00Z');
+  const index = (updatedAt: number) =>
+    chainOf(
+      dates,
+      {
+        backfillDone: true,
+        historyFloorMs: Date.parse('2026-11-17'),
+        updatedAt,
+      },
+      readAt,
+    );
+  assert.deepEqual(dailyPayouts(dates, index(readAt - 5 * 60_000)).points, [
+    0n,
+    0n,
+  ]);
+  assert.deepEqual(dailyPayouts(dates, index(readAt - 60 * 60_000)).points, [
+    0n,
+    null,
+  ]);
+});
+
 void test('an empty day before the chain history floor stays unknown', () => {
   const dates = ['2026-10-31', '2026-11-01'];
-  const read = (floor: { historyFloorMs?: number }) => ({
-    ...parseChainStats({
-      aggregatedAt: null,
-      index: {
-        backfillDone: true,
-        updatedAt: Date.parse('2026-11-03'),
-        ...floor,
-      },
-      days: dates.map((day) => ({ day, gyblosClaimed: null, program: null })),
-    }),
-    error: null,
-  });
+  const read = (floor: { historyFloorMs?: number }) =>
+    chainOf(dates, {
+      backfillDone: true,
+      updatedAt: Date.parse('2026-11-03'),
+      ...floor,
+    });
   const covered = read({ historyFloorMs: Date.parse(dates[1]!) });
   assert.deepEqual(dailyPayouts(dates, covered), {
     complete: false,
@@ -215,59 +203,33 @@ void test('an empty day before the chain history floor stays unknown', () => {
   );
 });
 
-void test('lifetime activity begins at the oldest observed day, skipping empty padding', async () => {
-  const { firstOverviewDay } =
-    await import('@gyblos/explorer/overview-activity');
-  const blank = {
-    day: '2026-01-01',
-    coverage: null,
+void test('lifetime activity begins at the first captured bucket', async () => {
+  const { firstCaptured } = await import('@gyblos/explorer/overview-activity');
+  const row = (coverage: 'unknown' | 'final' | 'partial') => ({
+    day: coverage,
+    coverage,
     free: null,
     paid: null,
     observed: null,
     demand: [],
-  };
-  assert.equal(firstOverviewDay([blank], []), null);
+  });
+  assert.equal(firstCaptured([row('unknown'), row('unknown')]), 2);
   assert.equal(
-    firstOverviewDay(
-      [
-        blank,
-        {
-          ...blank,
-          day: '2026-01-03',
-          demand: [{ modelId: 'qwen', requests: 1 }],
-        },
-        {
-          ...blank,
-          day: '2026-01-02',
-          observed: { routes: { direct: 1, relay: 0, unknown: 0 } },
-        },
-      ],
-      [],
-    ),
-    '2026-01-02',
+    firstCaptured([row('unknown'), row('final'), row('partial')]),
+    1,
   );
 });
 
-void test('24h uses a complete UTC calendar day across midnight and preserves its range in links', async () => {
-  const { displayRange, parseRange, rangeQuery, rangeEnd } =
-    await import('@gyblos/explorer/range');
+void test('24h is the last 24 hours and preserves its range in links', async () => {
+  const { displayRange, parseRange } = await import('@gyblos/explorer/range');
   const { canonicalPageHref, rangeOf, readQuery, sectionRangeHref } =
     await import('@gyblos/explorer/paging');
-  const now = Date.parse('2024-03-01T00:00:01Z');
   assert.equal(parseRange('24h'), 1);
   assert.equal(parseRange('1'), 1);
-  assert.equal(displayRange(1), 'last complete UTC day');
+  assert.equal(displayRange(1), 'last 24 hours');
   assert.equal(canonicalPageHref({ range: '1' }), '/?range=24h');
   assert.equal(sectionRangeHref('', 'overview', 1), '/?overviewRange=24h');
   assert.equal(rangeOf(readQuery({ usageRange: '24h' }), 'usage'), 1);
-  assert.equal(
-    rangeQuery(1, rangeEnd(1, now)),
-    '?from=2024-02-29&to=2024-02-29',
-  );
-  assert.equal(
-    rangeQuery(1, rangeEnd(1, now, true), 1),
-    '?from=2024-02-28&to=2024-02-28',
-  );
 });
 
 void test('an explicit all-time chart survives switching the overview period', async () => {
@@ -296,7 +258,6 @@ void test('Network drill-down carries the chart period, metric and matching Stat
     const url = new URL(statsBreakdownHref(metric, 7), 'http://example.test');
     const query = readQuery(url.searchParams, url.pathname);
     assert.equal(query.days, 7);
-    assert.equal(query.closed, true);
     assert.equal(query.metric, metric);
     assert.equal(query.tab, metric === 'paidOut' ? 'payments' : 'usage');
     const next = new URL(queryHref(query, { pages: { daily: 2 } }), url);
@@ -309,16 +270,14 @@ void test('Network drill-down carries the chart period, metric and matching Stat
     assert.equal(newRange.searchParams.get('metric'), metric);
     assert.equal(newRange.searchParams.has('dailyPage'), false);
   }
-  assert.equal(readQuery({}, '/stats').closed, true);
   assert.equal(readQuery({ chainDailyPage: '2' }, '/stats').tab, 'payments');
 });
 
-void test('all Explorer collection windows default to the last closed UTC day', async () => {
-  const { rangeEnd } = await import('@gyblos/explorer/range');
+void test('every range ends with the hour in progress', () => {
   const now = Date.parse('2026-11-24T00:01:00Z');
-  for (const days of [7, 30, 'all'] as const)
+  for (const days of [1, 7, 30, 'all'] as const)
     assert.equal(
-      new Date(rangeEnd(days, now)).toISOString().slice(0, 10),
-      '2026-11-23',
+      new Date(rollingWindow(days, now, 'UTC').end).toISOString(),
+      '2026-11-24T01:00:00.000Z',
     );
 });

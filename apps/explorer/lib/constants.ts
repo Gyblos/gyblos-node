@@ -43,6 +43,7 @@ export const UNITS = {
   atomicPerUsdc: 1_000_000,
   msPerSecond: 1000,
   msPerDay: 24 * 60 * 60 * 1000,
+  msPerHour: 60 * 60 * 1000,
   percent: 100,
   // Fixed-point scale for ratios of bigint amounts.
   ratioScale: 1_000_000,
@@ -63,8 +64,6 @@ export const DISPLAY = {
   addressTail: 4,
   // Digits of a short transaction signature on each side of the ellipsis.
   signatureEdge: 6,
-  // "YYYY-MM-DD HH:MM" from an ISO timestamp.
-  minutePrecision: 16,
   // Uptime windows shown, in days.
   dayWindow: 1,
   weekWindow: 7,
@@ -105,6 +104,8 @@ export const PAGING = {
     demand: 'demandPage',
     chainDaily: 'chainDailyPage',
     transactions: 'txPage',
+    utcDaily: 'utcDailyPage',
+    chainUtcDaily: 'chainUtcDailyPage',
   },
   anchors: {
     sellers: 'sellers',
@@ -114,6 +115,8 @@ export const PAGING = {
     demand: 'unserved-demand',
     chainDaily: 'daily-on-chain',
     transactions: 'channel-transactions',
+    utcDaily: 'utc-days',
+    chainUtcDaily: 'program-utc-days',
   },
   cursorTable: 'transactions',
   sortParams: {
@@ -206,14 +209,19 @@ export const STATS = {
 
 export const RANGE = {
   param: 'range',
-  closedParam: 'closed',
   sections: {
     overview: { param: 'overviewRange', tables: [] },
     chart: { param: 'chartRange', tables: [] },
     models: { param: 'modelsRange', tables: ['models'] },
-    usage: { param: 'usageRange', tables: ['daily', 'demand'] },
-    payments: { param: 'paymentsRange', tables: ['chainDaily'] },
-    activity: { param: 'activityRange', tables: ['models', 'daily'] },
+    usage: { param: 'usageRange', tables: ['daily', 'demand', 'utcDaily'] },
+    payments: {
+      param: 'paymentsRange',
+      tables: ['chainDaily', 'chainUtcDaily'],
+    },
+    activity: {
+      param: 'activityRange',
+      tables: ['models', 'daily', 'utcDaily'],
+    },
   },
   dayParam: '24h',
   presets: [1, 7, 30, ALL_TIME],
@@ -222,6 +230,27 @@ export const RANGE = {
   // "YYYY-MM-DD" from an ISO timestamp.
   dayPrecision: 10,
 } as const;
+
+export const WINDOW = {
+  allStartMs: Date.UTC(2026, 9, 1),
+  maxBuckets: 100,
+  indexLagMs: 10 * 60 * 1000,
+  clockSkewMs: 60 * 1000,
+  params: { range: 'range', start: 'start', end: 'end', cuts: 'cuts' },
+  cutSeparator: ',',
+  hoursPerDay: 24,
+  monday: 1,
+  firstOfMonth: '-01',
+  firstOfYear: '-01-01',
+  units: {
+    HOUR: 'hour',
+    DAY: 'day',
+    WEEK: 'week',
+    MONTH: 'month',
+    YEAR: 'year',
+  },
+} as const;
+export type BucketUnit = (typeof WINDOW.units)[keyof typeof WINDOW.units];
 
 export const TIME_ZONE = {
   cookie: 'gyblos_tz',

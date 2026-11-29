@@ -2,39 +2,43 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { periodBars } from '@gyblos/explorer/period-bars';
+import { rollingWindow, windowSlots } from '@gyblos/explorer/range';
 
-const day = '2026-11-24';
-const at = Date.parse(day);
-const point = { day, tokens: 12, requests: 2, paidOut: '0.000003' } as const;
-const samples = [{ at, tokens: 12, requests: 2, paidOut: 3n }];
+const now = Date.parse('2026-11-28T06:10:00Z');
+const zone = 'America/Santiago';
 
-void test('closed-day charts use measured half hours and withhold unreconciled totals', () => {
-  const bars = periodBars([point], 1, samples);
-  assert.equal(bars.length, 48);
-  assert.equal(bars[0]?.tokens, 12);
-  assert.equal(bars[1]?.requests, 0);
-  assert.equal(bars[0]?.paidOut, '0.000003');
-  assert.equal(periodBars([point], 1, [])[0]?.tokens, null);
-});
-
-void test('weekly charts divide each day into four six-hour blocks with two bars each', () => {
-  const bars = periodBars([point], 7, samples);
-  assert.equal(bars.length, 8);
+void test('each bar is one bucket, named and ticked in the chosen zone', () => {
+  const window = rollingWindow(1, now, zone);
+  const slots = windowSlots(window, 1, zone, now);
+  const points = slots.map((slot) => ({
+    day: slot.day,
+    tokens: 12,
+    requests: 2,
+    paidOut: '0.000003' as const,
+  }));
+  const bars = periodBars(points, slots);
+  assert.equal(bars.length, 24);
+  assert.equal(bars.at(-1)?.tick, '03:00');
+  assert.equal(bars.at(-1)?.note, 'so far');
+  assert.equal(bars.at(-1)?.band, '2026-11-28');
   assert.equal(bars.filter((row) => row.blockStart).length, 4);
-  assert.equal(bars.at(-1)?.tick, '21');
+  assert.equal(bars[0]?.tokens, 12);
 });
 
-void test('calendar charts include all dates of leap February across a month boundary', () => {
+void test('daily bars carry the local day and mark a partial first day', () => {
+  const window = rollingWindow(7, now, zone);
+  const slots = windowSlots(window, 7, zone, now);
   const bars = periodBars(
-    [
-      { ...point, day: '2024-02-29' },
-      { ...point, day: '2024-03-01' },
-    ],
-    30,
-    [],
+    slots.map((slot) => ({
+      day: slot.day,
+      tokens: null,
+      requests: null,
+      paidOut: null,
+    })),
+    slots,
   );
-  assert.equal(bars.length, 60);
-  assert.equal(bars[0]?.outside, true);
-  assert.equal(bars[28]?.tokens, 12);
-  assert.equal(bars[29]?.band, 'March 2024');
+  assert.equal(bars.length, 8);
+  assert.equal(bars[0]?.note, 'from 04:00');
+  assert.equal(bars[0]?.tick, '11-21');
+  assert.equal(bars.at(-1)?.band, '2026-11');
 });

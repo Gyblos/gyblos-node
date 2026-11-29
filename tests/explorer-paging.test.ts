@@ -127,9 +127,9 @@ void test("a section's range resets only that section's tables, and an old range
       overview: [],
       chart: [],
       models: ['models'],
-      usage: ['daily', 'demand'],
-      payments: ['chainDaily'],
-      activity: ['models', 'daily'],
+      usage: ['daily', 'demand', 'utcDaily'],
+      payments: ['chainDaily', 'chainUtcDaily'],
+      activity: ['models', 'daily', 'utcDaily'],
     },
   );
   assert.equal(

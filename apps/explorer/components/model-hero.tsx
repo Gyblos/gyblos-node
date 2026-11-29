@@ -93,7 +93,6 @@ export function ModelHero({
   variants,
   directory,
   days,
-  closed,
 }: {
   model: Variant;
   view: ModelView;
@@ -102,7 +101,6 @@ export function ModelHero({
   variants: Variant[];
   directory: string;
   days: RangeDays;
-  closed?: boolean;
 }) {
   const link = cx('rounded-full', SURFACE.focus);
   return (
@@ -133,7 +131,7 @@ export function ModelHero({
           {variants.map((item) => (
             <Link
               key={modelKey(item)}
-              href={modelHref(item, days, closed)}
+              href={modelHref(item, days)}
               title={[item.modelId, variantText(item)].join(' ')}
               className={cx(
                 link,

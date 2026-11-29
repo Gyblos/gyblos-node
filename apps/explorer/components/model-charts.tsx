@@ -100,7 +100,7 @@ export function ModelCharts({
   return (
     <div className="mt-3 grid gap-3">
       <BarChartCard
-        title="Unserved demand per day"
+        title="Unserved demand per complete UTC day"
         kind="count"
         total={
           observed.length

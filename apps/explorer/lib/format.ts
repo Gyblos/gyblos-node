@@ -1,5 +1,3 @@
-// Owns display formatting: USDC amounts from atomic units, short addresses, UTC times, percentages,
-// latency bounds and counts. Pure functions, no I/O.
 import {
   DISPLAY,
   FIRST_SPEED_BOUND,

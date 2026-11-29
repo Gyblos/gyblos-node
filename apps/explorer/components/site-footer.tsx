@@ -39,7 +39,7 @@ export async function SiteFooter() {
         <span>
           {format.zone === TIME_ZONE.utc
             ? 'All times UTC'
-            : `Times in ${format.zone} · days in UTC`}
+            : `Times and periods in ${format.zone}`}
         </span>
       </div>
       <nav

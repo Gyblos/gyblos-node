@@ -1,8 +1,7 @@
-import { DISPLAY } from '../lib/constants';
 import { usdcDecimal } from '../lib/format';
-import { readHalfHours } from '../lib/intraday';
 import { rangeOf, statsBreakdownHref, type ExplorerQuery } from '../lib/paging';
 import { periodBars } from '../lib/period-bars';
+import { requestWindow } from '../lib/request-window';
 import { interval, readComparison } from './activity-report';
 import { OverviewChart } from './overview-chart';
 import { SectionTitle } from './ui';
@@ -10,23 +9,18 @@ import { SectionTitle } from './ui';
 export async function Overview({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'overview');
   const chartRange = query.ranges.chart ?? days;
-  const now = Date.now();
-  const [cards, chart] = await Promise.all([
-    readComparison(days, now),
-    readComparison(chartRange, now),
+  const [cards, chart, range] = await Promise.all([
+    readComparison(days),
+    readComparison(chartRange),
+    requestWindow(chartRange),
   ]);
-  const { dates, source, activity, paid, chain } = chart.period;
-  const samples =
-    chartRange === 1 || chartRange === DISPLAY.weekWindow
-      ? await readHalfHours(dates)
-      : [];
+  const { format, now } = range;
+  const { dates, slots, source, activity, paid, chain } = chart.period;
   return (
     <section aria-label="Period activity">
       <SectionTitle
         title="Period activity"
-        meta={
-          cards.period.dates.length ? interval(cards.period.dates) : 'All time'
-        }
+        meta={interval(cards.period.slots, format, now)}
         range={{ section: 'overview', days }}
       />
       <OverviewChart
@@ -38,23 +32,22 @@ export async function Overview({ query }: { query: ExplorerQuery }) {
               paidOut: amount == null ? null : usdcDecimal(amount),
             };
           }),
-          chartRange,
-          samples,
+          slots,
         )}
         metrics={cards.metrics}
         chartMetrics={chart.metrics}
         globalDays={days}
         chartOverride={query.ranges.chart}
-        chartDates={interval(dates)}
+        chartDates={interval(slots, format, now)}
+        unit={range.window.unit}
         links={{
           tokens: statsBreakdownHref('tokens', chartRange),
           requests: statsBreakdownHref('requests', chartRange),
           paidOut: statsBreakdownHref('paidOut', chartRange),
         }}
-
         receiptNote={
           source
-            ? `Published receipts · ${activity.daysObserved} of ${dates.length} days with observations`
+            ? `Published receipts · ${activity.daysObserved} of ${dates.length} periods with observations`
             : 'Receipt data unavailable'
         }
         paymentNote={

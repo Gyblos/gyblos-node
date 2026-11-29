@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { PAGING, STATS } from '../lib/constants';
+import { PAGING, STATS, type BucketUnit } from '../lib/constants';
 import { count, usdcDecimal } from '../lib/format';
 import {
   queryHref,
@@ -8,7 +8,7 @@ import {
   type ExplorerQuery,
   type StatsMetric,
 } from '../lib/paging';
-import { dailyRequests } from '../lib/usage';
+import { dailyRequests, periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
 import { BarChartCard } from './board/bar-chart-card';
 import { pagedRows, Pager } from './pager';
@@ -42,9 +42,13 @@ function breakdownRows(period: Report['period'], metric: StatsMetric) {
     })
     .reverse();
 }
-function breakdownHead(metric: StatsMetric, payments: boolean): Column[] {
+function breakdownHead(
+  metric: StatsMetric,
+  payments: boolean,
+  period: string,
+): Column[] {
   return [
-    { label: 'Day', sort: 'day', ascendingFirst: true },
+    { label: period, sort: 'day', ascendingFirst: true },
     ...(payments
       ? []
       : [
@@ -68,10 +72,12 @@ export function StatsBreakdown({
   query,
   report,
   metric,
+  unit,
 }: {
   query: ExplorerQuery;
   report: Awaited<ReturnType<typeof readComparison>>;
   metric: StatsMetric;
+  unit: BucketUnit;
 }) {
   const data = report.metrics[metric];
   const period = report.period;
@@ -100,10 +106,10 @@ export function StatsBreakdown({
     <section aria-label={label + ' breakdown'}>
       <SectionTitle
         id={PAGING.anchors[table]}
-        title={label + ' by day'}
+        title={`${label} by ${unit}`}
         meta={
           <Link className="underline underline-offset-4" href={full}>
-            All daily indicators
+            All indicators
           </Link>
         }
       />
@@ -118,7 +124,12 @@ export function StatsBreakdown({
           comparison={data.comparison}
         />
       </div>
-      <BreakdownTable query={query} rows={rows} metric={metric} />
+      <BreakdownTable
+        query={query}
+        rows={rows}
+        metric={metric}
+        period={periodColumn(unit)}
+      />
     </section>
   );
 }
@@ -127,15 +138,17 @@ function BreakdownTable({
   query,
   rows,
   metric,
+  period,
 }: {
   query: ExplorerQuery;
   rows: ReturnType<typeof breakdownRows>;
   metric: StatsMetric;
+  period: string;
 }) {
   const label = LABELS[metric];
   const payments = STATS.metrics[metric] === 'payments';
   const table = payments ? 'chainDaily' : 'daily';
-  const head = breakdownHead(metric, payments);
+  const head = breakdownHead(metric, payments, period);
   const page = pagedRows(query, table, rows, true, {
     day: (row) => row.day,
     paidOut: (row) => row.paidOut,

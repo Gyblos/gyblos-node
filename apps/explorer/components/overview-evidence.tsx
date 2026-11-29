@@ -157,18 +157,14 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
             className="border-t border-line"
           >
             <td className={td}>
-              <ModelName {...model} days={days} closed models={catalog} />
+              <ModelName {...model} days={days} models={catalog} />
             </td>
             <td className={td}>
               <SellerCell
                 nodeId={seller.nodeId}
                 github={accounts.get(seller.nodeId) ?? null}
                 name={names.get(seller.nodeId)}
-                href={sellerHref(seller.nodeId, {
-                  ...query,
-                  days,
-                  closed: true,
-                })}
+                href={sellerHref(seller.nodeId, { ...query, days })}
               >
                 <Addr value={seller.owner} />
               </SellerCell>

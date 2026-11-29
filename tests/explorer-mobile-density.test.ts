@@ -215,18 +215,6 @@ void test('radii follow the surface-control-nested scale', () => {
     [],
     `pagination keeps off-scale radii: ${radii.join(', ')}`,
   );
-  const chart = readFileSync(
-    join(ROOT, 'components/overview-chart.tsx'),
-    'utf8',
-  );
-  const chevron = chart.match(
-    /className="(grid size-[^"]*place-items-center[^"]*)"/,
-  );
-  assert.ok(chevron, 'the month chevron class list is missing');
-  assert.ok(
-    chevron[1]!.includes('rounded-md'),
-    'month chevrons do not use the control radius',
-  );
   const segmented = readFileSync(
     join(
       ROOT,

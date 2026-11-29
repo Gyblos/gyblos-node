@@ -1,23 +1,23 @@
-// Owns the read of the collector's chain stats (GET /v1/stats/chain): the collector indexes the
-// payment-channels program and aggregates it per day, so the explorer reads no RPC itself. Fetched,
-// checked at the boundary (chain-shape.ts) on each render; the collector caches it at the edge.
-
-import { parseChainStats, type ChainSnapshot } from './chain-shape';
-import { rangeEnd, type RangeDays } from './range';
-import { readStats } from './stats-window';
+import {
+  parseChainStats,
+  parseProgramDays,
+  type ChainSnapshot,
+} from './chain-shape';
+import type { RangeDays, StatsWindow } from './range';
+import { requestNow } from './request-now';
+import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
 
 export type { ChainSnapshot } from './chain-shape';
 
-// `periodsBack` 1 reads the span of the same length just before the range, for a change.
 export async function getChainStats(
-  days: RangeDays,
-  periodsBack = 0,
-  closed = true,
-  now = Date.now(),
+  window: StatsWindow,
+  days: readonly { day: string }[],
+  withCuts = true,
 ): Promise<ChainSnapshot> {
   try {
+    const body = await readWindow('chain', window, withCuts);
     return {
-      ...(await loadChainStats(days, periodsBack, rangeEnd(days, now, closed))),
+      ...parseChainStats(body, windowBuckets(body, window, withCuts), days),
       error: null,
     };
   } catch (error) {
@@ -30,10 +30,14 @@ export async function getChainStats(
   }
 }
 
-async function loadChainStats(
-  days: RangeDays,
-  periodsBack: number,
-  now: number,
-) {
-  return parseChainStats(await readStats('chain', days, now, periodsBack));
+export async function getProgramDays(days: RangeDays) {
+  try {
+    const body = await readCompleteDays('chain', days, requestNow());
+    return { days: parseProgramDays(body), error: null };
+  } catch (error) {
+    return {
+      days: [],
+      error: error instanceof Error ? error.message : 'chain stats unavailable',
+    };
+  }
 }

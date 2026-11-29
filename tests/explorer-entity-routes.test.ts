@@ -31,17 +31,16 @@ void test('a seller keeps its face across lists and profile views', () => {
   assert.notDeepEqual(sellerFace(node), sellerFace('b'.repeat(64)));
 });
 
-void test('a completed-day model drilldown keeps the same window on seller profiles', () => {
+void test('a model drilldown keeps the same window on seller profiles', () => {
   const url = new URL(
-    modelHref({ modelId: 'tiny', variant: null, quantization: null }, 7, true),
+    modelHref({ modelId: 'tiny', variant: null, quantization: null }, 7),
     'https://explorer.example',
   );
   const query = readQuery(url.searchParams, url.pathname);
-  assert.equal(query.closed, true);
   assert.equal(rangeOf(query, 'models'), 7);
   const sellerUrl = new URL(sellerHref('a'.repeat(64), query), url);
   const seller = readQuery(sellerUrl.searchParams, sellerUrl.pathname);
-  assert.equal(seller.closed, true);
+  assert.equal(sellerUrl.searchParams.has('closed'), false);
   assert.equal(rangeOf(seller, 'activity'), 7);
 });
 
@@ -66,7 +65,7 @@ void test('entity directory links retain the viewed activity window and discard 
     assert.equal(target.pathname, path);
     assert.equal(target.searchParams.has('modelsPage'), false);
     const list = readQuery(target.searchParams, path);
-    assert.equal(list.closed, true);
+    assert.equal(target.searchParams.has('closed'), false);
     assert.equal(list.days, 7);
   }
 });

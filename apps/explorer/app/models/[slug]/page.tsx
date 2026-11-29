@@ -19,7 +19,12 @@ import {
   td,
   Unavailable,
 } from '../../../components/ui';
-import { getCollector } from '../../../lib/collector';
+import {
+  getCompleteDays,
+  getWindowModels,
+  getWindowNetwork,
+  withObserved,
+} from '../../../lib/collector';
 import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
@@ -40,6 +45,7 @@ import {
   modelKey,
   uptimeRatio,
 } from '../../../lib/offers';
+import { comparableSource } from '../../../lib/overview-activity';
 import {
   directoryHref,
   rangeOf,
@@ -47,14 +53,20 @@ import {
   tablePager,
   type ExplorerQuery,
 } from '../../../lib/paging';
-import { displayRange } from '../../../lib/range';
+import {
+  displayRange,
+  previousWindow,
+  type RangeDays,
+} from '../../../lib/range';
 import { requestTimeZone } from '../../../lib/request-time-zone';
+import { requestWindow } from '../../../lib/request-window';
 import {
   githubByNode,
   namesByNode,
   sellerHref,
 } from '../../../lib/seller-identity';
 import { SITE } from '../../../lib/site';
+import { completeDaysText } from '../../../lib/usage';
 
 export const dynamic = 'force-dynamic';
 type Params = Promise<{ slug: string }>;
@@ -215,6 +227,40 @@ function otherVariants(
   return [...variants.values()];
 }
 
+async function readModel(
+  model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  },
+  days: RangeDays,
+) {
+  const [discovery, range, complete, history] = await Promise.all([
+    getDiscovery(),
+    requestWindow(days),
+    getCompleteDays(days),
+    getOfferPriceHistory({ model, days }),
+  ]);
+  const before = previousWindow(range.window);
+  const whole = [{ day: String(days) }];
+  const [collector, earlier, current, previous] = await Promise.all([
+    getWindowModels(range.window),
+    days === ALL_TIME ? null : getWindowModels(before),
+    getWindowNetwork(range.window, whole, false),
+    days === ALL_TIME ? null : getWindowNetwork(before, whole, false),
+  ]);
+  const comparable = comparableSource(current, previous) !== null;
+  return {
+    discovery,
+    range,
+    complete,
+    history,
+    collector,
+    earlier: comparable ? earlier : null,
+    models: withObserved(collector.models, complete.models),
+  };
+}
+
 export default async function ModelPage({
   params,
   searchParams,
@@ -226,12 +272,8 @@ export default async function ModelPage({
   if (!model) notFound();
   const query = readQuery(await searchParams, modelHref(model));
   const days = rangeOf(query, 'models');
-  const [discovery, collector, earlier, history] = await Promise.all([
-    getDiscovery(),
-    getCollector(days, 0, query.closed),
-    days === ALL_TIME ? null : getCollector(days, 1, query.closed),
-    getOfferPriceHistory({ model, days, closed: query.closed }),
-  ]);
+  const { discovery, range, complete, history, collector, earlier, models } =
+    await readModel(model, days);
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -239,7 +281,7 @@ export default async function ModelPage({
       .filter((offer) => modelKey(offer) === key)
       .map((offer) => ({ seller, offer })),
   );
-  const stat = collector.models.find((item) => modelKey(item) === key);
+  const stat = models.find((item) => modelKey(item) === key);
   const previous =
     !earlier || earlier.error
       ? null
@@ -260,12 +302,11 @@ export default async function ModelPage({
         ])}
         directory={directoryHref(PAGES.models, query, 'models')}
         days={days}
-        closed={query.closed}
       />
       <SectionTitle
         id={PAGING.anchors.models}
         title={`Activity, ${displayRange(days)}`}
-        meta={query.closed ? 'Completed days' : undefined}
+        meta={`Buyer first token, engine speed and unserved demand: ${completeDaysText(days)}`}
         range={{ section: 'models', days }}
       />
       {collector.error ? (
@@ -276,7 +317,7 @@ export default async function ModelPage({
         <ModelActivity
           stat={stat}
           previous={previous}
-          days={collector.days}
+          days={complete.days}
           modelId={model.modelId}
         />
       )}
@@ -289,7 +330,7 @@ export default async function ModelPage({
         history={history}
         bySeller
         sellers={sellerIdentities(discovery, history)}
-        overview={<ModelPrices history={history} />}
+        overview={<ModelPrices history={history} zone={range.format.zone} />}
       />
     </PageFrame>
   );

@@ -43,7 +43,6 @@ export interface ExplorerQuery {
   path: string;
   days: RangeDays;
   ranges: SectionRanges;
-  closed?: boolean;
   sorts: TableSorts;
   verified: boolean;
   before: string | null;
@@ -92,6 +91,8 @@ const TABLE_PAGES: Record<PagedTable, string> = {
   demand: PAGES.stats,
   chainDaily: PAGES.stats,
   transactions: PAGES.transactions,
+  utcDaily: PAGES.stats,
+  chainUtcDaily: PAGES.stats,
 };
 const MOVED_PARAMS: (readonly [string, string])[] = [
   ...PAGED_TABLES.map(
@@ -170,14 +171,6 @@ export function readQuery(source: SearchSource, path = '/'): ExplorerQuery {
       (path === PAGES.stats ? ranges[tab] : undefined) ??
       parseRange(readParam(source, RANGE.param)),
     ranges,
-    ...(path === PAGES.stats ||
-    ((path === PAGES.models ||
-      path === PAGES.sellers ||
-      path.startsWith(`${PAGES.models}/`) ||
-      path.startsWith(`${PAGES.sellers}/`)) &&
-      readParam(source, RANGE.closedParam) === '1')
-      ? { closed: true }
-      : {}),
     sorts,
     verified:
       readParam(source, IDENTITY.verifiedParam) === IDENTITY.verifiedValue,
@@ -201,7 +194,6 @@ export function queryHref(
   const params = new URLSearchParams();
   if (query.tab === 'payments') params.set(STATS.tabParam, query.tab);
   if (query.metric) params.set(STATS.metricParam, query.metric);
-  if (query.closed) params.set(RANGE.closedParam, '1');
   if (days !== RANGE.defaultDays) params.set(RANGE.param, rangeValue(days));
   for (const section of RANGE_SECTIONS) {
     const shown = ranges[section];
@@ -287,10 +279,7 @@ export function directoryHref(
   query: ExplorerQuery,
   section: RangeSection,
 ) {
-  return queryHref(
-    { ...readQuery({}, path), closed: query.closed },
-    { days: rangeOf(query, section) },
-  );
+  return queryHref(readQuery({}, path), { days: rangeOf(query, section) });
 }
 
 export function sectionRangeHref(
@@ -303,7 +292,16 @@ export function sectionRangeHref(
   if (path === PAGES.stats)
     return queryHref(
       { ...query, ranges: {} },
-      { days, pages: { daily: 1, demand: 1, chainDaily: 1 } },
+      {
+        days,
+        pages: {
+          daily: 1,
+          demand: 1,
+          chainDaily: 1,
+          utcDaily: 1,
+          chainUtcDaily: 1,
+        },
+      },
     );
   const pages = Object.fromEntries(
     RANGE.sections[section].tables.map((table) => [table, 1]),
