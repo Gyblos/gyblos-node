@@ -35,6 +35,7 @@ import {
   sideFigures,
   summarizeUsage,
   unservedBaseline,
+  unservedTotal,
   type SideFigures,
 } from '../lib/usage';
 import type { readComparison } from './activity-report';
@@ -249,7 +250,7 @@ export async function UsageSection({
   const models = demand?.demand.length ? (await discovery).models : {};
   const change = reportChanges(report);
   const unserved = {
-    total: demand?.unserved ?? null,
+    total: complete.error ? null : unservedTotal(complete.days),
     change: read.unservedChange,
   };
   return (

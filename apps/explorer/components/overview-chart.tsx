@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { STATS, type BucketUnit } from '../lib/constants';
 import { compact } from '../lib/overview-activity';
 import { readQuery } from '../lib/paging';
-import type { PeriodBar } from '../lib/period-bars';
+import { barNote, type PeriodBar } from '../lib/period-bars';
 import type { RangeDays } from '../lib/range';
 import { Flow, type FlowValue } from './board/animated-number';
 import { ChartReadout } from './board/chart-readout';
@@ -74,7 +74,7 @@ function pointDetail(
   if (!point)
     return metric === 'paidOut' ? props.paymentNote : props.receiptNote;
   const status = point[metric] === null ? 'No observation' : '';
-  const note = metric === 'paidOut' ? point.paidNote : point.note;
+  const note = barNote(point, metric);
   return [point.day, note, status].filter(Boolean).join(' · ');
 }
 
@@ -121,6 +121,7 @@ export function OverviewChart(props: OverviewChartProps) {
               ...row,
               value: row[selected] === null ? null : Number(row[selected]),
               amount: row[selected],
+              detail: barNote(row, selected),
             }))}
             label={label}
             kind={kind}

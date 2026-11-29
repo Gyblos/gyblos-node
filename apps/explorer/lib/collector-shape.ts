@@ -59,6 +59,7 @@ export interface NetworkDay extends WindowDay {
     routes: { direct: number; relay: number; unknown: number };
   } | null;
   demand: { modelId: string; requests: number }[];
+  demandTotal?: number | null;
 }
 // Output tokens per second of generation, from engines that report their generation time: the lower
 // bound of the bucket holding the median, null without samples. The explorer reads the median only.
@@ -286,6 +287,12 @@ export function parseNetworkDay(value: unknown): UtcNetworkDay {
           ),
         }
       : null,
+    demandTotal: nullable(source.demandTotal, (present) => {
+      const total = num(present, 'day.demandTotal');
+      if (!Number.isSafeInteger(total) || total < 0)
+        throw new SourceShapeError('day.demandTotal');
+      return total;
+    }),
     demand: list(source.demand, 'demand').map((entry) => {
       const model = counts(
         entry,

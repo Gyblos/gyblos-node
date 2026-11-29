@@ -99,6 +99,8 @@ void test('unserved demand changes against the previous complete UTC days', asyn
         free: null,
         paid: null,
         observed: null,
+        coverage: { state: 'final' },
+        demandTotal: url.searchParams.get('to') === '2026-11-17' ? 80 : 100,
         demand: demand(url.searchParams.get('to') === '2026-11-17' ? 80 : 100),
       },
     ],

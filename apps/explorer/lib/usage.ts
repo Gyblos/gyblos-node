@@ -9,6 +9,7 @@ import type {
 import {
   ALL_TIME,
   COVERAGE_NOTES,
+  COVERAGE_STATES,
   DISPLAY,
   type BucketUnit,
   type CoverageState,
@@ -125,16 +126,34 @@ export function relayText(day: NetworkDay): string {
   return routes && routed ? percent(routes.relay / routed) : '—';
 }
 
+export function unservedTotal(days: readonly NetworkDay[]): number | null {
+  const totals = days.flatMap((day) =>
+    day.demandTotal == null ? [] : [day.demandTotal],
+  );
+  return totals.length ? totals.reduce((sum, value) => sum + value, 0) : null;
+}
+
+function measuredDemand(days: readonly NetworkDay[]): number | null {
+  if (!days.length) return null;
+  let total = 0;
+  for (const day of days) {
+    if (day.coverage !== COVERAGE_STATES.FINAL || day.demandTotal == null)
+      return null;
+    total += day.demandTotal;
+  }
+  return total;
+}
+
 export function unservedBaseline(
   current: CompleteDays,
   previous: CompleteDays | null,
 ) {
   if (!previous || current.error || previous.error) return null;
   if (!current.version || current.version !== previous.version) return null;
-  const now = summarizeUsage(current);
-  const then = summarizeUsage(previous);
-  return now.active.some((day) => demandOf(day).length) && then.unserved > 0
-    ? { current: now.unserved, previous: then.unserved }
+  const now = measuredDemand(current.days);
+  const then = measuredDemand(previous.days);
+  return now !== null && then !== null && then > 0
+    ? { current: now, previous: then }
     : null;
 }
 

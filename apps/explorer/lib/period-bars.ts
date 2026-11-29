@@ -36,3 +36,8 @@ export function payoutNotes(
     paid[index] == null ? CHAIN_NOTES.unindexed : slot.note,
   );
 }
+
+export const barNote = (
+  bar: { note?: string; paidNote?: string },
+  metric: string,
+) => (metric === 'paidOut' ? bar.paidNote : bar.note);
