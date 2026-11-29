@@ -10,6 +10,7 @@ import {
 } from '@gyblos/core/constants';
 import {
   createPrivateReceiptCollector,
+  prepareCollectedReceipt,
   ReceiptCollectorError,
   type PrivateReceiptStore,
 } from '@gyblos/core/receipt-collector';
@@ -284,14 +285,20 @@ void test('collector has no queue and releases admission when backend work settl
     },
   };
   const collector = createPrivateReceiptCollector(store);
-  const pending = Array.from({ length: RECEIPT_COLLECTOR_LIMITS.active }, () =>
-    collectBytes(collector, receiptBytes(pair)),
+  const entries = await Promise.all(
+    Array.from({ length: RECEIPT_COLLECTOR_LIMITS.active + 1 }, () =>
+      prepareCollectedReceipt(receiptBytes(pair)),
+    ),
   );
+  const pending = entries
+    .slice(0, RECEIPT_COLLECTOR_LIMITS.active)
+    .map((entry) => collector.collectEntry(entry));
   const settled = Promise.allSettled(pending);
   try {
-    await assert.rejects(collectBytes(collector, receiptBytes(pair)), {
-      code: CODES.BUSY,
-    });
+    await assert.rejects(
+      collector.collectEntry(entries[RECEIPT_COLLECTOR_LIMITS.active]!),
+      { code: CODES.BUSY },
+    );
   } finally {
     release();
   }
