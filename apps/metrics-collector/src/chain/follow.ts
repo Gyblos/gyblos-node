@@ -164,10 +164,15 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
   let newest = until;
   let failure: unknown;
   let deallocSlot: number | null = null;
+  let deallocPrev = until;
+  let deallocSlotDone = false;
   let interrupted = false;
   try {
     for (const entry of [...page].reverse()) {
-      if (deallocSlot !== null && entry.slot > deallocSlot) break;
+      if (deallocSlot !== null && entry.slot > deallocSlot) {
+        deallocSlotDone = true;
+        break;
+      }
       if (!entry.failed) {
         if (
           read.length >= CHAIN_INDEX.maxReadsPerChannelPoll ||
@@ -178,15 +183,19 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
         }
         const tx = await readTransaction(run, entry.signature);
         read.push(tx);
-        if (deallocSlot === null && tx.zeroedAccounts.includes(channel))
+        if (deallocSlot === null && tx.zeroedAccounts.includes(channel)) {
           deallocSlot = entry.slot;
+          deallocPrev = newest;
+        }
       }
       newest = entry.signature;
     }
+    if (deallocSlot !== null && !interrupted) deallocSlotDone = true;
   } catch (error) {
     failure = error;
   }
-  const deallocated = deallocSlot !== null && !failure && !interrupted;
+  if (deallocSlot !== null && !deallocSlotDone) newest = deallocPrev;
+  const deallocated = deallocSlotDone && !failure;
   if (!run.leaseLost) {
     const owned = await ownedBatch(
       run.orm,
