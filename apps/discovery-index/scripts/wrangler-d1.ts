@@ -32,10 +32,6 @@ export function compileSql(build: (database: DiscoveryDatabase) => SQLWrapper) {
   ).sql;
 }
 
-// npm's npx script beside this Node binary, run by that binary: the same on every platform, with no shell
-// (SQL never meets a command interpreter) and no npx.cmd, which Node does not spawn without one. Node's
-// installers and version managers place npm at node_modules/npm next to node.exe on Windows and at
-// lib/node_modules/npm under the prefix elsewhere; macOS and Linux fall back to npx on PATH.
 function installedWrangler(): string {
   const manifest: unknown = JSON.parse(
     readFileSync(
@@ -52,6 +48,10 @@ function installedWrangler(): string {
   return `wrangler@${version}`;
 }
 
+// npm's npx script beside this Node binary, run by that binary: the same on every platform, with no shell
+// (SQL never meets a command interpreter) and no npx.cmd, which Node does not spawn without one. Node's
+// installers and version managers place npm at node_modules/npm next to node.exe on Windows and at
+// lib/node_modules/npm under the prefix elsewhere; macOS and Linux fall back to npx on PATH.
 export function wranglerLaunch(
   platform: NodeJS.Platform,
   execPath: string,

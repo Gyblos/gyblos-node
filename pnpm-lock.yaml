@@ -277,6 +277,10 @@ importers:
       hono:
         specifier: 4.13.18
         version: 4.13.18
+    devDependencies:
+      wrangler:
+        specifier: 4.164.0
+        version: 4.164.0(@types/node@26.6.6)
 
   apps/docs:
     dependencies:

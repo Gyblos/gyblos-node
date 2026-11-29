@@ -43,5 +43,8 @@
     "@gyblos/runtime": "workspace:*",
     "hono": "4.13.18",
     "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "wrangler": "4.164.0"
   }
 }
