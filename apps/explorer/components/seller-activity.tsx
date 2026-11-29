@@ -14,6 +14,7 @@ import { count, pricePerMtok, usdcDecimal } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
 import { displayRange } from '../lib/range';
+import { requestTimeZone } from '../lib/request-time-zone';
 import {
   modelsNote,
   modelsServedText,
@@ -314,9 +315,10 @@ export async function SellerActivity({
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'activity');
-  const [stats, snapshot] = await Promise.all([
+  const [stats, snapshot, { format }] = await Promise.all([
     getSellerStats(nodeId, days, query.closed),
     getDiscovery(),
+    requestTimeZone(),
   ]);
   const offers = snapshot.error ? [] : sellerProfile(nodeId, snapshot).offers;
   const totals = sellerTotals(stats.days);
@@ -331,7 +333,7 @@ export async function SellerActivity({
         <>
           <SectionTitle
             title="Activity"
-            meta={`${query.closed ? 'Completed days · ' : ''}${usageMeta(days, stats.aggregatedAt, false)}`}
+            meta={`${query.closed ? 'Completed days · ' : ''}${usageMeta(days, stats.aggregatedAt, false, format)}`}
             range={{ section: 'activity', days }}
           />
           <Figures totals={totals} served={stats.models.length} />

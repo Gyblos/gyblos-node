@@ -4,6 +4,7 @@ import { HELP_TEXT } from '../lib/config';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { sellerProfile } from '../lib/seller-profile';
 import { cx } from './board/cx';
 import { SURFACE } from './board/styles';
@@ -56,7 +57,10 @@ export async function SellerTxs({
         the discovery index publishes only while the seller is online.
       </Note>
     );
-  const page = await getTransactionTable(query, profile.owner);
+  const [page, { format }] = await Promise.all([
+    getTransactionTable(query, profile.owner),
+    requestTimeZone(),
+  ]);
   if (page.error) return <Unavailable title={TITLE} anchors={ANCHORS} />;
   return (
     <>
@@ -86,7 +90,7 @@ export async function SellerTxs({
         )}
         {page.transactions.map((tx) => {
           const row = txRow(tx, NO_OWNERS, page.treasury);
-          return <TxLine key={row.key} row={row} />;
+          return <TxLine key={row.key} row={row} format={format} />;
         })}
       </Table>
     </>

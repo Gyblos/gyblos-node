@@ -3,6 +3,9 @@
 // picks a point, so leaving the bars never shows the first day. Pure, no I/O.
 const INDEX = /^\d+$/;
 
+export const pointName = (point: { day: string; label?: string }) =>
+  point.label ?? point.day;
+
 export function hoveredPoint<T>(
   points: readonly T[],
   index: number | string | null | undefined,

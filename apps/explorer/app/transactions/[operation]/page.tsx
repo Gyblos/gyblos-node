@@ -18,7 +18,8 @@ import {
 import { explorerTxUrl } from '../../../lib/config';
 import { PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { count } from '../../../lib/format';
+import { count, type ZoneFormat } from '../../../lib/format';
+import { requestTimeZone } from '../../../lib/request-time-zone';
 import {
   githubByNode,
   namesByNode,
@@ -30,12 +31,14 @@ export const dynamic = 'force-dynamic';
 function OperationFields({
   tx,
   row,
+  format,
 }: {
   tx: ChainTx;
   row: ReturnType<typeof txRow>;
+  format: ZoneFormat;
 }) {
   const fields = [
-    ['Time', row.time],
+    ['Time', format.zoned(row.at)],
     ['Slot', count(tx.slot)],
     ['Instruction', count(tx.instructionIndex)],
     ['Amount (USDC)', row.amount],
@@ -77,9 +80,10 @@ export default async function OperationPage({
   const id = (await params).operation;
   const before = operationBefore(id);
   if (!before) notFound();
-  const [page, snapshot] = await Promise.all([
+  const [page, snapshot, { format }] = await Promise.all([
     getChainTxs(before),
     getDiscovery(),
+    requestTimeZone(),
   ]);
   if (page.error)
     return (
@@ -101,7 +105,7 @@ export default async function OperationPage({
         <OperationChip kind={row.kind} />
         <p className="break-all font-mono text-sm">{tx.signature}</p>
         <dl className="grid grid-cols-2 gap-5 md:grid-cols-4">
-          <OperationFields tx={tx} row={row} />
+          <OperationFields tx={tx} row={row} format={format} />
           <div>
             <dt className="text-sm text-muted">Channel</dt>
             <dd className="font-mono">

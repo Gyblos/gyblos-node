@@ -63,8 +63,6 @@ export const DISPLAY = {
   addressTail: 4,
   // Digits of a short transaction signature on each side of the ellipsis.
   signatureEdge: 6,
-  // "YYYY-MM-DD HH:MM" from an ISO timestamp.
-  minutePrecision: 16,
   // Uptime windows shown, in days.
   dayWindow: 1,
   weekWindow: 7,
@@ -222,6 +220,17 @@ export const RANGE = {
   // "YYYY-MM-DD" from an ISO timestamp.
   dayPrecision: 10,
 } as const;
+
+export const TIME_ZONE = {
+  cookie: 'gyblos_tz',
+  separator: '|',
+  modes: { LOCAL: 'local', UTC: 'utc' },
+  utc: 'UTC',
+  maxLength: 64,
+  maxAgeSeconds: 31_536_000,
+} as const;
+export type TimeZoneMode =
+  (typeof TIME_ZONE.modes)[keyof typeof TIME_ZONE.modes];
 
 // The open page refreshes its data in place: the discovery index changes within seconds, the
 // collector's aggregates every 10 minutes (its cron), so once a minute is fresh enough. Only a visible

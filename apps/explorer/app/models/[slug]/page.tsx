@@ -27,7 +27,7 @@ import type {
   Seller,
 } from '../../../lib/discovery';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { count, percent, pricePerMtok, utc } from '../../../lib/format';
+import { count, percent, pricePerMtok } from '../../../lib/format';
 import { modelView } from '../../../lib/model-catalog';
 import { modelNow } from '../../../lib/model-page';
 import {
@@ -48,6 +48,7 @@ import {
   type ExplorerQuery,
 } from '../../../lib/paging';
 import { displayRange } from '../../../lib/range';
+import { requestTimeZone } from '../../../lib/request-time-zone';
 import {
   githubByNode,
   namesByNode,
@@ -102,7 +103,7 @@ const OFFER_HEAD = [
 ];
 const weekUptime = (seller: Seller) => uptimeRatio(seller, DISPLAY.weekWindow);
 
-function OffersTable({
+async function OffersTable({
   discovery,
   offers,
   query,
@@ -112,6 +113,7 @@ function OffersTable({
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'models');
+  const { format } = await requestTimeZone();
   const accounts = githubByNode(discovery.network);
   const names = namesByNode(discovery.network);
   const page = pagedRows(query, 'sellers', offers, !discovery.error, {
@@ -125,7 +127,7 @@ function OffersTable({
       <SectionTitle
         id="sellers"
         title="Current offers"
-        meta={`As of ${utc(discovery.datedAt ?? discovery.generatedAt)}`}
+        meta={`As of ${format.zoned(discovery.datedAt ?? discovery.generatedAt)}`}
       />
       <Table
         minWidth={DISPLAY.defaultTable}

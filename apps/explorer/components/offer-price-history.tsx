@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 
-import { utcMinute } from '../lib/format';
 import { pickModels, type CatalogModels } from '../lib/model-catalog';
 import type { getOfferPriceHistory } from '../lib/offer-price-history';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { OfferPriceCharts, type SellerIdentity } from './offer-price-charts';
 import { SectionTitle, Unavailable } from './ui';
 
 type History = Awaited<ReturnType<typeof getOfferPriceHistory>>;
 
-export function OfferPriceHistory({
+export async function OfferPriceHistory({
   history,
   bySeller = false,
   models,
@@ -22,19 +22,21 @@ export function OfferPriceHistory({
   overview?: ReactNode;
 }) {
   const title = 'Published offer prices';
+  const { format } = await requestTimeZone();
   if (history.error)
     return <Unavailable title={title} anchors={['price-history']} />;
   return (
     <section id="price-history">
       <SectionTitle
         title={title}
-        meta={utcMinute(history.from) + ' – ' + utcMinute(history.to)}
+        meta={`${format.minute(history.from)} – ${format.minute(history.to)}`}
       />
       {overview}
       {history.series.length ? (
         <OfferPriceCharts
           series={history.series}
           bySeller={bySeller}
+          zone={format.zone}
           sellers={sellers}
           models={
             models &&
