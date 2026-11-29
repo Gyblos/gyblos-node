@@ -222,3 +222,20 @@ void test('an offer period across a fall-back change reads forward with its offs
   assert.equal(bar?.tick, '01:55');
   assert.equal(bar?.amount, '1');
 });
+
+void test('offer periods in UTC keep the suffix-free wording', () => {
+  const [bar] = offerPricePoints(
+    [
+      {
+        at: Date.UTC(2026, 10, 1, 5, 55),
+        end: Date.UTC(2026, 10, 1, 6, 5),
+        input: 1_000_000n,
+        output: 2_000_000n,
+      },
+    ],
+    'output',
+    zoneFormat('UTC'),
+  );
+  assert.equal(bar?.label, '2026-11-01 05:55');
+  assert.equal(bar?.detail, 'Through 2026-11-01 06:05');
+});

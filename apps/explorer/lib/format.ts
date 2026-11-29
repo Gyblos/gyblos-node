@@ -105,6 +105,7 @@ export interface ZoneFormat {
   minute: (ms: number | null) => string;
   offset: (at: number) => string;
   zoned: (ms: number | null) => string;
+  stamp: (ms: number | null) => string;
 }
 
 function formatters(zone: string) {
@@ -144,11 +145,14 @@ export function zoneFormat(requested: string): ZoneFormat {
         .formatToParts(at)
         .find((part) => part.type === 'timeZoneName')?.value ?? '',
     );
+  const zoned = (ms: number | null) =>
+    ms ? `${minute(ms)} ${offset(ms)}` : '—';
   return {
     zone: built.zone,
     minute,
     offset,
-    zoned: (ms) => (ms ? `${minute(ms)} ${offset(ms)}` : '—'),
+    zoned,
+    stamp: built.zone === TIME_ZONE.utc ? minute : zoned,
   };
 }
 

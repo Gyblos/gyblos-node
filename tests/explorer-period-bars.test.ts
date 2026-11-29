@@ -17,6 +17,8 @@ void test('closed-day charts use measured half hours and withhold unreconciled t
   assert.equal(bars[1]?.requests, 0);
   assert.equal(bars[0]?.paidOut, '0.000003');
   assert.equal(periodBars([point], 1, [], utc)[0]?.tokens, null);
+  assert.equal(bars[0]?.day, '2026-11-24 00:00');
+  assert.equal(bars[47]?.day, '2026-11-24 23:30');
 });
 
 void test('weekly charts divide each day into four six-hour blocks with two bars each', () => {

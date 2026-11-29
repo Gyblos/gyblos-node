@@ -63,7 +63,6 @@ export const DISPLAY = {
   addressTail: 4,
   // Digits of a short transaction signature on each side of the ellipsis.
   signatureEdge: 6,
-  // "YYYY-MM-DD HH:MM" from an ISO timestamp.
   // Uptime windows shown, in days.
   dayWindow: 1,
   weekWindow: 7,
