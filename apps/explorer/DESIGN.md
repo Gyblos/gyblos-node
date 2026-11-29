@@ -130,8 +130,11 @@ whole bar fits (md and up), and below that a menu-icon trigger at the far
 right of the utility cluster opens a floating popover — the same menu
 surface as selects — whose rows pair each page label with a one-line
 description and mark the current page. Header controls read flat (no box)
-until hover, and the wordmark collapses below 22 rem so the smallest
-screens keep only the utility cluster.
+until hover, and the brand mark collapses below 22 rem so the smallest
+screens keep only the utility cluster. The brand is the official Gyblos
+mark only — the `g>` glyph in the theme's ink color over the `brand-blue`
+bar (`components/brand-mark.tsx`, from the approved brand kit) — with no
+wordmark.
 
 Selected surfaces signal with a softened accent — a `ring-signal/50` inset
 ring — rather than a full-strength signal outline, so selection reads without

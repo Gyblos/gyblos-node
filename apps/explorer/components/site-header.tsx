@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { BrandMark } from './brand-mark';
 import { LiveRefresh } from './live-refresh';
 import { NavLinks, NavMenu } from './nav-links';
 import { NetworkSelect } from './network-select';
@@ -12,9 +13,10 @@ export function SiteHeader({ crumb }: { crumb?: ReactNode }) {
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <Link
             href="/"
-            className="flex items-baseline gap-3 max-[22rem]:hidden"
+            aria-label="gyblos explorer home"
+            className="flex items-center gap-3 max-[22rem]:hidden"
           >
-            <span className="text-title-2-medium tracking-tight">gyblos</span>
+            <BrandMark className="size-[22px] text-ink" />
           </Link>
           {crumb ? (
             <>
