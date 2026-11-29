@@ -24,6 +24,18 @@ The desktop and guided buyer use a payment session for priced quotes. Existing
 profiles with a positive ceiling require the
 [session settings](payment-sessions.md#explicit-startup-policy).
 
+## Paid-v2 channel parameters
+
+Every paid-v2 channel uses `UPTO_CHANNEL_SETTINGS` in
+`packages/config/src/solana-programs.ts`. Buyer and seller must agree on all of
+them, or the buyer's signed open never verifies on the seller. The 300-second
+withdraw delay covers the 120-second payload, the SDK's 60-second accepted
+expiry slack and a settlement margin; legacy v1 channels keep
+`PAYMENT_LIMITS.withdrawDelay`. The module sits apart from
+`packages/config/src/network.ts` because it imports the Solana program SDKs:
+`network.ts` holds plain chain facts that the metrics collector Worker bundles
+without them (`tests/metrics-collector-bundle.test.ts`).
+
 ## Seller-sponsored channel transaction limits
 
 Paid-v2 channel openings, top-ups and SDK settlement signing share

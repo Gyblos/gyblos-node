@@ -5,8 +5,8 @@ import {
   COMMITMENT,
   DEVNET_GENESIS,
   DEVNET_USDC,
-  TOKEN_PROGRAM_ADDRESS,
 } from '@gyblos/config/network';
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 import {
