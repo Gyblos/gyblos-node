@@ -264,6 +264,25 @@ void test('low-probability empty reference alternatives do not reject usable can
   assert.equal(calls, 1);
 });
 
+void test('an empty reference alternative below a matching candidate does not reject the point', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-ref-'));
+  try {
+    const { signed } = await runReferenceVerification(home, {
+      tag: 'qwen3:1.7b',
+      digest: DIGEST,
+      candidates: async () => [
+        { token: ' word', logprob: -0.1 },
+        { token: '', logprob: -0.2 },
+        { token: ' unlikely', logprob: -0.3 },
+      ],
+      confirm: async () => {},
+    });
+    assert.equal(signed.result.verdict, MODEL_VERIFICATION_VERDICTS.PASS);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 void test('a decision-changing empty reference alternative is unavailable', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-ref-'));
   try {
