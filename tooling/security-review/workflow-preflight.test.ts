@@ -67,10 +67,16 @@ void test('preflight stops the review when OpenAI refuses quota, key or model', 
     [
       429,
       '{"error":{"code":"insufficient_quota","message":"canary"}}',
-      'quota',
+      'insufficient_quota',
     ],
-    [401, '{"error":{"code":"invalid_api_key"}}', 'invalid_key'],
-    [404, '{"error":{"code":"model_not_found"}}', 'unavailable_model'],
+    [
+      429,
+      '{"error":{"code":"billing_hard_limit_reached"}}',
+      'insufficient_quota',
+    ],
+    [401, '{"error":{"code":"invalid_api_key"}}', 'invalid_api_key'],
+    [401, '{"error":{"code":null}}', 'invalid_api_key'],
+    [404, '{"error":{"code":"model_not_found"}}', 'model_unavailable'],
   ] as const) {
     const result = await runPreflight(code, { status, body });
     assert.equal(result.exit, 1, reason);
@@ -94,13 +100,17 @@ void test('preflight lets the review run on success or an unclassified failure',
   const sent = await runPreflight(code, { status: 200, body: '{}' });
   assert.equal(sent.requests.length, 1);
   assert.equal(sent.requests[0]?.url, 'https://api.openai.com/v1/responses');
-  assert.equal(
-    JSON.parse(sent.requests[0]?.body ?? '').model,
-    'synthetic-model',
-  );
-  const empty = await runPreflight(code, { status: 200, body: '{}' }, {});
-  assert.equal(empty.requests.length, 0);
-  assert.equal(empty.output, '');
+  assert.deepEqual(JSON.parse(sent.requests[0]?.body ?? ''), {
+    model: 'synthetic-model',
+    input: 'ok',
+    max_output_tokens: 16,
+    store: false,
+  });
+  for (const env of [{}, { OPENAI_API_KEY: 'sk-synthetic' }]) {
+    const empty = await runPreflight(code, { status: 200, body: '{}' }, env);
+    assert.equal(empty.requests.length, 0);
+    assert.equal(empty.output, '');
+  }
 });
 
 void test('preflight runs before any checkout and its reason selects the failed step', async () => {
@@ -110,7 +120,7 @@ void test('preflight runs before any checkout and its reason selects the failed 
   assert.ok(step < content.indexOf('Checkout trusted runner'));
   assert.match(
     content,
-    /steps\.preflight\.outputs\.reason \|\|\n\s*steps\.trusted/,
+    /steps\.preflight\.outputs\.reason \|\|\n\s*steps\.preflight\.outcome == 'failure' && 'preflight' \|\|\n\s*steps\.trusted/,
   );
 });
 
