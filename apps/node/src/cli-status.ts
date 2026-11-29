@@ -318,7 +318,7 @@ export async function statusCommand(
   );
   if (await legacyService(system))
     output.stdout(
-      `  This service was installed by an older release: reinstall it with \`${sellerCommand(runMode(output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(output.env), 'seller service install')}\`.\n`,
+      `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(output.env), 'seller service install')}\`.\n`,
     );
   output.stdout(line('daemon', daemonLine(daemon)));
   for (const offer of status?.offers ?? [])

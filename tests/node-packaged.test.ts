@@ -238,7 +238,7 @@ void test('seller status asks to reinstall a service written by an older release
     const old = await status(home, system(home));
     assert.match(
       old.stdout,
-      /installed by an older release: reinstall it with `pnpm gyblos seller service uninstall`/,
+      /installed by an older release, or its definition cannot be read: reinstall it with `pnpm gyblos seller service uninstall`/,
     );
     await writeFile(
       join(home.account, UNIT),
@@ -264,4 +264,10 @@ void test('seller status asks to reinstall a service written by an older release
     assert.match((await status(home, mac)).stdout, /older release/);
     await agent('    <string>seller</string>\n    <string>start</string>\n');
     assert.doesNotMatch((await status(home, mac)).stdout, /older release/);
+    await rm(join(home.account, UNIT));
+    await mkdir(join(home.account, UNIT));
+    assert.match(
+      (await status(home, system(home))).stdout,
+      /or its definition cannot be read: reinstall it/,
+    );
   }));

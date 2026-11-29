@@ -167,8 +167,11 @@ export async function legacyService(
       definition.includes(LEGACY_SERVICE_ENTRY) ||
       startsBareDaemon(definition, kind)
     );
-  } catch {
-    return false;
+  } catch (error) {
+    return (
+      (error as NodeJS.ErrnoException).code !== 'ENOENT' &&
+      (kind === SERVICE_KINDS.SYSTEMD_USER || kind === SERVICE_KINDS.LAUNCHD)
+    );
   }
 }
 
