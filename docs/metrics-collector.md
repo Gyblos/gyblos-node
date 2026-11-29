@@ -1079,7 +1079,7 @@ migrations to the remote database only with founder approval.
 | `src/schema-aggregates.ts`     | `0008_day_coverage.sql`               | `collector_agg_days`, an index on `first_day`                                                                                                       |
 | `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql` | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying         |
 | `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`      | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once after deploying the version that stops them |
-| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`    | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows; not yet applied remotely, which needs founder approval     |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`    | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                             |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
