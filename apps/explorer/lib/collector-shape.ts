@@ -3,6 +3,7 @@
 import {
   COVERAGE_NOTES,
   COVERAGE_STATES,
+  UNITS,
   type CoverageState,
 } from './constants';
 import type { Latency } from './latency';
@@ -357,4 +358,16 @@ export function parseSellerDays(value: unknown): UtcSellerDay[] {
       paid: nullable(day.paid, (present) => sellerSide(present, 'paid')),
     };
   });
+}
+
+export function parseHistoryStart(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value % UNITS.msPerDay !== 0
+  )
+    throw new SourceShapeError('network.historyStart');
+  return value;
 }

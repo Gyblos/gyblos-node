@@ -3,7 +3,6 @@ import {
   COVERAGE_NOTES,
   COVERAGE_STATES,
   RANGE,
-  TIME_ZONE,
   UNITS,
   WINDOW,
   type BucketUnit,
@@ -78,30 +77,8 @@ const YEAR_LENGTH = 4;
 const hourCeil = (at: number) => Math.floor(at / HOUR) * HOUR + HOUR;
 const windowEnd = (now: number) => hourCeil(now - WINDOW.clockSkewMs);
 
-const DAY_FORMAT: Intl.DateTimeFormatOptions = {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-};
-const ISO_DAY_LOCALE = 'en-CA';
-
-function dayFormat(zone: string) {
-  try {
-    return new Intl.DateTimeFormat(ISO_DAY_LOCALE, {
-      ...DAY_FORMAT,
-      timeZone: zone,
-    });
-  } catch {
-    return new Intl.DateTimeFormat(ISO_DAY_LOCALE, {
-      ...DAY_FORMAT,
-      timeZone: TIME_ZONE.utc,
-    });
-  }
-}
-
 function localDays(zone: string) {
-  const format = dayFormat(zone);
-  const dayAt = (at: number) => format.format(at);
+  const dayAt = zoneFormat(zone).day;
   return {
     dayAt,
     opens: (hour: number) => dayAt(hour + HOUR - 1) !== dayAt(hour - 1),

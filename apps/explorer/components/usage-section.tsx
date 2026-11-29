@@ -12,7 +12,13 @@ import {
   type NetworkBuyers,
   type WindowDay,
 } from '../lib/collector';
-import { ALL_TIME, DISPLAY, PAGING, type BucketUnit } from '../lib/constants';
+import {
+  ALL_TIME,
+  DISPLAY,
+  PAGING,
+  RANGE,
+  type BucketUnit,
+} from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
@@ -179,8 +185,6 @@ function UsageCards({
   );
 }
 
-const WEEK = 7;
-
 async function readUsage(
   days: RangeDays,
   reportPromise: ReturnType<typeof readComparison>,
@@ -189,8 +193,8 @@ async function readUsage(
   const [report, complete, recent, before, range] = await Promise.all([
     reportPromise,
     getCompleteDays(days),
-    all ? getCompleteDays(WEEK) : null,
-    getCompleteDays(all ? WEEK : days, true),
+    all ? getCompleteDays(RANGE.allComparisonDays) : null,
+    getCompleteDays(all ? RANGE.allComparisonDays : days, true),
     requestWindow(days),
   ]);
   return {

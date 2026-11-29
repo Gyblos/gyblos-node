@@ -225,6 +225,7 @@ export const RANGE = {
   },
   dayParam: '24h',
   presets: [1, 7, 30, ALL_TIME],
+  allComparisonDays: 7,
   defaultDays: ALL_TIME,
   legacyRange: '90',
   // "YYYY-MM-DD" from an ISO timestamp.

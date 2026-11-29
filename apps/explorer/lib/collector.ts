@@ -6,6 +6,7 @@ import { cache } from 'react';
 import {
   aggregatedAt,
   optionalNetworkBuyers,
+  parseHistoryStart,
   parseModel,
   parseNetworkDay,
   parseWindowRows,
@@ -14,11 +15,10 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
-import { UNITS } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
-import { list, SourceShapeError } from './validate';
+import { list } from './validate';
 
 export type {
   NetworkBuyers,
@@ -35,18 +35,6 @@ export interface WindowNetwork {
   updated: number | null;
 }
 
-function historyStartOf(value: unknown): number | null {
-  if (value === undefined || value === null) return null;
-  if (
-    typeof value !== 'number' ||
-    !Number.isSafeInteger(value) ||
-    value < 0 ||
-    value % UNITS.msPerDay !== 0
-  )
-    throw new SourceShapeError('network.historyStart');
-  return value;
-}
-
 const version = (body: Record<string, unknown>) =>
   typeof body.formulaVersion === 'number' ? body.formulaVersion : null;
 
@@ -59,7 +47,7 @@ export async function getWindowNetwork(
     const body = await readWindow('network', window, withCuts);
     return {
       start: window.start,
-      historyStart: historyStartOf(body.historyStart),
+      historyStart: parseHistoryStart(body.historyStart),
       days: parseWindowRows(windowBuckets(body, window, withCuts), days),
       version: version(body),
       updated: aggregatedAt(body) || null,

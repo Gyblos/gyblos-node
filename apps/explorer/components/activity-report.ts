@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { dailyPayouts } from '../lib/chain-shape';
 import { getChainStats } from '../lib/chain-stats';
 import { getWindowNetwork } from '../lib/collector';
-import { ALL_TIME } from '../lib/constants';
+import { ALL_TIME, RANGE } from '../lib/constants';
 import { usdcDecimal, type ZoneFormat } from '../lib/format';
 import {
   comparableSource,
@@ -72,7 +72,6 @@ const readPeriod = cache(async (days: RangeDays, kind: PeriodKind) => {
 
 type Period = Awaited<ReturnType<typeof readPeriod>>;
 
-const WEEK = 7;
 export const interval = (
   slots: readonly Slot[],
   format: ZoneFormat,
@@ -133,7 +132,7 @@ function metrics(
 }
 
 export async function readComparison(days: RangeDays) {
-  const comparisonDays = days === ALL_TIME ? WEEK : days;
+  const comparisonDays = days === ALL_TIME ? RANGE.allComparisonDays : days;
   const [period, compared, previous] = await Promise.all([
     readPeriod(days, 'current'),
     readPeriod(comparisonDays, 'elapsed'),
