@@ -304,7 +304,9 @@ your browser's time zone name (such as `America/Santiago`). When you choose **UT
 choice, without the zone. The cookie lasts one year. The explorer server reads it only to show times in
 that zone and does not keep it. It has no identifier and is not used for analytics. To avoid it, block
 cookies for `explorer.gyblos.com`: times then show in UTC. Clearing it shows times in UTC until the page
-detects your zone again.
+detects your zone again. The zone's UTC offset decides the times at which the explorer's days and weeks
+start, and the explorer server sends those times to the collector when it reads the charts; it does not
+send the zone name or your IP address.
 
 ## Update checks [#update-checks]
 
