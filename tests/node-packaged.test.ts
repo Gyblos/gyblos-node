@@ -92,7 +92,7 @@ void test('packaged: the user unit runs the launcher from the home with no Node 
   for (const line of [
     'WorkingDirectory=/home/ana/.gyblos',
     'Environment="PATH=/usr/local/bin:/usr/bin:/bin"',
-    'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" start',
+    'ExecStart="/home/ana/.gyblos/app/current/bin/gyblos" seller start',
   ])
     assert.ok(lines.includes(line), line);
   assert.ok(!lines.some((line) => line.includes('tsx')));
@@ -105,7 +105,7 @@ void test('packaged: the launch agent execs the launcher after loading the envir
   }).contents;
   assert.match(
     contents,
-    /<string>\/home\/ana\/\.gyblos\/seller\.env<\/string>\s*<string>\/home\/ana\/\.gyblos\/app\/current\/bin\/gyblos<\/string>\s*<string>start<\/string>\s*<\/array>/,
+    /<string>\/home\/ana\/\.gyblos\/seller\.env<\/string>\s*<string>\/home\/ana\/\.gyblos\/app\/current\/bin\/gyblos<\/string>\s*<string>seller<\/string>\s*<string>start<\/string>\s*<\/array>/,
   );
   assert.match(
     contents,
