@@ -9,6 +9,7 @@ import {
   COLLECTOR_HEADERS,
   COLLECTOR_ROUTES,
   COLLECTOR_STATUS,
+  STATS_QUERY,
 } from './constants';
 import { dayBounds, dayOfTime, dayRange, type DayRange } from './days';
 import { rejection } from './http';
@@ -38,9 +39,9 @@ async function requestedRange(
   const nodeId = context.req.param('nodeId') ?? '';
   if (resource === COLLECTOR_ROUTES.STATS_SELLER && !NODE_ID.test(nodeId))
     return undefined;
-  const mode = context.req.queries('range');
-  const from = context.req.query('from');
-  const to = context.req.query('to');
+  const mode = context.req.queries(STATS_QUERY.range);
+  const from = context.req.query(STATS_QUERY.from);
+  const to = context.req.query(STATS_QUERY.to);
   if (!mode) return dayRange(from, to, now);
   const today = dayOfTime(now);
   const end = dayBounds(to ?? today);
@@ -48,7 +49,7 @@ async function requestedRange(
     mode.length !== 1 ||
     mode[0] !== AGGREGATES.allTimeRange ||
     from !== undefined ||
-    (context.req.queries('to')?.length ?? 0) > 1 ||
+    (context.req.queries(STATS_QUERY.to)?.length ?? 0) > 1 ||
     !end ||
     end.day > today
   )
@@ -62,32 +63,38 @@ async function requestedRange(
   };
 }
 
+type DayAnswer = (
+  reader: StatsReader,
+  range: DayRange,
+  context: Context,
+) => Promise<StatsEnvelope>;
+
+function register(
+  app: Hono,
+  reader: StatsReader | undefined,
+  now: () => number,
+  resource: StatsResource,
+  answer: DayAnswer,
+) {
+  app.get(resource, async (context) => {
+    if (!reader) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
+    const range = await requestedRange(context, reader, resource, now());
+    if (!range) return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
+    const body = await answer(reader, range, context);
+    context.header(
+      COLLECTOR_HEADERS.CACHE_CONTROL,
+      COLLECTOR_HEADER_VALUES.PUBLIC_STATS,
+    );
+    return context.json(body, COLLECTOR_STATUS.OK);
+  });
+}
+
 export function statsRoutes(
   app: Hono,
   reader: StatsReader | undefined,
   now: () => number,
   chainTxs?: ChainTxReader,
 ) {
-  function register<Answer extends StatsEnvelope>(
-    resource: StatsResource,
-    answer: (
-      reader: StatsReader,
-      range: DayRange,
-      context: Context,
-    ) => Promise<Answer>,
-  ) {
-    app.get(resource, async (context) => {
-      if (!reader) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
-      const range = await requestedRange(context, reader, resource, now());
-      if (!range) return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
-      const body = await answer(reader, range, context);
-      context.header(
-        COLLECTOR_HEADERS.CACHE_CONTROL,
-        COLLECTOR_HEADER_VALUES.PUBLIC_STATS,
-      );
-      return context.json(body, COLLECTOR_STATUS.OK);
-    });
-  }
   app.get(COLLECTOR_ROUTES.STATS_INTRADAY, async (context) => {
     if (!reader?.intraday)
       return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
@@ -100,14 +107,21 @@ export function statsRoutes(
     );
     return context.json({ rows }, COLLECTOR_STATUS.OK);
   });
-  register(COLLECTOR_ROUTES.STATS_NETWORK, (stats, range) =>
-    networkStats(stats, range, dayOfTime(now())),
-  );
-  register(COLLECTOR_ROUTES.STATS_MODELS, modelStats);
-  register(COLLECTOR_ROUTES.STATS_CHAIN, chainStats);
-  register(COLLECTOR_ROUTES.STATS_SELLER, (stats, range, context) =>
-    sellerStats(stats, context.req.param('nodeId') ?? '', range),
-  );
+  const routes: [StatsResource, DayAnswer][] = [
+    [
+      COLLECTOR_ROUTES.STATS_NETWORK,
+      (stats, range) => networkStats(stats, range, dayOfTime(now())),
+    ],
+    [COLLECTOR_ROUTES.STATS_MODELS, modelStats],
+    [COLLECTOR_ROUTES.STATS_CHAIN, chainStats],
+    [
+      COLLECTOR_ROUTES.STATS_SELLER,
+      (stats, range, context) =>
+        sellerStats(stats, context.req.param('nodeId') ?? '', range),
+    ],
+  ];
+  for (const [resource, answer] of routes)
+    register(app, reader, now, resource, answer);
   app.get(COLLECTOR_ROUTES.STATS_CHAIN_TXS, async (context) => {
     if (!chainTxs) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
     const url = new URL(context.req.url);
