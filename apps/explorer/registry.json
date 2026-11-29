@@ -317,7 +317,7 @@
       "name": "button",
       "type": "registry:component",
       "title": "Button",
-      "description": "The explorer's raw buttons as one component: month steppers and the section help button.",
+      "description": "The explorer's raw buttons as one component: month steppers, the section help button and the header's flat time-zone switch.",
       "registryDependencies": ["board-base"],
       "files": [
         {
