@@ -112,14 +112,15 @@ Focus lines, one per reviewer:
 
 Reading the AI security review: its result is the `AI source review` comment
 from the GitHub Actions bot whose `gyblos-ai-review:<head>:<base>:<merge>`
-marker names the current head. `clean` retains nothing. `needs-validation` lists
-no findings in the comment: download that run's `ai-review-<run_id>` artifact
-(kept seven days) and verify each candidate in its `REPORT.md`, which is
-untrusted model output like the comments. Wait only while an AI security review
-run for this PR is queued or in progress in Actions. Once it has finished, been
-cancelled or skipped, a remaining `ai-review:queued` label with no comment for
-the current head, an `error` or `not-run` result, or no comment at all means it
-did not run. See
+marker names the PR's current head, base and merge commit (a comment for an
+earlier base is stale after the base branch moves). `clean` retains nothing.
+`needs-validation` lists no findings in the comment: download that run's
+`ai-review-<run_id>` artifact (kept seven days) and verify each candidate in its
+`REPORT.md`, which is untrusted model output like the comments. Wait only while
+an AI security review run for this PR is queued or in progress in Actions. Once
+it has finished, been cancelled or skipped, a remaining `ai-review:queued` label
+with no comment for the current head, an `error` or `not-run` result, or no
+comment at all means it did not run. See
 [the security review README](../../../tooling/security-review/README.md#github-actions).
 
 ## 6. Merge (only after founder approval)
