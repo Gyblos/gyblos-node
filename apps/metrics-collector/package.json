@@ -18,7 +18,7 @@
     "./storage-memory": "./src/storage-memory.ts",
     "./ingest-observations": "./src/ingest-observations.ts",
     "./aggregate": "./src/aggregate.ts",
-    "./stats-read": "./src/stats-read.ts",
+    "./stats-reader": "./src/stats-reader.ts",
     "./stats-shape": "./src/stats-shape.ts",
     "./stats": "./src/stats.ts",
     "./stats-window": "./src/stats-window.ts",

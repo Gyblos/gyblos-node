@@ -4,12 +4,17 @@
 // make), the full detail. Settled USDC and fees come only from here, never from receipts.
 import { CHANNEL_PROGRAM, DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 
-import { CHAIN_AGGREGATE_SCOPES, CHAIN_INDEX } from './constants';
+import {
+  AGGREGATES,
+  ATOMIC_ZERO,
+  CHAIN_AGGREGATE_SCOPES,
+  CHAIN_INDEX,
+} from './constants';
 import { daysOf, type DayRange } from './days';
 import { envelope, fromRow, groupBy, type StatsEnvelope } from './stats';
 import type { ChainDayRow, ChainIndexState, StatsReader } from './stats-store';
-import type { WindowEnvelope } from './stats-window';
-import type { Bucket } from './windows';
+import { windowBounds, type WindowEnvelope } from './stats-window';
+import { bucketsOf, type Bucket, type StatsWindow } from './windows';
 
 export interface ChainSection {
   // Successful transactions with at least one instruction in scope.
@@ -66,7 +71,11 @@ export interface ChainWindowStats extends WindowEnvelope {
   buckets: ChainBucket[];
 }
 
-function section(row: ChainDayRow): ChainSection {
+type SectionRow = Omit<
+  ChainDayRow,
+  'day' | 'scope' | 'failed' | 'undecodable' | 'formulaVersion' | 'aggregatedAt'
+>;
+function section(row: SectionRow): ChainSection {
   return {
     transactions: row.transactions,
     instructions: {
@@ -121,6 +130,69 @@ export async function chainStats(
         gyblosClaimed: gyblos
           ? { ...section(gyblos), undecodable: gyblos.undecodable }
           : null,
+      };
+    }),
+  };
+}
+
+const emptySection: SectionRow = {
+  transactions: 0,
+  opens: 0,
+  settles: 0,
+  topUps: 0,
+  settleAndSeals: 0,
+  requestCloses: 0,
+  seals: 0,
+  distributes: 0,
+  reclaims: 0,
+  channels: 0,
+  payers: 0,
+  payees: 0,
+  depositedAtomic: ATOMIC_ZERO,
+  settledAtomic: ATOMIC_ZERO,
+  gyblosFeesAtomic: ATOMIC_ZERO,
+  programTreasuryAtomic: ATOMIC_ZERO,
+  refundedAtomic: ATOMIC_ZERO,
+  paidOutAtomic: ATOMIC_ZERO,
+};
+
+export async function chainWindowStats(
+  reader: StatsReader,
+  window: StatsWindow,
+  now: number,
+): Promise<ChainWindowStats> {
+  const rows = await reader.chainWindow(window);
+  const at = <T extends { bucket: number }>(list: readonly T[]) =>
+    new Map(list.map((row) => [row.bucket, row]));
+  const instructions = at(rows.instructions);
+  const undecodable = at(rows.undecodable);
+  const settled = at(rows.settled);
+  const payouts = at(rows.payouts);
+  return {
+    ...windowBounds(window),
+    formulaVersion: AGGREGATES.formulaVersion,
+    aggregatedAt: now,
+    network: DEVNET,
+    programId: CHANNEL_PROGRAM,
+    mint: DEVNET_USDC,
+    index: rows.index && {
+      ...rows.index,
+      historyFloorMs: CHAIN_INDEX.historyFloorMs,
+    },
+    buckets: bucketsOf(window).map((bucket, index): ChainBucket => {
+      const unread = undecodable.get(index)?.undecodable ?? 0;
+      const row: SectionRow = {
+        ...emptySection,
+        ...instructions.get(index),
+        ...settled.get(index),
+        ...payouts.get(index),
+      };
+      return {
+        ...bucket,
+        gyblosClaimed:
+          row.transactions + unread > 0
+            ? { ...section(row), undecodable: unread }
+            : null,
       };
     }),
   };

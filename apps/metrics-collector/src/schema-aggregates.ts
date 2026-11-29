@@ -111,6 +111,10 @@ export const aggSellerHourly = sqliteTable(
         table.paid,
       ],
     }),
+    index('collector_agg_seller_hourly_by_seller').on(
+      table.sellerNodeId,
+      table.hour,
+    ),
   ],
 );
 

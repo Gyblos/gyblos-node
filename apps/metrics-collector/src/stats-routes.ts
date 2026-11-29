@@ -19,7 +19,7 @@ import {
   sellerStats,
   type StatsEnvelope,
 } from './stats';
-import { chainStats } from './stats-chain';
+import { chainStats, chainWindowStats } from './stats-chain';
 import {
   chainTransactions,
   parseChainTxQuery,
@@ -27,6 +27,13 @@ import {
 } from './stats-chain-txs';
 import { intradayBounds } from './stats-intraday';
 import type { StatsReader, StatsResource } from './stats-store';
+import {
+  modelWindowStats,
+  networkWindowStats,
+  sellerWindowStats,
+  type WindowEnvelope,
+} from './stats-window';
+import { isWindowQuery, parseWindow, type StatsWindow } from './windows';
 
 const NODE_ID = /^[0-9a-f]{64}$/;
 
@@ -68,19 +75,46 @@ type DayAnswer = (
   range: DayRange,
   context: Context,
 ) => Promise<StatsEnvelope>;
+type WindowAnswer = (
+  reader: StatsReader,
+  window: StatsWindow,
+  context: Context,
+) => Promise<WindowEnvelope>;
+
+function requestedWindow(
+  context: Context,
+  resource: StatsResource,
+  now: number,
+): StatsWindow | undefined {
+  const nodeId = context.req.param('nodeId') ?? '';
+  return resource === COLLECTOR_ROUTES.STATS_SELLER && !NODE_ID.test(nodeId)
+    ? undefined
+    : parseWindow(
+        new URL(context.req.url),
+        now,
+        resource !== COLLECTOR_ROUTES.STATS_MODELS,
+      );
+}
 
 function register(
   app: Hono,
   reader: StatsReader | undefined,
   now: () => number,
   resource: StatsResource,
-  answer: DayAnswer,
+  answers: { day: DayAnswer; window: WindowAnswer },
 ) {
+  async function read(context: Context, stats: StatsReader) {
+    if (isWindowQuery(new URL(context.req.url))) {
+      const window = requestedWindow(context, resource, now());
+      return window && answers.window(stats, window, context);
+    }
+    const range = await requestedRange(context, stats, resource, now());
+    return range && answers.day(stats, range, context);
+  }
   app.get(resource, async (context) => {
     if (!reader) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
-    const range = await requestedRange(context, reader, resource, now());
-    if (!range) return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
-    const body = await answer(reader, range, context);
+    const body = await read(context, reader);
+    if (!body) return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
     context.header(
       COLLECTOR_HEADERS.CACHE_CONTROL,
       COLLECTOR_HEADER_VALUES.PUBLIC_STATS,
@@ -107,21 +141,28 @@ export function statsRoutes(
     );
     return context.json({ rows }, COLLECTOR_STATUS.OK);
   });
-  const routes: [StatsResource, DayAnswer][] = [
+  const nodeId = (context: Context) => context.req.param('nodeId') ?? '';
+  const routes: [StatsResource, DayAnswer, WindowAnswer][] = [
     [
       COLLECTOR_ROUTES.STATS_NETWORK,
       (stats, range) => networkStats(stats, range, dayOfTime(now())),
+      (stats, window) => networkWindowStats(stats, window, now()),
     ],
-    [COLLECTOR_ROUTES.STATS_MODELS, modelStats],
-    [COLLECTOR_ROUTES.STATS_CHAIN, chainStats],
+    [COLLECTOR_ROUTES.STATS_MODELS, modelStats, modelWindowStats],
+    [
+      COLLECTOR_ROUTES.STATS_CHAIN,
+      chainStats,
+      (stats, window) => chainWindowStats(stats, window, now()),
+    ],
     [
       COLLECTOR_ROUTES.STATS_SELLER,
-      (stats, range, context) =>
-        sellerStats(stats, context.req.param('nodeId') ?? '', range),
+      (stats, range, context) => sellerStats(stats, nodeId(context), range),
+      (stats, window, context) =>
+        sellerWindowStats(stats, nodeId(context), window, now()),
     ],
   ];
-  for (const [resource, answer] of routes)
-    register(app, reader, now, resource, answer);
+  for (const [resource, day, window] of routes)
+    register(app, reader, now, resource, { day, window });
   app.get(COLLECTOR_ROUTES.STATS_CHAIN_TXS, async (context) => {
     if (!chainTxs) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
     const url = new URL(context.req.url);

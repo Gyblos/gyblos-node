@@ -30,7 +30,7 @@ import {
 } from './constants';
 import { rpcProbe } from './rpc-probe';
 import { chainTxReader } from './stats-chain-txs-read';
-import { statsReader } from './stats-read';
+import { statsReader } from './stats-reader';
 import { createD1Storage, type D1Database } from './storage-d1';
 
 function binding(bindings: unknown, name: string): unknown {
