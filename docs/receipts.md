@@ -162,9 +162,10 @@ it on their own. It composes the core policy below with a private file store.
 
 ### Receiver policy
 
-`createPrivateReceiptCollector(store).collect(body, signal?)` in
-`@gyblos/core/receipt-collector` takes one canonical JSON `{ seller, buyer }`
-pair and checks:
+`prepareCollectedReceipt(body)` in `@gyblos/core/receipt-collector` validates
+one canonical JSON `{ seller, buyer }` pair, and
+`createPrivateReceiptCollector(store).collectEntry(entry, signal?)` admits the
+prepared entry for storage. Preparation checks:
 
 - non-empty bytes, at most 4096 bytes and depth 16, strict UTF-8 and canonical
   JSON (no duplicate keys, trailing data or other whitespace);
@@ -174,12 +175,12 @@ pair and checks:
   match its real discrepancies.
 
 Disputes are kept as disputes. The policy makes no RPC or index queries, checks
-no owner–NodeId registry binding and applies no freshness rule. Each instance
-admits at most four active calls with no queue; invalid submissions count too.
-Results are `STORED` or `DUPLICATE`, and errors use the static
-`RECEIPT_COLLECTOR_CODES`. Cancellation is checked before validation and before
-storage; a commit that already happened is not rolled back, so retry only the
-identical receipt, never the prompt.
+no owner–NodeId registry binding and applies no freshness rule. Preparation is
+the caller's responsibility; each collector instance admits at most four active
+storage calls with no queue. Results are `STORED` or `DUPLICATE`, and errors use
+the static `RECEIPT_COLLECTOR_CODES`. Cancellation is checked before admission
+and before storage; a commit that already happened is not rolled back, so retry
+only the identical receipt, never the prompt.
 
 The injected `PrivateReceiptStore.insert(entry, signal?)` must atomically return
 `INSERTED`, `IDENTICAL`, `CONFLICT` (keeping the first pair) or `FULL` (without

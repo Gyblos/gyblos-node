@@ -42,6 +42,14 @@ async function refuses(
   }
   acceptanceAssert(refused);
 }
+async function collectBytes(
+  collector: ReturnType<typeof createPrivateReceiptCollector>,
+  body: Uint8Array,
+  signal?: AbortSignal,
+) {
+  return collector.collectEntry(await prepareCollectedReceipt(body), signal);
+}
+
 async function collectorRefusals(
   path: string,
   receipts: readonly ReceiptV1[],
@@ -53,27 +61,28 @@ async function collectorRefusals(
     const collector = createPrivateReceiptCollector(store);
     const first = collectorBytes(receipts[0]);
     acceptanceAssert(
-      (await collector.collect(first, signal)).status ===
+      (await collectBytes(collector, first, signal)).status ===
         RECEIPT_COLLECTOR_STATUSES.STORED,
     );
     const before = await collectorSnapshot(bounded);
     await refuses(
-      () => collector.collect(collectorBytes(receipts[1]), signal),
+      () => collectBytes(collector, collectorBytes(receipts[1]), signal),
       RECEIPT_COLLECTOR_CODES.LIMIT,
     );
     acceptanceAssert(
-      (await collector.collect(first, signal)).status ===
+      (await collectBytes(collector, first, signal)).status ===
         RECEIPT_COLLECTOR_STATUSES.DUPLICATE,
     );
     const controller = new AbortController();
     controller.abort();
     await refuses(
-      () => collector.collect(first, controller.signal),
+      () => collectBytes(collector, first, controller.signal),
       RECEIPT_COLLECTOR_CODES.CANCELLED,
     );
     await refuses(
       () =>
-        collector.collect(
+        collectBytes(
+          collector,
           collectorBytes({ seller: receipts[0]!.seller }),
           signal,
         ),
@@ -116,7 +125,9 @@ export async function collectReceiptAcceptance(
       const results = await Promise.all(
         receipts
           .slice(index, index + COLLECTOR_ACCEPTANCE.concurrency)
-          .map((receipt) => collector.collect(collectorBytes(receipt), signal)),
+          .map((receipt) =>
+            collectBytes(collector, collectorBytes(receipt), signal),
+          ),
       );
       acceptanceAssert(
         results.every(
