@@ -50,12 +50,11 @@ import {
 import { dayOf, literal, number } from './sql-primitives';
 
 // Counts and deposits of the day's instructions in scope.
-function instructionTotals(bounds: DayBounds, scope: ChainAggregateScope) {
+function instructionColumns() {
   const kind = col('i', chainInstructions.kind);
   const countKind = (value: ChainInstructionKind) =>
     sql`count(case when ${kind} = ${literal(value)} then 1 end)`;
-  return sql`(select
-      count(distinct ${col('i', chainInstructions.signature)}) as transactions,
+  return sql`count(distinct ${col('i', chainInstructions.signature)}) as transactions,
       ${countKind(K.OPEN)} as opens,
       ${countKind(K.SETTLE)} as settles,
       ${countKind(K.TOP_UP)} as top_ups,
@@ -67,17 +66,28 @@ function instructionTotals(bounds: DayBounds, scope: ChainAggregateScope) {
       count(distinct ${col('i', chainInstructions.channel)}) as channels,
       count(distinct ${col('c', chainChannels.payer)}) as payers,
       count(distinct ${col('c', chainChannels.payee)}) as payees,
-      ${atomicTotal(sql`case when ${kind} in ${kinds([K.OPEN, K.TOP_UP])} and ${col('c', chainChannels.mint)} = ${DEVNET_USDC} then ${asInteger(col('i', chainInstructions.amountAtomic))} end`)} as deposited
-    from ${from(chainInstructions, 'i')} ${txJoin('i', 't')} ${channelJoin('i', 'c')}
-    where ${inDay('t', bounds)} and ${inScope('c', scope)}) as ins`;
+      ${atomicTotal(sql`case when ${kind} in ${kinds([K.OPEN, K.TOP_UP])} and ${col('c', chainChannels.mint)} = ${DEVNET_USDC} then ${asInteger(col('i', chainInstructions.amountAtomic))} end`)} as deposited`;
+}
+const instructionSource = (
+  bounds: Pick<DayBounds, 'start' | 'end'>,
+  scope: ChainAggregateScope,
+) =>
+  sql`from ${from(chainInstructions, 'i')} ${txJoin('i', 't')} ${channelJoin('i', 'c')}
+    where ${inDay('t', bounds)} and ${inScope('c', scope)}`;
+function instructionTotals(bounds: DayBounds, scope: ChainAggregateScope) {
+  return sql`(select
+      ${instructionColumns()}
+    ${instructionSource(bounds, scope)}) as ins`;
 }
 
 // Read transactions (all of them Gyblos: opens with a Gyblos memo, then followed channels) with a
 // program instruction the decoder could not read. Failed program transactions are counted in the
 // program row, from the signature list.
+const undecodableCount = () =>
+  sql`count(case when ${col('t', chainTxs.failed)} = 0 and ${col('t', chainTxs.undecodable)} > 0 then 1 end) as undecodable`;
 function transactionTotals(bounds: DayBounds) {
   return sql`(select 0 as failed,
-      count(case when ${col('t', chainTxs.failed)} = 0 and ${col('t', chainTxs.undecodable)} > 0 then 1 end) as undecodable
+      ${undecodableCount()}
     from ${from(chainTxs, 't')} where ${inDay('t', bounds)}) as tx`;
 }
 
@@ -85,7 +95,7 @@ function transactionTotals(bounds: DayBounds) {
 // before it, in chain order (the address derives from the open slot, so a channel is never reopened).
 // A cumulative that does not pass the running maximum adds nothing, so alternating vouchers never
 // inflate the total.
-function settledTotal(bounds: DayBounds, scope: ChainAggregateScope) {
+function settleIncrements(bounds: Pick<DayBounds, 'start' | 'end'>) {
   const id = (name: string) => sql.identifier(name);
   // The channels that settled this day; only their history is read.
   const settledToday = sql`(select ${col('i', chainInstructions.channel)} from ${from(chainInstructions, 'i')} ${txJoin('i', 't')}
@@ -108,11 +118,16 @@ function settledTotal(bounds: DayBounds, scope: ChainAggregateScope) {
       and ${col('u', chainTxs.blockTime)} < ${number(bounds.end)}
       and ${col('s', chainInstructions.channel)} in ${settledToday})`;
   const highest = sql`max(cumulative) over (partition by channel order by slot, cumulative, signature, position rows between unbounded preceding and 1 preceding)`;
-  return sql`(select ${atomicTotal(sql`${id('increment')}`)} as settled from (
+  return sql`(
       select at, gyblos, max(cumulative - coalesce(${highest}, 0), 0) as increment from ${settles}
-    ) where at >= ${number(bounds.start)}${
-      scope === CHAIN_AGGREGATE_SCOPES.GYBLOS ? sql` and gyblos = 1` : sql``
-    }) as st`;
+    )`;
+}
+const settledSum = () =>
+  sql`${atomicTotal(sql`${sql.identifier('increment')}`)} as settled`;
+function settledTotal(bounds: DayBounds, scope: ChainAggregateScope) {
+  return sql`(select ${settledSum()} from ${settleIncrements(bounds)} where at >= ${number(bounds.start)}${
+    scope === CHAIN_AGGREGATE_SCOPES.GYBLOS ? sql` and gyblos = 1` : sql``
+  }) as st`;
 }
 
 export function payoutParts() {
@@ -209,13 +224,15 @@ export function payoutTransactions(
   return { perTx, shown };
 }
 
+const payoutColumns = (shown: (name: string) => SQL) =>
+  sql`${shown('g')} as gyblos_fees,
+      ${shown('pt')} as program_treasury,
+      ${shown('r')} as refunded,
+      ${shown('o')} as paid_out`;
 function payoutTotals(bounds: DayBounds, scope: ChainAggregateScope) {
   const { perTx, shown } = payoutTransactions(bounds, scope);
   return sql`(select
-      ${shown('g')} as gyblos_fees,
-      ${shown('pt')} as program_treasury,
-      ${shown('r')} as refunded,
-      ${shown('o')} as paid_out
+      ${payoutColumns(shown)}
     from ${perTx}) as dl`;
 }
 

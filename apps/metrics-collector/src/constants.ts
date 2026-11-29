@@ -162,6 +162,12 @@ export const AGGREGATES = {
   hourMs: 3_600_000,
   msPerSecond: 1_000,
 } as const;
+export const STATS_QUERY = {
+  range: 'range',
+  from: 'from',
+  to: 'to',
+} as const;
+export const ATOMIC_ZERO = '0';
 // Breakdown labels: a receipt no buyer upload carried, and unserved demand, which has no reason.
 export const BREAKDOWNS = {
   unknownClient: 'unknown',

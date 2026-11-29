@@ -2,7 +2,12 @@ import { and, sql, type SQLWrapper } from 'drizzle-orm';
 
 import { payoutTransactions } from './aggregate-chain';
 import { headlineReceipt } from './aggregate-sql';
-import { AGGREGATES, CHAIN_AGGREGATE_SCOPES } from './constants';
+import {
+  AGGREGATES,
+  ATOMIC_ZERO,
+  CHAIN_AGGREGATE_SCOPES,
+  STATS_QUERY,
+} from './constants';
 import type { CollectorDatabase } from './d1-client';
 import { dayBounds } from './days';
 import { receipts } from './schema';
@@ -11,12 +16,13 @@ import type { IntradayBounds, IntradayRow } from './stats-store';
 
 export function intradayBounds(url: URL, now: number): IntradayBounds | null {
   const params = url.searchParams;
-  const from = dayBounds(params.get('from') ?? '');
-  const to = dayBounds(params.get('to') ?? '');
+  const from = dayBounds(params.get(STATS_QUERY.from) ?? '');
+  const to = dayBounds(params.get(STATS_QUERY.to) ?? '');
   if (
     !from ||
     !to ||
-    url.search !== `?from=${from.day}&to=${to.day}` ||
+    url.search !==
+      `?${STATS_QUERY.from}=${from.day}&${STATS_QUERY.to}=${to.day}` ||
     to.end > now ||
     from.start >= to.end ||
     to.end - from.start > AGGREGATES.maxIntradayDays * AGGREGATES.dayMs
@@ -54,10 +60,10 @@ export async function intradayRows(
       .groupBy(payoutTime),
   ]);
   const rows = new Map<number, IntradayRow>(
-    usage.map((row) => [row.at, { ...row, paidOut: '0' }]),
+    usage.map((row) => [row.at, { ...row, paidOut: ATOMIC_ZERO }]),
   );
   for (const { at, paidOut } of payouts) {
-    if (paidOut === '0') continue;
+    if (paidOut === ATOMIC_ZERO) continue;
     const existing = rows.get(at);
     if (existing) existing.paidOut = paidOut;
     else rows.set(at, { at, requests: 0, tokens: 0, paidOut });
