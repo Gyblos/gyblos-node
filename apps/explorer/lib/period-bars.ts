@@ -96,7 +96,7 @@ function slices(
     const hour = hours[index]!;
     const clock = Number(hour.slice(0, 2));
     return {
-      day: format.zoned(at),
+      day: format.stamp(at),
       band: weekday.format(at),
       tick: slots === WEEK_SLOTS ? hour.slice(0, 2) : hour,
       blockStart:

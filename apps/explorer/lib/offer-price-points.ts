@@ -10,12 +10,12 @@ export function offerPricePoints(
     const [band, tick] = format.minute(point.at).split(' ');
     return {
       day: new Date(point.at).toISOString(),
-      label: format.zoned(point.at),
+      label: format.stamp(point.at),
       band,
       tick,
       amount: usdcDecimal(point[side]),
       value: Number(point[side]),
-      detail: 'Through ' + format.zoned(point.end),
+      detail: 'Through ' + format.stamp(point.end),
     };
   });
 }
