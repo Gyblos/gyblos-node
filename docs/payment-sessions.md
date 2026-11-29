@@ -262,15 +262,17 @@ sellers before buyers when rolling out these higher bounds
   the seller still reads it pays nothing. A seller counts that unpaid time per
   buyer: every long request that fails without a new payment counts its
   duration, at least 75 seconds (so at most 8 per hour), unless the seller's own
-  engine or deadline failed. After 10 minutes in one hour, it refuses that
-  buyer's long requests until the hour passes. Short requests stay open. The
-  count is per NodeId and in memory, so a new identity, which needs its own
-  channel and deposit, or a seller restart starts again.
+  engine or deadline failed. A long answer that completes without a new payment
+  counts the same way until the buyer approves its bill. After 10 minutes in one
+  hour, it refuses that buyer's long requests until the hour passes. Short
+  requests stay open. The count is per NodeId and in memory, so a new identity,
+  which needs its own channel and deposit, or a seller restart starts again.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.
-  `pnpm buyer:chat` waits for the longest request plus its opening, connection
-  and receipt allowances.
+  `pnpm buyer:chat` uses Node's `fetch` with its default limits, so its turn
+  ends after 5 minutes without text even when the request itself is still within
+  its deadline.
 - The deadline is a ceiling, not a promise: the engine must still produce its
   first output within its own limit (about 3 minutes), and a seller that
   measured its reading speed refuses at quote time an input it cannot read in

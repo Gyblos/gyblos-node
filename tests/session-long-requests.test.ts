@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { PROMPT_READING, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { parseNodeConfig } from '@gyblos/node/node-config';
-import { createLongRequestGate } from '@gyblos/node/seller-long-requests';
+import { createLongRequestBudget } from '@gyblos/node/seller-long-requests';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 import {
   AGENT_REQUEST_LIMITS,
@@ -89,69 +89,90 @@ void test('the absolute deadline grows with the input and the answer and stops a
 
 void test('a seller with long requests turned off refuses them before any work', async () => {
   const { short, long, prepare } = await requests();
-  const gate = createLongRequestGate(false, () => 0);
+  const budget = createLongRequestBudget(false, () => 0);
   assert.throws(
-    () => gate.admit(prepare, BUYER),
+    () => budget.admit(prepare, BUYER),
     code(PAID_EXECUTION_CODES.UNSUPPORTED),
   );
   assert.throws(
-    () => gate.admit(long, BUYER),
+    () => budget.admit(long, BUYER),
     code(PAID_EXECUTION_CODES.UNSUPPORTED),
   );
-  assert.equal(gate.admit(short, BUYER), undefined);
+  assert.equal(budget.admit(short, BUYER), undefined);
 });
 
 void test('a buyer that keeps cutting long requests unpaid is refused long requests for a while', async () => {
   const { short, long, prepare } = await requests();
   let now = 1_000_000;
-  const gate = createLongRequestGate(true, () => now);
+  const budget = createLongRequestBudget(true, () => now);
   const half = SELLER_LONG_REQUESTS.unpaidBudgetMs / 2;
   for (let index = 0; index < 2; index++) {
-    const cut = gate.admit(long, BUYER);
+    const cut = budget.admit(long, BUYER);
     assert.ok(cut);
     now += half;
-    cut(PAID_EXECUTION_CODES.CANCELLED);
+    cut.failed(PAID_EXECUTION_CODES.CANCELLED);
   }
-  assert.throws(() => gate.admit(long, BUYER), code(SESSION_CODES.LIMIT));
-  assert.throws(() => gate.admit(prepare, BUYER), code(SESSION_CODES.LIMIT));
-  assert.equal(gate.admit(short, BUYER), undefined);
-  assert.ok(gate.admit(long, OTHER));
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(() => budget.admit(prepare, BUYER), code(SESSION_CODES.LIMIT));
+  assert.equal(budget.admit(short, BUYER), undefined);
+  assert.ok(budget.admit(long, OTHER));
   now += SELLER_LONG_REQUESTS.windowMs;
-  assert.ok(gate.admit(long, BUYER));
+  assert.ok(budget.admit(long, BUYER));
 });
 
 void test('long requests that end without being cut never count against the buyer', async () => {
   const { long } = await requests();
   let now = 0;
-  const gate = createLongRequestGate(true, () => now);
+  const budget = createLongRequestBudget(true, () => now);
   for (let index = 0; index < 10; index++) {
-    assert.ok(gate.admit(long, BUYER));
+    assert.ok(budget.admit(long, BUYER));
     now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
   }
-  assert.ok(gate.admit(long, BUYER));
+  assert.ok(budget.admit(long, BUYER));
 });
 
 void test('many quick unpaid cuts reach the budget and seller faults never count', async () => {
   const { long } = await requests();
   let now = 0;
-  const gate = createLongRequestGate(true, () => now);
+  const budget = createLongRequestBudget(true, () => now);
   for (const code of [
     PAID_EXECUTION_CODES.TIMEOUT,
     PAID_EXECUTION_CODES.ENGINE,
     SESSION_CODES.UNAVAILABLE,
   ]) {
-    const cut = gate.admit(long, BUYER);
+    const cut = budget.admit(long, BUYER);
     assert.ok(cut);
     now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
-    cut(code);
+    cut.failed(code);
   }
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
-    const cut = gate.admit(long, BUYER);
+    const cut = budget.admit(long, BUYER);
     assert.ok(cut);
     now += 1;
-    cut(SESSION_CODES.BINDING);
+    cut.failed(SESSION_CODES.BINDING);
   }
-  assert.throws(() => gate.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+});
+
+void test('a long answer that completes without approval counts until its approval arrives', async () => {
+  const { long } = await requests();
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+    budget.approved(BUYER);
+  }
+  assert.ok(budget.admit(long, BUYER));
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
 });
 
 void test('config.toml turns long paid requests off with a boolean that defaults to on', () => {

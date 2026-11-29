@@ -1343,10 +1343,10 @@ that capability. Free and paid executions observe the same metadata lifecycle;
 local persistence remains opt-in and no external export is enabled implicitly.
 
 Session v4 accepts tool definitions, choice and tool-result history, and tool
-calls on its complete result or stream terminal. The entire input retains its
-65536-byte bound, 1024 messages and 128 output-token limit; definitions and tool
-JSON consume the existing bound. Framing, deadlines, admission, budgets and
-prices are unchanged. Deltas remain text. Calls are held until the terminal,
+calls on its complete result or stream terminal. The entire input is bounded at
+262144 bytes, 1024 messages and 4096 output tokens; definitions and tool JSON
+consume the input bound. A stream carries at most 32768 events. Admission,
+budgets and prices are unchanged. Deltas remain text. Calls are held until the terminal,
 validated against the offered tools and choice, and included in independent
 usage verification before any new cumulative voucher is signed. Incomplete or
 invalid terminals authorize no new charge; prior accepted obligations remain
@@ -1369,6 +1369,24 @@ observed with its validated result. A session bill or approved voucher is not a
 confirmed payment; it emits no per-inference `CHARGED`. Channel totals are not
 attributed to the last request. Existing free signed usage receipts remain
 free-specific; this change does not fabricate paid usage receipts.
+
+A request above 65536 input bytes or 128 output tokens is long. Before a
+deposit or replacement for one, the buyer sends PREPARE with
+`agentLimits: true`. A peer without this extension closes the stream without a
+reply. A seller with long requests turned off refuses with
+`PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid cuts with
+`PAYMENT_SESSION_LIMIT`. When the offer's tokenizer certifies prefixes, a long
+PREPARE or EXECUTE over the whole-response protocol is refused with
+`PAID_EXECUTION_UNSUPPORTED`; it must use block checkpoints (v5).
+
+Every request has one absolute deadline: 180 seconds within the former bounds,
+otherwise 180 seconds plus 10 ms per estimated input token (4 bytes each) plus
+100 ms per output token above 128, at most 20 minutes. During a long request
+the seller may send content-free `progress` stream events, or `progress` blocks
+on the block exchange, at most one every 10 seconds. They renew idle deadlines
+and authorize no charge. The buyer refuses progress on a request within the
+former bounds, and after 128 progress frames. The ALPN, envelope version,
+digest domains, vectors and financial signatures are unchanged.
 
 New independent Node/OpenSSL vectors are
 `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`,

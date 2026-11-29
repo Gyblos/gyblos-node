@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import {
+  createBuyerRouter,
+  type BuyerRoutePorts,
+} from '@gyblos/node/buyer-routing';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
+import {
+  CONTROL_METERING_MODES,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
+
+import { blockProduct } from './support/batch-block-product';
+import {
+  multisellerLoopback,
+  multisellerSession,
+} from './support/multiseller-session';
+
+const LONG = 'x'.repeat(70 * 1024);
+
+void test('a busy seller refusing a long PREPARE on a reused pooled channel stays a busy refusal', async (t) => {
+  const fixture = await multisellerLoopback();
+  const buyer = createBuyerSessionPool(fixture.options);
+  t.after(async () => {
+    await buyer.close();
+    await fixture.close();
+  });
+  const offer = fixture.offers[0]!;
+  await buyer.execute(
+    await offer.quote(1),
+    offer.input,
+    AbortSignal.timeout(3000),
+  );
+  offer.busy(true);
+  await assert.rejects(
+    buyer.execute(
+      await offer.quote(2),
+      {
+        ...offer.input,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: LONG }],
+      },
+      AbortSignal.timeout(3000),
+    ),
+    { name: 'UnsentSellerBusyError' },
+  );
+  assert.equal(await buyer.unresolved(), false);
+  assert.equal(offer.generations(), 1);
+});
+
+async function routed(onBusy?: string) {
+  const source = await multisellerSession();
+  const quotes = await Promise.all(
+    source.offers.map((offer, index) => offer.quote(index + 1)),
+  );
+  const router = createBuyerRouter({
+    now: source.a.now,
+    policy: parseBuyerRoutingPolicy(onBusy ? { onBusy } : undefined),
+    pinnedNodeId: undefined,
+    priceCeilings: {
+      inputAtomicPerMtok: '9000000',
+      outputAtomicPerMtok: '9000000',
+    },
+    unresolved: async () => false,
+    reference: async () => quotes[0]!.offer.prices,
+  });
+  const ports: BuyerRoutePorts<string> = {
+    select: async (excluded) => {
+      const quote = quotes.find((quote) => !excluded.has(quote.offer.nodeId));
+      assert.ok(quote);
+      return { nodeId: quote.offer.nodeId, quote };
+    },
+    free: async () => assert.fail('priced quotes only'),
+    paid: async (winner) => winner.nodeId,
+  };
+  return {
+    quotes,
+    router,
+    ports,
+    close: async () => {
+      await router.close();
+      await source.close();
+    },
+  };
+}
+
+void test('with the wait policy a seller that refuses long requests is skipped for the next seller', async (t) => {
+  const f = await routed(BUYER_BUSY_POLICIES.WAIT);
+  t.after(f.close);
+  const refusing = f.quotes[0]!.offer.nodeId;
+  let refused = false;
+  const result = await f.router.execute(
+    {
+      ...f.ports,
+      takeRefusal: () => {
+        const taken = refused;
+        refused = false;
+        return taken;
+      },
+      paid: async (winner) => {
+        if (winner.nodeId !== refusing) return winner.nodeId;
+        refused = true;
+        return undefined;
+      },
+    },
+    new AbortController().signal,
+  );
+  assert.equal(result.result, f.quotes[1]!.offer.nodeId);
+});
+
+void test('a pooled paid route starts a fresh idle window when its prompt is dispatched', async (t) => {
+  const f = await routed();
+  t.after(f.close);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = await f.router.execute(
+    {
+      ...f.ports,
+      paid: async (_winner, signal, sending) => {
+        t.mock.timers.tick(150_000);
+        signal.throwIfAborted();
+        sending?.();
+        t.mock.timers.tick(150_000);
+        signal.throwIfAborted();
+        return 'long answer';
+      },
+    },
+    new AbortController().signal,
+  );
+  assert.equal(result.result, 'long answer');
+});
+
+void test('a checkpointing channel probes a long declared request over the whole-response protocol', async (t) => {
+  const f = await blockProduct({ perConnection: true });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  f.offers.live.meter = DECLARED_METER;
+  f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  const quote = await f.offers.quote(2, {
+    meteringMode: CONTROL_METERING_MODES.DECLARED,
+  });
+  await f.buyer.checkAgentLimits(quote, AbortSignal.timeout(3000));
+});

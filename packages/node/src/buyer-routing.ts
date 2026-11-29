@@ -59,6 +59,7 @@ export interface BuyerRouteOptions<
 }
 export interface BuyerRoutePorts<T> {
   takeFreeResend?(): boolean;
+  takeRefusal?(): boolean;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
     winner: BuyerQuoteWinner,
@@ -283,9 +284,10 @@ async function attempt<T>(
       request.wait = undefined;
       if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
       request.waitingFor = undefined;
+      request.progress?.();
     };
     const result = await run(winner, current, sending, request.progress);
-    if (result === undefined)
+    if (result === undefined && !request.ports.takeRefusal?.())
       request.priceCeilings = nextQuoteCeilings(
         state.options.policy,
         prices,

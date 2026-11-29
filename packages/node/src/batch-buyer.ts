@@ -16,6 +16,7 @@ import {
   matchBatchTerms,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -330,7 +331,16 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
     ) =>
       exclusive(
         context,
-        (current) => verifyPreparation(context, quote, current, true, terms),
+        (current) =>
+          verifyPreparation(
+            quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
+              ? context.wholeResponse()
+              : context,
+            quote,
+            current,
+            true,
+            terms,
+          ),
         signal,
       ),
     recoverApproval: (signal?: AbortSignal) =>

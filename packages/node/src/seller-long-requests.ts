@@ -41,14 +41,19 @@ export function requireBlocksForLongRequest(
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 
-export function createLongRequestGate(enabled: boolean, now: () => number) {
+export function createLongRequestBudget(enabled: boolean, now: () => number) {
   const cuts = new Map<string, Cut[]>();
+  const unapproved = new Map<string, Cut>();
+  const forget = (peer: string) => {
+    cuts.delete(peer);
+    unapproved.delete(peer);
+  };
   const prune = () => {
     const since = now() - SELLER_LONG_REQUESTS.windowMs;
     for (const [peer, list] of cuts) {
       const kept = list.filter((cut) => cut.at > since);
       if (kept.length) cuts.set(peer, kept);
-      else cuts.delete(peer);
+      else forget(peer);
     }
   };
   const evictStalest = () => {
@@ -57,7 +62,7 @@ export function createLongRequestGate(enabled: boolean, now: () => number) {
       const last = list.at(-1)?.at ?? 0;
       if (!stalest || last < stalest[1]) stalest = [peer, last];
     }
-    if (stalest) cuts.delete(stalest[0]);
+    if (stalest) forget(stalest[0]);
   };
   const record = (peer: string, started: number) => {
     prune();
@@ -68,12 +73,12 @@ export function createLongRequestGate(enabled: boolean, now: () => number) {
       at - started,
       SELLER_LONG_REQUESTS.unpaidBudgetMs / SELLER_LONG_REQUESTS.maxCuts,
     );
+    const cut = { at, ms };
     cuts.set(
       peer,
-      [...(cuts.get(peer) ?? []), { at, ms }].slice(
-        -SELLER_LONG_REQUESTS.maxCuts,
-      ),
+      [...(cuts.get(peer) ?? []), cut].slice(-SELLER_LONG_REQUESTS.maxCuts),
     );
+    return cut;
   };
   return {
     admit(request: BatchChannelRequest, peer: string) {
@@ -88,9 +93,22 @@ export function createLongRequestGate(enabled: boolean, now: () => number) {
         return batchFail(SESSION_CODES.LIMIT);
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
-      return (code: string) => {
-        if (!SELLER_FAULTS.includes(code)) record(peer, started);
+      return {
+        failed(code: string) {
+          if (!SELLER_FAULTS.includes(code)) record(peer, started);
+        },
+        unpaid() {
+          unapproved.set(peer, record(peer, started));
+        },
       };
+    },
+    approved(peer: string) {
+      const cut = unapproved.get(peer);
+      if (!cut) return;
+      unapproved.delete(peer);
+      const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut);
+      if (kept.length) cuts.set(peer, kept);
+      else cuts.delete(peer);
     },
   };
 }

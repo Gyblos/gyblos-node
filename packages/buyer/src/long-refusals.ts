@@ -4,6 +4,7 @@ import { selectionExhausted } from './free-execution';
 
 export function longRefusals() {
   let refused: UnsentLongRequestError | undefined;
+  let skipped = false;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
       try {
@@ -15,11 +16,19 @@ export function longRefusals() {
         )
           throw error;
         refused = error;
+        skipped = true;
         return undefined;
       }
     },
-    outcome(error: unknown) {
-      return refused && selectionExhausted(error) ? refused : error;
+    takeRefusal() {
+      const taken = skipped;
+      skipped = false;
+      return taken;
+    },
+    fail(map: (error: unknown) => unknown) {
+      return (error: unknown): never => {
+        throw map(refused && selectionExhausted(error) ? refused : error);
+      };
     },
   };
 }

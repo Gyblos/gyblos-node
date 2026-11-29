@@ -198,7 +198,7 @@ function executeSingleRoute(
       ...ports,
       free: (winner, current) => ports.free(winner, current),
       paid: (winner, current, progress) =>
-        ports.paid(winner, current, undefined, progress),
+        ports.paid(winner, current, progress, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
       select: (excluded, current) =>
@@ -254,6 +254,7 @@ function sessionExecutor(
     const paidInput = withBatchOutputLimit(input);
     const ports: BuyerRoutePorts<ChatResult> = {
       takeFreeResend: retries.takeFreeResend,
+      takeRefusal: long.takeRefusal,
       select: fittingSelect(
         config.discovery?.paidAuto && !model?.sellerChoice
           ? (excluded, current, route) =>
@@ -322,9 +323,7 @@ function sessionExecutor(
             model?.selection,
             signal,
           )
-    ).catch((error: unknown) => {
-      throw retries.selectionError(long.outcome(error), unfit);
-    });
+    ).catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
 }

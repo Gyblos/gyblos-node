@@ -88,7 +88,6 @@ export function refusedLongRequest(
   signal: AbortSignal,
 ) {
   if (signal.aborted) return error;
-  if (remotePreparationBusy(error)) return new UnsentSellerBusyError(nodeId);
   return new UnsentLongRequestError(nodeId, error);
 }
 
