@@ -182,7 +182,9 @@ before it is uploaded.
   `buyer-cli`, `buyer-desktop`), release version, platform and architecture, and
   the uploader's own store time.
 - The collector also sees the uploader's IP address on the connection. It uses
-  the address for rate limits and never stores it.
+  the address for rate limits and never stores it. Workers Logs keeps only the
+  collector's own problem codes; invocation logs, which hold request metadata,
+  are off.
 - Prompts, responses, keys and endpoint addresses are never sent.
 
 **Receipts:**

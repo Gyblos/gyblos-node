@@ -16,7 +16,7 @@
   "workers_dev": false,
   "preview_urls": false,
   // No request logs: the index must not store or log client IPs.
-  "observability": { "enabled": false },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "d1_databases": [
     {
       "binding": "DISCOVERY_DB",
