@@ -184,7 +184,7 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
   const row = txRow(distribute(), sellerOwners([SELLER]), TREASURY);
   assert.deepEqual(row, {
     key: `${SIGNATURE}:1`,
-    time: '2026-11-20 14:02',
+    at: Date.UTC(2026, 10, 20, 14, 2, 30),
     kind: 'distribute',
     label: 'Paid out',
     channel: 'ChannelAddress1111',
@@ -200,8 +200,8 @@ void test('a row is labeled plainly with a fixed six-decimal amount and an inter
   });
   const seal = txRow(parsed().transactions[1]!, new Map(), TREASURY);
   assert.deepEqual(
-    [seal.label, seal.time, seal.amount, seal.payTo, seal.seller],
-    ['Closed', '—', '—', null, null],
+    [seal.label, seal.at, seal.amount, seal.payTo, seal.seller],
+    ['Closed', null, '—', null, null],
   );
   const settle = (amount: bigint) =>
     txRow({ ...distribute(), kind: 'settle', amount }, new Map(), TREASURY)

@@ -13,6 +13,7 @@ import {
   settlementCount,
   tokensPerSecond,
   usdcDecimal,
+  zoneFormat,
 } from '@gyblos/explorer/format';
 import { notOnline, parseNetworkStatus } from '@gyblos/explorer/network-status';
 import { displayRange, parseRange, rangeQuery } from '@gyblos/explorer/range';
@@ -287,12 +288,20 @@ void test('a source that never answers is given up after the fetch timeout', asy
 
 void test('the Usage note names the comparison only when the earlier span was read', () => {
   const at = Date.UTC(2026, 10, 19, 20, 10);
+  const utcFormat = zoneFormat('UTC');
   assert.equal(
-    usageMeta(30, at, true),
+    usageMeta(30, at, true, utcFormat),
     'vs previous 30 days, updated 2026-11-19 20:10 UTC',
   );
-  assert.equal(usageMeta(30, at, false), 'updated 2026-11-19 20:10 UTC');
-  assert.equal(usageMeta(30, null, true), 'no data yet');
+  assert.equal(
+    usageMeta(30, at, false, utcFormat),
+    'updated 2026-11-19 20:10 UTC',
+  );
+  assert.equal(
+    usageMeta(30, at, false, zoneFormat('America/Santiago')),
+    'updated 2026-11-19 17:10 UTC−3',
+  );
+  assert.equal(usageMeta(30, null, true, utcFormat), 'no data yet');
 });
 
 void test('a chart hover picks a bar only at a real index, never the first day off the bars', () => {
