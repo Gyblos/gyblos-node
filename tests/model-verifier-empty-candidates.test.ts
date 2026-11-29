@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { CHALLENGE_SET } from '@gyblos/model-verifier/challenge-set';
+import {
+  MODEL_VERIFIER_CODES,
+  ModelVerifierError,
+} from '@gyblos/model-verifier/constants';
 import { loadVerifierKey } from '@gyblos/model-verifier/key';
 import type { ReferenceModel } from '@gyblos/model-verifier/reference';
 import { runVerification } from '@gyblos/model-verifier/verify';
@@ -81,6 +85,29 @@ void test('an empty reference alternative cannot change a point already matched 
       confirm: async () => {},
     });
     assert.equal(signed.result.verdict, MODEL_VERIFICATION_VERDICTS.PASS);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+void test('an empty reference alternative can change a point matched only below the floor', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-ref-'));
+  try {
+    await assert.rejects(
+      runReferenceVerification(home, {
+        tag: 'qwen3:1.7b',
+        digest: DIGEST,
+        candidates: async () => [
+          { token: '', logprob: -0.05 },
+          { token: ' word', logprob: -20 },
+          { token: ' unlikely', logprob: -0.3 },
+        ],
+        confirm: async () => {},
+      }),
+      (error: unknown) =>
+        error instanceof ModelVerifierError &&
+        error.code === MODEL_VERIFIER_CODES.REFERENCE_UNAVAILABLE,
+    );
   } finally {
     await rm(home, { recursive: true, force: true });
   }
