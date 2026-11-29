@@ -20,6 +20,7 @@ import {
   MENU_ITEM_INTERACTIVE,
   MENU_ITEMS_CONTAINER,
   MENU_POPOVER_COMPACT,
+  MENU_POPOVER_ORIGIN_END,
   MENU_POPOVER_SURFACE,
   MENU_POPOVER_WIDTH,
 } from '../boardui/components/base/dropdown/menu-styles';
@@ -123,6 +124,7 @@ function PageMenu({ pathname }: { pathname: string }) {
             MENU_POPOVER_SURFACE,
             MENU_POPOVER_COMPACT,
             MENU_POPOVER_WIDTH,
+            MENU_POPOVER_ORIGIN_END,
           )}
         >
           <AriaMenu aria-label="Pages" className={MENU_ITEMS_CONTAINER}>

@@ -117,6 +117,11 @@ void test('interactive controls share one coarse-pointer height', () => {
     'the segmented track adds no extra padding on coarse pointers, so the ' +
       'control outer box matches the 32px controls around it',
   );
+  assert.ok(
+    /inset-0 overflow-hidden rounded-md/.test(segmentedTrack),
+    'the selection thumb must be clipped inside a rounded layer matching ' +
+      'the track curve, or an edge pill paints past the rounded track',
+  );
   const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
   assert.ok(
     !/size-11/.test(help),
@@ -141,6 +146,11 @@ void test('interactive controls share one coarse-pointer height', () => {
   assert.ok(
     !nav.includes('sm:block') && !nav.includes('sm:hidden'),
     'page links go inline only at md, where the whole bar fits one row',
+  );
+  assert.ok(
+    nav.includes('MENU_POPOVER_ORIGIN_END'),
+    'the right-aligned pages menu must grow from its top-right corner, ' +
+      'not the default top-left origin',
   );
   const menu = readFileSync(
     join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),

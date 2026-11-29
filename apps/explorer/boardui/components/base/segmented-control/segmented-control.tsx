@@ -36,6 +36,26 @@ export interface SegmentedControlProps extends Omit<
 
 type Thumb = { left: number; top: number; width: number; height: number };
 
+function ThumbPill({ thumb }: { thumb: Thumb | null }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden rounded-md"
+    >
+      {thumb && (
+        <span
+          className="absolute left-0 top-0 rounded-sm bg-segmented-control-selected-background shadow-2xs transition-[transform,width,height] duration-200 ease motion-reduce:transition-none"
+          style={{
+            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
+            width: thumb.width,
+            height: thumb.height,
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function SegmentedControl({
   className,
   children,
@@ -104,17 +124,7 @@ export function SegmentedControl({
         )
       }
     >
-      {variant === 'solid' && thumb && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-sm bg-segmented-control-selected-background shadow-2xs transition-[transform,width,height] duration-200 ease motion-reduce:transition-none"
-          style={{
-            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
-            width: thumb.width,
-            height: thumb.height,
-          }}
-        />
-      )}
+      {variant === 'solid' && <ThumbPill thumb={thumb} />}
       {children}
     </AriaToggleButtonGroup>
   );

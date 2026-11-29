@@ -8,6 +8,13 @@ export const MENU_POPOVER_SURFACE = [
   'data-[placement=left]:origin-right data-[placement=right]:origin-left',
 ].join(' ');
 
+export const MENU_POPOVER_ORIGIN_END = [
+  'data-[placement=bottom]:data-[entering]:origin-top-right rtl:data-[placement=bottom]:data-[entering]:origin-top-left',
+  'data-[placement=bottom]:data-[exiting]:origin-top-right rtl:data-[placement=bottom]:data-[exiting]:origin-top-left',
+  'data-[placement=top]:data-[entering]:origin-bottom-right rtl:data-[placement=top]:data-[entering]:origin-bottom-left',
+  'data-[placement=top]:data-[exiting]:origin-bottom-right rtl:data-[placement=top]:data-[exiting]:origin-bottom-left',
+].join(' ');
+
 export const MENU_POPOVER_WIDTH = 'w-[266px]';
 
 export const MENU_POPOVER_COMPACT = 'rounded-md p-1';
