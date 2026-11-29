@@ -100,8 +100,9 @@ claims a reproduced vulnerability or a severity: a candidate ends as
 authorized, bounded synthetic regression, then review.
 
 `--max-calls` bounds process invocations; at least two calls are reserved before
-reviewer work starts. It is not a cost cap, because Pi and the provider retry
-internally: set a spending limit on your provider project.
+reviewer work starts, and security reviewers run before other passes. It is not
+a cost cap, because Pi and the provider retry internally: set a spending limit
+on your provider project.
 
 ## Reading the results
 
