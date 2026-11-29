@@ -76,11 +76,12 @@ ambiguous when it could change the point's binary deviation decision: no
 non-empty candidate matches the continuation at or above that floor. An empty
 alternative is ignored when a non-empty match already makes the point
 non-deviant, and a list with no usable non-empty token is invalid.
-Candidate-list requests retry transport failures and malformed or incomplete
-responses. If they do not recover, or a complete list is ambiguous as above, the
-run stops with `REFERENCE_UNAVAILABLE` and does not issue a signed result.
-Ollama's display strings do not always preserve raw token bytes, so byte-level
-token fidelity remains a reference-runtime limitation.
+Candidate-list requests retry failures to obtain a well-formed response,
+including connection, timeout and HTTP-status failures. If they do not recover,
+or a complete list is ambiguous as above, the run stops with
+`REFERENCE_UNAVAILABLE` and does not issue a signed result. Ollama's display
+strings do not always preserve raw token bytes, so byte-level token fidelity
+remains a reference-runtime limitation.
 
 This approach needs no log probabilities from the seller and no protocol change,
 it tolerates sampling, and it works for any engine that serves an open-weight
