@@ -60,6 +60,7 @@ export interface FakeRpcState {
   } | null;
   sendSignature: string;
   delayMethods: Map<string, number>;
+  delayForCall?: (method: string, wire: string) => number;
   peakInflight: Map<string, number>;
   onSend?: (wire: string) => Promise<void>;
 }
@@ -297,7 +298,10 @@ function serve(state: FakeRpcState): Server {
             id: call.id,
             ...respond(state, call),
           }) + ' '.repeat(state.responsePadding.get(call.method) ?? 0);
-        const wait = state.delayMethods.get(call.method) ?? 0;
+        const wait =
+          state.delayForCall?.(call.method, JSON.stringify(call.params)) ??
+          state.delayMethods.get(call.method) ??
+          0;
         if (wait > 0) setTimeout(finish, wait);
         else finish();
       })

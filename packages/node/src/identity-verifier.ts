@@ -97,15 +97,14 @@ export async function openBuyerIdentityVerifier(
     signal?: AbortSignal,
   ): Promise<IdentityPolicyDecision[]> {
     signal?.throwIfAborted();
-    const registries = await Promise.allSettled(
-      subjects.map((subject) => read(subject, signal)),
-    );
+    const reads = subjects.map((subject) => {
+      const pending = read(subject, signal);
+      pending.catch(() => {});
+      return pending;
+    });
     const decisions: IdentityPolicyDecision[] = [];
-    for (const [index, subject] of subjects.entries()) {
-      const registry = registries[index]!;
-      if (registry.status === 'rejected') throw registry.reason;
-      decisions.push(await commit(subject, registry.value, signal));
-    }
+    for (const [index, subject] of subjects.entries())
+      decisions.push(await commit(subject, await reads[index]!, signal));
     return decisions;
   }
   return { verify, verifyBatch };
