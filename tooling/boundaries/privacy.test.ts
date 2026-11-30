@@ -52,6 +52,7 @@ void test('CLI reports violations and fails analyzer errors', async () => {
         'boundaries/config.ts',
         'boundaries/inventory.ts',
         'boundaries/graph.ts',
+        'boundaries/entrypoints.ts',
       ])
         await writeFile(
           join(root, 'tooling', file),
