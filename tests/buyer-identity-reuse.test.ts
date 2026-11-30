@@ -251,3 +251,52 @@ void test('repeated verification of an unchanged binding does not rewrite the id
     await f.close();
   }
 });
+
+void test('batch verification reads registries concurrently and commits durable rows in input order', async () => {
+  const f = await fixture();
+  try {
+    const extra = {
+      node: await fixedSigner(54),
+      owner: (await fixedSigner(55)).address,
+      asset: (await fixedSigner(56)).address,
+    };
+    const nodeId2 = Buffer.from(
+      getAddressEncoder().encode(extra.node.address),
+    ).toString('hex');
+    await addClaimant(f.chain, {
+      node: extra.node,
+      owner: extra.owner,
+      asset: extra.asset,
+      sequence: 1n,
+    });
+    f.rpc.state.delayMethods.set('getMultipleAccounts', 30);
+    f.rpc.state.delayMethods.set('getProgramAccounts', 30);
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const subjects = [f.subject, { nodeId: nodeId2, owner: extra.owner }];
+    const decisions = await verifier.verifyBatch?.(subjects);
+    assert.ok(decisions);
+    assert.deepEqual(
+      decisions.map((decision) => decision.ok),
+      [true, true],
+    );
+    const peak = Math.max(
+      f.rpc.state.peakInflight.get('getMultipleAccounts') ?? 0,
+      f.rpc.state.peakInflight.get('getProgramAccounts') ?? 0,
+      f.rpc.state.peakInflight.get('getGenesisHash') ?? 0,
+    );
+    assert.ok(peak >= 2, `expected concurrent registry reads, peak ${peak}`);
+    const bytes = await readFile(
+      join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
+      'utf8',
+    );
+    const rows = (
+      JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+    ).rows;
+    assert.deepEqual(
+      rows.map((row) => row.binding.nodeId),
+      [f.subject.nodeId, nodeId2],
+    );
+  } finally {
+    await f.close();
+  }
+});

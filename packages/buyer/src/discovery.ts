@@ -73,6 +73,10 @@ interface OpenOptions {
     seller: StaticControlSeller,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  verifyIdentities?: (
+    sellers: readonly StaticControlSeller[],
+    signal?: AbortSignal,
+  ) => Promise<boolean[]>;
   openRelay?: string;
   excluded?: ReadonlySet<string>;
 }
@@ -234,21 +238,27 @@ async function verifiedConfiguredSellers(
 ) {
   if (config.identity && !options.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
-  const verified = await Promise.allSettled(
-    config.sellers.map(async (seller) => {
-      signal.throwIfAborted();
-      const trusted =
-        !options.verifyIdentity ||
-        (await options.verifyIdentity(seller, signal));
-      signal.throwIfAborted();
-      return trusted ? seller : undefined;
-    }),
-  );
+  const verifyBatch =
+    options.verifyIdentities ??
+    (async (
+      sellers: readonly StaticControlSeller[],
+      batchSignal?: AbortSignal,
+    ) => {
+      const trusted: boolean[] = [];
+      for (const seller of sellers) {
+        batchSignal?.throwIfAborted();
+        trusted.push(
+          !options.verifyIdentity ||
+            (await options.verifyIdentity(seller, batchSignal)),
+        );
+        batchSignal?.throwIfAborted();
+      }
+      return trusted;
+    });
+  const trusted = await verifyBatch(config.sellers, signal);
   const accepted = [];
-  for (const result of verified) {
-    if (result.status === 'rejected') throw result.reason;
-    if (result.value !== undefined) accepted.push(result.value);
-  }
+  for (const [index, seller] of config.sellers.entries())
+    if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
 export async function discoverBuyerSellers(
