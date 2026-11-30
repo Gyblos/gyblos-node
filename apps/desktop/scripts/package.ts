@@ -62,9 +62,7 @@ const target = chosenTarget();
 // The .app must be sealed again after packaging renames it, or macOS reports it as damaged; codesign
 // exists only on macOS.
 if (target.platform === 'darwin' && process.platform !== 'darwin')
-  throw new Error(
-    'Package darwin targets on macOS, where the app is signed ad hoc.',
-  );
+  throw new Error('Package darwin targets on macOS, where codesign exists.');
 const manifest: { version: string; devDependencies: { electron: string } } =
   JSON.parse(await readFile('package.json', 'utf8'));
 const version = releaseVersion(manifest.version);
