@@ -38,11 +38,11 @@ async function nativePair(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-existing-channel-'));
   const closers: (() => Promise<unknown>)[] = [];
   t.after(async () => {
-    try {
-      for (const close of closers.reverse()) await close();
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const failures: unknown[] = [];
+    for (const close of closers.reverse())
+      await close().catch((error: unknown) => failures.push(error));
+    await rm(root, { recursive: true, force: true });
+    if (failures.length) throw failures[0];
   });
   const terms = {
     buyer: vm.payer.address,
