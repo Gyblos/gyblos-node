@@ -113,7 +113,9 @@ In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
 refreshes the observation. When an API key reservation needs review, it first
 checks for finalized evidence and reconciles the reservation when possible.
-**Refresh wallet** only updates the observation. Before sending to a pinned paid
+**Refresh wallet** only updates the observation. When the key ledger needs
+review, **Connect agents → Review payments** runs the same check first and opens
+**Usage & payments** only if the review remains. Before sending to a pinned paid
 seller, Chat checks the channel again and keeps the draft if spending is
 blocked. If the wallet observation fails, the last verified balance and its time
 appear when available.
