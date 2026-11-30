@@ -181,9 +181,11 @@ until it runs out, settles, expires or can't be verified. Then they fail before
 any deposit or dispatch, including for the same seller. An owner-authorized
 seller switch is also refused. API keys can't change the mode. Turning it off
 removes the restriction. Setting a renewal budget, from the CLI or Desktop
-**Limits**, also replaces it with automatic same-seller renewal; turning the
-budget off pins the open channel again. A replacement with explicit owner
-consent while the restriction stays on is not available yet.
+**Limits** for the Desktop-managed buyer, also replaces it with automatic
+same-seller renewal. Turning the budget off pins the channel again only while
+the local journal records it open; after a settlement it leaves no pin. A
+replacement with explicit owner consent while the restriction stays on is not
+available yet.
 
 ```sh
 pnpm gyblos buyer existing-channel on
