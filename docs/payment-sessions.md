@@ -174,14 +174,16 @@ pnpm gyblos buyer budget 3
 
 To keep every client on the channel that is already funded, the owner can turn
 on existing-channel-only mode with the buyer stopped. It needs single-channel
-mode without a renewal budget and an open, unexpired channel, whose identifier
-it saves in the private policy. After a restart, the buyer still uses only that
-channel. Owner and delegated requests reuse it until it runs out, settles,
-expires or can't be verified. Then they fail before any deposit or dispatch,
-including for the same seller. An owner-authorized seller switch is also
-refused. API keys can't change the mode. Turning it off removes the restriction.
-A replacement with explicit owner consent while the restriction stays on is not
-available yet.
+mode without a renewal budget and an open, unexpired channel recorded in the
+local journal, whose identifier it saves in the private policy. After a restart,
+the buyer still uses only that channel. Owner and delegated requests reuse it
+until it runs out, settles, expires or can't be verified. Then they fail before
+any deposit or dispatch, including for the same seller. An owner-authorized
+seller switch is also refused. API keys can't change the mode. Turning it off
+removes the restriction. Setting a renewal budget, from the CLI or Desktop
+**Limits**, also replaces it with automatic same-seller renewal; turning the
+budget off pins the open channel again. A replacement with explicit owner
+consent while the restriction stays on is not available yet.
 
 ```sh
 pnpm gyblos buyer existing-channel on
