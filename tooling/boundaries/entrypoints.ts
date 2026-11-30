@@ -4,33 +4,91 @@ import { join, posix } from 'node:path';
 import ts from 'typescript';
 
 import type { BoundaryEntry } from './analyze';
+import { unwrapExpression } from './ast';
 import { CROSS_APP_ENTRYPOINT_EXCEPTIONS } from './config';
 import { isSafeSource } from './inventory';
+import {
+  isEsbuildModuleSpecifier,
+  validateRuntimeModuleLoading,
+} from './runtime-loading';
 
 const COMPOSITION_SOURCE_PATH = /^(?:apps|packages)\//;
 const ESBUILD_ENTRYPOINT_CALLS = new Set(['build', 'buildSync', 'context']);
 const WINDOWS_DRIVE_ENTRYPOINT = /^[a-zA-Z]:/;
-
-function unwrapExpression(expression: ts.Expression): ts.Expression {
-  let current = expression;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current)
-  )
-    current = current.expression;
-  return current;
-}
+const STATIC_BUILD_OPTIONS = new Set([
+  'absPaths',
+  'allowOverwrite',
+  'assetNames',
+  'banner',
+  'bundle',
+  'charset',
+  'chunkNames',
+  'color',
+  'define',
+  'drop',
+  'dropLabels',
+  'entryNames',
+  'entryPoints',
+  'external',
+  'footer',
+  'format',
+  'globalName',
+  'ignoreAnnotations',
+  'jsx',
+  'jsxDev',
+  'jsxFactory',
+  'jsxFragment',
+  'jsxSideEffects',
+  'keepNames',
+  'legalComments',
+  'lineLimit',
+  'loader',
+  'logLevel',
+  'logLimit',
+  'logOverride',
+  'logStyle',
+  'mangleCache',
+  'mangleProps',
+  'mangleQuoted',
+  'metafile',
+  'minify',
+  'minifyIdentifiers',
+  'minifySyntax',
+  'minifyWhitespace',
+  'outExtension',
+  'outbase',
+  'outdir',
+  'outfile',
+  'packages',
+  'platform',
+  'publicPath',
+  'pure',
+  'reserveProps',
+  'sourceRoot',
+  'sourcemap',
+  'sourcesContent',
+  'splitting',
+  'supported',
+  'target',
+  'treeShaking',
+  'write',
+]);
 
 function propertyName(name: ts.PropertyName): string | null {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
   return null;
 }
 
-type EsbuildBindings = {
-  entrypointCalls: Set<string>;
-  moduleObjects: Set<string>;
-};
+function typeOnlyExport(statement: ts.ExportDeclaration): boolean {
+  if (statement.isTypeOnly) return true;
+  const clause = statement.exportClause;
+  return (
+    clause !== undefined &&
+    ts.isNamedExports(clause) &&
+    clause.elements.length > 0 &&
+    clause.elements.every((element) => element.isTypeOnly)
+  );
+}
 
 function validateNoEsbuildReexports(sourceFile: ts.SourceFile): void {
   for (const statement of sourceFile.statements)
@@ -38,114 +96,62 @@ function validateNoEsbuildReexports(sourceFile: ts.SourceFile): void {
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier !== undefined &&
       ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === 'esbuild'
+      isEsbuildModuleSpecifier(statement.moduleSpecifier.text) &&
+      !typeOnlyExport(statement)
     )
       throw new Error('Cannot statically analyze an esbuild reference.');
 }
 
-function importedEsbuildBindings(sourceFile: ts.SourceFile): EsbuildBindings {
+function importedEsbuildEntrypointCalls(
+  sourceFile: ts.SourceFile,
+): Set<string> {
   const entrypointCalls = new Set<string>();
-  const moduleObjects = new Set<string>();
   for (const statement of sourceFile.statements) {
     if (
       !ts.isImportDeclaration(statement) ||
       !ts.isStringLiteral(statement.moduleSpecifier) ||
-      statement.moduleSpecifier.text !== 'esbuild'
+      !isEsbuildModuleSpecifier(statement.moduleSpecifier.text)
     )
       continue;
     const clause = statement.importClause;
-    if (clause === undefined) continue;
-    if (clause.name !== undefined) moduleObjects.add(clause.name.text);
-    const namedBindings = clause.namedBindings;
-    if (namedBindings === undefined) continue;
-    if (ts.isNamespaceImport(namedBindings)) {
-      moduleObjects.add(namedBindings.name.text);
-      continue;
-    }
-    for (const element of namedBindings.elements) {
+    if (clause?.isTypeOnly) continue;
+    if (clause === undefined)
+      throw new Error('Cannot statically analyze an esbuild reference.');
+    if (
+      statement.moduleSpecifier.text !== 'esbuild' ||
+      clause.name !== undefined ||
+      clause.namedBindings === undefined ||
+      !ts.isNamedImports(clause.namedBindings)
+    )
+      throw new Error('Cannot statically analyze an esbuild reference.');
+    for (const element of clause.namedBindings.elements) {
+      if (element.isTypeOnly) continue;
       const name = element.propertyName?.text ?? element.name.text;
       if (ESBUILD_ENTRYPOINT_CALLS.has(name))
         entrypointCalls.add(element.name.text);
     }
   }
-  return { entrypointCalls, moduleObjects };
-}
-
-function accessedName(expression: ts.Expression): string | null {
-  if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
-  if (
-    ts.isElementAccessExpression(expression) &&
-    (ts.isStringLiteral(expression.argumentExpression) ||
-      ts.isNoSubstitutionTemplateLiteral(expression.argumentExpression))
-  )
-    return expression.argumentExpression.text;
-  return null;
-}
-
-function isEsbuildEntrypointCall(
-  node: ts.CallExpression,
-  imported: EsbuildBindings,
-): boolean {
-  const callee = node.expression;
-  if (ts.isIdentifier(callee)) return imported.entrypointCalls.has(callee.text);
-  if (
-    !ts.isPropertyAccessExpression(callee) &&
-    !ts.isElementAccessExpression(callee)
-  )
-    return false;
-  const name = accessedName(callee);
-  const object = unwrapExpression(callee.expression);
-  return (
-    name !== null &&
-    ESBUILD_ENTRYPOINT_CALLS.has(name) &&
-    ts.isIdentifier(object) &&
-    imported.moduleObjects.has(object.text)
-  );
-}
-
-function validateModuleObjectUse(
-  node: ts.Identifier,
-  parent: ts.Node,
-): boolean {
-  if (ts.isImportClause(parent) || ts.isNamespaceImport(parent)) return true;
-  if (
-    (!ts.isPropertyAccessExpression(parent) &&
-      !ts.isElementAccessExpression(parent)) ||
-    parent.expression !== node
-  )
-    return false;
-  const name = accessedName(parent);
-  if (name === null) return false;
-  if (!ESBUILD_ENTRYPOINT_CALLS.has(name)) return true;
-  const grandparent = parent.parent;
-  return ts.isCallExpression(grandparent) && grandparent.expression === parent;
+  return entrypointCalls;
 }
 
 function validateImportedEsbuildUses(
   sourceFile: ts.SourceFile,
-  imported: EsbuildBindings,
+  imported: Set<string>,
 ): void {
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) {
+    if (ts.isIdentifier(node) && imported.has(node.text)) {
       const parent = node.parent;
-      if (imported.entrypointCalls.has(node.text)) {
-        const isImportName = ts.isImportSpecifier(parent);
-        const isPropertyName =
-          (ts.isPropertyAssignment(parent) ||
-            ts.isPropertyAccessExpression(parent) ||
-            ts.isMethodDeclaration(parent) ||
-            ts.isGetAccessorDeclaration(parent) ||
-            ts.isSetAccessorDeclaration(parent)) &&
-          parent.name === node;
-        const isDirectCall =
-          ts.isCallExpression(parent) && parent.expression === node;
-        if (!isImportName && !isPropertyName && !isDirectCall)
-          throw new Error('Cannot statically analyze an esbuild reference.');
-      }
-      if (
-        imported.moduleObjects.has(node.text) &&
-        !validateModuleObjectUse(node, parent)
-      )
+      const isImportName = ts.isImportSpecifier(parent);
+      const isPropertyName =
+        (ts.isPropertyAssignment(parent) ||
+          ts.isPropertyAccessExpression(parent) ||
+          ts.isMethodDeclaration(parent) ||
+          ts.isGetAccessorDeclaration(parent) ||
+          ts.isSetAccessorDeclaration(parent)) &&
+        parent.name === node;
+      const isDirectCall =
+        ts.isCallExpression(parent) && parent.expression === node;
+      if (!isImportName && !isPropertyName && !isDirectCall)
         throw new Error('Cannot statically analyze an esbuild reference.');
     }
     ts.forEachChild(node, visit);
@@ -229,10 +235,8 @@ function buildEntrypointStrings(node: ts.CallExpression): string[] {
     if (ts.isComputedPropertyName(property.name))
       throw new Error('Cannot statically analyze build options.');
     const name = propertyName(property.name);
-    if (name === null)
+    if (name === null || !STATIC_BUILD_OPTIONS.has(name))
       throw new Error('Cannot statically analyze build options.');
-    if (name === 'absWorkingDir')
-      throw new Error('Cannot statically analyze the build working directory.');
     if (name !== 'entryPoints') continue;
     if (entryPoints !== null || !ts.isPropertyAssignment(property))
       throw new Error('Cannot statically analyze entry points.');
@@ -241,31 +245,16 @@ function buildEntrypointStrings(node: ts.CallExpression): string[] {
   return entryPoints === null ? [] : entrypointStrings(entryPoints);
 }
 
-function isEsbuildModuleReference(node: ts.CallExpression): boolean {
-  const argument = node.arguments[0];
-  if (
-    argument === undefined ||
-    (!ts.isStringLiteral(argument) &&
-      !ts.isNoSubstitutionTemplateLiteral(argument)) ||
-    argument.text !== 'esbuild'
-  )
-    return false;
-  return (
-    node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-    (ts.isIdentifier(node.expression) && node.expression.text === 'require')
-  );
-}
-
 function esbuildEntrypointStrings(sourceFile: ts.SourceFile): string[] {
   validateNoEsbuildReexports(sourceFile);
-  const imported = importedEsbuildBindings(sourceFile);
+  validateRuntimeModuleLoading(sourceFile);
+  const imported = importedEsbuildEntrypointCalls(sourceFile);
   validateImportedEsbuildUses(sourceFile, imported);
   const specifiers: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
-      if (isEsbuildModuleReference(node))
-        throw new Error('Cannot statically analyze an esbuild reference.');
-      if (isEsbuildEntrypointCall(node, imported))
+      const callee = node.expression;
+      if (ts.isIdentifier(callee) && imported.has(callee.text))
         specifiers.push(...buildEntrypointStrings(node));
     }
     ts.forEachChild(node, visit);

@@ -10,9 +10,11 @@ const ESBUILD_FIXTURE = {
   'node_modules/esbuild/package.json': JSON.stringify({
     name: 'esbuild',
     type: 'module',
-    exports: { '.': './index.ts' },
+    exports: { '.': './index.ts', './lib/main.js': './lib/main.js' },
   }),
   'node_modules/esbuild/index.ts':
+    'export type BuildOptions = object;\nexport function build() {}\nexport function buildSync() {}\nexport function context() {}',
+  'node_modules/esbuild/lib/main.js':
     'export function build() {}\nexport function buildSync() {}\nexport function context() {}',
 };
 
@@ -139,7 +141,7 @@ void test('package helpers cannot hide build composition', async () => {
   );
 });
 
-void test('namespace esbuild imports remain analyzed', async () => {
+void test('namespace esbuild imports fail closed', async () => {
   await fixture(
     sources({
       'apps/desktop/scripts/build.ts':
@@ -147,14 +149,72 @@ void test('namespace esbuild imports remain analyzed', async () => {
       'apps/node/src/buyer-worker.ts': 'export const value = 1;',
     }),
     async (files, root) => {
+      await assert.rejects(
+        () => analyze(files, root),
+        /Cannot statically analyze/,
+      );
+    },
+  );
+});
+
+void test('deep esbuild imports fail closed', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/build.ts':
+        "import { build } from 'esbuild/lib/main.js'; await build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+      'apps/node/src/buyer-worker.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
+      await assert.rejects(
+        () => analyze(files, root),
+        /Cannot statically analyze/,
+      );
+    },
+  );
+});
+
+void test('deep esbuild re-exports fail closed', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/esbuild-helper.ts':
+        "export { build } from 'esbuild/lib/main.js';",
+      'apps/node/src/buyer-worker.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
+      await assert.rejects(
+        () => analyze(files, root),
+        /Cannot statically analyze/,
+      );
+    },
+  );
+});
+
+void test('namespace default interop objects fail closed', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/build.ts':
+        "import * as esbuild from 'esbuild'; await esbuild.default.build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+      'apps/node/src/buyer-worker.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
+      await assert.rejects(
+        () => analyze(files, root),
+        /Cannot statically analyze/,
+      );
+    },
+  );
+});
+
+void test('type-only esbuild re-exports are runtime-erased', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/build.ts':
+        "import { build } from 'esbuild'; export type { BuildOptions } from 'esbuild'; await build({ entryPoints: ['src/main.ts'] });",
+      'apps/desktop/src/main.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
       const result = await analyze(files, root);
-      assert.deepEqual(result.entries, [
-        {
-          rule: 'undocumented-cross-app-entrypoint',
-          source: 'apps/desktop/scripts/build.ts',
-          target: 'apps/node/src/buyer-worker.ts',
-        },
-      ]);
+      assert.deepEqual(result.entries, []);
     },
   );
 });
@@ -236,6 +296,30 @@ const FAIL_CLOSED = [
     'dynamic esbuild imports',
     "const { build: makeBuild } = await import('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],
+  [
+    'indirect dynamic module names',
+    "const name = 'esbuild'; const { build: makeBuild } = await import(name); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
+    'createRequire module loaders',
+    "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
+    'injected input files',
+    "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], inject: ['../buyer/src/desktop-worker.ts'] });",
+  ],
+  [
+    'stdin inputs',
+    "import { build } from 'esbuild'; await build({ stdin: { contents: \"import '../buyer/src/desktop-worker.ts';\", resolveDir: 'src' } });",
+  ],
+  [
+    'alias path remapping',
+    "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], alias: { benign: '../buyer/src/desktop-worker.ts' } });",
+  ],
+  [
+    'plugin resolution hooks',
+    "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], plugins: [{ name: 'x', setup(api) { api.onLoad({ filter: /x/ }, () => ({ contents: \"import '../buyer/src/desktop-worker.ts';\" })); } }] });",
+  ],
 ] as const;
 
 for (const [name, source] of FAIL_CLOSED)
@@ -247,10 +331,7 @@ for (const [name, source] of FAIL_CLOSED)
         'apps/node/src/buyer-worker.ts': 'export const value = 1;',
       }),
       async (files, root) => {
-        await assert.rejects(
-          analyze(files, root),
-          /Cannot statically analyze entry points/,
-        );
+        await assert.rejects(analyze(files, root), /Cannot statically analyze/);
       },
     );
   });
