@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { WINDOW } from '@gyblos/explorer/constants';
+import { ALL_TIME, WINDOW, type BucketUnit } from '@gyblos/explorer/constants';
 import { rollingWindow } from '@gyblos/explorer/range';
 
 const HOUR = 3_600_000;
@@ -48,10 +48,11 @@ function referenceCuts(zone: string) {
   return cuts;
 }
 
+const UNIT = WINDOW.units;
 const keep = {
-  week: (day: string) => new Date(day).getUTCDay() === WINDOW.monday,
-  month: (day: string) => day.endsWith(WINDOW.firstOfMonth),
-  year: (day: string) => day.endsWith(WINDOW.firstOfYear),
+  [UNIT.WEEK]: (day: string) => new Date(day).getUTCDay() === WINDOW.monday,
+  [UNIT.MONTH]: (day: string) => day.endsWith(WINDOW.firstOfMonth),
+  [UNIT.YEAR]: (day: string) => day.endsWith(WINDOW.firstOfYear),
 } as const;
 
 let seed = 7;
@@ -86,8 +87,8 @@ void test('local day cuts match an hour-by-hour reference in every zone', () => 
           `${zone} ${days} ${new Date(now).toISOString()}`,
         );
       }
-      const all = rollingWindow('all', now, zone);
-      if (all.unit === 'hour' || all.unit === 'day') continue;
+      const all = rollingWindow(ALL_TIME, now, zone);
+      if (all.unit === UNIT.HOUR || all.unit === UNIT.DAY) continue;
       const filter = keep[all.unit];
       assert.deepEqual(
         all.cuts,
@@ -111,22 +112,22 @@ void test('All picks weeks while they fit the bucket limit, then months, then ye
     Date.UTC(2035, 2, 1),
     Date.UTC(2035, 5, 1),
   ];
-  const seen = new Set<string>();
+  const seen = new Set<BucketUnit>();
   for (const zone of ['UTC', 'Antarctica/Troll', 'Asia/Kathmandu']) {
     const reference = referenceCuts(zone);
     for (const now of switches) {
-      const all = rollingWindow('all', now, zone);
+      const all = rollingWindow(ALL_TIME, now, zone);
       const days = [...reference]
         .filter(([cut]) => cut > all.start && cut < all.end)
         .map(([, day]) => day);
-      const weeks = days.filter(keep.week).length;
-      const months = days.filter(keep.month).length;
-      const expected =
+      const weeks = days.filter(keep[UNIT.WEEK]).length;
+      const months = days.filter(keep[UNIT.MONTH]).length;
+      const expected: BucketUnit =
         weeks < WINDOW.maxBuckets
-          ? 'week'
+          ? UNIT.WEEK
           : months < WINDOW.maxBuckets
-            ? 'month'
-            : 'year';
+            ? UNIT.MONTH
+            : UNIT.YEAR;
       assert.equal(
         all.unit,
         expected,
@@ -135,5 +136,5 @@ void test('All picks weeks while they fit the bucket limit, then months, then ye
       seen.add(expected);
     }
   }
-  assert.deepEqual([...seen].sort(), ['month', 'week', 'year']);
+  assert.deepEqual([...seen].sort(), [UNIT.MONTH, UNIT.WEEK, UNIT.YEAR]);
 });
