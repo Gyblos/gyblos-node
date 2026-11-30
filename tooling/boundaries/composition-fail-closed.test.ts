@@ -126,6 +126,15 @@ const FAIL_CLOSED = [
     "import { build } from 'esbuild'; const key = 'chdir'; process[key]('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
   ],
   [
+    'non-executable asset entrypoints',
+    "import { build } from 'esbuild'; await build({ entryPoints: ['src/styles.css'] });",
+    {
+      'apps/desktop/src/styles.css':
+        "@import '../../buyer/src/desktop-worker.css';",
+      'apps/buyer/src/desktop-worker.css': 'body { color: red; }',
+    },
+  ],
+  [
     'input loader remapping',
     "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], loader: { '.txt': 'ts' } });",
   ],
@@ -192,7 +201,7 @@ void test('directory entrypoint targets fail validation', async () => {
     async (files, root) => {
       await assert.rejects(
         analyze(files, root),
-        /Cannot validate entry points/,
+        /(?:Cannot validate|Cannot statically analyze) entry points/,
       );
     },
   );

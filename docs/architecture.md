@@ -124,20 +124,25 @@ protocol ◀── core ◀── inference / adapters ◀── node ◀── 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).
 `pnpm boundaries` (part of `pnpm lint`) enforces it statically without running
 source: dependency-cruiser checks imports, and the checker statically enumerates
-app build entrypoints for cross-app composition. Build composition is analyzed
-for the documented pnpm package scripts, where esbuild's working directory is
-the app package root; direct invocation outside that contract is not a supported
-build path. esbuild composition may use only direct named root imports of
-`build`, `buildSync` or `context`; namespace, default, deep-path, re-exported or
-runtime-loaded references fail closed, including dynamic import, CommonJS
-loading, `createRequire`, loader-hook registration, builtin-module factory
-access and dynamic code execution (`eval`, `Function` or `node:vm`). Entrypoint
-options must be direct literals on the call, with literal in-repository input
-files. Input- or resolution-altering options (`stdin`, `inject`, `alias`,
-`loader`, plugins, TypeScript path remapping and working-directory configuration
-or mutation) and unknown options fail closed, as do indirect, dynamic, computed,
-absolute or platform-specific forms. The checker skips private and generated
-paths, and fails on any violation or analysis error. `--json` prints a
+executable JavaScript and TypeScript app build entrypoints for cross-app
+composition. Build composition is analyzed for the documented pnpm package
+scripts, where esbuild's working directory is the app package root; direct
+invocation outside that contract is not a supported build path. esbuild
+composition may use only direct named root imports of `build`, `buildSync` or
+`context`; namespace, default, deep-path, re-exported or runtime-loaded
+references fail closed, including dynamic import, CommonJS loading,
+`createRequire`, loader-hook registration, builtin-module factory access and
+directly referenced dynamic code execution (`eval`, `Function` or `node:vm`).
+Entrypoint options must be direct literals on the call, with literal
+in-repository executable input files. Input- or resolution-altering options
+(`stdin`, `inject`, `alias`, `loader`, plugins, TypeScript path remapping and
+working-directory configuration or mutation) and unknown options fail closed, as
+do indirect, dynamic, computed, absolute or platform-specific forms. This is a
+source-governance check, not a runtime sandbox: it does not prove behavior under
+deliberate runtime metaprogramming (for example prototype or reflected
+global-capability access), dynamically constructed code, child processes or
+workers, and non-code asset dependency graphs. The checker skips private and
+generated paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 
 ### Where `@gyblos/*` comes from

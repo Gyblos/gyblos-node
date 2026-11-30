@@ -280,7 +280,12 @@ function entrypointTarget(source: string, specifier: string): string {
   if (sourceApp === undefined)
     throw new Error('Cannot statically analyze an entry point source.');
   const target = posix.normalize(posix.join('apps', sourceApp, specifier));
-  if (target === '..' || target.startsWith('../') || target.length === 0)
+  if (
+    target === '..' ||
+    target.startsWith('../') ||
+    target.length === 0 ||
+    !/\.(?:[cm]?js|[cm]?tsx?)$/.test(target)
+  )
     throw new Error('Cannot statically analyze an entry point path.');
   return target;
 }
