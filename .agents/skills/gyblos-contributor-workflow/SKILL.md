@@ -11,14 +11,14 @@ Codex, Claude Code and human contributors. Read `AGENTS.md` first; its rules
 override this procedure.
 
 The public explanation is [CONTRIBUTING.md](../../../CONTRIBUTING.md#using-ai-tools).
-Use [gyblos-pr-workflow](../gyblos-pr-workflow/SKILL.md) for the detached
+Use [gyblos-pr-workflow](../gyblos-pr-workflow/SKILL.md) for the isolated
 worktree, branch, review and PR mechanics.
 Do not rely on a private prompt, provider-specific memory or an uncommitted
 transcript as project context.
 
 ## 1. Establish context
 
-1. Start in your own detached worktree and task branch using the PR workflow.
+1. Start in your own isolated worktree and task branch using the PR workflow.
    Confirm the repository and clean starting state with
    `git status --short --branch`.
 2. Read `AGENTS.md` and the relevant sections of `docs/code-standards.md`.
