@@ -245,7 +245,11 @@ void test('the scheduled run marks two slots, rolls up days and logs one code pe
   await scheduledNetwork({ DISCOVERY_DB: database }, at);
   assert.deepEqual(
     warn.mock.calls.map((call) => call.arguments),
-    [['DISCOVERY_HEARTBEAT_FAILED'], ['DISCOVERY_NETWORK_ROLLUP_FAILED']],
+    [
+      ['DISCOVERY_HEARTBEAT_FAILED'],
+      ['DISCOVERY_NETWORK_ROLLUP_FAILED'],
+      ['DISCOVERY_NETWORK_ROLLUP_FAILED'],
+    ],
   );
 });
 
