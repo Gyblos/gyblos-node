@@ -79,15 +79,9 @@ export async function getSellersOnlineHistory(
     if (history.length !== slots.length)
       throw new SourceShapeError(`${HISTORY} length`);
     const days = history.map((raw, index) => parseDay(raw, slots[index]!));
-    const settled = days.findLastIndex(
-      (day) => day.state !== COVERAGE_STATES.PARTIAL,
-    );
-    if (
-      days.some(
-        (day, index) =>
-          index < settled && day.state === COVERAGE_STATES.PARTIAL,
-      )
-    )
+    const partial = (index: number) =>
+      days[index]?.state === COVERAGE_STATES.PARTIAL;
+    if (days.some((_, index) => partial(index - 1) && !partial(index)))
       throw new SourceShapeError(`${HISTORY} order`);
     return { days, error: false };
   } catch {
