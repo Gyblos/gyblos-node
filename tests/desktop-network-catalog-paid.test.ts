@@ -395,72 +395,152 @@ void test('failed continuation pages keep verified listings and emit one content
   }
 });
 
-void test('a selected later-page offer whose listing expired is found again when its seller renews it', async () => {
+async function pagedOffer() {
   const { createCatalogSession, createOfferResolver } =
     await import('@gyblos/desktop/network-catalog-session');
   const source = await discoverySeller({
     modelId: 'synthetic-paged-model',
     presenceLifetimeMs: 1_000,
   });
-  const catalog = {
+  const listing = (input: string, sequence: number) => ({
     ...source.catalog,
+    sequence,
     models: source.catalog.models.map((model) => ({
       ...model,
       pricing: {
         ...model.pricing,
         network: DEVNET,
         asset: DEVNET_USDC,
-        inputAtomicPerMtok: '26000',
+        inputAtomicPerMtok: input,
         outputAtomicPerMtok: '104000',
       },
     })),
+  });
+  const announce = async (input: string, sequence: number) => {
+    const catalog = listing(input, sequence);
+    const presence = await source.presenceFor(catalog, sequence + 1);
+    return { catalog: await signPublicV2(catalog, source.signer), presence };
   };
-  const signedCatalog = await signPublicV2(catalog, source.signer);
-  const first = await source.presenceFor(catalog);
-  const renewed = await signPublicV2(
-    {
-      ...first.record,
-      kind: PUBLIC_RECORD_KINDS.PRESENCE,
-      sequence: 3,
-      issuedAt: PUBLIC_TEST_NOW + 2_000,
-      expiresAt: PUBLIC_TEST_NOW + 62_000,
-    },
-    source.signer,
-  );
+  let entry = await announce('26000', 1);
   const other = await priced('1', '2', 'synthetic-paged-model');
-  let presence = first;
   let clock = DISCOVERY_NOW;
-  const fetch = async (url: string) => {
+  const searches: string[] = [];
+  const held = new Map<string, Promise<void>>();
+  const respond = async (url: string) => {
     const target = new URL(url);
     if (target.pathname.endsWith('/models'))
       return jsonResponse(200, {
         models: [{ id: 'synthetic-paged-model', sellers: 2 }],
         generatedAt: clock,
       });
+    const model = target.searchParams.get('model') ?? '';
+    await held.get(model);
+    if (model !== 'synthetic-paged-model')
+      return jsonResponse(200, sellersBody([]));
     return jsonResponse(
       200,
       target.searchParams.get('cursor') === null
         ? sellersBody([other.signed], 'next-page')
-        : sellersBody([{ catalog: signedCatalog, presence }]),
+        : sellersBody([entry]),
     );
   };
   const stop = new AbortController();
-  const browse = createCatalogSession(fetch, () => clock, stop.signal);
-  const search = createCatalogSession(fetch, () => clock, stop.signal);
-  const current = createOfferResolver(browse, search);
+  const browse = createCatalogSession(respond, () => clock, stop.signal);
+  const search = createCatalogSession(
+    async (url) => {
+      searches.push(new URL(url).searchParams.get('model') ?? '');
+      return respond(url);
+    },
+    () => clock,
+    stop.signal,
+  );
+  const offer = (await search.lookup('synthetic-paged-model')).models.find(
+    (item) => item.inputAtomicPerMtok === '26000',
+  );
+  assert.ok(offer?.offerId);
+  return {
+    offerId: offer.offerId,
+    nodeId: entry.catalog.record.nodeId,
+    search,
+    searches,
+    held,
+    current: createOfferResolver(browse, search),
+    stop,
+    async expireAndRenew(input = '26000') {
+      clock = PUBLIC_TEST_NOW + 5_000;
+      const next = await announce(input, 3);
+      const record = next.presence.record;
+      if (record.kind !== PUBLIC_RECORD_KINDS.PRESENCE)
+        throw new Error('Expected a presence record.');
+      entry = {
+        catalog: next.catalog,
+        presence: await signPublicV2(
+          {
+            ...record,
+            issuedAt: PUBLIC_TEST_NOW + 2_000,
+            expiresAt: PUBLIC_TEST_NOW + 62_000,
+          },
+          source.signer,
+        ),
+      };
+    },
+  };
+}
+
+void test('a selected later-page offer whose listing expired is found again when its seller renews it', async () => {
+  const paged = await pagedOffer();
   try {
-    const offer = (await search.lookup('synthetic-paged-model')).models.find(
-      (item) => item.inputAtomicPerMtok === '26000',
-    );
-    assert.ok(offer?.offerId);
-    clock = PUBLIC_TEST_NOW + 5_000;
-    presence = renewed;
-    assert.equal(search.resolve(offer.offerId), undefined);
-    assert.equal(
-      (await current(offer.offerId))?.nodeId,
-      signedCatalog.record.nodeId,
-    );
+    await paged.expireAndRenew();
+    assert.equal(paged.search.resolve(paged.offerId), undefined);
+    assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
   } finally {
-    stop.abort();
+    paged.stop.abort();
+  }
+});
+
+void test('an offer id the search never listed starts no search request', async () => {
+  const paged = await pagedOffer();
+  try {
+    await paged.expireAndRenew();
+    const before = paged.searches.length;
+    assert.equal(await paged.current('ab'.repeat(32)), undefined);
+    assert.equal(paged.searches.length, before);
+  } finally {
+    paged.stop.abort();
+  }
+});
+
+void test('an expired offer whose seller re-announced another price is not found again', async () => {
+  const paged = await pagedOffer();
+  try {
+    await paged.expireAndRenew('30000');
+    assert.equal(await paged.current(paged.offerId), undefined);
+  } finally {
+    paged.stop.abort();
+  }
+});
+
+void test('refreshing an expired offer never replaces a search for another model already in flight', async () => {
+  const paged = await pagedOffer();
+  let release = () => {};
+  paged.held.set(
+    'synthetic-other-model',
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  try {
+    await paged.expireAndRenew();
+    const pending = paged.search.lookup('synthetic-other-model');
+    const before = paged.searches.length;
+    assert.equal(await paged.current(paged.offerId), undefined);
+    assert.equal(paged.searches.length, before);
+    release();
+    const result = await pending;
+    assert.equal(result.query, 'synthetic-other-model');
+    assert.notEqual(result.state, CATALOG_STATE.ERROR);
+  } finally {
+    release();
+    paged.stop.abort();
   }
 });

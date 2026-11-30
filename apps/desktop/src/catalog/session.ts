@@ -65,6 +65,7 @@ function createCatalogView(
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
+  let chosenQuery = '';
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -99,6 +100,7 @@ function createCatalogView(
         );
         if (!closed && sequence === current) {
           choices = offers;
+          chosenQuery = model;
           snapshot = loaded;
         }
       } catch {
@@ -130,7 +132,7 @@ function createCatalogView(
     browse,
     resolve,
     async refresh(offerId: string) {
-      const query = snapshot.query;
+      const query = chosenQuery;
       if (
         closed ||
         !choices.has(offerId) ||
