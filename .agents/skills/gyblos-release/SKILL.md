@@ -20,8 +20,7 @@ outrank this summary.
 ## Branch and tag flow
 
 - Ordinary work lands in `develop`. `main` receives only a release PR whose
-  head is `develop` or a release branch frozen from it; both protected
-  branches merge by PR with merge commits.
+  head is `develop`; both protected branches merge by PR with merge commits.
 - A release tag `vX.Y.Z` is cut from `main`. Do not tag a `develop` commit or
   an unmerged release PR.
 - Required checks must pass on the current combined head before merge. A green
