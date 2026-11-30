@@ -163,14 +163,15 @@ void test('a pin that may fall back announces the smallest context among the rep
   const replacement = seller(2, { contextTokens: 16_384 });
   const pricier = seller(3, { contextTokens: 8192, input: '5' });
   const indexed = seller(4, { contextTokens: 4096 });
-  const limits = (fallback?: Parameters<typeof parseBuyerRoutingPolicy>[0]) =>
+  const limits = (fallback?: object) =>
     routeLimits({
       request: request(),
       sellers: [pin, replacement, pricier, indexed],
       configured: new Set([nodeId(1), nodeId(2), nodeId(3)]),
       open: true,
       pinned: nodeId(1),
-      fallback: fallback && parseBuyerRoutingPolicy(fallback),
+      fallback:
+        fallback === undefined ? undefined : parseBuyerRoutingPolicy(fallback),
       now: NOW,
     });
   const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
