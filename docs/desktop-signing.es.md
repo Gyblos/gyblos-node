@@ -10,7 +10,24 @@ actualizan juntas.
 
 Todo esto lo hace una sola vez quien es dueño de las cuentas. No pegues un
 certificado, contraseña o clave en un issue, chat o commit: agrégalo solo como
-secreto de GitHub.
+secreto del environment `desktop-signing`.
+
+## El environment `desktop-signing`
+
+Todos los secretos y variables de esta página van en un environment de GitHub,
+nunca en los secretos del repositorio: cualquiera que pueda subir una rama
+podría leer los secretos del repositorio desde un workflow que edite. Solo los
+jobs que firman nombran el environment, y solo fuera de los pull requests.
+
+1. Abre **Settings > Environments** y crea `desktop-signing` (puede que una
+   ejecución de release ya lo haya creado, vacío).
+2. En **Deployment branches and tags**, elige **Selected branches and tags** y
+   agrega el patrón de tag `v*` y la rama `develop` (para la prueba manual).
+3. En **Required reviewers**, agrega a los mantenedores que aprueban cada
+   compilación firmada; deja **Prevent self-review** apagado solo si un único
+   mantenedor debe aprobar sus propios releases.
+4. Agrega los secretos con **Add environment secret** y las variables con **Add
+   environment variable** dentro de ese environment.
 
 | Plataforma | Qué firma                                                        | Costo aproximado                                                      |
 | ---------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -44,19 +61,18 @@ Los precios cambian; revísalos en la página del proveedor antes de pagar.
    **Developer** (usa **App Manager** si la notarización responde 401). Anota el
    **Issuer ID** y el **Key ID**, y descarga `AuthKey_<key ID>.p8`. Se descarga
    una sola vez.
-5. Agrega estos secretos del repositorio (**Settings > Secrets and variables >
-   Actions > New repository secret**):
+5. Agrega estos secretos al environment `desktop-signing`:
 
 | Secreto                      | Valor                                                                        |
 | ---------------------------- | ---------------------------------------------------------------------------- |
-| `MACOS_CERTIFICATE`          | La salida de `base64 -i developer-id.p12` (una línea)                        |
+| `MACOS_CERTIFICATE`          | Ejecuta `base64 -i developer-id.p12 \| pbcopy` y pega                        |
 | `MACOS_CERTIFICATE_PASSWORD` | La contraseña con que exportaste el `.p12`                                   |
 | `APPLE_API_KEY`              | Todo el texto de `AuthKey_<key ID>.p8`, incluidas las líneas `BEGIN` y `END` |
 | `APPLE_API_KEY_ID`           | El Key ID                                                                    |
 | `APPLE_API_ISSUER_ID`        | El Issuer ID                                                                 |
 
-Después borra las copias locales del `.p12` y del `.p8`, o guárdalas solo en un
-gestor de contraseñas. El certificado dura cinco años.
+Limpia el portapapeles y borra las copias locales del `.p12` y del `.p8`, o
+guárdalas solo en un gestor de contraseñas. El certificado dura cinco años.
 
 Qué hace el workflow con ellos: importa el certificado en un llavero temporal, y
 el empaquetador firma cada binario de `Gyblos.app` con el hardened runtime y
@@ -95,8 +111,9 @@ debe ir por la opción B.
 4. Crea un certificate profile **Public Trust** a partir de esa validación.
 5. En **Microsoft Entra ID > App registrations**, registra una app (por ejemplo
    `gyblos-desktop-signing`), agrégale un client secret y, en el certificate
-   profile, asígnale el rol **Artifact Signing Certificate Profile Signer**.
-6. Agrega las variables del repositorio (pestaña **Variables**) y los secretos:
+   profile, asígnale el rol **Artifact Signing Certificate Profile Signer**
+   (antes Trusted Signing Certificate Profile Signer).
+6. Agrega estas variables y secretos al environment `desktop-signing`:
 
 | Tipo     | Nombre                      | Valor                                                    |
 | -------- | --------------------------- | -------------------------------------------------------- |
@@ -121,7 +138,8 @@ antes de emitirlo.
 
 Después de inscribir el certificado en eSigner, anota el usuario y la contraseña
 de la cuenta, el **credential ID** del certificado y el **secreto TOTP** que se
-muestra al configurar la firma automatizada. Agrega:
+muestra al configurar la firma automatizada. Agrega al environment
+`desktop-signing`:
 
 | Tipo     | Nombre                      | Valor                     |
 | -------- | --------------------------- | ------------------------- |
@@ -144,9 +162,11 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
 
 ## Después de agregar los secretos
 
-1. Ejecuta **Actions > Desktop packages > Run workflow** sobre `develop`. Una
-   ejecución manual firma, así que usa una notarización y algunas firmas. Las
-   ejecuciones de pull requests nunca firman.
+1. Ejecuta **Actions > Desktop packages > Run workflow** sobre `develop` y
+   aprueba el deployment `desktop-signing`. Una ejecución manual firma, así que
+   usa una notarización y algunas firmas. Las ejecuciones de pull requests nunca
+   firman. Cada release también espera esa aprobación antes de empaquetar la app
+   de escritorio.
 2. Descarga los artifacts. En un Mac, descomprime y ejecuta
    `spctl --assess --type execute -vv Gyblos.app`: debe imprimir
    `source=Notarized Developer ID`. En Windows, ejecuta

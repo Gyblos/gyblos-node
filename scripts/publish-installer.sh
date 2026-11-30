@@ -130,7 +130,7 @@ attaches the desktop files a few minutes after the release appears.
 
 ## Verify a download
 
-- Checksum: every file has a \`.sha256\` next to it. Put both in one folder and run
+- Checksum: every archive and installer has a \`.sha256\` next to it. Put both in one folder and run
   \`shasum -a 256 -c <file>.sha256\` (macOS, Linux), or compare the output of
   \`certutil -hashfile <file> SHA256\` with it (Windows).
 - Seller archives and installers: each \`.sigstore.json\` is a keyless signature by this release's

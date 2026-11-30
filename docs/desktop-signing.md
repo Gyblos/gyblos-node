@@ -9,7 +9,25 @@ is the maintainer setup. A Spanish copy is in
 
 Everything here is a one-time setup by an account owner. Do not paste a
 certificate, password or key into an issue, chat or commit: add it only as a
-GitHub secret.
+secret of the `desktop-signing` environment.
+
+## The `desktop-signing` environment
+
+Every secret and variable on this page goes in a GitHub environment, never in
+repository secrets: anyone who can push a branch could read repository secrets
+from a workflow they edit. Only the signing jobs name the environment, and only
+outside pull requests.
+
+1. Open **Settings > Environments** and create `desktop-signing` (a release run
+   may already have created it, empty).
+2. Under **Deployment branches and tags**, choose **Selected branches and tags**
+   and add the tag pattern `v*` and the branch `develop` (for the manual test
+   run).
+3. Under **Required reviewers**, add the maintainers who approve each signed
+   build, and keep **Prevent self-review** off only if a single maintainer must
+   approve their own releases.
+4. Add the secrets with **Add environment secret** and the variables with **Add
+   environment variable** in that environment.
 
 | Platform | What signs                                                               | Approximate cost                                                  |
 | -------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
@@ -43,19 +61,18 @@ Prices change; check them on the vendor's page before paying.
    role (use **App Manager** if notarization answers 401). Note the **Issuer
    ID** and **Key ID**, and download `AuthKey_<key ID>.p8`. It downloads only
    once.
-5. Add these repository secrets (**Settings > Secrets and variables > Actions
-   > New repository secret**):
+5. Add these secrets to the `desktop-signing` environment:
 
 | Secret                       | Value                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------ |
-| `MACOS_CERTIFICATE`          | Output of `base64 -i developer-id.p12` (one line)                              |
+| `MACOS_CERTIFICATE`          | Run `base64 -i developer-id.p12 \| pbcopy`, then paste                         |
 | `MACOS_CERTIFICATE_PASSWORD` | The `.p12` export password                                                     |
 | `APPLE_API_KEY`              | The whole text of `AuthKey_<key ID>.p8`, including the `BEGIN` and `END` lines |
 | `APPLE_API_KEY_ID`           | The Key ID                                                                     |
 | `APPLE_API_ISSUER_ID`        | The Issuer ID                                                                  |
 
-Then delete the local `.p12` and `.p8` copies, or keep them only in a password
-manager. The certificate lasts five years.
+Clear the clipboard, then delete the local `.p12` and `.p8` copies, or keep them
+only in a password manager. The certificate lasts five years.
 
 What the workflow does with them: it imports the certificate into a temporary
 keychain, and the packager signs every binary in `Gyblos.app` with the hardened
@@ -94,8 +111,8 @@ and should take option B.
 5. In **Microsoft Entra ID > App registrations**, register an app (for example
    `gyblos-desktop-signing`), add a client secret, and on the certificate
    profile assign that app the **Artifact Signing Certificate Profile Signer**
-   role.
-6. Add the repository variables (**Variables** tab) and secrets:
+   role (formerly Trusted Signing Certificate Profile Signer).
+6. Add these variables and secrets to the `desktop-signing` environment:
 
 | Kind     | Name                        | Value                                               |
 | -------- | --------------------------- | --------------------------------------------------- |
@@ -119,7 +136,7 @@ the company before issuing it.
 
 After enrolling the certificate in eSigner, note the account username and
 password, the certificate's **credential ID**, and the **TOTP secret** shown
-when you set up automated signing. Add:
+when you set up automated signing. Add to the `desktop-signing` environment:
 
 | Kind     | Name                        | Value                    |
 | -------- | --------------------------- | ------------------------ |
@@ -142,9 +159,10 @@ and no certificate type skips it.
 
 ## After adding the secrets
 
-1. Run **Actions > Desktop packages > Run workflow** on `develop`. A manual run
-   signs, so it uses a notarization and a few signatures. Pull request runs
-   never sign.
+1. Run **Actions > Desktop packages > Run workflow** on `develop` and approve
+   the `desktop-signing` deployment. A manual run signs, so it uses a
+   notarization and a few signatures. Pull request runs never sign. Each release
+   also waits for that approval before packaging the desktop app.
 2. Download the artifacts. On a Mac, unzip and run
    `spctl --assess --type execute -vv Gyblos.app`: it should print
    `source=Notarized Developer ID`. On Windows, run

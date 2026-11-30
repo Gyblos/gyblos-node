@@ -855,6 +855,9 @@ nothing is committed to the repository:
    provenance. A version already on npm is skipped, and `latest` moves only to a
    newer version.
 
+Push one release tag at a time: a newer pending run replaces an older pending
+one. If only the `publish` job fails, re-run that failed job.
+
 The package is public, so the image exposes the node's source. Cutting a release
 and the one-time repository setup are a maintainer procedure kept outside the
 repository.

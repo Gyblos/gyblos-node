@@ -366,13 +366,13 @@ pnpm desktop:package -- --target win32-x64
 on its own OS with `--smoke` (the `.deb` installed with apt), and keeps them as
 artifacts. It runs by hand, on pull requests that change `apps/desktop/scripts/`
 or the workflow, and from `release-seller-image.yml`, which passes the tag and
-attaches the archives to that GitHub release. Outside pull requests it signs
-with the repository's signing secrets and variables when they exist; pull
-requests and forks always build unsigned. The Windows smoke also requires a
-valid Authenticode signature when signing is on.
-[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
-variables. There is no automatic updater, and until signing is set up Windows
-SmartScreen and macOS Gatekeeper ask once before the first start.
+attaches the archives to that GitHub release. Outside pull requests its macOS
+and packaging jobs run in the protected `desktop-signing` environment and sign
+when its secrets and variables exist; pull requests and forks always build
+unsigned. The Windows smoke also requires a valid Authenticode signature when
+signing is on. [desktop-signing.md](desktop-signing.md) lists the accounts,
+secrets and variables. There is no automatic updater, and until signing is set
+up Windows SmartScreen and macOS Gatekeeper ask once before the first start.
 
 ## Limits
 
