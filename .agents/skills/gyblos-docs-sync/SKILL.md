@@ -28,7 +28,8 @@ public user guide. `AGENTS.md` owns that boundary.
 | --- | --- | --- |
 | Product architecture, checkout use, contributor or operator procedure | repository `docs/` | `docs/README.md` and the topical page it lists |
 | Public seller or buyer task, reference or privacy guide | `apps/docs/content/docs/` | `apps/docs/README.md` and the existing page in both languages |
-| Repository rules or contributor workflow | `AGENTS.md`, `CONTRIBUTING.md`, `.agents/skills/` | the owning rule before any procedure |
+| Repository rule change | `AGENTS.md` | the rule itself |
+| Contributor workflow procedure | `CONTRIBUTING.md` or the relevant `.agents/skills/` skill | the owning rule before any procedure |
 
 Verify the current behavior in code and tests, and read the existing
 documentation that already covers the area before editing. Quote only output
