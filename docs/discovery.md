@@ -145,9 +145,11 @@ arrives. Withdrawals learned from configured signed records survive restarts and
 configuration changes.
 
 The file uses mode 0600 in a 0700 buyer directory, staged replacement and file
-and directory synchronization. Updates run under an exclusive
-`discovery-state-v2.lock`. The buyer stops selection, and does not repair
-anything on its own, when:
+and directory synchronization. Windows reports no such modes, so there the buyer
+directory and the file must instead grant access only to this account, SYSTEM
+and Administrators, read from their ACLs; directory synchronization is skipped.
+Updates run under an exclusive `discovery-state-v2.lock`. The buyer stops
+selection, and does not repair anything on its own, when:
 
 - the lock exists (the buyer never breaks it, even after a crash);
 - the state is malformed, has unsafe permissions, or cannot be persisted;
