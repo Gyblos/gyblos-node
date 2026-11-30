@@ -105,6 +105,24 @@ void test('same-app asset entrypoints are validated without source inventory mem
   );
 });
 
+void test('re-exported esbuild functions cannot hide build composition', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/esbuild-helper.ts':
+        "export { build } from 'esbuild';",
+      'apps/desktop/scripts/build.ts':
+        "import { build } from './esbuild-helper'; await build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+      'apps/node/src/buyer-worker.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
+      await assert.rejects(
+        () => analyze(files, root),
+        /Cannot statically analyze entry points/,
+      );
+    },
+  );
+});
+
 void test('package helpers cannot hide build composition', async () => {
   await fixture(
     sources({
@@ -236,6 +254,22 @@ for (const [name, source] of FAIL_CLOSED)
       },
     );
   });
+
+void test('directory entrypoint targets fail validation', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/build.ts':
+        "import { build } from 'esbuild'; await build({ entryPoints: ['../node'] });",
+      'apps/node/index.ts': 'export const value = 1;',
+    }),
+    async (files, root) => {
+      await assert.rejects(
+        analyze(files, root),
+        /Cannot validate entry points/,
+      );
+    },
+  );
+});
 
 void test('missing entrypoint targets fail validation', async () => {
   await fixture(

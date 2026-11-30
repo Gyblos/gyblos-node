@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 
 import ts from 'typescript';
@@ -31,6 +31,17 @@ type EsbuildBindings = {
   entrypointCalls: Set<string>;
   moduleObjects: Set<string>;
 };
+
+function validateNoEsbuildReexports(sourceFile: ts.SourceFile): void {
+  for (const statement of sourceFile.statements)
+    if (
+      ts.isExportDeclaration(statement) &&
+      statement.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === 'esbuild'
+    )
+      throw new Error('Cannot statically analyze an esbuild reference.');
+}
 
 function importedEsbuildBindings(sourceFile: ts.SourceFile): EsbuildBindings {
   const entrypointCalls = new Set<string>();
@@ -246,6 +257,7 @@ function isEsbuildModuleReference(node: ts.CallExpression): boolean {
 }
 
 function esbuildEntrypointStrings(sourceFile: ts.SourceFile): string[] {
+  validateNoEsbuildReexports(sourceFile);
   const imported = importedEsbuildBindings(sourceFile);
   validateImportedEsbuildUses(sourceFile, imported);
   const specifiers: string[] = [];
@@ -309,7 +321,9 @@ export async function crossAppEntrypointEntries(
       }
       let safe = false;
       try {
-        safe = await isSafeSource(root, target);
+        safe =
+          (await isSafeSource(root, target)) &&
+          (await lstat(join(root, target))).isFile();
       } catch {
         safe = false;
       }
