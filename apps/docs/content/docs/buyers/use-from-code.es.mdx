@@ -95,6 +95,12 @@ Code, necesitan un vendedor que sirva un modelo más grande.
 
 Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
 
+`GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
+vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
+canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador aún no leyó el catálogo de ningún
+vendedor, es el límite de respuesta del comprador. `context_length` aparece solo cuando el comprador ya leyó
+los catálogos de sus vendedores; sin él, la app usa el valor de reserva de 8.192 tokens descrito arriba.
+
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
 límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier

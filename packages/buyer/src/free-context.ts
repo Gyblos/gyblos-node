@@ -1,8 +1,10 @@
-// The context a route's sellers accept, read from their verified catalogs and presence (cached snapshots
-// reused) without asking any seller for a quote. /v1/models reports it so agents size prompts.
+// The context a route's sellers accept, and whether only paid sellers can serve it, read from their verified
+// catalogs and presence (cached snapshots reused) without asking any seller for a quote. /v1/models reports
+// both so agents size prompts and answers.
 import {
   announcedContext,
   listedContexts,
+  listedFree,
   type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
@@ -20,38 +22,49 @@ import { openDiscoveryRequest } from './quote-selection';
 import { verifiedSnapshots } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
-// What reports a route's context; undefined when no seller's is known.
+export interface RouteLimits {
+  contextTokens: number;
+  // No seller the buyer can reach lists the model free, so a request runs on a paid session.
+  paidOnly: boolean;
+}
+// What reports a route's limits; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   model: Route,
   signal: AbortSignal,
-) => Promise<number | undefined>;
+) => Promise<RouteLimits | undefined>;
 
 // The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
 // prices, and, with open discovery, sellers found in the index at the authorized ceilings.
-export function routeContextTokens(input: {
+export function routeLimits(input: {
   request: SellerRequest;
   sellers: readonly KnownSeller[];
   configured: ReadonlySet<string>;
   open: boolean;
   paidAuto?: boolean;
   now: number;
-}) {
+}): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
     input.configured.has(seller.catalog.nodeId);
-  return announcedContext([
-    ...listedContexts({
+  const reached = [
+    {
       request: input.request,
       sellers: input.sellers.filter(isConfigured),
       now: input.now,
-    }),
+    },
     ...(input.open
-      ? listedContexts({
-          request: openDiscoveryRequest(input.request, input.paidAuto),
-          sellers: input.sellers.filter((seller) => !isConfigured(seller)),
-          now: input.now,
-        })
+      ? [
+          {
+            request: openDiscoveryRequest(input.request, input.paidAuto),
+            sellers: input.sellers.filter((seller) => !isConfigured(seller)),
+            now: input.now,
+          },
+        ]
       : []),
-  ]);
+  ];
+  const contextTokens = announcedContext(reached.flatMap(listedContexts));
+  return contextTokens === undefined
+    ? undefined
+    : { contextTokens, paidOnly: !reached.some(listedFree) };
 }
 
 export async function routeContext(
@@ -91,7 +104,7 @@ export async function routeContext(
     },
     signal,
   );
-  return routeContextTokens({
+  return routeLimits({
     request,
     sellers,
     configured: new Set(prepared.config.sellers.map((seller) => seller.nodeId)),
@@ -105,13 +118,13 @@ export async function routeContext(
 // reach every seller each time. The read has its own deadline, so a caller that leaves does not cut it
 // short for the others. A read that finds no context (sellers unreachable, discovery not ready yet) is
 // shared only while it runs: the next request reads again.
-export function cachedRouteContext(
-  read: RouteContext,
+export function cachedRouteContext<Found>(
+  read: (model: RoutedModel, signal: AbortSignal) => Promise<Found | undefined>,
   options: { ttlMs: number; timeoutMs: number; now: () => number },
-): RouteContext {
+): (model: RoutedModel, signal: AbortSignal) => Promise<Found | undefined> {
   const entries = new Map<
     string,
-    { at: number; context: Promise<number | undefined> }
+    { at: number; context: Promise<Found | undefined> }
   >();
   return (model, signal) => {
     const key = JSON.stringify([model.selection, model.maxTokens]);

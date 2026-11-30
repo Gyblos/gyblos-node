@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { HTTP_STATUS, ROUTES, UNITS } from '@gyblos/config';
+import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
@@ -21,6 +22,7 @@ import {
 } from './constants';
 import { contextFull } from './context-full';
 import { parseFreeChat, type FreeChatInput } from './free-chat';
+import type { RouteLimits } from './free-context';
 import {
   executionFields,
   openAiStream,
@@ -173,30 +175,36 @@ export function estimatedTokens(body: unknown) {
 // The one model this buyer asks for, in the OpenAI list shape that SDKs and agents read.
 export function modelList(
   routes: readonly ModelRoute[],
-  // The context each route's sellers all accept, by route id, when the buyer knows it.
-  contexts: ReadonlyMap<string, number> = new Map(),
+  // The context each route's sellers all accept and whether only a paid session serves it, by route id,
+  // when the buyer knows them.
+  limits: ReadonlyMap<string, RouteLimits> = new Map(),
 ) {
   return {
     object: 'list',
-    data: routes.map((route) => ({
-      id: route.id,
-      object: 'model',
-      created: 0,
-      owned_by: 'gyblos',
-      // Anthropic's model list fields, for clients that read that shape.
-      type: 'model',
-      display_name: route.id,
-      // The longest answer this endpoint asks a seller for on this model.
-      max_output_tokens: route.maxTokens,
-      // The longest prompt plus answer every eligible seller accepts (OpenRouter's field name); agents
-      // size their prompts and compaction to it. Absent when no seller's catalog is known yet.
-      ...(contexts.has(route.id)
-        ? { context_length: contexts.get(route.id) }
-        : {}),
-    })),
+    data: routes.map((route) => routeEntry(route, limits.get(route.id))),
     has_more: false,
     first_id: routes[0]?.id ?? null,
     last_id: routes.at(-1)?.id ?? null,
+  };
+}
+
+function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
+  return {
+    id: route.id,
+    object: 'model',
+    created: 0,
+    owned_by: 'gyblos',
+    // Anthropic's model list fields, for clients that read that shape.
+    type: 'model',
+    display_name: route.id,
+    // The longest answer this endpoint asks a seller for on this model: a paid session's bound when only
+    // a paid session can serve it, else the route's own limit.
+    max_output_tokens: limits?.paidOnly
+      ? withBatchOutputLimit(route).maxTokens
+      : route.maxTokens,
+    // The longest prompt plus answer every eligible seller accepts (OpenRouter's field name); agents
+    // size their prompts and compaction to it. Absent when no seller's catalog is known yet.
+    ...(limits ? { context_length: limits.contextTokens } : {}),
   };
 }
 

@@ -92,6 +92,12 @@ seller that serves a larger model.
 
 With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
 
+`GET /v1/models` reports each model's `max_output_tokens` for the path that serves it. When only paid
+sellers offer the model, that is the buyer's answer limit capped at 4,096, the payment channel bound. When
+a free seller can serve it, or the buyer has not read any seller's catalog yet, it is the buyer's answer
+limit. `context_length` appears only once the buyer has read its sellers' catalogs; without it, the app
+uses the 8,192-token fallback above.
+
 A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
 before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
 that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none

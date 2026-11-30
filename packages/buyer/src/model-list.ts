@@ -1,5 +1,6 @@
-// GET /v1/models: every route the endpoint serves, with the context its sellers all accept when verified
-// catalogs give it in time. A route whose sellers cannot be reached is listed without it.
+// GET /v1/models: every route the endpoint serves, with the context its sellers all accept and the answer
+// limit of the path that serves it when verified catalogs give them in time. A route whose sellers cannot
+// be reached is listed without a context, at its own answer limit.
 import type { ServerResponse } from 'node:http';
 
 import type { ModelSelection } from '@gyblos/protocol/control-types';
@@ -7,7 +8,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { modelList } from './chat-api';
 import { replyJson } from './chat-errors';
 import { FREE_BUYER } from './constants';
-import type { RouteContext } from './free-context';
+import type { RouteContext, RouteLimits } from './free-context';
 import { endpointRoutes, type ModelRoute } from './model-routes';
 
 export interface ModelListSettings {
@@ -21,7 +22,7 @@ export async function listModels(
   settings: ModelListSettings,
 ) {
   const routes = endpointRoutes(settings);
-  const contexts = new Map<string, number>();
+  const contexts = new Map<string, RouteLimits>();
   // The buyer's reader already caches and bounds its reads; this deadline also covers any other reader.
   const { contextTokens } = settings;
   if (contextTokens) {
