@@ -346,8 +346,9 @@ under `apps/desktop/dist/release/`:
 
 Each archive is named with the version
 (`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
-(`gyblos-desktop-win32-x64.zip`), each with its own `.sha256`. Both names hold
-the same bytes; the app's update check reads the versioned names.
+(`gyblos-desktop-win32-x64.zip`) after any signing, each with its own `.sha256`.
+Both names hold the same bytes; the app's update check reads the versioned
+names.
 
 ```sh
 pnpm desktop:package                       # this machine's target
@@ -400,13 +401,14 @@ variables. A release has these files:
 
 Links of the form
 `https://github.com/Gyblos/gyblos-node/releases/latest/download/<version-less name>`
-reach the release marked latest (only a version newer than the current latest
-becomes latest, and it is never a prerelease), so the website can use them and
-need no change per release. The release becomes latest when `publish` creates
-it, a few minutes before the `desktop` job attaches these files; until then, or
-if that job fails, those links fail, so re-run a failed `desktop` job promptly.
-There is no automatic updater, and until signing is set up Windows SmartScreen
-and macOS Gatekeeper ask once before the first start.
+reach the release marked latest. Only a version newer than the current latest
+becomes latest, and beta versions are published as normal GitHub releases, not
+as prereleases, which GitHub never marks latest. The website can therefore use
+these links and need no change per release. The release becomes latest when
+`publish` creates it, a few minutes before the `desktop` job attaches these
+files; until then, or if that job fails, those links fail, so re-run a failed
+`desktop` job promptly. There is no automatic updater, and until signing is set
+up Windows SmartScreen and macOS Gatekeeper ask once before the first start.
 
 ## Limits
 
