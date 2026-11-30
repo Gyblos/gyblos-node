@@ -66,17 +66,17 @@ normal checks and focused tests. Do not execute a publishing path to prove it.
 
 ## Preparing or reviewing a release PR
 
-1. Confirm the exact version, scope, frozen head and maintainer instructions.
+1. Confirm the exact version, scope, head SHA and maintainer instructions.
    Check that the PR is the intended release PR into `main` and that its
    content comes from `develop`; ordinary contributor work does not target
    `main`.
 2. Read the diff and current maintenance documentation before judging release
    readiness. Do not invent missing private release procedure or publish it in
    the repository.
-3. When drafting the release PR, keep the ordered after-merge checklist in its
-   body: tag creation, release-environment approval, the documented recovery
-   rule, post-release verification points, release-note edits, migrations or
-   deployments and each separate approval.
+3. When drafting the release PR, keep operational after-merge steps limited to
+   maintainer-confirmed instructions. The release workflow commits nothing and
+   deploys nothing else; do not add migrations, deployments or other
+   operations because they seem adjacent.
 4. Wait for required checks and for automated reviews that apply to the exact
    combined head. When a review is disabled, skipped or not applicable, record
    that absence rather than treating it as a verdict. Evaluate automated review
