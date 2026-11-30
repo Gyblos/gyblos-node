@@ -83,6 +83,11 @@ Windows jobs) succeeded or was skipped.
 - **AI review** workflows run an optional model-based security review of release
   PRs and manual baselines; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
+- **Desktop packages** builds, smokes and, for a release, attaches the desktop
+  app. Outside pull requests its signing jobs run in the protected
+  `desktop-signing` environment and sign the macOS and Windows packages when the
+  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
+  otherwise it builds them unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
   macOS, Windows and Linux. Run it before distributing the desktop app and after
   wallet, backup or restore changes.
