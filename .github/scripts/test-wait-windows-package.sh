@@ -14,18 +14,26 @@ sleep() {
   unset NEXT_JOBS
 }
 export -f sleep
+expect_attempt() {
+  local result
+  result=$(bash wait-windows-package.sh)
+  [[ "$result" == "attempt=$1" ]]
+}
 
 JOBS=$'1\tcompleted\tsuccess\n2\tcompleted\tsuccess'
-[[ "$(bash wait-windows-package.sh)" == attempt=2 ]]
+expect_attempt 2
 JOBS=$'1\tcompleted\tsuccess'
-[[ "$(bash wait-windows-package.sh)" == attempt=1 ]]
+expect_attempt 1
 export NEXT_JOBS=$'2\tcompleted\tsuccess'
 SELECTION_ATTEMPT=2
-[[ "$(bash wait-windows-package.sh)" == attempt=2 ]]
+expect_attempt 2
 JOBS=$'2\tin_progress\t-\n1\tcompleted\tsuccess'
-[[ "$(bash wait-windows-package.sh)" == attempt=2 ]]
+expect_attempt 2
 JOBS=''
-[[ "$(bash wait-windows-package.sh)" == attempt=2 ]]
+expect_attempt 2
+SELECTION_ATTEMPT=1
+JOBS=$'1\tcompleted\tfailure'
+expect_attempt 2
 for conclusion in failure skipped cancelled timed_out; do
   JOBS=$(printf '1\tcompleted\tsuccess\n2\tcompleted\t%s' "$conclusion")
   if bash wait-windows-package.sh; then exit 1; fi

@@ -214,7 +214,7 @@ jobs:
     outputs:
       attempt: ${{ steps.package.outputs.attempt }}
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: ${{ needs.changes.outputs.windows_full == 'true' && 40 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -230,7 +230,7 @@ jobs:
       - name: Wait for the Windows package
         id: package
         if: needs.changes.outputs.windows_full == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 20
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
