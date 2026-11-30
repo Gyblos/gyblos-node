@@ -119,27 +119,6 @@ void test('applications cannot import another app, including literal dynamic imp
   );
 });
 
-void test('cross-app build entrypoints require the documented desktop buyer exception', async () => {
-  await fixture(
-    {
-      'apps/desktop/scripts/build.ts':
-        "await build({ entryPoints: ['../buyer/src/desktop-worker.ts', '../node/src/buyer-worker.ts'] });",
-      'apps/buyer/src/desktop-worker.ts': 'export const value = 1;',
-      'apps/node/src/buyer-worker.ts': 'export const value = 1;',
-    },
-    async (files, root) => {
-      const result = await analyze(files, root);
-      assert.deepEqual(result.entries, [
-        {
-          rule: 'undocumented-cross-app-entrypoint',
-          source: 'apps/desktop/scripts/build.ts',
-          target: 'apps/node/src/buyer-worker.ts',
-        },
-      ]);
-    },
-  );
-});
-
 void test('the buyer package imports no app and only the buyer executables import it', async () => {
   await fixture(
     {

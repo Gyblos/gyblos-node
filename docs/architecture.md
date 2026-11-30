@@ -48,7 +48,12 @@ to its entry in `pnpm-workspace.yaml`.
 
 ## Apps
 
-Apps are independent executables. They never import each other.
+Apps are independent executables. They never import each other. One deliberate
+build-time composition exception is part of the desktop build:
+`apps/desktop/scripts/build.ts` stages exactly
+`apps/buyer/src/desktop-worker.ts` as the buyer-owned utility executable. The
+boundary checker permits only that cross-app source/target pair as a build
+entrypoint; the exception is not an import license.
 
 | App                      | Run with                                                 | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,9 +122,10 @@ protocol ◀── core ◀── inference / adapters ◀── node ◀── 
 ```
 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).
-`pnpm boundaries` (part of `pnpm lint`) enforces it statically with
-dependency-cruiser: it parses source without running it, skips private and
-generated paths, and fails on any violation or analysis error. `--json` prints a
+`pnpm boundaries` (part of `pnpm lint`) enforces it statically without running
+source: dependency-cruiser checks imports, and the checker statically enumerates
+app build entrypoints for cross-app composition. It skips private and generated
+paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 
 ### Where `@gyblos/*` comes from
