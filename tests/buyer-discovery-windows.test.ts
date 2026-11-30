@@ -22,7 +22,7 @@ const EVERYONE = 'S-1-1-0';
 const WINDOWS_DIRECTORY_MODE = 0o777;
 const WINDOWS_FILE_MODE = 0o666;
 
-function acl(exposed: () => boolean) {
+function acl(exposed: (path: string) => boolean) {
   const reads: string[][] = [];
   const tools: AclTools = {
     run: (file, _args, environment) => {
@@ -30,13 +30,14 @@ function acl(exposed: () => boolean) {
         return Promise.resolve(`"DESKTOP\\ana","${SID}"`);
       const paths = (environment?.GYBLOS_ACL_PATHS ?? '').split('\n');
       reads.push(paths);
-      const rules = exposed() ? [SID, EVERYONE] : [SID];
       return Promise.resolve(
         paths
-          .flatMap((_, item) => [
+          .flatMap((path, item) => [
             `item ${item}`,
             `owner ${SID}`,
-            ...rules.map((sid) => `rule ${sid} Allow`),
+            ...(exposed(path) ? [SID, EVERYONE] : [SID]).map(
+              (sid) => `rule ${sid} Allow`,
+            ),
           ])
           .join('\n'),
       );
@@ -133,10 +134,38 @@ void test('on Windows a discovery folder or state file other accounts can open i
   }
 });
 
+void test('on Windows a state file other accounts can open is refused inside a private folder', async () => {
+  const home = await windowsHome();
+  const run = await discoveryRun();
+  const file = join(home.directory, BUYER_DISCOVERY.stateFile);
+  let exposedFile = false;
+  const { tools } = acl((path) => exposedFile && path === file);
+  const windows = { platform: 'win32' as const, acl: tools };
+  try {
+    const state = await buyerDiscoveryState(
+      home.environment,
+      undefined,
+      windows,
+    );
+    assert.equal(await state.observe(run.known), true);
+    exposedFile = true;
+    await assert.rejects(
+      buyerDiscoveryState(home.environment, undefined, windows),
+      { code: BUYER_SELECTION_CODES.DISCOVERY_STATE },
+    );
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
+
 void test('on Windows unreadable permissions refuse the discovery state', async () => {
   const home = await windowsHome();
   const blocked: AclTools = {
-    run: () => Promise.reject(new Error('PowerShell blocked')),
+    run: (file) =>
+      file.endsWith('whoami.exe')
+        ? Promise.resolve(`"DESKTOP\\ana","${SID}"`)
+        : Promise.reject(new Error('PowerShell blocked')),
   };
   try {
     await assert.rejects(
