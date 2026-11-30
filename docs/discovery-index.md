@@ -564,13 +564,14 @@ ask for days that start at its own midnight:
   writes one hour. After a deploy, the 92 days fill in within about four hours.
   The summaries of a UTC day add up to its daily row.
 - **Live hours.** The hours at the end of a window that have no summary yet, at
-  most 24, are counted live: always the current hour and usually the one or two
-  before it, and more when the cron is late, so a stalled cron does not blank
-  the current day. Any other hour without a summary makes its bucket `pending`.
+  most 24, are counted live: on schedule, the current hour (when the window
+  reaches it) and the one before it until the :20 run, and more when the cron is
+  late, so a stalled cron does not blank the current day. Any other hour without
+  a summary makes its bucket `pending`.
 - **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime rows
   (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
-  two or three. A cron run also reads the hourly rows of the last 92 days and
-  the uptime and heartbeat rows of the hours it summarizes.
+  one or two. A cron run also reads the hourly rows of the last 92 days and the
+  uptime and heartbeat rows of the hours it summarizes.
 
 ## Offer history
 
