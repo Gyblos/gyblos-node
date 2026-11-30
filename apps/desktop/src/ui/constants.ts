@@ -116,6 +116,7 @@ export const MENU_GEOMETRY = {
   REPOSITION: 'gyblos-menu-position',
 } as const;
 export const MOTION_CLEANUP_MS = 450;
+export const CONTEXT_FILTER = { ANY: 'Any context', KIB: 1024 } as const;
 export const CONNECTION_BUDGET = { MAX_DAILY: 10000, CENTS: 100 } as const;
 
 export const UI_VIEW = {

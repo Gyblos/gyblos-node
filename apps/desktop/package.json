@@ -16,6 +16,7 @@
     "./package-assets": "./scripts/package-assets.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./status-tone": "./src/ui/status-tone.ts",
+    "./context-filters": "./src/ui/context-filters.ts",
     "./usage-period": "./src/ui/usage-period.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
