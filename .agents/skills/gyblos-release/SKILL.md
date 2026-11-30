@@ -52,17 +52,20 @@ outrank this summary.
 
 ## Never run locally or infer approval
 
-Never run `scripts/release-image.sh`, `scripts/release-native.sh`,
-`scripts/publish-installer.sh` or `scripts/publish-npm.sh` locally, even with
-test arguments: they are workflow-only publishing and signing scripts. Never
-push a version tag, create or edit a GitHub release, move `latest`, `beta` or
-npm dist-tags, publish npm packages, manually dispatch or rerun release
-workflows, or approve a release environment unless explicitly authorized for
-that exact action. Never use a personal token or credentials to do what the
-workflow identity must do.
+Do not run `scripts/release-image.sh`, `scripts/release-native.sh`,
+`scripts/publish-installer.sh` or `scripts/publish-npm.sh` locally as a
+release operation: they are workflow-only publishing and signing scripts.
+Never push a version tag, create or edit a GitHub release, move `latest`,
+`beta` or npm dist-tags, publish npm packages, manually dispatch or rerun
+release workflows, or approve a release environment unless explicitly
+authorized for that exact action. Never use a personal token or credentials to
+do what the workflow identity must do.
 
 For ordinary validation of changes to release automation, use the repository's
-normal checks and focused tests. Do not execute a publishing path to prove it.
+normal checks and focused tests. Those tests may invoke the scripts with
+controlled environments to prove malformed-input and outside-workflow refusal;
+that is different from executing a publishing path. Do not use local execution
+to publish, sign, tag or move artifacts.
 
 ## Preparing or reviewing a release PR
 
