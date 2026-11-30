@@ -190,8 +190,9 @@ console.log(message.content[0].text);
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
 
-Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**. Una respuesta tiene
-como máximo **4096 tokens**; una respuesta más larga se corta en el límite con finish reason `length`.
+Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
+como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
+nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
 
 La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
 razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas

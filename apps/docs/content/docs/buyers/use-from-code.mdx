@@ -186,8 +186,9 @@ console.log(message.content[0].text);
 | Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
 | Images, structured output, several answers per request               | No: refused with a 400 error             |
 
-By default, a seller serves each buyer up to **30 answers per minute**. An answer is at most **4096
-tokens**; a longer answer stops at the limit with finish reason `length`.
+By default, a seller serves each buyer up to **30 answers per minute** and an answer is at most **4096
+tokens**. A free offer may allow up to 32,768; a payment channel answer never exceeds 4,096. A longer
+answer stops at the limit with finish reason `length`.
 
 The Responses API refuses `parallel_tool_calls: false`, non-default sampling and non-neutral reasoning
 before it contacts a seller, because the signed request can't carry those constraints. Codex versions

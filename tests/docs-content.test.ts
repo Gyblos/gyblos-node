@@ -6,6 +6,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
+import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import { REGISTRATION } from '@gyblos/discovery-index/constants';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
@@ -213,6 +214,10 @@ void test('the coding agent guide states the context fallback and paid answer bo
     assert.ok(
       text.includes(`${capped}${number(BATCH_CHANNEL.maxOutputTokens)},`),
       `${name}: paid answer bound`,
+    );
+    assert.ok(
+      text.includes(`${number(FREE_OUTPUT_TOKENS.max)};`),
+      `${name}: free answer bound`,
     );
     assert.match(text, /`max_output_tokens`/, `${name}: models limit`);
   }
