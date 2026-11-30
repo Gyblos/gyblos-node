@@ -104,6 +104,15 @@ export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
   const factories = createRequireNames(sourceFile);
   const requireBindings = createdRequireBindings(sourceFile, factories);
   const visit = (node: ts.Node): void => {
+    if (
+      (ts.isIdentifier(node) &&
+        (node.text === 'chdir' || node.text === 'getBuiltinModule')) ||
+      ((ts.isPropertyAccessExpression(node) ||
+        ts.isElementAccessExpression(node)) &&
+        (accessedName(node) === 'chdir' ||
+          accessedName(node) === 'getBuiltinModule'))
+    )
+      throw new Error('Cannot statically analyze the build working directory.');
     if (ts.isCallExpression(node)) {
       const callee = unwrapExpression(node.expression);
       if (callee.kind === ts.SyntaxKind.ImportKeyword)
@@ -113,6 +122,18 @@ export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
         isCreateRequireCallee(callee.expression, factories)
       )
         throw new Error('Cannot statically analyze an esbuild reference.');
+      if (isCreateRequireCallee(callee, factories)) {
+        const parent = node.parent;
+        const isBinding =
+          ts.isVariableDeclaration(parent) && parent.initializer === node;
+        const isResolve =
+          (ts.isPropertyAccessExpression(parent) ||
+            ts.isElementAccessExpression(parent)) &&
+          parent.expression === node &&
+          accessedName(parent) === 'resolve';
+        if (!isBinding && !isResolve)
+          throw new Error('Cannot statically analyze an esbuild reference.');
+      }
       if (
         (ts.isIdentifier(callee) && callee.text === 'chdir') ||
         ((ts.isPropertyAccessExpression(callee) ||

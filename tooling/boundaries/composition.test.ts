@@ -321,6 +321,18 @@ const FAIL_CLOSED = [
     "import * as module from 'node:module'; const { createRequire: cr } = module; const load = cr(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],
   [
+    'assigned module loaders',
+    "import { createRequire } from 'node:module'; let load; load = createRequire(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
+    'aliased working-directory mutation',
+    "import { build } from 'esbuild'; const cd = process.chdir; cd('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'builtin module factory access',
+    "const { createRequire: cr } = process.getBuiltinModule('node:module'); const load = cr(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
     'injected input files',
     "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], inject: ['../buyer/src/desktop-worker.ts'] });",
   ],
