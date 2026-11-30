@@ -39,6 +39,12 @@ export const BOUNDARY_LAYERS = {
 
 export type BoundaryLayer =
   (typeof BOUNDARY_LAYERS)[keyof typeof BOUNDARY_LAYERS];
+export const CROSS_APP_ENTRYPOINT_EXCEPTIONS = [
+  {
+    source: 'apps/desktop/scripts/build.ts',
+    target: 'apps/buyer/src/desktop-worker.ts',
+  },
+] as const;
 export interface BoundaryConfig {
   forbidden: IRegularForbiddenRuleType[];
   options: ICruiseOptions;
