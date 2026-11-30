@@ -175,8 +175,9 @@ and no certificate type skips it.
 ## After adding the secrets
 
 1. Run **Actions > Desktop packages > Run workflow** on `develop` and approve
-   the `desktop-signing` deployment once both packaging jobs finish: one
-   approval covers the macOS and Windows signing jobs. A manual run signs, so it
+   the `desktop-signing` deployment once both packaging jobs finish. The macOS
+   and Windows signing jobs wait for it together, so one approval normally
+   covers both; approve again if one is still waiting. A manual run signs, so it
    uses a notarization and a few signatures. Pull request runs never sign. Each
    release also waits for that approval before signing the desktop app.
 2. Download the artifacts. On a Mac, unzip and run

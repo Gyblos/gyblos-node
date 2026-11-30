@@ -182,10 +182,11 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
 
 1. Ejecuta **Actions > Desktop packages > Run workflow** sobre `develop` y
    aprueba el deployment `desktop-signing` cuando terminen los dos jobs de
-   empaquetado: una sola aprobación cubre los jobs de firma de macOS y Windows.
-   Una ejecución manual firma, así que usa una notarización y algunas firmas.
-   Las ejecuciones de pull requests nunca firman. Cada release también espera
-   esa aprobación antes de firmar la app de escritorio.
+   empaquetado. Los jobs de firma de macOS y Windows la esperan juntos, así que
+   una aprobación normalmente cubre ambos; aprueba otra vez si uno sigue
+   esperando. Una ejecución manual firma, así que usa una notarización y algunas
+   firmas. Las ejecuciones de pull requests nunca firman. Cada release también
+   espera esa aprobación antes de firmar la app de escritorio.
 2. Descarga los artifacts. En un Mac, descomprime y ejecuta
    `spctl --assess --type execute -vv Gyblos.app`: debe imprimir
    `source=Notarized Developer ID`. En Windows, ejecuta

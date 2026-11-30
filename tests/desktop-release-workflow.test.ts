@@ -164,6 +164,36 @@ void test('jobs that can reach the signing secrets run no dependency install scr
   );
 });
 
+void test('no desktop job runs dependency install scripts, and the unsigned packages outlive the 30-day signing approval wait', () => {
+  const workflow = read('.github/workflows/desktop-packages.yml');
+  const installs = [...workflowJobs(workflow)].flatMap(([name, job]) =>
+    runCommands(job)
+      .filter((command) => /\bpnpm install\b/.test(command))
+      .map((command) => `${name}: ${command}`),
+  );
+  assert.equal(installs.length, 4);
+  for (const install of installs)
+    assert.match(
+      install,
+      /: pnpm install --frozen-lockfile --ignore-scripts$/,
+      install,
+    );
+  const unsigned = [
+    ...workflow.matchAll(/name: (unsigned-[a-z0-9-]+)\n(?: {10}.*\n)*/g),
+  ];
+  assert.deepEqual(
+    unsigned.map((match) => match[1]),
+    [
+      'unsigned-darwin-arm64',
+      'unsigned-win32-x64',
+      'unsigned-darwin-arm64',
+      'unsigned-win32-x64',
+    ],
+  );
+  for (const [upload] of unsigned.filter(([text]) => /path: apps/.test(text)))
+    assert.match(upload, /retention-days: 30\n/);
+});
+
 void test('each signing secret reaches only the step that uses it, and the keychain is removed before anything else runs', () => {
   const jobs = workflowJobs(read('.github/workflows/desktop-packages.yml'));
   const steps = (job: string) => job.split(/\n(?= {6}- )/).slice(1);

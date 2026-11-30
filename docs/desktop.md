@@ -392,12 +392,13 @@ change `apps/desktop/scripts/` or the workflow, and from
 - `macos` and `linux` install dependencies, build and package all three targets
   unsigned. They have no environment and no secrets. `linux` installs the `.deb`
   with apt and starts it with `--smoke`; its Linux packages are final. The
-  unsigned macOS and Windows archives go to the signing jobs as one-day
-  `unsigned-*` artifacts.
+  unsigned macOS and Windows archives go to the signing jobs as `unsigned-*`
+  artifacts kept for 30 days, the longest GitHub waits for an environment
+  approval.
 - `sign-macos` and `sign-windows` start together once both packaging jobs
-  finish, so one approval of the `desktop-signing` environment covers both. They
-  unpack those archives, sign the app when signing is set up, and write the
-  final archives with `--archive-only`.
+  finish, so they wait for the `desktop-signing` approval at the same time and
+  one approval normally covers both. They unpack those archives, sign the app
+  when signing is set up, and write the final archives with `--archive-only`.
 - `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
   check its signature when signing is on (`spctl` on macOS, Authenticode on
   Windows) and start it with `--smoke`. They have no secrets.
@@ -405,21 +406,23 @@ change `apps/desktop/scripts/` or the workflow, and from
   archive has a byte-identical version-less copy, then attaches both to that
   GitHub release.
 
-The signing jobs keep the code that runs near the secrets small. Outside pull
-requests they run in the protected `desktop-signing` environment and sign when
-its secrets and variables exist; pull requests and forks never sign. They
-install dependencies with `pnpm install --frozen-lockfile --ignore-scripts`, so
-no dependency lifecycle script runs there, build nothing, and run only
-`scripts/sign.ts` and `scripts/package.ts --archive-only`. Each secret reaches
-only the step that uses it: the macOS certificate and API key reach the step
-that imports them into a temporary keychain, and the signing settings reach the
-signing step. The keychain and the notarization key are removed right after
-signing, even when it fails, before the archives are written. The Windows job
-checks the `jsign` package against its SHA-256 before installing it.
-`tests/desktop-release-workflow.test.ts` fails if a job that can reach the
-signing secrets runs any other `pnpm`, `npm` or `node` command, or gives a
-secret to another step. [desktop-signing.md](desktop-signing.md) lists the
-accounts, secrets and variables. A release has these files:
+Every job installs dependencies with
+`pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
+script runs in this workflow. The signing jobs keep the code that runs near the
+secrets small. Outside pull requests they run in the protected `desktop-signing`
+environment and sign when its secrets and variables exist; pull requests and
+forks never sign. They build nothing, and run only `scripts/sign.ts` and
+`scripts/package.ts --archive-only`. Each secret reaches only the step that uses
+it: the macOS certificate and API key reach the step that imports them into a
+temporary keychain, and the signing settings reach the signing step. The
+keychain and the notarization key are removed right after signing, even when it
+fails, before the archives are written. The Windows job checks the `jsign`
+package against its SHA-256 before installing it.
+`tests/desktop-release-workflow.test.ts` fails if any job installs with
+lifecycle scripts, a job that can reach the signing secrets runs any other
+`pnpm`, `npm` or `node` command, or a secret reaches another step.
+[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
+variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |

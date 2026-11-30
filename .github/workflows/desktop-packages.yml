@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm desktop:build
       - name: Package
         working-directory: apps/desktop
@@ -64,7 +64,7 @@ jobs:
         with:
           name: unsigned-darwin-arm64
           path: apps/desktop/dist/release/gyblos-desktop-darwin-arm64.zip
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
   linux:
@@ -89,7 +89,7 @@ jobs:
             cpu: [current, x64]
             libc: [current, glibc]
           YAML
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm desktop:build
       - name: Package Windows
         working-directory: apps/desktop
@@ -121,7 +121,7 @@ jobs:
         with:
           name: unsigned-win32-x64
           path: apps/desktop/dist/release/gyblos-desktop-win32-x64.zip
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
   sign-macos:
