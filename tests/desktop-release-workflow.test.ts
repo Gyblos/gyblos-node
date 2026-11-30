@@ -91,14 +91,22 @@ void test('the desktop app is packaged after the release exists and signs only o
     '${{ needs.sign-macos.outputs.signed }}',
     '${{ needs.sign-windows.outputs.signed }}',
   ]);
-  for (const line of desktop
-    .split('\n')
-    .filter((text) => /secrets\.(?!GITHUB_TOKEN)/.test(text)))
+  const publish = workflowJobs(desktop).get('publish') ?? '';
+  assert.doesNotMatch(publish, /pattern:/);
+  assert.deepEqual(
+    [...publish.matchAll(/^ {10}name: (desktop-[a-z0-9-]+)$/gm)].map(
+      (match) => match[1],
+    ),
+    ['desktop-linux-x64', 'desktop-win32-x64', 'desktop-darwin-arm64'],
+  );
+  for (const line of desktop.split('\n').filter((text) => SECRET.test(text)))
     assert.match(
       line,
       /^ {6}SIGNING: \$\{\{ github\.event_name != 'pull_request' && \((secrets|vars)\.|^ {10}[A-Z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/,
     );
 });
+
+const SECRET = /\$\{\{[^}]*\bsecrets\b(?!\.GITHUB_TOKEN\b)/;
 
 function workflowJobs(workflow: string): Map<string, string> {
   const jobs = new Map<string, string>();
@@ -115,8 +123,8 @@ function runCommands(job: string): string[] {
     const run = /^( *(?:- )?)run: (.*)$/.exec(lines[index] ?? '');
     if (!run) continue;
     const [, key = '', value = ''] = run;
-    if (value !== '|') {
-      commands.push(value);
+    if (!/^[|>][-+]?$/.test(value)) {
+      commands.push(value.replace(/^(['"])(.*)\1$/, '$2'));
       continue;
     }
     while (index + 1 < lines.length) {
@@ -131,15 +139,17 @@ function runCommands(job: string): string[] {
 }
 
 const signingJobs = (jobs: Map<string, string>) =>
-  [...jobs].filter(([, job]) =>
-    /^ {4}environment:|secrets\.(?!GITHUB_TOKEN)/m.test(job),
+  [...jobs].filter(
+    ([, job]) => /^ {4}environment:/m.test(job) || SECRET.test(job),
   );
 
 void test('jobs that can reach the signing secrets run no dependency install scripts and build nothing', () => {
   const jobs = workflowJobs(read('.github/workflows/desktop-packages.yml'));
   const signing = signingJobs(jobs);
   const tools =
-    /(?:^|[\s;&|(`])(?:pnpm|npm|npx|yarn|corepack|bun|node)(?=\s|$)/;
+    /(?:^|[\s;&|(`'"/])(?:pnpm|npm|npx|yarn|corepack|bun|node)(?=[\s'"`;)]|$)/;
+  const actions =
+    /^ {6}- uses: (?:actions\/checkout|pnpm\/action-setup|actions\/setup-node|actions\/download-artifact|actions\/upload-artifact)@[0-9a-f]{40}(?: # v[\d.]+)?$/;
   const allowed = [
     /^pnpm install --frozen-lockfile --ignore-scripts$/,
     /^node --import tsx scripts\/sign\.ts --target (?:darwin-arm64|win32-x64)$/,
@@ -157,6 +167,15 @@ void test('jobs that can reach the signing secrets run no dependency install scr
       1,
       name,
     );
+    for (const uses of job.match(/^.*\buses:.*$/gm) ?? [])
+      assert.match(uses, actions, name);
+    assert.doesNotMatch(job, /run_install|GITHUB_ENV|GITHUB_PATH/, name);
+    for (const output of job.match(/^.*GITHUB_OUTPUT.*$/gm) ?? [])
+      assert.equal(
+        output.trim(),
+        'echo "identity=$identity" >> "$GITHUB_OUTPUT"',
+        name,
+      );
   }
   assert.deepEqual(
     signing.map(([name]) => name),
@@ -200,7 +219,7 @@ void test('each signing secret reaches only the step that uses it, and the keych
   const stepName = (step: string) =>
     /^ {6}- name: (.+)$/m.exec(step)?.[1] ?? '';
   for (const [name, job] of signingJobs(jobs))
-    for (const step of steps(job).filter((text) => /secrets\./.test(text)))
+    for (const step of steps(job).filter((text) => SECRET.test(text)))
       assert.match(stepName(step), /^(?:Import the Developer ID|Sign)$/, name);
   const mac = steps(jobs.get('sign-macos') ?? '');
   const names = mac.map(stepName);
