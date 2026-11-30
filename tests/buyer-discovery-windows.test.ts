@@ -11,10 +11,11 @@ import {
   BUYER_SELECTION_CODES,
 } from '@gyblos/buyer/constants';
 import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
+import { FILE_MODES } from '@gyblos/config';
 import { homeLayout } from '@gyblos/config/home';
 import { restrictTree, type AclTools } from '@gyblos/runtime/windows-acl';
 
-import { discoveryHome, discoveryRun } from './support/buyer-discovery';
+import { discoveryRun } from './support/buyer-discovery';
 
 const SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
 const EVERYONE = 'S-1-1-0';
@@ -44,6 +45,21 @@ function acl(exposed: () => boolean) {
   return { tools, reads };
 }
 
+async function windowsHome() {
+  const root = await mkdtemp(join(tmpdir(), 'buyer-discovery-windows-'));
+  const environment = { GYBLOS_HOME: root };
+  const directory = homeLayout(environment).roles.buyer;
+  await mkdir(directory, {
+    recursive: true,
+    mode: FILE_MODES.privateDirectory,
+  });
+  return {
+    environment,
+    directory,
+    close: () => rm(root, { recursive: true, force: true }),
+  };
+}
+
 async function windowsModes(directory: string) {
   await chmod(directory, WINDOWS_DIRECTORY_MODE);
   await chmod(
@@ -53,7 +69,7 @@ async function windowsModes(directory: string) {
 }
 
 void test('on Windows a private discovery state opens, records and reopens despite Windows mode bits', async () => {
-  const home = await discoveryHome();
+  const home = await windowsHome();
   const run = await discoveryRun();
   const directory = homeLayout(home.environment).roles.buyer;
   const { tools, reads } = acl(() => false);
@@ -89,7 +105,7 @@ void test('on Windows a private discovery state opens, records and reopens despi
 });
 
 void test('on Windows a discovery folder or state file other accounts can open is refused', async () => {
-  const home = await discoveryHome();
+  const home = await windowsHome();
   const run = await discoveryRun();
   let exposed = true;
   const { tools } = acl(() => exposed);
@@ -117,8 +133,26 @@ void test('on Windows a discovery folder or state file other accounts can open i
   }
 });
 
+void test('on Windows unreadable permissions refuse the discovery state', async () => {
+  const home = await windowsHome();
+  const blocked: AclTools = {
+    run: () => Promise.reject(new Error('PowerShell blocked')),
+  };
+  try {
+    await assert.rejects(
+      buyerDiscoveryState(home.environment, undefined, {
+        platform: 'win32',
+        acl: blocked,
+      }),
+      { code: BUYER_SELECTION_CODES.DISCOVERY_STATE },
+    );
+  } finally {
+    await home.close();
+  }
+});
+
 void test('off Windows the Windows mode bits are still refused', async () => {
-  const home = await discoveryHome();
+  const home = await windowsHome();
   const { tools, reads } = acl(() => false);
   try {
     await windowsModes(homeLayout(home.environment).roles.buyer);

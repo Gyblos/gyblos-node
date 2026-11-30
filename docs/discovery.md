@@ -152,7 +152,8 @@ Updates run under an exclusive `discovery-state-v2.lock`. The buyer stops
 selection, and does not repair anything on its own, when:
 
 - the lock exists (the buyer never breaks it, even after a crash);
-- the state is malformed, has unsafe permissions, or cannot be persisted;
+- the state is malformed, has unsafe permissions (or, on Windows, permissions
+  that cannot be read), or cannot be persisted;
 - the state reaches 1 MiB, or 1,024 identities outside open discovery
   (tombstones and high-water marks are never pruned there).
 

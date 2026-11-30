@@ -49,7 +49,12 @@ async function privateAccess(
   paths: readonly string[],
   access: DiscoveryAccess,
 ) {
-  if (!hasPrivateMode(info, expected, { platform: access.platform }))
+  if (
+    !hasPrivateMode(info, expected, {
+      owner: false,
+      platform: access.platform,
+    })
+  )
     unavailable();
   if (
     access.platform === 'win32' &&
