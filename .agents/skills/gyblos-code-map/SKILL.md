@@ -27,9 +27,10 @@ a complete inventory.
    HTTP index)? -> an adapter `packages/<kind>-<name>`. It may use protocol,
    core, config, runtime and its SDK; never another adapter, `node` or apps.
 4. Composes adapters into a running local node for either role (lifecycle,
-   roles/keys, seller free channels, payment sessions, control startup)? ->
-   `packages/node`. Buyer orchestration (selection, discovery, routing, payment
-   sessions, the buyer endpoint, buyer API keys)? -> `packages/buyer`.
+   roles/keys, seller free channels, seller payment-session hosting, control
+   startup)? -> `packages/node`. Buyer orchestration (selection, discovery,
+   routing, payment-session manager activation, the buyer endpoint, buyer API
+   keys)? -> `packages/buyer`.
 5. A process the user starts or deploys? -> the owning `apps/<name>`. Choose it
    from the Apps table in `docs/architecture.md`. Apps never import each other;
    shared logic moves down to the package layer that owns it.
