@@ -20,6 +20,7 @@ interface FundingPorts {
   rpcUrl(policy: BuyerApiPolicy): Promise<string | null>;
   balance(payer: string, url: string): Promise<string | null>;
   resolveOffer(id: string): BuyerSellerChoice | undefined;
+  fundable(payer: string): Promise<boolean>;
   switching?(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
@@ -76,7 +77,13 @@ async function fundingAction(
   if (args.length !== 1 || typeof args[0] !== 'string') return false;
   try {
     const target = await fundingSource(ports, event);
-    if (!target || target.policy.payer !== args[0]) return false;
+    if (
+      !target ||
+      target.policy.payer !== args[0] ||
+      !(await ports.fundable(target.policy.payer)) ||
+      !target.current()
+    )
+      return false;
     if (kind === FUNDING.copy) ports.copy(target.policy.payer);
     else {
       if (

@@ -4,6 +4,7 @@ import {
   type SellerSelectionCode,
 } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 // Static desktop explanations for validated buyer failures; remote text is never displayed.
 // Presentation does not change retry decisions, budget reservations or payment uncertainty.
 import {
@@ -52,7 +53,8 @@ type BuyerCode =
   | typeof SESSION_CODES.OPENING_PENDING
   | typeof SESSION_CODES.BINDING
   | typeof SESSION_CODES.UNVERIFIED
-  | typeof SESSION_CODES.LIMIT;
+  | typeof SESSION_CODES.LIMIT
+  | typeof PAID_BUYER_CODES.PAYER_LOCKED;
 export class DesktopBuyerFailure extends Error {
   constructor(
     readonly code: BuyerCode,
@@ -148,6 +150,15 @@ export function desktopBuyerFailure(
     return new DesktopBuyerFailure(
       BUYER_API.TOKENIZER_UNAVAILABLE,
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
+      true,
+    );
+  if (
+    row.code === PAID_BUYER_CODES.PAYER_LOCKED &&
+    row[BUYER_API.NEVER_SENT_FIELD] === true
+  )
+    return new DesktopBuyerFailure(
+      PAID_BUYER_CODES.PAYER_LOCKED,
+      'To pay, unlock your wallet in Usage & payments, Details. If you switched wallets, finish open payments first. Your message was not sent.',
       true,
     );
   if (

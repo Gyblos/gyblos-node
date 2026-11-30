@@ -5,11 +5,21 @@ import { DEVNET } from '@gyblos/config/network';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import type { BuyerFunding } from '../funding/model';
+import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
 import { Modal } from './Modal';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useDesktopWallet } from './WalletState';
+
+export function fundingAllowed(wallet: WalletSummary, payer: string) {
+  return (
+    wallet.status === WALLET_STATUS.READY &&
+    wallet.address === payer &&
+    wallet.backupVerified
+  );
+}
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   const addressId = useId();
@@ -40,6 +50,7 @@ export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
 
 export function AddBuyerFunds({ payer }: { payer?: string }) {
   const { funding, loading, refresh } = useBuyerFunding(payer);
+  const wallet = useDesktopWallet();
   const [error, setError] = useState('');
   if (!funding)
     return (
@@ -50,6 +61,16 @@ export function AddBuyerFunds({ payer }: { payer?: string }) {
         <Button disabled={loading} onClick={refresh}>
           Refresh
         </Button>
+      </div>
+    );
+  if (!fundingAllowed(wallet, funding.payer))
+    return (
+      <div className="ui-form">
+        <p>
+          Back up your wallet before adding funds. In Usage &amp; payments, open
+          Details, unlock the wallet, then save and verify its backup. Only that
+          backup can recover these funds.
+        </p>
       </div>
     );
   const devnet = funding.network === DEVNET && funding.faucetAvailable;

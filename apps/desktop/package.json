@@ -88,6 +88,7 @@
     "./history-presentation": "./src/ui/history-presentation.ts",
     "./paypal-limit": "./src/ui/paypal-limit.ts",
     "./x402-startup": "./src/x402-startup.ts",
+    "./payer-sync": "./src/payer-sync.ts",
     "./update-check": "./src/update-check.ts",
     "./update-session": "./src/update-session.ts"
   },

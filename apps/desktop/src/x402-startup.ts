@@ -14,6 +14,8 @@ interface Service {
   stop(): Promise<void>;
   stopWhenIdle?(): Promise<boolean>;
   setRenewalBudget?(budget: string | null): Promise<void>;
+  setPayer?(address: string): Promise<void>;
+  connected?(): void;
   close(): Promise<void>;
 }
 async function reconcileFreePermission(
@@ -121,6 +123,7 @@ async function connectManaged(
       );
     check();
     await reconcileFreePermission(client, budget, check);
+    service.connected?.();
     return connection;
   } catch (error) {
     await service.stop();
@@ -167,6 +170,31 @@ async function changeRenewal(
   check();
   try {
     await service.setRenewalBudget(amount);
+  } catch (error) {
+    await reconnect().catch(() => {});
+    throw error;
+  }
+  await reconnect();
+}
+async function changePayer(
+  { service, budget, check }: ManagedPorts,
+  owner: Awaited<ReturnType<Service['start']>> | undefined,
+  address: string,
+  reconnect: () => Promise<void>,
+) {
+  if (!owner || !service.stopWhenIdle || !service.setPayer)
+    throw new PaidSellerLimitError(
+      'Only an idle buyer managed by this app can change its paying wallet.',
+    );
+  assertConfigurableBudget(await budget.summary());
+  check();
+  if (!(await service.stopWhenIdle()))
+    throw new PaidSellerLimitError(
+      'Wait for the current buyer request to finish.',
+    );
+  check();
+  try {
+    await service.setPayer(address);
   } catch (error) {
     await reconnect().catch(() => {});
     throw error;
@@ -225,6 +253,8 @@ export function automaticBuyer(
         changeRenewal(ports, owned, policyId, amount, reconnect),
       );
     },
+    rebindPayer: (address: string) =>
+      update(() => changePayer(ports, owned, address, reconnect)),
     configure(
       maxAtomic: string,
       policyId?: string,

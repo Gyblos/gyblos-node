@@ -11,6 +11,7 @@ import {
   syncWalletDirectory,
   writeRestoredWallet,
 } from './files';
+import { walletAddress } from './key';
 import type { WalletSummary } from './model';
 import type { WalletProtection } from './protection';
 import { WalletRestoreError } from './restore-error';
@@ -50,15 +51,28 @@ async function claim(root: string) {
     throw error;
   }
 }
+type RestoreSource = () => Promise<{ secret: string; address: string }>;
+function serialized(
+  run: (source: RestoreSource, signal?: AbortSignal) => Promise<WalletSummary>,
+) {
+  let active = false;
+  return async (source: RestoreSource, signal?: AbortSignal) => {
+    if (active) throw new WalletRestoreError(WALLET_RESTORE_ERROR.BUSY);
+    active = true;
+    try {
+      return await run(source, signal);
+    } finally {
+      active = false;
+    }
+  };
+}
 export function createWalletRestorer(
   root: string,
   protection: WalletProtection | null,
 ) {
   const codec = createBackupCodec();
-  let active = false;
   async function restore(
-    file: Uint8Array,
-    password: string,
+    source: RestoreSource,
     signal?: AbortSignal,
   ): Promise<WalletSummary> {
     let claimed = false;
@@ -68,7 +82,7 @@ export function createWalletRestorer(
       await absentDestination(root);
       if (!protection || !(await protection.available()))
         throw new WalletRestoreError(WALLET_RESTORE_ERROR.UNAVAILABLE);
-      const recovered = await codec.recover(file, password, signal);
+      const recovered = await source();
       cancelled(signal);
       ciphertext = await protection.encrypt(recovered.secret);
       if ((await protection.decrypt(ciphertext)) !== recovered.secret)
@@ -113,15 +127,16 @@ export function createWalletRestorer(
       ciphertext?.fill(0);
     }
   }
+  const exclusive = serialized(restore);
   return {
-    async restore(file: Uint8Array, password: string, signal?: AbortSignal) {
-      if (active) throw new WalletRestoreError(WALLET_RESTORE_ERROR.BUSY);
-      active = true;
-      try {
-        return await restore(file, password, signal);
-      } finally {
-        active = false;
-      }
+    restore(file: Uint8Array, password: string, signal?: AbortSignal) {
+      return exclusive(() => codec.recover(file, password, signal), signal);
+    },
+    install(secret: string, signal?: AbortSignal) {
+      return exclusive(
+        async () => ({ secret, address: walletAddress(secret) }),
+        signal,
+      );
     },
   };
 }

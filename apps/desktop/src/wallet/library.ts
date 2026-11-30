@@ -13,6 +13,7 @@ import {
   WALLET_STATUS,
 } from './constants';
 import { checkWalletRoot, syncWalletDirectory } from './files';
+import { walletAddress } from './key';
 import { checkLibraryCancellation, WalletLibraryError } from './library-error';
 import {
   libraryAddresses,
@@ -26,6 +27,7 @@ import {
   selectedAddress,
   selectionText,
 } from './library-selection';
+import { walletKeyPair } from './paying-key';
 import type { WalletProtection } from './protection';
 import { createWalletRestorer } from './restore';
 import { createWalletService, readExistingWallet } from './service';
@@ -154,16 +156,18 @@ function backupSnapshot(file: Uint8Array) {
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   return Buffer.from(file);
 }
-async function importBackup(
+async function importWallet(
   root: string,
   store: WalletProtection,
-  file: Uint8Array,
-  password: string,
+  recover: () => Promise<{ address: string }>,
+  install: (
+    restorer: ReturnType<typeof createWalletRestorer>,
+  ) => Promise<unknown>,
   signal?: AbortSignal,
 ) {
   const collection = await entries(root, store);
   await selected(root, store, collection);
-  const recovered = await createBackupCodec().recover(file, password, signal);
+  const recovered = await recover();
   if (collection.wallets.has(recovered.address))
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.EXISTS);
   if (collection.wallets.size >= WALLET_LIBRARY.MAX_IDENTITIES)
@@ -186,15 +190,53 @@ async function importBackup(
     recovered.address,
   ).identityRoot;
   // Reuses authenticated portable recovery and exclusive protected publication.
-  await createWalletRestorer(destination, store).restore(
-    file,
-    password,
-    signal,
-  );
+  await install(createWalletRestorer(destination, store));
   const restored = await (await existing(destination, store)).summary();
   if (restored.address !== recovered.address)
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   return restored;
+}
+async function importBackup(
+  root: string,
+  store: WalletProtection,
+  file: Uint8Array,
+  password: string,
+  signal?: AbortSignal,
+) {
+  return importWallet(
+    root,
+    store,
+    () => createBackupCodec().recover(file, password, signal),
+    (restorer) => restorer.restore(file, password, signal),
+    signal,
+  );
+}
+async function adoptSecret(
+  root: string,
+  store: WalletProtection,
+  secret: string,
+  signal?: AbortSignal,
+) {
+  const address = walletAddress(secret);
+  if ((await entries(root, store)).wallets.has(address)) return;
+  await importWallet(
+    root,
+    store,
+    async () => ({ address }),
+    (restorer) => restorer.install(secret, signal),
+    signal,
+  );
+}
+async function selectedKeyPair(
+  root: string,
+  store: WalletProtection,
+  address: string,
+) {
+  const collection = await entries(root, store);
+  const wallet = collection.wallets.get(address);
+  if ((await selected(root, store, collection)) !== address || !wallet)
+    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
+  return wallet.withSecret(async (secret) => walletKeyPair(secret));
 }
 export function createWalletLibrary(
   root: string,
@@ -237,6 +279,10 @@ export function createWalletLibrary(
         snapshot.fill(0);
       }
     },
+    adopt: (secret: string, signal?: AbortSignal) =>
+      run((store) => adoptSecret(root, store, secret, signal), signal),
+    payingKey: (address: string, signal?: AbortSignal) =>
+      run((store) => selectedKeyPair(root, store, address), signal),
     backup: (
       address: string,
       request: unknown,

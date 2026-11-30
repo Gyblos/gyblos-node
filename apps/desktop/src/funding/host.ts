@@ -25,6 +25,7 @@ export function registerFunding(
     seller: BuyerSellerChoice,
   ) => Promise<PaidChannelEligibility>,
   resolveOffer: (id: string) => BuyerSellerChoice | undefined,
+  fundable: (payer: string) => Promise<boolean>,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
@@ -36,6 +37,7 @@ export function registerFunding(
       (await localFundingRole(environment, current))?.rpcUrl ?? null,
     balance: buyerUsdcBalance,
     resolveOffer,
+    fundable,
     switching: (current, seller) =>
       managed()
         ? switchingCredit(environment, current, seller)

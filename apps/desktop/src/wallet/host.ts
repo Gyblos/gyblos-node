@@ -8,8 +8,10 @@ import {
   type BrowserWindow,
 } from 'electron';
 
+import type { HomeEnvironment } from '@gyblos/config/home';
+
 import { BACKUP_FLOW } from './backup-flow-model';
-import { WALLET } from './constants';
+import { WALLET, WALLET_STATUS } from './constants';
 import { createWalletHandlers } from './handlers';
 import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
@@ -72,7 +74,9 @@ export function registerDesktopWallet(
   root: string,
   smoke: boolean,
   signal: AbortSignal,
+  buyer?: HomeEnvironment,
 ) {
+  const listeners = new Set<() => void>();
   const session = smoke
     ? null
     : createDesktopWalletSession(
@@ -81,6 +85,10 @@ export function registerDesktopWallet(
         walletDialogs(window),
         signal,
         () => approveWalletAccess(window, signal),
+        {
+          ...(buyer && { buyer }),
+          changed: () => listeners.forEach((listener) => listener()),
+        },
       );
   const handlers = createWalletHandlers(
     session,
@@ -113,5 +121,17 @@ export function registerDesktopWallet(
   );
   return {
     settled: () => session?.settled() ?? Promise.resolve(),
+    payingKey: () => session?.payingKey() ?? Promise.resolve(null),
+    async fundable(payer: string) {
+      const wallet = await session?.summary();
+      return (
+        wallet?.status === WALLET_STATUS.READY &&
+        wallet.address === payer &&
+        wallet.backupVerified
+      );
+    },
+    onChange(listener: () => void) {
+      listeners.add(listener);
+    },
   };
 }

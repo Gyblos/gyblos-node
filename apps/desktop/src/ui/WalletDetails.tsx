@@ -12,7 +12,11 @@ import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
 import { depositShortfall } from '../funding/model';
 import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
-import { BuyerFundingAddress, fundingAmount } from './BuyerFunding';
+import {
+  BuyerFundingAddress,
+  fundingAllowed,
+  fundingAmount,
+} from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { MotionPresence } from './Motion';
@@ -80,6 +84,7 @@ export function WalletDetails({
     <section className="wallet-details" aria-label="Wallet details">
       <BuyerWallet
         {...{ funding, shortfall, busy, loading, refreshFunding, onAddFunds }}
+        fundable={!!funding && fundingAllowed(wallet, funding.payer)}
       />
       <section className="ui-section" aria-label="Protected desktop wallet">
         <h3>Protected desktop wallet</h3>
@@ -227,6 +232,7 @@ function BuyerWallet({
   loading,
   refreshFunding,
   onAddFunds,
+  fundable,
 }: {
   funding: ReturnType<typeof useBuyerFunding>['funding'];
   shortfall: string | null;
@@ -234,6 +240,7 @@ function BuyerWallet({
   loading: boolean;
   refreshFunding(): void;
   onAddFunds(): void;
+  fundable: boolean;
 }) {
   return (
     <section className="ui-section" aria-label="Buyer wallet">
@@ -260,7 +267,7 @@ function BuyerWallet({
       {shortfall && shortfall !== '0' && (
         <p>Add {fundingAmount(shortfall)} to open a new channel.</p>
       )}
-      {funding && <BuyerFundingAddress funding={funding} />}
+      {funding && fundable && <BuyerFundingAddress funding={funding} />}
       <Button disabled={loading} onClick={refreshFunding}>
         Refresh balance
       </Button>

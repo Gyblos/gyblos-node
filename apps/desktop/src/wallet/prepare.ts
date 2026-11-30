@@ -1,9 +1,13 @@
 // Explicitly approved access initializes only an absent or empty dedicated root.
 // Any retained state is read without creating a replacement identity.
-import { readdir } from 'node:fs/promises';
+import { readdir, rmdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
-import { WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
-import { checkWalletRoot, isMissing } from './files';
+import type { HomeEnvironment } from '@gyblos/config/home';
+
+import { adoptBuyerKey } from './buyer-key';
+import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
+import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
 import type { WalletProtection } from './protection';
 import { createWalletService } from './service';
@@ -30,6 +34,15 @@ export function failedWalletCollection(error: unknown) {
       : WALLET_STATUS.RECOVERY_REQUIRED,
   );
 }
+async function clearEmptyMarker(root: string) {
+  try {
+    await rmdir(join(root, WALLET.DIRECTORY));
+  } catch {
+    return false;
+  }
+  await syncWalletDirectory(root);
+  return true;
+}
 async function emptyRoot(root: string) {
   try {
     await checkWalletRoot(root);
@@ -37,12 +50,25 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
-  return (await readdir(root)).length === 0;
+  const names = await readdir(root);
+  if (names.length === 1 && names[0] === WALLET.DIRECTORY)
+    return clearEmptyMarker(root);
+  return names.length === 0;
+}
+async function createWallet(root: string, protection: WalletProtection) {
+  const created = await createWalletService(root, protection).summary();
+  if (
+    created.status === WALLET_STATUS.RECOVERY_REQUIRED &&
+    (await clearEmptyMarker(root))
+  )
+    return unavailableCollection();
+  return { wallet: created, wallets: [] };
 }
 export async function prepareDesktopWallet(
   root: string,
   protection: WalletProtection | null,
   signal: AbortSignal,
+  buyer?: HomeEnvironment,
 ) {
   if (signal.aborted || !protection) return unavailableCollection();
   try {
@@ -50,10 +76,13 @@ export async function prepareDesktopWallet(
       return unavailableCollection();
     const initialize = await emptyRoot(root);
     if (signal.aborted) return unavailableCollection();
-    if (initialize) {
-      const created = await createWalletService(root, protection).summary();
-      if (created.status !== WALLET_STATUS.READY)
-        return { wallet: created, wallets: [] };
+    const adopted =
+      !!buyer &&
+      (await adoptBuyerKey(root, protection, buyer, initialize, signal));
+    if (signal.aborted) return unavailableCollection();
+    if (initialize && !adopted) {
+      const created = await createWallet(root, protection);
+      if (created.wallet.status !== WALLET_STATUS.READY) return created;
     }
     if (signal.aborted) return unavailableCollection();
     return await readWalletCollection(root, protection);
