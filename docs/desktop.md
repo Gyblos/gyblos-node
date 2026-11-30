@@ -408,7 +408,7 @@ change `apps/desktop/scripts/` or the workflow, and from
   has a byte-identical version-less copy, then attaches both to that GitHub
   release.
 
-Every job installs dependencies with
+Every job that installs dependencies uses
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
 script runs in this workflow. The signing jobs keep the code that runs near the
 secrets small. Outside pull requests they run in the protected `desktop-signing`
