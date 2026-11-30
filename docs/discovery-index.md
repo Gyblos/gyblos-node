@@ -206,7 +206,10 @@ signed a record; clients re-verify everything.
   records, not the [offer history](#offer-history), which grows with every
   distinct catalog until its retention ends; it is not Sybil resistance.
 - **Privacy.** No IP address, header, session or request metadata is stored or
-  logged; rate-limit keys go only to Cloudflare limiters.
+  logged; rate-limit keys go only to Cloudflare limiters. Workers Logs keeps,
+  for 7 days, the problem codes the Worker writes on its scheduled runs and
+  possibly uncaught exceptions. Invocation logs, which hold request metadata,
+  and traces are off.
 
 Rate limits:
 
