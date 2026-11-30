@@ -96,10 +96,11 @@ Deploying a Worker or publishing a site is a maintainer action; see
 
 ### `design/boardui`
 
-`design/boardui` (`@gyblos/boardui-catalog`) is Explorer design-review tooling,
-not a runtime app. It pins the `boardui` CLI and component dependencies behind
-the catalog `sync`, `typecheck` and `preview` commands used to review upstream
-BoardUI sources before Explorer adoption. The detailed procedure stays in
+`design/boardui` (`@gyblos/boardui-catalog`) is Explorer design-review tooling
+outside the product runtime. It owns the catalog `sync`, `typecheck` and
+`preview` commands used to review upstream BoardUI sources before Explorer
+adoption; the exact `boardui` CLI version and the workspace lockfile keep that
+review tooling reproducible. The detailed procedure stays in
 [design/boardui/README.md](../design/boardui/README.md); shipped Explorer
 component and shadcn-registry ownership stays in
 [apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
