@@ -129,9 +129,16 @@ void test('the buyer executable runs each subcommand and keeps its exit code and
   const budget = spawn(BUYER_COMMANDS.BUDGET);
   assert.equal(budget.status, 1);
   assert.match(budget.stderr, /Usage: gyblos buyer budget /);
+  const existing = spawn(BUYER_COMMANDS.EXISTING_CHANNEL, 'maybe');
+  assert.equal(existing.status, 1);
+  assert.match(
+    existing.stderr,
+    /Usage: gyblos buyer existing-channel on \| off/,
+  );
   for (const args of [
     [BUYER_COMMANDS.AUTO, 'off'],
     [BUYER_COMMANDS.BUDGET, 'off'],
+    [BUYER_COMMANDS.EXISTING_CHANNEL, 'on'],
     [BUYER_COMMANDS.AGENT, 'codex'],
     [BUYER_COMMANDS.WITHDRAW],
   ]) {
@@ -185,4 +192,5 @@ void test('buyer help documents the owner-only renewal budget and its off switch
   const err = capture();
   await run(['--help'], BUYER_ROUTES, { out: out.stream, err: err.stream });
   assert.match(out.lines.join(''), /budget <total USDC> \| off/);
+  assert.match(out.lines.join(''), /existing-channel on \| off/);
 });
