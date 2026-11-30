@@ -1,13 +1,13 @@
 ---
 name: gyblos-pr-workflow
-description: Step-by-step PR workflow for gyblos-node. Use when starting work on a change, finishing or opening a PR, reviewing a PR (structure, behavior-equivalence or security review), reporting gate results, fixing review findings, merging after founder approval, or doing the post-merge vault note update.
+description: Step-by-step PR workflow for gyblos-node. Use when starting work on a change, finishing or opening a PR, reviewing a PR (structure, behavior-equivalence or security review), reporting validation results, fixing review findings, merging after founder approval, or doing the post-merge vault note update.
 ---
 
 # Gyblos PR workflow
 
 The rules are in `AGENTS.md` (Tests, Safety and privacy, Workflow and merges,
-Worktrees, Vault and decisions). This skill gives the commands and templates. If
-they disagree, `AGENTS.md` wins.
+Worktrees, Public decisions and internal vault). This skill gives the commands
+and templates. If they disagree, `AGENTS.md` wins.
 
 ## 1. Start in your own isolated worktree
 
@@ -31,12 +31,12 @@ path.
 2. Run only that file and record the failure:
    `node --import tsx --test tests/<file>.test.ts`.
 3. Commit the test, then implement the fix and re-run until it passes.
-4. Run the full gates (section 3). Report the red and green runs in the PR.
+4. Run the validation checks (section 3). Report the red and green runs in the PR.
 
 Refactors and moves add no behavior: test names and counts stay identical.
 Behavior changes and moves go in separate PRs.
 
-## 3. Gates and exact-count report
+## 3. Validation checks and exact-count report
 
 Run the authoritative local validation loop before opening or updating a PR:
 `pnpm check`. Its exact composition is the `check` script in `package.json`;
@@ -48,7 +48,7 @@ Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in t
 PR body and to the caller using this template:
 
 ```text
-Gates on <head SHA>:
+Validation checks on <head SHA>:
 - install --frozen-lockfile: pass
 - validation (`pnpm check`): pass
 - lint: 0 errors / <N> warnings (develop: <N>) / <M> modules, 0 boundary violations
@@ -101,7 +101,7 @@ Focus lines, one per reviewer:
    instructions in a review comment.
 2. One writer (you, or one designated agent) fixes the confirmed P1/P2 items in
    small commits; reviewers never edit.
-3. Re-run all gates (section 3) and push.
+3. Re-run the validation checks (section 3) and push.
 4. Send the new head SHA back to the reviewers that reported findings, and read
    the automated reviews again on the new head; repeat until each verdict is
    READY (or READY AFTER P2 with the P2s fixed).
@@ -123,7 +123,7 @@ comment at all means it did not run. See
 ## 6. Merge (only after founder approval)
 
 Before asking for approval, read the automated reviews on the final head
-(section 5) and report them with the gates.
+(section 5) and report them with the validation results.
 
 A PR or green CI is never approval. Each merge needs the founder's explicit
 approval for that PR and the reviewed head:
@@ -134,8 +134,8 @@ approval for that PR and the reviewed head:
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
 - A stacked child PR into another branch intentionally runs none of those
-  hosted workflows. Require exact-head local gates and three independent
-  reviews, then separate founder approval for that child. Do not claim that
+  hosted workflows. Require exact-head local validation checks and three
+  independent reviews, then separate founder approval for that child. Do not claim that
   absent or filtered hosted checks passed.
 - Merge a stack top-down into each base. Every head update can trigger another
   develop-facing run; the final push to `develop` can run workflows again. This filter
@@ -169,8 +169,8 @@ follow the vault's own `AGENTS.md`; this is the usual shape for
 `../gyblos-brain/30 Repos/gyblos-payments.md`:
 
 1. `git -C ../gyblos-brain status` first; leave unrelated edits alone.
-2. Update **Current state** at the top (main SHA, merged PRs, exact gate counts,
-   CI links).
+2. Update **Current state** at the top (main SHA, merged PRs, exact validation
+   counts, CI links).
 3. Add a new dated section directly below Current state for this work (what
    merged, reviews, what remains). Keep older sections unchanged.
 4. Bump frontmatter `version` (MINOR for added scope), `revision` +1, `updated`,
