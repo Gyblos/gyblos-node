@@ -408,10 +408,11 @@ as prereleases, which GitHub never marks latest. The website can therefore use
 these links and need no change per release. The release becomes latest when
 `publish` creates it, before the `desktop` job attaches these files. That job
 first waits for any approval the `desktop-signing` environment requires, then
-builds, signs and notarizes; until it finishes, or if it fails, those links
-fail, so approve it promptly and re-run it if it fails. There is no automatic
-updater, and until signing is set up Windows SmartScreen and macOS Gatekeeper
-ask once before the first start.
+builds, signs and notarizes; until it finishes, or if it fails, those links fail
+and running apps show no update notice, because the notice needs the latest
+release to carry the app's build. Approve it promptly and re-run it if it fails.
+There is no automatic updater, and until signing is set up Windows SmartScreen
+and macOS Gatekeeper ask once before the first start.
 
 ## Limits
 

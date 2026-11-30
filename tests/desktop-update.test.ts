@@ -13,21 +13,47 @@ const targets = [
   ['linux', 'x64', '.tar.gz'],
   ['linux', 'x64', '.deb'],
 ] as const;
+const user = 'https://api.github.com/users/github-actions%5Bbot%5D';
 const uploader = {
   login: 'github-actions[bot]',
-  type: 'Bot',
+  id: 41898282,
+  node_id: 'MDM6Qm90NDE4OTgyODI=',
+  gravatar_id: '',
+  url: user,
   ...Object.fromEntries(
-    ['html', 'followers', 'gists', 'repos', 'events', 'received_events'].map(
-      (key) => [key + '_url', 'https://api.github.com/users/actions/' + key],
-    ),
+    [
+      'avatar',
+      'html',
+      'followers',
+      'following',
+      'gists',
+      'starred',
+      'subscriptions',
+      'organizations',
+      'repos',
+      'events',
+      'received_events',
+    ].map((key) => [key + '_url', user + '/' + key + '{/item}']),
   ),
+  type: 'Bot',
+  user_view_type: 'public',
+  site_admin: false,
 };
 const asset = (name: string) => ({
+  url: releases + '/assets/810251066',
+  id: 810251066,
+  node_id: 'RA_kwDOVN-Hbc4wS3M6',
   name,
-  url: releases + '/assets/1',
-  browser_download_url: releases + '/download/' + name,
-  digest: 'sha256:' + '0'.repeat(64),
+  label: '',
   uploader,
+  content_type: 'application/octet-stream',
+  state: 'uploaded',
+  size: 45496812,
+  digest: 'sha256:' + '0'.repeat(64),
+  download_count: 1,
+  created_at: '2026-11-29T23:13:41Z',
+  updated_at: '2026-11-29T23:13:43Z',
+  browser_download_url: releases + '/download/' + name,
 });
 const files = (kinds: readonly string[]) =>
   targets.flatMap(([platform, arch, extension]) =>
@@ -178,4 +204,13 @@ void test('desktop update failures, oversized bodies and cancellation are silent
     ).available,
     null,
   );
+  for (const status of [403, 404])
+    assert.equal(
+      (
+        await checkDesktopUpdate(current, 'darwin', 'arm64', async () =>
+          Response.json(release(), { status }),
+        )
+      ).available,
+      null,
+    );
 });
