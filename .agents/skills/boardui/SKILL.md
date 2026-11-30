@@ -150,12 +150,13 @@ unavailable, reduced-motion and keyboard review required by
 
 ## Upstream reference material
 
-The files in `references/` are upstream BoardUI reference snapshots: a
-component catalog, theming notes, page patterns and motion recipes. They are
-background reading, not gyblos-node procedure. Their setup commands, project
-layout, import examples, agent-rule installation and styling defaults do not
-apply to this repository. Read them to understand upstream intent, then
-implement through the workflow and sources of truth above.
+The files in `references/` are upstream BoardUI reference snapshots:
+`components.md` is the exact-name component catalog with license tiers; the
+other files cover theming, page patterns and motion recipes. They are background reading,
+not gyblos-node procedure. Their setup commands, project layout, import
+examples, agent-rule installation and styling defaults do not apply to this
+repository. Read them to understand upstream intent, then implement through the
+workflow and sources of truth above.
 
 ## Editing this skill
 
