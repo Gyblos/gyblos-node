@@ -264,7 +264,7 @@ const ALL_LABS = 'All labs';
 const ALL_FAMILIES = 'All families';
 const CATALOG_SORTS = ['Most sellers', 'Lowest price', 'Name'] as const;
 const contextK = (context: string) => Number.parseInt(context, 10);
-const CONTEXT_OPTIONS = contextFilters(PREVIEW_CATALOG.map((entry) => contextK(entry.model.context) * CONTEXT_FILTER.KIB));
+const CONTEXT_OPTIONS = contextFilters(PREVIEW_CATALOG.map((entry) => contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND));
 type ChannelExample = 'eligible' | 'expired' | 'settled' | 'unknown';
 function channelExample() {
   const value = new URLSearchParams(location.search).get('channel');
@@ -324,7 +324,7 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
       matchesCatalog({ ...entry.model, family: entry.model.family + ' ' + entry.family }, query, filter) &&
       (lab === ALL_LABS || entry.model.family === lab) &&
       (family === ALL_FAMILIES || entry.family === family) &&
-      contextK(entry.model.context) * CONTEXT_FILTER.KIB >= minContext,
+      contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND >= minContext,
   )
     .map((entry) => entry.model)
     .sort((a, b) => (sort === 'Name' ? a.name.localeCompare(b.name) : sort === 'Lowest price' ? a.input - b.input : b.providers - a.providers));

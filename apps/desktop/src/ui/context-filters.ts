@@ -1,12 +1,12 @@
 import { CONTEXT_FILTER } from './constants';
 
-const MIB = CONTEXT_FILTER.KIB * CONTEXT_FILTER.KIB;
+const MILLION = CONTEXT_FILTER.THOUSAND * CONTEXT_FILTER.THOUSAND;
 
 function threshold(tokens: number) {
-  const unit = tokens >= MIB ? MIB : CONTEXT_FILTER.KIB;
+  const unit = tokens >= MILLION ? MILLION : CONTEXT_FILTER.THOUSAND;
   const count = Math.floor(tokens / unit);
   return {
-    label: `${count}${unit === MIB ? 'M' : 'K'}+`,
+    label: `${count}${unit === MILLION ? 'M' : 'K'}+`,
     tokens: count * unit,
   };
 }
@@ -14,7 +14,7 @@ function threshold(tokens: number) {
 export function contextFilters(contexts: readonly (number | undefined)[]) {
   const options = new Map<string, number>();
   for (const tokens of contexts)
-    if (tokens !== undefined && tokens >= CONTEXT_FILTER.KIB) {
+    if (tokens !== undefined && tokens >= CONTEXT_FILTER.THOUSAND) {
       const option = threshold(tokens);
       options.set(option.label, option.tokens);
     }
