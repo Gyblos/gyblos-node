@@ -1,6 +1,5 @@
-// The context a route's sellers accept, and whether only paid sellers can serve it, read from their verified
-// catalogs and presence (cached snapshots reused) without asking any seller for a quote. /v1/models reports
-// both so agents size prompts and answers.
+// A route's context and whether only paid sellers serve it, from verified catalogs and presence (cached
+// snapshots reused) without asking any seller for a quote. /v1/models reports both so agents size requests.
 import {
   announcedContext,
   listedContexts,
@@ -24,7 +23,6 @@ import type { StaticControlSeller } from './selection-config';
 
 export interface RouteLimits {
   contextTokens: number;
-  // No seller the buyer can reach lists the model free, so a request runs on a paid session.
   paidOnly: boolean;
 }
 // What reports a route's limits; undefined when no seller's is known.

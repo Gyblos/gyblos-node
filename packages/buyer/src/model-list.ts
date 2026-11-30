@@ -1,6 +1,5 @@
-// GET /v1/models: every route the endpoint serves, with the context its sellers all accept and the answer
-// limit of the path that serves it when verified catalogs give them in time. A route whose sellers cannot
-// be reached is listed without a context, at its own answer limit.
+// GET /v1/models: every route the endpoint serves, with its sellers' context and its serving path's answer
+// limit when verified catalogs give them in time; otherwise without a context, at the route's own limit.
 import type { ServerResponse } from 'node:http';
 
 import type { ModelSelection } from '@gyblos/protocol/control-types';

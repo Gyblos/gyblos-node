@@ -135,7 +135,6 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     contextTokens: 8192,
     paidOnly: false,
   });
-  // A free seller the buyer cannot reach without open discovery does not make the route free.
   assert.deepEqual(limits([paid, openFree], false), {
     contextTokens: 8192,
     paidOnly: true,

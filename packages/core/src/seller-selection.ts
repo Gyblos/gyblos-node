@@ -312,7 +312,6 @@ export function listedContexts(
       servingListing(input.request, seller, input.now)?.contextTokens ?? [],
   );
 }
-// Whether a seller that could serve `request` lists its model at no price, so the request may run free.
 export function listedFree(
   input: Pick<SellerSelectionInput, 'request' | 'sellers' | 'now'>,
 ) {

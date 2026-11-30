@@ -175,8 +175,7 @@ export function estimatedTokens(body: unknown) {
 // The one model this buyer asks for, in the OpenAI list shape that SDKs and agents read.
 export function modelList(
   routes: readonly ModelRoute[],
-  // The context each route's sellers all accept and whether only a paid session serves it, by route id,
-  // when the buyer knows them.
+  // Each route's context and whether only a paid session serves it, by route id, when the buyer knows them.
   limits: ReadonlyMap<string, RouteLimits> = new Map(),
 ) {
   return {
@@ -197,8 +196,7 @@ function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
     // Anthropic's model list fields, for clients that read that shape.
     type: 'model',
     display_name: route.id,
-    // The longest answer this endpoint asks a seller for on this model: a paid session's bound when only
-    // a paid session can serve it, else the route's own limit.
+    // The longest answer this endpoint asks a seller for on this model, capped for a paid-only route.
     max_output_tokens: limits?.paidOnly
       ? withBatchOutputLimit(route).maxTokens
       : route.maxTokens,
