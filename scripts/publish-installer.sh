@@ -102,26 +102,52 @@ if [ -n "$current" ] && [ "$current" != "$tag" ]; then
 fi
 
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 cat >"$out/notes.md" <<EOF
-Seller node $version.
+Gyblos $version: the desktop app for buyers and the seller node.
 
-- Image: \`$reference\`, signed by \`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF\` ([release run]($run)).
-- \`install.sh\` installs exactly this image, or without Docker the packaged seller
-  \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64) pinned by checksum and signed by
-  the same workflow. \`install.sh.sigstore.json\` is the installer's signature by the same workflow and
-  \`install.sh.sha256\` its checksum.
-- \`install.ps1\` installs \`gyblos-$version-win32-x64.tar.gz\` on Windows x64, with its own checksum and
-  signature; the same seller is on npm for every platform.
+## Desktop app
+
+Use AI models served on the Gyblos network. Download the file for your system; the same release run
+attaches the desktop files a few minutes after the release appears.
+
+| System | File |
+| --- | --- |
+| macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.zip\` |
+| Windows 10/11, x64 | \`gyblos-desktop-$version-win32-x64.zip\` |
+| Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
+| Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
+
+## Seller node
+
 - Install or update: \`curl -fsSL https://gyblos.com/install.sh -o install.sh && sh install.sh\`
   (gyblos.com serves the installer of the latest release). On Windows, in PowerShell:
   \`irm $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 -OutFile install.ps1; powershell -ExecutionPolicy Bypass -File install.ps1\`
+- \`install.sh\` installs the image \`$reference\`, or without Docker the packaged seller
+  \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64), pinned by checksum.
+- \`install.ps1\` installs \`gyblos-$version-win32-x64.tar.gz\` on Windows x64; the same seller is on npm
+  for every platform.
+
+## Verify a download
+
+- Checksum: every file has a \`.sha256\` next to it. Put both in one folder and run
+  \`shasum -a 256 -c <file>.sha256\` (macOS, Linux), or compare the output of
+  \`certutil -hashfile <file> SHA256\` with it (Windows).
+- Seller archives and installers: each \`.sigstore.json\` is a keyless signature by this release's
+  workflow ([release run]($run)). With cosign 3 or later:
+  \`cosign verify-blob <file> --bundle <file>.sigstore.json --certificate-identity $identity --certificate-oidc-issuer $ISSUER\`
+- Seller image: \`cosign verify $reference --certificate-identity $identity --certificate-oidc-issuer $ISSUER\`
+- Desktop app on macOS: \`spctl --assess --type execute -vv Gyblos.app\` prints
+  \`source=Notarized Developer ID\` for a signed build.
+- Desktop app on Windows, in PowerShell: \`Get-AuthenticodeSignature .\\gyblos-desktop.exe\` prints
+  \`Valid\` and the publisher for a signed build.
 EOF
 files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json $out/install.ps1 $out/install.ps1.sha256 $out/install.ps1.sigstore.json$native_files"
 if [ -z "$existing" ]; then
   # shellcheck disable=SC2086 # paths without spaces
   gh release create "$tag" $files \
     --verify-tag \
-    --title "Seller $version" \
+    --title "Gyblos $version" \
     --notes-file "$out/notes.md" \
     --generate-notes \
     --latest="$latest" >/dev/null

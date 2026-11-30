@@ -327,11 +327,26 @@ void test('npm packages are published only by the release workflow, and only whe
   );
 });
 
-void test('the desktop app is packaged after the release exists and attached with only the workflow token', () => {
+const DESKTOP_SIGNING_SECRETS = [
+  'MACOS_CERTIFICATE',
+  'MACOS_CERTIFICATE_PASSWORD',
+  'APPLE_API_KEY',
+  'APPLE_API_KEY_ID',
+  'APPLE_API_ISSUER_ID',
+  'WINDOWS_SIGNING_STOREPASS',
+  'WINDOWS_SIGNING_KEYPASS',
+  'AZURE_TENANT_ID',
+  'AZURE_CLIENT_ID',
+  'AZURE_CLIENT_SECRET',
+];
+
+void test('the desktop app is packaged after the release exists and signs only outside pull requests', () => {
   const workflow = read(WORKFLOW);
   assert.match(
     workflow,
-    /desktop:\n {4}needs: publish\n {4}uses: \.\/\.github\/workflows\/desktop-packages\.yml\n {4}with:\n {6}tag: \$\{\{ github\.ref_name \}\}\n {4}permissions:\n {6}contents: write\n/,
+    new RegExp(
+      `desktop:\\n {4}needs: publish\\n {4}uses: \\./\\.github/workflows/desktop-packages\\.yml\\n {4}with:\\n {6}tag: \\$\\{\\{ github\\.ref_name \\}\\}\\n {4}secrets:\\n${DESKTOP_SIGNING_SECRETS.map((name) => ` {6}${name}: \\$\\{\\{ secrets\\.${name} \\}\\}\\n`).join('')} {4}permissions:\\n {6}contents: write\\n`,
+    ),
   );
   const desktop = read('.github/workflows/desktop-packages.yml');
   // Every package is started on its own OS before anything is attached.
@@ -350,10 +365,27 @@ void test('the desktop app is packaged after the release exists and attached wit
   );
   assert.match(desktop, /if \(\$run\.ExitCode -ne 0\) \{ throw/);
   assert.doesNotMatch(desktop, /--no-sandbox/);
-  // No secret other than the token, and no signing identity or environment.
   assert.deepEqual(
-    [...desktop.matchAll(/secrets\.([A-Z_]+)/g)].map((match) => match[1]),
-    ['GITHUB_TOKEN'],
+    new Set(
+      [...desktop.matchAll(/secrets\.([A-Z_]+)/g)].map((match) => match[1]),
+    ),
+    new Set([...DESKTOP_SIGNING_SECRETS, 'GITHUB_TOKEN']),
   );
+  const gates = [...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm)].map(
+    (match) => match[1],
+  );
+  assert.equal(gates.length, 3);
+  for (const gate of gates)
+    assert.match(
+      gate ?? '',
+      /^\$\{\{ github\.event_name != 'pull_request' && /,
+    );
+  for (const line of desktop
+    .split('\n')
+    .filter((text) => /secrets\.(?!GITHUB_TOKEN)/.test(text)))
+    assert.match(
+      line,
+      /env\.SIGNING == 'true' && secrets\.|SIGNING: \$\{\{ github\.event_name != 'pull_request' && secrets\.|^ {10}(MACOS|APPLE)_[A-Z_]+: \$\{\{ secrets\./,
+    );
   assert.doesNotMatch(desktop, /id-token|environment:/);
 });
