@@ -2,7 +2,15 @@ import { useState } from 'react';
 
 import type { CatalogModel } from './model-types';
 
-const CONTEXT = { 'Any context': 0, '128K+': 131072, '256K+': 262144 } as const;
+const CONTEXT = {
+  'Any context': 0,
+  '32K+': 32768,
+  '64K+': 65536,
+  '128K+': 131072,
+  '256K+': 262144,
+} as const;
+const isContext = (value: string): value is keyof typeof CONTEXT =>
+  Object.hasOwn(CONTEXT, value);
 const ALL_VARIANTS = 'All variants';
 const MODEL_SORT = ['Most offers', 'Lowest price', 'Name'] as const;
 export function useCatalogFilters(models: readonly CatalogModel[]) {
@@ -47,8 +55,7 @@ export function useCatalogFilters(models: readonly CatalogModel[]) {
     context,
     contexts: Object.keys(CONTEXT),
     setContext: (value: string) => {
-      if (value === 'Any context' || value === '128K+' || value === '256K+')
-        setContext(value);
+      if (isContext(value)) setContext(value);
     },
     sort,
     sorts: MODEL_SORT,
