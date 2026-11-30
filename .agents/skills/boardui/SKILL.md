@@ -46,34 +46,86 @@ they disagree with those files, the repository sources win.
 
 ## Evaluating upstream BoardUI
 
-Use the catalog workspace, not the Explorer app, to survey upstream components:
+Use the catalog workspace, not the Explorer app, to survey upstream components.
+Do not use the catalog's `sync` or any all-components mode: the live registry is
+mutable and includes non-component material such as provider-specific agent
+rules and example endpoints.
+
+Before any CLI write, inspect the current free item JSON and every transitive
+`registryDependencies` item for the exact names being installed. Confirm the
+current license tier, retrieval date and content hash; reject absolute or
+traversing file or asset targets, provider-specific rule files, agent
+instructions, unexpected application routes and unexpected file types. Treat
+`references/components.md` as a historical snapshot, not proof of the current
+free or Pro tier. The temporary mirror must serve only the validated index,
+item JSON and reviewed assets. Reject or separately mirror and validate any
+item with assets; never let the CLI fetch assets from the live host. If the
+closure needs a missing npm dependency, make the exact-pin dependency change
+first and run `pnpm install --frozen-lockfile` so the CLI has nothing to
+install.
+
+After that preflight, copy the exact validated registry index and item JSON
+files into a temporary mirror whose `registry.json` contains only that
+validated closure, serve that mirror only on loopback, and install only the
+exact review set used by the catalog preview. Never point the CLI at
+the live registry directly:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @gyblos/boardui-catalog sync
+cd design/boardui
+boardui_config=$(mktemp -d)
+env -u BOARDUI_LICENSE_KEY -u BOARDUI_LICENSE_INSTANCE \
+  -u BOARDUI_LICENSE_API -u BOARDUI_PRO_REGISTRY_URL \
+  -u BOARDUI_TELEMETRY_URL \
+  BOARDUI_REGISTRY_URL=http://127.0.0.1:<mirror-port> \
+  BOARDUI_ASSETS_URL=http://127.0.0.1:<mirror-port> \
+  BOARDUI_TELEMETRY_DISABLED=1 XDG_CONFIG_HOME="$boardui_config" \
+  ./node_modules/.bin/boardui add orders-chart-card stat-cards chip pagination \
+  segmented-control select table tabs --yes
+cd ../..
 pnpm --filter @gyblos/boardui-catalog typecheck
 pnpm --filter @gyblos/boardui-catalog preview
 ```
 
 The workspace uses the BoardUI CLI and npm dependency closure locked by the
-repository lockfile. `sync` resolves the live upstream registry, but its
-`--yes` mode keeps files already present in the catalog. A clean catalog
-reflects current upstream source; for an update comparison, use the live
-per-item registry JSON or a deliberate catalog refresh after review. The generated catalog source,
-preview assets and example endpoint are local design-review material, not
-Explorer source. The preview listens on port 4194 and uses demonstration data.
+repository lockfile, but the upstream registry itself is live input. `--yes`
+keeps files already present in the catalog, so a repeated targeted
+install does not refresh existing source. For an update comparison, use the
+live per-item registry JSON or a deliberate catalog refresh after review. The
+generated catalog source, preview assets and example endpoint are local
+design-review material, not Explorer source. The preview listens on port 4194
+and uses demonstration data.
 
 ## Adopting or updating an upstream component
 
 1. Choose the exact upstream registry name from the catalog or the upstream
-   component list. Confirm the license tier first. Do not purchase, activate
-   or use BoardUI Pro material unless the maintainer explicitly authorizes it.
-2. Use the lockfile-installed CLI with `apps/explorer` as its working
-   directory. In a POSIX shell after `pnpm install --frozen-lockfile`:
+   component list. Do not purchase, activate or use BoardUI Pro material unless
+   the maintainer explicitly authorizes it.
+2. Preflight the live registry closure before writing anything: inspect the
+   current item JSON and every transitive `registryDependencies` item; confirm
+   the current license tier, retrieval date and content hash; reject absolute
+   or traversing file or asset targets, provider-specific rule files, agent
+   instructions, unexpected application routes and unexpected file types. The
+   temporary mirror must serve only the validated index, item JSON and reviewed
+   assets. Reject or separately mirror and validate any item with assets; never
+   let the CLI fetch assets from the live host. If a needed npm dependency is
+   missing, make the exact-pin dependency change first and run
+   `pnpm install --frozen-lockfile` so the CLI has nothing to install.
+3. Use the lockfile-installed CLI with `apps/explorer` as its working
+   directory, with telemetry off, without ambient license state and with the
+   registry pointed at the validated loopback mirror. In a POSIX shell after
+   the preflight:
 
    ```sh
    cd apps/explorer
-   ../../design/boardui/node_modules/.bin/boardui add <exact-name> --yes
+   boardui_config=$(mktemp -d)
+   env -u BOARDUI_LICENSE_KEY -u BOARDUI_LICENSE_INSTANCE \
+     -u BOARDUI_LICENSE_API -u BOARDUI_PRO_REGISTRY_URL \
+     -u BOARDUI_TELEMETRY_URL \
+     BOARDUI_REGISTRY_URL=http://127.0.0.1:<mirror-port> \
+     BOARDUI_ASSETS_URL=http://127.0.0.1:<mirror-port> \
+     BOARDUI_TELEMETRY_DISABLED=1 XDG_CONFIG_HOME="$boardui_config" \
+     ../../design/boardui/node_modules/.bin/boardui add <exact-name> --yes
    ```
 
    That binary is the exact `boardui` dependency declared by
@@ -81,31 +133,34 @@ Explorer source. The preview listens on port 4194 and uses demonstration data.
    missing, install the workspace dependencies instead of downloading another
    CLI version. Name each component explicitly and keep `--yes`: the
    interactive picker and prompts do not work in a non-interactive agent
-   shell. Do not use the catalog's all-components mode in the Explorer.
+   shell. Do not use the catalog's all-components mode in the Explorer or the
+   catalog. A CLI-generated `package.json` or lockfile diff means the preflight
+   failed; revert it and restart the review. An explicitly authorized Pro
+   install uses maintainer-provided credentials in its own temporary config
+   home, never ambient user state.
 
-3. Never run the upstream project setup in this repository. The Explorer is
+4. Never run the upstream project setup in this repository. The Explorer is
    already configured, and generic setup or rule-installation commands must
    not write provider-specific rule files, replace the root agent
    instructions, overwrite the Explorer token files or create a second design
    source.
-4. Review every written file and every `package.json` or lockfile change
-   before adapting it. Registry dependencies resolve transitively, so inspect
-   the whole closure rather than only the named component. The CLI may install
-   missing npm dependencies automatically, and upstream specifications can be
-   ranges; convert added Explorer package and registry metadata to the exact
-   versions required by the registry before handoff.
-5. For a component that is already vendored, `--yes` keeps the existing file.
+5. Review every written file before adapting it. Registry dependencies resolve
+   transitively, so inspect the whole closure rather than only the named
+   component. Upstream dependency specifications can be ranges; keep Explorer
+   package and registry metadata at the exact versions required by the
+   registry before handoff.
+6. For a component that is already vendored, `--yes` keeps the existing file.
    Compare the current upstream source in the catalog or registry JSON with
    the vendored adaptation first. Use `--overwrite` only for a deliberate
    update, then reapply the Gyblos adaptations in the same change.
-6. Adapt upstream source to the Explorer contract instead of copying it
+7. Adapt upstream source to the Explorer contract instead of copying it
    verbatim: semantic Gyblos tokens, compact typography and surfaces,
    reduced-motion behavior, class lists merged with the existing `cx` helper
    rather than string concatenation or plain `clsx`, relative imports used by
-   the surrounding vendored source, and any API narrowing needed by the wrapper. Update
-   `apps/explorer/boardui/SOURCES.txt` with the component, provenance and
-   adaptations.
-7. The CLI may write imports with the `@boardui` prefix, which
+   the surrounding vendored source, and any API narrowing needed by the
+   wrapper. Update `apps/explorer/boardui/SOURCES.txt` with the component,
+   provenance, retrieval date, content hash and adaptations.
+8. The CLI may write imports with the `@boardui` prefix, which
    `tsconfig.json` maps inside the Explorer package. Follow the surrounding
    vendored source and use relative imports instead; they are mandatory for
    files published through the Gyblos registry because consumers install
@@ -130,9 +185,9 @@ When adding or changing a published item:
 5. Keep license and attribution files in the items that need them.
 6. Build the registry before handoff:
 
-   ```sh
-   pnpm --filter @gyblos/explorer registry:build
-   ```
+```sh
+pnpm --filter @gyblos/explorer registry:build
+```
 
 A consuming Gyblos app installs published items with the pinned shadcn CLI
 configured in that app and the public item URL
