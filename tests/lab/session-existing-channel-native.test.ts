@@ -41,8 +41,12 @@ async function nativePair(t: TestContext) {
     const failures: unknown[] = [];
     for (const close of closers.reverse())
       await close().catch((error: unknown) => failures.push(error));
-    await rm(root, { recursive: true, force: true });
-    if (failures.length) throw failures[0];
+    await rm(root, { recursive: true, force: true }).catch((error: unknown) =>
+      failures.push(error),
+    );
+    if (failures.length === 1) throw failures[0];
+    if (failures.length)
+      throw new AggregateError(failures, 'Native test teardown failed');
   });
   const terms = {
     buyer: vm.payer.address,
