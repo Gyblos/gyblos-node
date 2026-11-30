@@ -845,7 +845,13 @@ nothing is committed to the repository:
    latest, which is what `https://gyblos.com/install.sh` serves, and moves the
    `:beta` tag. An older line's patch never replaces either. Releases are never
    marked pre-release, because GitHub's latest download skips those.
-4. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
+4. The `desktop` job runs `desktop-packages.yml` with the tag: it packages the
+   desktop app, signed when the secrets in
+   [desktop-signing.md](desktop-signing.md) exist, and attaches the packages and
+   their `.sha256` files to the release. The release is titled
+   `Gyblos <version>`, and its notes list the desktop files, the seller
+   installers and how to verify checksums and signatures.
+5. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
    provenance. A version already on npm is skipped, and `latest` moves only to a
    newer version.
 
