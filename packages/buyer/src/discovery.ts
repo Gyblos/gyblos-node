@@ -234,15 +234,20 @@ async function verifiedConfiguredSellers(
 ) {
   if (config.identity && !options.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
+  const verified = await Promise.allSettled(
+    config.sellers.map(async (seller) => {
+      signal.throwIfAborted();
+      const trusted =
+        !options.verifyIdentity ||
+        (await options.verifyIdentity(seller, signal));
+      signal.throwIfAborted();
+      return trusted ? seller : undefined;
+    }),
+  );
   const accepted = [];
-  for (const seller of config.sellers) {
-    signal.throwIfAborted();
-    if (
-      !options.verifyIdentity ||
-      (await options.verifyIdentity(seller, signal))
-    )
-      accepted.push(seller);
-    signal.throwIfAborted();
+  for (const result of verified) {
+    if (result.status === 'rejected') throw result.reason;
+    if (result.value !== undefined) accepted.push(result.value);
   }
   return accepted;
 }

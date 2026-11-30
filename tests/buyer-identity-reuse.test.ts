@@ -1,7 +1,14 @@
 // Exercises public identity reuse with deterministic clocks, synthetic signed accounts and loopback RPC.
 // No real chain, funded keys, discovery trust or operator data is used.
 import assert from 'node:assert/strict';
-import { readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -222,6 +229,24 @@ void test('a cache check that cannot read the history falls back to the registry
     assert.ok(f.rpc.state.calls.length > calls);
     await rm(file);
     await writeFile(file, saved, { mode: 0o600 });
+  } finally {
+    await f.close();
+  }
+});
+
+void test('repeated verification of an unchanged binding does not rewrite the identity state file', async () => {
+  const f = await fixture();
+  try {
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const path = join(
+      homeLayout(f.environment).roles.buyer,
+      ROLE_FILES.identityState,
+    );
+    const before = await stat(path);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const after = await stat(path);
+    assert.equal(after.ino, before.ino);
   } finally {
     await f.close();
   }

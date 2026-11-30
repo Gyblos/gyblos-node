@@ -26,6 +26,7 @@ import {
   acquireIdentityLock,
   identityDirectory,
   readIdentityFile,
+  syncIdentityDirectory,
   writeIdentityFile,
 } from './identity-state-file';
 import {
@@ -97,6 +98,7 @@ export async function openBuyerIdentityState(
             bytes === undefined
               ? new Map<string, IdentityState>()
               : parseIdentityStates(bytes, scope);
+          const baseline = encodeIdentityStates(current, scope);
           assertIdentityMonotonic(held, current, admit.evicted);
           const decision = evaluateIdentityPolicy({
             ...input,
@@ -116,7 +118,10 @@ export async function openBuyerIdentityState(
             return { ok: false, code: IDENTITY_POLICY_CODES.LIMIT };
           }
           recordIdentityDecision(current, decision);
-          await writeIdentityFile(path, encodeIdentityStates(current, scope));
+          const encoded = encodeIdentityStates(current, scope);
+          if (bytes !== undefined && encoded === baseline)
+            await syncIdentityDirectory(directory);
+          else await writeIdentityFile(path, encoded);
           held = current;
           exists = true;
           return decision;

@@ -128,3 +128,36 @@ void test('a quote expiring during the final identity lookup cannot return an ac
     await run.wire.close();
   }
 });
+
+void test('configured seller identities verify concurrently rather than in series', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  try {
+    const configured = run.config.sellers[0];
+    assert.ok(configured);
+    const sellers = [0, 1, 2].map((index) => ({
+      ...configured,
+      nodeId: `${configured.nodeId.slice(0, -2)}0${index}`,
+    }));
+    let inFlight = 0;
+    let mostInFlight = 0;
+    let verified = 0;
+    await discoverBuyerSellers({ ...run.config, sellers }, home.state, {
+      fetch: async () => discoveryResponse([]),
+      now: run.context.now,
+      verifyIdentity: async () => {
+        verified += 1;
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        inFlight -= 1;
+        return true;
+      },
+    });
+    assert.equal(verified, 3);
+    assert.equal(mostInFlight, 3);
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
