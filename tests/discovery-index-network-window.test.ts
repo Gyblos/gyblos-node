@@ -229,6 +229,26 @@ eachStorage(
 );
 
 eachStorage(
+  'at most the last 24 unsummarized hours are counted live',
+  async ({ call, clock, storage }) => {
+    await seed(storage);
+    await rollAll(rollupNetworkHours, storage, NOW);
+    clock.now = NOW + 26 * hourMs;
+    const end = TODAY + 33 * hourMs;
+    const body = await (
+      await call(windowPath(TODAY + LOCAL, [end - 24 * hourMs], end))
+    ).json();
+    assert.deepEqual(
+      body.history.map((bucket: Bucket) => [bucket.state, bucket.nodeSlots]),
+      [
+        ['pending', null],
+        ['partial', 0],
+      ],
+    );
+  },
+);
+
+eachStorage(
   'a bucket with an hour never summarized is pending',
   async ({ call, clock, storage }) => {
     clock.now = NOW;
