@@ -9,6 +9,10 @@ The binding rules are in `AGENTS.md` (Layers and ownership, Hard rules) and the
 style details in `docs/code-standards.md`. This skill only helps apply them. If
 they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
 
+`docs/architecture.md` is the inventory of record for packages, apps and
+top-level workspaces; the examples below illustrate layer decisions and are not
+a complete inventory.
+
 ## 1. Pick the layer (first match wins)
 
 1. Bytes on the wire, signing domains, record/offer shapes, parsers, golden
@@ -23,13 +27,12 @@ they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
    HTTP index)? -> an adapter `packages/<kind>-<name>`. It may use protocol,
    core, config, runtime and its SDK; never another adapter, `node` or apps.
 4. Composes adapters into a running local node for either role (lifecycle,
-   roles/keys, seller free channels, control startup)? -> `packages/node`.
-   Buyer orchestration (selection, discovery, routing, payment sessions, the
-   buyer endpoint, buyer API keys)? -> `packages/buyer`.
-5. A process the user starts or deploys (CLI flags, proxy, reconcile, Electron,
-   a Worker)? -> `apps/node` (the seller and the buyer command line, arguments and process lifecycle only), `apps/buyer` (the desktop buyer process), `apps/desktop` or
-   `apps/discovery-index`. Apps never import each other; shared logic moves down
-   to `packages/node` or core.
+   roles/keys, seller free channels, payment sessions, control startup)? ->
+   `packages/node`. Buyer orchestration (selection, discovery, routing, payment
+   sessions, the buyer endpoint, buyer API keys)? -> `packages/buyer`.
+5. A process the user starts or deploys? -> the owning `apps/<name>`. Choose it
+   from the Apps table in `docs/architecture.md`. Apps never import each other;
+   shared logic moves down to the package layer that owns it.
 6. Operator-changeable value (port, limit, timeout, relay, index URL) or a local
    path? -> `packages/config` (`src/home*.ts` for paths). Fixed operational
    values stay in the owning package's `constants.ts`.
@@ -57,7 +60,7 @@ Splitting by concern inside a package uses a filename prefix, as in
 | Iroh control client/server                  | `packages/transport-iroh/src/control-*.ts`                      | Iroh I/O only                                              |
 | seller control startup/readiness            | `packages/node/src/control-*.ts`                                | composes transport + core                                  |
 | seller engine plugin (refuse, create)       | `packages/node/src/engine-registry-<kind>.ts`                   | implements `engine-factory`; register in `engine-registry` |
-| seller daemon composition                   | `packages/node/src/seller.ts`                                   | free offer only; paid selling off until phase 2            |
+| seller daemon composition                   | `packages/node/src/seller.ts`                                   | free execution and payment sessions for priced offers      |
 | buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/node` only parses arguments     |
 | discovery index client                      | `packages/discovery-http`                                       | HTTP adapter; index defaults in `config`                   |
 | discovery index server (Worker)             | `apps/discovery-index`                                          | deployable app; verification via protocol only             |
