@@ -192,7 +192,7 @@ preserve the public data contract.
 - Demand totals use the collector's pre-truncation `demandTotal`. Model rankings
   built from the published per-day top-model entries must say that they are
   limited by that publication boundary.
-- Time axes must be honest. Daily series use UTC days. Irregular offer periods
+- Time axes must be honest. Daily series start at midnight in the chosen zone (the whole UTC hour holding local midnight in off-hour zones); figures published only per complete UTC day use UTC days and say so. Irregular offer periods
   may be shown as a categorical sequence with exact start and end in the point
   detail, but must not pretend to be evenly spaced continuous time.
 

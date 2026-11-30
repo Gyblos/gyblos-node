@@ -63,12 +63,12 @@ Apps are independent executables. They never import each other.
 
 The Explorer’s model and seller detail pages also read advertised price history
 directly from the discovery index through `GET /v1/offers/history`, and its
-Network page reads the sellers online per day in the visitor's zone through a
-`GET /v1/network/history` window cut at local midnight. The scheduled discovery
-read uses `GET /v1/models/catalog`, so every model shows the catalog's lab and
-family logo and, once Gyblos classifies it, its categories; search matches a
-model id, lab, family name or category. These live reads are separate from the
-scheduled discovery snapshot.
+Network page reads the sellers online per day in the chosen zone through a
+`GET /v1/network/history` window cut at midnight in that zone. The scheduled
+discovery read uses `GET /v1/models/catalog`, so every model shows the catalog's
+lab and family logo and, once Gyblos classifies it, its categories; search
+matches a model id, lab, family name or category. These live reads are separate
+from the scheduled discovery snapshot.
 
 The Explorer shows times in the visitor's time zone or in UTC. A Local/UTC
 switch in the header stores the choice in the `gyblos_tz` cookie: the browser's

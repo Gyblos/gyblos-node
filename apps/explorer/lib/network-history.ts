@@ -7,7 +7,7 @@ import {
 import { fetchBoundedJson } from './fetch-json';
 import { calendarDays, windowQuery, windowSlots, type Slot } from './range';
 import type { SellersOnlineDay } from './sellers-online';
-import { list, record, SourceShapeError, text } from './validate';
+import { list, record, SourceShapeError } from './validate';
 
 const HISTORY = 'network history';
 const HISTORY_STATES: readonly CoverageState[] = [
