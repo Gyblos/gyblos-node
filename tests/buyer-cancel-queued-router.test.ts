@@ -5,8 +5,13 @@ import test from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { DEVNET, DEVNET_USDC, HTTP_STATUS } from '@gyblos/config';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+  MODEL_IDS,
+  OFFER_PRICING_KINDS,
+} from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { routingQueueFixture } from './support/buyer-routing-queue';
@@ -49,8 +54,8 @@ async function routedHost(
       return {
         text: 'Answer',
         usage: { inputTokens: 1, outputTokens: 2 },
-        finishReason: 'stop',
-        execution: 'paid',
+        finishReason: ENGINE_DONE_REASONS.STOP,
+        execution: OFFER_PRICING_KINDS.PAID,
         payment: reply()[BUYER_API.PAYMENT_FIELD],
       };
     },
@@ -79,7 +84,7 @@ async function routedHost(
   const status = await fetch(new URL(BUYER_API.STATUS_PATH, host.url), {
     headers: { authorization: 'Bearer ' + token },
   });
-  const { policyId } = await status.json();
+  const { policyId } = parseBuyerApiPolicy(await status.json());
   const headers = (queueId: string) => ({
     authorization: 'Bearer ' + token,
     'content-type': 'application/json',
@@ -93,7 +98,7 @@ async function routedHost(
       body: JSON.stringify({
         [BUYER_API.AUTO_FIELD]: true,
         model: selection.modelId,
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: prompt }],
         max_tokens: 10,
       }),
     });
@@ -121,7 +126,10 @@ void test('Stop while the real router holds a question behind a busy seller canc
   await running.promise;
   const queueId = randomUUID();
   const queued = host.chat('queued', queueId);
-  await host.waiting.promise;
+  await Promise.race([
+    host.waiting.promise,
+    queued.then(() => assert.fail('the router never reported the wait')),
+  ]);
   assert.equal(await host.cancel(queueId), HTTP_STATUS.noContent);
   await host.leftWait.promise;
   const refused = await queued;
@@ -146,6 +154,7 @@ void test('after a seller answered busy, the real router retry cannot be cancell
   const retried = host.chat('retried', queueId);
   await busy.promise;
   assert.equal(await host.cancel(queueId), HTTP_STATUS.forbidden);
+  assert.equal(attempts, 1);
   finish.resolve();
   const response = await retried;
   assert.equal(response.status, HTTP_STATUS.ok);

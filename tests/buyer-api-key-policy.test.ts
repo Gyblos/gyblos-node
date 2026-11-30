@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
@@ -7,6 +8,7 @@ import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
+  BUYER_KEY_ACTION,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -48,8 +50,8 @@ void test('a stale or missing policy cannot create an API key', async (t) => {
   });
   const policy = parseBuyerApiPolicy(await status.json());
   const url = new URL(BUYER_API_KEYS.PATH, host.url);
-  for (const ifMatch of ['"stale"', policy.policyId, undefined]) {
-    const refused = await fetch(url, {
+  const create = (ifMatch: string | undefined) =>
+    fetch(url, {
       method: 'POST',
       headers: {
         ...owner,
@@ -57,17 +59,27 @@ void test('a stale or missing policy cannot create an API key', async (t) => {
         ...(ifMatch !== undefined && { 'if-match': ifMatch }),
       },
       body: JSON.stringify({
-        action: 'create',
+        action: BUYER_KEY_ACTION.CREATE,
         name: 'Coding tools',
         limitAtomic: '60',
       }),
     });
+  const keyCount = async () =>
+    parseBuyerApiKeysReply(await (await fetch(url, { headers: owner })).json())
+      .snapshot.keys.length;
+  for (const ifMatch of [
+    '"' + randomUUID() + '"',
+    '"stale"',
+    policy.policyId,
+    undefined,
+  ]) {
+    const refused = await create(ifMatch);
     assert.equal(refused.status, HTTP_STATUS.badRequest);
     await refused.body?.cancel();
   }
-  const listed = await fetch(url, { headers: owner });
-  assert.deepEqual(
-    parseBuyerApiKeysReply(await listed.json()).snapshot.keys,
-    [],
-  );
+  assert.equal(await keyCount(), 0);
+  const accepted = await create('"' + policy.policyId + '"');
+  assert.equal(accepted.status, HTTP_STATUS.ok);
+  await accepted.body?.cancel();
+  assert.equal(await keyCount(), 1);
 });
