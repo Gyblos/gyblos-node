@@ -26,8 +26,12 @@ outside pull requests.
 3. Under **Required reviewers**, add the maintainers who approve each signed
    build, and keep **Prevent self-review** off only if a single maintainer must
    approve their own releases.
-4. Add the secrets with **Add environment secret** and the variables with **Add
-   environment variable** in that environment.
+4. Only after saving those rules, add the secrets with **Add environment
+   secret** and the variables with **Add environment variable** in that
+   environment.
+5. Add a tag ruleset (**Settings > Rules > Rulesets**) so only maintainers can
+   create `v*` tags. Before approving a `desktop-signing` deployment, check the
+   run's ref and commit.
 
 | Platform | What signs                                                               | Approximate cost                                                  |
 | -------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
@@ -146,9 +150,11 @@ when you set up automated signing. Add to the `desktop-signing` environment:
 | Secret   | `WINDOWS_SIGNING_STOREPASS` | `<username>\|<password>` |
 | Secret   | `WINDOWS_SIGNING_KEYPASS`   | The TOTP secret          |
 
-Other jsign store types (`DIGICERTONE`, `AZUREKEYVAULT`, `GOOGLECLOUD`) use the
-same three variables and the store password secret; see the
-[jsign documentation](https://ebourg.github.io/jsign/) for their values.
+A key in Azure Key Vault also works: set `WINDOWS_SIGNING_STORETYPE` to
+`AZUREKEYVAULT`, the keystore to the vault name and the alias to the certificate
+name, and use the three `AZURE_*` secrets of option A for an app that may sign
+with it. The workflow does not provide the extra certificate files that other
+jsign store types such as `GOOGLECLOUD` and `DIGICERTONE` need.
 
 ### SmartScreen
 
@@ -169,7 +175,13 @@ and no certificate type skips it.
    `Get-AuthenticodeSignature .\gyblos-desktop.exe` in PowerShell: it should
    print `Valid` and the company. The workflow's Windows smoke already fails on
    an invalid signature.
-3. The next release tag signs its packages the same way.
+3. Before the first signed release, check the wallet on a Mac: create a
+   disposable wallet in the current unsigned app, install the signed build over
+   it and unlock that wallet. The wallet key is kept in the Keychain for the
+   app's code signature, which changes from ad hoc to the Developer ID, so macOS
+   may ask once to allow access. Write down what it asks for the release notes.
+4. The next release tag signs its packages the same way.
 
-A partial setup fails the job instead of shipping a half-signed package: the
-macOS secrets go together, and the three Windows variables go together.
+A partial setup fails the job instead of shipping an unsigned or half-signed
+package: setting any macOS secret requires all five, and setting any of the
+three Windows variables requires all three.

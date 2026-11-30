@@ -26,8 +26,12 @@ jobs que firman nombran el environment, y solo fuera de los pull requests.
 3. En **Required reviewers**, agrega a los mantenedores que aprueban cada
    compilación firmada; deja **Prevent self-review** apagado solo si un único
    mantenedor debe aprobar sus propios releases.
-4. Agrega los secretos con **Add environment secret** y las variables con **Add
-   environment variable** dentro de ese environment.
+4. Solo después de guardar esas reglas, agrega los secretos con **Add
+   environment secret** y las variables con **Add environment variable** dentro
+   de ese environment.
+5. Agrega un ruleset de tags (**Settings > Rules > Rulesets**) para que solo los
+   mantenedores puedan crear tags `v*`. Antes de aprobar un deployment
+   `desktop-signing`, revisa la ref y el commit de la ejecución.
 
 | Plataforma | Qué firma                                                        | Costo aproximado                                                      |
 | ---------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -149,9 +153,12 @@ muestra al configurar la firma automatizada. Agrega al environment
 | Secreto  | `WINDOWS_SIGNING_STOREPASS` | `<usuario>\|<contraseña>` |
 | Secreto  | `WINDOWS_SIGNING_KEYPASS`   | El secreto TOTP           |
 
-Otros tipos de almacén de jsign (`DIGICERTONE`, `AZUREKEYVAULT`, `GOOGLECLOUD`)
-usan las mismas tres variables y el secreto de contraseña del almacén; revisa la
-[documentación de jsign](https://ebourg.github.io/jsign/) para sus valores.
+Una clave en Azure Key Vault también sirve: pon `WINDOWS_SIGNING_STORETYPE` en
+`AZUREKEYVAULT`, el keystore en el nombre del vault y el alias en el nombre del
+certificado, y usa los tres secretos `AZURE_*` de la opción A para una app que
+pueda firmar con él. El workflow no entrega los archivos de certificado extra
+que necesitan otros tipos de almacén de jsign, como `GOOGLECLOUD` y
+`DIGICERTONE`.
 
 ### SmartScreen
 
@@ -173,8 +180,14 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
    `Get-AuthenticodeSignature .\gyblos-desktop.exe` en PowerShell: debe imprimir
    `Valid` y la empresa. El smoke de Windows del workflow ya falla con una firma
    inválida.
-3. El siguiente tag de release firma sus paquetes de la misma forma.
+3. Antes del primer release firmado, revisa la wallet en un Mac: crea una wallet
+   desechable en la app actual sin firma, instala encima la versión firmada y
+   desbloquea esa wallet. La clave de la wallet se guarda en el Llavero según la
+   firma de código de la app, que cambia de ad hoc al Developer ID, así que
+   macOS puede pedir una vez permiso de acceso. Anota lo que pide para las notas
+   del release.
+4. El siguiente tag de release firma sus paquetes de la misma forma.
 
-Una configuración parcial hace fallar el job en vez de publicar un paquete a
-medio firmar: los secretos de macOS van juntos, y las tres variables de Windows
-van juntas.
+Una configuración parcial hace fallar el job en vez de publicar un paquete sin
+firma o a medio firmar: poner cualquier secreto de macOS exige los cinco, y
+poner cualquiera de las tres variables de Windows exige las tres.
