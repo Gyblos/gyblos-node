@@ -43,7 +43,8 @@ outrank this summary.
   GitHub release and `latest`/`beta` movement, with `scripts/pin-installer.sh`
   and `scripts/pin-installer-windows.sh` as its pinning helpers.
 - `scripts/semver-newer.ts` owns release version precedence checks.
-- `scripts/publish-npm.sh` owns npm package publication and dist-tag choice.
+- `scripts/publish-npm.sh` owns npm package publication and dist-tag choice
+  when the workflow's opt-in `NPM_PUBLISH` variable enables that job.
 - `.github/workflows/desktop-packages.yml` owns unsigned desktop packages,
   smoke checks and release attachment.
 - `docs/repository-maintenance.md` owns branch, protection, Actions and
@@ -96,8 +97,9 @@ to publish, sign, tag or move artifacts.
   each job's result and each artifact's final state are part of the evidence.
 - Report evidence in the release PR or maintainer handoff: pre-tag checks and
   merge SHA, tag, Actions run URL, job results, GitHub release URL, pinned
-  image digest, artifact and package versions, npm and desktop outcomes, and
-  authorized post-release verification results.
+  image digest, artifact and package versions, npm outcome (published,
+  intentionally skipped or failed), desktop outcomes, and authorized
+  post-release verification results.
 - Dated checks, release decisions and sensitive or raw evidence stay in
   private maintainer records under `docs/repository-maintenance.md`. Public
   release notes are artifact-facing, not a place for raw logs.
@@ -112,8 +114,9 @@ to publish, sign, tag or move artifacts.
    head SHA, exact error and which jobs completed.
 2. Inspect current external state before proposing action. Determine whether a
    visible image, GitHub release, installer, npm package or desktop artifact
-   changed. Never delete tags, releases or artifacts or edit dist-tags as
-   cleanup without exact explicit approval.
+   changed. Check whether the opt-in npm job was enabled before treating its
+   absence as a partial publish. Never delete tags, releases or artifacts or
+   edit dist-tags as cleanup without exact explicit approval.
 3. Read the workflow and script headers for re-entry behavior before
    suggesting recovery. The workflow header is the authority for narrow
    recovery such as re-running only a failed `publish` job; confirm that exact
