@@ -344,6 +344,12 @@ under `apps/desktop/dist/release/`:
 | `win32-x64`    | `.zip`                           | any OS     |
 | `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb) | any OS     |
 
+Each archive is named with the version
+(`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
+(`gyblos-desktop-win32-x64.zip`) after any signing, each with its own `.sha256`.
+Both names hold the same bytes; the app's update check reads the versioned
+names.
+
 ```sh
 pnpm desktop:package                       # this machine's target
 pnpm desktop:package -- --target win32-x64
@@ -376,14 +382,35 @@ pnpm desktop:package -- --target win32-x64
 `.github/workflows/desktop-packages.yml` builds all three targets, starts each
 on its own OS with `--smoke` (the `.deb` installed with apt), and keeps them as
 artifacts. It runs by hand, on pull requests that change `apps/desktop/scripts/`
-or the workflow, and from `release-seller-image.yml`, which passes the tag and
-attaches the archives to that GitHub release. Outside pull requests its macOS
-and packaging jobs run in the protected `desktop-signing` environment and sign
-when its secrets and variables exist; pull requests and forks always build
-unsigned. The Windows smoke also requires a valid Authenticode signature when
-signing is on. [desktop-signing.md](desktop-signing.md) lists the accounts,
-secrets and variables. There is no automatic updater, and until signing is set
-up Windows SmartScreen and macOS Gatekeeper ask once before the first start.
+or the workflow, and from `release-seller-image.yml`, which passes the tag and,
+after checking every `.sha256` and that each versioned archive has a
+byte-identical version-less copy, attaches both to that GitHub release. Outside
+pull requests its macOS and packaging jobs run in the protected
+`desktop-signing` environment and sign when its secrets and variables exist;
+pull requests and forks always build unsigned. The Windows smoke also requires a
+valid Authenticode signature when signing is on.
+[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
+variables. A release has these files:
+
+| Versioned                                   | Version-less                      |
+| ------------------------------------------- | --------------------------------- |
+| `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
+| `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
+| `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |
+| `gyblos-desktop-<version>-linux-x64.deb`    | `gyblos-desktop-linux-x64.deb`    |
+
+Links of the form
+`https://github.com/Gyblos/gyblos-node/releases/latest/download/<version-less name>`
+reach the release marked latest. Only a version newer than the current latest
+becomes latest, and beta versions are published as normal GitHub releases, not
+as prereleases, which GitHub never marks latest. The website can therefore use
+these links and need no change per release. The release becomes latest when
+`publish` creates it, before the `desktop` job attaches these files. That job
+first waits for any approval the `desktop-signing` environment requires, then
+builds, signs and notarizes; until it finishes, or if it fails, those links
+fail, so approve it promptly and re-run it if it fails. There is no automatic
+updater, and until signing is set up Windows SmartScreen and macOS Gatekeeper
+ask once before the first start.
 
 ## Limits
 

@@ -17,14 +17,15 @@ The startup bar fills from left to right. It shows 0%, 50% or 100% according to 
 Get the file for your system from the
 [latest release](https://github.com/Gyblos/gyblos-node/releases/latest), under **Assets**:
 
-| System                             | File                                        |
-| ---------------------------------- | ------------------------------------------- |
-| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-<version>-darwin-arm64.zip` |
-| Windows 10/11 (x64)                | `gyblos-desktop-<version>-win32-x64.zip`    |
-| Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-<version>-linux-x64.deb`    |
-| Other Linux (x64)                  | `gyblos-desktop-<version>-linux-x64.tar.gz` |
+| System                             | File                              |
+| ---------------------------------- | --------------------------------- |
+| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-darwin-arm64.zip` |
+| Windows 10/11 (x64)                | `gyblos-desktop-win32-x64.zip`    |
+| Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-linux-x64.deb`    |
+| Other Linux (x64)                  | `gyblos-desktop-linux-x64.tar.gz` |
 
-There is no build for Intel Macs. Each file has a `.sha256` file next to it. To check a download, put both
+Each file is also published with the version in its name, such as `gyblos-desktop-<version>-win32-x64.zip`;
+both names are the same build. There is no build for Intel Macs. Each file has a `.sha256` file next to it. To check a download, put both
 in one folder and run `shasum -a 256 -c <file>.sha256` (macOS, Linux), or compare the output of
 `certutil -hashfile <file> SHA256` (Windows).
 
@@ -56,7 +57,7 @@ After an update, macOS may warn you again before the app opens. Opening the app 
 On Ubuntu or Debian, install the `.deb` and open **Gyblos** from the applications menu:
 
 ```sh
-sudo apt install ./gyblos-desktop-<version>-linux-x64.deb
+sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside the folder.
