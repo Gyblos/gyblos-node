@@ -1,5 +1,6 @@
 import {
   AutoSettingsError,
+  setBuyerExistingChannelOnly,
   setBuyerRenewalBudget,
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
@@ -39,12 +40,33 @@ function budgetUpdate(args: string[]) {
   const budget = args[0] === 'off' ? null : String(usdcToAtomic(args[0]!));
   return setBuyerRenewalBudget(process.env, budget);
 }
+const SWITCH = { ON: 'on', OFF: 'off' } as const;
+function existingChannelUpdate(args: string[]) {
+  if (args.length !== 1 || (args[0] !== SWITCH.ON && args[0] !== SWITCH.OFF))
+    throw new AutoSettingsError(
+      'Usage: gyblos buyer existing-channel on | off',
+    );
+  return setBuyerExistingChannelOnly(process.env, args[0] === SWITCH.ON);
+}
 type SettingsCommand =
-  typeof BUYER_COMMANDS.AUTO | typeof BUYER_COMMANDS.BUDGET;
+  | typeof BUYER_COMMANDS.AUTO
+  | typeof BUYER_COMMANDS.BUDGET
+  | typeof BUYER_COMMANDS.EXISTING_CHANNEL;
+const FAILURES: Record<SettingsCommand, string> = {
+  [BUYER_COMMANDS.AUTO]: 'Could not configure Auto.',
+  [BUYER_COMMANDS.BUDGET]: 'Could not configure the renewal budget.',
+  [BUYER_COMMANDS.EXISTING_CHANNEL]:
+    'Could not configure existing-channel-only mode.',
+};
 async function configure(args: string[], mode: SettingsCommand) {
   if (mode === BUYER_COMMANDS.BUDGET) {
     await budgetUpdate(args);
     console.log('Renewal budget saved.');
+    return;
+  }
+  if (mode === BUYER_COMMANDS.EXISTING_CHANNEL) {
+    await existingChannelUpdate(args);
+    console.log('Existing-channel-only mode saved.');
     return;
   }
   const update = autoUpdate(args);
@@ -77,11 +99,7 @@ export async function main(
     await configure(args, mode);
   } catch (error) {
     console.error(
-      error instanceof AutoSettingsError
-        ? error.message
-        : mode === BUYER_COMMANDS.BUDGET
-          ? 'Could not configure the renewal budget.'
-          : 'Could not configure Auto.',
+      error instanceof AutoSettingsError ? error.message : FAILURES[mode],
     );
     process.exitCode = 1;
   }

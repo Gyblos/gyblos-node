@@ -16,6 +16,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
        gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
        gyblos buyer ${BUYER_COMMANDS.BUDGET} <total USDC> | off
+       gyblos buyer ${BUYER_COMMANDS.EXISTING_CHANNEL} on | off
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
 `;
@@ -34,6 +35,11 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-auto-cli')).main([...args]),
   [BUYER_COMMANDS.BUDGET]: async (args) =>
     (await import('./buyer-auto-cli')).main([...args], BUYER_COMMANDS.BUDGET),
+  [BUYER_COMMANDS.EXISTING_CHANNEL]: async (args) =>
+    (await import('./buyer-auto-cli')).main(
+      [...args],
+      BUYER_COMMANDS.EXISTING_CHANNEL,
+    ),
   [BUYER_COMMANDS.AGENT]: async (args) =>
     (await import('./buyer-agent-cli')).main([...args]),
   [BUYER_COMMANDS.WITHDRAW]: async () =>

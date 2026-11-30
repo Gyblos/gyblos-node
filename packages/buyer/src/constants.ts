@@ -16,6 +16,7 @@ export const BUYER_COMMANDS = {
   SETUP: 'setup',
   AUTO: 'auto',
   BUDGET: 'budget',
+  EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
 } as const;
