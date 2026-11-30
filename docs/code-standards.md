@@ -16,8 +16,8 @@ Related pages:
 `pnpm lint` runs ESLint ([eslint.config.ts](../eslint.config.ts) with the local
 rules in [tooling/code-standards.ts](../tooling/code-standards.ts)),
 `pnpm comments:check`, `pnpm typescript:check`, `prettier --check`,
-`pnpm tooling:test`, `pnpm skills:check` and `pnpm boundaries`. Errors fail the
-check; warnings are reported and must not grow in a PR.
+`pnpm tooling:test`, `pnpm skills:check`, `pnpm boundaries` and `pnpm db:check`.
+Errors fail the check; warnings are reported and must not grow in a PR.
 
 | Rule                                      | Level | Scope and exceptions                                                                                                                              |
 | ----------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |

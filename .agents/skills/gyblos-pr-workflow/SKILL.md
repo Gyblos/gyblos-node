@@ -9,19 +9,20 @@ The rules are in `AGENTS.md` (Tests, Safety and privacy, Workflow and merges,
 Worktrees, Vault and decisions). This skill gives the commands and templates. If
 they disagree, `AGENTS.md` wins.
 
-## 1. Start in your own detached worktree
+## 1. Start in your own isolated worktree
 
 ```sh
 git -C <checkout> fetch origin
-git -C <checkout> worktree add --detach <path> origin/develop
+git -C <checkout> worktree add --no-track -b <prefix>/<topic> <path> origin/develop
 cd <path>
-git switch -c <prefix>/<topic>      # only when you will push a branch
 pnpm install --frozen-lockfile
 ```
 
-Never work in the shared checkout or another agent's worktree. Never delete a
-worktree or branch you did not create; as a sub-agent, never delete your own
-either: report its path.
+A writer worktree stays on its task branch; a detached HEAD is for reviewers
+and other read-only workflows that never switch to a branch. Never work in the
+shared checkout or another agent's worktree. Never delete a worktree or branch
+you did not create; as a sub-agent, never delete your own either: report its
+path.
 
 ## 2. Red, then green (behavior changes)
 
@@ -37,15 +38,11 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Gates and exact-count report
 
-```sh
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm lint            # includes comments:check, prettier --check, tooling:test, boundaries
-pnpm test
-pnpm test:lab
-pnpm tooling:test
-pnpm docs:build && pnpm docs:test   # when apps/docs or its dependencies change (CI's docs job)
-```
+Run the authoritative local validation loop before opening or updating a PR:
+`pnpm check`. Its exact composition is the `check` script in `package.json`;
+do not copy that composition here. It includes the docs build and export tests
+that CI runs on every PR. For the exact count report, run `pnpm test`,
+`pnpm test:lab` and `pnpm tooling:test` separately.
 
 Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
 PR body and to the caller using this template:
@@ -53,12 +50,12 @@ PR body and to the caller using this template:
 ```text
 Gates on <head SHA>:
 - install --frozen-lockfile: pass
-- typecheck: pass
+- validation (`pnpm check`): pass
 - lint: 0 errors / <N> warnings (develop: <N>) / <M> modules, 0 boundary violations
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- docs (pnpm docs:build && pnpm docs:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (or not run: apps/docs and its dependencies unchanged)
+- docs export tests (inside pnpm check): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>
@@ -66,17 +63,17 @@ Not verified: <anything not run, and why>
 
 ## 4. Three independent read-only reviews
 
-Every substantive PR gets three reviewers, each in its own detached worktree at
-the PR head, with no write access to the PR branch. Give each the PR number and
-head SHA, not your own conclusions.
+Every substantive PR gets three reviewers, each in its own worktree at the PR
+head with a detached HEAD and no write access to the PR branch. Give each the
+PR number and head SHA, not your own conclusions.
 
 Shared preamble for every reviewer prompt:
 
 ```text
 Review PR #<n> in Gyblos/gyblos-node at head <SHA>. Read-only: create your own
-detached worktree at that SHA, do not edit, commit, push, comment, merge or
-delete anything, and do not run gate:*, funding, devnet or deploy commands, or
-read a real .local/. Read AGENTS.md first. Report findings as
+worktree at that SHA with a detached HEAD, do not edit, commit, push, comment,
+merge or delete anything, and do not run gate:*, funding, devnet or deploy
+commands, or read a real .local/. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.
@@ -131,7 +128,8 @@ Before asking for approval, read the automated reviews on the final head
 A PR or green CI is never approval. Each merge needs the founder's explicit
 approval for that PR and the reviewed head:
 
-- Open PRs against `develop`. `main` takes only release PRs from `develop`.
+- Open PRs against `develop`. `main` takes only release PRs from `develop` or
+  a `release/` branch cut from `develop`.
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
