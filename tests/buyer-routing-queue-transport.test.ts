@@ -92,6 +92,7 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
     reference: async () => fixture.offers[0]!.base.prices,
   });
   t.after(async () => {
+    t.mock.timers.reset();
     finish.resolve();
     resume.resolve();
     await router.close();
@@ -121,6 +122,7 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
       }
     },
   };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const first = router.execute(
     {
       ...ports,
@@ -157,7 +159,9 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
     second,
     'the queue wait ended before paid transport preparation',
   );
+  t.mock.timers.tick(100);
   await second;
+  t.mock.timers.reset();
   assert.equal(fixture.offers[0]!.generations(), 1);
   assert.equal(fixture.offers[1]!.generations(), 0);
   assert.deepEqual(fixture.a.calls, ['deposit']);
