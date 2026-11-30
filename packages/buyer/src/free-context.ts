@@ -20,7 +20,7 @@ import {
   type FreeSelectionOptions,
   type PreparedSelection,
 } from './free-selection';
-import { verifyBuyerIdentity } from './identity';
+import { buyerIdentityVerification } from './identity';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { openDiscoveryRequest } from './quote-selection';
 import { verifiedSnapshots } from './selection';
@@ -121,8 +121,9 @@ export async function routeContext(
   signal: AbortSignal,
 ) {
   const now = options.now ?? Date.now;
-  const verifyIdentity = (seller: StaticControlSeller, query?: AbortSignal) =>
-    verifyBuyerIdentity(prepared.identity, seller, query);
+  const { verifyIdentity, verifyIdentities } = buyerIdentityVerification(
+    prepared.identity,
+  );
   const request = routedRequest(prepared.config.request, model);
   const open = prepared.config.discovery?.open === true;
   const config = await withDiscovered(
@@ -134,7 +135,13 @@ export async function routeContext(
         ? openDiscoveryRequest(request, prepared.config.discovery?.paidAuto)
         : request,
     ),
-    { fetch: options.fetch ?? globalThis.fetch, now, signal, verifyIdentity },
+    {
+      fetch: options.fetch ?? globalThis.fetch,
+      now,
+      signal,
+      verifyIdentity,
+      verifyIdentities,
+    },
     // With open discovery, every seller the index lists is read too (a desktop buyer configures none).
     open ? new Set() : undefined,
   );
