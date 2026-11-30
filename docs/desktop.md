@@ -95,9 +95,9 @@ from that environment are passed to the managed buyer.
 4. Finish the session to close this desktop's permission. Confirmed payment
    references stay in **Usage & payments → Payments**.
 
-Stopping a paid question that still waits behind another request (for example
-an agent's) restores its draft unless you have typed a newer one. Desktop asks
-the managed buyer to cancel it through the owner-only
+Stopping a paid question that still waits behind another request (for example an
+agent's) restores its draft unless you have typed a newer one. Desktop asks the
+managed buyer to cancel it through the owner-only
 `POST /v1/gyblos/cancel-queued` route, matched by the `gyblos-queue-id` header.
 The buyer answers `204` only while the question is queued and has not been
 dispatched to a seller; then Desktop releases the reservation, even if the

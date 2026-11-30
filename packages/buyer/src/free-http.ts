@@ -29,6 +29,7 @@ import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { admitChat } from './chat-admission';
 import {
   chatApi,
   defaultChatApi,
@@ -38,7 +39,6 @@ import {
   modelList,
   type ChatApi,
 } from './chat-api';
-import { admitChat } from './chat-admission';
 import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
 import { routedInput, type ChatSettings } from './chat-route-input';
@@ -66,10 +66,7 @@ import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
 import { type RoutedModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
-import {
-  queuedRequest,
-  scheduledExecutors,
-} from './queued-cancellation';
+import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
