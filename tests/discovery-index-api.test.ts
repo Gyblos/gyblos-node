@@ -61,6 +61,7 @@ eachStorage(
     const seller = indexNode();
     const catalog = seller.catalog(1);
     const presence = await seller.presence(2, catalog);
+    const withdrawal = await seller.withdrawal(3, catalog);
     const original = crypto.subtle.verify;
     let verifications = 0;
     crypto.subtle.verify = ((...args: unknown[]) => {
@@ -72,6 +73,8 @@ eachStorage(
       assert.equal(verifications, 1);
       assert.equal((await publish(presence)).status, 201);
       assert.equal(verifications, 2);
+      assert.equal((await publish(withdrawal)).status, 201);
+      assert.equal(verifications, 3);
     } finally {
       crypto.subtle.verify = original;
     }
