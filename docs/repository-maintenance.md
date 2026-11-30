@@ -62,7 +62,12 @@ The required check contexts are `CI / check`, `Security / Secrets`,
 passes only when every CI part (docs, static checks, tests, lab, build and the
 Windows jobs) succeeded or was skipped.
 
-- **CI** runs Linux checks plus targeted Windows checks.
+- **CI** runs Linux checks plus targeted Windows checks. On the full Windows
+  path, Linux builds the package while Windows installs dependencies and runs
+  its desktop tests. A Windows-only rerun uses the same run's latest package
+  attempt if it succeeded and its artifact is still available. If the package was
+  rebuilt without rerunning Windows, or the artifact expired, rerun all CI jobs
+  to build and test the same package.
 - **Security** scans every commit a PR or push introduces with Gitleaks default
   rules, full redaction and no allowlist or baseline. Its dependency audit
   includes development dependencies and blocks high and critical advisories; an
