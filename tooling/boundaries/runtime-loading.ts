@@ -2,6 +2,10 @@ import ts from 'typescript';
 
 import { accessedName, unwrapExpression } from './ast';
 
+export function isNodeModuleSpecifier(specifier: string): boolean {
+  return specifier === 'node:module' || specifier === 'module';
+}
+
 export function isEsbuildModuleSpecifier(specifier: string): boolean {
   const normalized = specifier.replaceAll('\\', '/');
   return (

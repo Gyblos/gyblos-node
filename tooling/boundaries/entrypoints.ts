@@ -9,6 +9,7 @@ import { CROSS_APP_ENTRYPOINT_EXCEPTIONS } from './config';
 import { isSafeSource } from './inventory';
 import {
   isEsbuildModuleSpecifier,
+  isNodeModuleSpecifier,
   validateRuntimeModuleLoading,
 } from './runtime-loading';
 
@@ -90,13 +91,14 @@ function typeOnlyExport(statement: ts.ExportDeclaration): boolean {
   );
 }
 
-function validateNoEsbuildReexports(sourceFile: ts.SourceFile): void {
+function validateNoRuntimeModuleReexports(sourceFile: ts.SourceFile): void {
   for (const statement of sourceFile.statements)
     if (
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier !== undefined &&
       ts.isStringLiteral(statement.moduleSpecifier) &&
-      isEsbuildModuleSpecifier(statement.moduleSpecifier.text) &&
+      (isEsbuildModuleSpecifier(statement.moduleSpecifier.text) ||
+        isNodeModuleSpecifier(statement.moduleSpecifier.text)) &&
       !typeOnlyExport(statement)
     )
       throw new Error('Cannot statically analyze an esbuild reference.');
@@ -246,7 +248,7 @@ function buildEntrypointStrings(node: ts.CallExpression): string[] {
 }
 
 function esbuildEntrypointStrings(sourceFile: ts.SourceFile): string[] {
-  validateNoEsbuildReexports(sourceFile);
+  validateNoRuntimeModuleReexports(sourceFile);
   validateRuntimeModuleLoading(sourceFile);
   const imported = importedEsbuildEntrypointCalls(sourceFile);
   validateImportedEsbuildUses(sourceFile, imported);
