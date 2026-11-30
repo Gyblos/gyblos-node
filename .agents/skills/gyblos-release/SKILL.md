@@ -98,8 +98,8 @@ to publish, sign, tag or move artifacts.
 - Report evidence in the release PR or maintainer handoff: pre-tag checks and
   merge SHA, tag, Actions run URL, job results, GitHub release URL, pinned
   image digest, artifact and package versions, npm outcome (published,
-  intentionally skipped or failed), desktop outcomes, and authorized
-  post-release verification results.
+  disabled, not run after a prerequisite failure, or failed), desktop outcomes,
+  and authorized post-release verification results.
 - Dated checks, release decisions and sensitive or raw evidence stay in
   private maintainer records under `docs/repository-maintenance.md`. Public
   release notes are artifact-facing, not a place for raw logs.
@@ -114,8 +114,9 @@ to publish, sign, tag or move artifacts.
    head SHA, exact error and which jobs completed.
 2. Inspect current external state before proposing action. Determine whether a
    visible image, GitHub release, installer, npm package or desktop artifact
-   changed. Check whether the opt-in npm job was enabled before treating its
-   absence as a partial publish. Never delete tags, releases or artifacts or
+   changed. Check whether the opt-in npm job was enabled and whether its
+   prerequisites completed before treating its absence as a partial publish.
+   Never delete tags, releases or artifacts or
    edit dist-tags as cleanup without exact explicit approval.
 3. Read the workflow and script headers for re-entry behavior before
    suggesting recovery. The workflow header is the authority for narrow
