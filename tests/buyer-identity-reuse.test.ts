@@ -271,7 +271,7 @@ void test('batch verification reads registries concurrently and commits durable 
     });
     let fast = 0;
     f.rpc.state.delayForCall = (method, wire) => {
-      if (method === 'getGenesisHash') return 0;
+      if (method === 'getGenesisHash') return 30;
       if (!wire.includes(extra.asset)) return 60;
       fast += 1;
       return 5;
@@ -285,11 +285,7 @@ void test('batch verification reads registries concurrently and commits durable 
       [true, true],
     );
     assert.ok(fast > 0, 'the fast seller was never delayed');
-    const peak = Math.max(
-      f.rpc.state.peakInflight.get('getMultipleAccounts') ?? 0,
-      f.rpc.state.peakInflight.get('getProgramAccounts') ?? 0,
-      f.rpc.state.peakInflight.get('getGenesisHash') ?? 0,
-    );
+    const peak = f.rpc.state.peakInflight.get('getMultipleAccounts') ?? 0;
     assert.ok(peak >= 2, `expected concurrent registry reads, peak ${peak}`);
     const bytes = await readFile(
       join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
@@ -325,7 +321,7 @@ void test('batch verification commits an early seller whose read completed befor
       sequence: 1n,
     });
     f.rpc.state.delayForCall = (method, wire) => {
-      if (method === 'getGenesisHash') return 0;
+      if (method === 'getGenesisHash') return 30;
       return wire.includes(extra.asset) ? 120 : 5;
     };
     const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
@@ -336,7 +332,7 @@ void test('batch verification commits an early seller whose read completed befor
     );
     assert.ok(pending);
     void pending.catch(() => {});
-    setTimeout(() => controller.abort(), 60);
+    setTimeout(() => controller.abort(), 90);
     await assert.rejects(pending);
     const bytes = await readFile(
       join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
