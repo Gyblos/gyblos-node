@@ -154,6 +154,11 @@ when you set up automated signing. Add to the `desktop-signing` environment:
 | Secret   | `WINDOWS_SIGNING_STOREPASS` | `<username>\|<password>` |
 | Secret   | `WINDOWS_SIGNING_KEYPASS`   | The TOTP secret          |
 
+When you switch from one option to another, delete the previous option's
+secrets: a leftover `WINDOWS_SIGNING_STOREPASS` makes jsign ignore the `AZURE_*`
+credentials. Setting any Windows variable or secret turns signing on, so a
+partial setup fails the job.
+
 A key in Azure Key Vault also works: set `WINDOWS_SIGNING_STORETYPE` to
 `AZUREKEYVAULT`, the keystore to the vault name and the alias to the certificate
 name, and use the three `AZURE_*` secrets of option A for an app that may sign
@@ -184,8 +189,10 @@ and no certificate type skips it.
    it and unlock that wallet. The wallet key is kept in the Keychain for the
    app's code signature, which changes from ad hoc to the Developer ID, so macOS
    may ask once to allow access. Write down what it asks for the release notes.
-4. The next release tag signs its packages the same way.
+4. The next release tag signs its packages the same way. Check its packages with
+   the same commands: only a release run passes the secrets through
+   `release-seller-image.yml`, so a manual run does not prove that path.
 
 A partial setup fails the job instead of shipping an unsigned or half-signed
-package: setting any macOS secret requires all five, and setting any of the
-three Windows variables requires all three.
+package: setting any macOS secret requires all five, and setting any Windows
+variable or secret requires the three Windows variables.

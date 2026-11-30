@@ -159,6 +159,11 @@ muestra al configurar la firma automatizada. Agrega al environment
 | Secreto  | `WINDOWS_SIGNING_STOREPASS` | `<usuario>\|<contraseña>` |
 | Secreto  | `WINDOWS_SIGNING_KEYPASS`   | El secreto TOTP           |
 
+Al cambiar de una opción a otra, borra los secretos de la anterior: un
+`WINDOWS_SIGNING_STOREPASS` que quede hace que jsign ignore las credenciales
+`AZURE_*`. Poner cualquier variable o secreto de Windows activa la firma, así
+que una configuración parcial hace fallar el job.
+
 Una clave en Azure Key Vault también sirve: pon `WINDOWS_SIGNING_STORETYPE` en
 `AZUREKEYVAULT`, el keystore en el nombre del vault y el alias en el nombre del
 certificado, y usa los tres secretos `AZURE_*` de la opción A para una app que
@@ -192,8 +197,12 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
    firma de código de la app, que cambia de ad hoc al Developer ID, así que
    macOS puede pedir una vez permiso de acceso. Anota lo que pide para las notas
    del release.
-4. El siguiente tag de release firma sus paquetes de la misma forma.
+4. El siguiente tag de release firma sus paquetes de la misma forma. Revisa sus
+   paquetes con los mismos comandos: solo una ejecución de release pasa los
+   secretos a través de `release-seller-image.yml`, así que una ejecución manual
+   no prueba ese camino.
 
 Una configuración parcial hace fallar el job en vez de publicar un paquete sin
 firma o a medio firmar: poner cualquier secreto de macOS exige los cinco, y
-poner cualquiera de las tres variables de Windows exige las tres.
+poner cualquier variable o secreto de Windows exige las tres variables de
+Windows.
