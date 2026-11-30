@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
-import { IncomingMessage } from 'node:http';
+import { IncomingMessage, request } from 'node:http';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { DEVNET, DEVNET_USDC, HTTP_STATUS } from '@gyblos/config';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -107,16 +107,23 @@ async function queuedHost(t: test.TestContext) {
     'if-match': '"' + policyId + '"',
     [BUYER_API.QUEUE_ID_HEADER]: queueId,
   });
+  const body = (prompt: string) =>
+    JSON.stringify({
+      [BUYER_API.AUTO_FIELD]: true,
+      model: selection.modelId,
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 10,
+    });
   const chat = (prompt: string, queueId = randomUUID()) =>
     fetch(new URL(BUYER_API.CHANNEL_CHAT_PATH, host.url), {
       method: 'POST',
       headers: headers(queueId),
-      body: JSON.stringify({
-        [BUYER_API.AUTO_FIELD]: true,
-        model: selection.modelId,
-        messages: [{ role: 'user', content: prompt }],
-        max_tokens: 10,
-      }),
+      body: body(prompt),
+    });
+  const open = (queueId: string) =>
+    request(new URL(BUYER_API.CHANNEL_CHAT_PATH, host.url), {
+      method: 'POST',
+      headers: headers(queueId),
     });
   const cancel = (queueId: string, init: RequestInit = {}) =>
     fetch(new URL(BUYER_API.CANCEL_QUEUED_PATH, host.url), {
@@ -132,6 +139,8 @@ async function queuedHost(t: test.TestContext) {
     key: key.secret,
     running,
     arrived,
+    body,
+    open,
     release,
     prompts,
     chat,
@@ -207,4 +216,25 @@ void test('a queue id already waiting cannot be reused by a second request', asy
   host.release.resolve();
   await (await first).body?.cancel();
   assert.deepEqual(host.prompts, ['first']);
+});
+
+void test('a question still sending its body can be cancelled and never executes', async (t) => {
+  const host = await queuedHost(t);
+  const queueId = randomUUID();
+  const json = host.body('late');
+  const half = json.length >> 1;
+  const sending = host.open(queueId);
+  const answered = new Promise<number | undefined>((resolve) => {
+    sending.once('response', (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    sending.once('error', () => resolve(undefined));
+  });
+  sending.write(json.slice(0, half));
+  await host.arrived(1);
+  assert.equal(await host.cancel(queueId), 204);
+  sending.end(json.slice(half));
+  assert.notEqual(await answered, HTTP_STATUS.ok);
+  assert.deepEqual(host.prompts, []);
 });
