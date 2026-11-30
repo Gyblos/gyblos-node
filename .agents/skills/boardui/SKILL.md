@@ -56,8 +56,10 @@ pnpm --filter @gyblos/boardui-catalog preview
 ```
 
 The workspace uses the BoardUI CLI and npm dependency closure locked by the
-repository lockfile. `sync` still fetches the live upstream registry, so
-component contents can change between runs. The generated catalog source,
+repository lockfile. `sync` resolves the live upstream registry, but its
+`--yes` mode keeps files already present in the catalog. A clean catalog
+reflects current upstream source; for an update comparison, use the live
+per-item registry JSON or a deliberate catalog refresh after review. The generated catalog source,
 preview assets and example endpoint are local design-review material, not
 Explorer source. The preview listens on port 4194 and uses demonstration data.
 
@@ -88,15 +90,19 @@ Explorer source. The preview listens on port 4194 and uses demonstration data.
    source.
 4. Review every written file and every `package.json` or lockfile change
    before adapting it. Registry dependencies resolve transitively, so inspect
-   the whole closure rather than only the named component.
+   the whole closure rather than only the named component. The CLI may install
+   missing npm dependencies automatically, and upstream specifications can be
+   ranges; convert added Explorer package and registry metadata to the exact
+   versions required by the registry before handoff.
 5. For a component that is already vendored, `--yes` keeps the existing file.
    Compare the current upstream source in the catalog or registry JSON with
    the vendored adaptation first. Use `--overwrite` only for a deliberate
    update, then reapply the Gyblos adaptations in the same change.
 6. Adapt upstream source to the Explorer contract instead of copying it
    verbatim: semantic Gyblos tokens, compact typography and surfaces,
-   reduced-motion behavior, relative imports used by the surrounding vendored
-   source, and any API narrowing needed by the wrapper. Update
+   reduced-motion behavior, class lists merged with the existing `cx` helper
+   rather than string concatenation or plain `clsx`, relative imports used by
+   the surrounding vendored source, and any API narrowing needed by the wrapper. Update
    `apps/explorer/boardui/SOURCES.txt` with the component, provenance and
    adaptations.
 7. The CLI may write imports with the `@boardui` prefix, which
@@ -113,7 +119,8 @@ and must not be committed.
 
 When adding or changing a published item:
 
-1. List every file an outside consumer needs, with stable `target` paths.
+1. List every file an outside consumer needs, with each `target` equal to its
+   repository `path` so relative imports keep working after installation.
 2. Keep internal `registryDependencies` complete; the builder rewrites them to
    public item URLs.
 3. Pin npm dependency versions in the item metadata and keep the dependency
