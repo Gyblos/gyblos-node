@@ -70,38 +70,43 @@ export async function syntheticDesktopPackaging(root: string) {
       return next(name,context);
     }});`,
   );
-  const entry = new URL(
-    '../../apps/desktop/scripts/package.ts',
-    import.meta.url,
-  );
+  const script = async (
+    name: string,
+    args: string[],
+    env: Record<string, string>,
+  ) => {
+    await run(
+      process.execPath,
+      [
+        '--import',
+        import.meta.resolve('tsx'),
+        '--import',
+        hook,
+        new URL(`../../apps/desktop/scripts/${name}.ts`, import.meta.url)
+          .pathname,
+        '--target',
+        'win32-x64',
+        ...args,
+      ],
+      {
+        cwd: root,
+        timeout: 30_000,
+        env: {
+          PATH: process.env.PATH,
+          HOME: root,
+          TMPDIR: root,
+          GYBLOS_HOME: join(root, 'home'),
+          ...env,
+        },
+      },
+    );
+  };
   return {
     renderer,
     archive: join(root, 'dist/release/gyblos-desktop-0.1.0-win32-x64.zip'),
-    async build(env: Record<string, string> = {}) {
-      await run(
-        process.execPath,
-        [
-          '--import',
-          import.meta.resolve('tsx'),
-          '--import',
-          hook,
-          entry.pathname,
-          '--target',
-          'win32-x64',
-        ],
-        {
-          cwd: root,
-          timeout: 30_000,
-          env: {
-            PATH: process.env.PATH,
-            HOME: root,
-            TMPDIR: root,
-            GYBLOS_HOME: join(root, 'home'),
-            ...env,
-          },
-        },
-      );
-    },
+    build: (env: Record<string, string> = {}) => script('package', [], env),
+    sign: (env: Record<string, string>) => script('sign', [], env),
+    archiveOnly: () => script('package', ['--archive-only'], {}),
   };
 }
 

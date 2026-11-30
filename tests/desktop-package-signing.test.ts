@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmod,
   mkdir,
@@ -9,7 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
@@ -54,7 +55,6 @@ void test('macOS signing uses the hardened runtime, JIT only and notarization by
   const signing = macSigning(MAC, DESKTOP);
   assert.ok(signing);
   assert.equal(signing.osxSign.identity, MAC.GYBLOS_MACOS_SIGN_IDENTITY);
-  assert.equal(signing.osxSign.continueOnError, false);
   const options = signing.osxSign.optionsForFile();
   assert.equal(options.hardenedRuntime, true);
   const entitlements = await readFile(options.entitlements, 'utf8');
@@ -82,7 +82,7 @@ void test('Windows signing is off without settings and refuses a partial configu
 });
 
 void test(
-  'a configured Windows package signs its executable before it is archived',
+  'packaging never signs; the signing step signs the packaged executable and its archives, copy and checksums hold the signed bytes',
   { skip: WINDOWS },
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-signing-'));
@@ -97,11 +97,14 @@ void test(
         `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\nfor file; do :; done\nprintf 'synthetic-signature' >> "$file"\n`,
       );
       await chmod(jsign, 0o755);
-      await fixture.build({
+      const signer = {
         ...WINDOWS_SIGNER,
         GYBLOS_WINDOWS_SIGN_STOREPASS: 'synthetic-token',
         PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
-      });
+      };
+      await fixture.build(signer);
+      await assert.rejects(readFile(log, 'utf8'), { code: 'ENOENT' });
+      await fixture.sign(signer);
       const args = (await readFile(log, 'utf8')).trim().split('\n');
       assert.deepEqual(args.slice(0, -1), [
         '--storetype',
@@ -117,6 +120,7 @@ void test(
       ]);
       assert.match(args.at(-1) ?? '', /gyblos-desktop\.exe$/);
       assert.ok(!args.some((arg) => arg.includes('synthetic-token')));
+      await fixture.archiveOnly();
       for (const archive of [
         fixture.archive,
         join(root, 'dist/release/gyblos-desktop-win32-x64.zip'),
@@ -129,6 +133,13 @@ void test(
         assert.equal(
           executable.stdout,
           'synthetic-executablesynthetic-signature',
+        );
+        const digest = createHash('sha256')
+          .update(await readFile(archive))
+          .digest('hex');
+        assert.equal(
+          await readFile(`${archive}.sha256`, 'utf8'),
+          `${digest}  ${basename(archive)}\n`,
         );
       }
     } finally {
