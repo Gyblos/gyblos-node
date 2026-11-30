@@ -78,10 +78,20 @@ export function routeLimits(input: {
     : { contextTokens, paidOnly: !reached(pinned).some(listedFree) };
 }
 
-const pinnedFallback = (config: BuyerSelectionConfig) =>
-  config.session?.totalDepositAtomic !== undefined &&
-  config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
-  config.routing.allowPinnedFallback;
+export function routeReach(
+  config: Pick<BuyerSelectionConfig, 'discovery' | 'session' | 'routing'>,
+) {
+  const router = config.session?.totalDepositAtomic !== undefined;
+  return {
+    open:
+      config.discovery?.open === true &&
+      (!router || config.discovery.paidAuto === true),
+    pinnedFallback:
+      router &&
+      config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
+      config.routing.allowPinnedFallback,
+  };
+}
 
 export async function routeContext(
   prepared: PreparedSelection,
@@ -124,10 +134,9 @@ export async function routeContext(
     request,
     sellers,
     configured: new Set(prepared.config.sellers.map((seller) => seller.nodeId)),
-    open,
+    ...routeReach(prepared.config),
     paidAuto: prepared.config.discovery?.paidAuto,
     pinned: prepared.config.pinnedNodeId,
-    pinnedFallback: pinnedFallback(prepared.config),
     now: now(),
   });
 }

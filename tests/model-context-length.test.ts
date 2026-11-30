@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import {
   announcedContext,
   listedContexts,
@@ -14,6 +15,7 @@ import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   cachedRouteContext,
   routeLimits,
+  routeReach,
   type RouteLimits,
 } from '../packages/buyer/src/free-context';
 import { startFreeBuyerHttp } from '../packages/buyer/src/free-http';
@@ -172,6 +174,52 @@ void test('a pin that may fall back to another seller announces the smallest con
     });
   assert.deepEqual(limits(false), { contextTokens: 32_768, paidOnly: true });
   assert.deepEqual(limits(true), { contextTokens: 16_384, paidOnly: true });
+});
+
+void test('a route reaches index sellers and pin replacements only where its request path does', () => {
+  const discovery = { baseUrl: 'https://index.test', maxPages: 1 };
+  const session = {
+    depositAtomic: '1000000',
+    lifetimeMs: 3_600_000,
+    withdrawDelaySeconds: 60,
+  };
+  const pooled = { ...session, totalDepositAtomic: '2000000' };
+  const reroute = parseBuyerRoutingPolicy({
+    onBusy: 'reroute',
+    allowPinnedFallback: true,
+  });
+  const reach = (config: Parameters<typeof routeReach>[0]) =>
+    routeReach(config);
+  assert.deepEqual(reach({ discovery: { ...discovery, open: true } }), {
+    open: true,
+    pinnedFallback: false,
+  });
+  assert.deepEqual(
+    reach({ discovery: { ...discovery, open: true }, session: pooled }),
+    { open: false, pinnedFallback: false },
+  );
+  assert.deepEqual(
+    reach({
+      discovery: { ...discovery, open: true, paidAuto: true },
+      session: pooled,
+      routing: reroute,
+    }),
+    { open: true, pinnedFallback: true },
+  );
+  assert.deepEqual(reach({ session, routing: reroute }), {
+    open: false,
+    pinnedFallback: false,
+  });
+  assert.deepEqual(
+    reach({
+      session: pooled,
+      routing: parseBuyerRoutingPolicy({
+        onBusy: 'wait',
+        allowPinnedFallback: true,
+      }),
+    }),
+    { open: false, pinnedFallback: false },
+  );
 });
 
 void test('a route context is computed once per period and shared by requests that arrive together', async () => {
