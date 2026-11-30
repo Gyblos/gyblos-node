@@ -1,9 +1,9 @@
 # Architecture
 
-Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps and a
-lab. This page explains how they fit together: which package owns what, the
-dependency rule, how a request flows between a buyer and a seller, and where
-local data lives.
+Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps, a
+BoardUI design-review workspace and a lab. This page explains how they fit
+together: which package owns what, the dependency rule, how a request flows
+between a buyer and a seller, and where local data lives.
 
 - The wire format is specified in
   [packages/protocol/SPEC.md](../packages/protocol/SPEC.md).
@@ -17,8 +17,9 @@ local data lives.
 
 ## Packages
 
-`pnpm-workspace.yaml` registers `packages/*`, `apps/*` and `lab/harness`. The
-layer of each package comes from `tooling/boundaries/config.ts`.
+`pnpm-workspace.yaml` registers `packages/*`, `apps/*`, `lab/harness` and
+`design/boardui`. The layer of each `packages/*` package comes from
+`tooling/boundaries/config.ts`.
 
 | Package                      | Layer      | Responsibility                                                                                                                                                                                                 |
 | ---------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,8 +67,9 @@ directly from the discovery index through `GET /v1/offers/history`, and its
 Network page reads the daily sellers online through `GET /v1/network/history`.
 The scheduled discovery read uses `GET /v1/models/catalog`, so every model shows
 the catalog's lab and family logo and, once Gyblos classifies it, its
-categories; search matches a model id, lab, family name or category. These live
-reads are separate from the scheduled discovery snapshot.
+categories; search matches a model id, lab, family name or category, and
+`/models?category=<category>` filters the Models table by one category. These
+live reads are separate from the scheduled discovery snapshot.
 
 The Explorer shows times in the visitor's time zone or in UTC. A Local/UTC
 switch in the header stores the choice in the `gyblos_tz` cookie: the browser's
@@ -92,6 +94,17 @@ Deploying a Worker or publishing a site is a maintainer action; see
 | `install.sh`, `install.ps1`             | The seller install scripts ([running-a-node.md](running-a-node.md#install-script)).                                                                                                            |
 | `scripts/`                              | Release and installer publishing scripts, run by maintainers.                                                                                                                                  |
 | `patches/`                              | Dependency patches, each justified in `pnpm-workspace.yaml`.                                                                                                                                   |
+
+### `design/boardui`
+
+`design/boardui` (`@gyblos/boardui-catalog`) is Explorer design-review tooling
+outside the product runtime. It owns the catalog `sync`, `typecheck` and
+`preview` commands used to review upstream BoardUI sources before Explorer
+adoption; the exact `boardui` CLI version and the workspace lockfile keep that
+review tooling reproducible. The detailed procedure stays in
+[design/boardui/README.md](../design/boardui/README.md); shipped Explorer
+component and shadcn-registry ownership stays in
+[apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
 
 `tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
 `tests/` or `tooling/`. "Gate" is a lab word only.

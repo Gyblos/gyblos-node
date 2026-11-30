@@ -87,7 +87,7 @@ belongs.
 - Keep commits small and coherent.
 - For a docs site page (`apps/docs/content/docs`), update the English and the
   Spanish file together. Preview with `pnpm docs:dev` and check the export with
-  `pnpm docs:test`.
+  `pnpm docs:build && pnpm docs:test`.
 - Never run `gate:*`, funding, devnet or deployment commands to validate a
   change.
 
@@ -101,8 +101,9 @@ belongs.
 
    `pnpm check` runs typecheck, the Worker dry-run bundles (`pnpm workers:check`),
    lint (including the tooling tests, skill check, import boundaries and
-   drizzle-kit's migration check) and every product, standalone package and lab
-   test.
+   drizzle-kit's migration check), every product, standalone package and lab
+   test, and the docs site build and export tests. It is the authoritative
+   local validation loop for the checks CI always requires.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 

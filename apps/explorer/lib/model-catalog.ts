@@ -108,3 +108,25 @@ export function pickModels(
     }),
   );
 }
+
+export function categoryFilter<Row extends { modelId: string }>(
+  models: Readonly<CatalogModels> | null | undefined,
+  rows: readonly Row[],
+  requested: ModelCategory | undefined,
+): {
+  rows: readonly Row[];
+  choices: { categories: ModelCategory[]; selected: ModelCategory | null };
+} {
+  const categoriesOfRow = (row: Row) =>
+    catalogModel(models, row.modelId).categories;
+  const listed = sortedCategories(rows.flatMap(categoriesOfRow));
+  if (!listed.length || !requested)
+    return { rows, choices: { categories: listed, selected: null } };
+  return {
+    rows: rows.filter((row) => categoriesOfRow(row).includes(requested)),
+    choices: {
+      categories: sortedCategories([...listed, requested]),
+      selected: requested,
+    },
+  };
+}

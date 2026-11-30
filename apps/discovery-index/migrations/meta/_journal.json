@@ -43,6 +43,13 @@
       "when": 1795728411190,
       "tag": "0012_model_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796002306222,
+      "tag": "0013_network_hours",
+      "breakpoints": true
     }
   ]
 }

@@ -54,21 +54,16 @@ baseline, suppression, `any` or an unsafe cast.
 
 ## 4. Verify locally
 
-Run the focused test or check first. Then run the applicable repository gates:
+Run the focused test or check first; after changing a skill, that focused
+check includes `pnpm skills:check`. Before handoff, run the authoritative
+local validation loop named in `AGENTS.md`: `pnpm check`. Its exact
+composition is the `check` script in `package.json`; do not copy that
+composition here.
 
-```sh
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm test:lab
-pnpm tooling:test
-pnpm docs:build && pnpm docs:test   # when apps/docs or its dependencies change
-```
-
-Run `pnpm skills:check` after changing a skill. Report exact passed, failed,
-cancelled and skipped counts for product, lab and tooling suites. If a runner,
-CI minute, Node version or native dependency is unavailable, record it as not
-verified; never report it as passing.
+Report exact passed, failed, cancelled and skipped counts for product, lab and
+tooling suites separately in the handoff. If a runner, CI minute, Node version
+or native dependency is unavailable, record it as not verified; never report
+it as passing.
 
 ## 5. Review and hand off
 

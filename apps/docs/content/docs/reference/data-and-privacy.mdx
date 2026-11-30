@@ -190,8 +190,8 @@ renewed and ended (replaced, withdrawn or expired). Anyone can read it by NodeId
 to the last 92 days per request. It is kept after you unpublish, for about ten years after each catalog
 ended, so past prices stay traceable.
 
-The index also publishes how many sellers were online each day (`/v1/network/history`): the average and
-peak counts per UTC day, without NodeIds, computed from the same uptime the index already keeps.
+The index also publishes how many sellers were online (`/v1/network/history`): the average and
+peak counts per UTC day or per window of whole hours of the last 92 days, so down to a single hour, without NodeIds, computed from the same uptime the index already keeps.
 
 `/v1/models/catalog` lists the offered models, up to 500, each with a `family` and `lab` read from the model id or from Gyblos's registry, never
 from what the seller claims. An id no rule recognizes shows family `other` and its publisher, or
