@@ -75,7 +75,7 @@ into a temporary mirror as `<name>.json`, with asset URL paths preserved when
 reviewed assets are needed. Write the mirror `registry.json` with the upstream
 index shape but an `items` array containing only that validated closure. Serve
 that mirror only on loopback, for example with
-`python3 -m http.server "$mirror_port" --bind 127.0.0.1 --directory <mirror-dir>`,
+`python3 -m http.server 48731 --bind 127.0.0.1 --directory <mirror-dir>`,
 and install only the exact review set used by the catalog preview. Never point
 the CLI at the live registry directly:
 
