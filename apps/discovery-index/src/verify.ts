@@ -1,5 +1,4 @@
 // Owns record checks for the index, composed only from @gyblos/protocol public v2 verification.
-// Self-signature first (so limits apply to proven NodeIds), then verifyPublicV2 with the stored catalog.
 import {
   CONTROL_CODES,
   CONTROL_LIMITS,
@@ -9,7 +8,6 @@ import {
 import type {
   PublicCatalogV2,
   PublicRecordV2,
-  PublicTrustV2,
 } from '@gyblos/protocol/control-types';
 import {
   controlFail,
@@ -19,8 +17,8 @@ import {
 } from '@gyblos/protocol/control-validation';
 import {
   parsePublicV2,
+  referenceV2,
   validatePublicV2Time,
-  verifyPublicV2,
 } from '@gyblos/protocol/public-v2';
 
 import { INDEX_ERRORS } from './constants';
@@ -80,29 +78,16 @@ function storedCatalogRecord(stored: StoredCatalog): PublicCatalogV2 {
   return record.kind === PUBLIC_RECORD_KINDS.CATALOG ? record : controlFail();
 }
 
-// Authoritative check through verifyPublicV2. Presence and withdrawal must reference the
-// NodeId's current, live, non-withdrawn stored catalog (referenceV2 rules).
 export async function verifyAgainstStored(
-  envelope: unknown,
   record: PublicRecordV2,
   catalog: StoredCatalog | null,
   now: number,
 ) {
-  const trust: PublicTrustV2 = {
-    owner: record.owner,
-    nodeId: record.nodeId,
-    now,
-  };
-  if (record.kind === PUBLIC_RECORD_KINDS.CATALOG)
-    return protocolStep(() => verifyPublicV2(envelope, trust), recordCode);
+  if (record.kind === PUBLIC_RECORD_KINDS.CATALOG) return;
   if (!catalog || catalog.withdrawn || catalog.expiresAt <= now)
     return indexFail(INDEX_ERRORS.UNKNOWN_CATALOG);
   return protocolStep(
-    () =>
-      verifyPublicV2(envelope, {
-        ...trust,
-        catalog: storedCatalogRecord(catalog),
-      }),
+    () => referenceV2(record, storedCatalogRecord(catalog), now),
     referenceCode,
   );
 }
