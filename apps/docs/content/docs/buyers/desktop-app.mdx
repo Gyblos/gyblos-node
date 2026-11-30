@@ -103,8 +103,12 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Payments [#payments]
 
-Free answers need no funding or transaction, and no wallet. The local buyer's identity is separate from
-the protected wallet in **Usage & payments → Overview**.
+Free answers need no funding or transaction, and no wallet. Paid answers are paid from the
+[protected wallet](#protected-wallet), whose key the app never keeps in a plain file. The local buyer's
+network identity is separate and holds no funds.
+
+Unlock the wallet each time you open the app before you pay. While it is locked, Chat and your connected
+tools can't pay, and your message isn't sent.
 
 To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. You can also set a total chat budget under **Usage & payments → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
 **Usage & payments → Limits → Manage chat budget**. Stopping a response doesn't prove that no charge occurred.
@@ -120,7 +124,7 @@ Conversation history keeps partial answers, the payment method, and any newer dr
 
 The wallet starts locked, and free chat never needs it. To use it:
 
-1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the local buyer's paying balance, not the protected wallet's balance.
+1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**
    to go on, or **Cancel** to keep chatting without the wallet.
 3. Your system may then ask for access:
@@ -130,9 +134,22 @@ The wallet starts locked, and free chat never needs it. To use it:
    - **Linux**: GNOME Keyring or KWallet may ask to be unlocked. Without a supported secret store, the
      wallet stays unavailable; the app never stores its keys unprotected.
 
-Unlocking doesn't authorize a payment or enable funding. Existing wallets and recovery records are kept.
-The app asks for a file only when you choose to back up or restore the wallet. If a system dialog is
+Unlocking lets the local buyer pay from the active wallet until you quit the app. Every payment still
+follows your maximums and budgets. **Add funds** shows the wallet's address only after you save and
+verify its backup, because only that backup can recover the funds. Existing wallets and recovery records
+are kept. The app asks for a file only when you choose to back up or restore the wallet. If a system dialog is
 open when you quit, the app may wait for it: answer or cancel it to finish closing.
+
+If you used an earlier version, its buyer kept the paying key in an unprotected file in `gyblos-desktop`.
+The first unlock moves that key, and the funds at its address, into the protected wallet, then deletes
+the file. If you had no protected wallet, that key becomes your wallet. Otherwise it's added as another
+wallet and your current wallet stays active; choose **Use wallet** to pay from it. If the move fails, the
+file stays and the next unlock tries again.
+
+When you choose **Use wallet**, the app restarts the local buyer to pay from that wallet. It waits until
+no answer is running, no chat budget is active and no payment channel of the previous wallet is open.
+Until then the local buyer keeps paying from the previous wallet; restart the app and unlock the wallet
+again once they're finished.
 
 ## Updates [#updates]
 
@@ -143,8 +160,9 @@ off, see [Data and privacy](/en/reference/data-and-privacy#update-checks).
 
 ## Where the app keeps your data [#data]
 
-The app keeps your conversations, activity and its local buyer in a `gyblos-desktop` folder, and, once
-you set it up, its wallet in a `gyblos-wallet` folder, both in your system's application-data folder:
+The app keeps your conversations, activity, local buyer settings and payment records in a
+`gyblos-desktop` folder, and, once you set it up, its wallet in a `gyblos-wallet` folder, both in your
+system's application-data folder:
 
 | System  | Folder                          |
 | ------- | ------------------------------- |
@@ -156,6 +174,14 @@ Release builds also upload signed, content-free receipts and telemetry observati
 [Data and privacy](/en/reference/data-and-privacy).
 
 To uninstall, delete the app. The data folders stay until you delete them.
+
+- Deleting `gyblos-desktop` removes your conversations, activity, buyer settings and payment records.
+  Your funds stay in the wallet. Finish open payments first, because their records live in this folder.
+- Deleting `gyblos-wallet` removes the wallet's keys. Without a verified backup, the funds they hold are
+  lost.
+
+The backup covers the wallet that pays, which is the active wallet. Back up each wallet that holds funds
+while it is active.
 
 <Callout type="warn" title="Deleting gyblos-wallet deletes your wallet">
   Deleting the `gyblos-wallet` folder permanently deletes the wallet's keys and

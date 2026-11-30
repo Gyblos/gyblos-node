@@ -18,8 +18,10 @@ In short:
   The app remembers that check for the current address.
 - **Restore backup** adds the backed-up wallet next to the current one; it never
   replaces it. **Use wallet** switches the active address.
-- Funding stays disabled in every state (`fundingEnabled` is always `false`).
-  Backup status is not a spending authorization.
+- The backup covers the key that pays sellers: the active wallet. **Add funds**
+  shows its address only after **Verify saved file** succeeds for it. Backup
+  status is not a spending authorization, and the wallet summary's
+  `fundingEnabled` field stays `false`.
 
 > **Warning:** The password is the only way to open the file. If you lose the
 > file or the password, this recovery route is gone, and nobody can recover it
@@ -56,6 +58,8 @@ details.
    the encrypted file. The app adds the recovered wallet as a separate protected
    store; the original wallet and the active selection stay unchanged.
 3. Choose **Use wallet** on the restored wallet to make it the active address.
+   The local buyer then pays from it; see
+   [Paying wallet](desktop.md#paying-wallet).
 
 Restoring does not mark the restored wallet's backup verified. Back it up and
 verify it while it is the active wallet. Backup requests carry the displayed
@@ -113,7 +117,9 @@ status. It never receives a key, a path, file contents or decrypted material.
 
 `@gyblos/desktop/wallet-restore` is the Node-only restorer the host calls for
 **Restore backup**. It authenticates the v1 format and derives the address from
-the recovered key; `codec.open` still requires an expected address.
+the recovered key; `codec.open` still requires an expected address. Its
+`install(secret)` entry runs the same steps for a raw key, which is how the
+migrated buyer key becomes a protected wallet.
 
 - It refuses any existing destination: a wallet directory, an empty directory, a
   file, a symlink or interrupted state. It never reads existing wallet keys,
@@ -128,8 +134,9 @@ the recovered key; `codec.open` still requires an expected address.
   The previous installation's remembered verification is not copied.
 - Cancellation before the claim installs nothing. Cancellation or failure after
   it returns `RECOVERY_REQUIRED` and keeps the encrypted record or directory
-  marker for inspection. There is no automatic rollback, stale-marker removal or
-  retry that replaces that state.
+  marker for inspection. The restorer performs no rollback, stale-marker removal
+  or retry. Only approved unlock removes an empty `wallet-v1` directory at the
+  wallet root.
 - Filesystem errors are sanitized, and the restorer runs one operation at a
   time.
 

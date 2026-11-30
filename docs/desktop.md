@@ -133,9 +133,9 @@ other eligible models, it checks the provider's declared usage against
 byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
-The paying account is the buyer role's wallet, not the protected desktop wallet.
-Only the known devnet USDC mint is labelled USDC; other assets show atomic
-units.
+The paying account is the active protected wallet; see
+[Paying wallet](#paying-wallet). Only the known devnet USDC mint is labelled
+USDC; other assets show atomic units.
 
 ### Safety rules
 
@@ -148,7 +148,9 @@ units.
   reservation.
 - There is no automatic prompt retry, and the app never removes or retries a
   financial journal entry. Resolve uncertain payments with the buyer
-  [recovery](recovery.md) commands.
+  [recovery](recovery.md) commands. Commands that sign, such as
+  `pnpm buyer:withdraw:paid`, read the buyer key file, which a desktop home no
+  longer has after its first wallet unlock.
 - The budget covers desktop Chat only, not other clients or agents that use the
   same buyer or wallet.
 - Receipts are recorded only after the buyer's chain verification. Their
@@ -236,8 +238,8 @@ encryption.
 Custody starts only on request:
 
 1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet**
-   row, then **Set up or unlock wallet**. The row shows the buyer's paying
-   balance, not the protected wallet's balance.
+   row, then **Set up or unlock wallet**. The row shows the paying wallet's
+   balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
    chat running with the wallet locked.
@@ -261,12 +263,13 @@ background polling.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
   host action.
-- The app queries no balance for this wallet.
+- The app queries the balance of the address the local buyer pays from, which is
+  the active wallet once the buyer has been bound to it.
 
-> **Warning:** Funding is disabled in every state, including after backup
-> verification or restore. Don't send funds to this wallet's address: the app
-> cannot block an external transfer, and it has no supported way to spend or
-> recover those funds.
+> **Warning:** **Add funds** shows the paying address only when the active
+> wallet is unlocked, is the address the local buyer pays from and has a
+> verified backup. The app cannot block an external transfer to an address that
+> lacks one.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
@@ -296,6 +299,49 @@ Durability:
 - Plaintext is briefly present in main-process memory, and JavaScript strings
   cannot be reliably zeroed. This is not a Secure Enclave wallet.
 
+### Paying wallet
+
+The key that pays sellers is the active protected wallet's key. There is one
+key, one address and one backup.
+
+- **Delivery.** After an approved unlock, and after every wallet selection,
+  restore or managed buyer start, the host decrypts the active key and posts it
+  as a 64-byte key pair over the buyer utility's private parent port
+  (`BUYER_SIDECAR.PAYER`). The buyer (`@gyblos/node/buyer-payer`) keeps it in
+  memory only after checking it against the `buyer` address in its `role.json`.
+  Without it, every paid request stops before quote checks with
+  `PAID_BUYER_PAYER_LOCKED` and is reported as never sent. Free chat needs no
+  key, and passive status never decrypts.
+- **Migration.** A buyer home created by an earlier version, or by this one
+  before the first unlock, holds a plaintext `buyer/buyer.json`. On approved
+  unlock the host reads it with the role-key file checks. Without a protected
+  wallet it installs the key as `wallet-v1`; otherwise it adds the key to the
+  wallet library and keeps the active selection. It deletes `buyer.json` only
+  after the protected copy reads back with the same address. Any failure keeps
+  `buyer.json` and reports **unavailable**, so the next unlock retries; an
+  address already in the library is not imported again.
+- **Rebinding.** When the active address differs from the buyer's `role.json`,
+  the host waits until the managed buyer is idle and no chat budget is active,
+  then runs the buyer utility with `set-payer <address>`. That command refuses
+  while `buyer.json` exists, or while the single channel or any pool channel is
+  not terminal or cannot be read, so a different key never signs for an open
+  channel. The buyer then restarts and receives the new key. A refused switch
+  keeps the running buyer bound to, and paying from, the previous address. The
+  host retries on the next managed buyer start or approved unlock.
+- **Funding.** **Add funds**, **Copy address** and the Circle faucet require a
+  ready active wallet that is the paying address and has a verified backup. The
+  host checks this as well as the renderer. The wallet summary's
+  `fundingEnabled` field stays `false`.
+- **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
+  without a record, left by a failed first setup, and runs setup again. A failed
+  creation that leaves only that marker reports **unavailable** instead of
+  recovery. A directory holding any file is never removed.
+- **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings
+  and payment records, including open channel state, but not the paying key. A
+  new buyer home generates a new `buyer.json`, which the next unlock adds to the
+  library as an unused wallet. Deleting `gyblos-wallet` removes every key; only
+  a verified backup recovers it.
+
 ### Wallet library
 
 The Node-only `@gyblos/desktop/wallet-library` entry is composed by the host
@@ -311,6 +357,11 @@ replacement for missing, partial or inaccessible custody.
   rename; that rename is the commit point.
 - `verifyBackup(address, bytes, password)` reuses the identity-bound
   verification record. Restoring alone does not mark a backup verified.
+- `adopt(secret)` adds a raw key, the migrated buyer key, through the same
+  protected publication as a restore, without changing the selection. An address
+  already present is skipped.
+- `payingKey(address)` returns the selected wallet's key pair for the buyer and
+  refuses any other address.
 
 A private directory lock serializes instances; a remaining lock reports busy and
 is never stolen. Failed writes and incomplete destinations stay for inspection.
