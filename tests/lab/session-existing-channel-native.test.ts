@@ -36,6 +36,14 @@ async function nativePair(t: TestContext) {
   });
   const local = sessionNativeRpc(vm);
   const root = await mkdtemp(join(tmpdir(), 'gyb-existing-channel-'));
+  const closers: (() => Promise<unknown>)[] = [];
+  t.after(async () => {
+    try {
+      for (const close of closers.reverse()) await close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   const terms = {
     buyer: vm.payer.address,
     buyerNodeId: '12'.repeat(32),
@@ -82,9 +90,9 @@ async function nativePair(t: TestContext) {
     offers: () => [offers.live],
     now: () => now,
   });
-  t.after(seller.close);
+  closers.push(seller.close);
   const wire = await batchLoopback(seller.service, terms, false);
-  t.after(wire.close);
+  closers.push(wire.close);
   const start = (fundedChannelId?: string) =>
     createBuyerSessionManager({
       endpoint: wire.endpoint,
@@ -104,12 +112,13 @@ async function nativePair(t: TestContext) {
     });
   const signal = () => new AbortController().signal;
   const first = start();
+  closers.push(() => first.close());
   await first.execute(await offers.quote(1), offers.input, signal());
   const channelId = (await inspectBatchSession(buyerPaths))?.snapshot.channelId;
   assert.ok(channelId);
   await first.close();
   return {
-    root,
+    defer: (close: () => Promise<unknown>) => closers.push(close),
     vm,
     offers,
     channelId,
@@ -127,11 +136,10 @@ for (const ending of ['settled', 'expired'] as const)
     `a pinned session refuses to replace its ${ending} channel before any deposit, across restart`,
     {},
     async (t) => {
-      const { root, vm, offers, channelId, signal, start, advance } =
+      const { defer, vm, offers, channelId, signal, start, advance } =
         await nativePair(t);
       let buyer = start(channelId);
-      t.after(() => buyer.close());
-      t.after(() => rm(root, { recursive: true, force: true }));
+      defer(() => buyer.close());
       await buyer.execute(await offers.quote(2), offers.input, signal());
       if (ending === 'settled') await buyer.settle(signal());
       advance(ending === 'settled' ? 1_000 : LIFETIME_MS);
