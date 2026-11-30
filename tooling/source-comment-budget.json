@@ -21,7 +21,7 @@
   "packages/buyer/src/api-key-runtime.ts": 1,
   "packages/buyer/src/buyer-main.ts": 1,
   "packages/buyer/src/buyer-startup.ts": 1,
-  "packages/buyer/src/chat-api.ts": 18,
+  "packages/buyer/src/chat-api.ts": 17,
   "packages/buyer/src/chat-body.ts": 5,
   "packages/buyer/src/chat-cli-text.ts": 1,
   "packages/buyer/src/chat-cli-turn.ts": 2,

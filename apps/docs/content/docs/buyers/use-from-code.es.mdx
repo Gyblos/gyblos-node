@@ -95,6 +95,14 @@ Code, necesitan un vendedor que sirva un modelo más grande.
 
 Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
 
+`GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
+vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
+canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
+vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, la respuesta
+se corta en ese límite o en 4.096, el que sea menor. `context_length` aparece
+solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
+8.192 tokens descrito arriba.
+
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
 límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier
@@ -182,8 +190,9 @@ console.log(message.content[0].text);
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
 
-Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**. Una respuesta tiene
-como máximo **4096 tokens**; una respuesta más larga se corta en el límite con finish reason `length`.
+Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
+como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
+nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
 
 La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
 razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
