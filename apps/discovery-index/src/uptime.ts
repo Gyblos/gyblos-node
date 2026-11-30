@@ -50,10 +50,19 @@ export interface NetworkHistoryStorage {
   onlineSlots(sinceHour: number, untilHour: number): Promise<OnlineRow[]>;
   networkDays(firstDay: number): Promise<NetworkDayRow[]>;
   saveNetworkDay(row: NetworkDayRow): Promise<void>;
+  networkHours(sinceHour: number, untilHour: number): Promise<NetworkHourRow[]>;
+  saveNetworkHours(rows: readonly NetworkHourRow[]): Promise<void>;
 }
 
 export interface NetworkDayRow {
   day: number;
+  nodeSlots: number;
+  peak: number;
+  coveredSlots: number;
+}
+
+export interface NetworkHourRow {
+  hour: number;
   nodeSlots: number;
   peak: number;
   coveredSlots: number;
@@ -220,7 +229,16 @@ function countOnline(
 function memoryHeartbeat() {
   const alive = new Map<number, number>();
   const days = new Map<number, NetworkDayRow>();
+  const hours = new Map<number, NetworkHourRow>();
   return {
+    async networkHours(sinceHour: number, untilHour: number) {
+      return [...hours.values()]
+        .filter((row) => inHours(row.hour, sinceHour, untilHour))
+        .sort((left, right) => left.hour - right.hour);
+    },
+    async saveNetworkHours(rows: readonly NetworkHourRow[]) {
+      for (const row of rows) hours.set(row.hour, { ...row });
+    },
     async networkDays(firstDay: number) {
       return [...days.values()]
         .filter((row) => row.day >= firstDay)
@@ -244,6 +262,8 @@ function memoryHeartbeat() {
         if (hour < retainedHour(now)) alive.delete(hour);
       for (const day of days.keys())
         if (day < dayOfHour(retainedHour(now))) days.delete(day);
+      for (const hour of hours.keys())
+        if (hour < retainedHour(now)) hours.delete(hour);
     },
   };
 }
