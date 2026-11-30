@@ -64,6 +64,10 @@ the edited contract. Then validate the static export:
 pnpm docs:build && pnpm docs:test
 ```
 
+For a public docs-site page edit, preview the affected pages with
+`pnpm docs:dev` as `CONTRIBUTING.md` requires; the export tests do not replace
+that browser review.
+
 Before handoff, run the authoritative validation loop and review workflow in
 `AGENTS.md` and `gyblos-pr-workflow`. Report any docs validation that was not
 run.
