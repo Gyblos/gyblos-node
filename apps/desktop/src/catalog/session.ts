@@ -65,7 +65,6 @@ function createCatalogView(
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
-  let chosenQuery = '';
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -100,7 +99,6 @@ function createCatalogView(
         );
         if (!closed && sequence === current) {
           choices = offers;
-          chosenQuery = model;
           snapshot = loaded;
         }
       } catch {
@@ -114,33 +112,23 @@ function createCatalogView(
     pending = { query: model, controller, result };
     return result;
   }
-  function browse() {
-    const current = now();
-    if (pending?.query === '') return pending.result;
-    if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
-    nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-    return load('');
-  }
-  function resolve(offerId: string) {
-    if (closed || !summary().models.some((model) => model.offerId === offerId))
-      return undefined;
-    const choice = choices.get(offerId);
-    return choice ? { ...choice } : undefined;
-  }
   return {
     summary,
-    browse,
-    resolve,
-    async refresh(offerId: string) {
-      const query = chosenQuery;
+    browse() {
+      const current = now();
+      if (pending?.query === '') return pending.result;
+      if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
+      nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
+      return load('');
+    },
+    resolve(offerId: string) {
       if (
         closed ||
-        !choices.has(offerId) ||
-        (pending !== null && pending.query !== query)
+        !summary().models.some((model) => model.offerId === offerId)
       )
         return undefined;
-      await (query ? load(query) : browse());
-      return resolve(offerId);
+      const choice = choices.get(offerId);
+      return choice ? { ...choice } : undefined;
     },
     lookup(model: string) {
       return validCatalogQuery(model)
@@ -157,17 +145,47 @@ export function createCatalogSession(
   sink?: DiagnosticSink,
 ) {
   const visible = createCatalogView(fetch, now, signal, sink);
+  const renewal = createCatalogView(fetch, now, signal, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
+  const listed = {
+    visible: new Map<string, string>(),
+    auto: new Map<string, string>(),
+  };
+  const renewedAt = new Map<string, number>();
+  const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
+    if (catalog.state === CATALOG_STATE.ERROR) return catalog;
+    held.clear();
+    for (const model of catalog.models)
+      if (model.offerId) held.set(model.offerId, catalog.query);
+    return catalog;
+  };
   return {
     ...visible,
     lookup(model: string, automatic = false) {
-      if (!automatic) return visible.lookup(model);
+      if (!automatic)
+        return visible
+          .lookup(model)
+          .then((found) =>
+            found.query === model ? remember(listed.visible, found) : found,
+          );
       auto ??= createCatalogView(fetch, now, signal, sink);
-      return auto.lookup(model);
+      return auto
+        .lookup(model)
+        .then((found) =>
+          found.query === model ? remember(listed.auto, found) : found,
+        );
     },
     resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
-    refresh: async (id: string) =>
-      (await visible.refresh(id)) ?? (await auto?.refresh(id)),
+    async refresh(id: string) {
+      const query = listed.visible.get(id) ?? listed.auto.get(id);
+      if (query === undefined) return undefined;
+      const current = now();
+      if (!freshUntil(current, renewedAt.get(query) ?? 0)) {
+        renewedAt.set(query, current + NETWORK_CATALOG.REFRESH_MS);
+        await renewal.lookup(query);
+      }
+      return renewal.resolve(id);
+    },
   };
 }
 
