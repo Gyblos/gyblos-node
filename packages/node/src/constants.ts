@@ -441,6 +441,7 @@ export const PAID_BUYER_CODES = {
   BUSY: 'PAID_BUYER_BUSY',
   // The request did not carry the endpoint's bearer token.
   UNAUTHORIZED: 'PAID_BUYER_UNAUTHORIZED',
+  PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];

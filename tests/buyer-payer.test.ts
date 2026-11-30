@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { createSessionPreflight } from '@gyblos/buyer/session-requirements';
+import { DEVNET_USDC } from '@gyblos/config';
+import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import {
+  bindBuyerPayer,
+  memoryBuyerPayer,
+  readBuyerKeyFile,
+  removeBuyerKeyFile,
+} from '@gyblos/node/buyer-payer';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { loadRole } from '@gyblos/node/roles';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+
+import { batchOfferFixture } from './support/batch-iroh-offer';
+import { sessionRig } from './support/batch-session';
+import { setupBuyer } from './support/buyer-home';
+
+async function buyerHome(context: { after(fn: () => Promise<void>): void }) {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-buyer-payer-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const home = join(directory, 'home');
+  const address = await setupBuyer(home, DEVNET_USDC);
+  const keyFile = join(home, 'buyer', 'buyer.json');
+  const key = JSON.parse(await readFile(keyFile, 'utf8')) as number[];
+  return { environment: { GYBLOS_HOME: home }, address, keyFile, key };
+}
+function locked(error: unknown) {
+  return (
+    error instanceof PaidBuyerError &&
+    error.code === PAID_BUYER_CODES.PAYER_LOCKED
+  );
+}
+
+void test('the in-memory payer stays locked until it receives the key the role names', async (context) => {
+  const own = await buyerHome(context);
+  const other = await buyerHome(context);
+  const payer = memoryBuyerPayer(own.environment);
+  await assert.rejects(payer.payer(), locked);
+  await payer.accept(other.key);
+  await payer.accept([1, 2, 3]);
+  await payer.accept('not a key');
+  await assert.rejects(payer.payer(), locked);
+  await payer.accept(own.key);
+  assert.equal((await payer.payer()).address, own.address);
+});
+
+void test('the payer is rebound only after the plaintext key leaves the buyer home', async (context) => {
+  const own = await buyerHome(context);
+  const other = await buyerHome(context);
+  await assert.rejects(bindBuyerPayer(own.environment, other.address));
+  await assert.rejects(removeBuyerKeyFile(own.environment, other.address));
+  assert.equal((await readBuyerKeyFile(own.environment))?.address, own.address);
+  await removeBuyerKeyFile(own.environment, own.address);
+  await assert.rejects(access(own.keyFile), { code: 'ENOENT' });
+  assert.equal(await readBuyerKeyFile(own.environment), null);
+  await assert.rejects(bindBuyerPayer(own.environment, 'not-an-address'));
+  await bindBuyerPayer(own.environment, other.address);
+  await bindBuyerPayer(own.environment, other.address);
+  const role = await loadRole(P2P_ROLES.BUYER, own.environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, other.address);
+});
+
+void test('payment state the buyer cannot read keeps the current payer', async (context) => {
+  const own = await buyerHome(context);
+  const other = await buyerHome(context);
+  await removeBuyerKeyFile(own.environment, own.address);
+  const paths = batchSessionPathsIn(own.environment, P2P_ROLES.BUYER);
+  await mkdir(paths.directory, { recursive: true });
+  await writeFile(paths.state, '{"synthetic":"unreadable"}');
+  await assert.rejects(bindBuyerPayer(own.environment, other.address));
+  const role = await loadRole(P2P_ROLES.BUYER, own.environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, own.address);
+});
+
+void test('the buyer sidecar passes a delivered key only to its payer port', async () => {
+  const delivered: unknown[] = [];
+  let receive = (_event: { data: unknown }) => {};
+  let started!: () => void;
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const sidecar = runBuyerSidecar(
+    {
+      on: (_event, listener) => {
+        receive = listener;
+      },
+      postMessage: () => started(),
+    },
+    async () => ({ url: 'http://127.0.0.1:8090', close: async () => {} }),
+    async () => 'synthetic-bearer',
+    () => {},
+    async (key) => {
+      delivered.push(key);
+    },
+  );
+  await running;
+  receive({ data: { kind: BUYER_SIDECAR.PAYER, key: [7, 8] } });
+  receive({ data: { kind: BUYER_SIDECAR.PAYER } });
+  receive({ data: BUYER_SIDECAR.STOP });
+  await sidecar;
+  assert.deepEqual(delivered, [[7, 8]]);
+});
+
+void test('a locked payer refuses a paid request before quote checks, as never sent', async (t) => {
+  const rig = await sessionRig();
+  t.after(() => rig.dispose());
+  const fixture = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const quote = await fixture.quote(1);
+  let loads = 0;
+  const preflight = createSessionPreflight(
+    async () => {
+      loads++;
+      throw new Error('must not load');
+    },
+    {
+      depositAtomic: '1000000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    () => quote.offer.buyerNodeId,
+    async () => {
+      throw new PaidBuyerError(PAID_BUYER_CODES.PAYER_LOCKED);
+    },
+  );
+  const error: unknown = await preflight(
+    quote,
+    fixture.input,
+    new AbortController().signal,
+  ).then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  assert.ok(locked(error));
+  assert.equal(loads, 0);
+  const view = classifyPaidError(error);
+  assert.equal(view?.code, PAID_BUYER_CODES.PAYER_LOCKED);
+  assert.equal(view?.neverSent, true);
+});

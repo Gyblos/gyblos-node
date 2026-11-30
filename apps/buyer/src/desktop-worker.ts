@@ -5,6 +5,7 @@ import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
+import { bindBuyerPayer, memoryBuyerPayer } from '@gyblos/node/buyer-payer';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -31,6 +32,16 @@ export async function startBuyerWorker() {
       process.exit(success ? 0 : 1);
     }
   }
+  if (process.argv[2] === BUYER_SIDECAR.SET_PAYER) {
+    let success = false;
+    try {
+      await bindBuyerPayer(process.env, process.argv[3] ?? '');
+      success = true;
+    } finally {
+      process.exit(success ? 0 : 1);
+    }
+  }
+  const payer = memoryBuyerPayer(process.env);
   await runBuyerSidecar(
     port,
     () =>
@@ -45,6 +56,7 @@ export async function startBuyerWorker() {
             ...options,
             desktopChosenPrices: true,
             preparePaidTokenizer: true,
+            payer: payer.payer,
           }),
         process.argv[2],
         process.argv[3] === undefined
@@ -55,5 +67,6 @@ export async function startBuyerWorker() {
       ),
     endpointToken,
     (code) => process.exit(code),
+    payer.accept,
   );
 }

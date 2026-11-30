@@ -10,14 +10,21 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { BuyerPayer } from './buyer-payer';
 import { roleSigner, type RoleConfig } from './roles';
 
-export async function buyerSessionChain(role: RoleConfig) {
+const filePayer: BuyerPayer = () =>
+  roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
+
+export async function buyerSessionChain(
+  role: RoleConfig,
+  payer: BuyerPayer = filePayer,
+) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   return openBatchBuyerBackend({
     rpcUrl: role.rpcUrl,
-    payer: await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER),
+    payer: await payer(),
     paths: batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
   });
 }
@@ -26,6 +33,7 @@ export async function buyerSessionChain(role: RoleConfig) {
 export async function buyerSessionPoolChain(
   role: RoleConfig,
   totalDepositAtomic: string,
+  payer: BuyerPayer = filePayer,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -37,7 +45,7 @@ export async function buyerSessionPoolChain(
       return openBatchBuyerBackend({
         paths,
         rpcUrl: role.rpcUrl,
-        payer: await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER),
+        payer: await payer(),
       });
     },
   });
