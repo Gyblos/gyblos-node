@@ -14,7 +14,10 @@ updates:
       - dependency-name: '@solana-program/token'
         update-types:
           ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@x402/svm'
     groups:
+      payment-sdks:
+        patterns: ['@x402/*', '@solana/*', '@solana-program/*']
       compatible-updates:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
