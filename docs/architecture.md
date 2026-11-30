@@ -130,8 +130,10 @@ the app package root; direct invocation outside that contract is not a supported
 build path. esbuild composition may use only direct named root imports of
 `build`, `buildSync` or `context`; namespace, default, deep-path, re-exported or
 runtime-loaded references fail closed, including dynamic import, CommonJS
-loading, `createRequire` and builtin-module factory access. Entrypoint options
-must be direct literals on the call, with literal in-repository input files.
+loading, `createRequire`, loader-hook registration, builtin-module factory
+access and dynamic code execution (`eval`, `Function` or `node:vm`). Entrypoint
+options must be direct literals on the call, with literal in-repository input
+files.
 Input- or resolution-altering options (`stdin`, `inject`, `alias`, `loader`,
 plugins, TypeScript path remapping and working-directory configuration or
 mutation) and unknown options fail closed, as do indirect, dynamic, computed,

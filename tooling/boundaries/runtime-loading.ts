@@ -8,6 +8,10 @@ export function isNodeModuleSpecifier(specifier: string): boolean {
   return specifier === 'node:module' || specifier === 'module';
 }
 
+export function isVmModuleSpecifier(specifier: string): boolean {
+  return specifier === 'node:vm' || specifier === 'vm';
+}
+
 export function isEsbuildModuleSpecifier(specifier: string): boolean {
   const normalized = posix.normalize(specifier.replaceAll('\\', '/'));
   return (
@@ -49,7 +53,9 @@ function createRequireNames(sourceFile: ts.SourceFile): Set<string> {
     for (const element of namedBindings.elements) {
       if (element.isTypeOnly) continue;
       const imported = element.propertyName?.text ?? element.name.text;
-      if (imported === 'createRequire') names.add(element.name.text);
+      if (imported !== 'createRequire')
+        throw new Error('Cannot statically analyze an esbuild reference.');
+      names.add(element.name.text);
     }
   }
   return names;
@@ -110,7 +116,8 @@ function validateModuleLoadCall(node: ts.CallExpression): void {
   if (
     specifier === null ||
     isEsbuildModuleSpecifier(specifier) ||
-    isNodeModuleSpecifier(specifier)
+    isNodeModuleSpecifier(specifier) ||
+    isVmModuleSpecifier(specifier)
   )
     throw new Error('Cannot statically analyze an esbuild reference.');
 }
@@ -139,6 +146,42 @@ function validateWorkingDirectoryReferences(node: ts.Node): void {
         accessedName(node) === 'getBuiltinModule'))
   )
     throw new Error('Cannot statically analyze the build working directory.');
+}
+
+function validateDynamicCodeModuleImports(sourceFile: ts.SourceFile): void {
+  for (const statement of sourceFile.statements) {
+    if (
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      isVmModuleSpecifier(statement.moduleSpecifier.text)
+    )
+      throw new Error('Cannot statically analyze dynamic code execution.');
+  }
+}
+
+function validateDynamicCodeReferences(node: ts.Node): void {
+  if (
+    ts.isIdentifier(node) &&
+    (node.text === 'eval' || node.text === 'Function')
+  )
+    throw new Error('Cannot statically analyze dynamic code execution.');
+}
+
+function validateProcessUse(node: ts.Node): void {
+  if (ts.isIdentifier(node) && node.text === 'process') {
+    const parent = node.parent;
+    const isObjectAccess =
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent)) &&
+      parent.expression === node;
+    if (!isObjectAccess)
+      throw new Error('Cannot statically analyze the build working directory.');
+  }
+  if (ts.isElementAccessExpression(node)) {
+    const object = unwrapExpression(node.expression);
+    if (ts.isIdentifier(object) && object.text === 'process')
+      throw new Error('Cannot statically analyze the build working directory.');
+  }
 }
 
 function validateCallExpression(
@@ -229,10 +272,13 @@ function validateCreatedRequireUse(
 
 export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
   validateImportEquals(sourceFile);
+  validateDynamicCodeModuleImports(sourceFile);
   const factories = createRequireNames(sourceFile);
   const requireBindings = createdRequireBindings(sourceFile, factories);
   const visit = (node: ts.Node): void => {
     validateWorkingDirectoryReferences(node);
+    validateDynamicCodeReferences(node);
+    validateProcessUse(node);
     if (ts.isCallExpression(node))
       validateCallExpression(node, factories, requireBindings);
     validateRequireUse(node, requireBindings);

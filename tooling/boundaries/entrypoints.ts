@@ -10,6 +10,7 @@ import { isSafeSource } from './inventory';
 import {
   isEsbuildModuleSpecifier,
   isNodeModuleSpecifier,
+  isVmModuleSpecifier,
   validateRuntimeModuleLoading,
 } from './runtime-loading';
 
@@ -97,7 +98,8 @@ function validateNoRuntimeModuleReexports(sourceFile: ts.SourceFile): void {
       statement.moduleSpecifier !== undefined &&
       ts.isStringLiteral(statement.moduleSpecifier) &&
       (isEsbuildModuleSpecifier(statement.moduleSpecifier.text) ||
-        isNodeModuleSpecifier(statement.moduleSpecifier.text)) &&
+        isNodeModuleSpecifier(statement.moduleSpecifier.text) ||
+        isVmModuleSpecifier(statement.moduleSpecifier.text)) &&
       !typeOnlyExport(statement)
     )
       throw new Error('Cannot statically analyze an esbuild reference.');

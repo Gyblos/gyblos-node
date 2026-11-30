@@ -50,7 +50,7 @@ const FAIL_CLOSED = [
   ],
   [
     'createRequire module loaders',
-    "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+    "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); const esbuildModule = load('esbuild'); await esbuildModule.build({ entryPoints: ['src/main.ts'] });",
   ],
   [
     'destructured runtime module factories',
@@ -91,6 +91,39 @@ const FAIL_CLOSED = [
   [
     'dot-segment esbuild module paths',
     "import { build } from '../../../node_modules/x/../esbuild'; await build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'evaluated dynamic module loading',
+    "eval(\"import('esbuild').then(({ build }) => build({ entryPoints: ['../node/src/buyer-worker.ts'] }))\");",
+  ],
+  [
+    'function-constructed dynamic module loading',
+    "new Function(\"return import('esbuild').then(({ build }) => build({ entryPoints: ['../node/src/buyer-worker.ts'] }))\")();",
+  ],
+  [
+    'vm dynamic module execution',
+    "import vm from 'node:vm'; vm.runInThisContext(\"import('esbuild').then(({ build }) => build({ entryPoints: ['../node/src/buyer-worker.ts'] }))\");",
+  ],
+  [
+    'module loader hook registration',
+    "import { register } from 'node:module'; register('./hook.mts', import.meta.url); const { build: makeBuild } = await import('./benign.ts'); await makeBuild({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+    {
+      'apps/desktop/scripts/hook.mts':
+        'export async function resolve(specifier, context, next) { return next(specifier, context); }',
+      'apps/desktop/scripts/benign.ts': 'export function build() {}',
+    },
+  ],
+  [
+    'computed builtin module factory access',
+    "const key = 'getBuiltinModule'; const { createRequire: makeRequire } = process[key]('node:module'); const load = makeRequire(import.meta.url); const esbuildModule = load('esbuild'); await esbuildModule.build({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
+    'aliased process computed access',
+    "import { build } from 'esbuild'; const proc = process; const key = 'chdir'; proc[key]('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'computed working-directory mutation access',
+    "import { build } from 'esbuild'; const key = 'chdir'; process[key]('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
   ],
   [
     'input loader remapping',
@@ -134,10 +167,11 @@ const FAIL_CLOSED = [
   ],
 ] as const;
 
-for (const [name, source] of FAIL_CLOSED)
+for (const [name, source, extra] of FAIL_CLOSED)
   void test(`${name} fail closed`, async () => {
     await fixture(
       sources({
+        ...extra,
         'apps/desktop/scripts/build.ts': source,
         'apps/desktop/src/main.ts': 'export const value = 1;',
         'apps/node/src/buyer-worker.ts': 'export const value = 1;',
