@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
+
+import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
@@ -138,6 +144,9 @@ function runCommands(job: string): string[] {
   return commands;
 }
 
+const steps = (job: string) => job.split(/\n(?= {6}- )/).slice(1);
+const stepName = (step: string) => /^ {6}- name: (.+)$/m.exec(step)?.[1] ?? '';
+
 const signingJobs = (jobs: Map<string, string>) =>
   [...jobs].filter(
     ([, job]) => /^ {4}environment:/m.test(job) || SECRET.test(job),
@@ -147,7 +156,7 @@ void test('jobs that can reach the signing secrets run no dependency install scr
   const jobs = workflowJobs(read('.github/workflows/desktop-packages.yml'));
   const signing = signingJobs(jobs);
   const tools =
-    /(?:^|[\s;&|(`'"/])(?:pnpm|npm|npx|yarn|corepack|bun|node)(?=[\s'"`;)]|$)/;
+    /(?:^|[\s;&|(`'"/])(?:pnpm|pnpx|npm|npx|yarn|corepack|bun|node)(?=[\s'"`;)]|$)/;
   const actions =
     /^ {6}- uses: (?:actions\/checkout|pnpm\/action-setup|actions\/setup-node|actions\/download-artifact|actions\/upload-artifact)@[0-9a-f]{40}(?: # v[\d.]+)?$/;
   const allowed = [
@@ -169,7 +178,11 @@ void test('jobs that can reach the signing secrets run no dependency install scr
     );
     for (const uses of job.match(/^.*\buses:.*$/gm) ?? [])
       assert.match(uses, actions, name);
-    assert.doesNotMatch(job, /run_install|GITHUB_ENV|GITHUB_PATH/, name);
+    assert.doesNotMatch(
+      job,
+      /run_install|GITHUB_ENV|GITHUB_PATH|GITHUB_STEP_SUMMARY|node_modules|^ +shell:/m,
+      name,
+    );
     for (const output of job.match(/^.*GITHUB_OUTPUT.*$/gm) ?? [])
       assert.equal(
         output.trim(),
@@ -182,6 +195,56 @@ void test('jobs that can reach the signing secrets run no dependency install scr
     ['sign-macos', 'sign-windows'],
   );
 });
+
+void test(
+  'each signing job unpacks its unsigned archive into a fresh checkout',
+  { skip: WINDOWS },
+  async () => {
+    const jobs = workflowJobs(read('.github/workflows/desktop-packages.yml'));
+    const run = promisify(execFile);
+    for (const { job, target, app } of [
+      { job: 'sign-macos', target: 'darwin-arm64', app: 'Gyblos-darwin-arm64' },
+      {
+        job: 'sign-windows',
+        target: 'win32-x64',
+        app: 'gyblos-desktop-win32-x64',
+      },
+    ]) {
+      const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-unpack-'));
+      try {
+        await mkdir(join(root, 'source', app), { recursive: true });
+        await writeFile(join(root, 'source', app, 'synthetic'), target);
+        await mkdir(join(root, 'runner/unsigned'), { recursive: true });
+        await run(
+          'zip',
+          [
+            '-qry',
+            join(root, `runner/unsigned/gyblos-desktop-${target}.zip`),
+            app,
+          ],
+          { cwd: join(root, 'source') },
+        );
+        await mkdir(join(root, 'checkout'));
+        const unpack = steps(jobs.get(job) ?? '').find(
+          (step) => stepName(step) === 'Unpack',
+        );
+        await run('sh', ['-ec', runCommands(unpack ?? '').join('\n')], {
+          cwd: join(root, 'checkout'),
+          env: { PATH: process.env.PATH, RUNNER_TEMP: join(root, 'runner') },
+        });
+        assert.equal(
+          await readFile(
+            join(root, 'checkout/apps/desktop/dist/packages', app, 'synthetic'),
+            'utf8',
+          ),
+          target,
+        );
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  },
+);
 
 void test('no desktop job runs dependency install scripts, and the unsigned packages outlive the 30-day signing approval wait', () => {
   const workflow = read('.github/workflows/desktop-packages.yml');
@@ -215,11 +278,8 @@ void test('no desktop job runs dependency install scripts, and the unsigned pack
 
 void test('each signing secret reaches only the step that uses it, and the keychain is removed before anything else runs', () => {
   const jobs = workflowJobs(read('.github/workflows/desktop-packages.yml'));
-  const steps = (job: string) => job.split(/\n(?= {6}- )/).slice(1);
-  const stepName = (step: string) =>
-    /^ {6}- name: (.+)$/m.exec(step)?.[1] ?? '';
   for (const [name, job] of signingJobs(jobs))
-    for (const step of steps(job).filter((text) => SECRET.test(text)))
+    for (const step of steps(job).filter((text) => /\bsecrets\b/.test(text)))
       assert.match(stepName(step), /^(?:Import the Developer ID|Sign)$/, name);
   const mac = steps(jobs.get('sign-macos') ?? '');
   const names = mac.map(stepName);

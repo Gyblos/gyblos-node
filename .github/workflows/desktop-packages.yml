@@ -148,7 +148,9 @@ jobs:
           name: unsigned-darwin-arm64
           path: ${{ runner.temp }}/unsigned
       - name: Unpack
-        run: unzip -q "$RUNNER_TEMP/unsigned/gyblos-desktop-darwin-arm64.zip" -d apps/desktop/dist/packages
+        run: |
+          mkdir -p apps/desktop/dist/packages
+          unzip -q "$RUNNER_TEMP/unsigned/gyblos-desktop-darwin-arm64.zip" -d apps/desktop/dist/packages
       - name: Import the Developer ID
         id: identity
         if: env.SIGNING == 'true'
@@ -231,7 +233,9 @@ jobs:
           name: unsigned-win32-x64
           path: ${{ runner.temp }}/unsigned
       - name: Unpack
-        run: unzip -q "$RUNNER_TEMP/unsigned/gyblos-desktop-win32-x64.zip" -d apps/desktop/dist/packages
+        run: |
+          mkdir -p apps/desktop/dist/packages
+          unzip -q "$RUNNER_TEMP/unsigned/gyblos-desktop-win32-x64.zip" -d apps/desktop/dist/packages
       - name: Install jsign
         if: env.SIGNING == 'true'
         run: |
