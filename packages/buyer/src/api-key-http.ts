@@ -17,6 +17,7 @@ import {
 import { UnsentKeyReview } from './api-key-execution';
 import { FREE_BUYER } from './constants';
 import type { ChatErrorView } from './free-http';
+import { matchesPolicy } from './policy-request';
 
 async function command(request: IncomingMessage) {
   const parts: Buffer[] = [];
@@ -63,7 +64,7 @@ export async function handleBuyerApiKeys(
       request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() ===
         'application/json' &&
       policy &&
-      request.headers['if-match'] === '"' + policy.policyId + '"'
+      matchesPolicy(request, policy)
     ) {
       const input = await command(request);
       const created =

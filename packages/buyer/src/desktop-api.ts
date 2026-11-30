@@ -16,7 +16,7 @@ import {
   type InspectBuyerChannel,
 } from './channel-eligibility-http';
 import { CHAT_ROUTES } from './constants';
-import { hasEmptyBody, matchesPolicy } from './owner-request';
+import { hasEmptyBody, matchesPolicy } from './policy-request';
 import { cancelQueuedRequest, type QueuedChats } from './queued-cancellation';
 import type { BuyerSelectionConfig } from './selection-config';
 

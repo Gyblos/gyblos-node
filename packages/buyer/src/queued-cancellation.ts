@@ -6,7 +6,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { buyerApiKeyExecutors } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
-import { hasEmptyBody, matchesPolicy } from './owner-request';
+import { hasEmptyBody, matchesPolicy } from './policy-request';
 import type { executionSlots } from './session-serial';
 
 export type QueuedChats = Map<string, () => boolean>;
