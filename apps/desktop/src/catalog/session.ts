@@ -138,6 +138,37 @@ function createCatalogView(
   };
 }
 
+function renewalReader(
+  renewal: ReturnType<typeof createCatalogView>,
+  now: () => number,
+) {
+  let renewed:
+    | { query: string; until: number; listed: Set<string>; done: Promise<void> }
+    | undefined;
+  return async (query: string, id: string) => {
+    const held = renewed;
+    if (held?.query === query && freshUntil(now(), held.until)) {
+      await held.done;
+      const found = renewal.resolve(id);
+      if (found || !held.listed.has(id)) return found;
+    }
+    const listed = new Set<string>();
+    const done = renewal.lookup(query).then((catalog) => {
+      if (catalog.query !== query) return;
+      for (const model of catalog.models)
+        if (model.offerId) listed.add(model.offerId);
+    });
+    renewed = {
+      query,
+      until: now() + NETWORK_CATALOG.REFRESH_MS,
+      listed,
+      done,
+    };
+    await done;
+    return renewal.resolve(id);
+  };
+}
+
 export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -151,8 +182,7 @@ export function createCatalogSession(
     visible: new Map<string, string>(),
     auto: new Map<string, string>(),
   };
-  let renewed:
-    { query: string; until: number; done: Promise<NetworkCatalog> } | undefined;
+  const renew = renewalReader(renewal, now);
   const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
     if (catalog.state === CATALOG_STATE.ERROR) return catalog;
     held.clear();
@@ -179,16 +209,7 @@ export function createCatalogSession(
     resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
     async refresh(id: string) {
       const query = listed.visible.get(id) ?? listed.auto.get(id);
-      if (query === undefined) return undefined;
-      const current = now();
-      if (renewed?.query !== query || !freshUntil(current, renewed.until))
-        renewed = {
-          query,
-          until: current + NETWORK_CATALOG.REFRESH_MS,
-          done: renewal.lookup(query),
-        };
-      await renewed.done;
-      return renewal.resolve(id);
+      return query === undefined ? undefined : renew(query, id);
     },
   };
 }

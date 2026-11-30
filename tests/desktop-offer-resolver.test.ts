@@ -25,7 +25,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
     modelId,
     presenceLifetimeMs: lifetimeMs,
   });
-  return async (input: string, sequence: number, renewed = false) => {
+  return async (input: string, sequence: number, renewedUntil?: number) => {
     const catalog = {
       ...source.catalog,
       sequence,
@@ -42,7 +42,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
     };
     const signed = await signPublicV2(catalog, source.signer);
     const presence = await source.presenceFor(catalog, sequence + 1);
-    if (!renewed) return { catalog: signed, presence };
+    if (renewedUntil === undefined) return { catalog: signed, presence };
     const record = presence.record;
     if (record.kind !== PUBLIC_RECORD_KINDS.PRESENCE)
       throw new Error('Expected a presence record.');
@@ -52,7 +52,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
         {
           ...record,
           issuedAt: PUBLIC_TEST_NOW + 2_000,
-          expiresAt: PUBLIC_TEST_NOW + 62_000,
+          expiresAt: renewedUntil,
         },
         source.signer,
       ),
@@ -120,13 +120,17 @@ async function pagedOffer() {
     held,
     current: createOfferResolver(browse, search),
     stop,
-    async expire(renewAt?: string) {
+    async expire(renewAt?: string, until = PUBLIC_TEST_NOW + 62_000) {
       clock = PUBLIC_TEST_NOW + 5_000;
       if (renewAt === undefined) failing = true;
       else {
-        later = [await expiring(renewAt, 3, true)];
-        others = [await elsewhere(renewAt, 3, true)];
+        later = [await expiring(renewAt, 3, until)];
+        others = [await elsewhere(renewAt, 3, until)];
       }
+    },
+    async republish(at: number) {
+      clock = at;
+      later = [await expiring('26000', 5, PUBLIC_TEST_NOW + 62_000)];
     },
   };
 }
@@ -159,6 +163,10 @@ void test('an expired offer whose seller re-announced another price is not found
   try {
     await paged.expire('30000');
     assert.equal(await paged.current(paged.offerId), undefined);
+    const listed = await paged.search.lookup(MODEL);
+    assert.ok(
+      listed.models.some((model) => model.inputAtomicPerMtok === '30000'),
+    );
   } finally {
     paged.stop.abort();
   }
@@ -229,6 +237,18 @@ void test('refreshing an offer from another query does not hide the first one ag
     await paged.expire('26000');
     assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
     assert.ok(await paged.current(otherId));
+    assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
+  } finally {
+    paged.stop.abort();
+  }
+});
+
+void test('a renewed offer that expires again inside the refresh window is read again', async () => {
+  const paged = await pagedOffer();
+  try {
+    await paged.expire('26000', PUBLIC_TEST_NOW + 15_000);
+    assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
+    await paged.republish(PUBLIC_TEST_NOW + 20_000);
     assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
   } finally {
     paged.stop.abort();
