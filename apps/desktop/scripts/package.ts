@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmod,
+  copyFile,
   cp,
   mkdir,
   mkdtemp,
@@ -137,6 +138,7 @@ if (target.platform === 'darwin') {
 }
 
 const base = `gyblos-desktop-${version}-${target.name}`;
+const versionless = `gyblos-desktop-${target.name}`;
 const outputs: string[] = [];
 const run = (command: string, args: string[], cwd: string) =>
   execFileSync(command, args, { cwd, stdio: 'inherit' });
@@ -226,6 +228,11 @@ if (target.platform === 'linux') {
     await rm(temporary, { recursive: true, force: true });
   }
   outputs.push(archive);
+}
+for (const output of [...outputs]) {
+  const copy = join(release, versionless + basename(output).slice(base.length));
+  await copyFile(output, copy);
+  outputs.push(copy);
 }
 for (const output of outputs) {
   const digest = createHash('sha256')

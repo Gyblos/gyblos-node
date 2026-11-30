@@ -92,7 +92,7 @@ jobs:
       - name: Smoke the .deb
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb ./apps/desktop/dist/release/*.deb
+          sudo apt-get install -y -qq xvfb ./apps/desktop/dist/release/gyblos-desktop-linux-x64.deb
           timeout 120 xvfb-run -a gyblos-desktop --smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -140,6 +140,20 @@ jobs:
           pattern: desktop-*
           path: release
           merge-multiple: true
+      - name: Check the version-less copies
+        working-directory: release
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          sha256sum --strict -c -- *.sha256
+          prefix="gyblos-desktop-${TAG#v}-"
+          for file in "$prefix"*; do
+            copy="gyblos-desktop-${file#"$prefix"}"
+            case "$file" in
+              *.sha256) [ -f "$copy" ] ;;
+              *) cmp -s "$file" "$copy" ;;
+            esac || { echo "No matching version-less copy of $file" >&2; exit 1; }
+          done
       - name: Upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
