@@ -374,7 +374,7 @@
   "apps/discovery-index/src/storage.ts": 23,
   "apps/discovery-index/src/uptime-d1.ts": 5,
   "apps/discovery-index/src/uptime.ts": 30,
-  "apps/discovery-index/src/verify.ts": 8,
+  "apps/discovery-index/src/verify.ts": 5,
   "apps/discovery-index/src/versions.ts": 1,
   "apps/discovery-index/src/worker.ts": 15,
   "apps/discovery-index/wrangler.jsonc": 23,

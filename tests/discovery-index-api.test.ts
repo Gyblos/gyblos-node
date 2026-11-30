@@ -56,6 +56,29 @@ eachStorage(
 );
 
 eachStorage(
+  'a publish verifies each envelope signature exactly once',
+  async ({ publish }) => {
+    const seller = indexNode();
+    const catalog = seller.catalog(1);
+    const presence = await seller.presence(2, catalog);
+    const original = crypto.subtle.verify;
+    let verifications = 0;
+    crypto.subtle.verify = ((...args: unknown[]) => {
+      verifications += 1;
+      return Reflect.apply(original, crypto.subtle, args);
+    }) as typeof crypto.subtle.verify;
+    try {
+      assert.equal((await publish(catalog)).status, 201);
+      assert.equal(verifications, 1);
+      assert.equal((await publish(presence)).status, 201);
+      assert.equal(verifications, 2);
+    } finally {
+      crypto.subtle.verify = original;
+    }
+  },
+);
+
+eachStorage(
   'latest sequence wins and old presence no longer matches',
   async ({ publish, sellers }) => {
     const seller = indexNode();
