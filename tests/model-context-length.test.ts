@@ -7,11 +7,13 @@ import test from 'node:test';
 import {
   announcedContext,
   listedContexts,
+  listedFree,
 } from '@gyblos/core/seller-selection';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import {
   cachedRouteContext,
-  routeContextTokens,
+  routeLimits,
 } from '../packages/buyer/src/free-context';
 import { startFreeBuyerHttp } from '../packages/buyer/src/free-http';
 import type { ModelRoute } from '../packages/buyer/src/model-routes';
@@ -58,48 +60,87 @@ void test('a paid buyer announces the context of its paid sellers, with open fre
   const sellers = [paid, openFree, openPaid];
   const configured = new Set([nodeId(1)]);
   assert.equal(
-    routeContextTokens({
+    routeLimits({
       request: request(),
       sellers,
       configured,
       open: true,
       paidAuto: true,
       now: NOW,
-    }),
+    })?.contextTokens,
     4096,
   );
   // Paid sellers only: their context, not left out because a free request would not reach them.
   assert.equal(
-    routeContextTokens({
+    routeLimits({
       request: request(),
       sellers: [paid],
       configured,
       open: false,
       now: NOW,
-    }),
+    })?.contextTokens,
     8192,
   );
   // With open discovery, a free seller the index lists can also serve; an open paid one cannot.
   assert.equal(
-    routeContextTokens({
+    routeLimits({
       request: request(),
       sellers,
       configured,
       open: true,
       now: NOW,
-    }),
+    })?.contextTokens,
     8192,
   );
   assert.equal(
-    routeContextTokens({
+    routeLimits({
       request: request(),
       sellers: [openFree, openPaid],
       configured: new Set(),
       open: true,
       now: NOW,
-    }),
+    })?.contextTokens,
     131_072,
   );
+});
+
+void test('a route is paid only when no seller the buyer could reach lists it free', () => {
+  const paid = seller(1, { contextTokens: 8192 });
+  const openFree = seller(2, {
+    contextTokens: 16_384,
+    input: '0',
+    output: '0',
+  });
+  assert.equal(
+    listedFree({ request: request(), sellers: [paid], now: NOW }),
+    false,
+  );
+  assert.equal(
+    listedFree({ request: request(), sellers: [openFree], now: NOW }),
+    true,
+  );
+  const limits = (sellers: ReturnType<typeof seller>[], open: boolean) =>
+    routeLimits({
+      request: request(),
+      sellers,
+      configured: new Set([nodeId(1)]),
+      open,
+      now: NOW,
+    });
+  assert.deepEqual(limits([paid], false), {
+    contextTokens: 8192,
+    paidOnly: true,
+  });
+  assert.deepEqual(limits([paid, openFree], true), {
+    contextTokens: 8192,
+    paidOnly: false,
+  });
+  // A free seller the buyer cannot reach without open discovery does not make the route free.
+  assert.deepEqual(limits([paid, openFree], false), {
+    contextTokens: 8192,
+    paidOnly: true,
+  });
+  assert.equal(limits([], true), undefined);
 });
 
 void test('a route context is computed once per period and shared by requests that arrive together', async () => {
@@ -150,7 +191,9 @@ void test('a caller that gives up does not stop the shared read, and a read that
 });
 
 void test('/v1/models adds context_length when the buyer knows it, and omits it when it does not', async () => {
-  const known = new Map([['small', 16_384]]);
+  const known = new Map([
+    ['small', { contextTokens: 16_384, paidOnly: false }],
+  ]);
   const asked: string[] = [];
   const models: ModelRoute[] = [
     { id: 'small', aliases: [], selection: MODEL, maxTokens: 100 },
@@ -217,6 +260,49 @@ void test('/v1/models still answers when finding the context fails', async () =>
     const list = await response.json();
     assert.equal(list.data[0].id, MODEL.modelId);
     assert.equal('context_length' in list.data[0], false);
+  } finally {
+    await server.close();
+  }
+});
+
+void test('/v1/models reports the paid session bound for a route only a paid session can serve', async () => {
+  const above = BATCH_CHANNEL.maxOutputTokens * 2;
+  const limits = new Map([
+    ['paid', { contextTokens: 131_072, paidOnly: true }],
+    ['free', { contextTokens: 131_072, paidOnly: false }],
+  ]);
+  const models: ModelRoute[] = ['paid', 'free', 'unknown'].map((id) => ({
+    id,
+    aliases: [],
+    selection: { ...MODEL, modelId: id },
+    maxTokens: above,
+  }));
+  const server = await startFreeBuyerHttp(
+    async () => {
+      throw new Error('no chat in this test');
+    },
+    {
+      selection: MODEL,
+      maxTokens: above,
+      models,
+      contextTokens: async (route) => limits.get(route.id),
+    },
+    { port: 0 },
+  );
+  try {
+    const url = server.url.replace(/\/v1\/chat\/completions$/, '/v1/models');
+    const list = await (await fetch(url)).json();
+    assert.deepEqual(
+      list.data.map((row: Record<string, unknown>) => [
+        row.id,
+        row.max_output_tokens,
+      ]),
+      [
+        ['paid', BATCH_CHANNEL.maxOutputTokens],
+        ['free', above],
+        ['unknown', above],
+      ],
+    );
   } finally {
     await server.close();
   }

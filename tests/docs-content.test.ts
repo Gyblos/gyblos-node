@@ -8,6 +8,8 @@ import test from 'node:test';
 
 import { REGISTRATION } from '@gyblos/discovery-index/constants';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
+import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -193,5 +195,25 @@ void test('buyer error tables identify spending review responses for each API', 
     assert.match(text, /x-should-retry: false/, path);
     assert.match(text, /`response\.failed`/, path);
     assert.match(text, /`response\.error\.gyblos_code`/, path);
+  }
+});
+
+void test('the coding agent guide states the context fallback and paid answer bound the code uses', async () => {
+  for (const [name, locale] of [
+    ['use-from-code.mdx', 'en-US'],
+    ['use-from-code.es.mdx', 'es-ES'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'buyers', name), 'utf8');
+    const number = (value: number) =>
+      value.toLocaleString(locale, { useGrouping: 'always' });
+    assert.ok(
+      text.includes(`${number(AGENT_SETUP.contextTokens)} `),
+      `${name}: context fallback`,
+    );
+    assert.ok(
+      text.includes(`${number(BATCH_CHANNEL.maxOutputTokens)} `),
+      `${name}: paid answer bound`,
+    );
+    assert.match(text, /`max_output_tokens`/, `${name}: models limit`);
   }
 });
