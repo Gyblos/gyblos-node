@@ -109,6 +109,15 @@ export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
       )
         throw new Error('Cannot statically analyze an esbuild reference.');
       if (
+        (ts.isIdentifier(callee) && callee.text === 'chdir') ||
+        ((ts.isPropertyAccessExpression(callee) ||
+          ts.isElementAccessExpression(callee)) &&
+          accessedName(callee) === 'chdir')
+      )
+        throw new Error(
+          'Cannot statically analyze the build working directory.',
+        );
+      if (
         ts.isIdentifier(callee) &&
         (callee.text === 'require' || requireBindings.has(callee.text))
       )

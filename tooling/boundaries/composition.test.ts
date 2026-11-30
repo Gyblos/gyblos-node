@@ -313,6 +313,10 @@ const FAIL_CLOSED = [
     "import { createRequire } from 'node:module'; const factory = createRequire; const load = factory(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],
   [
+    'working-directory mutation',
+    "import { build } from 'esbuild'; process.chdir('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
+  ],
+  [
     'injected input files',
     "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], inject: ['../buyer/src/desktop-worker.ts'] });",
   ],
