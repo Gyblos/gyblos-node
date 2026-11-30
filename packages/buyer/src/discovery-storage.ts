@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
 import { homeLayout, type HomeEnvironment } from '@gyblos/config/home';
@@ -14,6 +14,12 @@ import {
   controlArray,
   controlObject,
 } from '@gyblos/protocol/control-validation';
+import { hasPrivateMode } from '@gyblos/runtime/private-mode';
+import {
+  ACL_VERDICTS,
+  pathsArePrivate,
+  type AclTools,
+} from '@gyblos/runtime/windows-acl';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION_CODES } from './constants';
 import {
@@ -31,6 +37,30 @@ import { BuyerSelectionError } from './selection-config';
 
 function unavailable(): never {
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.DISCOVERY_STATE);
+}
+interface DiscoveryAccess {
+  platform: NodeJS.Platform;
+  acl?: AclTools;
+}
+const hostAccess: DiscoveryAccess = { platform: process.platform };
+async function privateAccess(
+  info: { mode: number; uid: number },
+  expected: number,
+  paths: readonly string[],
+  access: DiscoveryAccess,
+) {
+  if (
+    !hasPrivateMode(info, expected, {
+      owner: false,
+      platform: access.platform,
+    })
+  )
+    unavailable();
+  if (
+    access.platform === 'win32' &&
+    (await pathsArePrivate(paths, access.acl)) !== ACL_VERDICTS.PRIVATE
+  )
+    unavailable();
 }
 async function acquireLock(lock: string) {
   for (let attempts = 0; ; attempts += 1) {
@@ -55,34 +85,32 @@ async function acquireLock(lock: string) {
     await rm(claim, { force: true });
   }
 }
-async function privateDirectory(directory: string) {
+async function privateDirectory(directory: string, access: DiscoveryAccess) {
   try {
     await mkdir(directory, {
       recursive: true,
       mode: FILE_MODES.privateDirectory,
     });
     const info = await lstat(directory);
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      (info.mode & FILE_MODES.permissionMask) !== FILE_MODES.privateDirectory
-    )
-      unavailable();
+    if (!info.isDirectory() || info.isSymbolicLink()) unavailable();
+    await privateAccess(info, FILE_MODES.privateDirectory, [directory], access);
   } catch {
     unavailable();
   }
 }
-async function readRows(path: string) {
+async function readRows(path: string, access: DiscoveryAccess) {
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const info = await file.stat();
-      if (
-        !info.isFile() ||
-        info.size > BUYER_DISCOVERY.maxStateBytes ||
-        (info.mode & FILE_MODES.permissionMask) !== FILE_MODES.privateFile
-      )
+      if (!info.isFile() || info.size > BUYER_DISCOVERY.maxStateBytes)
         unavailable();
+      await privateAccess(
+        info,
+        FILE_MODES.privateFile,
+        [dirname(path), path],
+        access,
+      );
       const value: unknown = JSON.parse(await file.readFile('utf8'));
       const input = controlObject(value, [
         'schemaVersion',
@@ -112,9 +140,10 @@ async function readRows(path: string) {
 async function readMonotonicRows(
   path: string,
   held: ReadonlyMap<string, DiscoveryRow>,
+  access: DiscoveryAccess,
   evicted?: (row: DiscoveryRow) => boolean,
 ) {
-  const next = await readRows(path);
+  const next = await readRows(path, access);
   for (const [nodeId, row] of held) {
     const current = next.get(nodeId);
     if (evicted?.(row)) continue;
@@ -198,11 +227,14 @@ function admittedObservation(
 export async function buyerDiscoveryState(
   environment: HomeEnvironment,
   policy?: DiscoveryAdmission,
+  access = hostAccess,
 ) {
   const admission = discoveryAdmission(policy);
   await assertRoleHome(P2P_ROLES.BUYER, environment);
-  const { directory, path, lock } = await discoveryPaths(environment);
-  let rows = await readRows(path);
+  const { directory, path, lock } = await discoveryPaths(environment, access);
+  let rows = await readRows(path, access);
+  const latest = () =>
+    readMonotonicRows(path, rows, access, admission?.evictable);
   let previous = Promise.resolve();
   let failed = false;
   return {
@@ -217,8 +249,8 @@ export async function buyerDiscoveryState(
     },
     async permits(owner: string, nodeId: string, digest: string, now: number) {
       if (failed) unavailable();
-      await privateDirectory(directory);
-      rows = await readMonotonicRows(path, rows, admission?.evictable);
+      await privateDirectory(directory, access);
+      rows = await latest();
       return (
         rows.get(nodeId)?.catalogDigest === digest &&
         matchesDiscovery(rows, { owner, nodeId }, now)
@@ -238,13 +270,9 @@ export async function buyerDiscoveryState(
       let handle;
       try {
         if (failed) unavailable();
-        await privateDirectory(directory);
+        await privateDirectory(directory, access);
         handle = await acquireLock(lock);
-        const current = await readMonotonicRows(
-          path,
-          rows,
-          admission?.evictable,
-        );
+        const current = await latest();
         const result = admittedObservation(
           current,
           incoming,
@@ -295,9 +323,12 @@ export type BuyerDiscoveryState = Awaited<
   ReturnType<typeof buyerDiscoveryState>
 >;
 
-async function discoveryPaths(environment: HomeEnvironment) {
+async function discoveryPaths(
+  environment: HomeEnvironment,
+  access: DiscoveryAccess,
+) {
   const directory = homeLayout(environment).roles.buyer;
-  await privateDirectory(directory);
+  await privateDirectory(directory, access);
   return {
     directory,
     path: join(directory, BUYER_DISCOVERY.stateFile),
