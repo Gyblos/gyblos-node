@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 60
     environment: ${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}
     env:
-      SIGNING: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE != '' }}
+      SIGNING: ${{ github.event_name != 'pull_request' && (secrets.MACOS_CERTIFICATE != '' || secrets.MACOS_CERTIFICATE_PASSWORD != '' || secrets.APPLE_API_KEY != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_ISSUER_ID != '') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +44,7 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
-          for name in MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
             [ -n "$(printenv "$name")" ] || { echo "The desktop-signing environment also needs the $name secret." >&2; exit 1; }
           done
           keychain="$RUNNER_TEMP/signing.keychain-db"
@@ -99,7 +99,7 @@ jobs:
     outputs:
       signed: ${{ env.SIGNING }}
     env:
-      SIGNING: ${{ github.event_name != 'pull_request' && vars.WINDOWS_SIGNING_STORETYPE != '' }}
+      SIGNING: ${{ github.event_name != 'pull_request' && (vars.WINDOWS_SIGNING_STORETYPE != '' || vars.WINDOWS_SIGNING_KEYSTORE != '' || vars.WINDOWS_SIGNING_ALIAS != '') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -80,6 +80,19 @@ void test('the desktop app is packaged after the release exists and signs only o
     .filter((text) => /secrets\.(?!GITHUB_TOKEN)/.test(text)))
     assert.match(
       line,
-      /env\.SIGNING == 'true' && secrets\.|SIGNING: \$\{\{ github\.event_name != 'pull_request' && secrets\.|^ {10}(MACOS|APPLE)_[A-Z_]+: \$\{\{ secrets\./,
+      /env\.SIGNING == 'true' && secrets\.|SIGNING: \$\{\{ github\.event_name != 'pull_request' && \(secrets\.|^ {10}(MACOS|APPLE)_[A-Z_]+: \$\{\{ secrets\./,
     );
+});
+
+void test('any part of a platform signing setup turns signing on, so a partial one fails instead of shipping unsigned', () => {
+  const desktop = read('.github/workflows/desktop-packages.yml');
+  const [mac = '', windows = ''] = [
+    ...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm),
+  ].map((match) => match[1]);
+  for (const name of DESKTOP_SIGNING_SECRETS.filter((secret) =>
+    /^(MACOS|APPLE)_/.test(secret),
+  ))
+    assert.ok(mac.includes(`secrets.${name} != ''`), name);
+  for (const name of ['STORETYPE', 'KEYSTORE', 'ALIAS'])
+    assert.ok(windows.includes(`vars.WINDOWS_SIGNING_${name} != ''`), name);
 });
