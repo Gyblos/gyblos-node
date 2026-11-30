@@ -289,6 +289,13 @@ export const networkDays = sqliteTable('discovery_network_days', {
   coveredSlots: integer('covered_slots').notNull(),
 });
 
+export const networkHours = sqliteTable('discovery_network_hours', {
+  hour: integer('hour').primaryKey(),
+  nodeSlots: integer('node_slots').notNull(),
+  peak: integer('peak').notNull(),
+  coveredSlots: integer('covered_slots').notNull(),
+});
+
 export const githubClaims = sqliteTable(
   'discovery_github_claims',
   {
