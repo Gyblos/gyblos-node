@@ -80,3 +80,14 @@ Other programs that speak the OpenAI or Anthropic API use the same address and t
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
+
+## Keep one paid channel [#existing-channel]
+
+```sh
+gyblos buyer existing-channel on
+```
+
+Run it with the buyer stopped, after your first paid answer has funded a channel. Your tools then use only that
+channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
+or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
+`gyblos buyer existing-channel off`. It doesn't work with a renewal budget.

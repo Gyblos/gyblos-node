@@ -82,3 +82,15 @@ Otros programas que usan la API de OpenAI o de Anthropic usan la misma direcció
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
+
+## Mantén un solo canal de pago [#existing-channel]
+
+```sh
+gyblos buyer existing-channel on
+```
+
+Ejecútalo con el comprador detenido, después de que tu primera respuesta de pago haya financiado un canal. Desde
+entonces tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las
+peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor. Las claves
+API no pueden cambiarlo. Para permitir un depósito nuevo, detén el comprador y ejecuta
+`gyblos buyer existing-channel off`. No funciona junto con un presupuesto de renovación.
