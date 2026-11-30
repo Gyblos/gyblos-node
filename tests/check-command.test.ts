@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-void test('check includes the docs validation CI always runs', async () => {
-  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-  const check = pkg.scripts.check as string;
-  assert.ok(check.includes('pnpm docs:build'), 'pnpm docs:build');
-  assert.ok(check.includes('pnpm docs:test'), 'pnpm docs:test');
-  assert.ok(
-    check.indexOf('pnpm docs:build') < check.indexOf('pnpm docs:test'),
-    'docs:build must precede docs:test',
-  );
+import pkg from '../package.json' with { type: 'json' };
+
+void test('check includes the docs validation CI always runs', () => {
+  const check = pkg.scripts.check;
+  const commands = check.split('&&').map((command) => command.trim());
+  const build = commands.indexOf('pnpm docs:build');
+  const testDocs = commands.indexOf('pnpm docs:test');
+  assert.notEqual(build, -1, 'pnpm docs:build');
+  assert.notEqual(testDocs, -1, 'pnpm docs:test');
+  assert.ok(build < testDocs, 'docs:build must precede docs:test');
 });
