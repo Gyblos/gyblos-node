@@ -34,7 +34,8 @@ fixed deadline.
 ## Branch model and releases
 
 - **`develop`** is the integration branch. Every PR targets it.
-- **`main`** receives only release PRs from `develop`.
+- **`main`** receives only release PRs from `develop` or a `release/` branch cut
+  from `develop`.
 - **Release tags** (`vX.Y.Z`) are cut from `main`. Pushing a tag runs
   `release-seller-image.yml`, which builds, pushes and signs the seller image,
   builds the packaged seller and attaches the desktop packages to that release.

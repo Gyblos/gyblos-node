@@ -128,7 +128,8 @@ Before asking for approval, read the automated reviews on the final head
 A PR or green CI is never approval. Each merge needs the founder's explicit
 approval for that PR and the reviewed head:
 
-- Open PRs against `develop`. `main` takes only release PRs from `develop`.
+- Open PRs against `develop`. `main` takes only release PRs from `develop` or
+  a `release/` branch cut from `develop`.
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
