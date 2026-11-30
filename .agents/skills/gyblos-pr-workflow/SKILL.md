@@ -37,15 +37,11 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Gates and exact-count report
 
-```sh
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm lint            # includes comments:check, prettier --check, tooling:test, boundaries
-pnpm test
-pnpm test:lab
-pnpm tooling:test
-pnpm docs:build && pnpm docs:test   # when apps/docs or its dependencies change (CI's docs job)
-```
+Run the authoritative local validation loop before opening or updating a PR:
+`pnpm check`. Its exact composition is the `check` script in `package.json`;
+do not copy that composition here. It includes the docs build and export tests
+that CI runs on every PR. For the exact count report, run `pnpm test`,
+`pnpm test:lab` and `pnpm tooling:test` separately.
 
 Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
 PR body and to the caller using this template:
@@ -53,12 +49,12 @@ PR body and to the caller using this template:
 ```text
 Gates on <head SHA>:
 - install --frozen-lockfile: pass
-- typecheck: pass
+- validation (`pnpm check`): pass
 - lint: 0 errors / <N> warnings (develop: <N>) / <M> modules, 0 boundary violations
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- docs (pnpm docs:build && pnpm docs:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (or not run: apps/docs and its dependencies unchanged)
+- docs export tests (inside pnpm check): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>
