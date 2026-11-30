@@ -190,8 +190,8 @@ renewed and ended (replaced, withdrawn or expired). Anyone can read it by NodeId
 to the last 92 days per request. It is kept after you unpublish, for about ten years after each catalog
 ended, so past prices stay traceable.
 
-The index also publishes how many sellers were online each day (`/v1/network/history`): the average and
-peak counts per UTC day, without NodeIds, computed from the same uptime the index already keeps.
+The index also publishes how many sellers were online (`/v1/network/history`): the average and
+peak counts per UTC day or per window of whole hours of the last 92 days, so down to a single hour, without NodeIds, computed from the same uptime the index already keeps.
 
 `/v1/models/catalog` lists the offered models, up to 500, each with a `family` and `lab` read from the model id or from Gyblos's registry, never
 from what the seller claims. An id no rule recognizes shows family `other` and its publisher, or
@@ -305,7 +305,7 @@ choice, without the zone. The cookie lasts one year. The explorer server reads i
 that zone and does not keep it. It has no identifier and is not used for analytics. To avoid it, block
 cookies for `explorer.gyblos.com`: times then show in UTC. Clearing it shows times in UTC until the page
 detects your zone again. The zone's UTC offset decides the times at which the explorer's days and weeks
-start, and the explorer server sends those times to the collector when it reads the charts; it does not
+start, and the explorer server sends those times to the collector and the discovery index when it reads the charts; it does not
 send the zone name or your IP address.
 
 ## Update checks [#update-checks]

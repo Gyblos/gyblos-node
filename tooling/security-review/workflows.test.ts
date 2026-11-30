@@ -318,7 +318,7 @@ function runBinder(
           read++;
           return JSON.stringify({
             state: 'open',
-            base: { ref: 'develop', sha: BASE },
+            base: { ref: 'main', sha: BASE },
             merge_commit_sha: step?.merge,
             head: { sha: HEAD, repo: { full_name: 'Gyblos/gyblos-node' } },
           });
@@ -371,4 +371,18 @@ void test('the request binder waits for a merge snapshot of the current base and
     assert.match(result.output, new RegExp('merge=' + merge), name);
     assert.match(result.output, new RegExp('base=' + BASE), name);
   }
+});
+
+void test('publisher names each OpenAI preflight cause', async () => {
+  const code = await publisher();
+  for (const [reason, phrase] of [
+    [REVIEW_FAILURE.QUOTA, /preflight: the API quota is exhausted/],
+    [REVIEW_FAILURE.KEY, /preflight: authentication failed/],
+    [REVIEW_FAILURE.MODEL, /preflight: the configured model is not offered/],
+    ['preflight', /OpenAI preflight failed/],
+  ] as const)
+    assert.match(
+      runPublisher(code, BASE, MERGE, '', 'error', reason).flat().join(' '),
+      phrase,
+    );
 });

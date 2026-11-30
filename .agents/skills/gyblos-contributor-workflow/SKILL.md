@@ -1,6 +1,6 @@
 ---
 name: gyblos-contributor-workflow
-description: Shared implementation workflow for humans, Codex, Claude Code and other compatible contributors to gyblos-node.
+description: Shared implementation workflow for humans, Codex, Claude Code and other compatible contributors to gyblos-node. Use when making or validating an implementation, refactor, documentation or tooling change in gyblos-node.
 ---
 
 # Gyblos contributor workflow
@@ -11,14 +11,14 @@ Codex, Claude Code and human contributors. Read `AGENTS.md` first; its rules
 override this procedure.
 
 The public explanation is [CONTRIBUTING.md](../../../CONTRIBUTING.md#using-ai-tools).
-Use [gyblos-pr-workflow](../gyblos-pr-workflow/SKILL.md) for the detached
+Use [gyblos-pr-workflow](../gyblos-pr-workflow/SKILL.md) for the isolated
 worktree, branch, review and PR mechanics.
 Do not rely on a private prompt, provider-specific memory or an uncommitted
 transcript as project context.
 
 ## 1. Establish context
 
-1. Start in your own detached worktree and task branch using the PR workflow.
+1. Start in your own isolated worktree and task branch using the PR workflow.
    Confirm the repository and clean starting state with
    `git status --short --branch`.
 2. Read `AGENTS.md` and the relevant sections of `docs/code-standards.md`.
@@ -54,21 +54,16 @@ baseline, suppression, `any` or an unsafe cast.
 
 ## 4. Verify locally
 
-Run the focused test or check first. Then run the applicable repository gates:
+Run the focused test or check first; after changing a skill, that focused
+check includes `pnpm skills:check`. Before handoff, run the authoritative
+local validation loop named in `AGENTS.md`: `pnpm check`. Its exact
+composition is the `check` script in `package.json`; do not copy that
+composition here.
 
-```sh
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm test:lab
-pnpm tooling:test
-pnpm docs:build && pnpm docs:test   # when apps/docs or its dependencies change
-```
-
-Run `pnpm skills:check` after changing a skill. Report exact passed, failed,
-cancelled and skipped counts for product, lab and tooling suites. If a runner,
-CI minute, Node version or native dependency is unavailable, record it as not
-verified; never report it as passing.
+Report exact passed, failed, cancelled and skipped counts for product, lab and
+tooling suites separately in the handoff. If a runner, CI minute, Node version
+or native dependency is unavailable, record it as not verified; never report
+it as passing.
 
 ## 5. Review and hand off
 

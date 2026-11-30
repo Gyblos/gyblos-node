@@ -16,6 +16,7 @@ export const BUYER_COMMANDS = {
   SETUP: 'setup',
   AUTO: 'auto',
   BUDGET: 'budget',
+  EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
 } as const;
@@ -163,6 +164,7 @@ export const FREE_BUYER = {
 } as const;
 export const FREE_BUYER_CODES = {
   INVALID: 'FREE_BUYER_INVALID_REQUEST',
+  CANCELLED: 'FREE_BUYER_CANCELLED_BEFORE_DISPATCH',
   UNAVAILABLE: 'FREE_BUYER_NO_OFFER',
   CONFIG: 'FREE_BUYER_CONFIGURATION_REQUIRED',
   BUSY: 'FREE_BUYER_BUSY',

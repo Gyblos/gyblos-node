@@ -59,7 +59,7 @@ interface Selection {
   replacementAuthorized?: boolean;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
-    'depositAtomic' | 'renewalBudgetAtomic'
+    'depositAtomic' | 'renewalBudgetAtomic' | 'fundedChannelId'
   >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
@@ -67,6 +67,30 @@ interface Selection {
 }
 function unavailable(blocker: ChannelBlocker | null): PaidChannelEligibility {
   return { blocker, channelRemainingAtomic: null };
+}
+function missingChannel(selection: Selection) {
+  return unavailable(
+    selection.renewalPolicy?.fundedChannelId
+      ? SESSION_CODES.REPLACEMENT_REQUIRED
+      : null,
+  );
+}
+function outsideFundedChannel(
+  stored: BatchStoredSession,
+  selection: Selection,
+): PaidChannelEligibility | undefined {
+  const funded = selection.renewalPolicy?.fundedChannelId;
+  if (
+    !funded ||
+    (stored.terms.sellerNodeId === selection.nodeId &&
+      stored.snapshot.channelId === funded)
+  )
+    return undefined;
+  return unavailable(
+    stored.openingPending
+      ? SESSION_CODES.STATUS_UNKNOWN
+      : SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
 }
 function blocksPoolRequest(
   row: Awaited<ReturnType<typeof inspectBatchPool>>[number],
@@ -180,7 +204,8 @@ export async function paidChannelEligibility(
       : await bounded(inspectBatchSession(paths), signal);
     if (stored?.openingReturned)
       return unavailable(SESSION_CODES.OPENING_RETURNED);
-    if (!stored || stored.empty || stored.notCreated) return unavailable(null);
+    if (!stored || stored.empty || stored.notCreated)
+      return missingChannel(selection);
     const { terms, snapshot } = stored;
     if (
       terms.network !== selection.network ||
@@ -208,6 +233,8 @@ export async function paidChannelEligibility(
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    const pinned = outsideFundedChannel(stored, selection);
+    if (pinned) return pinned;
     const current = await bounded(
       observe(paths, terms, snapshot.channelId, signal),
       signal,

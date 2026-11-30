@@ -111,7 +111,7 @@
         }
       ],
       "registryDependencies": ["gyblos-theme"],
-      "dependencies": ["tailwind-merge@3.7.0", "react-aria-components@1.22.1"]
+      "dependencies": ["tailwind-merge@3.7.1", "react-aria-components@1.22.1"]
     },
     {
       "name": "animated-number",
@@ -161,7 +161,7 @@
       "dependencies": [
         "@remixicon/react@4.9.0",
         "react-aria-components@1.22.1",
-        "tailwind-merge@3.7.0"
+        "tailwind-merge@3.7.1"
       ],
       "registryDependencies": ["delta-chip", "chip"],
       "files": [
@@ -238,7 +238,7 @@
       "description": "A single-value select with a button trigger and a floating list; disabled options keep a hint.",
       "dependencies": [
         "react-aria-components@1.22.1",
-        "lucide-react@1.68.0",
+        "lucide-react@1.81.0",
         "@remixicon/react@4.9.0"
       ],
       "registryDependencies": ["board-base"],

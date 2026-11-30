@@ -34,7 +34,8 @@ fixed deadline.
 ## Branch model and releases
 
 - **`develop`** is the integration branch. Every PR targets it.
-- **`main`** receives only release PRs from `develop`.
+- **`main`** receives only release PRs from `develop` or a `release/` branch cut
+  from `develop`.
 - **Release tags** (`vX.Y.Z`) are cut from `main`. Pushing a tag runs
   `release-seller-image.yml`, which builds, pushes and signs the seller image,
   builds the packaged seller and attaches the desktop packages to that release.
@@ -51,7 +52,7 @@ pushes, force pushes and branch deletion are blocked.
 | CI (`ci.yml`)                                     | PRs into and pushes to `develop` and `main`             | yes      |
 | Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
 | Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
-| AI review request, state and security review      | PRs into `develop` and `main`, when enabled             | no       |
+| AI review request, state and security review      | Release PRs into `main`, when enabled                   | no       |
 | AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
 | Desktop packages (`desktop-packages.yml`)         | Manual, PRs that change desktop packaging, release tags | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
@@ -62,7 +63,15 @@ The required check contexts are `CI / check`, `Security / Secrets`,
 passes only when every CI part (docs, static checks, tests, lab, build and the
 Windows jobs) succeeded or was skipped.
 
-- **CI** runs Linux checks plus targeted Windows checks.
+- **CI** runs Linux checks plus targeted Windows checks. On the full Windows
+  path, Linux builds the package while Windows installs dependencies and runs
+  its desktop tests. A Windows-only rerun uses the same run's latest package
+  attempt if it succeeded and its artifact is still available. If the package
+  was rebuilt without rerunning Windows, or the artifact expired, rerun all CI
+  jobs to build and test the same package. After a package failure, rerun all
+  failed jobs so Linux retries the build. A Windows-only retry can wait up to 19
+  minutes 30 seconds because a previous failure and a replacement job that
+  GitHub has yet to list look the same to the Windows runner.
 - **Security** scans every commit a PR or push introduces with Gitleaks default
   rules, full redaction and no allowlist or baseline. Its dependency audit
   includes development dependencies and blocks high and critical advisories; an
@@ -71,8 +80,14 @@ Windows jobs) succeeded or was skipped.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.
-- **AI review** workflows run an optional model-based source review; see
+- **AI review** workflows run an optional model-based security review of release
+  PRs and manual baselines; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
+- **Desktop packages** builds, smokes and, for a release, attaches the desktop
+  app. Outside pull requests its signing jobs run in the protected
+  `desktop-signing` environment and sign the macOS and Windows packages when the
+  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
+  otherwise it builds them unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
   macOS, Windows and Linux. Run it before distributing the desktop app and after
   wallet, backup or restore changes.

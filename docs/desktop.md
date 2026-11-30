@@ -8,7 +8,9 @@ local wallet. This page is for developers working on the app. The public
 download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
-The app is experimental and runs on Solana devnet. Its packages are unsigned.
+The app is experimental and runs on Solana devnet. Release packages are signed
+once the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
+until then they are unsigned.
 
 ## Screens
 
@@ -92,6 +94,17 @@ from that environment are passed to the managed buyer.
    creates a transaction.
 4. Finish the session to close this desktop's permission. Confirmed payment
    references stay in **Usage & payments → Payments**.
+
+Stopping a paid question that still waits behind another request (for example an
+agent's) restores its draft unless you have typed a newer one. Desktop asks the
+managed buyer to cancel it through the owner-only
+`POST /v1/gyblos/cancel-queued` route, matched by the `gyblos-queue-id` header.
+The buyer answers `204` only before the question can reach a seller: while its
+request is still arriving, while it waits for an execution slot, or while it
+waits in a seller's queue on its first attempt. Then Desktop releases the
+reservation, even if the original response is lost. Any other answer keeps the
+existing payment review. Once an answer has started streaming, Stop aborts it
+immediately.
 
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
@@ -321,7 +334,7 @@ discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
 
-`desktop:package` builds an **unsigned** app for one target under
+`desktop:package` builds an app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:
 
@@ -345,8 +358,20 @@ pnpm desktop:package -- --target win32-x64
   copies no repository or operational directories. To build for another OS, add
   that platform to pnpm `supportedArchitectures` so its binding installs.
 - No macOS x64 Iroh binding exists, so there is no Intel Mac package.
-- The macOS app is sealed ad hoc, so Gatekeeper offers to open an app from an
-  unidentified developer instead of reporting it damaged.
+- Without signing settings, the macOS app is sealed ad hoc, so Gatekeeper offers
+  to open an app from an unidentified developer instead of reporting it damaged,
+  and the Windows executable is unsigned.
+- With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
+  variables, the packager signs every binary in the app with that Developer ID,
+  the hardened runtime and `resources/entitlements.mac.plist` (only
+  `com.apple.security.cs.allow-jit`, which V8 needs), notarizes it with
+  `notarytool` and staples the ticket. The script then checks it with
+  `codesign`, `spctl` and `stapler`.
+- With the three `GYBLOS_WINDOWS_SIGN_*` settings (store type, keystore and
+  alias), `jsign` signs `gyblos-desktop.exe` with an RFC 3161 timestamp before
+  it is archived. Its DLLs and the Iroh binding stay unsigned.
+- A partial signing configuration for either platform stops packaging instead of
+  producing an unsigned package.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
@@ -358,8 +383,13 @@ on its own OS with `--smoke` (the `.deb` installed with apt), and keeps them as
 artifacts. It runs by hand, on pull requests that change `apps/desktop/scripts/`
 or the workflow, and from `release-seller-image.yml`, which passes the tag and,
 after checking every `.sha256` and that each versioned archive has a
-byte-identical version-less copy, attaches both to that GitHub release. A
-release has these files:
+byte-identical version-less copy, attaches both to that GitHub release. Outside
+pull requests its macOS and packaging jobs run in the protected
+`desktop-signing` environment and sign when its secrets and variables exist;
+pull requests and forks always build unsigned. The Windows smoke also requires a
+valid Authenticode signature when signing is on.
+[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
+variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |
@@ -375,9 +405,8 @@ becomes latest, and it is never a prerelease), so the website can use them and
 need no change per release. The release becomes latest when `publish` creates
 it, a few minutes before the `desktop` job attaches these files; until then, or
 if that job fails, those links fail, so re-run a failed `desktop` job promptly.
-The packages have no Developer ID or code-signing certificate and no automatic
-updater, so Windows SmartScreen and macOS Gatekeeper ask once before the first
-start.
+There is no automatic updater, and until signing is set up Windows SmartScreen
+and macOS Gatekeeper ask once before the first start.
 
 ## Limits
 

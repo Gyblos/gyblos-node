@@ -92,7 +92,12 @@ function dayCuts(start: number, end: number, zone: string) {
   let before = dayAt(start + HOUR - 1);
   for (let hour = start + HOUR; hour < end; hour += HOUR) {
     const opening = dayAt(hour + HOUR - 1);
-    if (opening !== before) cuts.push(hour);
+    if (opening !== before) {
+      cuts.push(hour);
+      hour += (WINDOW.shortestDayHours - 2) * HOUR;
+      before = dayAt(hour + HOUR - 1);
+      continue;
+    }
     before = opening;
   }
   return cuts;
@@ -149,6 +154,24 @@ export function rollingWindow(
 }
 
 const allStart = (end: number) => Math.min(WINDOW.allStartMs, end - HOUR);
+
+export function calendarDays(
+  count: number,
+  now: number,
+  zone: string,
+): StatsWindow {
+  const end = windowEnd(now);
+  const cuts = dayCuts(end - (count + 1) * UNITS.msPerDay, end, zone).slice(
+    -count,
+  );
+  return {
+    start: cuts[0]!,
+    end,
+    cuts: cuts.slice(1),
+    all: false,
+    unit: UNIT.DAY,
+  };
+}
 
 export const lifetimeWindow = (now: number): StatsWindow => ({
   start: allStart(windowEnd(now)),

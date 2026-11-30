@@ -5,8 +5,8 @@ index: a Cloudflare Worker built with Hono and served at
 `https://discovery.gyblos.com`. It implements the wire contract in
 [discovery.md](discovery.md#running-an-index-wire-contract), which the
 `@gyblos/discovery-http` client follows. Every record check goes through
-`@gyblos/protocol` (`parsePublicV2`, `validatePublicV2Time`, `controlVerify` and
-`verifyPublicV2`); the app keeps no copy of the record rules.
+`@gyblos/protocol` (`parsePublicV2`, `validatePublicV2Time`, `controlVerify`,
+`verifyPublicV2` and `referenceV2`); the app keeps no copy of the record rules.
 
 This page is the contributor reference: endpoints, publish modes, security
 model, caching, uptime, seller GitHub claims and storage. Deploying the Worker,
@@ -19,23 +19,23 @@ approval.
 Routes sit at the root of the index host. The client base URL is
 `https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL` in `@gyblos/config`).
 
-| Route                              | Purpose                                                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                 |
-| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                    |
-| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                  |
-| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)). |
-| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                            |
-| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                     |
-| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                        |
-| `GET /v1/network/history`          | Average and peak sellers online per UTC day ([Network history](#network-history)).                            |
-| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
-| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
-| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
-| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
-| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
-| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
-| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                             |
+| Route                              | Purpose                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                   |
+| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                      |
+| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                    |
+| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)).   |
+| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                              |
+| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                       |
+| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                          |
+| `GET /v1/network/history`          | Average and peak sellers online per UTC day or per window of whole hours ([Network history](#network-history)). |
+| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                   |
+| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                    |
+| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                       |
+| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).                 |
+| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                      |
+| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                               |
+| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                               |
 
 Common behavior:
 
@@ -194,10 +194,9 @@ signed a record; clients re-verify everything.
 - **Sequence and references.** One high-water mark per NodeId, shared by all
   three kinds, kept for one maximum catalog lifetime past the record's expiry.
   Presence and withdrawal must reference the NodeId's current, live,
-  non-withdrawn catalog under `verifyPublicV2` reference rules, else
-  `UNKNOWN_CATALOG`. A withdrawal hides the seller until a higher catalog
-  arrives. An expired withdrawal stays effective until its catalog expires or is
-  replaced.
+  non-withdrawn catalog under `referenceV2` rules, else `UNKNOWN_CATALOG`. A
+  withdrawal hides the seller until a higher catalog arrives. An expired
+  withdrawal stays effective until its catalog expires or is replaced.
 - **Capacity.** At most 10,000 tracked NodeIds; a new NodeId beyond that is
   `429`. Capacity and the current catalog are checked in the same atomic write
   as the high-water update. Expired rows are pruned when a new NodeId publishes,
@@ -206,7 +205,10 @@ signed a record; clients re-verify everything.
   records, not the [offer history](#offer-history), which grows with every
   distinct catalog until its retention ends; it is not Sybil resistance.
 - **Privacy.** No IP address, header, session or request metadata is stored or
-  logged; rate-limit keys go only to Cloudflare limiters.
+  logged; rate-limit keys go only to Cloudflare limiters. Workers Logs keeps,
+  for 7 days, the problem codes the Worker writes on its scheduled runs and
+  possibly uncaught exceptions. Invocation logs, which hold request metadata,
+  and traces are off.
 
 Rate limits:
 
@@ -484,8 +486,8 @@ entry, because only the registry carries categories.
 ## Network history
 
 `GET /v1/network/history?days=7|30|90` (default 7; any other value or parameter
-is `400 INVALID_QUERY`) gives, for each UTC day oldest first, how many sellers
-were online on average and at peak:
+is `400 INVALID_QUERY`, unless the query is a [window](#windows)) gives, for
+each UTC day oldest first, how many sellers were online on average and at peak:
 
 ```json
 {
@@ -530,11 +532,46 @@ were online on average and at peak:
   before the summary, which is final. After a deploy, the 90 days fill in within
   about four hours.
 - Failures log only the static codes `DISCOVERY_HEARTBEAT_FAILED` or
-  `DISCOVERY_NETWORK_ROLLUP_FAILED`. Heartbeat and summary rows are pruned with
-  the uptime rows, after them, so a missing table never stops uptime pruning.
+  `DISCOVERY_NETWORK_ROLLUP_FAILED` (once per failed daily or hourly summary).
+  Heartbeat and summary rows are pruned with the uptime rows, after them, so a
+  missing table never stops uptime pruning.
 - **Cost.** One cache miss reads at most 90 summary rows, plus today's uptime
   rows (one per NodeId and hour seen today) and at most 24 heartbeat rows. A
   cron run reads the same for at most four past days.
+
+### Windows
+
+`GET /v1/network/history?start=<ms>&end=<ms>[&cuts=<ms>,<ms>…]` answers the same
+numbers for any window of whole hours, split at the given cuts, so a client can
+ask for days that start at its own midnight:
+
+- Every instant is a multiple of one hour (`3600000`), written without leading
+  zeros, and the parameters come in exactly that order; points are strictly
+  increasing, `end` is at most the end of the current hour (`end - 1h < now`),
+  `start` is at most 92 days before that, and there are at most 100 buckets (99
+  cuts). Anything else, including `days` next to them, is `400 INVALID_QUERY`.
+- The answer has `start`, `end`, `slotMs`, `generatedAt` and one `history` entry
+  per bucket, oldest first, with `start` and `end` in place of `day` and the
+  same fields as a day. `expectedSlots` counts the bucket's slots up to the
+  current one, included.
+- `state` is `final` for a bucket that ended at least 15 minutes ago, `partial`
+  for one still running or settling, and `pending` when any of its hours is
+  neither summarized nor counted live (every number but `expectedSlots` is
+  `null`).
+- **Hourly summary.** Each cron run, after the daily summary, summarizes the
+  newest run of missing settled hours of the last 92 days, up to 96 of them,
+  into `discovery_network_hours` (one row per hour), so on schedule it reads and
+  writes one hour. After a deploy, the 92 days fill in within about four hours.
+  The summaries of a UTC day add up to its daily row.
+- **Live hours.** The hours at the end of a window that have no summary yet, at
+  most 24, are counted live: on schedule, the current hour (when the window
+  reaches it) and the one before it until the :20 run, and more when the cron is
+  late, so a stalled cron does not blank the current day. Any other hour without
+  a summary makes its bucket `pending`.
+- **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime rows
+  (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
+  one or two. A cron run also reads the hourly rows of the last 92 days and the
+  uptime and heartbeat rows of the hours it summarizes.
 
 ## Offer history
 
@@ -938,6 +975,7 @@ Migrations, applied in order:
 | `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.          |
 | `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
 | `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
+| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
