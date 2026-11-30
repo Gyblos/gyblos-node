@@ -13,6 +13,7 @@ import {
 
 import { readBody } from './chat-body';
 import { replyJson } from './chat-errors';
+import { matchesPolicy } from './policy-request';
 
 export type InspectBuyerChannel = (
   choice: BuyerSellerChoice,
@@ -37,7 +38,7 @@ export async function inspectChannelRequest(
     response.writeHead(HTTP_STATUS.badRequest).end();
     return;
   }
-  if (request.headers['if-match'] !== '"' + policy.policyId + '"') {
+  if (!matchesPolicy(request, policy)) {
     response.writeHead(BUYER_API.POLICY_CHANGED_STATUS).end();
     return;
   }
