@@ -95,6 +95,17 @@ from that environment are passed to the managed buyer.
 4. Finish the session to close this desktop's permission. Confirmed payment
    references stay in **Usage & payments → Payments**.
 
+Stopping a paid question that still waits behind another request (for example an
+agent's) restores its draft unless you have typed a newer one. Desktop asks the
+managed buyer to cancel it through the owner-only
+`POST /v1/gyblos/cancel-queued` route, matched by the `gyblos-queue-id` header.
+The buyer answers `204` only before the question can reach a seller: while its
+request is still arriving, while it waits for an execution slot, or while it
+waits in a seller's queue on its first attempt. Then Desktop releases the
+reservation, even if the original response is lost. Any other answer keeps the
+existing payment review. Once an answer has started streaming, Stop aborts it
+immediately.
+
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
 

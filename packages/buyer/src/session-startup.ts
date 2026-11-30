@@ -253,6 +253,7 @@ function sessionExecutor(
     };
     const paidInput = withBatchOutputLimit(input);
     const ports: BuyerRoutePorts<ChatResult> = {
+      sellerWait: model?.sellerWait,
       takeFreeResend: retries.takeFreeResend,
       takeRefusal: long.takeRefusal,
       select: fittingSelect(
