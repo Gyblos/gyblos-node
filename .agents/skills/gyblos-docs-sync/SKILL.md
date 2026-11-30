@@ -12,10 +12,11 @@ second source of truth. If it conflicts with those files, they win.
 
 ## 1. Decide whether documentation is in scope
 
-Treat documentation as part of the same PR when a change affects how the
-product is used: seller or buyer commands and flags, public routes, public
-data, privacy, or seller and buyer steps. Also check changed output, errors and
-status values, because public guides quote them.
+Treat repository `docs/` and the applicable public docs-site pages as part of
+the same PR when a change affects how the product is used: seller or buyer
+commands and flags, public routes, public data, privacy, or seller and buyer
+steps. Also check changed output, errors and status values, because public
+guides quote them.
 
 Do not put contributor or operator-only procedures on the public docs site,
 and do not treat repository internals documentation as a substitute for a
