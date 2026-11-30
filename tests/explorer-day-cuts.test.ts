@@ -99,3 +99,41 @@ void test('local day cuts match an hour-by-hour reference in every zone', () => 
     }
   }
 });
+
+void test('All picks weeks while they fit the bucket limit, then months, then years', () => {
+  const switches = [
+    Date.UTC(2028, 4, 1),
+    Date.UTC(2028, 6, 1),
+    Date.UTC(2028, 8, 1),
+    Date.UTC(2028, 10, 1),
+    Date.UTC(2034, 8, 1),
+    Date.UTC(2034, 11, 1),
+    Date.UTC(2035, 2, 1),
+    Date.UTC(2035, 5, 1),
+  ];
+  const seen = new Set<string>();
+  for (const zone of ['UTC', 'Antarctica/Troll', 'Asia/Kathmandu']) {
+    const reference = referenceCuts(zone);
+    for (const now of switches) {
+      const all = rollingWindow('all', now, zone);
+      const days = [...reference]
+        .filter(([cut]) => cut > all.start && cut < all.end)
+        .map(([, day]) => day);
+      const weeks = days.filter(keep.week).length;
+      const months = days.filter(keep.month).length;
+      const expected =
+        weeks < WINDOW.maxBuckets
+          ? 'week'
+          : months < WINDOW.maxBuckets
+            ? 'month'
+            : 'year';
+      assert.equal(
+        all.unit,
+        expected,
+        `${zone} ${new Date(now).toISOString()}`,
+      );
+      seen.add(expected);
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['month', 'week', 'year']);
+});
