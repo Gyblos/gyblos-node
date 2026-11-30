@@ -9,6 +9,10 @@ gh() {
 }
 export -f gh
 sleep() {
+  if [[ "${NO_REPLACEMENT:-}" == true ]]; then
+    (( ++polls <= 7 ))
+    return
+  fi
   [[ "$1" == 5 && -n "${NEXT_JOBS:-}" ]] || return 1
   JOBS=$NEXT_JOBS
   unset NEXT_JOBS
@@ -34,6 +38,9 @@ expect_attempt 2
 SELECTION_ATTEMPT=1
 JOBS=$'1\tcompleted\tfailure'
 expect_attempt 2
+export polls=0
+if message=$(NO_REPLACEMENT=true bash wait-windows-package.sh 2>&1); then exit 1; fi
+[[ "$message" == *"Re-run all CI jobs"* ]]
 for conclusion in failure skipped cancelled timed_out; do
   JOBS=$(printf '1\tcompleted\tsuccess\n2\tcompleted\t%s' "$conclusion")
   if bash wait-windows-package.sh; then exit 1; fi
