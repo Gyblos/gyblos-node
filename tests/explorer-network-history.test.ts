@@ -14,8 +14,13 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const ZONE = 'America/Santiago';
+const NOW = Date.UTC(2026, 10, 26, 18, 45);
+const SANTIAGO_MIDNIGHT = Date.UTC(2026, 10, 26, 3);
+
 const finalDay = {
-  day: '2026-11-24',
   state: 'final',
   averageOnline: 1.3993,
   peak: 2,
@@ -24,7 +29,6 @@ const finalDay = {
   expectedSlots: 288,
 };
 const pendingDay = {
-  day: '2026-11-25',
   state: 'pending',
   averageOnline: null,
   peak: null,
@@ -32,99 +36,143 @@ const pendingDay = {
   coveredSlots: null,
   expectedSlots: 288,
 };
-const unwatchedDay = {
-  ...finalDay,
-  day: '2026-11-23',
-  averageOnline: 1.1111,
-  coveredSlots: 0,
-};
+const unwatchedDay = { ...finalDay, averageOnline: 1.1111, coveredSlots: 0 };
 const today = {
-  day: '2026-11-26',
   state: 'partial',
   averageOnline: 2,
   peak: 2,
   nodeSlots: 450,
-  coveredSlots: 223,
-  expectedSlots: 225,
+  coveredSlots: 189,
+  expectedSlots: 189,
 };
-const body = (overrides: Record<string, unknown> = {}) => ({
-  days: 90,
-  slotMs: 300_000,
-  history: [unwatchedDay, finalDay, pendingDay, today],
-  generatedAt: 1,
-  ...overrides,
-});
 
-function serve(answer: unknown, status = 200) {
+interface Bucket {
+  start: number;
+  end: number;
+}
+
+function bucketsOf(url: string): Bucket[] {
+  const params = new URL(url).searchParams;
+  const points = [
+    Number(params.get('start')),
+    ...(params.get('cuts') ?? '').split(',').filter(Boolean).map(Number),
+    Number(params.get('end')),
+  ];
+  return points.slice(1).map((end, index) => ({ start: points[index]!, end }));
+}
+
+function serve(
+  entries: (buckets: Bucket[]) => unknown[],
+  extra: Record<string, unknown> = {},
+  status = 200,
+) {
   const urls: string[] = [];
   globalThis.fetch = (input: RequestInfo | URL) => {
-    urls.push(String(input));
+    const url = String(input);
+    urls.push(url);
+    const buckets = bucketsOf(url);
+    const answer = {
+      start: buckets[0]?.start,
+      end: buckets.at(-1)?.end,
+      slotMs: 300_000,
+      history: entries(buckets),
+      generatedAt: 1,
+      ...extra,
+    };
     return Promise.resolve(new Response(JSON.stringify(answer), { status }));
   };
   return urls;
 }
 
-async function parsed(history: unknown[]) {
-  serve(body({ history }));
-  return (await getSellersOnlineHistory()).days;
-}
+const lastDays = (days: readonly unknown[]) => (buckets: Bucket[]) =>
+  buckets.map((bucket, index) => ({
+    ...bucket,
+    ...(days[index - buckets.length + days.length] ?? finalDay),
+  }));
 
-void test('reads the 90-day network history from the discovery index', async () => {
-  const urls = serve(body());
-  const history = await getSellersOnlineHistory();
-  assert.deepEqual(urls, [`${DISCOVERY_URL}/network/history?days=90`]);
-  assert.equal(history.error, false);
+const history = () => getSellersOnlineHistory(NOW, ZONE);
+
+void test('asks the discovery index for the last 90 days cut at local midnight', async () => {
+  const urls = serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
+  const read = await history();
+  assert.equal(urls.length, 1);
+  const url = new URL(urls[0]!);
+  assert.equal(
+    `${url.origin}${url.pathname}`,
+    `${DISCOVERY_URL}/network/history`,
+  );
+  assert.deepEqual([...url.searchParams.keys()], ['start', 'end', 'cuts']);
+  const buckets = bucketsOf(urls[0]!);
+  assert.equal(buckets.length, 90);
+  assert.equal(buckets.at(-1)?.start, SANTIAGO_MIDNIGHT);
+  assert.equal(buckets.at(-1)?.end, Date.UTC(2026, 10, 26, 19));
+  assert.equal(buckets.at(-2)?.start, SANTIAGO_MIDNIGHT - DAY);
+  assert.equal(buckets[0]?.start, SANTIAGO_MIDNIGHT - 89 * DAY + HOUR);
+  assert.equal(read.error, false);
   assert.deepEqual(
-    history.days.map((day) => [day.day, day.state, day.averageOnline]),
+    read.days
+      .slice(-4)
+      .map((day) => [day.day, day.tick, day.state, day.averageOnline]),
     [
-      ['2026-11-23', 'final', 1.1111],
-      ['2026-11-24', 'final', 1.3993],
-      ['2026-11-25', 'pending', null],
-      ['2026-11-26', 'partial', 2],
+      ['2026-11-23', '11-23', 'final', 1.1111],
+      ['2026-11-24', '11-24', 'final', 1.3993],
+      ['2026-11-25', '11-25', 'pending', null],
+      ['2026-11-26', '11-26', 'partial', 2],
     ],
   );
+  assert.equal(read.days[0]?.day, '2026-08-29');
 });
 
-void test('an unexpected answer leaves the section unavailable', async () => {
+void test('in UTC the days are cut at UTC midnight', async () => {
+  const urls = serve(lastDays([]));
+  await getSellersOnlineHistory(NOW, 'UTC');
+  const buckets = bucketsOf(urls[0]!);
+  assert.equal(buckets.at(-1)?.start, Date.UTC(2026, 10, 26));
+  assert.equal(buckets[0]?.start, Date.UTC(2026, 10, 26) - 89 * DAY);
+});
+
+void test('an answer that does not match the asked buckets leaves the section unavailable', async () => {
   const { coveredSlots: _covered, ...missing } = finalDay;
-  for (const answer of [
-    body({ days: 30 }),
-    body({ history: {} }),
-    body({ history: [{ ...finalDay, state: 'unknown' }] }),
-    body({ history: [{ ...finalDay, averageOnline: '1' }] }),
-    body({ history: [{ ...finalDay, day: 'yesterday' }] }),
-    body({ history: [{ ...finalDay, averageOnline: null }] }),
-    body({ history: [{ ...finalDay, peak: null }] }),
-    body({ history: [missing] }),
-    body({ history: [{ ...finalDay, peak: -1 }] }),
-    body({ history: [{ ...finalDay, coveredSlots: 1.5 }] }),
-    body({ history: [{ ...finalDay, expectedSlots: 0 }] }),
-    body({ history: [{ ...pendingDay, peak: 1 }] }),
-    body({ history: [finalDay, unwatchedDay] }),
-    body({ history: [finalDay, finalDay] }),
-    body({ history: [today, pendingDay] }),
-    body({ history: Array(91).fill(finalDay) }),
-    body({ pad: 'x'.repeat(DISCOVERY_READ_LIMITS.maxResponseBytes) }),
-  ]) {
-    serve(answer);
-    assert.deepEqual(await getSellersOnlineHistory(), {
-      days: [],
-      error: true,
-    });
+  const shift = (buckets: Bucket[]) =>
+    lastDays([])(buckets).map((entry) => ({
+      ...entry,
+      start: entry.start + HOUR,
+    }));
+  for (const [entries, extra] of [
+    [lastDays([{ ...finalDay, state: 'unknown' }]), {}],
+    [lastDays([{ ...finalDay, averageOnline: '1' }]), {}],
+    [lastDays([{ ...finalDay, averageOnline: null }]), {}],
+    [lastDays([{ ...finalDay, peak: null }]), {}],
+    [lastDays([missing]), {}],
+    [lastDays([{ ...finalDay, peak: -1 }]), {}],
+    [lastDays([{ ...finalDay, coveredSlots: 1.5 }]), {}],
+    [lastDays([{ ...finalDay, expectedSlots: 0 }]), {}],
+    [lastDays([{ ...pendingDay, peak: 1 }]), {}],
+    [(buckets: Bucket[]) => lastDays([])(buckets).slice(1), {}],
+    [(buckets: Bucket[]) => lastDays([])(buckets).reverse(), {}],
+    [shift, {}],
+    [lastDays([]), { history: {} }],
+    [lastDays([]), { start: 0 }],
+    [lastDays([]), { end: 0 }],
+    [lastDays([]), { pad: 'x'.repeat(DISCOVERY_READ_LIMITS.maxResponseBytes) }],
+  ] as const) {
+    serve(entries, extra);
+    assert.deepEqual(await history(), { days: [], error: true });
   }
-  serve(body(), 503);
-  assert.equal((await getSellersOnlineHistory()).error, true);
+  serve(lastDays([]), {}, 503);
+  assert.equal((await history()).error, true);
 });
 
 void test('final days are bars, pending days are gaps and today is marked so far', async () => {
-  const points = sellersOnlinePoints(await parsed(body().history));
+  serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
+  const points = sellersOnlinePoints((await history()).days.slice(-4));
   assert.deepEqual(
     points.map(({ day, tick, value, amount }) => [day, tick, value, amount]),
     [
-      ['2026-11-23', '23', 1.1111, 1.1111],
-      ['2026-11-24', '24', 1.3993, 1.3993],
-      ['2026-11-25', '25', null, null],
-      ['2026-11-26', '26', 2, 2],
+      ['2026-11-23', '11-23', 1.1111, 1.1111],
+      ['2026-11-24', '11-24', 1.3993, 1.3993],
+      ['2026-11-25', '11-25', null, null],
+      ['2026-11-26', '11-26', 2, 2],
     ],
   );
   assert.deepEqual(
@@ -133,13 +181,25 @@ void test('final days are bars, pending days are gaps and today is marked so far
       'peak 2 · no index heartbeat',
       'peak 2 · 288 of 288 slots watched',
       'pending',
-      'so far · peak 2 · 223 of 225 slots watched',
+      'so far · peak 2 · 189 of 189 slots watched',
     ],
   );
 });
 
+void test('a day still settling after midnight keeps the history available', async () => {
+  const settling = { ...finalDay, state: 'partial' };
+  serve(lastDays([settling, { ...today, expectedSlots: 1 }]));
+  const read = await history();
+  assert.equal(read.error, false);
+  assert.deepEqual(
+    read.days.slice(-2).map((day) => day.state),
+    ['partial', 'partial'],
+  );
+});
+
 void test('the headline averages the full days shown', async () => {
-  const days = await parsed(body().history);
+  serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
+  const days = (await history()).days.slice(-4);
   assert.deepEqual(sellersOnlineSummary(days), {
     average: 1.255,
     fullDays: 2,
@@ -153,14 +213,14 @@ void test('the headline averages the full days shown', async () => {
 void test('an empty past day the index did not watch is a gap, not a zero', async () => {
   const quiet = {
     ...finalDay,
-    day: '2026-11-22',
     averageOnline: 0,
     peak: 0,
     nodeSlots: 0,
     coveredSlots: 0,
   };
-  const watchedQuiet = { ...quiet, day: '2026-11-21', coveredSlots: 288 };
-  const days = await parsed([watchedQuiet, quiet, finalDay]);
+  const watchedQuiet = { ...quiet, coveredSlots: 288 };
+  serve(lastDays([watchedQuiet, quiet, finalDay]));
+  const days = (await history()).days.slice(-3);
   assert.deepEqual(
     sellersOnlinePoints(days).map(({ value, detail }) => [value, detail]),
     [
@@ -184,7 +244,8 @@ void test('today stays marked so far before its first heartbeat', async () => {
     coveredSlots: 0,
     expectedSlots: 1,
   };
-  const [point] = sellersOnlinePoints(await parsed([early]));
+  serve(lastDays([early]));
+  const point = sellersOnlinePoints((await history()).days).at(-1);
   assert.deepEqual(
     [point?.value, point?.detail],
     [null, 'so far · no index heartbeat'],

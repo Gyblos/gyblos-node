@@ -5,6 +5,7 @@ import {
   type CoverageState,
 } from './constants';
 import { fetchBoundedJson } from './fetch-json';
+import { calendarDays, windowQuery, windowSlots, type Slot } from './range';
 import type { SellersOnlineDay } from './sellers-online';
 import { list, record, SourceShapeError, text } from './validate';
 
@@ -32,11 +33,10 @@ function count(value: unknown, where: string, integer = true) {
   return value;
 }
 
-function parseDay(raw: unknown): SellersOnlineDay {
+function parseDay(raw: unknown, slot: Slot): SellersOnlineDay {
   const source = record(raw, 'network day');
-  const day = text(source.day, 'network day.day');
   const state = HISTORY_STATES.find((option) => option === source.state);
-  if (!SELLERS_ONLINE.isoDay.test(day) || !state)
+  if (source.start !== slot.start || source.end !== slot.end || !state)
     throw new SourceShapeError('network day');
   const pending = state === COVERAGE_STATES.PENDING;
   const [averageOnline, peak, coveredSlots] = METRICS.map((field) => {
@@ -54,7 +54,8 @@ function parseDay(raw: unknown): SellersOnlineDay {
   );
   if (!expectedSlots) throw new SourceShapeError('network day.expectedSlots');
   return {
-    day,
+    day: slot.day,
+    tick: slot.tick,
     state,
     averageOnline: averageOnline ?? null,
     peak: peak ?? null,
@@ -63,27 +64,21 @@ function parseDay(raw: unknown): SellersOnlineDay {
   };
 }
 
-function checkOrder(days: readonly SellersOnlineDay[]) {
-  if (days.length > SELLERS_ONLINE.fetchDays)
-    throw new SourceShapeError(`${HISTORY} length`);
-  days.forEach((day, index) => {
-    const previous = days[index - 1];
-    if (
-      (previous && previous.day >= day.day) ||
-      (day.state === COVERAGE_STATES.PARTIAL && index !== days.length - 1)
-    )
-      throw new SourceShapeError(`${HISTORY} order`);
-  });
-}
-
-export async function getSellersOnlineHistory(): Promise<SellersOnlineHistory> {
+export async function getSellersOnlineHistory(
+  now: number,
+  zone: string,
+): Promise<SellersOnlineHistory> {
   try {
-    const url = `${DISCOVERY_URL}${SELLERS_ONLINE.path}?days=${SELLERS_ONLINE.fetchDays}`;
+    const window = calendarDays(SELLERS_ONLINE.fetchDays, now, zone);
+    const slots = windowSlots(window, zone, now);
+    const url = `${DISCOVERY_URL}${SELLERS_ONLINE.path}${windowQuery(window)}`;
     const source = record(await fetchBoundedJson(url, HISTORY), HISTORY);
-    if (source.days !== SELLERS_ONLINE.fetchDays)
-      throw new SourceShapeError(`${HISTORY} days`);
-    const days = list(source.history, `${HISTORY}.history`).map(parseDay);
-    checkOrder(days);
+    if (source.start !== window.start || source.end !== window.end)
+      throw new SourceShapeError(`${HISTORY} window`);
+    const history = list(source.history, `${HISTORY}.history`);
+    if (history.length !== slots.length)
+      throw new SourceShapeError(`${HISTORY} length`);
+    const days = history.map((raw, index) => parseDay(raw, slots[index]!));
     return { days, error: false };
   } catch {
     return { days: [], error: true };
