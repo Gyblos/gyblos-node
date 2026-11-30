@@ -337,6 +337,17 @@ void test('model catalog rows name one model and show a mode only for the model 
   );
 });
 
+void test('the catalog context filter offers thresholds below 128K for short-context offers', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/catalog-filters.ts',
+    'utf8',
+  );
+  assert.match(
+    source,
+    /'Any context': 0,\s*'32K\+': 32768,\s*'64K\+': 65536,\s*'128K\+': 131072,\s*'256K\+': 262144/,
+  );
+});
+
 void test('spending limit actions share the compact action button', async () => {
   const source = await readFile(
     'apps/desktop/src/ui/SpendingLimits.tsx',
