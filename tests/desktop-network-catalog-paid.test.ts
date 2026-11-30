@@ -13,6 +13,7 @@ import {
   CATALOG_DIAGNOSTICS,
   readAnnouncements,
 } from '@gyblos/desktop/network-catalog-reader';
+import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -21,6 +22,7 @@ import {
   jsonResponse,
   sellersBody,
 } from './support/discovery-fixture';
+import { PUBLIC_TEST_NOW } from './support/public-records';
 
 // One seller of qwen3:0.6b at this price, in atomic devnet USDC per million tokens.
 async function priced(input: string, output: string, modelId = 'qwen3:0.6b') {
@@ -387,6 +389,76 @@ void test('failed continuation pages keep verified listings and emit one content
     assert.equal(records.length, 1);
     assert.ok(
       !records[0]?.includes(canary) && !records[0]?.includes(found.modelId),
+    );
+  } finally {
+    stop.abort();
+  }
+});
+
+void test('a selected later-page offer whose listing expired is found again when its seller renews it', async () => {
+  const { createCatalogSession, createOfferResolver } =
+    await import('@gyblos/desktop/network-catalog-session');
+  const source = await discoverySeller({
+    modelId: 'synthetic-paged-model',
+    presenceLifetimeMs: 1_000,
+  });
+  const catalog = {
+    ...source.catalog,
+    models: source.catalog.models.map((model) => ({
+      ...model,
+      pricing: {
+        ...model.pricing,
+        network: DEVNET,
+        asset: DEVNET_USDC,
+        inputAtomicPerMtok: '26000',
+        outputAtomicPerMtok: '104000',
+      },
+    })),
+  };
+  const signedCatalog = await signPublicV2(catalog, source.signer);
+  const first = await source.presenceFor(catalog);
+  const renewed = await signPublicV2(
+    {
+      ...first.record,
+      kind: PUBLIC_RECORD_KINDS.PRESENCE,
+      sequence: 3,
+      issuedAt: PUBLIC_TEST_NOW + 2_000,
+      expiresAt: PUBLIC_TEST_NOW + 62_000,
+    },
+    source.signer,
+  );
+  const other = await priced('1', '2', 'synthetic-paged-model');
+  let presence = first;
+  let clock = DISCOVERY_NOW;
+  const fetch = async (url: string) => {
+    const target = new URL(url);
+    if (target.pathname.endsWith('/models'))
+      return jsonResponse(200, {
+        models: [{ id: 'synthetic-paged-model', sellers: 2 }],
+        generatedAt: clock,
+      });
+    return jsonResponse(
+      200,
+      target.searchParams.get('cursor') === null
+        ? sellersBody([other.signed], 'next-page')
+        : sellersBody([{ catalog: signedCatalog, presence }]),
+    );
+  };
+  const stop = new AbortController();
+  const browse = createCatalogSession(fetch, () => clock, stop.signal);
+  const search = createCatalogSession(fetch, () => clock, stop.signal);
+  const current = createOfferResolver(browse, search);
+  try {
+    const offer = (await search.lookup('synthetic-paged-model')).models.find(
+      (item) => item.inputAtomicPerMtok === '26000',
+    );
+    assert.ok(offer?.offerId);
+    clock = PUBLIC_TEST_NOW + 5_000;
+    presence = renewed;
+    assert.equal(search.resolve(offer.offerId), undefined);
+    assert.equal(
+      (await current(offer.offerId))?.nodeId,
+      signedCatalog.record.nodeId,
     );
   } finally {
     stop.abort();

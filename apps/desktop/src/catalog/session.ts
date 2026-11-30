@@ -112,23 +112,33 @@ function createCatalogView(
     pending = { query: model, controller, result };
     return result;
   }
+  function browse() {
+    const current = now();
+    if (pending?.query === '') return pending.result;
+    if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
+    nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
+    return load('');
+  }
+  function resolve(offerId: string) {
+    if (closed || !summary().models.some((model) => model.offerId === offerId))
+      return undefined;
+    const choice = choices.get(offerId);
+    return choice ? { ...choice } : undefined;
+  }
   return {
     summary,
-    browse() {
-      const current = now();
-      if (pending?.query === '') return pending.result;
-      if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
-      nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-      return load('');
-    },
-    resolve(offerId: string) {
+    browse,
+    resolve,
+    async refresh(offerId: string) {
+      const query = snapshot.query;
       if (
         closed ||
-        !summary().models.some((model) => model.offerId === offerId)
+        !choices.has(offerId) ||
+        (pending !== null && pending.query !== query)
       )
         return undefined;
-      const choice = choices.get(offerId);
-      return choice ? { ...choice } : undefined;
+      await (query ? load(query) : browse());
+      return resolve(offerId);
     },
     lookup(model: string) {
       return validCatalogQuery(model)
@@ -154,5 +164,21 @@ export function createCatalogSession(
       return auto.lookup(model);
     },
     resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
+    refresh: async (id: string) =>
+      (await visible.refresh(id)) ?? (await auto?.refresh(id)),
+  };
+}
+
+export function createOfferResolver(
+  catalog: ReturnType<typeof createCatalogSession>,
+  search: ReturnType<typeof createCatalogSession>,
+) {
+  const resolve = (offerId: string) =>
+    catalog.resolve(offerId) ?? search.resolve(offerId);
+  return async (offerId: string) => {
+    const found = resolve(offerId) ?? (await search.refresh(offerId));
+    if (found) return found;
+    await catalog.browse();
+    return resolve(offerId);
   };
 }
