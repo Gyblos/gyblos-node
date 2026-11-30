@@ -151,6 +151,7 @@ void test('an answer that does not match the asked buckets leaves the section un
     [(buckets: Bucket[]) => lastDays([])(buckets).slice(1), {}],
     [(buckets: Bucket[]) => lastDays([])(buckets).reverse(), {}],
     [shift, {}],
+    [lastDays([today, finalDay]), {}],
     [lastDays([]), { history: {} }],
     [lastDays([]), { start: 0 }],
     [lastDays([]), { end: 0 }],
