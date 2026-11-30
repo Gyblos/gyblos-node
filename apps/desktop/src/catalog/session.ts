@@ -151,7 +151,8 @@ export function createCatalogSession(
     visible: new Map<string, string>(),
     auto: new Map<string, string>(),
   };
-  const renewedAt = new Map<string, number>();
+  let renewed:
+    { query: string; until: number; done: Promise<NetworkCatalog> } | undefined;
   const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
     if (catalog.state === CATALOG_STATE.ERROR) return catalog;
     held.clear();
@@ -180,10 +181,13 @@ export function createCatalogSession(
       const query = listed.visible.get(id) ?? listed.auto.get(id);
       if (query === undefined) return undefined;
       const current = now();
-      if (!freshUntil(current, renewedAt.get(query) ?? 0)) {
-        renewedAt.set(query, current + NETWORK_CATALOG.REFRESH_MS);
-        await renewal.lookup(query);
-      }
+      if (renewed?.query !== query || !freshUntil(current, renewed.until))
+        renewed = {
+          query,
+          until: current + NETWORK_CATALOG.REFRESH_MS,
+          done: renewal.lookup(query),
+        };
+      await renewed.done;
       return renewal.resolve(id);
     },
   };

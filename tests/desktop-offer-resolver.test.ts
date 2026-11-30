@@ -17,11 +17,12 @@ import {
 import { PUBLIC_TEST_NOW } from './support/public-records';
 
 const MODEL = 'synthetic-paged-model';
+const OTHER = 'synthetic-other-model';
 const payer = '11111111111111111111111111111111';
 
-async function seller(lifetimeMs: number) {
+async function seller(lifetimeMs: number, modelId = MODEL) {
   const source = await discoverySeller({
-    modelId: MODEL,
+    modelId,
     presenceLifetimeMs: lifetimeMs,
   });
   return async (input: string, sequence: number, renewed = false) => {
@@ -64,6 +65,8 @@ async function pagedOffer() {
     await import('@gyblos/desktop/network-catalog-session');
   const expiring = await seller(1_000);
   let later = [await expiring('26000', 1)];
+  const elsewhere = await seller(1_000, OTHER);
+  let others = [await elsewhere('26000', 1)];
   const sibling = await (await seller(60_000))('27000', 1);
   const first = await (await seller(60_000))('1', 1);
   let clock = DISCOVERY_NOW;
@@ -80,6 +83,7 @@ async function pagedOffer() {
     const model = target.searchParams.get('model') ?? '';
     await held.get(model);
     if (failing) return jsonResponse(503, { error: 'unavailable' });
+    if (model === OTHER) return jsonResponse(200, sellersBody(others));
     if (model !== MODEL) return jsonResponse(200, sellersBody([]));
     return jsonResponse(
       200,
@@ -118,8 +122,11 @@ async function pagedOffer() {
     stop,
     async expire(renewAt?: string) {
       clock = PUBLIC_TEST_NOW + 5_000;
-      if (renewAt !== undefined) later = [await expiring(renewAt, 3, true)];
-      else failing = true;
+      if (renewAt === undefined) failing = true;
+      else {
+        later = [await expiring(renewAt, 3, true)];
+        others = [await elsewhere(renewAt, 3, true)];
+      }
     },
   };
 }
@@ -161,19 +168,19 @@ void test('refreshing an expired offer leaves a search for another model in flig
   const paged = await pagedOffer();
   let release = () => {};
   paged.held.set(
-    'synthetic-other-model',
+    OTHER,
     new Promise<void>((resolve) => {
       release = resolve;
     }),
   );
   try {
     await paged.expire('26000');
-    const pending = paged.search.lookup('synthetic-other-model');
+    const pending = paged.search.lookup(OTHER);
     assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
     release();
     const result = await pending;
-    assert.equal(result.query, 'synthetic-other-model');
-    assert.equal(result.state, CATALOG_STATE.EMPTY);
+    assert.equal(result.query, OTHER);
+    assert.equal(result.state, CATALOG_STATE.READY);
   } finally {
     release();
     paged.stop.abort();
@@ -194,6 +201,35 @@ void test('a failed refresh keeps the other listed offers and is not repeated at
       paged.search.resolve(paged.siblingId)?.nodeId,
       paged.siblingNodeId,
     );
+  } finally {
+    paged.stop.abort();
+  }
+});
+
+void test('two reads of the same expired offer at once both find it again', async () => {
+  const paged = await pagedOffer();
+  try {
+    await paged.expire('26000');
+    const [one, two] = await Promise.all([
+      paged.current(paged.offerId),
+      paged.current(paged.offerId),
+    ]);
+    assert.equal(one?.nodeId, paged.nodeId);
+    assert.equal(two?.nodeId, paged.nodeId);
+  } finally {
+    paged.stop.abort();
+  }
+});
+
+void test('refreshing an offer from another query does not hide the first one again', async () => {
+  const paged = await pagedOffer();
+  try {
+    const otherId = (await paged.search.lookup(OTHER, true)).models[0]?.offerId;
+    assert.ok(otherId);
+    await paged.expire('26000');
+    assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
+    assert.ok(await paged.current(otherId));
+    assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
   } finally {
     paged.stop.abort();
   }
