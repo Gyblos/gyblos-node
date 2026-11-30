@@ -66,6 +66,6 @@ export function windowsSigning(settings: Environment) {
         'RFC3161',
         file,
       ],
-      { stdio: ['ignore', 'inherit', 'inherit'] },
+      { env: settings, stdio: ['ignore', 'inherit', 'inherit'] },
     );
 }

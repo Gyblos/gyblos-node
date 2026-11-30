@@ -120,7 +120,7 @@ jobs:
     outputs:
       signed: ${{ env.SIGNING }}
     env:
-      SIGNING: ${{ github.event_name != 'pull_request' && (vars.WINDOWS_SIGNING_STORETYPE != '' || vars.WINDOWS_SIGNING_KEYSTORE != '' || vars.WINDOWS_SIGNING_ALIAS != '') }}
+      SIGNING: ${{ github.event_name != 'pull_request' && (vars.WINDOWS_SIGNING_STORETYPE != '' || vars.WINDOWS_SIGNING_KEYSTORE != '' || vars.WINDOWS_SIGNING_ALIAS != '' || secrets.WINDOWS_SIGNING_STOREPASS != '' || secrets.WINDOWS_SIGNING_KEYPASS != '' || secrets.AZURE_TENANT_ID != '' || secrets.AZURE_CLIENT_ID != '' || secrets.AZURE_CLIENT_SECRET != '') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
