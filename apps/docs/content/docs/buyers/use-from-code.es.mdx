@@ -99,7 +99,7 @@ Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y her
 vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
 canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
 vendedor para ese modelo, es el límite de respuesta del comprador; si luego todos los vendedores gratuitos
-rechazan la solicitud y responde uno de pago, la respuesta igual se corta en 4.096. `context_length` aparece
+rechazan la solicitud y responde uno de pago, la respuesta se corta en ese límite o en 4.096, el que sea menor. `context_length` aparece
 solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
 8.192 tokens descrito arriba.
 
