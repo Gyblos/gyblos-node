@@ -33,13 +33,13 @@ Node 24.22.1+ and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # typecheck + workers:check + lint + test:all; run before every PR
+pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; run before every PR
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + db:check
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)
 pnpm test:lab       # lab suites tests/lab/
 pnpm tooling:test   # boundary checker and lint rule tests
-pnpm docs:build && pnpm docs:test  # docs site tests (CI's docs job, not in pnpm check); run when apps/docs or its dependencies change
+pnpm docs:build && pnpm docs:test  # docs site validation; part of pnpm check and CI's docs job
 pnpm format         # prettier --write, sorts imports
 pnpm workers:check  # wrangler dry-run bundles of the collector and discovery Workers
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
