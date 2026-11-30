@@ -80,7 +80,7 @@ type FreeChatExecutor = (
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
-export type ChatExecutors = {
+type ChatExecutors = {
   execute: FreeChatExecutor;
   stream?: FreeChatStreamExecutor;
 };
