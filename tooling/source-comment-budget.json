@@ -1825,7 +1825,7 @@
   "tests/receipt-vectors.test.ts": 1,
   "tests/relay-config.test.ts": 3,
   "tests/relay-only-loopback.test.ts": 3,
-  "tests/release-image.test.ts": 7,
+  "tests/release-image.test.ts": 6,
   "tests/remote-readiness.test.ts": 4,
   "tests/retained-receipts.test.ts": 1,
   "tests/role-isolation.test.ts": 2,
