@@ -90,6 +90,21 @@ void test('unrelated build parameters are not build composition', async () => {
   );
 });
 
+void test('same-app asset entrypoints are validated without source inventory membership', async () => {
+  await fixture(
+    sources({
+      'apps/desktop/scripts/build.ts':
+        "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts', 'src/styles.css'] });",
+      'apps/desktop/src/main.ts': 'export const value = 1;',
+      'apps/desktop/src/styles.css': 'body { color: black; }',
+    }),
+    async (files, root) => {
+      const result = await analyze(files, root);
+      assert.deepEqual(result.entries, []);
+    },
+  );
+});
+
 void test('package helpers cannot hide build composition', async () => {
   await fixture(
     sources({

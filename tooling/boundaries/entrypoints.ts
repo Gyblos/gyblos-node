@@ -285,7 +285,6 @@ export async function crossAppEntrypointEntries(
   root: string,
 ): Promise<BoundaryEntry[]> {
   const entries: BoundaryEntry[] = [];
-  const inventory = new Set(files);
   for (const source of files.filter((file) =>
     COMPOSITION_SOURCE_PATH.test(file),
   )) {
@@ -308,8 +307,6 @@ export async function crossAppEntrypointEntries(
       } catch {
         throw new Error(`Cannot statically analyze entry points in ${source}.`);
       }
-      if (!inventory.has(target))
-        throw new Error(`Cannot validate entry points in ${source}.`);
       let safe = false;
       try {
         safe = await isSafeSource(root, target);
