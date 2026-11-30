@@ -16,6 +16,7 @@ import {
   type InspectBuyerChannel,
 } from './channel-eligibility-http';
 import { CHAT_ROUTES } from './constants';
+import { cancelQueuedRequest, type QueuedChats } from './queued-cancellation';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export interface BuyerDesktopOptions {
@@ -125,6 +126,7 @@ function metadataRequest(
       .writeHead(HTTP_STATUS.ok, {
         'content-type': 'application/json',
         'cache-control': 'no-store',
+        [BUYER_API.CANCEL_QUEUED_HEADER]: BUYER_API.CANCEL_QUEUED_PATH,
         ...(reconcilePool && {
           [BUYER_API.RECONCILE_POOL_HEADER]: BUYER_API.RECONCILE_POOL_PATH,
         }),
@@ -215,12 +217,24 @@ export function createDesktopApi(
     'preparePaidChat' | 'reconcilePool' | 'inspectChannel'
   > = {},
 ) {
+  const pending: QueuedChats = new Map();
   return {
+    pending,
     async handled(
       request: IncomingMessage,
       response: ServerResponse,
       owner: boolean,
     ) {
+      if (
+        cancelQueuedRequest(
+          request,
+          response,
+          authenticated && owner,
+          policy,
+          pending,
+        )
+      )
+        return true;
       if (request.url === BUYER_API.CHANNEL_ELIGIBILITY_PATH) {
         await inspectChannelRequest(
           request,
