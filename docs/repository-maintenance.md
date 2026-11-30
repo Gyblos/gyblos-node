@@ -67,7 +67,10 @@ Windows jobs) succeeded or was skipped.
   its desktop tests. A Windows-only rerun uses the same run's latest package
   attempt if it succeeded and its artifact is still available. If the package
   was rebuilt without rerunning Windows, or the artifact expired, rerun all CI
-  jobs to build and test the same package.
+  jobs to build and test the same package. After a package failure, rerun all
+  failed jobs so Linux retries the build. A Windows-only retry can wait up to 19
+  minutes 30 seconds because a previous failure and a replacement job that
+  GitHub has yet to list look the same to the Windows runner.
 - **Security** scans every commit a PR or push introduces with Gitleaks default
   rules, full redaction and no allowlist or baseline. Its dependency audit
   includes development dependencies and blocks high and critical advisories; an
