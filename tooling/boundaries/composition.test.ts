@@ -317,6 +317,10 @@ const FAIL_CLOSED = [
     "import { build } from 'esbuild'; process.chdir('../..'); await build({ entryPoints: ['apps/node/src/buyer-worker.ts'] });",
   ],
   [
+    'namespace module factories',
+    "import * as module from 'node:module'; const { createRequire: cr } = module; const load = cr(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
     'injected input files',
     "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], inject: ['../buyer/src/desktop-worker.ts'] });",
   ],

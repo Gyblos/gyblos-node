@@ -33,6 +33,13 @@ function createRequireNames(sourceFile: ts.SourceFile): Set<string> {
     )
       continue;
     if (statement.importClause?.isTypeOnly) continue;
+    if (
+      statement.importClause?.name !== undefined ||
+      ts.isNamespaceImport(
+        statement.importClause?.namedBindings as ts.NamedImportBindings,
+      )
+    )
+      throw new Error('Cannot statically analyze an esbuild reference.');
     const namedBindings = statement.importClause?.namedBindings;
     if (namedBindings === undefined || !ts.isNamedImports(namedBindings))
       continue;
