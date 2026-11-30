@@ -9,19 +9,20 @@ The rules are in `AGENTS.md` (Tests, Safety and privacy, Workflow and merges,
 Worktrees, Vault and decisions). This skill gives the commands and templates. If
 they disagree, `AGENTS.md` wins.
 
-## 1. Start in your own detached worktree
+## 1. Start in your own isolated worktree
 
 ```sh
 git -C <checkout> fetch origin
-git -C <checkout> worktree add --detach <path> origin/develop
+git -C <checkout> worktree add --no-track -b <prefix>/<topic> <path> origin/develop
 cd <path>
-git switch -c <prefix>/<topic>      # only when you will push a branch
 pnpm install --frozen-lockfile
 ```
 
-Never work in the shared checkout or another agent's worktree. Never delete a
-worktree or branch you did not create; as a sub-agent, never delete your own
-either: report its path.
+A writer worktree stays on its task branch; a detached HEAD is for reviewers
+and other read-only workflows that never switch to a branch. Never work in the
+shared checkout or another agent's worktree. Never delete a worktree or branch
+you did not create; as a sub-agent, never delete your own either: report its
+path.
 
 ## 2. Red, then green (behavior changes)
 
@@ -62,17 +63,17 @@ Not verified: <anything not run, and why>
 
 ## 4. Three independent read-only reviews
 
-Every substantive PR gets three reviewers, each in its own detached worktree at
-the PR head, with no write access to the PR branch. Give each the PR number and
-head SHA, not your own conclusions.
+Every substantive PR gets three reviewers, each in its own worktree at the PR
+head with a detached HEAD and no write access to the PR branch. Give each the
+PR number and head SHA, not your own conclusions.
 
 Shared preamble for every reviewer prompt:
 
 ```text
 Review PR #<n> in Gyblos/gyblos-node at head <SHA>. Read-only: create your own
-detached worktree at that SHA, do not edit, commit, push, comment, merge or
-delete anything, and do not run gate:*, funding, devnet or deploy commands, or
-read a real .local/. Read AGENTS.md first. Report findings as
+worktree at that SHA with a detached HEAD, do not edit, commit, push, comment,
+merge or delete anything, and do not run gate:*, funding, devnet or deploy
+commands, or read a real .local/. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.

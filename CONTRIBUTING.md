@@ -38,13 +38,12 @@ git clone https://github.com/YOUR-USER/gyblos-node.git
 cd gyblos-node
 git remote add upstream https://github.com/Gyblos/gyblos-node.git
 git fetch upstream
-git worktree add --detach ../gyblos-contribution upstream/develop
+git worktree add --no-track -b feat/describe-the-change ../gyblos-contribution upstream/develop
 cd ../gyblos-contribution
-git switch -c feat/describe-the-change
 ```
 
 `origin` is your fork; `upstream` is the authoritative repository. Use a prefix
-such as `feat/` or `fix/`. A separate worktree per task keeps unrelated changes
+such as `feat/` or `fix/`. An isolated worktree per task keeps unrelated changes
 apart.
 
 Set the public Git author identity you want before committing. GitHub provides
