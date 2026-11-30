@@ -1,4 +1,3 @@
-// Guards that the catalog context filter offers only the context sizes sellers publish.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
