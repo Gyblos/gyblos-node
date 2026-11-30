@@ -16,7 +16,10 @@ secret of the `desktop-signing` environment.
 Every secret and variable on this page goes in a GitHub environment, never in
 repository secrets: anyone who can push a branch could read repository secrets
 from a workflow they edit. Only the signing jobs name the environment, and only
-outside pull requests.
+outside pull requests. A release reaches the desktop workflow through
+`release-seller-image.yml`, which passes each secret by name; GitHub gives a
+reusable workflow an empty value for any environment secret its caller does not
+pass, so a new signing secret goes in both workflows.
 
 1. Open **Settings > Environments** and create `desktop-signing` (a release run
    may already have created it, empty).

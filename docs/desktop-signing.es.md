@@ -17,7 +17,11 @@ secreto del environment `desktop-signing`.
 Todos los secretos y variables de esta página van en un environment de GitHub,
 nunca en los secretos del repositorio: cualquiera que pueda subir una rama
 podría leer los secretos del repositorio desde un workflow que edite. Solo los
-jobs que firman nombran el environment, y solo fuera de los pull requests.
+jobs que firman nombran el environment, y solo fuera de los pull requests. Un
+release llega al workflow de escritorio a través de `release-seller-image.yml`,
+que pasa cada secreto por nombre; GitHub entrega un valor vacío a un workflow
+reutilizable por cada secreto del environment que su llamador no pase, así que
+un secreto de firma nuevo va en ambos workflows.
 
 1. Abre **Settings > Environments** y crea `desktop-signing` (puede que una
    ejecución de release ya lo haya creado, vacío).

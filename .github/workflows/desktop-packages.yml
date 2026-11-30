@@ -13,6 +13,27 @@ on:
         description: Release tag (vX.Y.Z...) whose GitHub release receives the packages.
         type: string
         required: true
+    secrets:
+      MACOS_CERTIFICATE:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER_ID:
+        required: false
+      WINDOWS_SIGNING_STOREPASS:
+        required: false
+      WINDOWS_SIGNING_KEYPASS:
+        required: false
+      AZURE_TENANT_ID:
+        required: false
+      AZURE_CLIENT_ID:
+        required: false
+      AZURE_CLIENT_SECRET:
+        required: false
 
 permissions:
   contents: read

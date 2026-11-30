@@ -27,7 +27,7 @@ void test('the desktop app is packaged after the release exists and signs only o
   assert.match(
     workflow,
     new RegExp(
-      `desktop:\\n {4}needs: publish\\n {4}uses: \\./\\.github/workflows/desktop-packages\\.yml\\n {4}with:\\n {6}tag: \\$\\{\\{ github\\.ref_name \\}\\}\\n {4}permissions:\\n {6}contents: write\\n`,
+      `desktop:\\n {4}needs: publish\\n {4}uses: \\./\\.github/workflows/desktop-packages\\.yml\\n {4}with:\\n {6}tag: \\$\\{\\{ github\\.ref_name \\}\\}\\n {4}secrets:\\n${DESKTOP_SIGNING_SECRETS.map((name) => ` {6}${name}: \\$\\{\\{ secrets\\.${name} \\}\\}\\n`).join('')} {4}permissions:\\n {6}contents: write\\n`,
     ),
   );
   const desktop = read('.github/workflows/desktop-packages.yml');
@@ -59,9 +59,11 @@ void test('the desktop app is packaged after the release exists and signs only o
       "${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}",
     ],
   );
-  assert.doesNotMatch(
-    desktop,
-    /id-token|workflow_call:\n(?:.*\n)*? {4}secrets:/,
+  assert.doesNotMatch(desktop, /id-token/);
+  assert.ok(
+    desktop.includes(
+      `    secrets:\n${DESKTOP_SIGNING_SECRETS.map((name) => `      ${name}:\n        required: false\n`).join('')}`,
+    ),
   );
   const gates = [...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm)].map(
     (match) => match[1],
