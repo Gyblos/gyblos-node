@@ -1,5 +1,6 @@
 // The context a route's sellers accept, read from their verified catalogs and presence (cached snapshots
 // reused) without asking any seller for a quote. /v1/models reports it so agents size prompts.
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   announcedContext,
   listedContexts,
@@ -19,7 +20,10 @@ import { verifyBuyerIdentity } from './identity';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { openDiscoveryRequest } from './quote-selection';
 import { verifiedSnapshots } from './selection';
-import type { StaticControlSeller } from './selection-config';
+import type {
+  BuyerSelectionConfig,
+  StaticControlSeller,
+} from './selection-config';
 
 export interface RouteLimits {
   contextTokens: number;
@@ -40,14 +44,12 @@ export function routeLimits(input: {
   open: boolean;
   paidAuto?: boolean;
   pinned?: string;
+  pinnedFallback?: boolean;
   now: number;
 }): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
     input.configured.has(seller.catalog.nodeId);
-  const sellers = input.pinned
-    ? input.sellers.filter((seller) => seller.catalog.nodeId === input.pinned)
-    : input.sellers;
-  const reached = [
+  const reached = (sellers: readonly KnownSeller[]) => [
     {
       request: input.request,
       sellers: sellers.filter(isConfigured),
@@ -63,11 +65,23 @@ export function routeLimits(input: {
         ]
       : []),
   ];
-  const contextTokens = announcedContext(reached.flatMap(listedContexts));
+  const pinned = input.pinned
+    ? input.sellers.filter((seller) => seller.catalog.nodeId === input.pinned)
+    : input.sellers;
+  const contextTokens = announcedContext(
+    reached(input.pinnedFallback ? input.sellers : pinned).flatMap(
+      listedContexts,
+    ),
+  );
   return contextTokens === undefined
     ? undefined
-    : { contextTokens, paidOnly: !reached.some(listedFree) };
+    : { contextTokens, paidOnly: !reached(pinned).some(listedFree) };
 }
+
+const pinnedFallback = (config: BuyerSelectionConfig) =>
+  config.session?.totalDepositAtomic !== undefined &&
+  config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
+  config.routing.allowPinnedFallback;
 
 export async function routeContext(
   prepared: PreparedSelection,
@@ -113,6 +127,7 @@ export async function routeContext(
     open,
     paidAuto: prepared.config.discovery?.paidAuto,
     pinned: prepared.config.pinnedNodeId,
+    pinnedFallback: pinnedFallback(prepared.config),
     now: now(),
   });
 }

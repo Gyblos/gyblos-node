@@ -156,6 +156,24 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
   );
 });
 
+void test('a pin that may fall back to another seller announces the smallest context among its replacements', () => {
+  const pin = seller(1, { contextTokens: 32_768 });
+  const replacement = seller(2, { contextTokens: 16_384 });
+  const free = seller(3, { contextTokens: 65_536, input: '0', output: '0' });
+  const limits = (pinnedFallback: boolean) =>
+    routeLimits({
+      request: request(),
+      sellers: [pin, replacement, free],
+      configured: new Set([nodeId(1), nodeId(2), nodeId(3)]),
+      open: false,
+      pinned: nodeId(1),
+      pinnedFallback,
+      now: NOW,
+    });
+  assert.deepEqual(limits(false), { contextTokens: 32_768, paidOnly: true });
+  assert.deepEqual(limits(true), { contextTokens: 16_384, paidOnly: true });
+});
+
 void test('a route context is computed once per period and shared by requests that arrive together', async () => {
   let clock = NOW;
   let calls = 0;
