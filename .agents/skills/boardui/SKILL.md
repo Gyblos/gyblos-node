@@ -1,76 +1,167 @@
 ---
 name: boardui
-description: >-
-  Build UIs with BoardUI, the React + Tailwind CSS v4 design system for
-  dashboards and agentic interfaces. Trigger whenever the user asks to build,
-  restyle, or extend UI in a project that uses BoardUI, mentions BoardUI
-  components or templates, or wants a dashboard, chart card, AI chat, form,
-  table, auth screen, or settings page built with it. Enforces: install real
-  BoardUI components instead of hand-building lookalikes, style only with
-  semantic tokens and composite type utilities, merge classes with cx(), and
-  let dark mode ride the tokens.
-metadata:
-  author: BoardUI
-  version: 2026.11.23
+description: Use the gyblos-node Explorer BoardUI and shadcn registry workflow. Use before changing apps/explorer UI, evaluating upstream BoardUI components in design/boardui, adopting upstream source into apps/explorer, or changing components/board or registry.json.
 ---
 
-# Building UIs with BoardUI
+# BoardUI in the Explorer
 
-BoardUI is a React + Tailwind CSS v4 design system for dashboards and agentic interfaces (Next.js first). Components install as source the user owns, under `components/`, with no runtime package. Free components cover the primitives and app shell; BoardUI Pro (one-time purchase, lifetime updates) unlocks chart cards, agent components, and full-page templates.
+This is the gyblos-node-specific BoardUI procedure. `AGENTS.md` owns the
+repository rules, and `apps/explorer/DESIGN.md` owns the shipped Explorer
+design. Upstream BoardUI documentation and examples are background only; when
+they disagree with those files, the repository sources win.
 
-This skill is the always-loaded knowledge: the catalog, the rules, and the patterns. For live component source, working snippets, and no-terminal installs, the BoardUI MCP server is the on-demand companion (see "Going deeper").
+## Sources of truth
 
-## The workflow
+- `apps/explorer/DESIGN.md`: the operative design contract for the Explorer
+  and for published `components/board` items.
+- `design/boardui/README.md`: the upstream catalog workspace, design-review
+  evidence, and evaluated component decisions.
+- `apps/explorer/boardui.json`: the path and import-alias configuration the
+  BoardUI CLI reads when it writes upstream source into the Explorer package.
+- `apps/explorer/boardui/`: upstream BoardUI source already installed and
+  adapted for the Explorer. `SOURCES.txt` records provenance and adaptations;
+  keep its license attribution intact.
+- `apps/explorer/components/board/`: reusable Gyblos board components.
+- `apps/explorer/registry.json`: the source definition for the public shadcn
+  registry. `apps/explorer/scripts/build-registry.ts` builds it into ignored
+  `public/r` output.
 
-Follow this loop whenever building UI in a BoardUI project. Do not skip step 3: never hand-write a lookalike of a component the registry already ships.
+## Before changing Explorer UI
 
-1. **Detect setup.** If the project has no `styles/theme.css` and no `utils/cx.ts`, BoardUI is not initialized. Run `npx boardui@latest init -y` once (installs Tailwind v4 + runtime deps, writes styles/, utils/, and the always-on agent rules), then wire the stylesheet import it prints.
-2. **Discover.** Component names are exact. Look them up in [references/components.md](references/components.md) (the full catalog with install commands and usage examples) instead of guessing. `npx boardui list` prints the free names.
-3. **Install, never rebuild.** `npx boardui@latest add <name> [more names] --yes` writes the source files and installs missing npm deps. Keep `--yes` (and `-y` on init): without a terminal the CLI cannot ask its questions, so it stops with exit code 1 instead. Registry dependencies resolve transitively, so installing `data-table` also brings the pieces it builds on.
-4. **Compose.** Import through the `@/` alias, e.g. `import { Button } from "@/components/base/buttons/button"`. Style only with the design rules below; page recipes live in [references/patterns.md](references/patterns.md).
-5. **Verify before finishing.** No raw palette classes, no hand-stacked type utilities, no `dark:` color overrides, classes merged with `cx()`. If any slipped in, fix them.
+1. Read `apps/explorer/DESIGN.md` and the relevant sections of
+   `design/boardui/README.md` before editing.
+2. Reuse an existing component from `components/board` when one fits. If none
+   fits, use an installed upstream primitive from `boardui/components` through
+   the existing Explorer wrappers or add a small reusable wrapper in
+   `components/board`. When upstream BoardUI already ships the missing piece,
+   adopt it through the workflow below instead of rebuilding it. Hand-build
+   only what no existing, installed or upstream component provides.
+3. Follow the Explorer contract for tokens, typography, surfaces, controls,
+   motion, loading, charts, responsive behavior and review coverage. Upstream
+   marketing defaults do not apply to the shipped Explorer.
+4. Keep the public registry in mind from the start. When the change touches a
+   reusable component, its registry dependencies, npm dependency pins, theme
+   tokens, font mappings, license files and published file closure are part of
+   the same change.
 
-## Design rules
+## Evaluating upstream BoardUI
 
-The authoritative always-on copy is installed into the project by init (an `AGENTS.md` fenced section plus `.cursor/rules/boardui.mdc`). The core, always:
+Use the catalog workspace, not the Explorer app, to survey upstream components:
 
-- **Color: semantic tokens only.** Never raw palette classes (`text-gray-500`, `bg-white`) or hex/oklch literals. Text: `text-text-primary` / `-secondary` / `-tertiary` / `-placeholder`. Surfaces: `bg-background-primary-default`, `bg-background-secondary-default` / `-hover`, page ground `bg-background-full`. Borders: `border-border-button-default`, hairlines `border-separator-border`. Icons: `text-foreground-icon-primary` through `-quaternary`. Charts: `chart-1` through `chart-5`. CTAs and selection: the `accent-50` to `accent-950` ramp.
-- **Dark mode is automatic.** Tokens flip via the `.dark` class on `<html>`. Never write `dark:` overrides with raw colors; if a pairing looks wrong in dark mode, pick a different token.
-- **Typography: composite utilities only.** `text-title-1-medium`, `text-title-2-medium`, `text-title-3-semibold`, `text-headline-medium`, `text-body-medium`, `text-body-regular`, `text-caption-1-semibold`, and friends set size, weight, line-height, and letter-spacing together. Never rebuild them from `text-sm font-medium leading-5`; if a style seems missing, check `styles/typography.css` first.
-- **Spacing and shape.** Stay on Tailwind's 4px scale; prefer flex/grid `gap` over per-child margins. Cards and panels: `rounded-3xl` with `border-border-button-default`. Inputs and menu rows: `rounded-md` to `rounded-xl`. Pills: `rounded-full`.
-- **Mechanics.** Merge classes with `cx()` from `@/utils/cx` (never plain clsx or string concat). Icons come from `@remixicon/react` as component references (`leadingIcon={RiAddLine}`), not rendered elements. Form components build on `react-aria-components`; extend the installed BoardUI form components rather than raw `<input>`/`<select>`. Focus states: `outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring`.
-- **Motion.** Animations follow a fixed, hand-tuned language: entrances fade + scale + small blur, hover colors at 150ms, press darkens (never scales), exits faster than entrances, reduced-motion guarded. Reuse the exact recipes in [references/motion.md](references/motion.md) instead of inventing timings.
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @gyblos/boardui-catalog sync
+pnpm --filter @gyblos/boardui-catalog typecheck
+pnpm --filter @gyblos/boardui-catalog preview
+```
 
-Token families, the type scale, and rebranding (accent ramp, dark mode mechanics) are covered in [references/theming.md](references/theming.md).
+The workspace uses the BoardUI CLI and npm dependency closure locked by the
+repository lockfile. `sync` still fetches the live upstream registry, so
+component contents can change between runs. The generated catalog source,
+preview assets and example endpoint are local design-review material, not
+Explorer source. The preview listens on port 4194 and uses demonstration data.
 
-## Choosing components
+## Adopting or updating an upstream component
 
-The catalog in [references/components.md](references/components.md) has every item; these are the calls that are not obvious from names alone:
+1. Choose the exact upstream registry name from the catalog or the upstream
+   component list. Confirm the license tier first. Do not purchase, activate
+   or use BoardUI Pro material unless the maintainer explicitly authorizes it.
+2. Use the lockfile-installed CLI with `apps/explorer` as its working
+   directory. In a POSIX shell after `pnpm install --frozen-lockfile`:
 
-- **`table` vs `data-table`.** `table` is the styled React Aria table for simple listings. `data-table` (free) adds TanStack-powered sorting, selection, filtering, and pagination; reach for it whenever the data is real. Both must render from a `"use client"` module (see gotchas).
-- **Buttons.** `button` for contained actions, `icon-button` for icon-only, `link-button` for inline text actions with no container, `button-group` for segmented action rows, `social-button` for OAuth providers.
-- **Dashboards.** Compose from `stat-cards` (free KPI row) plus the Pro chart cards (`area-chart-card`, `line-chart-card`, `bar-list-card`, `earnings-chart-card`, `funnel-chart-card`, `sankey-chart-card`, `heatmap-chart-card`, and more). Each chart card is a finished, self-contained card: header, chart, legend, states. Do not build raw recharts unless no card fits.
-- **Agentic interfaces.** Free: `agent-thinking` (reasoning disclosure), `agent-log`, `composer-loader`. Pro: `composer` (the chat input with model/effort controls), `agent-progress`, `task-list`, `web-search`, `agent-limits-card`, `questionnaire` (the plan-mode questions an agent asks before committing, multiple or single select). An AI chat page composes `composer` + message list + `agent-thinking`/`agent-progress`.
-- **App shell.** `sidebar` (free) for navigation, `settings-modal`, `notification-center`, `auth-card` + `social-button` for sign-in, `announcement` for banners.
-- **Dates.** `date-picker` single dates, `date-range-picker` ranges, `meeting-scheduler` slot booking, `calendar` (Pro) full month grid views.
-- **Full pages fast.** Pro templates (`template-home-dashboard`, `template-marketing`, `template-finance`, `template-hr`, `template-ai-chat`, `template-ai-profile`, `template-ai-image-generation`, `template-medical-profile`) install a complete route plus its component subtree. Prefer a template when the user wants a whole page that matches one.
+   ```sh
+   cd apps/explorer
+   ../../design/boardui/node_modules/.bin/boardui add <exact-name> --yes
+   ```
 
-## Known gotchas
+   That binary is the exact `boardui` dependency declared by
+   `@gyblos/boardui-catalog`; do not substitute a floating download. If it is
+   missing, install the workspace dependencies instead of downloading another
+   CLI version. Name each component explicitly and keep `--yes`: the
+   interactive picker and prompts do not work in a non-interactive agent
+   shell. Do not use the catalog's all-components mode in the Explorer.
 
-- **React Aria tables render zero columns inside a server component.** Any usage of `table` or `data-table` goes in a module marked `"use client"`. If a table shows headers but no columns, this is why.
-- **Runtime accent theming needs literal OKLCH values.** When generating custom accent ramps at runtime, write literal `oklch(...)` values, never `var()` references to other tokens (Tailwind tree-shaking strips what it cannot see).
-- **Missing `@/*` alias.** BoardUI imports assume `"paths": { "@/*": ["./*"] }` in tsconfig.json. If imports fail after install, add it.
-- **After init, the stylesheet and font must be wired.** The root layout imports `@/styles/globals.css`, replacing create-next-app's default `./globals.css` import, and loads Inter with `next/font/google` (`variable: "--font-inter"`, its class on `<html>`) in place of the Geist fonts; without it, text renders in the system font. Tailwind v4 must compile the CSS: create-next-app 16.4+ does it through `@tailwindcss/turbopack` (init leaves PostCSS alone there); elsewhere a `postcss.config.mjs` loads `@tailwindcss/postcss`, which init installs and prints.
+3. Never run the upstream project setup in this repository. The Explorer is
+   already configured, and generic setup or rule-installation commands must
+   not write provider-specific rule files, replace the root agent
+   instructions, overwrite the Explorer token files or create a second design
+   source.
+4. Review every written file and every `package.json` or lockfile change
+   before adapting it. Registry dependencies resolve transitively, so inspect
+   the whole closure rather than only the named component.
+5. For a component that is already vendored, `--yes` keeps the existing file.
+   Compare the current upstream source in the catalog or registry JSON with
+   the vendored adaptation first. Use `--overwrite` only for a deliberate
+   update, then reapply the Gyblos adaptations in the same change.
+6. Adapt upstream source to the Explorer contract instead of copying it
+   verbatim: semantic Gyblos tokens, compact typography and surfaces,
+   reduced-motion behavior, relative imports used by the surrounding vendored
+   source, and any API narrowing needed by the wrapper. Update
+   `apps/explorer/boardui/SOURCES.txt` with the component, provenance and
+   adaptations.
+7. The CLI may write imports with the `@boardui` prefix, which
+   `tsconfig.json` maps inside the Explorer package. Follow the surrounding
+   vendored source and use relative imports instead; they are mandatory for
+   files published through the Gyblos registry because consumers install
+   individual files without the Explorer compiler configuration.
 
-## BoardUI Pro
+## Changing the public registry
 
-Pro components and templates appear in the catalog marked PRO. Without a license, do not try to fetch their source; instead tell the user what the item is and that it requires BoardUI Pro (https://www.boardui.com/pricing, one-time purchase, lifetime updates). If the user already purchased, the license key is in their Lemon Squeezy receipt: run `npx boardui@latest login <key>` once, and from then on Pro items install exactly like free ones with `npx boardui@latest add <name>`.
+`components/board` is the canonical home of reusable Gyblos components, and
+`registry.json` is the canonical registry definition. `public/r` is generated
+and must not be committed.
 
-## Going deeper
+When adding or changing a published item:
 
-- [references/components.md](references/components.md): the full catalog. Every free and Pro component and template with description, install command, and a working usage example.
-- [references/theming.md](references/theming.md): token architecture, the semantic families, the type scale, dark mode, and how to rebrand.
-- [references/patterns.md](references/patterns.md): page anatomy recipes (dashboard, auth, AI chat, table page, settings).
-- [references/motion.md](references/motion.md): the micro-animation language (durations, easings, the blur-in entrance, press feedback, springs). Read it before adding any animation.
-- MCP server: `npx -y boardui@latest mcp` gives the agent live tools (list, full source, usage examples, installs without a terminal, Pro license activation in chat). Docs: https://www.boardui.com/mcp
-- Per-component JSON: `https://www.boardui.com/r/<name>.json` carries the full source and docs snippets for any free item.
+1. List every file an outside consumer needs, with stable `target` paths.
+2. Keep internal `registryDependencies` complete; the builder rewrites them to
+   public item URLs.
+3. Pin npm dependency versions in the item metadata and keep the dependency
+   closure consistent with `apps/explorer/package.json`.
+4. Preserve the `gyblos-theme` and `board-base` token and font mappings,
+   including fallbacks that work outside the Explorer app.
+5. Keep license and attribution files in the items that need them.
+6. Build the registry before handoff:
+
+   ```sh
+   pnpm --filter @gyblos/explorer registry:build
+   ```
+
+A consuming Gyblos app installs published items with the pinned shadcn CLI
+configured in that app and the public item URL
+(`https://explorer.gyblos.com/r/<name>.json`). Do not copy published component
+source by hand, and do not install the Explorer's own public registry back
+into the Explorer.
+
+## Validation checklist
+
+For Explorer UI or registry work, run the focused validation that matches the
+change, then the repository gates required by the PR workflow:
+
+```sh
+pnpm --filter @gyblos/explorer registry:build
+pnpm --filter @gyblos/explorer build
+pnpm typecheck
+```
+
+Visual changes also need the light/dark, desktop/mobile, loading, empty,
+unavailable, reduced-motion and keyboard review required by
+`apps/explorer/DESIGN.md`. Record what was not verified.
+
+## Upstream reference material
+
+The files in `references/` are upstream BoardUI reference snapshots: a
+component catalog, theming notes, page patterns and motion recipes. They are
+background reading, not gyblos-node procedure. Their setup commands, project
+layout, import examples, agent-rule installation and styling defaults do not
+apply to this repository. Read them to understand upstream intent, then
+implement through the workflow and sources of truth above.
+
+## Editing this skill
+
+The canonical skill lives at `.agents/skills/boardui/SKILL.md`. Never edit the
+`.claude/skills/boardui` mirror directly. In a checkout that keeps symlinks,
+the mirror follows the canonical file automatically; in a checkout with
+materialized copies, refresh the mirror only through
+`pnpm skills:materialize:replace` after reviewing the drift. Always run
+`pnpm skills:check` after changing this skill.
