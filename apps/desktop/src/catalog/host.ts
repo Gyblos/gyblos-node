@@ -58,7 +58,6 @@ export function registerNetworkCatalog(
   const resolve = (offerId: string) =>
     catalog.resolve(offerId) ?? search.resolve(offerId);
   return {
-    resolve,
     async current(offerId: string) {
       const found = resolve(offerId);
       if (found) return found;

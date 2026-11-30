@@ -128,7 +128,7 @@ void test('only the same connected devnet buyer can copy or open the fixed Circl
     policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => undefined,
+    resolveOffer: async () => undefined,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     copy: (text) => {
       actions.push(text);
@@ -343,7 +343,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
-    resolveOffer: () => seller,
+    resolveOffer: async () => seller,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     switching: async () => {
       throw new Error('unreadable');
@@ -381,4 +381,50 @@ void test('a subminimum replacement is exposed as a reduced ceiling, never as av
     ),
     { replacementAtomic: '960' },
   );
+});
+
+void test('a seller whose listing expired is resolved again before its funding is read', async () => {
+  const seller = {
+    owner: payer,
+    nodeId: '78'.repeat(32),
+    modelId: 'qwen',
+    variant: null,
+    quantization: null,
+    expiresAt: Date.now() + 60_000,
+    contextTokens: 1024,
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '2',
+  };
+  let listed = false;
+  const service = fundingHandlers({
+    accepts: () => true,
+    policy: () => ({
+      version: BUYER_API.VERSION,
+      policyId: 'a',
+      network: DEVNET,
+      payer,
+      mint: DEVNET_USDC,
+      model: 'qwen',
+      maxTokens: 256,
+      maxAtomic: '100',
+    }),
+    rpcUrl: async () => 'https://example.invalid',
+    balance: async () => '20000',
+    resolveOffer: async () => {
+      listed = true;
+      return seller;
+    },
+    remaining: async (_policy, chosen) => {
+      assert.equal(chosen.nodeId, seller.nodeId);
+      return { blocker: null, channelRemainingAtomic: null };
+    },
+    copy: () => {},
+    open: async () => {},
+  });
+  const funding = await service.balance({ sender: {}, senderFrame: {} }, [
+    '56'.repeat(32),
+  ]);
+  assert.equal(listed, true);
+  assert.equal(funding?.balanceAtomic, '20000');
+  assert.equal(funding?.channelBlocker, undefined);
 });
