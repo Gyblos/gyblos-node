@@ -32,10 +32,12 @@ function createRequireNames(sourceFile: ts.SourceFile): Set<string> {
         statement.moduleSpecifier.text !== 'module')
     )
       continue;
+    if (statement.importClause?.isTypeOnly) continue;
     const namedBindings = statement.importClause?.namedBindings;
     if (namedBindings === undefined || !ts.isNamedImports(namedBindings))
       continue;
     for (const element of namedBindings.elements) {
+      if (element.isTypeOnly) continue;
       const imported = element.propertyName?.text ?? element.name.text;
       if (imported === 'createRequire') names.add(element.name.text);
     }
@@ -84,7 +86,12 @@ function createdRequireBindings(
 
 function validateModuleLoadCall(node: ts.CallExpression): void {
   const specifier = moduleSpecifier(node.arguments[0]);
-  if (specifier === null || isEsbuildModuleSpecifier(specifier))
+  if (
+    specifier === null ||
+    isEsbuildModuleSpecifier(specifier) ||
+    specifier === 'node:module' ||
+    specifier === 'module'
+  )
     throw new Error('Cannot statically analyze an esbuild reference.');
 }
 
@@ -106,6 +113,14 @@ export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
         (callee.text === 'require' || requireBindings.has(callee.text))
       )
         validateModuleLoadCall(node);
+    }
+    if (ts.isIdentifier(node) && factories.has(node.text)) {
+      const parent = node.parent;
+      const isImportName = ts.isImportSpecifier(parent);
+      const isDirectFactoryCall =
+        ts.isCallExpression(parent) && parent.expression === node;
+      if (!isImportName && !isDirectFactoryCall)
+        throw new Error('Cannot statically analyze an esbuild reference.');
     }
     if (ts.isIdentifier(node) && requireBindings.has(node.text)) {
       const parent = node.parent;

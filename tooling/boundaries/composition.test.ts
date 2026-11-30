@@ -305,6 +305,14 @@ const FAIL_CLOSED = [
     "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],
   [
+    'destructured runtime module factories',
+    "const { createRequire: cr } = await import('node:module'); const load = cr(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
+    'rebound module factory functions',
+    "import { createRequire } from 'node:module'; const factory = createRequire; const load = factory(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
+  ],
+  [
     'injected input files',
     "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], inject: ['../buyer/src/desktop-worker.ts'] });",
   ],
