@@ -30,6 +30,7 @@ void test('canonical model catalog contains the website IDs, the small offline-t
       'qwen3-32b',
       'qwen3.8-27b',
       'inkling-2-mini',
+      'qwen3.6-35b-a3b',
     ],
   );
   const ids = new Set<string>();
@@ -134,6 +135,7 @@ void test('catalog reasoning levels follow primary model sources; unverified mod
     'qwen3-32b': { levels: ['off', 'high'], defaultReasoning: 'off' },
     'qwen3.8-27b': null,
     'inkling-2-mini': null,
+    'qwen3.6-35b-a3b': null,
   };
   assert.deepEqual(
     Object.fromEntries(
