@@ -31,7 +31,7 @@ async function reached(
   ]);
 }
 
-function elapse(milliseconds: number) {
+function realDelay(milliseconds: number) {
   return new Promise<void>((done) => {
     AbortSignal.timeout(milliseconds).addEventListener('abort', () => done(), {
       once: true,
@@ -86,7 +86,7 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
     unresolved: async () => {
       const blocked = await buyer.unresolved();
       if (++checks === 3) preflight.resolve();
-      if (checks === 4) await elapse(200);
+      if (checks === 4) await realDelay(200);
       return blocked;
     },
     reference: async () => fixture.offers[0]!.base.prices,
