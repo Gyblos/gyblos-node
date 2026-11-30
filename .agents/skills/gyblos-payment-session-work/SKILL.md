@@ -1,6 +1,6 @@
 ---
 name: gyblos-payment-session-work
-description: Use before changing payment channels, payment sessions, renewal, settlement, recovery, paid routing, or payment-session wire, journal, buyer or seller composition behavior in gyblos-node.
+description: Payment-session implementation workflow for gyblos-node. Use when changing payment channels, payment sessions, renewal, settlement, recovery, paid routing, or payment-session wire, journal, buyer or seller composition behavior.
 ---
 
 # Payment-session implementation work

@@ -1,6 +1,6 @@
 ---
 name: boardui
-description: Use the gyblos-node Explorer BoardUI and shadcn registry workflow. Use before changing apps/explorer UI, evaluating upstream BoardUI components in design/boardui, adopting upstream source into apps/explorer, or changing components/board or registry.json.
+description: Explorer BoardUI and shadcn registry workflow for gyblos-node. Use when changing apps/explorer UI, evaluating upstream BoardUI components in design/boardui, adopting upstream source into apps/explorer, or changing components/board or registry.json.
 ---
 
 # BoardUI in the Explorer
@@ -211,7 +211,7 @@ into the Explorer.
 ## Validation checklist
 
 For Explorer UI or registry work, run the focused validation that matches the
-change, then the repository gates required by the PR workflow:
+change, then the repository validation checks required by the PR workflow:
 
 ```sh
 pnpm --filter @gyblos/explorer registry:build

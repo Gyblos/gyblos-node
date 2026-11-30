@@ -1,6 +1,6 @@
 ---
 name: gyblos-code-map
-description: Where code goes in gyblos-node and how to add a package. Use before creating, moving or splitting a module, adding a package/adapter/app, deciding which package owns a value or type, or when a boundaries/lint check fails with "Unmapped source package" or an adapter/app independence rule.
+description: Where code goes in gyblos-node and how to add a package. Use when creating, moving or splitting a module, adding a package/adapter/app, deciding which package owns a value or type, or when a boundaries/lint check fails with "Unmapped source package" or an adapter/app independence rule.
 ---
 
 # Gyblos code map

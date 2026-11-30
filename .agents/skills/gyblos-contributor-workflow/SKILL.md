@@ -1,6 +1,6 @@
 ---
 name: gyblos-contributor-workflow
-description: Shared implementation workflow for humans, Codex, Claude Code and other compatible contributors to gyblos-node.
+description: Shared implementation workflow for humans, Codex, Claude Code and other compatible contributors to gyblos-node. Use when making or validating an implementation, refactor, documentation or tooling change in gyblos-node.
 ---
 
 # Gyblos contributor workflow
