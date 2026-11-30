@@ -133,10 +133,9 @@ runtime-loaded references fail closed, including dynamic import, CommonJS
 loading, `createRequire`, loader-hook registration, builtin-module factory
 access and dynamic code execution (`eval`, `Function` or `node:vm`). Entrypoint
 options must be direct literals on the call, with literal in-repository input
-files.
-Input- or resolution-altering options (`stdin`, `inject`, `alias`, `loader`,
-plugins, TypeScript path remapping and working-directory configuration or
-mutation) and unknown options fail closed, as do indirect, dynamic, computed,
+files. Input- or resolution-altering options (`stdin`, `inject`, `alias`,
+`loader`, plugins, TypeScript path remapping and working-directory configuration
+or mutation) and unknown options fail closed, as do indirect, dynamic, computed,
 absolute or platform-specific forms. The checker skips private and generated
 paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
