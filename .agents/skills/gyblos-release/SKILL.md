@@ -86,9 +86,10 @@ normal checks and focused tests. Do not execute a publishing path to prove it.
 
 ## Tag publication and post-release evidence
 
-- The tag-triggered workflow is the only release path. The release environment
-  approval, each job's result and each artifact's final state are part of the
-  evidence.
+- The tag-triggered workflow is the only release path. Push one release tag
+  at a time: the workflow keeps only one pending run, and a newer pending run
+  replaces an older one before publication. The release environment approval,
+  each job's result and each artifact's final state are part of the evidence.
 - Report evidence in the release PR or maintainer handoff: pre-tag checks and
   merge SHA, tag, Actions run URL, job results, GitHub release URL, pinned
   image digest, artifact and package versions, npm and desktop outcomes, and
