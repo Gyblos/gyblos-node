@@ -240,6 +240,7 @@ export const WINDOW = {
   params: { range: 'range', start: 'start', end: 'end', cuts: 'cuts' },
   cutSeparator: ',',
   hoursPerDay: 24,
+  shortestDayHours: 22,
   monday: 1,
   firstOfMonth: '-01',
   firstOfYear: '-01-01',

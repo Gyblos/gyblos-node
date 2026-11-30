@@ -92,7 +92,12 @@ function dayCuts(start: number, end: number, zone: string) {
   let before = dayAt(start + HOUR - 1);
   for (let hour = start + HOUR; hour < end; hour += HOUR) {
     const opening = dayAt(hour + HOUR - 1);
-    if (opening !== before) cuts.push(hour);
+    if (opening !== before) {
+      cuts.push(hour);
+      hour += (WINDOW.shortestDayHours - 2) * HOUR;
+      before = dayAt(hour + HOUR - 1);
+      continue;
+    }
     before = opening;
   }
   return cuts;
