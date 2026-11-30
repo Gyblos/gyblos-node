@@ -1,5 +1,5 @@
-// A route's context and whether only paid sellers serve it, from verified catalogs and presence (cached
-// snapshots reused) without asking any seller for a quote. /v1/models reports both so agents size requests.
+// The context a route's sellers accept, read from their verified catalogs and presence (cached snapshots
+// reused) without asking any seller for a quote. /v1/models reports it so agents size prompts.
 import {
   announcedContext,
   listedContexts,
@@ -25,7 +25,7 @@ export interface RouteLimits {
   contextTokens: number;
   paidOnly: boolean;
 }
-// What reports a route's limits; undefined when no seller's is known.
+// What reports a route's context; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   model: Route,
   signal: AbortSignal,
