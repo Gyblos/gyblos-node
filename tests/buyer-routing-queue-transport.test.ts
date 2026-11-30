@@ -26,7 +26,7 @@ async function reached(
     barrier,
     operation.then(
       () => assert.fail(message),
-      () => assert.fail(message),
+      (error: unknown) => assert.fail(new Error(message, { cause: error })),
     ),
   ]);
 }
