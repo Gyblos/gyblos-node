@@ -19,9 +19,12 @@ sleep() {
 }
 export -f sleep
 export polls=0
+wait_for_package() {
+  bash -c 'unset SECONDS; SECONDS=0; source ./wait-windows-package.sh'
+}
 expect_attempt() {
   local result
-  result=$(bash wait-windows-package.sh)
+  result=$(wait_for_package)
   [[ "$result" == "attempt=$1" ]]
 }
 
@@ -40,11 +43,11 @@ SELECTION_ATTEMPT=1
 JOBS=$'1\tcompleted\tfailure'
 VISIBLE_AFTER=7 expect_attempt 2
 TICK_SECONDS=1165 expect_attempt 2
-if message=$(NEXT_JOBS='' TICK_SECONDS=195 bash wait-windows-package.sh 2>&1); then exit 1; fi
+if message=$(NEXT_JOBS='' TICK_SECONDS=195 wait_for_package 2>&1); then exit 1; fi
 [[ "$message" == *"Re-run all CI jobs"* ]]
 for conclusion in failure skipped cancelled timed_out; do
   JOBS=$(printf '1\tcompleted\tsuccess\n2\tcompleted\t%s' "$conclusion")
-  if bash wait-windows-package.sh; then exit 1; fi
+  if wait_for_package; then exit 1; fi
 done
 JOBS=error
-if bash wait-windows-package.sh; then exit 1; fi
+if wait_for_package; then exit 1; fi
