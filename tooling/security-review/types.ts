@@ -142,6 +142,7 @@ export interface CliOptions {
   output: string;
   sourceRef?: string;
   baseRef?: string;
+  unit?: string;
   model?: string;
   thinking: PiThinkingLevel;
   concurrency: number;

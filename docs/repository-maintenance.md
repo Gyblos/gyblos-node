@@ -51,7 +51,7 @@ pushes, force pushes and branch deletion are blocked.
 | CI (`ci.yml`)                                     | PRs into and pushes to `develop` and `main`             | yes      |
 | Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
 | Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
-| AI review request, state and security review      | PRs into `develop` and `main`, when enabled             | no       |
+| AI review request, state and security review      | Release PRs into `main`, when enabled                   | no       |
 | AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
 | Desktop packages (`desktop-packages.yml`)         | Manual, PRs that change desktop packaging, release tags | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
@@ -71,7 +71,8 @@ Windows jobs) succeeded or was skipped.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.
-- **AI review** workflows run an optional model-based source review; see
+- **AI review** workflows run an optional model-based security review of release
+  PRs and manual baselines; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
   macOS, Windows and Linux. Run it before distributing the desktop app and after
