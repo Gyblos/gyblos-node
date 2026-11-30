@@ -199,19 +199,19 @@ void test('buyer error tables identify spending review responses for each API', 
 });
 
 void test('the coding agent guide states the context fallback and paid answer bound the code uses', async () => {
-  for (const [name, separator] of [
-    ['use-from-code.mdx', ','],
-    ['use-from-code.es.mdx', '.'],
+  for (const [name, separator, capped, fallback] of [
+    ['use-from-code.mdx', ',', 'capped at ', '-token fallback'],
+    ['use-from-code.es.mdx', '.', 'acotado a ', ' tokens descrito'],
   ] as const) {
     const text = await readFile(join(CONTENT, 'buyers', name), 'utf8');
     const number = (value: number) =>
       String(value).replace(/\B(?=(\d{3})+$)/g, separator);
     assert.ok(
-      text.includes(`${number(AGENT_SETUP.contextTokens)} `),
+      text.includes(`${number(AGENT_SETUP.contextTokens)}${fallback}`),
       `${name}: context fallback`,
     );
     assert.ok(
-      text.includes(`${number(BATCH_CHANNEL.maxOutputTokens)} `),
+      text.includes(`${capped}${number(BATCH_CHANNEL.maxOutputTokens)},`),
       `${name}: paid answer bound`,
     );
     assert.match(text, /`max_output_tokens`/, `${name}: models limit`);

@@ -39,7 +39,12 @@ import {
   toCandidate,
   type SellerCandidate,
 } from './seller-selection-sample';
-import { checkPolicy, weigh, type Eligible } from './seller-selection-weight';
+import {
+  checkPolicy,
+  isFree,
+  weigh,
+  type Eligible,
+} from './seller-selection-weight';
 
 export type { SellerCandidate } from './seller-selection-sample';
 export type {
@@ -316,10 +321,8 @@ export function listedFree(
   input: Pick<SellerSelectionInput, 'request' | 'sellers' | 'now'>,
 ) {
   return input.sellers.some((seller) => {
-    const pricing = servingListing(input.request, seller, input.now)?.pricing;
-    return (
-      pricing?.inputAtomicPerMtok === '0' && pricing.outputAtomicPerMtok === '0'
-    );
+    const listing = servingListing(input.request, seller, input.now);
+    return listing !== undefined && isFree(listing);
   });
 }
 // The context to announce: the smallest listed, so a prompt sized to it fits whichever seller is chosen.

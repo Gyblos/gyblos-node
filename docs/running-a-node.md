@@ -980,7 +980,9 @@ are refused. It contains:
 - `models` (optional): 1 to 32 `{ id, aliases?, selection, maxTokens? }` entries
   that the endpoint serves by name. A client sends `id` or an alias as `model`.
   The list must serve `request.selection.modelId` by name. `GET /v1/models`
-  lists them with `max_output_tokens` and `context_length`: the smallest context
+  lists them with `max_output_tokens` (capped at the payment channel's 4,096
+  when no seller the buyer can reach lists the model free) and
+  `context_length`: the smallest context
   its sellers list in their verified catalogs (configured sellers at the buyer's
   own prices; with open discovery, also the index's free sellers), so a prompt
   sized to it fits whichever seller is chosen. One read that finds it serves 30

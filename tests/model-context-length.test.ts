@@ -14,6 +14,7 @@ import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   cachedRouteContext,
   routeLimits,
+  type RouteLimits,
 } from '../packages/buyer/src/free-context';
 import { startFreeBuyerHttp } from '../packages/buyer/src/free-http';
 import type { ModelRoute } from '../packages/buyer/src/model-routes';
@@ -24,6 +25,8 @@ import {
   request,
   seller,
 } from './support/seller-selection-fixture';
+
+const FOUND: RouteLimits = { contextTokens: 16_384, paidOnly: false };
 
 void test('listed contexts are those of eligible sellers of the model, cooldown aside', () => {
   const sellers = [
@@ -140,16 +143,27 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     paidOnly: true,
   });
   assert.equal(limits([], true), undefined);
+  assert.deepEqual(
+    routeLimits({
+      request: request(),
+      sellers: [paid, openFree],
+      configured: new Set([nodeId(1), nodeId(2)]),
+      open: true,
+      pinned: nodeId(1),
+      now: NOW,
+    }),
+    { contextTokens: 8192, paidOnly: true },
+  );
 });
 
 void test('a route context is computed once per period and shared by requests that arrive together', async () => {
   let clock = NOW;
   let calls = 0;
-  let finish: (value: number) => void = () => undefined;
+  let finish: (value: RouteLimits) => void = () => undefined;
   const context = cachedRouteContext(
     () => {
       calls++;
-      return new Promise<number>((resolve) => (finish = resolve));
+      return new Promise<RouteLimits>((resolve) => (finish = resolve));
     },
     { ttlMs: 30_000, timeoutMs: 4000, now: () => clock },
   );
@@ -157,9 +171,9 @@ void test('a route context is computed once per period and shared by requests th
   const signal = new AbortController().signal;
   const first = context(route, signal);
   const second = context(route, signal);
-  finish(16_384);
-  assert.deepEqual(await Promise.all([first, second]), [16_384, 16_384]);
-  assert.equal(await context(route, signal), 16_384);
+  finish(FOUND);
+  assert.deepEqual(await Promise.all([first, second]), [FOUND, FOUND]);
+  assert.equal(await context(route, signal), FOUND);
   assert.equal(calls, 1);
   // Another route is its own entry; after the period the route is read again.
   void context({ selection: MODEL, maxTokens: 200 }, signal);
@@ -175,7 +189,7 @@ void test('a caller that gives up does not stop the shared read, and a read that
     async () => {
       calls++;
       if (calls === 1) throw new Error('sellers unreachable');
-      return 16_384;
+      return FOUND;
     },
     { ttlMs: 30_000, timeoutMs: 4000, now: () => NOW },
   );
@@ -184,8 +198,8 @@ void test('a caller that gives up does not stop the shared read, and a read that
   const leaving = new AbortController();
   leaving.abort();
   assert.equal(await context(route, leaving.signal), undefined);
-  assert.equal(await context(route, new AbortController().signal), 16_384);
-  assert.equal(await context(route, new AbortController().signal), 16_384);
+  assert.equal(await context(route, new AbortController().signal), FOUND);
+  assert.equal(await context(route, new AbortController().signal), FOUND);
   assert.equal(calls, 2);
 });
 

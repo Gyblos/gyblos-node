@@ -39,21 +39,25 @@ export function routeLimits(input: {
   configured: ReadonlySet<string>;
   open: boolean;
   paidAuto?: boolean;
+  pinned?: string;
   now: number;
 }): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
     input.configured.has(seller.catalog.nodeId);
+  const sellers = input.pinned
+    ? input.sellers.filter((seller) => seller.catalog.nodeId === input.pinned)
+    : input.sellers;
   const reached = [
     {
       request: input.request,
-      sellers: input.sellers.filter(isConfigured),
+      sellers: sellers.filter(isConfigured),
       now: input.now,
     },
     ...(input.open
       ? [
           {
             request: openDiscoveryRequest(input.request, input.paidAuto),
-            sellers: input.sellers.filter((seller) => !isConfigured(seller)),
+            sellers: sellers.filter((seller) => !isConfigured(seller)),
             now: input.now,
           },
         ]
@@ -108,6 +112,7 @@ export async function routeContext(
     configured: new Set(prepared.config.sellers.map((seller) => seller.nodeId)),
     open,
     paidAuto: prepared.config.discovery?.paidAuto,
+    pinned: prepared.config.pinnedNodeId,
     now: now(),
   });
 }
@@ -116,13 +121,13 @@ export async function routeContext(
 // reach every seller each time. The read has its own deadline, so a caller that leaves does not cut it
 // short for the others. A read that finds no context (sellers unreachable, discovery not ready yet) is
 // shared only while it runs: the next request reads again.
-export function cachedRouteContext<Found>(
-  read: (model: RoutedModel, signal: AbortSignal) => Promise<Found | undefined>,
+export function cachedRouteContext(
+  read: RouteContext,
   options: { ttlMs: number; timeoutMs: number; now: () => number },
-): (model: RoutedModel, signal: AbortSignal) => Promise<Found | undefined> {
+): RouteContext {
   const entries = new Map<
     string,
-    { at: number; context: Promise<Found | undefined> }
+    { at: number; context: Promise<RouteLimits | undefined> }
   >();
   return (model, signal) => {
     const key = JSON.stringify([model.selection, model.maxTokens]);
