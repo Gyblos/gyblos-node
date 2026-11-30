@@ -1,5 +1,9 @@
 // The context a route's sellers accept, read from their verified catalogs and presence (cached snapshots
 // reused) without asking any seller for a quote. /v1/models reports it so agents size prompts.
+import {
+  fallbackPriceCeilings,
+  type BuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   announcedContext,
@@ -24,6 +28,7 @@ import type {
   BuyerSelectionConfig,
   StaticControlSeller,
 } from './selection-config';
+import { referencePrices } from './session-routing';
 
 export interface RouteLimits {
   contextTokens: number;
@@ -44,7 +49,7 @@ export function routeLimits(input: {
   open: boolean;
   paidAuto?: boolean;
   pinned?: string;
-  pinnedFallback?: boolean;
+  fallback?: BuyerRoutingPolicy;
   now: number;
 }): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
@@ -68,11 +73,25 @@ export function routeLimits(input: {
   const pinned = input.pinned
     ? input.sellers.filter((seller) => seller.catalog.nodeId === input.pinned)
     : input.sellers;
-  const contextTokens = announcedContext(
-    reached(input.pinnedFallback ? input.sellers : pinned).flatMap(
-      listedContexts,
-    ),
-  );
+  const ceilings =
+    input.fallback &&
+    pinned[0] &&
+    fallbackPriceCeilings(
+      input.fallback,
+      referencePrices(pinned[0].catalog, input.request, input.now),
+      input.request.priceCeilings,
+    );
+  const replacements = ceilings
+    ? listedContexts({
+        request: { ...input.request, priceCeilings: ceilings },
+        sellers: input.sellers.filter(isConfigured),
+        now: input.now,
+      })
+    : [];
+  const contextTokens = announcedContext([
+    ...reached(pinned).flatMap(listedContexts),
+    ...replacements,
+  ]);
   return contextTokens === undefined
     ? undefined
     : { contextTokens, paidOnly: !reached(pinned).some(listedFree) };
@@ -86,10 +105,12 @@ export function routeReach(
     open:
       config.discovery?.open === true &&
       (!router || config.discovery.paidAuto === true),
-    pinnedFallback:
+    fallback:
       router &&
       config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
-      config.routing.allowPinnedFallback,
+      config.routing.allowPinnedFallback
+        ? config.routing
+        : undefined,
   };
 }
 

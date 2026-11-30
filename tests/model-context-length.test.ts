@@ -158,22 +158,28 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
   );
 });
 
-void test('a pin that may fall back to another seller announces the smallest context among its replacements', () => {
+void test('a pin that may fall back announces the smallest context among the replacements its router admits', () => {
   const pin = seller(1, { contextTokens: 32_768 });
   const replacement = seller(2, { contextTokens: 16_384 });
-  const free = seller(3, { contextTokens: 65_536, input: '0', output: '0' });
-  const limits = (pinnedFallback: boolean) =>
+  const pricier = seller(3, { contextTokens: 8192, input: '5' });
+  const indexed = seller(4, { contextTokens: 4096 });
+  const limits = (fallback?: Parameters<typeof parseBuyerRoutingPolicy>[0]) =>
     routeLimits({
       request: request(),
-      sellers: [pin, replacement, free],
+      sellers: [pin, replacement, pricier, indexed],
       configured: new Set([nodeId(1), nodeId(2), nodeId(3)]),
-      open: false,
+      open: true,
       pinned: nodeId(1),
-      pinnedFallback,
+      fallback: fallback && parseBuyerRoutingPolicy(fallback),
       now: NOW,
     });
-  assert.deepEqual(limits(false), { contextTokens: 32_768, paidOnly: true });
-  assert.deepEqual(limits(true), { contextTokens: 16_384, paidOnly: true });
+  const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
+  assert.deepEqual(limits(), { contextTokens: 32_768, paidOnly: true });
+  assert.deepEqual(limits(reroute), { contextTokens: 16_384, paidOnly: true });
+  assert.deepEqual(limits({ ...reroute, allowHigherPriceFallback: true }), {
+    contextTokens: 8192,
+    paidOnly: true,
+  });
 });
 
 void test('a route reaches index sellers and pin replacements only where its request path does', () => {
@@ -192,11 +198,11 @@ void test('a route reaches index sellers and pin replacements only where its req
     routeReach(config);
   assert.deepEqual(reach({ discovery: { ...discovery, open: true } }), {
     open: true,
-    pinnedFallback: false,
+    fallback: undefined,
   });
   assert.deepEqual(
     reach({ discovery: { ...discovery, open: true }, session: pooled }),
-    { open: false, pinnedFallback: false },
+    { open: false, fallback: undefined },
   );
   assert.deepEqual(
     reach({
@@ -204,11 +210,11 @@ void test('a route reaches index sellers and pin replacements only where its req
       session: pooled,
       routing: reroute,
     }),
-    { open: true, pinnedFallback: true },
+    { open: true, fallback: reroute },
   );
   assert.deepEqual(reach({ session, routing: reroute }), {
     open: false,
-    pinnedFallback: false,
+    fallback: undefined,
   });
   assert.deepEqual(
     reach({
@@ -218,7 +224,7 @@ void test('a route reaches index sellers and pin replacements only where its req
         allowPinnedFallback: true,
       }),
     }),
-    { open: false, pinnedFallback: false },
+    { open: false, fallback: undefined },
   );
 });
 
