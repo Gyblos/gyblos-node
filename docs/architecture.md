@@ -69,10 +69,11 @@ entrypoint; the exception is not an import license.
 
 The Explorer’s model and seller detail pages also read advertised price history
 directly from the discovery index through `GET /v1/offers/history`, and its
-Network page reads the daily sellers online through `GET /v1/network/history`.
-The scheduled discovery read uses `GET /v1/models/catalog`, so every model shows
-the catalog's lab and family logo and, once Gyblos classifies it, its
-categories; search matches a model id, lab, family name or category, and
+Network page reads the sellers online per day in the chosen zone through a
+`GET /v1/network/history` window cut at midnight in that zone. The scheduled
+discovery read uses `GET /v1/models/catalog`, so every model shows the catalog's
+lab and family logo and, once Gyblos classifies it, its categories; search
+matches a model id, lab, family name or category, and
 `/models?category=<category>` filters the Models table by one category. These
 live reads are separate from the scheduled discovery snapshot.
 
@@ -81,8 +82,9 @@ switch in the header stores the choice in the `gyblos_tz` cookie: the browser's
 IANA zone name with the mode, or only the mode in UTC mode, kept for one year.
 Server components read the cookie once per request and format every time in that
 zone, falling back to UTC when the cookie is missing, blocked or names an
-unknown zone; chart and table days stay UTC days. The cookie carries no
-identifier and is not stored by the server; the public privacy page lists it.
+unknown zone; chart and table days start at midnight in that zone, except the
+figures published only per complete UTC day. The cookie carries no identifier
+and is not stored by the server; the public privacy page lists it.
 
 Deploying a Worker or publishing a site is a maintainer action; see
 [public-decisions.md](public-decisions.md).
