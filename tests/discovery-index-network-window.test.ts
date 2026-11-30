@@ -129,12 +129,12 @@ eachStorage(
     await seed(storage);
     const before = await (await call(LOCAL_DAYS)).json();
     assert.deepEqual(
-      before.history.map((bucket: Bucket) => [
-        bucket.state,
-        bucket.nodeSlots,
-        bucket.averageOnline,
-      ]),
-      Array(3).fill(['pending', null, null]),
+      before.history.map((bucket: Bucket) => [bucket.state, bucket.nodeSlots]),
+      [
+        ['pending', null],
+        ['pending', null],
+        ['partial', 2],
+      ],
     );
     await rollAll(rollupNetworkHours, storage, NOW);
     clock.now += 60_000;
@@ -193,14 +193,6 @@ eachStorage(
       [lagging.history[0].state, lagging.history[0].nodeSlots],
       ['partial', 2],
     );
-    clock.now = TODAY + 7 * hourMs + 20 * 60_000;
-    const missed = await (
-      await call(windowPath(TODAY + LOCAL, [], TODAY + 8 * hourMs))
-    ).json();
-    assert.deepEqual(
-      [missed.history[0].state, missed.history[0].nodeSlots],
-      ['pending', null],
-    );
   },
 );
 
@@ -217,6 +209,66 @@ eachStorage(
       [body.history[0].state, body.history[0].expectedSlots],
       ['partial', 36],
     );
+  },
+);
+
+eachStorage(
+  'after a stalled rollup the hours since the last summary are counted live',
+  async ({ call, clock, storage }) => {
+    await seed(storage);
+    await rollAll(rollupNetworkHours, storage, NOW);
+    clock.now = NOW + 3 * hourMs;
+    const body = await (
+      await call(windowPath(TODAY + LOCAL, [], TODAY + 10 * hourMs))
+    ).json();
+    assert.deepEqual(
+      [body.history[0].state, body.history[0].nodeSlots],
+      ['partial', 2],
+    );
+  },
+);
+
+eachStorage(
+  'a bucket with an hour never summarized is pending',
+  async ({ call, clock, storage }) => {
+    clock.now = NOW;
+    const first = hourNumber(DAY0);
+    await storage.saveNetworkHours(
+      Array.from({ length: 24 }, (_, index) => ({
+        hour: first + index,
+        nodeSlots: 1,
+        peak: 1,
+        coveredSlots: 12,
+      })).filter((row) => row.hour !== first + 5),
+    );
+    const body = await (
+      await call(windowPath(DAY0, [DAY0 + 12 * hourMs], YESTERDAY))
+    ).json();
+    assert.deepEqual(
+      body.history.map((bucket: Bucket) => [bucket.state, bucket.nodeSlots]),
+      [
+        ['pending', null],
+        ['final', 12],
+      ],
+    );
+  },
+);
+
+eachStorage(
+  'a routine rollup summarizes only the hours still missing',
+  async ({ storage }) => {
+    await rollAll(rollupNetworkHours, storage, NOW);
+    const spans: number[][] = [];
+    const counted = {
+      ...storage,
+      onlineSlots: (since: number, until: number) => (
+        spans.push([since, until]),
+        storage.onlineSlots(since, until)
+      ),
+    };
+    assert.equal(await rollupNetworkHours(counted, NOW + hourMs), 1);
+    const settled = hourNumber(NOW + hourMs - 15 * 60_000);
+    assert.deepEqual(spans, [[settled - 1, settled]]);
   },
 );
 

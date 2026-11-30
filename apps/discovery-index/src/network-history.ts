@@ -231,10 +231,14 @@ export async function rollupNetworkHours(
   let newest = settledHour(now) - 1;
   while (newest >= first && done.has(newest)) newest--;
   if (newest < first) return 0;
-  const since = Math.max(first, newest + 1 - NETWORK_HISTORY.rollupHoursPerRun);
-  const rows = (await summarizeHours(storage, since, newest + 1)).filter(
-    (row) => !done.has(row.hour),
-  );
+  let oldest = newest;
+  while (
+    oldest > first &&
+    !done.has(oldest - 1) &&
+    newest + 1 - oldest < NETWORK_HISTORY.rollupHoursPerRun
+  )
+    oldest--;
+  const rows = await summarizeHours(storage, oldest, newest + 1);
   await storage.saveNetworkHours(rows);
   return rows.length;
 }
@@ -285,14 +289,16 @@ export async function networkWindowPage(
 ) {
   const startHour = window.start / UPTIME.hourMs;
   const endHour = window.end / UPTIME.hourMs;
-  const liveHour = Math.min(
-    endHour,
-    Math.max(startHour, settledHour(now) - NETWORK_HISTORY.liveMarginHours),
-  );
-  const [rolled, live] = await Promise.all([
-    storage.networkHours(startHour, liveHour),
-    summarizeHours(storage, liveHour, endHour),
-  ]);
+  const rolled = await storage.networkHours(startHour, endHour);
+  const summarized = new Set(rolled.map((row) => row.hour));
+  let liveHour = endHour;
+  while (
+    liveHour > startHour &&
+    !summarized.has(liveHour - 1) &&
+    endHour - liveHour < NETWORK_HISTORY.liveMaxHours
+  )
+    liveHour--;
+  const live = await summarizeHours(storage, liveHour, endHour);
   const hours = new Map([...rolled, ...live].map((row) => [row.hour, row]));
   const points = [window.start, ...window.cuts, window.end];
   const history = points

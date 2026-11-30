@@ -486,8 +486,8 @@ entry, because only the registry carries categories.
 ## Network history
 
 `GET /v1/network/history?days=7|30|90` (default 7; any other value or parameter
-is `400 INVALID_QUERY`) gives, for each UTC day oldest first, how many sellers
-were online on average and at peak:
+is `400 INVALID_QUERY`, unless the query is a [window](#windows)) gives, for
+each UTC day oldest first, how many sellers were online on average and at peak:
 
 ```json
 {
@@ -555,17 +555,22 @@ ask for days that start at its own midnight:
   same fields as a day. `expectedSlots` counts the bucket's slots up to the
   current one, included.
 - `state` is `final` for a bucket that ended at least 15 minutes ago, `partial`
-  for one still running or settling, and `pending` when any of its hours has no
-  summary yet (every number but `expectedSlots` is `null`).
-- **Hourly summary.** Each cron run, after the daily summary, summarizes up to
-  96 missing settled hours of the last 92 days, newest first, into
-  `discovery_network_hours` (one row per hour). The current hour and the one
-  before it are always counted live, so an hour that settled since the last run
-  is never shown as pending. After a deploy, the 92 days fill in within about
-  four hours. The summaries of a UTC day add up to its daily row.
-- **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime and
-  heartbeat rows of at most two hours. A cron run also reads the hourly rows of
-  the last 92 days and the uptime and heartbeat rows of at most 96 hours.
+  for one still running or settling, and `pending` when any of its hours is
+  neither summarized nor counted live (every number but `expectedSlots` is
+  `null`).
+- **Hourly summary.** Each cron run, after the daily summary, summarizes the
+  newest run of missing settled hours of the last 92 days, up to 96 of them,
+  into `discovery_network_hours` (one row per hour), so on schedule it reads and
+  writes one hour. After a deploy, the 92 days fill in within about four hours.
+  The summaries of a UTC day add up to its daily row.
+- **Live hours.** The hours at the end of a window that have no summary yet, at
+  most 24, are counted live: always the current hour and usually the one or two
+  before it, and more when the cron is late, so a stalled cron does not blank
+  the current day. Any other hour without a summary makes its bucket `pending`.
+- **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime rows
+  (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
+  two or three. A cron run also reads the hourly rows of the last 92 days and
+  the uptime and heartbeat rows of the hours it summarizes.
 
 ## Offer history
 
