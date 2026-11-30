@@ -124,9 +124,13 @@ protocol ◀── core ◀── inference / adapters ◀── node ◀── 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).
 `pnpm boundaries` (part of `pnpm lint`) enforces it statically without running
 source: dependency-cruiser checks imports, and the checker statically enumerates
-app build entrypoints for cross-app composition. It skips private and generated
-paths, and fails on any violation or analysis error. `--json` prints a
-structured report; `pnpm tooling:test` tests the checker and the lint rules.
+app build entrypoints for cross-app composition. Entrypoint options must be
+direct literals on the esbuild `build`, `buildSync` or `context` call, with
+literal in-repository input files and no `absWorkingDir`; indirect, dynamic,
+computed, absolute or platform-specific forms fail closed. The checker skips
+private and generated paths, and fails on any violation or analysis error.
+`--json` prints a structured report; `pnpm tooling:test` tests the checker and
+the lint rules.
 
 ### Where `@gyblos/*` comes from
 
