@@ -397,14 +397,16 @@ change `apps/desktop/scripts/` or the workflow, and from
   approval.
 - `sign-macos` and `sign-windows` start together once both packaging jobs
   finish, so they wait for the `desktop-signing` approval at the same time and
-  one approval normally covers both. They unpack those archives, sign the app
-  when signing is set up, and write the final archives with `--archive-only`.
+  one approval normally covers both. A failed macOS package job therefore also
+  holds back Windows signing. They unpack those archives, sign the app when
+  signing is set up, and write the final archives with `--archive-only`.
 - `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
   check its signature when signing is on (`spctl` on macOS, Authenticode on
   Windows) and start it with `--smoke`. They have no secrets.
-- For a release, `publish` checks every `.sha256` and that each versioned
-  archive has a byte-identical version-less copy, then attaches both to that
-  GitHub release.
+- For a release, `publish` downloads the three `desktop-*` artifacts by name,
+  the signed ones last, checks every `.sha256` and that each versioned archive
+  has a byte-identical version-less copy, then attaches both to that GitHub
+  release.
 
 Every job installs dependencies with
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
@@ -412,17 +414,23 @@ script runs in this workflow. The signing jobs keep the code that runs near the
 secrets small. Outside pull requests they run in the protected `desktop-signing`
 environment and sign when its secrets and variables exist; pull requests and
 forks never sign. They build nothing, and run only `scripts/sign.ts` and
-`scripts/package.ts --archive-only`. Each secret reaches only the step that uses
-it: the macOS certificate and API key reach the step that imports them into a
-temporary keychain, and the signing settings reach the signing step. The
+`scripts/package.ts --archive-only`, which does not load the Electron packager.
+Each secret reaches only the step that uses it: the macOS certificate and API
+key reach the step that imports them into a temporary keychain, and the signing
+settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
 keychain and the notarization key are removed right after signing, even when it
 fails, before the archives are written. The Windows job checks the `jsign`
 package against its SHA-256 before installing it.
 `tests/desktop-release-workflow.test.ts` fails if any job installs with
-lifecycle scripts, a job that can reach the signing secrets runs any other
-`pnpm`, `npm` or `node` command, or a secret reaches another step.
-[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
-variables. A release has these files:
+lifecycle scripts, or if a job that can reach the signing secrets runs any other
+`pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
+gives a secret to another step.
+
+The package jobs still build the app from the locked dependencies, so a
+dependency compromised at build time could change what the signing jobs sign.
+Signing cannot detect that; it only keeps the signing identity itself away from
+dependency code. [desktop-signing.md](desktop-signing.md) lists the accounts,
+secrets and variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |

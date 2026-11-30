@@ -27,8 +27,8 @@ un secreto de firma nuevo va en ambos workflows.
    ejecución de release ya lo haya creado, vacío).
 2. En **Deployment branches and tags**, elige **Selected branches and tags** y
    agrega el patrón de tag `v*` y la rama `develop` (para la prueba manual). Una
-   ejecución manual desde otra rama se detiene entonces en el environment en vez
-   de compilar.
+   ejecución manual desde otra rama empaqueta sin firmar y se detiene en el
+   environment antes de firmar.
 3. En **Required reviewers**, agrega a los mantenedores que aprueban cada
    compilación firmada; deja **Prevent self-review** apagado solo si un único
    mantenedor debe aprobar sus propios releases.

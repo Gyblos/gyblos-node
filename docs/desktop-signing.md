@@ -25,8 +25,8 @@ pass, so a new signing secret goes in both workflows.
    may already have created it, empty).
 2. Under **Deployment branches and tags**, choose **Selected branches and tags**
    and add the tag pattern `v*` and the branch `develop` (for the manual test
-   run). A manual run from any other branch then stops at the environment gate
-   instead of building.
+   run). A manual run from any other branch then packages unsigned and stops at
+   the environment gate before signing.
 3. Under **Required reviewers**, add the maintainers who approve each signed
    build, and keep **Prevent self-review** off only if a single maintainer must
    approve their own releases.
