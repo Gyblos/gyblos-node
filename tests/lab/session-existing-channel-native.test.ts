@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -15,6 +15,7 @@ import {
   openBatchBuyerBackend,
   openBatchSellerBackend,
 } from '@gyblos/payments-upto/batch-session';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchOfferFixture } from '../support/batch-iroh-offer';
@@ -51,7 +52,10 @@ async function nativePair(t: TestContext) {
     expiresAt: now + LIFETIME_MS,
     withdrawDelaySeconds: 900,
   };
-  const buyerPaths = batchSessionPathsIn({ GYBLOS_HOME: root }, 'buyer');
+  const buyerPaths = batchSessionPathsIn(
+    { GYBLOS_HOME: root },
+    P2P_ROLES.BUYER,
+  );
   const common = {
     rpcUrl: 'http://127.0.0.1:9',
     rpc: local.rpc,
@@ -67,7 +71,7 @@ async function nativePair(t: TestContext) {
     buyerNodeId: terms.buyerNodeId,
     backend: openBatchSellerBackend({
       ...common,
-      paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
+      paths: batchSessionPathsIn({ GYBLOS_HOME: root }, P2P_ROLES.SELLER),
       feePayer: vm.feePayer,
       authorizer: vm.authorizer,
       signer: vm.signer,
@@ -105,6 +109,7 @@ async function nativePair(t: TestContext) {
   assert.ok(channelId);
   await first.close();
   return {
+    root,
     vm,
     offers,
     channelId,
@@ -122,10 +127,11 @@ for (const ending of ['settled', 'expired'] as const)
     `a pinned session refuses to replace its ${ending} channel before any deposit, across restart`,
     {},
     async (t) => {
-      const { vm, offers, channelId, signal, start, advance } =
+      const { root, vm, offers, channelId, signal, start, advance } =
         await nativePair(t);
       let buyer = start(channelId);
       t.after(() => buyer.close());
+      t.after(() => rm(root, { recursive: true, force: true }));
       await buyer.execute(await offers.quote(2), offers.input, signal());
       if (ending === 'settled') await buyer.settle(signal());
       advance(ending === 'settled' ? 1_000 : LIFETIME_MS);
