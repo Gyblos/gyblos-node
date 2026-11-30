@@ -32,6 +32,7 @@ import { networkPage, parseNetworkQuery } from './network';
 import {
   networkHistoryKey,
   networkHistoryPage,
+  networkWindowPage,
   parseNetworkHistoryQuery,
 } from './network-history';
 import {
@@ -280,11 +281,14 @@ function historyRoutes(app: Hono<IndexEnv>, settings: IndexSettings) {
   app.get(
     INDEX_ROUTES.NETWORK_HISTORY,
     cachedRead(settings, async (context) => {
-      const days = parseNetworkHistoryQuery(context.req.url);
+      const now = settings.now();
+      const query = parseNetworkHistoryQuery(context.req.url, now);
       return {
-        key: networkHistoryKey(new URL(context.req.url).origin, days),
+        key: networkHistoryKey(new URL(context.req.url).origin, query),
         body: () =>
-          networkHistoryPage(context.get('storage'), days, settings.now()),
+          typeof query === 'number'
+            ? networkHistoryPage(context.get('storage'), query, now)
+            : networkWindowPage(context.get('storage'), query, now),
       };
     }),
   );

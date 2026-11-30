@@ -244,9 +244,9 @@ jobs:
           name: windows-package-${{ steps.package.outputs.attempt }}
           path: ${{ runner.temp }}/windows-package
       - if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts
       - if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/windows-install.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/windows-install.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1

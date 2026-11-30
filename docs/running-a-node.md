@@ -845,9 +845,18 @@ nothing is committed to the repository:
    latest, which is what `https://gyblos.com/install.sh` serves, and moves the
    `:beta` tag. An older line's patch never replaces either. Releases are never
    marked pre-release, because GitHub's latest download skips those.
-4. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
+4. The `desktop` job runs `desktop-packages.yml` with the tag: it packages the
+   desktop app, signed when the secrets in
+   [desktop-signing.md](desktop-signing.md) exist, and attaches the packages and
+   their `.sha256` files to the release. The release is titled
+   `Gyblos <version>`, and its notes list the desktop files, the seller
+   installers and how to verify checksums and signatures.
+5. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
    provenance. A version already on npm is skipped, and `latest` moves only to a
    newer version.
+
+Push one release tag at a time: a newer pending run replaces an older pending
+one. If only the `publish` job fails, re-run that failed job.
 
 The package is public, so the image exposes the node's source. Cutting a release
 and the one-time repository setup are a maintainer procedure kept outside the
@@ -980,13 +989,15 @@ are refused. It contains:
 - `models` (optional): 1 to 32 `{ id, aliases?, selection, maxTokens? }` entries
   that the endpoint serves by name. A client sends `id` or an alias as `model`.
   The list must serve `request.selection.modelId` by name. `GET /v1/models`
-  lists them with `max_output_tokens` and `context_length`: the smallest context
-  its sellers list in their verified catalogs (configured sellers at the buyer's
-  own prices; with open discovery, also the index's free sellers), so a prompt
-  sized to it fits whichever seller is chosen. One read that finds it serves 30
-  seconds; the field is left out when no seller's catalog can be read within 4
-  seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid modes
-  refuse to start unless every listed model meets the paid limits.
+  lists them with `max_output_tokens` (capped at the payment channel's 4,096
+  when the sellers whose catalogs it knows list the model only paid) and
+  `context_length`: the smallest context its sellers list in their verified
+  catalogs (configured sellers at the buyer's own prices; with open discovery,
+  also the index's free sellers), so a prompt sized to it fits whichever seller
+  is chosen. One read that finds it serves 30 seconds; the field is left out
+  when no seller's catalog can be read within 4 seconds. An unknown name gets
+  404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid modes refuse to start unless every
+  listed model meets the paid limits.
 - `session` is required for a positive request ceiling. Guided setup includes a
   deposit of 1 USDC and a one-hour lifetime. Existing paid profiles can
   [add the session settings](payment-sessions.md#explicit-startup-policy).

@@ -172,6 +172,25 @@ remaining deposit can still be used. Start the buyer after saving the change.
 pnpm gyblos buyer budget 3
 ```
 
+To keep every client on the channel that is already funded, the owner can turn
+on existing-channel-only mode with the buyer stopped. It needs single-channel
+mode without a renewal budget and an open, unexpired channel recorded in the
+local journal, whose identifier it saves in the private policy. After a restart,
+the buyer still uses only that channel. Owner and delegated requests reuse it
+until it runs out, settles, expires or can't be verified. Then they fail before
+any deposit or dispatch, including for the same seller. An owner-authorized
+seller switch is also refused. API keys can't change the mode. Turning it off
+removes the restriction. Setting a renewal budget, from the CLI or Desktop
+**Limits** for the Desktop-managed buyer, also replaces it with automatic
+same-seller renewal. Turning the budget off pins the channel again only while
+the local journal records it open; after a settlement it leaves no pin. A
+replacement with explicit owner consent while the restriction stays on is not
+available yet.
+
+```sh
+pnpm gyblos buyer existing-channel on
+```
+
 ### Multiple sellers and shared authority
 
 Add `totalDepositAtomic` to the `session` policy to let the buyer keep channels

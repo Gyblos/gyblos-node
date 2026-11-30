@@ -2,7 +2,12 @@ import { and, asc, gte, lt } from 'drizzle-orm';
 
 import { UPTIME } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
-import { indexHeartbeat, networkDays, uptimeSlots } from './schema';
+import {
+  indexHeartbeat,
+  networkDays,
+  networkHours,
+  uptimeSlots,
+} from './schema';
 import { mergedBits, slotCount } from './sqlite-expressions';
 import {
   dayOfHour,
@@ -12,6 +17,7 @@ import {
   vouchedSlots,
   type NetworkDayRow,
   type NetworkHistoryStorage,
+  type NetworkHourRow,
   type UptimeStorage,
 } from './uptime';
 import { createD1Uptime, integer } from './uptime-d1';
@@ -30,6 +36,7 @@ async function pruneNetwork(database: DiscoveryDatabase, firstHour: number) {
   await database
     .delete(networkDays)
     .where(lt(networkDays.day, dayOfHour(firstHour)));
+  await database.delete(networkHours).where(lt(networkHours.hour, firstHour));
 }
 
 export function createD1UptimeHistory(
@@ -39,6 +46,7 @@ export function createD1UptimeHistory(
   return {
     ...uptime,
     ...createD1NetworkHistory(database),
+    ...createD1NetworkHours(database),
     async pruneUptime(now) {
       await uptime.pruneUptime(now);
       await pruneNetwork(database, retainedHour(now));
@@ -46,9 +54,50 @@ export function createD1UptimeHistory(
   };
 }
 
+function createD1NetworkHours(
+  database: DiscoveryDatabase,
+): Pick<NetworkHistoryStorage, 'networkHours' | 'saveNetworkHours'> {
+  return {
+    async networkHours(sinceHour: number, untilHour: number) {
+      const rows = await database
+        .select()
+        .from(networkHours)
+        .where(
+          and(
+            gte(networkHours.hour, sinceHour),
+            lt(networkHours.hour, untilHour),
+          ),
+        )
+        .orderBy(asc(networkHours.hour));
+      return rows.map((row) => ({
+        hour: integer(row.hour),
+        nodeSlots: integer(row.nodeSlots),
+        peak: integer(row.peak),
+        coveredSlots: integer(row.coveredSlots),
+      }));
+    },
+    async saveNetworkHours(rows: readonly NetworkHourRow[]) {
+      const [first, ...rest] = rows.map((row) =>
+        database
+          .insert(networkHours)
+          .values(row)
+          .onConflictDoUpdate({
+            target: networkHours.hour,
+            set: {
+              nodeSlots: row.nodeSlots,
+              peak: row.peak,
+              coveredSlots: row.coveredSlots,
+            },
+          }),
+      );
+      if (first) await database.batch([first, ...rest]);
+    },
+  };
+}
+
 function createD1NetworkHistory(
   database: DiscoveryDatabase,
-): NetworkHistoryStorage {
+): Omit<NetworkHistoryStorage, 'networkHours' | 'saveNetworkHours'> {
   return {
     async markAlive(now: number) {
       const [first, ...rest] = vouchedSlots(now).map((at) =>

@@ -34,4 +34,4 @@ After deletions, reduce the affected file budgets in the same change. Never rais
 
 - Report counts by category, files changed, issues filed or blocked, ADRs created or updated, and comments still covered by the ratchet.
 - Estimate removable lines by counting physical source lines occupied by actual comments; distinguish the current cleanup from the full remaining potential.
-- Confirm the code diff changes comments and whitespace only. Run the focused comment check and applicable repository gates when permitted. Follow `AGENTS.md` for behavior tests, exact counts and skipped checks.
+- Confirm the code diff changes comments and whitespace only. Run the focused comment check and applicable repository validation checks when permitted. Follow `AGENTS.md` for behavior tests, exact counts and skipped checks.

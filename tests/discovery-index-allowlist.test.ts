@@ -87,6 +87,14 @@ function countingStorage(storage: DiscoveryStorage) {
       calls.push('saveNetworkDay'),
       storage.saveNetworkDay(row)
     ),
+    networkHours: (since, until) => (
+      calls.push('networkHours'),
+      storage.networkHours(since, until)
+    ),
+    saveNetworkHours: (rows) => (
+      calls.push('saveNetworkHours'),
+      storage.saveNetworkHours(rows)
+    ),
     firstSeen: (nodeId) => (calls.push('firstSeen'), storage.firstSeen(nodeId)),
     sightings: (since, limit) => (
       calls.push('sightings'),

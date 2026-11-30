@@ -138,6 +138,11 @@ export const PAGING = {
   descendingPrefix: '-',
 } as const;
 
+export const CATEGORY_FILTER = {
+  param: 'category',
+  all: 'all',
+} as const;
+
 export const PAGES = {
   network: '/',
   sellers: '/sellers',

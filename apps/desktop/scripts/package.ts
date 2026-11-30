@@ -24,6 +24,7 @@ import {
   type DesktopTarget,
 } from './constants';
 import { stageDesktopAssets } from './package-assets';
+import { macSigning, windowsSigning } from './package-signing';
 
 function chosenTarget(): DesktopTarget {
   const index = process.argv.indexOf('--target');
@@ -61,12 +62,14 @@ const target = chosenTarget();
 // The .app must be sealed again after packaging renames it, or macOS reports it as damaged; codesign
 // exists only on macOS.
 if (target.platform === 'darwin' && process.platform !== 'darwin')
-  throw new Error(
-    'Package darwin targets on macOS, where the app is signed ad hoc.',
-  );
+  throw new Error('Package darwin targets on macOS, where codesign exists.');
 const manifest: { version: string; devDependencies: { electron: string } } =
   JSON.parse(await readFile('package.json', 'utf8'));
 const version = releaseVersion(manifest.version);
+const macSigned =
+  target.platform === 'darwin' ? macSigning(process.env, '.') : undefined;
+const signWindows =
+  target.platform === 'win32' ? windowsSigning(process.env) : undefined;
 const stage = resolve('dist/stage');
 const packages = resolve('dist/packages');
 const release = resolve('dist/release');
@@ -123,18 +126,26 @@ const [packaged] = await packager({
   asar: false,
   overwrite: true,
   prune: false,
+  ...macSigned,
 });
 if (!packaged) throw new Error('Electron packager produced no package.');
-// Unsigned for distribution, but sealed ad hoc so Gatekeeper offers "Open" instead of "damaged".
 if (target.platform === 'darwin') {
   const app = join(packaged, `${DESKTOP_PACKAGE.name}.app`);
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
-    stdio: 'inherit',
-  });
+  if (!macSigned)
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
+      stdio: 'inherit',
+    });
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], {
     stdio: 'inherit',
   });
+  if (macSigned) {
+    execFileSync('spctl', ['--assess', '--type', 'execute', app], {
+      stdio: 'inherit',
+    });
+    execFileSync('xcrun', ['stapler', 'validate', app], { stdio: 'inherit' });
+  }
 }
+signWindows?.(join(packaged, `${DESKTOP_PACKAGE.executable}.exe`));
 
 const base = `gyblos-desktop-${version}-${target.name}`;
 const outputs: string[] = [];

@@ -1,9 +1,9 @@
 # Architecture
 
-Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps and a
-lab. This page explains how they fit together: which package owns what, the
-dependency rule, how a request flows between a buyer and a seller, and where
-local data lives.
+Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps, a
+BoardUI design-review workspace and a lab. This page explains how they fit
+together: which package owns what, the dependency rule, how a request flows
+between a buyer and a seller, and where local data lives.
 
 - The wire format is specified in
   [packages/protocol/SPEC.md](../packages/protocol/SPEC.md).
@@ -17,8 +17,9 @@ local data lives.
 
 ## Packages
 
-`pnpm-workspace.yaml` registers `packages/*`, `apps/*` and `lab/harness`. The
-layer of each package comes from `tooling/boundaries/config.ts`.
+`pnpm-workspace.yaml` registers `packages/*`, `apps/*`, `lab/harness` and
+`design/boardui`. The layer of each `packages/*` package comes from
+`tooling/boundaries/config.ts`.
 
 | Package                      | Layer      | Responsibility                                                                                                                                                                                                 |
 | ---------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +48,12 @@ to its entry in `pnpm-workspace.yaml`.
 
 ## Apps
 
-Apps are independent executables. They never import each other.
+Apps are independent executables. They never import each other. One deliberate
+build-time composition exception is part of the desktop build:
+`apps/desktop/scripts/build.ts` stages exactly
+`apps/buyer/src/desktop-worker.ts` as the buyer-owned utility executable. The
+boundary checker permits only that cross-app source/target pair as a build
+entrypoint; the exception is not an import license.
 
 | App                      | Run with                                                 | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,8 +73,9 @@ Network page reads the sellers online per day in the chosen zone through a
 `GET /v1/network/history` window cut at midnight in that zone. The scheduled
 discovery read uses `GET /v1/models/catalog`, so every model shows the catalog's
 lab and family logo and, once Gyblos classifies it, its categories; search
-matches a model id, lab, family name or category. These live reads are separate
-from the scheduled discovery snapshot.
+matches a model id, lab, family name or category, and
+`/models?category=<category>` filters the Models table by one category. These
+live reads are separate from the scheduled discovery snapshot.
 
 The Explorer shows times in the visitor's time zone or in UTC. A Local/UTC
 switch in the header stores the choice in the `gyblos_tz` cookie: the browser's
@@ -95,6 +102,17 @@ Deploying a Worker or publishing a site is a maintainer action; see
 | `scripts/`                              | Release and installer publishing scripts, run by maintainers.                                                                                                                                  |
 | `patches/`                              | Dependency patches, each justified in `pnpm-workspace.yaml`.                                                                                                                                   |
 
+### `design/boardui`
+
+`design/boardui` (`@gyblos/boardui-catalog`) is Explorer design-review tooling
+outside the product runtime. It owns the catalog `sync`, `typecheck` and
+`preview` commands used to review upstream BoardUI sources before Explorer
+adoption; the exact `boardui` CLI version and the workspace lockfile keep that
+review tooling reproducible. The detailed procedure stays in
+[design/boardui/README.md](../design/boardui/README.md); shipped Explorer
+component and shadcn-registry ownership stays in
+[apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
+
 `tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
 `tests/` or `tooling/`. "Gate" is a lab word only.
 
@@ -106,8 +124,26 @@ protocol ◀── core ◀── inference / adapters ◀── node ◀── 
 ```
 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).
-`pnpm boundaries` (part of `pnpm lint`) enforces it statically with
-dependency-cruiser: it parses source without running it, skips private and
+`pnpm boundaries` (part of `pnpm lint`) enforces it statically without running
+source: dependency-cruiser checks imports, and the checker statically enumerates
+executable JavaScript and TypeScript app build entrypoints for cross-app
+composition. Build composition is analyzed for the documented pnpm package
+scripts, where esbuild's working directory is the app package root; direct
+invocation outside that contract is not a supported build path. esbuild
+composition may use only direct named root imports of `build`, `buildSync` or
+`context`; namespace, default, deep-path, re-exported or runtime-loaded
+references fail closed, including dynamic import, CommonJS loading,
+`createRequire`, loader-hook registration, builtin-module factory access and
+directly referenced dynamic code execution (`eval`, `Function` or `node:vm`).
+Entrypoint options must be direct literals on the call, with literal
+in-repository executable input files. Input- or resolution-altering options
+(`stdin`, `inject`, `alias`, `loader`, plugins, TypeScript path remapping and
+working-directory configuration or mutation) and unknown options fail closed, as
+do indirect, dynamic, computed, absolute or platform-specific forms. This is a
+source-governance check, not a runtime sandbox: it does not prove behavior under
+deliberate runtime metaprogramming (for example prototype or reflected
+global-capability access), dynamically constructed code, child processes or
+workers, and non-code asset dependency graphs. The checker skips private and
 generated paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 

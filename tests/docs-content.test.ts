@@ -6,8 +6,11 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
+import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import { REGISTRATION } from '@gyblos/discovery-index/constants';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
+import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -194,4 +197,51 @@ void test('buyer error tables identify spending review responses for each API', 
     assert.match(text, /`response\.failed`/, path);
     assert.match(text, /`response\.error\.gyblos_code`/, path);
   }
+});
+
+void test('the coding agent guide states the context fallback and paid answer bound the code uses', async () => {
+  for (const [name, separator, capped, fallback, lower] of [
+    [
+      'use-from-code.mdx',
+      ',',
+      'capped at ',
+      '-token fallback',
+      'stops at that limit or ',
+    ],
+    [
+      'use-from-code.es.mdx',
+      '.',
+      'acotado a ',
+      ' tokens descrito',
+      'se corta en ese límite o en ',
+    ],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'buyers', name), 'utf8');
+    const number = (value: number) =>
+      String(value).replace(/\B(?=(\d{3})+$)/g, separator);
+    assert.ok(
+      text.includes(`${number(AGENT_SETUP.contextTokens)}${fallback}`),
+      `${name}: context fallback`,
+    );
+    assert.ok(
+      text.includes(`${capped}${number(BATCH_CHANNEL.maxOutputTokens)},`),
+      `${name}: paid answer bound`,
+    );
+    assert.ok(
+      text.includes(`${lower}${number(BATCH_CHANNEL.maxOutputTokens)}`),
+      `${name}: paid fallback keeps a lower answer limit`,
+    );
+    assert.ok(
+      text.includes(`${number(FREE_OUTPUT_TOKENS.max)};`),
+      `${name}: free answer bound`,
+    );
+    assert.match(text, /`max_output_tokens`/, `${name}: models limit`);
+  }
+  const guide = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
+  assert.ok(
+    guide.includes(
+      `payment channel's ${BATCH_CHANNEL.maxOutputTokens.toLocaleString('en-US')} when the sellers whose catalogs it knows list the model only paid`,
+    ),
+    'running-a-node.md: models limit',
+  );
 });

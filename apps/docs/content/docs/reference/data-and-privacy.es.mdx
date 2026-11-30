@@ -197,8 +197,8 @@ por última vez y terminó (reemplazado, retirado o vencido). Cualquiera puede l
 modelo, hasta los últimos 92 días por consulta. Se conserva aunque dejes de publicar, unos diez años
 después de que termina cada catálogo, para que los precios pasados sigan siendo rastreables.
 
-El índice también publica cuántos vendedores estuvieron online cada día (`/v1/network/history`): el
-promedio y el máximo por día UTC, sin NodeIds, calculados con el mismo uptime que el índice ya guarda.
+El índice también publica cuántos vendedores estuvieron online (`/v1/network/history`): el
+promedio y el máximo por día UTC o por ventana de horas completas de los últimos 92 días, o sea hasta por una sola hora, sin NodeIds, calculados con el mismo uptime que el índice ya guarda.
 
 `/v1/models/catalog` lista los modelos ofrecidos, hasta 500, cada uno con una `family` y un `lab` leídos del id del modelo o del registro de Gyblos,
 nunca de lo que declara el vendedor. Un id que ninguna regla reconoce muestra la familia `other` y su

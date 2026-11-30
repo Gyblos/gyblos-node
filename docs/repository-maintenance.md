@@ -34,7 +34,8 @@ fixed deadline.
 ## Branch model and releases
 
 - **`develop`** is the integration branch. Every PR targets it.
-- **`main`** receives only release PRs from `develop`.
+- **`main`** receives only release PRs from `develop` or a `release/` branch cut
+  from `develop`.
 - **Release tags** (`vX.Y.Z`) are cut from `main`. Pushing a tag runs
   `release-seller-image.yml`, which builds, pushes and signs the seller image,
   builds the packaged seller and attaches the desktop packages to that release.
@@ -82,6 +83,11 @@ Windows jobs) succeeded or was skipped.
 - **AI review** workflows run an optional model-based security review of release
   PRs and manual baselines; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
+- **Desktop packages** builds, smokes and, for a release, attaches the desktop
+  app. Outside pull requests its signing jobs run in the protected
+  `desktop-signing` environment and sign the macOS and Windows packages when the
+  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
+  otherwise it builds them unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
   macOS, Windows and Linux. Run it before distributing the desktop app and after
   wallet, backup or restore changes.

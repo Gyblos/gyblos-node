@@ -41,13 +41,14 @@ export async function syntheticDesktopPackaging(root: string) {
   const fake = join(root, 'packager.mjs');
   await writeFile(
     fake,
-    `import {cp,mkdir,rm} from 'node:fs/promises';
+    `import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
     import {join} from 'node:path';
     export async function packager(options) {
       const out=join(options.out,options.name+'-'+options.platform+'-'+options.arch);
       await rm(out,{recursive:true,force:true});
       await mkdir(join(out,'resources'),{recursive:true});
       await cp(options.dir,join(out,'resources/app'),{recursive:true});
+      await writeFile(join(out,options.executableName+'.exe'),'synthetic-executable');
       return [out];
     }`,
   );
@@ -76,7 +77,7 @@ export async function syntheticDesktopPackaging(root: string) {
   return {
     renderer,
     archive: join(root, 'dist/release/gyblos-desktop-0.1.0-win32-x64.zip'),
-    async build() {
+    async build(env: Record<string, string> = {}) {
       await run(
         process.execPath,
         [
@@ -96,6 +97,7 @@ export async function syntheticDesktopPackaging(root: string) {
             HOME: root,
             TMPDIR: root,
             GYBLOS_HOME: join(root, 'home'),
+            ...env,
           },
         },
       );
