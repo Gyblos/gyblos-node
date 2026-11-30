@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { CHAT_ROUTES, FREE_BUYER } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { ROUTES } from '@gyblos/config';
+import { HTTP_STATUS, ROUTES } from '@gyblos/config';
 import {
   desktopBuyerFailure,
   DesktopBuyerFailure,
@@ -133,6 +133,37 @@ void test('a delegated key cannot read the owner policy status', async () => {
       headers: { authorization: 'Bearer ' + created.secret },
     });
     assert.equal(delegated.status, 403);
+  } finally {
+    await f.host.close();
+  }
+});
+
+void test('a stale or missing policy cannot create an API key', async () => {
+  const f = await fixture();
+  const url = new URL(BUYER_API_KEYS.PATH, f.host.url);
+  try {
+    for (const ifMatch of ['"stale"', f.policy.policyId, undefined]) {
+      const refused = await fetch(url, {
+        method: 'POST',
+        headers: {
+          ...f.owner,
+          'content-type': 'application/json',
+          ...(ifMatch !== undefined && { 'if-match': ifMatch }),
+        },
+        body: JSON.stringify({
+          action: 'create',
+          name: 'Coding tools',
+          limitAtomic: '100',
+        }),
+      });
+      assert.equal(refused.status, HTTP_STATUS.badRequest);
+      await refused.body?.cancel();
+    }
+    const listed = await fetch(url, { headers: f.owner });
+    assert.deepEqual(
+      parseBuyerApiKeysReply(await listed.json()).snapshot.keys,
+      [],
+    );
   } finally {
     await f.host.close();
   }
