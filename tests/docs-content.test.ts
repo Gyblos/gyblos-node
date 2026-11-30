@@ -199,13 +199,13 @@ void test('buyer error tables identify spending review responses for each API', 
 });
 
 void test('the coding agent guide states the context fallback and paid answer bound the code uses', async () => {
-  for (const [name, locale] of [
-    ['use-from-code.mdx', 'en-US'],
-    ['use-from-code.es.mdx', 'es-ES'],
+  for (const [name, separator] of [
+    ['use-from-code.mdx', ','],
+    ['use-from-code.es.mdx', '.'],
   ] as const) {
     const text = await readFile(join(CONTENT, 'buyers', name), 'utf8');
     const number = (value: number) =>
-      value.toLocaleString(locale, { useGrouping: 'always' });
+      String(value).replace(/\B(?=(\d{3})+$)/g, separator);
     assert.ok(
       text.includes(`${number(AGENT_SETUP.contextTokens)} `),
       `${name}: context fallback`,
