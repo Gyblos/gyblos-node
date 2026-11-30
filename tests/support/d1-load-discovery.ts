@@ -5,7 +5,10 @@ import {
 } from '@gyblos/discovery-index/constants';
 import { createD1GithubClaimStore } from '@gyblos/discovery-index/github-claim-store-d1';
 import { createD1ModelRegistry } from '@gyblos/discovery-index/model-registry-d1';
-import { rollupNetworkDays } from '@gyblos/discovery-index/network-history';
+import {
+  rollupNetworkDays,
+  rollupNetworkHours,
+} from '@gyblos/discovery-index/network-history';
 import { createD1SellerProfileStore } from '@gyblos/discovery-index/profile-store-d1';
 import { createD1RegistrationStore } from '@gyblos/discovery-index/registration-store-d1';
 import { inviteHash } from '@gyblos/discovery-index/registrations';
@@ -29,6 +32,16 @@ import {
 const CREATED = 201;
 const OK = 200;
 const HOUR = 3_600_000;
+
+function localDays(now: number) {
+  const end = (Math.floor(now / HOUR) + 1) * HOUR;
+  const start = end - NETWORK_HISTORY.maxDays * 24 * HOUR;
+  const cuts = Array.from(
+    { length: NETWORK_HISTORY.maxDays - 1 },
+    (_, day) => start + (day + 1) * 24 * HOUR,
+  );
+  return `/v1/network/history?start=${start}&end=${end}&cuts=${cuts.join(',')}`;
+}
 
 async function expectStatus(response: Response, status: number) {
   if (response.status !== status)
@@ -126,6 +139,10 @@ export async function discoveryLoad(): Promise<D1LoadRow[] | null> {
     ),
     await step(D1_LOAD_LABELS.CRON_ROLLUP, () =>
       rollupNetworkDays(index.storage, index.now),
+    ),
+    await step(D1_LOAD_LABELS.READ_NETWORK_WINDOW, read(localDays(index.now))),
+    await step(D1_LOAD_LABELS.CRON_ROLLUP_HOURS, () =>
+      rollupNetworkHours(index.storage, index.now),
     ),
   ];
 }

@@ -283,6 +283,11 @@ export const NETWORK_HISTORY = {
   heartbeatSlots: 2,
   settleSlots: 3,
   rollupDaysPerRun: 4,
+  rollupHoursPerRun: 96,
+  liveMaxHours: 24,
+  maxWindowDays: 92,
+  maxBuckets: 100,
+  windowQuery: { start: 'start', end: 'end', cuts: 'cuts', separator: ',' },
 } as const;
 export const NETWORK_DAY_STATES = {
   FINAL: 'final',
