@@ -99,7 +99,7 @@ void test('every window is accepted on and around the hour, with clocks a little
 void test('a bucket note says pending before it says where a partial day starts', () => {
   const now = Date.parse('2026-11-28T06:10:00Z');
   const window = range.rollingWindow(7, now, 'America/Santiago');
-  const slots = range.windowSlots(window, 7, 'America/Santiago', now);
+  const slots = range.windowSlots(window, 'America/Santiago', now);
   const bucket = (coverage: string, index: number) => ({
     start: slots[index]!.start,
     end: slots[index]!.end,
@@ -107,12 +107,15 @@ void test('a bucket note says pending before it says where a partial day starts'
     free: null,
     paid: null,
   });
-  const rows = shape.parseWindowRows(
-    slots.map((_, index) =>
-      bucket(
-        index === 1 ? 'pending' : index === 7 ? 'partial' : 'final',
-        index,
+  const rows = usage.withNotes(
+    shape.parseWindowRows(
+      slots.map((_, index) =>
+        bucket(
+          index === 1 ? 'pending' : index === 7 ? 'partial' : 'final',
+          index,
+        ),
       ),
+      slots,
     ),
     slots,
   );

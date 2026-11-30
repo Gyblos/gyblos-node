@@ -5,8 +5,8 @@ index: a Cloudflare Worker built with Hono and served at
 `https://discovery.gyblos.com`. It implements the wire contract in
 [discovery.md](discovery.md#running-an-index-wire-contract), which the
 `@gyblos/discovery-http` client follows. Every record check goes through
-`@gyblos/protocol` (`parsePublicV2`, `validatePublicV2Time`, `controlVerify` and
-`verifyPublicV2`); the app keeps no copy of the record rules.
+`@gyblos/protocol` (`parsePublicV2`, `validatePublicV2Time`, `controlVerify`,
+`verifyPublicV2` and `referenceV2`); the app keeps no copy of the record rules.
 
 This page is the contributor reference: endpoints, publish modes, security
 model, caching, uptime, seller GitHub claims and storage. Deploying the Worker,
@@ -194,10 +194,9 @@ signed a record; clients re-verify everything.
 - **Sequence and references.** One high-water mark per NodeId, shared by all
   three kinds, kept for one maximum catalog lifetime past the record's expiry.
   Presence and withdrawal must reference the NodeId's current, live,
-  non-withdrawn catalog under `verifyPublicV2` reference rules, else
-  `UNKNOWN_CATALOG`. A withdrawal hides the seller until a higher catalog
-  arrives. An expired withdrawal stays effective until its catalog expires or is
-  replaced.
+  non-withdrawn catalog under `referenceV2` rules, else `UNKNOWN_CATALOG`. A
+  withdrawal hides the seller until a higher catalog arrives. An expired
+  withdrawal stays effective until its catalog expires or is replaced.
 - **Capacity.** At most 10,000 tracked NodeIds; a new NodeId beyond that is
   `429`. Capacity and the current catalog are checked in the same atomic write
   as the high-water update. Expired rows are pruned when a new NodeId publishes,
@@ -206,7 +205,10 @@ signed a record; clients re-verify everything.
   records, not the [offer history](#offer-history), which grows with every
   distinct catalog until its retention ends; it is not Sybil resistance.
 - **Privacy.** No IP address, header, session or request metadata is stored or
-  logged; rate-limit keys go only to Cloudflare limiters.
+  logged; rate-limit keys go only to Cloudflare limiters. Workers Logs keeps,
+  for 7 days, the problem codes the Worker writes on its scheduled runs and
+  possibly uncaught exceptions. Invocation logs, which hold request metadata,
+  and traces are off.
 
 Rate limits:
 

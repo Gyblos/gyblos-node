@@ -1,11 +1,6 @@
 // Owns the shape of the metrics collector's public stats answers (gyblos-node docs/metrics-collector.md,
 // Public stats API) and their checks at the boundary. Pure, no I/O.
-import {
-  COVERAGE_NOTES,
-  COVERAGE_STATES,
-  UNITS,
-  type CoverageState,
-} from './constants';
+import { COVERAGE_STATES, UNITS, type CoverageState } from './constants';
 import type { Latency } from './latency';
 import {
   flag,
@@ -216,29 +211,12 @@ function bucketCoverage(value: unknown): CoverageState {
   if (!state) throw new SourceShapeError('bucket.coverage');
   return state;
 }
-export function bucketNote(
-  coverage: CoverageState | null,
-  slotNote?: string,
-): string | undefined {
-  if (
-    coverage === COVERAGE_STATES.PENDING ||
-    coverage === COVERAGE_STATES.UNKNOWN
-  )
-    return COVERAGE_NOTES[coverage];
-  return (
-    slotNote ??
-    (coverage === COVERAGE_STATES.PARTIAL
-      ? COVERAGE_NOTES[COVERAGE_STATES.PARTIAL]
-      : undefined)
-  );
-}
 export function parseWindowRows(
   buckets: readonly JsonRecord[],
-  days: readonly { day: string; note?: string }[],
+  days: readonly { day: string }[],
 ): WindowDay[] {
   return buckets.map((bucket, index) => {
     const coverage = bucketCoverage(bucket.coverage);
-    const note = bucketNote(coverage, days[index]?.note);
     return {
       day: days[index]!.day,
       coverage,
@@ -248,7 +226,6 @@ export function parseWindowRows(
       paid: nullable(bucket.paid, (present) =>
         totals(record(present, 'paid'), 'paid'),
       ),
-      ...(note ? { note } : {}),
     };
   });
 }

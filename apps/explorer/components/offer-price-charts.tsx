@@ -60,7 +60,12 @@ export function OfferPriceCharts({
             github={sellers[selected.nodeId]?.github ?? null}
           />
         ) : (
-          <ModelName {...selected} models={models} />
+          <ModelName
+            modelId={selected.modelId}
+            variant={selected.variant}
+            quantization={selected.quantization}
+            models={models}
+          />
         )}
         {options.length > 1 ? (
           <Select

@@ -28,7 +28,6 @@ rules. The local receipt receiver for private testing is a different app
 | `POST /v1/observations`         | Upload one signed envelope of 1 to 200 content-free telemetry events.    |
 | `GET /v1/health`                | `{ "ok": true }` once storage and every limiter exist.                   |
 | `GET /v1/stats/network`         | Network totals per UTC day, or per hour-grid [window](#time-windows).    |
-| `GET /v1/stats/intraday`        | Network requests, tokens and seller payouts per closed UTC half hour.    |
 | `GET /v1/stats/models`          | Totals per model over a day range or a time window.                      |
 | `GET /v1/stats/sellers/:nodeId` | One seller's totals per day or window bucket, and per model.             |
 | `GET /v1/stats/chain`           | Program activity per UTC day, or Gyblos activity per window bucket.      |
@@ -182,7 +181,10 @@ before it is uploaded.
   `buyer-cli`, `buyer-desktop`), release version, platform and architecture, and
   the uploader's own store time.
 - The collector also sees the uploader's IP address on the connection. It uses
-  the address for rate limits and never stores it.
+  the address for rate limits and never stores it. Workers Logs keeps, for 7
+  days, the lines the collector writes on its scheduled runs (problem codes and
+  the per-run `COLLECTOR_CHAIN_INDEX_RUN` counts) and possibly uncaught
+  exceptions. Invocation logs, which hold request metadata, and traces are off.
 - Prompts, responses, keys and endpoint addresses are never sent.
 
 **Receipts:**
@@ -588,30 +590,6 @@ first stored hour of the window; its cost grows with the hourly rows inside it
 per seller, model, variant, quantization, side and hour), not with the number of
 buckets. Coverage is evaluated per bucket from the capture start, never from an
 earlier `start`.
-
-### Intraday network activity
-
-`GET /v1/stats/intraday?from=2026-11-10&to=2026-11-16` requires those two
-parameters in that order. Both bounds are inclusive UTC dates and the range can
-cover one to seven completed days. An open day, extra query field or
-noncanonical query returns `400 INVALID_QUERY`.
-
-The response is
-`{"rows":[{"at":1794268800000,"tokens":17,"requests":2,"paidOut":"80"}]}`. `at`
-is the inclusive half-hour start in epoch milliseconds. Rows are sorted oldest
-first. Each headline receipt counts once at the seller's signed `receivedAt`;
-tokens sum input and output across paid and free receipts. `paidOut` is decimal
-integer text in atomic devnet USDC, using the same balanced, Gyblos-attributed
-payout calculation as the daily chain totals. Block time assigns the payout to a
-half hour. Bins without a headline receipt or an attributed seller payout are
-omitted. A missing bin does not establish source coverage. Late uploads, index
-backfill and daily aggregation lag can cause temporary differences from the
-published daily totals.
-
-A read groups the indexed receipts and chain rows in one database batch. Only
-network-level counts and amounts leave the database. There are no seller, buyer,
-model, signature or receipt identifiers and no per-entity filters. In a quiet
-interval a count of one can reveal the token total of a single request.
 
 ### Chain stats
 
@@ -1089,20 +1067,22 @@ D1 tables are declared once with Drizzle and created by the migrations; tests
 keep both identical. Migrations are generated with drizzle-kit from
 `src/schema.ts` (`pnpm collector:db:generate --name <change>`, configured in
 `apps/metrics-collector/drizzle.config.ts`); never write migration SQL by hand.
-The files below were written by hand before drizzle-kit, are applied in
-production and stay byte-for-byte unchanged. drizzle-kit's baseline
-(`migrations/meta/`, journal entry `0007_model_observed`) makes the next
-generated file `0008_<change>.sql`, the only one Wrangler then applies. Apply
-migrations to the remote database only with founder approval.
+The files `0001` to `0007` were written by hand before drizzle-kit, are applied
+in production and stay byte-for-byte unchanged. drizzle-kit's baseline
+(`migrations/meta/`, journal entry `0007_model_observed`) makes the generated
+files start at `0008_<change>.sql`, and Wrangler applies only those not yet
+applied. Apply migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                          | Tables                                                                                                                                          |
-| ------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/schema.ts`                | `0001_metrics_collector.sql`       | Raw envelopes, reports, receipts, conflicts, observations                                                                                       |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`      | `collector_agg_*`, `collector_first_seen`                                                                                                       |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`             | `collector_chain_*`                                                                                                                             |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`          | `collector_agg_model_observed_daily`                                                                                                            |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`            | `collector_agg_days`, an index on `first_day`                                                                                                   |
-| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql` | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows; not yet applied remotely, which needs founder approval |
+| Schema file                    | Migration                             | Tables                                                                                                                                                             |
+| ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/schema.ts`                | `0001_metrics_collector.sql`          | Raw envelopes, reports, receipts, conflicts, observations                                                                                                          |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`         | `collector_agg_*`, `collector_first_seen`                                                                                                                          |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`                | `collector_chain_*`                                                                                                                                                |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`             | `collector_agg_model_observed_daily`                                                                                                                               |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`               | `collector_agg_days`, an index on `first_day`                                                                                                                      |
+| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql` | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                        |
+| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`      | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`    | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                            |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit

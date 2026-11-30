@@ -25,7 +25,13 @@ import {
   getWindowNetwork,
 } from '../../../lib/collector';
 import type { ModelStat } from '../../../lib/collector-shape';
-import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
+import {
+  ALL_TIME,
+  DISPLAY,
+  PAGES,
+  PAGING,
+  TIME_ZONE,
+} from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
   OfferedModel,
@@ -57,6 +63,7 @@ import {
   displayRange,
   elapsedWindow,
   previousWindow,
+  windowSlots,
   type RangeDays,
 } from '../../../lib/range';
 import { requestTimeZone } from '../../../lib/request-time-zone';
@@ -244,14 +251,25 @@ async function readModel(
   ]);
   const elapsed = elapsedWindow(range.window, range.now);
   const before = previousWindow(elapsed);
-  const whole = [{ day: String(days) }];
   const compare = days !== ALL_TIME;
   const [collector, recent, earlier, current, previous] = await Promise.all([
     getWindowModels(range.window),
     compare ? getWindowModels(elapsed) : null,
     compare ? getWindowModels(before) : null,
-    compare ? getWindowNetwork(elapsed, whole, false) : null,
-    compare ? getWindowNetwork(before, whole, false) : null,
+    compare
+      ? getWindowNetwork(
+          elapsed,
+          windowSlots(elapsed, TIME_ZONE.utc, range.now),
+          false,
+        )
+      : null,
+    compare
+      ? getWindowNetwork(
+          before,
+          windowSlots(before, TIME_ZONE.utc, range.now),
+          false,
+        )
+      : null,
   ]);
   const comparable = comparableSource(current, previous) !== null;
   return {

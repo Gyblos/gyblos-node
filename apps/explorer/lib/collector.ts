@@ -15,9 +15,11 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
+import { ALL_TIME, RANGE } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import { unservedBaseline, withNotes } from './usage';
 import { list } from './validate';
 
 export type {
@@ -40,7 +42,7 @@ const version = (body: Record<string, unknown>) =>
 
 export async function getWindowNetwork(
   window: StatsWindow,
-  days: readonly { day: string }[],
+  days: readonly { day: string; note?: string }[],
   withCuts = true,
 ): Promise<WindowNetwork | null> {
   try {
@@ -48,7 +50,10 @@ export async function getWindowNetwork(
     return {
       start: window.start,
       historyStart: parseHistoryStart(body.historyStart),
-      days: parseWindowRows(windowBuckets(body, window, withCuts), days),
+      days: withNotes(
+        parseWindowRows(windowBuckets(body, window, withCuts), days),
+        days,
+      ),
       version: version(body),
       updated: aggregatedAt(body) || null,
     };
@@ -108,3 +113,12 @@ export const getCompleteDays = cache(
     }
   },
 );
+
+export async function getUnservedBaseline(days: RangeDays) {
+  const span = days === ALL_TIME ? RANGE.allComparisonDays : days;
+  const [recent, before] = await Promise.all([
+    getCompleteDays(span),
+    getCompleteDays(span, true),
+  ]);
+  return unservedBaseline(recent, before);
+}

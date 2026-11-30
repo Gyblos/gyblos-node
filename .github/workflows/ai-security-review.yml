@@ -28,7 +28,7 @@ jobs:
       failed_step: ${{ steps.failure.outputs.stage }}
       runner: ${{ github.sha }}
     steps:
-      - name: Bind the request to a current same-repository PR into develop or main
+      - name: Bind the request to a current same-repository PR into main
         id: context
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,11 +60,44 @@ jobs:
             }
           }
           if (!pr) process.exit(0);
-          if (pr.state !== 'open' || !['develop', 'main'].includes(pr.base.ref) ||
+          if (pr.state !== 'open' || pr.base.ref !== 'main' ||
               pr.head.repo?.full_name !== repo || request.head_sha !== pr.head.sha) process.exit(0);
           if (!/^[0-9a-f]{40}$/.test(pr.merge_commit_sha) || !/^[0-9a-f]{40}$/.test(pr.base.sha)) process.exit(0);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             'pr=' + reference.number + '\nhead=' + pr.head.sha + '\nmerge=' + pr.merge_commit_sha + '\nbase=' + pr.base.sha + '\n');
+          NODE
+      - name: Confirm OpenAI accepts the key, quota and model before review
+        id: preflight
+        if: steps.context.outputs.pr
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PI_MODEL: ${{ vars.PI_REVIEW_MODEL }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const key = process.env.OPENAI_API_KEY ?? '';
+          const model = (process.env.PI_MODEL ?? '').replace(/^openai\//, '');
+          if (!key || !model) process.exit(0);
+          let response;
+          try {
+            response = await fetch('https://api.openai.com/v1/responses', {
+              method: 'POST',
+              headers: {authorization: 'Bearer ' + key, 'content-type': 'application/json'},
+              body: JSON.stringify({model, input: 'ok', max_output_tokens: 16, store: false}),
+              signal: AbortSignal.timeout(30_000),
+            });
+          } catch {
+            process.exit(0);
+          }
+          if (response.ok) process.exit(0);
+          const body = await response.json().catch(() => null);
+          const code = typeof body?.error?.code === 'string' ? body.error.code : '';
+          const reason = code === 'insufficient_quota' || code === 'billing_hard_limit_reached' ? 'insufficient_quota' :
+            response.status === 401 || code === 'invalid_api_key' ? 'invalid_api_key' :
+            code === 'model_not_found' ? 'model_unavailable' : '';
+          if (!reason) process.exit(0);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'reason=' + reason + '\n');
+          process.exit(1);
           NODE
       - name: Checkout trusted runner
         id: trusted
@@ -123,18 +156,20 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PI_MODEL: ${{ vars.PI_REVIEW_MODEL }}
+          PI_REVIEW_THINKING: ${{ vars.PI_REVIEW_THINKING }}
           PI_COMMAND: ${{ github.workspace }}/runner/tooling/security-review/runtime/node_modules/.bin/pi
           REVIEW_HEAD: ${{ steps.context.outputs.merge }}
           REVIEW_BASE: ${{ steps.context.outputs.base }}
         run: |
+          if [ -n "$PI_REVIEW_THINKING" ]; then export PI_THINKING="$PI_REVIEW_THINKING"; fi
           if [ -z "$PI_MODEL" ]; then echo "reason=model" >> "$GITHUB_OUTPUT"; exit 1; fi
           if [ -z "$OPENAI_API_KEY" ]; then echo "reason=key" >> "$GITHUB_OUTPUT"; exit 1; fi
           pnpm --dir runner security-review run pr \
             --root "$GITHUB_WORKSPACE/source" --source-ref "$REVIEW_HEAD" --base-ref "$REVIEW_BASE" \
-            --output "$RUNNER_TEMP/ai-review" --max-calls 300
+            --output "$RUNNER_TEMP/ai-review" --max-calls 40
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
-        if: always() && steps.context.outputs.pr
+        if: always() && steps.context.outputs.pr && steps.preflight.outcome != 'failure'
         with:
           name: ai-review-${{ github.run_id }}
           path: ${{ runner.temp }}/ai-review
@@ -146,7 +181,9 @@ jobs:
         if: failure()
         env:
           FAILED_STEP: >-
-            ${{ steps.trusted.outcome == 'failure' && 'trusted' ||
+            ${{ steps.preflight.outputs.reason ||
+                steps.preflight.outcome == 'failure' && 'preflight' ||
+                steps.trusted.outcome == 'failure' && 'trusted' ||
                 steps.source.outcome == 'failure' && 'source' ||
                 steps.pnpm.outcome == 'failure' && 'pnpm' ||
                 steps.snapshot.outcome == 'failure' && 'snapshot' ||
@@ -196,7 +233,7 @@ jobs:
           if (!/^[1-9][0-9]*$/.test(number)) throw new Error('Invalid PR identity.');
           const api = (...args) => execFileSync('gh', ['api', ...args], {encoding:'utf8'});
           const pr = JSON.parse(api('repos/' + repo + '/pulls/' + number));
-          if (pr.state !== 'open' || !['develop', 'main'].includes(pr.base.ref) ||
+          if (pr.state !== 'open' || pr.base.ref !== 'main' ||
               pr.head.repo?.full_name !== repo || pr.head.sha !== process.env.REVIEW_HEAD ||
               pr.base.sha !== process.env.REVIEW_BASE || pr.merge_commit_sha !== process.env.REVIEW_MERGE) process.exit(0);
           const reasons = new Map(Object.entries({
@@ -218,6 +255,10 @@ jobs:
           }));
           const phases = new Map(Object.entries({review:'Source review', verify1:'First independent verification', verify2:'Second independent verification', schedule:'Scheduling'}));
           const stages = new Map(Object.entries({
+            insufficient_quota: 'OpenAI preflight: the API quota is exhausted. No Pi review ran.',
+            invalid_api_key: 'OpenAI preflight: authentication failed. No Pi review ran.',
+            model_unavailable: 'OpenAI preflight: the configured model is not offered to this key. No Pi review ran.',
+            preflight: 'OpenAI preflight failed. No Pi review ran.',
             trusted: 'Trusted runner checkout failed.', source: 'PR snapshot checkout failed.',
             pnpm: 'pnpm setup failed.', snapshot: 'Merge snapshot parent verification failed.',
             node: 'Node setup failed.', install: 'Trusted dependency installation failed.',

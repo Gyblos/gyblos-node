@@ -15,7 +15,6 @@ export const translations = i18n
       'Ask AI(AI chat button)': 'Preguntar a la IA',
       'Back to Home(404 not found page)': 'Volver al inicio',
       'Choose a language(language switcher)': 'Elige un idioma',
-      'Choose a language(language switcher)(aria-label)': 'Elige un idioma',
       'Close Banner(banner)(aria-label)': 'Cerrar aviso',
       'Close Search(search dialog)(aria-label)': 'Cerrar búsqueda',
       'Close Sidebar(aria-label)': 'Cerrar menú',

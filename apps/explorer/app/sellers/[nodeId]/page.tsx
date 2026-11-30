@@ -10,12 +10,17 @@ import { SellerActivity } from '../../../components/seller-activity';
 import { SellerProfileSection } from '../../../components/seller-profile';
 import { SellerTxs } from '../../../components/seller-txs';
 import { Loading } from '../../../components/ui';
-import { ALL_TIME, PAGES, SELLER_STATUS } from '../../../lib/constants';
+import {
+  ALL_TIME,
+  PAGES,
+  SELLER_STATUS,
+  TIME_ZONE,
+} from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short } from '../../../lib/format';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
-import { lifetimeWindow } from '../../../lib/range';
+import { lifetimeWindow, windowSlots } from '../../../lib/range';
 import { requestNow } from '../../../lib/request-now';
 import { sellerHref } from '../../../lib/seller-identity';
 import { missingSellerHistory, sellerNodeId } from '../../../lib/seller-page';
@@ -55,12 +60,14 @@ export default async function SellerPage({ params, searchParams }: Props) {
   if (!nodeId) notFound();
   const query = readQuery(await searchParams, sellerHref(nodeId));
   const days = rangeOf(query, 'activity');
+  const now = requestNow();
+  const lifetime = lifetimeWindow(now);
   const [snapshot, stats, history] = await Promise.all([
     getDiscovery(),
     getSellerStats(
       nodeId,
-      lifetimeWindow(requestNow()),
-      [{ day: ALL_TIME }],
+      lifetime,
+      windowSlots(lifetime, TIME_ZONE.utc, now),
       false,
     ),
     getOfferPriceHistory({ nodeId, days }),

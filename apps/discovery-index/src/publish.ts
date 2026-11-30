@@ -113,7 +113,7 @@ export async function acceptRecord(
   const state = await storage.state(record.nodeId);
   if (state && state.lastSequence >= record.sequence)
     indexFail(INDEX_ERRORS.STALE_RECORD);
-  await verifyAgainstStored(envelope, record, state?.catalog ?? null, now);
+  await verifyAgainstStored(record, state?.catalog ?? null, now);
   if (!state) {
     await context.prune(now);
   }

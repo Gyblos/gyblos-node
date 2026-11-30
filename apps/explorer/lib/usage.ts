@@ -157,6 +157,33 @@ export function unservedBaseline(
     : null;
 }
 
+export function bucketNote(
+  coverage: CoverageState | null,
+  slotNote?: string,
+): string | undefined {
+  if (
+    coverage === COVERAGE_STATES.PENDING ||
+    coverage === COVERAGE_STATES.UNKNOWN
+  )
+    return COVERAGE_NOTES[coverage];
+  return (
+    slotNote ??
+    (coverage === COVERAGE_STATES.PARTIAL
+      ? COVERAGE_NOTES[COVERAGE_STATES.PARTIAL]
+      : undefined)
+  );
+}
+
+export function withNotes<T extends { coverage: CoverageState | null }>(
+  rows: readonly T[],
+  slots: readonly { note?: string }[],
+): (T & { note?: string })[] {
+  return rows.map((row, index) => {
+    const note = bucketNote(row.coverage, slots[index]?.note);
+    return note ? { ...row, note } : row;
+  });
+}
+
 export function dailyRequests(
   days: readonly {
     day: string;

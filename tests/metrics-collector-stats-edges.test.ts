@@ -226,3 +226,16 @@ void test('receipt amounts and fees above the ceiling are implausible; a recent 
     true,
   );
 });
+
+void test('the retired intraday route is not found and reads nothing', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database);
+  const app = collector(database, NOW);
+
+  const answer = await get(app, `/v1/stats/intraday?from=2026-11-10&to=${DAY}`);
+
+  assert.equal(answer.status, 404);
+  assert.equal(answer.body.error, 'NOT_FOUND');
+  assert.equal(answer.cache, 'no-store');
+  assert.equal(database.log.length, 0);
+});

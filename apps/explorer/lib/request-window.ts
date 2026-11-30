@@ -12,6 +12,6 @@ export const requestWindow = cache(async (days: RangeDays) => {
     now,
     format,
     window,
-    slots: windowSlots(window, days, format.zone, now),
+    slots: windowSlots(window, format.zone, now),
   };
 });

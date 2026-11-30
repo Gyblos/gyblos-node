@@ -50,10 +50,13 @@ void test('baseline and payment PR select independent base and specialist review
     REVIEW_VALUES.HEAD,
     REVIEW_VALUES.BASE,
   );
+  for (const reviewer of [REVIEWER_IDS.ARCHITECTURE, REVIEWER_IDS.BEHAVIOR])
+    assert.ok(
+      baseline.tasks.some((task) => task.reviewer === reviewer),
+      reviewer,
+    );
   for (const reviewer of [
     REVIEWER_IDS.SECURITY,
-    REVIEWER_IDS.ARCHITECTURE,
-    REVIEWER_IDS.BEHAVIOR,
     REVIEWER_IDS.PAYMENTS,
     REVIEWER_IDS.RECOVERY,
     REVIEWER_IDS.PROTOCOL,
