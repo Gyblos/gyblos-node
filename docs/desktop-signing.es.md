@@ -22,7 +22,9 @@ jobs que firman nombran el environment, y solo fuera de los pull requests.
 1. Abre **Settings > Environments** y crea `desktop-signing` (puede que una
    ejecución de release ya lo haya creado, vacío).
 2. En **Deployment branches and tags**, elige **Selected branches and tags** y
-   agrega el patrón de tag `v*` y la rama `develop` (para la prueba manual).
+   agrega el patrón de tag `v*` y la rama `develop` (para la prueba manual). Una
+   ejecución manual desde otra rama se detiene entonces en el environment en vez
+   de compilar.
 3. En **Required reviewers**, agrega a los mantenedores que aprueban cada
    compilación firmada; deja **Prevent self-review** apagado solo si un único
    mantenedor debe aprobar sus propios releases.
