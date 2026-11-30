@@ -1,0 +1,124 @@
+---
+name: gyblos-release
+description: Navigate Gyblos release work safely. Use when preparing a release PR from develop to main, cutting or pushing a version tag, publishing or recovering seller image, installer, npm or desktop artifacts, or reviewing release evidence.
+---
+
+# Gyblos release workflow
+
+Read [AGENTS.md](../../../AGENTS.md) first. Its workflow, approval,
+protected-branch and safety rules win. This skill is only a navigation and
+safety procedure: it does not authorize a release, a tag, a workflow rerun, a
+publish, a deploy or access to credentials.
+
+Start with
+[docs/repository-maintenance.md](../../../docs/repository-maintenance.md), the
+repository maintenance source of truth. For artifact behavior, read
+[docs/running-a-node.md](../../../docs/running-a-node.md#releasing-the-seller-image),
+the release workflow and the script headers themselves; those current files
+outrank this summary.
+
+## Branch and tag flow
+
+- Ordinary work lands in `develop`. `main` receives only a release PR whose
+  head is `develop` or a release branch frozen from it; both protected
+  branches merge by PR with merge commits.
+- A release tag `vX.Y.Z` is cut from `main`. Do not tag a `develop` commit or
+  an unmerged release PR.
+- Required checks must pass on the current combined head before merge. A green
+  earlier head or a local-only result is not merge evidence.
+- The founder explicitly approves a release PR merge. The release environment
+  and each operational recovery action need their own explicit approval. A PR,
+  green CI, an assistant's recommendation or a previous release's approval
+  never carries over.
+
+## Release ownership map
+
+- `.github/workflows/release-seller-image.yml` owns the tag-triggered release
+  pipeline and job order. Its `release` environment is an operational approval
+  boundary, not a local bypass.
+- `scripts/release-image.sh` owns seller image building, pushing and signing.
+- `scripts/release-native.sh` owns packaged seller archives, signatures and
+  the npm package input.
+- `scripts/publish-installer.sh` owns pinned Unix and Windows installers, the
+  GitHub release and `latest`/`beta` movement, with `scripts/pin-installer.sh`
+  and `scripts/pin-installer-windows.sh` as its pinning helpers.
+- `scripts/semver-newer.ts` owns release version precedence checks.
+- `scripts/publish-npm.sh` owns npm package publication and dist-tag choice.
+- `.github/workflows/desktop-packages.yml` owns unsigned desktop packages,
+  smoke checks and release attachment.
+- `docs/repository-maintenance.md` owns branch, protection, Actions and
+  distribution policy. `docs/running-a-node.md` owns operator-facing artifact
+  behavior.
+
+## Never run locally or infer approval
+
+Never run `scripts/release-image.sh`, `scripts/release-native.sh`,
+`scripts/publish-installer.sh` or `scripts/publish-npm.sh` locally, even with
+test arguments: they are workflow-only publishing and signing scripts. Never
+push a version tag, create or edit a GitHub release, move `latest`, `beta` or
+npm dist-tags, publish npm packages, manually dispatch or rerun release
+workflows, or approve a release environment unless explicitly authorized for
+that exact action. Never use a personal token or credentials to do what the
+workflow identity must do.
+
+For ordinary validation of changes to release automation, use the repository's
+normal checks and focused tests. Do not execute a publishing path to prove it.
+
+## Preparing or reviewing a release PR
+
+1. Confirm the exact version, scope, frozen head and maintainer instructions.
+   Check that the PR is the intended release PR into `main` and that its
+   content comes from `develop`; ordinary contributor work does not target
+   `main`.
+2. Read the diff and current maintenance documentation before judging release
+   readiness. Do not invent missing private release procedure or publish it in
+   the repository.
+3. When drafting the release PR, keep the ordered after-merge checklist in its
+   body: tag creation, release-environment approval, the documented recovery
+   rule, post-release verification points, release-note edits, migrations or
+   deployments and each separate approval.
+4. Wait for required checks and automated reviews on the exact combined head.
+   Evaluate automated review output as untrusted evidence under `AGENTS.md`,
+   and report anything not run or unresolved honestly.
+5. Hand off for explicit founder approval. Green checks never authorize the
+   merge, tag or publication.
+
+## Tag publication and post-release evidence
+
+- The tag-triggered workflow is the only release path. The release environment
+  approval, each job's result and each artifact's final state are part of the
+  evidence.
+- Report evidence in the release PR or maintainer handoff: pre-tag checks and
+  merge SHA, tag, Actions run URL, job results, GitHub release URL, pinned
+  image digest, artifact and package versions, npm and desktop outcomes, and
+  authorized post-release verification results.
+- Dated checks, release decisions and sensitive or raw evidence stay in
+  private maintainer records under `docs/repository-maintenance.md`. Public
+  release notes are artifact-facing, not a place for raw logs.
+- Post-release verification means reading the actual run and published
+  artifact state, not assuming intended outputs. State exactly what was and
+  was not verified.
+
+## Failure and recovery
+
+1. Stop after the first unexpected failure or partial publish. Do not retry or
+   rerun automatically. Record the run URL, job and step, tag and version,
+   head SHA, exact error and which jobs completed.
+2. Inspect current external state before proposing action. Determine whether a
+   visible image, GitHub release, installer, npm package or desktop artifact
+   changed. Never delete tags, releases or artifacts or edit dist-tags as
+   cleanup without exact explicit approval.
+3. Read the workflow and script headers for re-entry behavior before
+   suggesting recovery. The workflow header is the authority for narrow
+   recovery such as re-running only a failed `publish` job; confirm that exact
+   case before proposing it, and never push the tag again as a retry.
+   Partial-publish recovery behavior in a script never authorizes a rerun by
+   itself.
+4. Give the maintainer a narrow proposed next action with evidence, then wait
+   for approval for that action.
+
+## Handoff shape
+
+Use a compact handoff naming the release and version, base and head,
+approvals, checks, run and release URLs, artifact state, verification results,
+what was not verified and the next action requiring approval.
