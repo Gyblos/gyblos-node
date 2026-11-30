@@ -80,6 +80,19 @@ interface ExecutionTransport {
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
 }
+async function releaseFailed(
+  session: SessionSeller,
+  requestId: string | undefined,
+  signal: AbortSignal,
+  error: unknown,
+) {
+  if (
+    requestId &&
+    !signal.aborted &&
+    batchError(error).code === PAID_EXECUTION_CODES.ENGINE
+  )
+    await session.releaseUnbilled?.(requestId).catch(() => false);
+}
 async function executeObserved(
   request: BatchExecutionRequest,
   peer: string,
@@ -95,6 +108,7 @@ async function executeObserved(
   const base = options.session.snapshot().cumulativeAtomic;
   const observer = batchObserver(request, options, live, transport);
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
+  let requestId: string | undefined;
   try {
     plan = blocks
       ? await createSellerBlockPlan(
@@ -107,6 +121,7 @@ async function executeObserved(
         )
       : undefined;
     const pending = plan?.pending ?? (await batchSessionRequest(request));
+    requestId = pending.requestId;
     const result = await generateBatch(
       request,
       pending,
@@ -153,6 +168,7 @@ async function executeObserved(
         ? FREE_EXECUTION_CODES.CANCELLED
         : FREE_EXECUTION_CODES.ENGINE,
     );
+    await releaseFailed(options.session, requestId, signal, error);
     throw error;
   } finally {
     await plan?.release();
