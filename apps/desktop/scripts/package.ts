@@ -17,8 +17,6 @@ import {
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { packager } from '@electron/packager';
-
 import { DESKTOP_PACKAGE } from './constants';
 import { stageDesktopAssets } from './package-assets';
 import { appName, chosenTarget, packagedApp } from './package-target';
@@ -91,6 +89,7 @@ async function packageApp() {
     dereference: true,
   });
 
+  const { packager } = await import('@electron/packager');
   const [packaged] = await packager({
     dir: stage,
     out: packages,
