@@ -40,13 +40,12 @@ function budgetUpdate(args: string[]) {
   const budget = args[0] === 'off' ? null : String(usdcToAtomic(args[0]!));
   return setBuyerRenewalBudget(process.env, budget);
 }
-const SWITCH = { ON: 'on', OFF: 'off' } as const;
 function existingChannelUpdate(args: string[]) {
-  if (args.length !== 1 || (args[0] !== SWITCH.ON && args[0] !== SWITCH.OFF))
+  if (args.length !== 1 || (args[0] !== 'on' && args[0] !== 'off'))
     throw new AutoSettingsError(
       'Usage: gyblos buyer existing-channel on | off',
     );
-  return setBuyerExistingChannelOnly(process.env, args[0] === SWITCH.ON);
+  return setBuyerExistingChannelOnly(process.env, args[0] === 'on');
 }
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
