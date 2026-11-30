@@ -43,7 +43,6 @@ const STATIC_BUILD_OPTIONS = new Set([
   'keepNames',
   'legalComments',
   'lineLimit',
-  'loader',
   'logLevel',
   'logLimit',
   'logOverride',
@@ -129,8 +128,9 @@ function importedEsbuildEntrypointCalls(
     for (const element of clause.namedBindings.elements) {
       if (element.isTypeOnly) continue;
       const name = element.propertyName?.text ?? element.name.text;
-      if (ESBUILD_ENTRYPOINT_CALLS.has(name))
-        entrypointCalls.add(element.name.text);
+      if (!ESBUILD_ENTRYPOINT_CALLS.has(name))
+        throw new Error('Cannot statically analyze an esbuild reference.');
+      entrypointCalls.add(element.name.text);
     }
   }
   return entrypointCalls;

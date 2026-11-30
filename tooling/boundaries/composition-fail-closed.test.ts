@@ -81,6 +81,34 @@ const FAIL_CLOSED = [
     "const { createRequire: cr } = process.getBuiltinModule('node:module'); const load = cr(import.meta.url); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],
   [
+    'CommonJS require module loading',
+    "const { build: makeBuild } = require('esbuild'); makeBuild({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'default exports hidden in named import bindings',
+    "import { default as esbuild } from 'esbuild'; await esbuild.build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'dot-segment esbuild module paths',
+    "import { build } from '../../../node_modules/x/../esbuild'; await build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'input loader remapping',
+    "import { build } from 'esbuild'; await build({ entryPoints: ['src/main.ts'], loader: { '.txt': 'ts' } });",
+  ],
+  [
+    'TypeScript import-equals module loading',
+    "import esbuild = require('esbuild'); esbuild.build({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'aliased CommonJS require loading',
+    "const loadModule = require; const { build: makeBuild } = loadModule('esbuild'); makeBuild({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
+    'CommonJS module object loading',
+    "const { build: makeBuild } = module.require('esbuild'); makeBuild({ entryPoints: ['../node/src/buyer-worker.ts'] });",
+  ],
+  [
     'wrapped module factories',
     "import { createRequire } from 'node:module'; const factory = () => createRequire(import.meta.url); const load = factory(); const { build: makeBuild } = load('esbuild'); await makeBuild({ entryPoints: ['src/main.ts'] });",
   ],

@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import ts from 'typescript';
 
 import { accessedName, unwrapExpression } from './ast';
@@ -7,7 +9,7 @@ export function isNodeModuleSpecifier(specifier: string): boolean {
 }
 
 export function isEsbuildModuleSpecifier(specifier: string): boolean {
-  const normalized = specifier.replaceAll('\\', '/');
+  const normalized = posix.normalize(specifier.replaceAll('\\', '/'));
   return (
     normalized === 'esbuild' ||
     normalized.startsWith('esbuild/') ||
@@ -32,8 +34,7 @@ function createRequireNames(sourceFile: ts.SourceFile): Set<string> {
     if (
       !ts.isImportDeclaration(statement) ||
       !ts.isStringLiteral(statement.moduleSpecifier) ||
-      (statement.moduleSpecifier.text !== 'node:module' &&
-        statement.moduleSpecifier.text !== 'module')
+      !isNodeModuleSpecifier(statement.moduleSpecifier.text)
     )
       continue;
     if (statement.importClause?.isTypeOnly) continue;
@@ -93,88 +94,150 @@ function createdRequireBindings(
   return names;
 }
 
+function isRequireCallee(expression: ts.Expression): boolean {
+  const callee = unwrapExpression(expression);
+  if (ts.isIdentifier(callee)) return callee.text === 'require';
+  if (
+    !ts.isPropertyAccessExpression(callee) &&
+    !ts.isElementAccessExpression(callee)
+  )
+    return false;
+  return accessedName(callee) === 'require';
+}
+
 function validateModuleLoadCall(node: ts.CallExpression): void {
   const specifier = moduleSpecifier(node.arguments[0]);
   if (
     specifier === null ||
     isEsbuildModuleSpecifier(specifier) ||
-    specifier === 'node:module' ||
-    specifier === 'module'
+    isNodeModuleSpecifier(specifier)
   )
     throw new Error('Cannot statically analyze an esbuild reference.');
 }
 
+function validateImportEquals(sourceFile: ts.SourceFile): void {
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportEqualsDeclaration(statement)) continue;
+    const reference = statement.moduleReference;
+    if (
+      ts.isExternalModuleReference(reference) &&
+      ts.isStringLiteral(reference.expression) &&
+      (isEsbuildModuleSpecifier(reference.expression.text) ||
+        isNodeModuleSpecifier(reference.expression.text))
+    )
+      throw new Error('Cannot statically analyze an esbuild reference.');
+  }
+}
+
+function validateWorkingDirectoryReferences(node: ts.Node): void {
+  if (
+    (ts.isIdentifier(node) &&
+      (node.text === 'chdir' || node.text === 'getBuiltinModule')) ||
+    ((ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)) &&
+      (accessedName(node) === 'chdir' ||
+        accessedName(node) === 'getBuiltinModule'))
+  )
+    throw new Error('Cannot statically analyze the build working directory.');
+}
+
+function validateCallExpression(
+  node: ts.CallExpression,
+  factories: Set<string>,
+  requireBindings: Set<string>,
+): void {
+  const callee = unwrapExpression(node.expression);
+  if (callee.kind === ts.SyntaxKind.ImportKeyword) validateModuleLoadCall(node);
+  if (
+    ts.isCallExpression(callee) &&
+    isCreateRequireCallee(callee.expression, factories)
+  )
+    throw new Error('Cannot statically analyze an esbuild reference.');
+  if (isCreateRequireCallee(callee, factories)) {
+    const parent = node.parent;
+    const isBinding =
+      ts.isVariableDeclaration(parent) && parent.initializer === node;
+    const isResolve =
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent)) &&
+      parent.expression === node &&
+      accessedName(parent) === 'resolve';
+    if (!isBinding && !isResolve)
+      throw new Error('Cannot statically analyze an esbuild reference.');
+  }
+  if (
+    isRequireCallee(callee) ||
+    (ts.isIdentifier(callee) && requireBindings.has(callee.text))
+  )
+    validateModuleLoadCall(node);
+}
+
+function validateRequireUse(node: ts.Node, requireBindings: Set<string>): void {
+  if (
+    ts.isIdentifier(node) &&
+    node.text === 'require' &&
+    !requireBindings.has(node.text)
+  ) {
+    const parent = node.parent;
+    const isDirectCall =
+      ts.isCallExpression(parent) && parent.expression === node;
+    const isModuleCall =
+      ts.isPropertyAccessExpression(parent) &&
+      parent.name === node &&
+      ts.isCallExpression(parent.parent) &&
+      parent.parent.expression === parent;
+    if (!isDirectCall && !isModuleCall)
+      throw new Error('Cannot statically analyze an esbuild reference.');
+  }
+  if (
+    (ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)) &&
+    accessedName(node) === 'require' &&
+    !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+  )
+    throw new Error('Cannot statically analyze an esbuild reference.');
+}
+
+function validateFactoryUse(node: ts.Node, factories: Set<string>): void {
+  if (!ts.isIdentifier(node) || !factories.has(node.text)) return;
+  const parent = node.parent;
+  const isImportName = ts.isImportSpecifier(parent);
+  const isDirectFactoryCall =
+    ts.isCallExpression(parent) && parent.expression === node;
+  if (!isImportName && !isDirectFactoryCall)
+    throw new Error('Cannot statically analyze an esbuild reference.');
+}
+
+function validateCreatedRequireUse(
+  node: ts.Node,
+  requireBindings: Set<string>,
+): void {
+  if (!ts.isIdentifier(node) || !requireBindings.has(node.text)) return;
+  const parent = node.parent;
+  const isDeclaration =
+    ts.isVariableDeclaration(parent) && parent.name === node;
+  const isDirectCall =
+    ts.isCallExpression(parent) && parent.expression === node;
+  const isResolve =
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isElementAccessExpression(parent)) &&
+    parent.expression === node &&
+    accessedName(parent) === 'resolve';
+  if (!isDeclaration && !isDirectCall && !isResolve)
+    throw new Error('Cannot statically analyze an esbuild reference.');
+}
+
 export function validateRuntimeModuleLoading(sourceFile: ts.SourceFile): void {
+  validateImportEquals(sourceFile);
   const factories = createRequireNames(sourceFile);
   const requireBindings = createdRequireBindings(sourceFile, factories);
   const visit = (node: ts.Node): void => {
-    if (
-      (ts.isIdentifier(node) &&
-        (node.text === 'chdir' || node.text === 'getBuiltinModule')) ||
-      ((ts.isPropertyAccessExpression(node) ||
-        ts.isElementAccessExpression(node)) &&
-        (accessedName(node) === 'chdir' ||
-          accessedName(node) === 'getBuiltinModule'))
-    )
-      throw new Error('Cannot statically analyze the build working directory.');
-    if (ts.isCallExpression(node)) {
-      const callee = unwrapExpression(node.expression);
-      if (callee.kind === ts.SyntaxKind.ImportKeyword)
-        validateModuleLoadCall(node);
-      if (
-        ts.isCallExpression(callee) &&
-        isCreateRequireCallee(callee.expression, factories)
-      )
-        throw new Error('Cannot statically analyze an esbuild reference.');
-      if (isCreateRequireCallee(callee, factories)) {
-        const parent = node.parent;
-        const isBinding =
-          ts.isVariableDeclaration(parent) && parent.initializer === node;
-        const isResolve =
-          (ts.isPropertyAccessExpression(parent) ||
-            ts.isElementAccessExpression(parent)) &&
-          parent.expression === node &&
-          accessedName(parent) === 'resolve';
-        if (!isBinding && !isResolve)
-          throw new Error('Cannot statically analyze an esbuild reference.');
-      }
-      if (
-        (ts.isIdentifier(callee) && callee.text === 'chdir') ||
-        ((ts.isPropertyAccessExpression(callee) ||
-          ts.isElementAccessExpression(callee)) &&
-          accessedName(callee) === 'chdir')
-      )
-        throw new Error(
-          'Cannot statically analyze the build working directory.',
-        );
-      if (
-        ts.isIdentifier(callee) &&
-        (callee.text === 'require' || requireBindings.has(callee.text))
-      )
-        validateModuleLoadCall(node);
-    }
-    if (ts.isIdentifier(node) && factories.has(node.text)) {
-      const parent = node.parent;
-      const isImportName = ts.isImportSpecifier(parent);
-      const isDirectFactoryCall =
-        ts.isCallExpression(parent) && parent.expression === node;
-      if (!isImportName && !isDirectFactoryCall)
-        throw new Error('Cannot statically analyze an esbuild reference.');
-    }
-    if (ts.isIdentifier(node) && requireBindings.has(node.text)) {
-      const parent = node.parent;
-      const isDeclaration =
-        ts.isVariableDeclaration(parent) && parent.name === node;
-      const isDirectCall =
-        ts.isCallExpression(parent) && parent.expression === node;
-      const isResolve =
-        (ts.isPropertyAccessExpression(parent) ||
-          ts.isElementAccessExpression(parent)) &&
-        parent.expression === node &&
-        accessedName(parent) === 'resolve';
-      if (!isDeclaration && !isDirectCall && !isResolve)
-        throw new Error('Cannot statically analyze an esbuild reference.');
-    }
+    validateWorkingDirectoryReferences(node);
+    if (ts.isCallExpression(node))
+      validateCallExpression(node, factories, requireBindings);
+    validateRequireUse(node, requireBindings);
+    validateFactoryUse(node, factories);
+    validateCreatedRequireUse(node, requireBindings);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
