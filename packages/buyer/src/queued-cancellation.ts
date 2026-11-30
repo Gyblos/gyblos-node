@@ -6,6 +6,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { buyerApiKeyExecutors } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
+import { hasEmptyBody, matchesPolicy } from './owner-request';
 import type { executionSlots } from './session-serial';
 
 export type QueuedChats = Map<string, () => boolean>;
@@ -45,9 +46,8 @@ export function cancelQueuedRequest(
     queue &&
     request.method === 'POST' &&
     request.headers.origin === undefined &&
-    request.headers['if-match'] === '"' + policy.policyId + '"' &&
-    request.headers['transfer-encoding'] === undefined &&
-    Number(request.headers['content-length'] ?? 0) === 0 &&
+    matchesPolicy(request, policy) &&
+    hasEmptyBody(request) &&
     pending.get(queue.id)?.();
   response
     .writeHead(stopped ? HTTP_STATUS.noContent : HTTP_STATUS.forbidden, {
