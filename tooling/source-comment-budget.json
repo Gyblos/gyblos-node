@@ -51,7 +51,7 @@
   "packages/buyer/src/free-chat.ts": 11,
   "packages/buyer/src/free-context.ts": 12,
   "packages/buyer/src/free-execution.ts": 33,
-  "packages/buyer/src/free-http.ts": 8,
+  "packages/buyer/src/free-http.ts": 6,
   "apps/node/src/buyer-free-main.ts": 6,
   "packages/buyer/src/free-memory.ts": 13,
   "packages/buyer/src/free-parallel.ts": 13,
