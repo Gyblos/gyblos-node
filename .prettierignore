@@ -1,5 +1,5 @@
 # Generated files and local-only material
-.agents/
+.agents/skills/boardui/references/
 lab/evidence/
 node_modules/
 .local/
