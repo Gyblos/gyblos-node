@@ -204,7 +204,7 @@ jobs:
       - name: Smoke
         shell: pwsh
         run: |
-          $zip = Get-ChildItem package -Filter *.zip | Select-Object -First 1
+          $zip = Get-Item package/gyblos-desktop-win32-x64.zip
           Expand-Archive $zip.FullName -DestinationPath app
           $exe = Get-ChildItem app -Recurse -Filter gyblos-desktop.exe | Select-Object -First 1
           $run = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke' -Wait -PassThru

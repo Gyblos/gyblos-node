@@ -405,10 +405,12 @@ reach the release marked latest. Only a version newer than the current latest
 becomes latest, and beta versions are published as normal GitHub releases, not
 as prereleases, which GitHub never marks latest. The website can therefore use
 these links and need no change per release. The release becomes latest when
-`publish` creates it, a few minutes before the `desktop` job attaches these
-files; until then, or if that job fails, those links fail, so re-run a failed
-`desktop` job promptly. There is no automatic updater, and until signing is set
-up Windows SmartScreen and macOS Gatekeeper ask once before the first start.
+`publish` creates it, before the `desktop` job attaches these files. That job
+first waits for any approval the `desktop-signing` environment requires, then
+builds, signs and notarizes; until it finishes, or if it fails, those links
+fail, so approve it promptly and re-run it if it fails. There is no automatic
+updater, and until signing is set up Windows SmartScreen and macOS Gatekeeper
+ask once before the first start.
 
 ## Limits
 
