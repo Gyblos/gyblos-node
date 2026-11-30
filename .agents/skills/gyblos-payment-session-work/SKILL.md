@@ -83,8 +83,10 @@ or write a real `.local/`, use funded wallets, touch devnet, deploy, or run
   parsing, error codes and cross-version rejection as compatibility-sensitive.
   A scoped wire change needs explicit versioning, vectors, parser coverage and
   upgrade/downgrade documentation in the owning sources.
-- Treat journal and recovery records as financial evidence. Read the upgrading
-  and persistence sections of `docs/payment-sessions.md` and `docs/recovery.md`
+- Treat journal and recovery records as financial evidence. Read
+  [Failure and persistence boundaries](../../../docs/payment-sessions.md#failure-and-persistence-boundaries),
+  [Upgrading and downgrading](../../../docs/payment-sessions.md#upgrading-and-downgrading)
+  and [Reusable batch recovery](../../../docs/recovery.md#reusable-batch-recovery)
   before changing their schemas or writers, and preserve older state exactly as
   those sources require.
 - When deciding what proves payment state, use the owning payment-session and
@@ -105,10 +107,11 @@ node --import tsx --test tests/lab/<file>.test.ts
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Wire, parser, canonical bytes or vectors             | `tests/batch-channel-vectors.test.ts`, `tests/batch-prepare-vectors.test.ts`, `tests/session-vectors.test.ts`, `tests/batch-stream-vectors.test.ts`, `tests/inference-tools-vectors.test.ts`, `tests/session-blocks-vectors.test.ts`, `tests/batch-legacy-vectors.test.ts` |
 | Session execution, billing, approval or conversation | `tests/batch-session.test.ts`, `tests/batch-conversation*.test.ts`, `tests/batch-streaming.test.ts`, `tests/batch-stream-protocol.test.ts`                                                                                                                                 |
+| Block checkpoints, sealing or resume                 | `tests/session-block*.test.ts`, `tests/batch-block*.test.ts`                                                                                                                                                                                                               |
 | Buyer pool, routing, renewal or uncertainty          | `tests/batch-pool*.test.ts`, `tests/session-pool-*.test.ts`, `tests/batch-session-renewal.test.ts`, `tests/session-renewal-pool.test.ts`, `tests/session-uncertainty.test.ts`                                                                                              |
 | Financial store, settlement or withdrawal recovery   | `packages/x402-upto-metered/test/*.test.ts`, `tests/payments-upto-*.test.ts`, `tests/buyer-withdrawal-*.test.ts`                                                                                                                                                           |
-| Crash and lock recovery                              | `tests/lab/batch-recovery-crash.test.ts`, `tests/lab/batch-recovery-locks.test.ts`, `tests/lab/batch-pool-recovery.test.ts`                                                                                                                                                |
-| Native/product paid-session acceptance               | `tests/lab/paid-conversation-startup.test.ts`, `tests/lab/paid-session-streaming.test.ts`, `tests/lab/http-multiseller-acceptance.test.ts`                                                                                                                                 |
+| Crash, lock and opening recovery                     | `tests/lab/batch-recovery*.test.ts`, `tests/lab/batch-buyer-recovery.test.ts`, `tests/lab/batch-pool-recovery.test.ts`                                                                                                                                                     |
+| Native/product paid-session acceptance               | `tests/lab/paid-conversation-startup.test.ts`, `tests/lab/paid-session-streaming.test.ts`, `tests/lab/http-multiseller-acceptance.test.ts`, `tests/lab/session-block*.test.ts`, `tests/lab/session-renewal-native.test.ts`                                                 |
 
 Use `tests/README.md` to interpret acceptance evidence. A skipped native or
 tokenizer case proves nothing; report it as skipped. Product validation uses
@@ -128,5 +131,8 @@ deploy or merge.
 
 The canonical skill lives at
 `.agents/skills/gyblos-payment-session-work/SKILL.md`. Never edit the
-`.claude/skills/gyblos-payment-session-work` mirror directly. Run
+`.claude/skills/gyblos-payment-session-work` mirror directly. In a checkout
+that keeps symlinks, the mirror follows the canonical file automatically; in a
+checkout with materialized copies, refresh the mirror only through
+`pnpm skills:materialize:replace` after reviewing the drift. Always run
 `pnpm skills:check` after changing this skill.
