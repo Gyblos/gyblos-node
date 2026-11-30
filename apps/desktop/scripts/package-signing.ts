@@ -48,8 +48,8 @@ export function windowsSigning(settings: Environment) {
   ]);
   if (!values) return undefined;
   const [storetype, keystore, alias] = values;
-  const storepass = settings[DESKTOP_SIGNING_ENV.windowsStorePass];
-  const keypass = settings[DESKTOP_SIGNING_ENV.windowsKeyPass];
+  const secret = (option: string, name: string) =>
+    settings[name] ? [option, `env:${name}`] : [];
   return (file: string) =>
     execFileSync(
       'jsign',
@@ -60,8 +60,8 @@ export function windowsSigning(settings: Environment) {
         keystore,
         '--alias',
         alias,
-        ...(storepass ? ['--storepass', storepass] : []),
-        ...(keypass ? ['--keypass', keypass] : []),
+        ...secret('--storepass', DESKTOP_SIGNING_ENV.windowsStorePass),
+        ...secret('--keypass', DESKTOP_SIGNING_ENV.windowsKeyPass),
         '--tsmode',
         'RFC3161',
         file,

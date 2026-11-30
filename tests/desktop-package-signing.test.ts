@@ -111,11 +111,12 @@ void test(
         '--alias',
         WINDOWS_SIGNER.GYBLOS_WINDOWS_SIGN_ALIAS,
         '--storepass',
-        'synthetic-token',
+        'env:GYBLOS_WINDOWS_SIGN_STOREPASS',
         '--tsmode',
         'RFC3161',
       ]);
       assert.match(args.at(-1) ?? '', /gyblos-desktop\.exe$/);
+      assert.ok(!args.some((arg) => arg.includes('synthetic-token')));
       const executable = await run('unzip', [
         '-p',
         fixture.archive,
