@@ -24,7 +24,7 @@ export function registerFunding(
   inspectChannel: (
     seller: BuyerSellerChoice,
   ) => Promise<PaidChannelEligibility>,
-  resolveOffer: (id: string) => BuyerSellerChoice | undefined,
+  resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
 ) {
   const handlers = fundingHandlers({

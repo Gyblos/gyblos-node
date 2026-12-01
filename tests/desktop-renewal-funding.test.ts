@@ -80,7 +80,7 @@ void test('pinned Chat and paid Auto use the verified wallet and refundable escr
     policy: () => policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => target,
+    resolveOffer: async () => target,
     remaining: async () =>
       parsePaidChannelEligibility({
         blocker: null,

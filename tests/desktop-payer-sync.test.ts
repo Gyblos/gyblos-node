@@ -249,7 +249,7 @@ void test('adding funds needs the paying wallet backed up', async () => {
     policy: () => policy(OLD_PAYER),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '0',
-    resolveOffer: () => undefined,
+    resolveOffer: async () => undefined,
     remaining: async () => {
       throw new Error('unused');
     },

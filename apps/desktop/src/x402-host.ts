@@ -215,7 +215,7 @@ export function registerDesktopX402(
     () => client.policy(),
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
-    resolveOffer.resolve,
+    resolveOffer.current,
     async (payer) => wallet.fundable(payer),
   );
   const owner = frameOwner(window);

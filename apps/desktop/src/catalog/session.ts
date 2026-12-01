@@ -138,6 +138,37 @@ function createCatalogView(
   };
 }
 
+function renewalReader(
+  renewal: ReturnType<typeof createCatalogView>,
+  now: () => number,
+) {
+  let renewed:
+    | { query: string; until: number; listed: Set<string>; done: Promise<void> }
+    | undefined;
+  return async (query: string, id: string) => {
+    const held = renewed;
+    if (held?.query === query && freshUntil(now(), held.until)) {
+      await held.done;
+      const found = renewal.resolve(id);
+      if (found || !held.listed.has(id)) return found;
+    }
+    const listed = new Set<string>();
+    const done = renewal.lookup(query).then((catalog) => {
+      if (catalog.query !== query) return;
+      for (const model of catalog.models)
+        if (model.offerId) listed.add(model.offerId);
+    });
+    renewed = {
+      query,
+      until: now() + NETWORK_CATALOG.REFRESH_MS,
+      listed,
+      done,
+    };
+    await done;
+    return renewal.resolve(id);
+  };
+}
+
 export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -145,14 +176,54 @@ export function createCatalogSession(
   sink?: DiagnosticSink,
 ) {
   const visible = createCatalogView(fetch, now, signal, sink);
+  const renewal = createCatalogView(fetch, now, signal, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
+  const listed = {
+    visible: new Map<string, string>(),
+    auto: new Map<string, string>(),
+  };
+  const renew = renewalReader(renewal, now);
+  const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
+    if (catalog.state === CATALOG_STATE.ERROR) return catalog;
+    held.clear();
+    for (const model of catalog.models)
+      if (model.offerId) held.set(model.offerId, catalog.query);
+    return catalog;
+  };
   return {
     ...visible,
     lookup(model: string, automatic = false) {
-      if (!automatic) return visible.lookup(model);
+      if (!automatic)
+        return visible
+          .lookup(model)
+          .then((found) =>
+            found.query === model ? remember(listed.visible, found) : found,
+          );
       auto ??= createCatalogView(fetch, now, signal, sink);
-      return auto.lookup(model);
+      return auto
+        .lookup(model)
+        .then((found) =>
+          found.query === model ? remember(listed.auto, found) : found,
+        );
     },
     resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
+    async refresh(id: string) {
+      const query = listed.visible.get(id) ?? listed.auto.get(id);
+      return query === undefined ? undefined : renew(query, id);
+    },
+  };
+}
+
+export function createOfferResolver(
+  catalog: ReturnType<typeof createCatalogSession>,
+  search: ReturnType<typeof createCatalogSession>,
+) {
+  const resolve = (offerId: string) =>
+    catalog.resolve(offerId) ?? search.resolve(offerId);
+  return async (offerId: string) => {
+    const found = resolve(offerId) ?? (await search.refresh(offerId));
+    if (found) return found;
+    await catalog.browse();
+    return resolve(offerId);
   };
 }
