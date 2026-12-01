@@ -67,9 +67,9 @@ void test(
   { skip: NATIVE_CAPABILITY.transportSkip },
   async () => {
     const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
-    let arrived = () => {};
-    const lookup = new Promise<void>((resolve) => {
-      arrived = resolve;
+    let missed = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      missed = resolve;
     });
     let release = () => {};
     const storing = new Promise<void>((resolve) => {
@@ -85,21 +85,13 @@ void test(
     const load = f.sellerStore.load.bind(f.sellerStore);
     f.sellerStore.load = async (...args) => {
       if (closed) loadsAfterClose++;
-      return load(...args);
-    };
-    const respond = f.sellerReceipts.service.respond.bind(
-      f.sellerReceipts.service,
-    );
-    f.sellerReceipts.service.respond = async (value, ...args) => {
-      if (
-        parseReceiptChannelRequest(value).method === RECEIPT_CHANNEL_METHODS.GET
-      )
-        arrived();
-      return respond(value, ...args);
+      const found = await load(...args);
+      if (!found) missed();
+      return found;
     };
     try {
       assert.equal((await within(f.execute(true))).text, 'é😀');
-      await within(lookup);
+      await within(waiting);
       await delay(RECEIPT_WORK.retryMs);
       closed = true;
       await f.sellerReceipts.close();
@@ -117,9 +109,9 @@ void test(
   { skip: NATIVE_CAPABILITY.transportSkip },
   async () => {
     const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
-    let arrived = () => {};
-    const lookup = new Promise<void>((resolve) => {
-      arrived = resolve;
+    let missed = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      missed = resolve;
     });
     let release = () => {};
     const storing = new Promise<void>((resolve) => {
@@ -145,22 +137,15 @@ void test(
       if (stored) {
         reloading();
         await reloadHeld;
+        return load(...args);
       }
-      return load(...args);
-    };
-    const respond = f.sellerReceipts.service.respond.bind(
-      f.sellerReceipts.service,
-    );
-    f.sellerReceipts.service.respond = async (value, ...args) => {
-      if (
-        parseReceiptChannelRequest(value).method === RECEIPT_CHANNEL_METHODS.GET
-      )
-        arrived();
-      return respond(value, ...args);
+      const found = await load(...args);
+      if (!found) missed();
+      return found;
     };
     try {
       assert.equal((await within(f.execute(true))).text, 'é😀');
-      await within(lookup);
+      await within(waiting);
       release();
       await within(reloadStarted);
       const settled = f.sellerReceipts.settled().then(() => 'settled');
