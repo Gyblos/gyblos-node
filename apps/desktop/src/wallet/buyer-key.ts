@@ -1,9 +1,5 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
-import {
-  buyerHasPayments,
-  readBuyerKeyFile,
-  removeBuyerKeyFile,
-} from '@gyblos/node/buyer-payer';
+import { readBuyerKeyFile, removeBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -11,13 +7,9 @@ import { createWalletLibrary } from './library';
 import { walletSecret } from './paying-key';
 import type { WalletProtection } from './protection';
 
-async function boundWithPayments(buyer: HomeEnvironment, address: string) {
+async function paysFrom(buyer: HomeEnvironment, address: string) {
   const role = await loadRole(P2P_ROLES.BUYER, buyer);
-  return (
-    role.role === P2P_ROLES.BUYER &&
-    role.buyer === address &&
-    (await buyerHasPayments(buyer))
-  );
+  return role.role === P2P_ROLES.BUYER && role.buyer === address;
 }
 
 export async function adoptBuyerKey(
@@ -36,7 +28,7 @@ export async function adoptBuyerKey(
   } finally {
     legacy.bytes.fill(0);
   }
-  if (await boundWithPayments(buyer, legacy.address).catch(() => false))
+  if (await paysFrom(buyer, legacy.address).catch(() => false))
     await library.select(legacy.address, signal).catch(() => {});
   if (!signal.aborted)
     await removeBuyerKeyFile(buyer, legacy.address).catch(() => {});

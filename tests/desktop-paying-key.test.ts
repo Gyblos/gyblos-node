@@ -90,21 +90,15 @@ async function select(session: ReturnType<typeof open>, address: string) {
   );
 }
 
-void test('unlocking adds a plaintext buyer key to the protected wallets and deletes the file', async (context) => {
+void test('unlocking moves a plaintext buyer key into the protected wallets, keeps it paying and deletes the file', async (context) => {
   const { root, buyerHome, payer, keyFile, key } = await profile(context);
   const session = open(root, buyerHome);
   assert.equal(await session.payingKey(payer), null);
   const collection = await session.activate();
   assert.equal(collection.wallet.status, WALLET_STATUS.READY);
-  assert.ok(collection.wallet.address);
-  assert.notEqual(collection.wallet.address, payer);
-  assert.deepEqual(
-    collection.wallets.map((wallet) => wallet.address).sort(),
-    [collection.wallet.address, payer].sort(),
-  );
+  assert.equal(collection.wallet.address, payer);
+  assert.equal(collection.wallets.length, 2);
   await missing(keyFile);
-  assert.equal(await session.payingKey(payer), null);
-  await select(session, payer);
   assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
 });
 
@@ -136,7 +130,7 @@ void test('the verified backup recovers the key that pays', async (context) => {
   assert.equal(recovered.address, active);
 });
 
-void test('an existing protected wallet keeps its selection and gains the buyer key', async (context) => {
+void test('an existing protected wallet gains the buyer key, which stays the paying wallet', async (context) => {
   const { root, buyerHome, payer, keyFile, key } = await profile(context);
   const protection = disposableProtection();
   const original = await createWalletService(root, protection).summary();
@@ -144,15 +138,37 @@ void test('an existing protected wallet keeps its selection and gains the buyer 
   assert.notEqual(original.address, payer);
   const session = open(root, buyerHome, protection);
   const collection = await session.activate();
+  assert.equal(collection.wallet.address, payer);
+  assert.deepEqual(
+    collection.wallets.map((wallet) => wallet.address).sort(),
+    [original.address, payer].sort(),
+  );
+  await missing(keyFile);
+  assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
+  await select(session, original.address);
+  await payingKey(session, original.address);
+});
+
+void test('a buyer key the buyer does not pay from leaves the selection alone', async (context) => {
+  const { root, buyerHome, payer, keyFile } = await profile(context);
+  const protection = disposableProtection();
+  const original = await createWalletService(root, protection).summary();
+  assert.ok(original.address);
+  const rolePath = join(buyerHome, 'buyer', 'role.json');
+  const role = JSON.parse(await readFile(rolePath, 'utf8')) as {
+    buyer: string;
+  };
+  await writeFile(
+    rolePath,
+    JSON.stringify({ ...role, buyer: original.address }),
+  );
+  const collection = await open(root, buyerHome, protection).activate();
   assert.equal(collection.wallet.address, original.address);
   assert.deepEqual(
     collection.wallets.map((wallet) => wallet.address).sort(),
     [original.address, payer].sort(),
   );
   await missing(keyFile);
-  await payingKey(session, original.address);
-  await select(session, payer);
-  assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
 });
 
 void test('a moved key that already has payment records becomes the active wallet', async (context) => {

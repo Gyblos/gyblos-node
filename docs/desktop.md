@@ -326,9 +326,9 @@ key, one address and one backup.
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
   fresh `wallet-v1` first when none exists. A plaintext key never becomes the
-  original wallet. The selection changes only when the buyer is bound to that
-  key and already has a channel record or an API key ledger; the moved key then
-  becomes the active wallet so the buyer can keep paying. `buyer.json` is
+  original wallet. When the buyer's `role.json` names that key, as it does in
+  every home an earlier version created, the moved key becomes the active
+  wallet, so the paying address and its funds do not change. `buyer.json` is
   deleted only after the protected copy reads back with the same address. A file
   that cannot be read, a failed import or a failed deletion leaves the file in
   place without hiding the wallet's status; the next unlock tries again, and an

@@ -151,8 +151,8 @@ restarted while another wallet is active, it can't pay.
 
 If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
 first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
-then deletes the file. If that key has already paid or has API keys, it becomes your active wallet;
-otherwise your active wallet doesn't change and you can choose **Use wallet** to pay from it. If the app
+then deletes the file. That key becomes your active wallet, so the local buyer keeps paying from the
+same address. Back it up before you add funds. If the app
 can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
 earlier version of the app can't pay from that key.
 
