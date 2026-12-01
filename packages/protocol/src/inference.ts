@@ -59,6 +59,7 @@ export interface InferenceMeter {
   ): number;
   streamed(text: string): number;
   stablePrefix?: import('./engine').RecountTokenizer['stablePrefix'];
+  streamCounter?: import('./engine').RecountTokenizer['streamCounter'];
   delivered(text: string, maxTokens: number): number;
   usage(
     text: string,
