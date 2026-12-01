@@ -507,10 +507,11 @@ founder announces it. On mainnet:
   which takes the network from the role's mint. The public mainnet RPC is rate
   limited; a provider key belongs in the RPC URL the role file keeps, never in
   `config.toml`.
-- The seller registration library uses the mainnet 8004 registry. Until the
-  mainnet discovery index reads that registry, `gyblos seller register` refuses
-  a mainnet seller with `REGISTER_MAINNET_NOT_OPEN` before it contacts the index
-  or signs anything.
+- Seller registration reads and builds against the mainnet 8004 registry, but
+  its saved registration state is devnet only until mainnet registration opens.
+  Until the mainnet discovery index reads that registry,
+  `gyblos seller register` refuses a mainnet seller with
+  `REGISTER_MAINNET_NOT_OPEN` before it contacts the index or signs anything.
 - The fee payer holds real SOL.
 
 ### Startup codes

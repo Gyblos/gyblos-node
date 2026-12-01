@@ -31,6 +31,7 @@ const ENVIRONMENT = [
   'GYBLOS_LAB_HOME',
   'GYBLOS_CONFIG',
   'GYBLOS_RELAY_ONLY',
+  'GYBLOS_RPC_URL',
 ] as const;
 
 void test(
@@ -48,19 +49,23 @@ void test(
       try {
         await seller?.stop();
       } finally {
-        await binding.close();
-        globalThis.fetch = originalFetch;
-        process.chdir(cwd);
-        for (const [key, value] of previous)
-          if (value === undefined) delete process.env[key];
-          else process.env[key] = value;
-        await workspace.close();
+        try {
+          await binding.close();
+        } finally {
+          globalThis.fetch = originalFetch;
+          process.chdir(cwd);
+          for (const [key, value] of previous)
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          await workspace.close();
+        }
       }
     });
     process.chdir(workspace.root);
     Object.assign(process.env, workspace.environment);
     process.env.GYBLOS_CONFIG = join(workspace.root, 'config.toml');
     process.env.GYBLOS_RELAY_ONLY = '0';
+    process.env.GYBLOS_RPC_URL = 'http://127.0.0.1:9';
     const catalogs: PublicCatalogV2[] = [];
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
@@ -91,8 +96,10 @@ void test(
     const [catalog] = catalogs;
     assert.ok(catalog, 'the seller published no catalog');
     assert.ok(catalog.models.length > 0);
-    for (const model of catalog.models)
+    for (const model of catalog.models) {
       assert.equal(model.pricing.network, MAINNET.caip2);
+      assert.equal(model.pricing.asset, MAINNET.usdc);
+    }
     assert.equal(engine.attempts(), 0);
   },
 );
