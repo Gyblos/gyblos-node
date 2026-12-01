@@ -135,7 +135,7 @@ void test(
       getEpochInfo: 2,
       getSignaturesForAddress: 1,
       getAccountInfo: 2,
-      getTransaction: 1,
+      getTransaction: 2,
     });
     const request = {
       requestId: '12'.repeat(16),
@@ -149,7 +149,18 @@ void test(
     await seller.accept(bill, voucher, terms.buyerNodeId);
     await buyer.acknowledge(request.requestId);
     assert.equal(vm.sends(), submitted);
+    await local.snapshotAccount(opened.channelId);
     const settled = await seller.close();
+    local.freezeAccount(opened.channelId);
+    const racingObserver = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(
+      await racingObserver.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     assert.equal(settled.chargedAtomic, '40');
     assert.equal(settled.refundedAtomic, '960');
     assert.deepEqual(await buyer.reconcile(buyerBackend.observe), settled);

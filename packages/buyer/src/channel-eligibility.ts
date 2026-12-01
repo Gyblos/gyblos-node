@@ -41,9 +41,13 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
   return (paths, terms, channelId, signal) => {
     const key = canonicalJson({ paths, terms });
     let observer = observers.get(key);
-    if (!observer) {
-      if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions)
-        observers.clear();
+    if (observer) {
+      observers.delete(key);
+      observers.set(key, observer);
+    } else {
+      const oldest = observers.keys().next().value;
+      if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions && oldest)
+        observers.delete(oldest);
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }

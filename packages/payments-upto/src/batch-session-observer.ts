@@ -217,9 +217,9 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await historyContext(base);
       if (!(await originalLanded(state, current)))
         return sessionFail(SESSION_CODES.UNVERIFIED);
+      if (await settlement(state, current)) return SESSION_STATES.CLOSED;
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
         return SESSION_STATES.OPEN;
-      if (await settlement(state, current)) return SESSION_STATES.CLOSED;
       return sessionFail(SESSION_CODES.UNVERIFIED);
     },
     async bound(channelId: string) {
