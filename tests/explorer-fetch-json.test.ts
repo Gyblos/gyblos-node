@@ -26,3 +26,11 @@ void test('a response within the byte cap parses normally', async () => {
   serve('{"a":1}');
   assert.deepEqual(await fetchJson('https://up.test/x', 'test'), { a: 1 });
 });
+
+void test('a timestamp beyond the valid Date range is rejected at the boundary', async () => {
+  const { timestamp } = await import('@gyblos/explorer/validate');
+  assert.throws(() => timestamp(9e15, 'test'));
+  assert.throws(() => timestamp(-9e15, 'test'));
+  assert.equal(timestamp(Date.UTC(2026, 0, 1), 'test'), Date.UTC(2026, 0, 1));
+  assert.equal(timestamp(0, 'test'), 0);
+});

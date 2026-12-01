@@ -9,6 +9,7 @@ import {
   record,
   SourceShapeError,
   text,
+  timestamp,
 } from './validate';
 
 export const CHAIN_TX_KINDS = [
@@ -121,7 +122,7 @@ function transaction(value: unknown): ChainTx {
     instructionIndex: num(source.instructionIndex, 'tx.instructionIndex'),
     slot: num(source.slot, 'tx.slot'),
     blockTime: nullable(source.blockTime, (present) =>
-      num(present, 'tx.blockTime'),
+      timestamp(present, 'tx.blockTime'),
     ),
     kind: kindRead,
     channel: text(source.channel, 'tx.channel'),

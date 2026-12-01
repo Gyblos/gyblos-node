@@ -13,9 +13,9 @@ import {
 } from '@gyblos/protocol/control-validation';
 
 import { DISCOVERY_URL } from './config';
-import { fetchJson } from './fetch-json';
 import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
+import { fetchJson } from './fetch-json';
 import type { RangeDays } from './range';
 import { requestNow } from './request-now';
 import { flag, record, SourceShapeError } from './validate';
@@ -46,7 +46,6 @@ export interface OfferPriceHistory {
   from: number;
   to: number;
 }
-
 
 function addOffer(
   series: Map<string, OfferPriceSeries>,
@@ -136,7 +135,10 @@ export async function getOfferPriceHistory({
     const count =
       days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
     const url = `${DISCOVERY_URL}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
-    const source = record(await fetchJson(url), 'offer history');
+    const source = record(
+      await fetchJson(url, 'offer history'),
+      'offer history',
+    );
     const retainedFrom = controlInteger(source.from);
     const snapshot = controlInteger(source.generatedAt);
     if (

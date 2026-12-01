@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { addressLookup } from '@gyblos/explorer/address-lookup';
 import { addressHref } from '@gyblos/explorer/config';
-import { modelFromSlug, modelHref } from '@gyblos/explorer/offers';
+import { modelFromSlug, modelHref, modelListed } from '@gyblos/explorer/offers';
 import { directoryHref, rangeOf, readQuery } from '@gyblos/explorer/paging';
 import { sellerFace, sellerHref } from '@gyblos/explorer/seller-identity';
 import { pagePath } from '@gyblos/explorer/seller-page';
@@ -68,4 +68,43 @@ void test('entity directory links retain the viewed activity window and discard 
     assert.equal(target.searchParams.has('closed'), false);
     assert.equal(list.days, 7);
   }
+});
+
+void test('a model absent from catalog and offers is unlisted, present ones are listed', () => {
+  const model = { modelId: 'qwen3:8b', variant: null, quantization: null };
+  const other = {
+    modelId: 'attacker text here',
+    variant: null,
+    quantization: null,
+  };
+  const sellers = [
+    {
+      models: [
+        {
+          modelId: 'qwen3:8b',
+          variant: null,
+          quantization: null,
+          contextTokens: 8,
+          pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+        },
+      ],
+    },
+  ];
+  const snapshot = {
+    error: null,
+    models: {},
+    sellers,
+  } as never;
+  assert.equal(modelListed(snapshot, model), true);
+  assert.equal(modelListed(snapshot, other), false);
+  const cataloged = {
+    error: null,
+    models: { 'attacker text here': null },
+    sellers: [],
+  } as never;
+  assert.equal(modelListed(cataloged, other), true);
+  assert.equal(
+    modelListed({ error: 'x', models: {}, sellers: [] } as never, other),
+    false,
+  );
 });

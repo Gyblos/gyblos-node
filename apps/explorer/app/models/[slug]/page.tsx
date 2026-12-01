@@ -49,6 +49,7 @@ import {
   modelFromSlug,
   modelHref,
   modelKey,
+  modelListed,
   uptimeRatio,
 } from '../../../lib/offers';
 import { comparableSource } from '../../../lib/overview-activity';
@@ -89,10 +90,13 @@ export async function generateMetadata({
   const path = modelHref(model);
   const title = `${model.modelId} · ${SITE.name}`;
   const description = `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`;
+  const discovery = await getDiscovery();
+  const known = modelListed(discovery, model);
   return {
     title,
     description,
     alternates: { canonical: path },
+    ...(known ? {} : { robots: { index: false, follow: true } }),
     openGraph: { type: 'website', url: path, title, description },
     twitter: { title, description },
   };

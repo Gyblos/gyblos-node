@@ -11,6 +11,7 @@ import {
   record,
   SourceShapeError,
   text,
+  timestamp,
   type JsonRecord,
 } from './validate';
 
@@ -317,7 +318,9 @@ export function parseModel(value: unknown): ModelStat {
   };
 }
 export const aggregatedAt = (source: JsonRecord) =>
-  nullable(source.aggregatedAt, (present) => num(present, 'aggregatedAt')) ?? 0;
+  nullable(source.aggregatedAt, (present) =>
+    timestamp(present, 'aggregatedAt'),
+  ) ?? 0;
 
 export function parseSellerWindow(
   value: unknown,

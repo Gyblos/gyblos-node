@@ -1,6 +1,14 @@
 // Owns the shape of the discovery index's seller answers as the explorer keeps them: offered models,
 // uptimes and sellers, checked at the boundary. Pure, no I/O.
-import { integerText, list, nullable, num, record, text } from './validate';
+import {
+  integerText,
+  list,
+  nullable,
+  num,
+  record,
+  text,
+  timestamp,
+} from './validate';
 
 export interface OfferedModel {
   modelId: string;
@@ -49,10 +57,10 @@ function offeredModel(value: unknown): OfferedModel {
 export function uptime(value: unknown): Uptime {
   const source = record(value, 'uptime');
   return {
-    firstSeenAt: num(source.firstSeenAt, 'uptime.firstSeenAt'),
+    firstSeenAt: timestamp(source.firstSeenAt, 'uptime.firstSeenAt'),
     ...(source.generatedAt === undefined
       ? {}
-      : { generatedAt: num(source.generatedAt, 'uptime.generatedAt') }),
+      : { generatedAt: timestamp(source.generatedAt, 'uptime.generatedAt') }),
     windows: list(source.windows, 'uptime.windows').map((entry) => {
       const window = record(entry, 'uptime.window');
       return {
