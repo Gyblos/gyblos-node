@@ -104,6 +104,10 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
   finalized deposit and claim pair. Current-account responses and mutated
   variants are labelled synthetic. Never add payment payloads, logs or
   credentials.
+- `fixtures/chain/devnet-*.json`: raw `getTransaction` answers of real devnet
+  payment-channel transactions (open, settle_and_seal + distribute, reclaim),
+  captured for the chain decoder tests. Public chain data only; never add keys,
+  payment payloads beyond what the chain itself publishes, or credentials.
 - `fixtures/surplus-sweep-devnet.json`: selected public metadata of one real
   finalized devnet open and settle_and_seal + distribute pair whose recipient
   token accounts were missing, so the program treasury swept the settled charge

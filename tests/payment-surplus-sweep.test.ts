@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { SOLANA_DEVNET_CAIP2 } from '@x402/svm';
-import { UPTO_PROGRAM } from 'x402-upto-metered';
+import { UPTO_PROGRAM, uptoTokenAccount } from 'x402-upto-metered';
 
 import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { decodeTransaction } from '@gyblos/metrics-collector/chain/decode';
@@ -23,13 +24,15 @@ interface SweepFixture {
 
 function textField(row: Map<string, unknown>, name: string): string {
   const value = row.get(name);
-  if (typeof value !== 'string') throw new Error(`fixture: ${name} missing`);
+  if (typeof value !== 'string' || value.length === 0)
+    throw new Error(`fixture: ${name} missing`);
   return value;
 }
 
 function numField(row: Map<string, unknown>, name: string): number {
   const value = row.get(name);
-  if (typeof value !== 'number') throw new Error(`fixture: ${name} missing`);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new Error(`fixture: ${name} missing`);
   return value;
 }
 
@@ -113,6 +116,57 @@ function rawSlot(name: string): number {
   return slot;
 }
 
+function objectRows(value: unknown, path: string): Map<string, unknown>[] {
+  if (!Array.isArray(value)) throw new Error(`fixture: ${path} missing`);
+  return value.map((entry) => {
+    if (typeof entry !== 'object' || entry === null)
+      throw new Error(`fixture: ${path} entry not an object`);
+    return new Map(Object.entries(entry));
+  });
+}
+
+function batchTransfers(rawSettle: unknown) {
+  if (typeof rawSettle !== 'object' || rawSettle === null)
+    throw new Error('fixture: not an object');
+  const meta = objectField(new Map(Object.entries(rawSettle)), 'meta');
+  const groups = objectRows(meta.get('innerInstructions'), 'innerInstructions');
+  const transfers: { amount: string; destination: string }[] = [];
+  for (const group of groups)
+    for (const instruction of objectRows(
+      group.get('instructions'),
+      'instructions',
+    )) {
+      const parsed = instruction.get('parsed');
+      if (typeof parsed !== 'object' || parsed === null) continue;
+      const parsedRow = new Map(Object.entries(parsed));
+      if (parsedRow.get('type') !== 'batch') continue;
+      const info = objectField(parsedRow, 'info');
+      for (const transfer of objectRows(
+        info.get('instructions'),
+        'batch instructions',
+      )) {
+        const transferInfo = objectField(transfer, 'info');
+        const tokenAmount = objectField(transferInfo, 'tokenAmount');
+        transfers.push({
+          amount: textField(tokenAmount, 'amount'),
+          destination: textField(transferInfo, 'destination'),
+        });
+      }
+    }
+  return transfers;
+}
+
+function tokenBalanceOwners(rawSettle: unknown): string[] {
+  if (typeof rawSettle !== 'object' || rawSettle === null)
+    throw new Error('fixture: not an object');
+  const meta = objectField(new Map(Object.entries(rawSettle)), 'meta');
+  const owners: string[] = [];
+  for (const key of ['preTokenBalances', 'postTokenBalances'] as const)
+    for (const balance of objectRows(meta.get(key), key))
+      owners.push(textField(balance, 'owner'));
+  return owners;
+}
+
 void test('the surplus-sweep pair carries token dust the floored shares cannot divide', () => {
   const fixture = sweepFixture();
   const denominator = BigInt(PAYMENT_BINDING.bpsDenominator);
@@ -141,12 +195,14 @@ void test('the surplus-sweep pair carries token dust the floored shares cannot d
   assert.equal(channel?.deltaAtomic, `-${fixture.open.depositAtomic}`);
 });
 
-void test('the curated pair matches the raw finalized devnet transactions', () => {
+void test('the curated pair matches the raw finalized devnet transactions', async () => {
   const fixture = sweepFixture();
+  const rawSettle = rawFixture('seal-distribute');
   assert.equal(rawSlot('open'), fixture.open.slot);
   assert.equal(rawSlot('seal-distribute'), fixture.settle.slot);
   assert.ok(fixture.open.slot < fixture.settle.slot);
   const open = decodeTransaction(rawFixture('open'));
+  assert.equal(open.undecodable, 0);
   const [openInstruction] = open.instructions;
   assert.equal(open.signature, fixture.open.signature);
   assert.equal(openInstruction?.kind, 'open');
@@ -161,7 +217,8 @@ void test('the curated pair matches the raw finalized devnet transactions', () =
     openInstruction?.recipients,
     fixture.recipients.map((r) => ({ owner: r.owner, bps: r.bps })),
   );
-  const settle = decodeTransaction(rawFixture('seal-distribute'));
+  const settle = decodeTransaction(rawSettle);
+  assert.equal(settle.undecodable, 0);
   assert.equal(settle.signature, fixture.settle.signature);
   const kinds = settle.instructions.map((entry) => entry.kind);
   assert.deepEqual(kinds, ['settle_and_seal', 'distribute']);
@@ -170,14 +227,44 @@ void test('the curated pair matches the raw finalized devnet transactions', () =
     BigInt(fixture.settle.settledAtomic),
   );
   assert.deepEqual(
-    settle.deltas.map((delta) => [delta.owner, String(delta.deltaAtomic)]),
-    fixture.deltas.map((delta) => [delta.owner, delta.deltaAtomic]),
+    settle.deltas.map((delta) => [
+      delta.owner,
+      delta.mint,
+      String(delta.deltaAtomic),
+    ]),
+    fixture.deltas.map((delta) => [
+      delta.owner,
+      fixture.mint,
+      delta.deltaAtomic,
+    ]),
   );
+  const owners = tokenBalanceOwners(rawSettle);
   for (const recipient of fixture.recipients)
     assert.ok(
-      !settle.deltas.some((delta) => delta.owner === recipient.owner),
-      `recipient ${recipient.owner} received nothing: its share was redirected`,
+      !owners.includes(recipient.owner),
+      `recipient ${recipient.owner} had no token account: its share was redirected`,
     );
+  const treasuryTokenAccount = await uptoTokenAccount(
+    fixture.programTreasuryOwner,
+    fixture.mint,
+    TOKEN_PROGRAM_ADDRESS,
+  );
+  const transfers = batchTransfers(rawSettle);
+  assert.equal(transfers.length, 4);
+  const swept = transfers.filter(
+    (transfer) => transfer.destination === treasuryTokenAccount,
+  );
+  assert.deepEqual(
+    swept.map((transfer) => transfer.amount),
+    ['140', '4', '1'],
+  );
+  const refund = transfers.filter(
+    (transfer) => transfer.destination !== treasuryTokenAccount,
+  );
+  assert.deepEqual(
+    refund.map((transfer) => transfer.amount),
+    ['9855'],
+  );
 });
 
 void test('the swept treasury and the redirected fee share anchor to the network resolution', () => {
