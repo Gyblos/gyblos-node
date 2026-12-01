@@ -9,10 +9,11 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
 import { generateKeyPairSigner } from '@solana/kit';
-import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
-import { DEVNET_GYBLOS_TREASURY, PROTOCOL_FEE } from '@gyblos/config';
+import { PROTOCOL_FEE } from '@gyblos/config';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/chain';
 import {
   batchSellerPathsIn,
   batchSessionPathsIn,
@@ -46,8 +47,9 @@ export async function sellerRegistryRig(
   } = {},
 ) {
   const now = options.now ?? (() => 1_800_000_000_000);
-  const vm = await nativeVm(now, SOLANA_TESTNET_CAIP2, {
-    treasury: DEVNET_GYBLOS_TREASURY,
+  const vm = await nativeVm(now, SOLANA_MAINNET_CAIP2, {
+    treasury: MAINNET_GYBLOS_TREASURY,
+    usdc: true,
   });
   const local = sessionNativeRpc(vm);
   const root = await mkdtemp(join(tmpdir(), 'gyb-seller-registry-'));
@@ -98,7 +100,7 @@ export async function sellerRegistryRig(
       payTo: vm.seller.address,
       feePayer: vm.feePayer.address,
       authorizer: vm.authorizer.address,
-      treasury: DEVNET_GYBLOS_TREASURY,
+      treasury: MAINNET_GYBLOS_TREASURY,
       protocolFeeBps: PROTOCOL_FEE.bps,
       depositAtomic: options.depositAtomic ?? '1000',
       withdrawDelaySeconds: 900,

@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
-import { DEVNET_GYBLOS_TREASURY, PROTOCOL_FEE } from '@gyblos/config';
+import { PROTOCOL_FEE } from '@gyblos/config';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/chain';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
@@ -31,8 +32,9 @@ async function nativePair(t: TestContext) {
   t.mock.method(globalThis, 'fetch', async () =>
     assert.fail('External RPC forbidden'),
   );
-  const vm = await nativeVm(() => now, SOLANA_TESTNET_CAIP2, {
-    treasury: DEVNET_GYBLOS_TREASURY,
+  const vm = await nativeVm(() => now, SOLANA_MAINNET_CAIP2, {
+    treasury: MAINNET_GYBLOS_TREASURY,
+    usdc: true,
   });
   const local = sessionNativeRpc(vm);
   const root = await mkdtemp(join(tmpdir(), 'gyb-existing-channel-'));
@@ -58,7 +60,7 @@ async function nativePair(t: TestContext) {
     payTo: vm.seller.address,
     feePayer: vm.feePayer.address,
     authorizer: vm.authorizer.address,
-    treasury: DEVNET_GYBLOS_TREASURY,
+    treasury: MAINNET_GYBLOS_TREASURY,
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: '20000',
     expiresAt: now + LIFETIME_MS,
