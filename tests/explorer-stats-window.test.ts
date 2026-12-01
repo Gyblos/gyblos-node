@@ -76,3 +76,33 @@ void test('a non-decreasing cursor is rejected rather than looping forever', asy
     )) as typeof fetch;
   await assert.rejects(readCompleteDays('network', 'all', NOW));
 });
+
+void test('a creeping cursor that never terminates is rejected after the page cap', async () => {
+  let cursorMs = Date.parse('2027-03-31T00:00:00Z');
+  globalThis.fetch = (async () => {
+    cursorMs -= DAY_MS;
+    const cursor = dayOf(cursorMs);
+    return new Response(
+      JSON.stringify(envelope(['2027-03-31'], { before: cursor })),
+      {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+  }) as typeof fetch;
+  await assert.rejects(readCompleteDays('network', 'all', NOW));
+});
+
+void test('a cursor not after the history start is rejected as impossible', async () => {
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify(
+        envelope(['2026-01-01', '2027-03-31'], { before: '2025-12-31' }),
+      ),
+      {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
+    )) as typeof fetch;
+  await assert.rejects(readCompleteDays('network', 'all', NOW));
+});

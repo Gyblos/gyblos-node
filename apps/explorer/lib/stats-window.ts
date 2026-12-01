@@ -2,7 +2,7 @@ import { COLLECTOR_URL } from './config';
 import { ALL_TIME, FETCH, RANGE, UNITS } from './constants';
 import { fetchJson } from './fetch-json';
 import { windowQuery, type RangeDays, type StatsWindow } from './range';
-import { list, num, record, SourceShapeError } from './validate';
+import { list, num, record, SourceShapeError, text } from './validate';
 
 const utcDay = (time: number) =>
   new Date(time).toISOString().slice(0, RANGE.dayPrecision);
@@ -106,10 +106,16 @@ export async function readCompleteDays(
   const first = await readPage(`&limit=${FETCH.statsPageDays}`);
   check(first);
   if (first.before === undefined) return first;
-  const pages: unknown[][] = [first.days as unknown[]];
+  const start = text(first.from, 'stats.from');
+  const pages: unknown[][] = [list(first.days, 'stats.days')];
   let cursor = first.before;
-  for (;;) {
-    if (typeof cursor !== 'string' || !DAY_TEXT.test(cursor))
+  for (let pageCount = 1; ; pageCount += 1) {
+    if (
+      typeof cursor !== 'string' ||
+      !DAY_TEXT.test(cursor) ||
+      cursor <= start ||
+      pageCount >= FETCH.statsMaxPages
+    )
       throw new SourceShapeError('All-time history unavailable');
     const page = await readPage(
       `&limit=${FETCH.statsPageDays}&before=${cursor}`,
@@ -119,7 +125,7 @@ export async function readCompleteDays(
       if (typeof page.before !== 'string' || page.before >= cursor)
         throw new SourceShapeError('All-time history unavailable');
     }
-    pages.unshift(page.days as unknown[]);
+    pages.unshift(list(page.days, 'stats.days'));
     if (page.before === undefined) break;
     cursor = page.before;
   }
