@@ -5,7 +5,7 @@
 // the archive and the npm tarballs built by its windows-package job; skipped elsewhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 
 import { archiveName, nativeLayout, TAR } from '../tooling/native-build';
 import { NPM, platformPackage } from '../tooling/npm-packages';
+import { removeTree } from './support/remove-tree';
 
 const run = promisify(execFile);
 const PACKAGE = process.env.GYBLOS_WINDOWS_PACKAGE;
@@ -28,12 +29,6 @@ const CMD = join(
 // npm wrapper itself runs on the caller's Node, so only the container flag reaches it.
 const HOSTILE = { GYBLOS_CONTAINER: '1', NODE_OPTIONS: '--no-such-option' };
 const skip = process.platform !== 'win32' || !PACKAGE || !VERSION;
-const REMOVE = {
-  recursive: true,
-  force: true,
-  maxRetries: 10,
-  retryDelay: 200,
-};
 
 interface Result {
   code: number;
@@ -111,7 +106,7 @@ void test(
         'seller',
       ]);
     } finally {
-      await rm(root, REMOVE);
+      await removeTree(root);
     }
   },
 );
@@ -156,7 +151,7 @@ void test(
         }),
       );
     } finally {
-      await rm(root, REMOVE);
+      await removeTree(root);
     }
   },
 );
