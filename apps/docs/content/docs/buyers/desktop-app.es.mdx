@@ -144,20 +144,24 @@ Desbloquearla permite que el comprador local pague desde la billetera activa has
 Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera,
 y **Copy address** la copia, solo después de guardar y verificar su copia de seguridad, porque solo esa
 copia puede recuperar los fondos. Las billeteras y los registros de recuperación que ya existen se
-conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera.
+conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera. Si hay
+un diálogo del sistema abierto cuando cierras la app, puede esperar a que termine: respóndelo o
+cancélalo para terminar de cerrarla.
 
-El comprador local paga desde una sola billetera. La app lo pasa a la billetera activa cuando la
-desbloqueas, eliges **Use wallet** o restauras una copia, siempre que el comprador local todavía no tenga
-registros de pago ni claves API, y que no haya una respuesta ni un presupuesto de chat en curso. Después
-de su primer pago o clave API, sigue pagando desde esa billetera: para pagar, mantenla activa. Mientras
-otra billetera esté activa, el comprador local no puede pagar.
+El comprador local paga desde una sola billetera. Cuando desbloqueas, eliges **Use wallet** o restauras
+una copia, la app lo pasa a la billetera activa, siempre que no haya hecho ningún pago y que ninguna clave
+API haya gastado. Si hay una respuesta o un presupuesto de chat en curso, el cambio espera a que el
+comprador local vuelva a arrancar. Después de su primer pago, sigue pagando desde esa billetera: para
+pagar, mantenla activa. Si el comprador local se reinicia mientras otra billetera está activa, no puede
+pagar.
 
 Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
 `gyblos-desktop`. El primer desbloqueo agrega esa llave, y los fondos de su dirección, a tus billeteras
-protegidas como otra billetera, y luego borra el archivo. Tu billetera activa no cambia; elige **Use
-wallet** para pagar desde la llave trasladada. Si la app no puede leer o trasladar el archivo, lo deja
-donde está y lo vuelve a intentar en el siguiente desbloqueo. Después de este traslado, una versión
-anterior de la app ya no puede pagar con esa llave.
+protegidas como otra billetera, y luego borra el archivo. Si esa llave ya pagó o tiene claves API, pasa a
+ser tu billetera activa; si no, tu billetera activa no cambia y puedes elegir **Use wallet** para pagar
+desde ella. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
+el siguiente desbloqueo. Después de este traslado, una versión anterior de la app ya no puede pagar con
+esa llave.
 
 ## Actualizaciones [#actualizaciones]
 

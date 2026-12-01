@@ -134,9 +134,9 @@ other eligible models, it checks the provider's declared usage against
 byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
-The paying account is the active protected wallet; see
-[Paying wallet](#paying-wallet). Only the known devnet USDC mint is labelled
-USDC; other assets show atomic units.
+The paying account is the protected wallet the local buyer is bound to, normally
+the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC
+mint is labelled USDC; other assets show atomic units.
 
 ### Safety rules
 
@@ -317,14 +317,16 @@ key, one address and one backup.
   reported as never sent. Free chat needs no key, and passive status never
   decrypts.
 - **New buyer homes.** The buyer utility creates its role with
-  `keylessBuyerRole`: the key file that role setup generates is deleted at once
-  and never used, so `role.json` names a placeholder address until the first
-  binding.
+  `keylessBuyerRole`: the key file that role setup has just generated is deleted
+  at once, unread and never used, so `role.json` names a placeholder address
+  until the first binding.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
   fresh `wallet-v1` first when none exists. A plaintext key never becomes the
-  original wallet, and the active selection does not change. `buyer.json` is
+  original wallet. The selection changes only when the buyer is bound to that
+  key and already has a channel record or an API key ledger; the moved key then
+  becomes the active wallet so the buyer can keep paying. `buyer.json` is
   deleted only after the protected copy reads back with the same address. A file
   that cannot be read, a failed import or a failed deletion leaves the file in
   place without hiding the wallet's status; the next unlock tries again, and an
@@ -334,16 +336,20 @@ key, one address and one backup.
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
   The host first requires an idle buyer, no API key request in progress and no
   active chat budget; if one is pending it tries again on the next buyer start.
-  `set-payer` holds the buyer runtime lock and refuses while `buyer.json` exists
-  or the home has any payment record: a single-channel record, a pool entry or
-  an API key ledger. Those records are bound to the payer that created them.
-  After a refusal the host tries again only on the next unlock, selection or
-  restore. A buyer bound to an inactive wallet receives no key.
+  `set-payer` holds the buyer runtime lock and refuses while `buyer.json`
+  exists, while the home has a single-channel record or a pool entry, or while
+  its API key ledger has any spend or a pending reservation. Those records are
+  bound to the payer that created them. An unused ledger is rewritten to the new
+  payer together with `role.json`, and restored if `role.json` cannot be
+  written. After a refusal the host tries again only on the next unlock,
+  selection or restore. A buyer bound to an inactive wallet receives no new key,
+  although a running buyer keeps the key it already holds until it restarts.
 - **Funding.** **Add funds** (its address, **Copy address** and the Circle
-  faucet), the wallet's **Copy address** and **Copy paying wallet address**
-  require a ready active wallet that is the paying address and has a verified
-  backup. The host checks this as well as the renderer. The wallet summary's
-  `fundingEnabled` field stays `false`.
+  faucet) and **Copy paying wallet address** require a ready active wallet that
+  is the paying address and has a verified backup; the wallet's own **Copy
+  address** requires the selected wallet's verified backup. The host checks this
+  as well as the renderer. The wallet summary's `fundingEnabled` field stays
+  `false`.
 - **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
   without a record, left by a failed first setup, and runs setup again. A failed
   creation that leaves only that marker reports **unavailable** instead of

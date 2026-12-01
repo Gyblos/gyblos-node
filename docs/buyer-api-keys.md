@@ -13,7 +13,7 @@ You create and manage keys in the [desktop app](desktop.md). Keep the app and
 its local buyer running while a client uses a key. Paid requests also need the
 desktop wallet unlocked since the app started; until then they fail with
 `PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
-wallet, so the local buyer keeps that wallet once a key exists (see
+wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
 
 The endpoint admits up to four active or queued chat requests. A request waiting

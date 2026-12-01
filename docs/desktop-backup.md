@@ -58,7 +58,7 @@ details.
    the encrypted file. The app adds the recovered wallet as a separate protected
    store; the original wallet and the active selection stay unchanged.
 3. Choose **Use wallet** on the restored wallet to make it the active address.
-   The local buyer then pays from it; see
+   The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
 
 Restoring does not mark the restored wallet's backup verified. Back it up and

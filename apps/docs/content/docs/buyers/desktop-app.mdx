@@ -139,18 +139,21 @@ Unlocking lets the local buyer pay from the active wallet until you quit the app
 follows your maximums and budgets. **Add funds** shows the wallet's address, and **Copy address** copies
 it, only after you save and verify its backup, because only that backup can recover the funds. Existing
 wallets and recovery records are kept. The app asks for a file only when you choose to back up or restore
-the wallet.
+the wallet. If a system dialog is open when you quit, the app may wait for it: answer or cancel it to
+finish closing.
 
-The local buyer pays from one wallet. The app moves it to the active wallet when you unlock, choose
-**Use wallet** or restore a backup, as long as the local buyer has no payment records and no API keys yet,
-and no answer or chat budget is in progress. After its first payment or API key, it keeps paying from that
-wallet: to pay, keep that wallet active. While another wallet is active, the local buyer can't pay.
+The local buyer pays from one wallet. When you unlock, choose **Use wallet** or restore a backup, the app
+moves it to the active wallet, as long as it has made no payment and no API key has spent. If an answer
+or a chat budget is in progress, the move waits until the local buyer starts again. After its first
+payment, it keeps paying from that wallet: to pay, keep that wallet active. Once the local buyer is
+restarted while another wallet is active, it can't pay.
 
 If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
 first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
-then deletes the file. Your active wallet doesn't change; choose **Use wallet** to pay from the moved key.
-If the app can't read or move the file, it leaves it in place and tries again at the next unlock. After
-this move, an earlier version of the app can't pay from that key.
+then deletes the file. If that key has already paid or has API keys, it becomes your active wallet;
+otherwise your active wallet doesn't change and you can choose **Use wallet** to pay from it. If the app
+can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
+earlier version of the app can't pay from that key.
 
 ## Updates [#updates]
 
