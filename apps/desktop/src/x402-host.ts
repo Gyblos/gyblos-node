@@ -149,7 +149,9 @@ export function registerDesktopX402(
     () => client.policy(),
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
-    resolveOffer.current,
+    // Use the resolve function to refresh the catalog on a miss, ensuring funding reads succeed
+    // even after the offer announcement expires.
+    resolveOffer.resolve,
   );
   const owner = frameOwner(window);
   const handle = createX402Handlers(
