@@ -4,7 +4,7 @@ import {
   SELLERS_ONLINE,
   type CoverageState,
 } from './constants';
-import { fetchBoundedJson } from './fetch-json';
+import { fetchJson } from './fetch-json';
 import { calendarDays, windowQuery, windowSlots, type Slot } from './range';
 import type { SellersOnlineDay } from './sellers-online';
 import { list, record, SourceShapeError } from './validate';
@@ -72,7 +72,7 @@ export async function getSellersOnlineHistory(
     const window = calendarDays(SELLERS_ONLINE.fetchDays, now, zone);
     const slots = windowSlots(window, zone, now);
     const url = `${DISCOVERY_URL}${SELLERS_ONLINE.path}${windowQuery(window)}`;
-    const source = record(await fetchBoundedJson(url, HISTORY), HISTORY);
+    const source = record(await fetchJson(url, HISTORY), HISTORY);
     if (source.start !== window.start || source.end !== window.end)
       throw new SourceShapeError(`${HISTORY} window`);
     const history = list(source.history, `${HISTORY}.history`);

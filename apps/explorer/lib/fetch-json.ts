@@ -3,19 +3,7 @@ import { DISCOVERY_READ_LIMITS } from '@gyblos/protocol/constants';
 import { FETCH } from './constants';
 import { SourceShapeError } from './validate';
 
-export async function fetchJson(url: string, label: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(FETCH.timeoutMs),
-  });
-  if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`);
-  return (await response.json()) as unknown;
-}
-
-export async function fetchBoundedJson(
-  url: string,
-  where: string,
-): Promise<unknown> {
+export async function fetchJson(url: string, where: string): Promise<unknown> {
   const response = await fetch(url, {
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(FETCH.timeoutMs),

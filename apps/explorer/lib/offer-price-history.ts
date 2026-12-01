@@ -13,7 +13,8 @@ import {
 } from '@gyblos/protocol/control-validation';
 
 import { DISCOVERY_URL } from './config';
-import { ALL_TIME, FETCH, UNITS } from './constants';
+import { fetchJson } from './fetch-json';
+import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import type { RangeDays } from './range';
 import { requestNow } from './request-now';
@@ -46,33 +47,6 @@ export interface OfferPriceHistory {
   to: number;
 }
 
-async function fetchHistory(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(FETCH.timeoutMs),
-  });
-  if (!response.ok || !response.body)
-    throw new SourceShapeError('offer history');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let size = 0;
-  let json = '';
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > DISCOVERY_READ_LIMITS.maxResponseBytes) {
-        await reader.cancel();
-        throw new SourceShapeError('offer history size');
-      }
-      json += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(json + decoder.decode()) as unknown;
-  } finally {
-    reader.releaseLock();
-  }
-}
 
 function addOffer(
   series: Map<string, OfferPriceSeries>,
@@ -162,7 +136,7 @@ export async function getOfferPriceHistory({
     const count =
       days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
     const url = `${DISCOVERY_URL}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
-    const source = record(await fetchHistory(url), 'offer history');
+    const source = record(await fetchJson(url), 'offer history');
     const retainedFrom = controlInteger(source.from);
     const snapshot = controlInteger(source.generatedAt);
     if (
