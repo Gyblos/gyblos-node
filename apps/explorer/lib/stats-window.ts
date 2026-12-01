@@ -1,5 +1,5 @@
 import { COLLECTOR_URL } from './config';
-import { ALL_TIME, RANGE, UNITS } from './constants';
+import { ALL_TIME, FETCH, RANGE, UNITS } from './constants';
 import { fetchJson } from './fetch-json';
 import { windowQuery, type RangeDays, type StatsWindow } from './range';
 import { list, num, record, SourceShapeError } from './validate';
@@ -16,6 +16,7 @@ export async function readWindow(
     await fetchJson(
       `${COLLECTOR_URL}/stats/${resource}${windowQuery(window, withCuts)}`,
       resource,
+      FETCH.maxStatsBytes,
     ),
     resource,
   );
@@ -70,7 +71,11 @@ export async function readCompleteDays(
 ) {
   const { query, last } = completeDaysQuery(days, now, before);
   const body = record(
-    await fetchJson(`${COLLECTOR_URL}/stats/${resource}${query}`, resource),
+    await fetchJson(
+      `${COLLECTOR_URL}/stats/${resource}${query}`,
+      resource,
+      FETCH.maxStatsBytes,
+    ),
     resource,
   );
   if (body.to !== last) throw new SourceShapeError('Unexpected stats window');

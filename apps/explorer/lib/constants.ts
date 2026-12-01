@@ -4,6 +4,8 @@
 // Every read of a public source gives up after this long, so a slow source cannot hold a render.
 export const FETCH = {
   timeoutMs: 8_000,
+  maxResponseBytes: 1_048_576,
+  maxStatsBytes: 8_388_608,
 } as const;
 
 export const DISCOVERY = {

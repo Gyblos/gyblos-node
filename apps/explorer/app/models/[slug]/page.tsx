@@ -88,10 +88,14 @@ export async function generateMetadata({
   const model = modelFromSlug((await params).slug);
   if (!model) return {};
   const path = modelHref(model);
-  const title = `${model.modelId} · ${SITE.name}`;
-  const description = `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`;
   const discovery = await getDiscovery();
   const known = modelListed(discovery, model);
+  const title = known
+    ? `${model.modelId} · ${SITE.name}`
+    : `Model · ${SITE.name}`;
+  const description = known
+    ? `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`
+    : 'Model not currently listed on the Gyblos network.';
   return {
     title,
     description,

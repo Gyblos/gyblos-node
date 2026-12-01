@@ -16,7 +16,7 @@ function serve(body: string) {
     })) as typeof fetch;
 }
 
-void test('a response beyond the discovery read byte cap is rejected before parsing', async () => {
+void test('a response beyond the default byte cap is rejected before parsing', async () => {
   const oversized = `[${'0,'.repeat(600_000)}0]`;
   serve(oversized);
   await assert.rejects(fetchJson('https://up.test/x', 'test'));
@@ -33,4 +33,48 @@ void test('a timestamp beyond the valid Date range is rejected at the boundary',
   assert.throws(() => timestamp(-9e15, 'test'));
   assert.equal(timestamp(Date.UTC(2026, 0, 1), 'test'), Date.UTC(2026, 0, 1));
   assert.equal(timestamp(0, 'test'), 0);
+});
+
+void test('the caller byte cap overrides the default for larger valid responses', async () => {
+  const large = `[${'0,'.repeat(600_000)}0]`;
+  serve(large);
+  await assert.rejects(fetchJson('https://up.test/x', 'test'));
+  serve(large);
+  const parsed = (await fetchJson(
+    'https://up.test/x',
+    'test',
+    8_388_608,
+  )) as unknown[];
+  assert.equal(parsed.length, 600_001);
+});
+
+void test('malformed utf-8 is rejected rather than lossy-parsed', async () => {
+  globalThis.fetch = (async () =>
+    new Response(new Uint8Array([0xff, 0xfe, 0xff]), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  await assert.rejects(fetchJson('https://up.test/x', 'test'));
+});
+
+void test('a response exactly at the byte cap parses and one byte more rejects', async () => {
+  const exact = `[${'1'.repeat(1_048_576 - 2)}]`;
+  serve(exact);
+  assert.ok(Array.isArray(await fetchJson('https://up.test/x', 'test')));
+  serve(exact + ' ');
+  await assert.rejects(fetchJson('https://up.test/x', 'test'));
+});
+
+void test('an unbounded stream is rejected early rather than consumed whole', async () => {
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode('0,'.repeat(10_000)));
+    },
+  });
+  globalThis.fetch = (async () =>
+    new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  await assert.rejects(fetchJson('https://up.test/x', 'test'), /size/);
 });

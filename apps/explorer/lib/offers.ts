@@ -25,7 +25,12 @@ export function modelListed(
   model: ModelIdentity,
 ): boolean {
   if (snapshot.error) return false;
-  if (Object.hasOwn(snapshot.models, model.modelId)) return true;
+  if (
+    model.variant === null &&
+    model.quantization === null &&
+    Object.hasOwn(snapshot.models, model.modelId)
+  )
+    return true;
   const key = modelKey(model);
   return snapshot.sellers.some((seller) =>
     seller.models.some((offer) => modelKey(offer) === key),

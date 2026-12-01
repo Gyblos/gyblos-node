@@ -107,4 +107,36 @@ void test('a model absent from catalog and offers is unlisted, present ones are 
     modelListed({ error: 'x', models: {}, sellers: [] } as never, other),
     false,
   );
+  const crafted = {
+    modelId: 'qwen3:8b',
+    variant: 'claim-airdrop-now',
+    quantization: null,
+  };
+  const catalogedBase = {
+    error: null,
+    models: { 'qwen3:8b': null },
+    sellers,
+  } as never;
+  assert.equal(modelListed(catalogedBase, crafted), false);
+  assert.equal(modelListed(catalogedBase, model), true);
+  const emptyVariant = { modelId: 'qwen3:8b', variant: '', quantization: null };
+  assert.equal(modelListed(catalogedBase, emptyVariant), false);
+  const exactVariant = {
+    error: null,
+    models: {},
+    sellers: [
+      {
+        models: [
+          {
+            modelId: 'qwen3:8b',
+            variant: 'claim-airdrop-now',
+            quantization: null,
+            contextTokens: 8,
+            pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+          },
+        ],
+      },
+    ],
+  } as never;
+  assert.equal(modelListed(exactVariant, crafted), true);
 });

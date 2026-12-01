@@ -1,7 +1,10 @@
 'use client';
 
-import { Unavailable } from '../components/ui';
-
 export default function ExplorerError() {
-  return <Unavailable title="Something went wrong" />;
+  return (
+    <main className="mx-auto max-w-3xl p-8">
+      <h1 className="text-lg font-semibold">Something went wrong</h1>
+      <p className="mt-2 text-sm text-muted">Source unavailable.</p>
+    </main>
+  );
 }
