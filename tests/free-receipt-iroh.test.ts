@@ -228,6 +228,49 @@ void test(
 );
 
 void test(
+  'native buyer waits for a seller receipt half stored after its third lookup but within the seller budget',
+  { skip: NATIVE_CAPABILITY.transportSkip },
+  async () => {
+    const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
+    let release = () => {};
+    const storing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let gets = 0;
+    const put = f.sellerStore.put.bind(f.sellerStore);
+    f.sellerStore.put = async (...args) => {
+      await storing;
+      await put(...args);
+    };
+    const respond = f.sellerReceipts.service.respond.bind(
+      f.sellerReceipts.service,
+    );
+    f.sellerReceipts.service.respond = async (value, ...args) => {
+      const lookup =
+        parseReceiptChannelRequest(value).method ===
+        RECEIPT_CHANNEL_METHODS.GET;
+      try {
+        return await respond(value, ...args);
+      } finally {
+        if (lookup && ++gets === RECEIPT_WORK.attempts) release();
+      }
+    };
+    try {
+      assert.equal((await within(f.execute(true))).text, 'é😀');
+      await within(f.buyerReceipts.settled());
+      assert.equal(f.sellerReceipts.health().saved, 1);
+      assert.equal(f.buyerReceipts.health().saved, 1);
+      assert.equal(f.buyerReceipts.health().failed, 0);
+      assert.ok(gets > RECEIPT_WORK.attempts);
+      assert.equal(f.calls(), 1);
+    } finally {
+      release();
+      await f.close();
+    }
+  },
+);
+
+void test(
   'native delayed receipt publication preserves the answer and bounds metadata work without repeating inference',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async () => {
@@ -269,7 +312,9 @@ void test(
       assert.equal(f.buyerReceipts.health().saved, 0);
       assert.equal(f.buyerReceipts.health().failed, 1);
       assert.equal(f.buyerReceipts.health().dropped, 0);
-      assert.ok(gets <= RECEIPT_WORK.attempts);
+      assert.ok(
+        gets <= Math.ceil(RECEIPT_WORK.sellerMs / RECEIPT_WORK.retryMs) + 1,
+      );
       assert.equal(f.calls(), 1);
       assert.equal(f.selections(), 1);
     } finally {
