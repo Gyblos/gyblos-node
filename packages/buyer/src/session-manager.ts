@@ -206,6 +206,8 @@ function pickerChannel(
   state: SessionState,
 ) {
   const config = context.prepared.config;
+  const observe =
+    options.observeChannel ?? observeChannelAt(context.role.rpcUrl);
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
@@ -233,7 +235,7 @@ function pickerChannel(
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,
-      options.observeChannel ?? observeChannelAt(context.role.rpcUrl),
+      observe,
       signal,
     );
   };

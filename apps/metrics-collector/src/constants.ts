@@ -167,6 +167,8 @@ export const STATS_QUERY = {
   end: 'end',
   cuts: 'cuts',
   cutSeparator: ',',
+  limit: 'limit',
+  before: 'before',
   model: 'model',
   variant: 'variant',
   quantization: 'quantization',

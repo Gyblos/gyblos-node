@@ -6,6 +6,8 @@ export const FETCH = {
   timeoutMs: 8_000,
   maxResponseBytes: 1_048_576,
   maxStatsBytes: 8_388_608,
+  statsPageDays: 92,
+  statsMaxPages: 64,
 } as const;
 
 export const DISCOVERY = {
