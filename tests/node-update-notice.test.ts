@@ -203,6 +203,25 @@ void test('updateNotice counts the size cap in bytes, not characters', async () 
     );
 });
 
+void test('updateNotice reads a body with a byte order mark and ignores an empty, missing or malformed one', async () => {
+  const older = { GYBLOS_VERSION: '0.1.0-beta.5' };
+  const answer = (body: string | null) => async () => new Response(body);
+  assert.match(
+    (await updateNotice(
+      older,
+      answer(`﻿${JSON.stringify({ tag_name: 'v0.1.0-beta.9' })}`),
+      RUN_MODES.CONTAINER,
+    )) ?? '',
+    /^v0\.1\.0-beta\.9 is available/,
+  );
+  for (const body of [null, '', 'not json'])
+    assert.equal(
+      await updateNotice(older, answer(body), RUN_MODES.CONTAINER),
+      undefined,
+      String(body),
+    );
+});
+
 void test('updateNotice stops reading past the size cap and cancels the rest of the body', async () => {
   const chunk = new TextEncoder().encode(' '.repeat(16_384));
   let pulled = 0;
