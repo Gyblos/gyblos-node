@@ -4,7 +4,7 @@
 // this machine always, a remote API only with --online, since that call carries the seller's API key;
 // --online also reads missing payment token accounts and checks this clock against the discovery index.
 import { ROLE_FILES, ROLE_KEY_FILES } from '@gyblos/config';
-import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
+import type { SolanaChain } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   CONTROL_METERING_MODES,
@@ -211,10 +211,11 @@ async function roleChecks(environment: HomeEnvironment) {
 // The payout and payment keys paid selling uses, as the daemon checks them; metadata only. With
 // --online, also the token accounts a paid claim pays into, which startup creates when missing.
 async function paymentsCheck(
-  config: RoleConfig,
+  config: RoleConfig | undefined,
   options: DoctorOptions,
-  network: SolanaNetwork,
+  chain: SolanaChain,
 ): Promise<Result> {
+  if (!config) return warn(DOCTOR_CODES.NOT_CHECKED);
   if (
     config.role !== P2P_ROLES.SELLER ||
     config.payTo === undefined ||
@@ -239,8 +240,9 @@ async function paymentsCheck(
   } catch (error) {
     return fail(errorCode(error));
   }
+  if (!chain.anyMint && config.mint !== chain.usdc)
+    return fail(NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH);
   if (!options.online) return OK;
-  const chain = solanaChain(network);
   const verdict = await paymentAccountsVerdict(
     {
       rpcUrl: config.rpcUrl,
@@ -382,9 +384,7 @@ export async function sellerDoctor(
   )
     add(
       DOCTOR_CHECKS.PAYMENTS,
-      role.config
-        ? await paymentsCheck(role.config, options, config.settings.network)
-        : notChecked,
+      await paymentsCheck(role.config, options, config.settings.chain),
     );
   const index = config.settings?.publication?.baseUrl;
   if (options.online && index)

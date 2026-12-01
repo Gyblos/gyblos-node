@@ -1,10 +1,6 @@
 import { PROTOCOL_FEE, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import {
-  SOLANA_NETWORKS,
-  solanaChain,
-  type SolanaNetwork,
-} from '@gyblos/config/chain';
+import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
 import {
   createUptoRecipientAccounts,
   type UptoRecipientAccountsRpc,
@@ -55,7 +51,7 @@ export function sellerChainPayments(
     const served = await genesis(role.rpcUrl).catch(() => undefined);
     if (
       served !== chain.genesis ||
-      (chain.network === SOLANA_NETWORKS.MAINNET && role.mint !== chain.usdc)
+      (!chain.anyMint && role.mint !== chain.usdc)
     )
       throw new NodeError(NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH);
     const feePayer = await roleSigner(P2P_ROLES.SELLER, 'facilitator');

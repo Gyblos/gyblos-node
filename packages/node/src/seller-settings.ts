@@ -5,7 +5,7 @@
 // honor. Paid offers are refused unless the caller has paid selling wired; their engine recounts them with
 // the model's pinned public tokenizer or declares its provider's usage, which the buyer bounds by bytes.
 import { NODE_ENVIRONMENT, type HomeEnvironment } from '@gyblos/config';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
 import { validateDiscoveryBaseUrl } from '@gyblos/discovery-http';
 import { FREE_CONTEXT_TOKENS } from '@gyblos/engine-ollama/constants';
 import { ENGINE_KINDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
@@ -28,7 +28,7 @@ import { resolveNodeConfig } from './node-config-resolve';
 import { type SellerCatalogOffer } from './seller-offer';
 
 export interface SellerSettings {
-  network: SolanaNetwork;
+  chain: SolanaChain;
   diagnostics?: NodeConfig['diagnostics'];
   telemetryFile: boolean;
   relayOnly: boolean;
@@ -213,7 +213,7 @@ function resolveSeller(
     publication = { baseUrl: settings.discoveryUrl };
   }
   const base = {
-    network: settings.network,
+    chain: solanaChain(settings.network),
     ...(file?.diagnostics && { diagnostics: file.diagnostics }),
     telemetryFile: settings.telemetryFile,
     relayOnly: settings.relayOnly,

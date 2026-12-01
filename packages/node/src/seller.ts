@@ -10,7 +10,7 @@ import {
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
 } from '@gyblos/config';
-import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/chain';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import {
   CONTROL_CODES,
@@ -152,7 +152,7 @@ export async function startSeller(
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
     });
-    const chain = solanaChain(settings.network);
+    const { chain } = settings;
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
@@ -203,7 +203,7 @@ export async function startSeller(
     if (sellsPaid && payments) {
       await stage('payments');
       paid = await payments(config, {
-        network: settings.network,
+        network: chain.network,
         maxSessions: settings.limits.maxSessions,
       });
       disposers.push(paid.close);
