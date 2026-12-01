@@ -225,6 +225,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async bound(channelId: string) {
       const current = await context(state);
+      await current.signatures();
       if (
         channelId !== current.record.channelId ||
         !(await originalLanded(state, current))
@@ -236,6 +237,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async opening(opening: BatchDepositPayload, signal?: AbortSignal) {
       const current = await context(state, signal);
+      await current.signatures();
       if (canonicalJson(current.record.opening) !== canonicalJson(opening))
         return sessionFail(SESSION_CODES.BINDING);
       const found = await channel(state, current);
@@ -246,6 +248,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async closing(channelId: string) {
       const current = await context(state);
+      await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       return (
@@ -255,6 +258,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async settlement(channelId: string, signal?: AbortSignal) {
       const current = await context(state, signal);
+      await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       if (!(await originalLanded(state, current))) return undefined;
