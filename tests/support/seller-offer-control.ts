@@ -31,7 +31,7 @@ import { fakeLiveOffer } from './seller-offers';
 
 export const BUYER_NODE = '2'.repeat(64);
 
-export async function offerControlFixture() {
+export async function offerControlFixture(network: string = DEVNET) {
   const now = PUBLIC_TEST_NOW;
   const a = fakeLiveOffer(0, now);
   const b = fakeLiveOffer(1, now);
@@ -45,7 +45,7 @@ export async function offerControlFixture() {
     owner,
     nodeId: node.catalog.nodeId,
     nodeSigner: node.signer,
-    network: DEVNET,
+    network,
     mint: PUBLIC_TEST_OWNER,
     payTo: owner.address,
     feePayer: owner.address,
@@ -81,7 +81,7 @@ export async function offerControlFixture() {
           maxTokens: 10,
           maxAtomic: '0',
           priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-          network: DEVNET,
+          network,
           asset: PUBLIC_TEST_OWNER,
           catalogDigest: await catalogDigestV2(record as PublicCatalogV2),
         },
