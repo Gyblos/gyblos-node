@@ -18,12 +18,16 @@ import type {
 } from '@gyblos/protocol/free-execution';
 import type { Signer } from '@gyblos/protocol/signing';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
-import { createReceiptService } from '@gyblos/transport-iroh/receipt-service';
+import {
+  createReceiptService,
+  type ReceiptStoreKey,
+} from '@gyblos/transport-iroh/receipt-service';
 
 import { RECEIPT_WORK } from './constants';
 import type { FreeMeter } from './free-meter';
 import { receiptSignal } from './receipt-file';
 import type { ReceiptRuntimeStore } from './receipt-store';
+import { lookupKey } from './receipt-store-schema';
 import { createReceiptWork, receiptHealth } from './receipt-work';
 
 export interface SellerReceiptPublisher {
@@ -38,20 +42,23 @@ export interface PaidSellerReceiptOptions {
   publisher: { publish(record: PaidSellerReceiptInput): void };
   engineKind: EngineKind;
 }
-const storingKey = (
-  buyerNodeId: string,
-  requestId: string,
-  requestDigest: string,
-) => JSON.stringify([buyerNodeId, requestId, requestDigest]);
+const storingKey = (key: ReceiptStoreKey) => {
+  try {
+    return lookupKey(key);
+  } catch {
+    return undefined;
+  }
+};
 
 function settledOrAborted(task: Promise<unknown>, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) return resolve();
-    signal.addEventListener('abort', () => resolve(), { once: true });
-    void task.then(
-      () => resolve(),
-      () => resolve(),
-    );
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    signal.addEventListener('abort', done, { once: true });
+    void task.then(done, done);
   });
 }
 
@@ -63,12 +70,14 @@ export function createSellerReceiptRuntime(options: {
   const work = createReceiptWork(RECEIPT_WORK.sellerMs);
   const storing = new Map<string, Promise<unknown>>();
   const track = (record: FreeSellerReceiptInput, task: Promise<unknown>) => {
-    const key = storingKey(
-      record.buyerNodeId,
-      record.requestId,
-      record.requestDigest,
-    );
     const settled = task.catch(() => {});
+    const key = storingKey({
+      executionRequestId: record.requestId,
+      requestDigest: record.requestDigest,
+      buyerNodeId: record.buyerNodeId,
+      sellerNodeId: record.sellerNodeId,
+    });
+    if (key === undefined) return;
     storing.set(key, settled);
     void settled.then(() => {
       if (storing.get(key) === settled) storing.delete(key);
@@ -83,13 +92,7 @@ export function createSellerReceiptRuntime(options: {
           const found = await options.store.load(key, signal);
           const pending = found
             ? undefined
-            : storing.get(
-                storingKey(
-                  key.buyerNodeId,
-                  key.executionRequestId,
-                  key.requestDigest,
-                ),
-              );
+            : storing.get(storingKey(key) ?? '');
           if (!pending) return found;
           await settledOrAborted(pending, signal);
           return options.store.load(key, signal);

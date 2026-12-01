@@ -241,7 +241,7 @@ void test(
     const put = f.sellerStore.put.bind(f.sellerStore);
     f.sellerStore.put = async (...args) => {
       await lookup;
-      await delay(RECEIPT_WORK.retryMs * RECEIPT_WORK.attempts);
+      await delay(RECEIPT_WORK.retryMs);
       await put(...args);
     };
     const respond = f.sellerReceipts.service.respond.bind(
