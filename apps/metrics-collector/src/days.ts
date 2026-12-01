@@ -14,6 +14,7 @@ export interface DayRange {
   to: string;
   range?: typeof AGGREGATES.allTimeRange;
   historyAvailable?: boolean;
+  before?: string;
 }
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIME = 'T00:00:00.000Z';

@@ -414,11 +414,21 @@ no history through the cutoff, `historyAvailable` is false and `from` equals
 `to`. Combining `range=all` with `from` or a future `to` is invalid. A
 malformed, impossible, reversed or too long bounded range, or a NodeId that is
 not 64 lowercase hex characters, answers `400 INVALID_QUERY`. Without a database
-the stats routes answer `503 COLLECTOR_UNAVAILABLE`. Reads spend their own
-per-address budget (`COLLECTOR_READ_LIMITER`, 120 per minute). A successful
-answer is `Cache-Control: public, max-age=300` and the Worker keeps it in the
-edge cache, keyed by URL, so repeated reads cost no database query; errors are
-never cached.
+the stats routes answer `503 COLLECTOR_UNAVAILABLE`.
+
+All-time answers accept optional pagination: `limit` (1 to 92 days per page) and
+`before` (a UTC day cursor). The first page is the newest `limit` days up to
+`to`; when older days remain, the answer carries `before` set to the first day
+of the page, and the next page is the same query with `before` added — each page
+holds the days strictly older than the cursor. Envelope fields (`from`, `to`,
+`formulaVersion`, `aggregatedAt`, `completeThrough` and the buyer totals) always
+describe the complete all-time range, never the page; only `days` is sliced.
+Pages concatenate back to the full answer in order. A malformed `limit` or
+`before` answers `400 INVALID_QUERY`. Without `limit` the answer is unpaginated,
+as before. Reads spend their own per-address budget (`COLLECTOR_READ_LIMITER`,
+120 per minute). A successful answer is `Cache-Control: public, max-age=300` and
+the Worker keeps it in the edge cache, keyed by URL, so repeated reads cost no
+database query; errors are never cached.
 
 Every daily aggregate answer has `from`, `to`, `formulaVersion` (the version
 every row in the answer was computed with, or `null` when there is no data or a

@@ -60,6 +60,9 @@ async function requestedRange(
     end.day > today
   )
     return undefined;
+  if (paginationLimit(context) === null) return undefined;
+  const before = context.req.query(STATS_QUERY.before);
+  if (before !== undefined && !dayBounds(before)) return undefined;
   const first = await reader.firstDay(resource, end.day, nodeId);
   return {
     from: first ?? end.day,
@@ -67,6 +70,37 @@ async function requestedRange(
     range: AGGREGATES.allTimeRange,
     historyAvailable: first !== null,
   };
+}
+
+function paginateDays(body: unknown, context: Context) {
+  const limit = paginationLimit(context);
+  if (
+    limit === undefined ||
+    limit === null ||
+    context.req.query(STATS_QUERY.range) !== AGGREGATES.allTimeRange
+  )
+    return;
+  const envelope = body as { days?: { day: string }[]; before?: string };
+  if (!Array.isArray(envelope.days)) return;
+  const before = context.req.query(STATS_QUERY.before);
+  const eligible =
+    before === undefined
+      ? envelope.days
+      : envelope.days.filter((row) => row.day < before);
+  const page = eligible.slice(-limit);
+  envelope.days = page;
+  delete envelope.before;
+  const first = page[0]?.day;
+  if (first !== undefined && eligible.length > page.length)
+    envelope.before = first;
+}
+
+function paginationLimit(context: Context): number | undefined | null {
+  const raw = context.req.query(STATS_QUERY.limit);
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw)) return null;
+  const parsed = Number.parseInt(raw, 10);
+  return parsed >= 1 && parsed <= AGGREGATES.maxRangeDays ? parsed : null;
 }
 
 type DayAnswer = (
@@ -114,6 +148,7 @@ function register(
     if (!reader) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
     const body = await read(context, reader);
     if (!body) return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
+    paginateDays(body, context);
     context.header(
       COLLECTOR_HEADERS.CACHE_CONTROL,
       COLLECTOR_HEADER_VALUES.PUBLIC_STATS,
