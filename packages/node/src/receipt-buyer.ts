@@ -51,24 +51,21 @@ async function receiptQuery(
   request: ReceiptChannelRequest,
   signal: AbortSignal,
 ) {
-  const started = performance.now();
   for (let attempt = 0; ; attempt++) {
     try {
       return await client.exchange(request, signal);
     } catch (error) {
-      if (signal.aborted || !(error instanceof ReceiptChannelError))
-        throw error;
-      const storing =
-        error.code === RECEIPT_CHANNEL_CODES.NOT_FOUND &&
-        performance.now() - started < RECEIPT_WORK.sellerMs;
-      const transient =
-        attempt + 1 < RECEIPT_WORK.attempts &&
-        [
+      if (
+        signal.aborted ||
+        attempt + 1 >= RECEIPT_WORK.attempts ||
+        !(error instanceof ReceiptChannelError) ||
+        ![
           RECEIPT_CHANNEL_CODES.NOT_FOUND,
           RECEIPT_CHANNEL_CODES.BUSY,
           RECEIPT_CHANNEL_CODES.INTERNAL,
-        ].some((code) => code === error.code);
-      if (!storing && !transient) throw error;
+        ].some((code) => code === error.code)
+      )
+        throw error;
       await delay(RECEIPT_WORK.retryMs, undefined, { signal });
     }
   }
