@@ -48,8 +48,9 @@ interface ObserverState {
   options: BatchObserverOptions;
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
+  openingProof?: string;
 }
-async function context(state: ObserverState, external?: AbortSignal) {
+async function baseContext(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
@@ -61,11 +62,17 @@ async function context(state: ObserverState, external?: AbortSignal) {
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
-  const found = await beforeAbort(signal, () =>
-    history.signatures(record.channelId, tip.slot),
+  return { signal, record, tip, history };
+}
+async function historyContext(base: Awaited<ReturnType<typeof baseContext>>) {
+  const found = await beforeAbort(base.signal, () =>
+    base.history.signatures(base.record.channelId, base.tip.slot),
   );
   if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
-  return { signal, record, tip, signatures: found.signatures };
+  return { ...base, signatures: found.signatures };
+}
+async function context(state: ObserverState, external?: AbortSignal) {
+  return historyContext(await baseContext(state, external));
 }
 async function originalLanded(
   state: ObserverState,
@@ -89,14 +96,16 @@ async function originalLanded(
     const decoded = getTransactionDecoder().decode(
       Buffer.from(found.transaction[0], 'base64'),
     );
-    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected)))
+    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected))) {
+      state.openingProof = `${current.record.channelId}:${canonicalJson(current.record.opening)}`;
       return true;
+    }
   }
   return false;
 }
 async function channel(
   observer: ObserverState,
-  current: Awaited<ReturnType<typeof context>>,
+  current: Awaited<ReturnType<typeof baseContext>>,
 ) {
   const { rpc, terms } = observer;
   const { value } = await beforeAbort(current.signal, () =>
@@ -195,13 +204,19 @@ export function batchSessionObserver(options: BatchObserverOptions) {
   };
   return {
     async status(channelId: string, signal: AbortSignal) {
-      const current = await context(state, signal);
-      if (
-        channelId !== current.record.channelId ||
-        !(await originalLanded(state, current))
-      )
+      const base = await baseContext(state, signal);
+      if (channelId !== base.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
-      const found = await channel(state, current);
+      const found = await channel(state, base);
+      const proof = `${base.record.channelId}:${canonicalJson(base.record.opening)}`;
+      if (
+        found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN &&
+        state.openingProof === proof
+      )
+        return SESSION_STATES.OPEN;
+      const current = await historyContext(base);
+      if (!(await originalLanded(state, current)))
+        return sessionFail(SESSION_CODES.UNVERIFIED);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
         return SESSION_STATES.OPEN;
       if (await settlement(state, current)) return SESSION_STATES.CLOSED;

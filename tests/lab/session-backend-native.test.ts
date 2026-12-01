@@ -16,6 +16,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
@@ -115,6 +116,27 @@ void test(
     });
     assert.equal(await observer.opening(JSON.parse(payload)), true);
     assert.equal(await observer.closing(opened.channelId), false);
+    local.resetRpcCounts();
+    const statusObserver = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(
+      await statusObserver.status(opened.channelId, signal),
+      SESSION_STATES.OPEN,
+    );
+    assert.equal(
+      await statusObserver.status(opened.channelId, signal),
+      SESSION_STATES.OPEN,
+    );
+    assert.deepEqual(local.rpcCounts(), {
+      getGenesisHash: 2,
+      getEpochInfo: 2,
+      getSignaturesForAddress: 1,
+      getAccountInfo: 2,
+      getTransaction: 1,
+    });
     const request = {
       requestId: '12'.repeat(16),
       requestDigest: '34'.repeat(32),

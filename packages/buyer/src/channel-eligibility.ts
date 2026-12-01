@@ -18,6 +18,7 @@ import {
   poolFundingPending,
   type BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
+import { canonicalJson } from '@gyblos/protocol';
 import type {
   ChannelBlocker,
   PaidChannelEligibility,
@@ -36,8 +37,18 @@ export type ObserveChannel = (
   signal: AbortSignal,
 ) => Promise<typeof SESSION_STATES.OPEN | typeof SESSION_STATES.CLOSED>;
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
-  return (paths, terms, channelId, signal) =>
-    batchSessionObserver({ paths, terms, rpcUrl }).status(channelId, signal);
+  const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
+  return (paths, terms, channelId, signal) => {
+    const key = canonicalJson({ paths, terms });
+    let observer = observers.get(key);
+    if (!observer) {
+      if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions)
+        observers.clear();
+      observer = batchSessionObserver({ paths, terms, rpcUrl });
+      observers.set(key, observer);
+    }
+    return observer.status(channelId, signal);
+  };
 }
 export async function sellerReplacementAuthorized(
   paidAuto: boolean,

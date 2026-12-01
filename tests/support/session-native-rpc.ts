@@ -18,6 +18,13 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let incomplete = false;
   let loseSendReply = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
+  const counts = {
+    getGenesisHash: 0,
+    getEpochInfo: 0,
+    getSignaturesForAddress: 0,
+    getAccountInfo: 0,
+    getTransaction: 0,
+  };
   const rpc = {
     isBlockhashValid: (value: string) => ({
       send: async () => ({
@@ -26,10 +33,12 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       }),
     }),
     getGenesisHash: () => ({
-      send: async () =>
-        wrongGenesis
+      send: async () => {
+        counts.getGenesisHash++;
+        return wrongGenesis
           ? 'wrong'
-          : vm.network.slice('solana:'.length) + '111111111111',
+          : vm.network.slice('solana:'.length) + '111111111111';
+      },
     }),
     getSlot: () => ({ send: async () => vm.slot() }),
     getLatestBlockhash: () => ({
@@ -42,6 +51,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     }),
     getEpochInfo: (config: { commitment: string }) => ({
       send: async () => {
+        counts.getEpochInfo++;
         assert.equal(config.commitment, 'finalized');
         return { absoluteSlot: vm.slot(), blockHeight: vm.height() };
       },
@@ -53,6 +63,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       config: { commitment: string; before?: string; limit: number },
     ) => ({
       send: async () => {
+        counts.getSignaturesForAddress++;
         assert.equal(config.commitment, 'finalized');
         const found = vm.history.signatures(
           id,
@@ -66,6 +77,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     }),
     getAccountInfo: (id: Address, config: { commitment: string }) => ({
       send: async () => {
+        counts.getAccountInfo++;
         assert.equal(config.commitment, 'finalized');
         return {
           value: await vm.accountInfo(address(id), vm.network),
@@ -97,6 +109,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       config: { encoding: string; commitment: string },
     ) => ({
       send: async () => {
+        counts.getTransaction++;
         assert.equal(config.commitment, 'finalized');
         const found = vm.history.transaction(id);
         if (!found) return null;
@@ -123,6 +136,11 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   } as unknown as ReturnType<typeof createSolanaRpc>;
   return {
     rpc,
+    rpcCounts: () => ({ ...counts }),
+    resetRpcCounts: () => {
+      for (const key of Object.keys(counts) as (keyof typeof counts)[])
+        counts[key] = 0;
+    },
     beforeSend: (handler: (wire: string) => Promise<void>) => {
       outgoing = handler;
     },
