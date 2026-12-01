@@ -167,12 +167,23 @@ void test(
     await seller.accept(bill, voucher, terms.buyerNodeId);
     await buyer.acknowledge(request.requestId);
     assert.equal(vm.sends(), submitted);
+    await local.snapshotAccount(opened.channelId);
     const settled = await seller.close();
     assert.equal(settled.chargedAtomic, '40');
     assert.equal(settled.refundedAtomic, '960');
     assert.deepEqual(await buyer.reconcile(buyerBackend.observe), settled);
     assert.equal(
       await observer.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
+    local.freezeAccount(opened.channelId);
+    const racing = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(
+      await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
     local.hideOriginal(true);

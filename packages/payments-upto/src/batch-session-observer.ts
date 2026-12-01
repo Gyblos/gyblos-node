@@ -73,14 +73,18 @@ async function context(state: ObserverState, external?: AbortSignal) {
   const signatures = () => (scanned ??= scan());
   return { signal, record, tip, signatures };
 }
+function openingProofKey(
+  record: NonNullable<Awaited<ReturnType<typeof readBatchRecord>>>,
+) {
+  return record.channelId + '\0' + canonicalJson(record.opening);
+}
 async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
   cached = false,
 ) {
   const { rpc } = state;
-  const key =
-    current.record.channelId + '\0' + canonicalJson(current.record.opening);
+  const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
   const expected = getTransactionDecoder().decode(
     Buffer.from(current.record.opening!.deposit.transaction, 'base64'),
@@ -212,9 +216,12 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         return sessionFail(SESSION_CODES.UNVERIFIED);
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
-        if (await originalLanded(state, current, true))
-          return SESSION_STATES.OPEN;
-        return sessionFail(SESSION_CODES.UNVERIFIED);
+        const proven = state.provenOpening === openingProofKey(current.record);
+        if (!(await originalLanded(state, current, true)))
+          return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (!proven && (await settlement(state, current)))
+          return SESSION_STATES.CLOSED;
+        return SESSION_STATES.OPEN;
       }
       if (
         (await originalLanded(state, current)) &&
