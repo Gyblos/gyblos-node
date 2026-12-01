@@ -138,6 +138,9 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
     tokenizer: qwen3('32B', '9216db5781bf21249d130ec9da846c4624c16137'),
     reasoning: THINKING_SWITCH,
   }),
+  entry(MODEL_IDS.QWEN3_8_27B),
+  entry(MODEL_IDS.INKLING_2_MINI),
+  entry(MODEL_IDS.QWEN3_6_35B_A3B),
 ]);
 
 // A model whose catalog pin is the public tokenizer and template the recount uses: its usage is recounted
