@@ -423,12 +423,16 @@ of the page, and the next page is the same query with `before` added — each pa
 holds the days strictly older than the cursor. Envelope fields (`from`, `to`,
 `formulaVersion`, `aggregatedAt`, `completeThrough` and the buyer totals) always
 describe the complete all-time range, never the page; only `days` is sliced.
-Pages concatenate back to the full answer in order. A malformed `limit` or
-`before` answers `400 INVALID_QUERY`. Without `limit` the answer is unpaginated,
-as before. Reads spend their own per-address budget (`COLLECTOR_READ_LIMITER`,
-120 per minute). A successful answer is `Cache-Control: public, max-age=300` and
-the Worker keeps it in the edge cache, keyed by URL, so repeated reads cost no
-database query; errors are never cached.
+Within a page, days are oldest-first as in the full answer, but pages themselves
+run newest-first, so a reader rebuilds the full series by prepending each page
+before concatenating. A malformed `limit` or `before` answers
+`400 INVALID_QUERY`. Both parameters apply only to `range=all` day reads of
+answers that carry `days` (network, sellers, chain); anywhere else they are
+ignored. Without `limit` the answer is unpaginated, as before. Reads spend their
+own per-address budget (`COLLECTOR_READ_LIMITER`, 120 per minute). A successful
+answer is `Cache-Control: public, max-age=300` and the Worker keeps it in the
+edge cache, keyed by URL, so repeated reads cost no database query; errors are
+never cached.
 
 Every daily aggregate answer has `from`, `to`, `formulaVersion` (the version
 every row in the answer was computed with, or `null` when there is no data or a

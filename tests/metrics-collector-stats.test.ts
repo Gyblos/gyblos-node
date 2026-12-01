@@ -60,9 +60,6 @@ interface Answer {
   from?: string;
   range?: string;
   historyAvailable?: boolean;
-  before?: string;
-  buyerTotals?: unknown;
-  completeThrough?: string | null;
   to?: string;
   formulaVersion?: number | null;
   aggregatedAt?: number | null;
@@ -381,4 +378,3 @@ void test('all-time stats start at the first eligible aggregate and keep buyer t
     );
   }
 });
-
