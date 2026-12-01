@@ -73,6 +73,10 @@ interface OpenOptions {
     seller: StaticControlSeller,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  verifyIdentities?: (
+    sellers: readonly StaticControlSeller[],
+    signal?: AbortSignal,
+  ) => Promise<boolean[]>;
   openRelay?: string;
   excluded?: ReadonlySet<string>;
 }
@@ -234,16 +238,27 @@ async function verifiedConfiguredSellers(
 ) {
   if (config.identity && !options.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
+  const verifyBatch =
+    options.verifyIdentities ??
+    (async (
+      sellers: readonly StaticControlSeller[],
+      batchSignal?: AbortSignal,
+    ) => {
+      const trusted: boolean[] = [];
+      for (const seller of sellers) {
+        batchSignal?.throwIfAborted();
+        trusted.push(
+          !options.verifyIdentity ||
+            (await options.verifyIdentity(seller, batchSignal)),
+        );
+        batchSignal?.throwIfAborted();
+      }
+      return trusted;
+    });
+  const trusted = await verifyBatch(config.sellers, signal);
   const accepted = [];
-  for (const seller of config.sellers) {
-    signal.throwIfAborted();
-    if (
-      !options.verifyIdentity ||
-      (await options.verifyIdentity(seller, signal))
-    )
-      accepted.push(seller);
-    signal.throwIfAborted();
-  }
+  for (const [index, seller] of config.sellers.entries())
+    if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
 export async function discoverBuyerSellers(

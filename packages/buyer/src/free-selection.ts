@@ -32,7 +32,11 @@ import {
   withDiscovered,
   type SelectionRoute,
 } from './free-route';
-import { requireBuyerIdentity, verifyBuyerIdentity } from './identity';
+import {
+  buyerIdentityVerification,
+  requireBuyerIdentity,
+  verifyBuyerIdentity,
+} from './identity';
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -261,15 +265,18 @@ export async function selectWinner(
 ): Promise<FreeWinner> {
   const now = options.now ?? Date.now;
   const policy = prepared.config;
-  const verifyIdentity = (
-    seller: StaticControlSeller,
-    querySignal?: AbortSignal,
-  ) => verifyBuyerIdentity(prepared.identity, seller, querySignal);
+  const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
   const config = await withDiscovered(
     prepared,
     base,
-    { fetch: options.fetch ?? globalThis.fetch, now, signal, verifyIdentity },
+    {
+      fetch: options.fetch ?? globalThis.fetch,
+      now,
+      signal,
+      verifyIdentity: verification.verifyIdentity,
+      verifyIdentities: verification.verifyIdentities,
+    },
     route?.open ? excluded : undefined,
   );
   const unsaved = unsavedStats(prepared);
@@ -284,7 +291,7 @@ export async function selectWinner(
     config,
     {
       buyer: options.buyer,
-      verifyIdentity,
+      verifyIdentity: verification.verifyIdentity,
       now,
       stats,
       observeVerified: prepared.discovery

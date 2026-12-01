@@ -1552,6 +1552,14 @@ when an earlier safe boundary exists. Text without such a frontier requires one
 terminal exact block within existing limits. Free/declared metering and legacy
 whole-result verification remain unchanged by the optional port.
 
+`RecountTokenizer.streamCounter` is optional and certified only by the
+tokenizer implementation that owns it. A counter serves one logical stream:
+every counted text must be prefix-coherent with all prior inputs (each a
+prefix of one growing document), though lengths need not increase
+monotonically. Implementations must return counts identical to a full recount
+of the same text; the port exists only to avoid quadratic recount cost.
+Settlement and buyer verification never use it.
+
 ### Opt-in duplex transport for session blocks
 
 `gyblos/session/6` uses the validated session-v4 management envelopes for

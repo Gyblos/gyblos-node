@@ -117,15 +117,20 @@ void test(
       ]);
       assert.match(args.at(-1) ?? '', /gyblos-desktop\.exe$/);
       assert.ok(!args.some((arg) => arg.includes('synthetic-token')));
-      const executable = await run('unzip', [
-        '-p',
+      for (const archive of [
         fixture.archive,
-        'gyblos-desktop-win32-x64/gyblos-desktop.exe',
-      ]);
-      assert.equal(
-        executable.stdout,
-        'synthetic-executablesynthetic-signature',
-      );
+        join(root, 'dist/release/gyblos-desktop-win32-x64.zip'),
+      ]) {
+        const executable = await run('unzip', [
+          '-p',
+          archive,
+          'gyblos-desktop-win32-x64/gyblos-desktop.exe',
+        ]);
+        assert.equal(
+          executable.stdout,
+          'synthetic-executablesynthetic-signature',
+        );
+      }
     } finally {
       await rm(root, { recursive: true, force: true });
     }
