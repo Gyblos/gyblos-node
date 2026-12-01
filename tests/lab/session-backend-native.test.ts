@@ -16,6 +16,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
@@ -114,7 +115,46 @@ void test(
       paths: sellerPaths,
     });
     assert.equal(await observer.opening(JSON.parse(payload)), true);
+    local.calls.length = 0;
+    for (let check = 0; check < 2; check++) {
+      assert.equal(
+        await observer.status(opened.channelId, signal),
+        SESSION_STATES.OPEN,
+      );
+      assert.equal(local.calls.includes('getSignaturesForAddress'), false);
+      assert.equal(local.calls.includes('getTransaction'), false);
+      assert.equal(local.calls.includes('getAccountInfo'), true);
+      local.calls.length = 0;
+    }
     assert.equal(await observer.closing(opened.channelId), false);
+    local.incomplete(true);
+    await assert.rejects(observer.closing(opened.channelId), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    const mismatched = JSON.parse(payload);
+    mismatched.voucher.signature = '0'.repeat(64);
+    await assert.rejects(observer.opening(mismatched, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.incomplete(false);
+    const fresh = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    local.calls.length = 0;
+    assert.equal(
+      await fresh.status(opened.channelId, signal),
+      SESSION_STATES.OPEN,
+    );
+    assert.equal(local.calls.includes('getSignaturesForAddress'), true);
+    local.calls.length = 0;
+    assert.equal(
+      await fresh.status(opened.channelId, signal),
+      SESSION_STATES.OPEN,
+    );
+    assert.equal(local.calls.includes('getSignaturesForAddress'), false);
+    assert.equal(local.calls.includes('getAccountInfo'), true);
     const request = {
       requestId: '12'.repeat(16),
       requestDigest: '34'.repeat(32),
@@ -131,6 +171,10 @@ void test(
     assert.equal(settled.chargedAtomic, '40');
     assert.equal(settled.refundedAtomic, '960');
     assert.deepEqual(await buyer.reconcile(buyerBackend.observe), settled);
+    assert.equal(
+      await observer.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
     local.hideOriginal(false);
