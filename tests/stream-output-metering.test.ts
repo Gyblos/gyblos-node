@@ -24,7 +24,13 @@ function meterWithCounter(counted: number[]): FreeMeter {
         counted.push(text.length);
         return words(text);
       });
-      return counter;
+      return {
+        count: (text) => {
+          const incremental = counter.count(text);
+          assert.equal(incremental, words(text));
+          return incremental;
+        },
+      };
     },
     delivered: () => 1,
     usage: () => undefined,
@@ -34,7 +40,7 @@ function meterWithCounter(counted: number[]): FreeMeter {
 
 function meterWithoutCounter(counted: number[]): FreeMeter {
   const meter = meterWithCounter(counted);
-  delete (meter as { streamCounter?: unknown }).streamCounter;
+  delete meter.streamCounter;
   return meter;
 }
 
@@ -58,10 +64,8 @@ void test('stream counter counts exactly while tokenizing near-linearly', async 
     pieces.push(`w${i} `);
   }
   let full = '';
-  const expected: number[] = [];
   for (const piece of pieces) {
     full += piece;
-    expected.push(words(full));
     await output.onText(piece);
   }
   output.stop();
@@ -108,21 +112,36 @@ void test('stream output without a counter keeps recounting per delta', async ()
   output.stop();
   assert.deepEqual(counted, [3, 6, 9, 12, 15]);
 });
-
 void test('stream counter stays exact through multi-frame deltas with intermediate prefixes', async () => {
   const counted: number[] = [];
   const meter = meterWithCounter(counted);
   const controller = new AbortController();
   const output = createBatchStreamOutput(
     meter,
-    100000,
+    1000000,
     controller.signal,
     async () => {},
   );
-  const words80 = Array.from({ length: 80 }, (_, i) => `w${i}`).join(' ');
-  await output.onText(`${words80} tail `);
+  const big = 'word '.repeat(2000);
+  await output.onText(big);
   output.stop();
+  assert.ok(big.length > 8192);
+  assert.ok(counted.length > 2, 'intermediate prefix counts never ran');
+  const total = counted.reduce((a, b) => a + b, 0);
+  assert.ok(
+    total < big.length * 6,
+    `expected near-linear tokenization cost, got ${total}`,
+  );
+});
+
+void test('stream counter stays exact for non-monotonic queries around certification', () => {
   const counter = qwenStreamCounter(words);
-  const full = `${words80} tail `;
-  assert.equal(counter.count(full), words(full));
+  const combined = 'aa bb cc dd ee ff ';
+  const longest = counter.count(combined);
+  assert.equal(longest, words(combined));
+  assert.equal(counter.count('aa bb '), words('aa bb '));
+  assert.equal(counter.count('aa bb cc '), words('aa bb cc '));
+  assert.equal(counter.count(combined), words(combined));
+  assert.equal(counter.count('aa '), words('aa '));
+  assert.equal(counter.count(combined), words(combined));
 });

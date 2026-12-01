@@ -36,7 +36,7 @@ export function recountedMeter(tokenizer: ChatTokenizer): FreeMeter {
     streamed: (text) => tokenizer.count(text),
     ...(tokenizer.stablePrefix ? { stablePrefix: tokenizer.stablePrefix } : {}),
     ...(tokenizer.streamCounter
-      ? { streamCounter: tokenizer.streamCounter.bind(tokenizer) }
+      ? { streamCounter: tokenizer.streamCounter }
       : {}),
     // A normalising tokenizer could count more tokens than bytes; the stream already bounded maxTokens.
     delivered: (text) =>
