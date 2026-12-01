@@ -258,7 +258,19 @@ export function UsdcApiKeys({
               <StatePanel
                 title="Spending needs review"
                 description="Resolve the pending operation to use your keys."
-                action={<Button onClick={onPayments}>Review payments</Button>}
+                action={
+                  <Button
+                    onClick={() =>
+                      void run({
+                        action: USDC_API_ACTION.CHECK_PAYMENTS,
+                      }).then((result) => {
+                        if (!result || result.snapshot?.blocked) onPayments();
+                      })
+                    }
+                  >
+                    Review payments
+                  </Button>
+                }
               />
             )}
             <section

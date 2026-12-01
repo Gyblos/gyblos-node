@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { NETWORK_HISTORY } from '@gyblos/discovery-index/constants';
-import {
-  rollupNetworkDays,
-  rollupNetworkHours,
-} from '@gyblos/discovery-index/network-history';
+import { rollupNetworkHours } from '@gyblos/discovery-index/network-history';
 import type { DiscoveryStorage } from '@gyblos/discovery-index/storage';
 import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
 import { UPTIME } from '@gyblos/discovery-index/uptime';
@@ -78,30 +75,46 @@ const LOCAL_DAYS = windowPath(
 );
 
 eachStorage(
-  'hourly rows of a UTC day add up to its daily rollup',
-  async ({ storage }) => {
+  'a window cut at UTC midnights reports whole UTC days',
+  async ({ call, clock, storage }) => {
+    clock.now = NOW;
     await seed(storage);
-    await rollAll(rollupNetworkDays, storage, NOW);
     await rollAll(rollupNetworkHours, storage, NOW);
-    const days = await storage.networkDays(0);
-    for (const day of [DAY0, YESTERDAY]) {
-      const first = hourNumber(day);
-      const hours = await storage.networkHours(first, first + 24);
-      assert.equal(hours.length, 24);
-      const daily = days.find((row) => row.day === day / dayMs);
-      assert.deepEqual(
-        {
-          day: day / dayMs,
-          nodeSlots: hours.reduce((total, row) => total + row.nodeSlots, 0),
-          peak: Math.max(...hours.map((row) => row.peak)),
-          coveredSlots: hours.reduce(
-            (total, row) => total + row.coveredSlots,
-            0,
-          ),
-        },
-        daily,
-      );
-    }
+    const body = await (
+      await call(windowPath(DAY0, [YESTERDAY, TODAY], TODAY + 7 * hourMs))
+    ).json();
+    assert.deepEqual(body.history, [
+      {
+        start: DAY0,
+        end: YESTERDAY,
+        state: 'final',
+        averageOnline: 0.0035,
+        peak: 1,
+        nodeSlots: 1,
+        coveredSlots: 0,
+        expectedSlots: 288,
+      },
+      {
+        start: YESTERDAY,
+        end: TODAY,
+        state: 'final',
+        averageOnline: 0.0556,
+        peak: 2,
+        nodeSlots: 16,
+        coveredSlots: 288,
+        expectedSlots: 288,
+      },
+      {
+        start: TODAY,
+        end: TODAY + 7 * hourMs,
+        state: 'partial',
+        averageOnline: 0.0274,
+        peak: 1,
+        nodeSlots: 2,
+        coveredSlots: 2,
+        expectedSlots: 73,
+      },
+    ]);
   },
 );
 
@@ -350,7 +363,7 @@ eachStorage(
   },
 );
 
-void test('the scheduled run also rolls up hours', async (context) => {
+void test('the scheduled run rolls up hours and logs one code when their table is missing', async (context) => {
   const database = await createSqliteD1();
   if (!database) return context.skip('node:sqlite unavailable');
   const storage = createD1Storage(database);

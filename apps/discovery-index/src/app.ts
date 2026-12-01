@@ -31,7 +31,6 @@ import { modelCatalogPage, modelsPage, parseModelsQuery } from './models';
 import { networkPage, parseNetworkQuery } from './network';
 import {
   networkHistoryKey,
-  networkHistoryPage,
   networkWindowPage,
   parseNetworkHistoryQuery,
 } from './network-history';
@@ -285,10 +284,7 @@ function historyRoutes(app: Hono<IndexEnv>, settings: IndexSettings) {
       const query = parseNetworkHistoryQuery(context.req.url, now);
       return {
         key: networkHistoryKey(new URL(context.req.url).origin, query),
-        body: () =>
-          typeof query === 'number'
-            ? networkHistoryPage(context.get('storage'), query, now)
-            : networkWindowPage(context.get('storage'), query, now),
+        body: () => networkWindowPage(context.get('storage'), query, now),
       };
     }),
   );

@@ -141,6 +141,14 @@ automatic retries while the ledger requires review. For a key review in a
 Responses JSON body, the Gyblos code appears in `error.code` for a verified
 unsent request or `error.gyblos_code` after possible dispatch.
 
+A seller engine failure before any output does not put the key under review.
+When the seller confirms that its channel holds no reservation, the buyer
+releases the request and the key reservation and returns 503
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
+buyer's bounded automatic check releases a request it never signed a voucher
+for, and **Connect agents → Review payments** in Desktop runs the same check.
+Nothing that could have been charged is released.
+
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with
 `error.code`. Responses sends a `response.failed` event with

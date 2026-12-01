@@ -372,10 +372,12 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,
-        (current) =>
-          options.buyer.reconcile((id) =>
+        async (current) => {
+          await options.buyer.releaseAbandoned?.();
+          return options.buyer.reconcile((id) =>
             bounded(options.observe(id), current),
-          ),
+          );
+        },
         signal,
         false,
       ),

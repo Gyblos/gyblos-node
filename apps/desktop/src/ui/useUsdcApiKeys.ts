@@ -22,7 +22,10 @@ declare global {
 export async function keyReviewStatus(policyId: string | undefined) {
   try {
     const state = parseUsdcApiState(
-      await window.desktopUsdcApiKeys?.run({ action: USDC_API_ACTION.STATUS }),
+      await window.desktopUsdcApiKeys?.run({
+        action: USDC_API_ACTION.CHECK_PAYMENTS,
+        policyId,
+      }),
     );
     if (
       policyId &&
