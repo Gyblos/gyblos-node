@@ -23,8 +23,9 @@ until then they are unsigned.
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
 | Settings         | Appearance, the design-system preview and version information                                    |
 
-The status bar shows **Update to** when a newer release exists. Open the notice,
-then choose **Open download page** to view the release on GitHub
+The status bar shows **Update to** when the latest GitHub release is newer than
+the app and includes a build for this platform. Open the notice, then choose
+**Open download page** to view the release on GitHub
 ([Network contact](#network-contact)).
 
 ## Run locally
@@ -213,7 +214,7 @@ The renderer has no network access. The host process makes these contacts:
 
 | Destination                                   | When                                                                                                     | How to turn it off                                                     |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `api.github.com` release list                 | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
+| `api.github.com` latest release               | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
@@ -334,7 +335,7 @@ discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
 
-`desktop:package` builds an app for one target under
+`desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:
 
@@ -346,9 +347,8 @@ under `apps/desktop/dist/release/`:
 
 Each archive is named with the version
 (`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
-(`gyblos-desktop-win32-x64.zip`) after any signing, each with its own `.sha256`.
-Both names hold the same bytes; the app's update check reads the versioned
-names.
+(`gyblos-desktop-win32-x64.zip`), each with its own `.sha256`. Both names hold
+the same bytes; the app's update check reads the versioned names.
 
 ```sh
 pnpm desktop:package                       # this machine's target
@@ -359,38 +359,79 @@ pnpm desktop:package -- --target win32-x64
   copies no repository or operational directories. To build for another OS, add
   that platform to pnpm `supportedArchitectures` so its binding installs.
 - No macOS x64 Iroh binding exists, so there is no Intel Mac package.
-- Without signing settings, the macOS app is sealed ad hoc, so Gatekeeper offers
-  to open an app from an unidentified developer instead of reporting it damaged,
+- Packaging never signs. The macOS app is sealed ad hoc, so Gatekeeper offers to
+  open an app from an unidentified developer instead of reporting it damaged,
   and the Windows executable is unsigned.
+- Signing is a separate step on the app already in `dist/packages/`. In
+  `apps/desktop`, `node --import tsx scripts/sign.ts --target <target>` signs it
+  in place, then
+  `node --import tsx scripts/package.ts --target <target> --archive-only` writes
+  the archives, version-less copies and `.sha256` files from the signed app
+  without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
 - With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
-  variables, the packager signs every binary in the app with that Developer ID,
-  the hardened runtime and `resources/entitlements.mac.plist` (only
-  `com.apple.security.cs.allow-jit`, which V8 needs), notarizes it with
-  `notarytool` and staples the ticket. The script then checks it with
-  `codesign`, `spctl` and `stapler`.
+  variables, `scripts/sign.ts` signs every binary in the app with that Developer
+  ID through `@electron/osx-sign`, with the hardened runtime and
+  `resources/entitlements.mac.plist` (only `com.apple.security.cs.allow-jit`,
+  which V8 needs), notarizes it with `notarytool` and staples the ticket through
+  `@electron/notarize`. It then checks the app with `codesign`, `spctl` and
+  `stapler`.
 - With the three `GYBLOS_WINDOWS_SIGN_*` settings (store type, keystore and
-  alias), `jsign` signs `gyblos-desktop.exe` with an RFC 3161 timestamp before
-  it is archived. Its DLLs and the Iroh binding stay unsigned.
-- A partial signing configuration for either platform stops packaging instead of
-  producing an unsigned package.
+  alias), `scripts/sign.ts` has `jsign` sign `gyblos-desktop.exe` with an RFC
+  3161 timestamp. Its DLLs and the Iroh binding stay unsigned.
+- `scripts/sign.ts` fails without a platform's signing settings, and a partial
+  configuration fails instead of producing an unsigned package.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
 - The packaged executable accepts `--smoke` and needs no installed Node or
   workspace links.
 
-`.github/workflows/desktop-packages.yml` builds all three targets, starts each
-on its own OS with `--smoke` (the `.deb` installed with apt), and keeps them as
-artifacts. It runs by hand, on pull requests that change `apps/desktop/scripts/`
-or the workflow, and from `release-seller-image.yml`, which passes the tag and,
-after checking every `.sha256` and that each versioned archive has a
-byte-identical version-less copy, attaches both to that GitHub release. Outside
-pull requests its macOS and packaging jobs run in the protected
-`desktop-signing` environment and sign when its secrets and variables exist;
-pull requests and forks always build unsigned. The Windows smoke also requires a
-valid Authenticode signature when signing is on.
-[desktop-signing.md](desktop-signing.md) lists the accounts, secrets and
-variables. A release has these files:
+`.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
+change `apps/desktop/scripts/` or the workflow, and from
+`release-seller-image.yml`, which passes the tag. Its jobs:
+
+- `macos` and `linux` install dependencies, build and package all three targets
+  unsigned. They have no environment and no secrets. `linux` installs the `.deb`
+  with apt and starts it with `--smoke`; its Linux packages are final. The
+  unsigned macOS and Windows archives go to the signing jobs as `unsigned-*`
+  artifacts kept for 30 days, the longest GitHub waits for an environment
+  approval.
+- `sign-macos` and `sign-windows` start together once both packaging jobs
+  finish, so they wait for the `desktop-signing` approval at the same time and
+  one approval normally covers both. A failed macOS package job therefore also
+  holds back Windows signing. They unpack those archives, sign the app when
+  signing is set up, and write the final archives with `--archive-only`.
+- `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
+  check its signature when signing is on (`spctl` on macOS, Authenticode on
+  Windows) and start it with `--smoke`. They have no secrets.
+- For a release, `publish` downloads the three `desktop-*` artifacts by name,
+  the signed ones last, checks every `.sha256` and that each versioned archive
+  has a byte-identical version-less copy, then attaches both to that GitHub
+  release.
+
+Every job that installs dependencies uses
+`pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
+script runs in this workflow. The signing jobs keep the code that runs near the
+secrets small. Outside pull requests they run in the protected `desktop-signing`
+environment and sign when its secrets and variables exist; pull requests and
+forks never sign. They build nothing, and run only `scripts/sign.ts` and
+`scripts/package.ts --archive-only`, which does not load the Electron packager.
+Each secret reaches only the step that uses it: the macOS certificate and API
+key reach the step that imports them into a temporary keychain, and the signing
+settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
+keychain and the notarization key are removed right after signing, even when it
+fails, before the archives are written. The Windows job checks the `jsign`
+package against its SHA-256 before installing it.
+`tests/desktop-release-workflow.test.ts` fails if any job installs with
+lifecycle scripts, or if a job that can reach the signing secrets runs any other
+`pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
+gives a secret to another step.
+
+The package jobs still build the app from the locked dependencies, so a
+dependency compromised at build time could change what the signing jobs sign.
+Signing cannot detect that; it only keeps the signing identity itself away from
+dependency code. [desktop-signing.md](desktop-signing.md) lists the accounts,
+secrets and variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |
@@ -406,11 +447,13 @@ becomes latest, and beta versions are published as normal GitHub releases, not
 as prereleases, which GitHub never marks latest. The website can therefore use
 these links and need no change per release. The release becomes latest when
 `publish` creates it, before the `desktop` job attaches these files. That job
-first waits for any approval the `desktop-signing` environment requires, then
-builds, signs and notarizes; until it finishes, or if it fails, those links
-fail, so approve it promptly and re-run it if it fails. There is no automatic
-updater, and until signing is set up Windows SmartScreen and macOS Gatekeeper
-ask once before the first start.
+packages first; its signing jobs then wait for any approval the
+`desktop-signing` environment requires before they sign and notarize. Until it
+finishes, or if it fails, those links fail and running apps show no update
+notice, because the notice needs the latest release to carry the app's build.
+Approve it promptly and re-run it if it fails. There is no automatic updater,
+and until signing is set up Windows SmartScreen and macOS Gatekeeper ask once
+before the first start.
 
 ## Limits
 

@@ -243,12 +243,10 @@ export const DESKTOP_UPDATE = {
   CHANNEL: 'desktop:update',
   STATUS: 'status',
   OPEN: 'open',
-  RELEASES:
-    'https://api.github.com/repos/Gyblos/gyblos-node/releases?per_page=10',
+  LATEST: 'https://api.github.com/repos/Gyblos/gyblos-node/releases/latest',
   PAGE: 'https://github.com/Gyblos/gyblos-node/releases/tag/v',
   CHECK_INTERVAL_MS: 300000,
   TIMEOUT_MS: 3000,
   MAX_BYTES: 262144,
-  MAX_RELEASES: 10,
   MAX_VERSION: 128,
 } as const;
