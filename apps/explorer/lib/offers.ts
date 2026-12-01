@@ -37,6 +37,14 @@ export function modelListed(
   );
 }
 
+export function modelUnseen(seen: {
+  listed: boolean;
+  collectorError: boolean;
+  active: boolean;
+}): boolean {
+  return !seen.listed && !seen.collectorError && !seen.active;
+}
+
 export function modelHref(model: ModelIdentity, days?: RangeDays) {
   const slug = encodeURIComponent(modelKey(model))
     .replaceAll('~', '%7E')

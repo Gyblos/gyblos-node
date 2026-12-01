@@ -78,3 +78,28 @@ void test('an unbounded stream is rejected early rather than consumed whole', as
     })) as typeof fetch;
   await assert.rejects(fetchJson('https://up.test/x', 'test'), /size/);
 });
+
+void test('an oversized body stream is cancelled rather than drained', async () => {
+  let pulls = 0;
+  let cancels = 0;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new Uint8Array(600_000).fill(32));
+      },
+      cancel() {
+        cancels++;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  globalThis.fetch = (async () =>
+    new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  await assert.rejects(fetchJson('https://up.test/x', 'test'), /size/);
+  assert.ok(cancels >= 1);
+  assert.ok(pulls <= 3);
+});

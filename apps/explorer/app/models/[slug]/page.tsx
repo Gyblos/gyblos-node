@@ -50,6 +50,7 @@ import {
   modelHref,
   modelKey,
   modelListed,
+  modelUnseen,
   uptimeRatio,
 } from '../../../lib/offers';
 import { comparableSource } from '../../../lib/overview-activity';
@@ -314,6 +315,14 @@ export default async function ModelPage({
   const find = (models: readonly ModelStat[] | undefined) =>
     models?.find((item) => modelKey(item) === key);
   const stat = find(collector.models);
+  if (
+    modelUnseen({
+      listed: modelListed(discovery, model),
+      collectorError: Boolean(collector.error),
+      active: Boolean(stat),
+    })
+  )
+    notFound();
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}

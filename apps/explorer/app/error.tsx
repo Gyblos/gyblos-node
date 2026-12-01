@@ -2,9 +2,9 @@
 
 export default function ExplorerError() {
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <h1 className="text-lg font-semibold">Something went wrong</h1>
-      <p className="mt-2 text-sm text-muted">Source unavailable.</p>
-    </main>
+    <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
+      <h1 className="text-title-2-medium">Something went wrong</h1>
+      <p className="mt-3 text-sm text-muted">Source unavailable.</p>
+    </div>
   );
 }
