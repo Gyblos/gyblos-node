@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { FILE_MODES } from '@gyblos/config';
+import {
+  ENVIRONMENT_SWITCH,
+  FILE_MODES,
+  HOME_ENVIRONMENT,
+  HTTP_STATUS,
+  NODE_ENVIRONMENT,
+} from '@gyblos/config';
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
 import { DISCOVERY_PATHS } from '@gyblos/discovery-http/constants';
 import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
@@ -16,10 +22,8 @@ import {
   P2P_ROLES,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
-import type {
-  PublicCatalogV2,
-  SignedPublicV2,
-} from '@gyblos/protocol/control-types';
+import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import { verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { paidSellerConfiguration } from '../support/paid-acceptance-config';
@@ -27,11 +31,11 @@ import { paidAcceptanceEngine } from '../support/paid-acceptance-engine';
 
 const MAINNET = SOLANA_CHAINS.mainnet;
 const ENVIRONMENT = [
-  'GYBLOS_HOME',
-  'GYBLOS_LAB_HOME',
-  'GYBLOS_CONFIG',
-  'GYBLOS_RELAY_ONLY',
-  'GYBLOS_RPC_URL',
+  HOME_ENVIRONMENT.product,
+  HOME_ENVIRONMENT.lab,
+  NODE_ENVIRONMENT.config,
+  NODE_ENVIRONMENT.relayOnly,
+  NODE_ENVIRONMENT.rpcUrl,
 ] as const;
 
 void test(
@@ -61,12 +65,13 @@ void test(
         }
       }
     });
+    const configPath = join(workspace.root, 'config.toml');
     process.chdir(workspace.root);
     Object.assign(process.env, workspace.environment);
-    process.env.GYBLOS_CONFIG = join(workspace.root, 'config.toml');
-    process.env.GYBLOS_RELAY_ONLY = '0';
-    process.env.GYBLOS_RPC_URL = 'http://127.0.0.1:9';
-    const catalogs: PublicCatalogV2[] = [];
+    process.env[NODE_ENVIRONMENT.config] = configPath;
+    process.env[NODE_ENVIRONMENT.relayOnly] = ENVIRONMENT_SWITCH.off;
+    process.env[NODE_ENVIRONMENT.rpcUrl] = 'http://127.0.0.1:9';
+    const catalogs: SignedPublicV2[] = [];
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       if (new URL(request.url).pathname.endsWith(DISCOVERY_PATHS.records)) {
@@ -74,15 +79,19 @@ void test(
           await request.text(),
         );
         if (body.record.record.kind === PUBLIC_RECORD_KINDS.CATALOG)
-          catalogs.push(body.record.record);
+          catalogs.push(body.record);
       }
-      return new Response(null, { status: 503 });
+      return new Response(null, { status: HTTP_STATUS.serviceUnavailable });
     };
-    await setupRole({ role: P2P_ROLES.SELLER, mint: MAINNET.usdc });
+    const role = await setupRole({
+      role: P2P_ROLES.SELLER,
+      mint: MAINNET.usdc,
+    });
+    assert.ok(role.role === P2P_ROLES.SELLER);
     await paidSellerConfiguration(OFFER_PRICING_KINDS.FREE);
-    const config = await readFile(process.env.GYBLOS_CONFIG, 'utf8');
+    const config = await readFile(configPath, 'utf8');
     await writeFile(
-      process.env.GYBLOS_CONFIG,
+      configPath,
       config.replace('network = "devnet"', 'network = "mainnet"'),
       { mode: FILE_MODES.privateFile },
     );
@@ -93,8 +102,14 @@ void test(
     await seller.start();
     for (let tries = 0; catalogs.length === 0 && tries < 200; tries++)
       await delay(50);
-    const [catalog] = catalogs;
-    assert.ok(catalog, 'the seller published no catalog');
+    const [signed] = catalogs;
+    assert.ok(signed, 'the seller published no catalog');
+    const catalog = await verifyPublicV2(signed, {
+      owner: role.owner,
+      nodeId: role.nodeId,
+      now: Date.now(),
+    });
+    assert.ok(catalog.kind === PUBLIC_RECORD_KINDS.CATALOG);
     assert.ok(catalog.models.length > 0);
     for (const model of catalog.models) {
       assert.equal(model.pricing.network, MAINNET.caip2);
