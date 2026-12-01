@@ -46,7 +46,6 @@ import {
   type OfferPriceHistory as PriceHistory,
 } from '../../../lib/offer-price-history';
 import {
-  modelEvidenced,
   modelFromSlug,
   modelHref,
   modelKey,
