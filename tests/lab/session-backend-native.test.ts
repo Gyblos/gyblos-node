@@ -186,6 +186,10 @@ void test(
       await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    assert.equal(
+      await racing.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
     local.hideOriginal(false);

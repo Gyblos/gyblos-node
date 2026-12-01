@@ -49,6 +49,7 @@ interface ObserverState {
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
   provenOpening?: string;
+  provenSettlement?: string;
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -194,6 +195,7 @@ async function settlement(
       settled.feeAtomic !== shares.feeAtomic
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    state.provenSettlement = openingProofKey(current.record);
     return {
       channelId,
       chargedAtomic: settled.chargedAtomic,
@@ -214,6 +216,8 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
+      if (state.provenSettlement === openingProofKey(current.record))
+        return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
         const proven = state.provenOpening === openingProofKey(current.record);
