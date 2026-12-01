@@ -275,7 +275,7 @@ void test(
 );
 
 void test(
-  'native seller answers a lookup for a receipt still storing after the buyer would have run out of lookups',
+  "native seller answers a lookup for a receipt still storing for the length of the buyer's retry delays",
   { skip: NATIVE_CAPABILITY.transportSkip },
   () => lookupDuringStore(RECEIPT_WORK.retryMs * RECEIPT_WORK.attempts),
 );
