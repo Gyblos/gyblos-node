@@ -339,8 +339,13 @@ export async function buyerDiscoveryState(
   await assertRoleHome(P2P_ROLES.BUYER, environment);
   const { directory, path, lock } = await discoveryPaths(environment, access);
   const rows = await readRows(path, access);
-  if ((await lstat(path).catch(() => undefined))?.isFile())
-    await (access.syncDirectory ?? syncDirectory)(directory);
+  if ((await lstat(path).catch(() => undefined))?.isFile()) {
+    try {
+      await (access.syncDirectory ?? syncDirectory)(directory);
+    } catch {
+      unavailable();
+    }
+  }
   const session: DiscoverySession = {
     directory,
     path,
@@ -376,11 +381,11 @@ export async function buyerDiscoveryState(
     ) {
       return (await observeDiscoveryRows(session, [seller], options))[0]!;
     },
-    observeMany(
+    async observeMany(
       sellers: readonly KnownSeller[],
       options: { allowOwnerChange?: boolean } = {},
     ) {
-      return observeDiscoveryRows(session, sellers, options);
+      await observeDiscoveryRows(session, sellers, options);
     },
   };
 }

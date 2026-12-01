@@ -126,6 +126,10 @@ void test('restart completes durability inherited from an interrupted rename', a
       access,
     );
     await assert.rejects(interrupted.observe(run.known));
+    await assert.rejects(
+      buyerDiscoveryState(home.environment, undefined, access),
+      { code: BUYER_SELECTION_CODES.DISCOVERY_STATE },
+    );
     failSync = false;
     directorySyncs = 0;
     const restarted = await buyerDiscoveryState(
@@ -160,10 +164,7 @@ void test('one batch of changed observations enters the durability path once', a
         presence: { ...run.known.presence!, nodeId },
       };
     });
-    assert.deepEqual(
-      await state.observeMany(sellers),
-      sellers.map(() => true),
-    );
+    await state.observeMany(sellers);
     assert.equal(directorySyncs, 1);
     const restarted = await buyerDiscoveryState(home.environment);
     assert.equal(
@@ -192,10 +193,7 @@ void test('one batch preserves same-sequence conflict ordering', async () => {
         issuedAt: run.known.presence!.issuedAt + 1,
       },
     };
-    assert.deepEqual(await home.state.observeMany([run.known, fork]), [
-      true,
-      false,
-    ]);
+    await home.state.observeMany([run.known, fork]);
     const eligible = (state: typeof home.state) =>
       state.eligible(run.config.sellers, run.context.now()).length;
     assert.equal(eligible(home.state), 0);

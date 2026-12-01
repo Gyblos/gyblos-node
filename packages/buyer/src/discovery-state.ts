@@ -113,7 +113,11 @@ export function mergeDiscoveryRow(
   const presenceFork =
     incoming.highWater === held.highWater &&
     incoming.presenceDigest !== held.presenceDigest;
-  if (!catalogFork && !presenceFork && incoming.catalogSequence < held.catalogSequence)
+  if (
+    !catalogFork &&
+    !presenceFork &&
+    incoming.catalogSequence < held.catalogSequence
+  )
     return {
       row:
         incoming.highWater > held.highWater
