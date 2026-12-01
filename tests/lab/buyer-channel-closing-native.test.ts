@@ -26,7 +26,7 @@ void test(
     let reads = 0;
     host.finance.observeChannel = async (...args) => {
       reads++;
-      if (reads > 1) throw sessionFail(SESSION_CODES.UNVERIFIED);
+      if (reads > 1) sessionFail(SESSION_CODES.UNVERIFIED);
       return original(...args);
     };
     await host.restartBuyer();
