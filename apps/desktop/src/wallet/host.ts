@@ -13,6 +13,7 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import { BACKUP_FLOW } from './backup-flow-model';
 import { WALLET, WALLET_STATUS } from './constants';
 import { createWalletHandlers } from './handlers';
+import { fundingAllowed } from './model';
 import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
 import { WALLET_SETTINGS } from './settings-model';
@@ -76,7 +77,7 @@ export function registerDesktopWallet(
   signal: AbortSignal,
   buyer?: HomeEnvironment,
 ) {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<() => Promise<unknown>>();
   const session = smoke
     ? null
     : createDesktopWalletSession(
@@ -87,7 +88,8 @@ export function registerDesktopWallet(
         () => approveWalletAccess(window, signal),
         {
           ...(buyer && { buyer }),
-          changed: () => listeners.forEach((listener) => listener()),
+          changed: () =>
+            Promise.all([...listeners].map((listener) => listener())),
         },
       );
   const handlers = createWalletHandlers(
@@ -127,15 +129,9 @@ export function registerDesktopWallet(
     },
     payingKey: (address: string) =>
       session?.payingKey(address) ?? Promise.resolve(null),
-    async fundable(payer: string) {
-      const wallet = await session?.summary();
-      return (
-        wallet?.status === WALLET_STATUS.READY &&
-        wallet.address === payer &&
-        wallet.backupVerified
-      );
-    },
-    onChange(listener: () => void) {
+    fundable: (payer: string) =>
+      !!session && fundingAllowed(session.snapshot(), payer),
+    onChange(listener: () => Promise<unknown>) {
       listeners.add(listener);
     },
   };

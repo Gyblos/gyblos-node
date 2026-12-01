@@ -30,14 +30,15 @@ import { X402Budget } from './x402-budget';
 import { X402Client } from './x402-client';
 import { createX402Handlers } from './x402-handlers';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
-import { DESKTOP_X402 } from './x402-model';
+import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
 import { automaticBuyer } from './x402-startup';
+import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
 interface PayingWallet {
   active(): Promise<string | null>;
   payingKey(address: string): Promise<Uint8Array | null>;
-  fundable(payer: string): Promise<boolean>;
-  onChange(listener: () => void): void;
+  fundable(payer: string): boolean;
+  onChange(listener: () => Promise<unknown>): void;
 }
 function managedBuyer(
   profile: string,
@@ -112,6 +113,18 @@ function managedBuyer(
     post: (message: unknown) => service.post(message),
   };
 }
+async function rebindOutcome(
+  change: () => Promise<void>,
+): Promise<PayerRebind> {
+  try {
+    await change();
+    return PAYER_REBIND.CHANGED;
+  } catch (error) {
+    return error instanceof PaidSellerLimitError
+      ? PAYER_REBIND.DEFERRED
+      : PAYER_REBIND.REFUSED;
+  }
+}
 function syncPayingWallet(
   wallet: PayingWallet,
   client: X402Client,
@@ -130,9 +143,9 @@ function syncPayingWallet(
         bytes.fill(0);
       }
     },
-    rebind,
+    rebind: (address) => rebindOutcome(() => rebind(address)),
   });
-  wallet.onChange(() => void sync(true));
+  wallet.onChange(() => sync(true));
   return sync;
 }
 function frameOwner(window: BrowserWindow) {
@@ -166,6 +179,13 @@ function ownedBudget(profile: string) {
     release: async () => (await ownership?.catch(() => null))?.release(),
   };
 }
+function paidCopy(client: X402Client, wallet: PayingWallet) {
+  return (value: string) => {
+    if (value === client.policy()?.payer && !wallet.fundable(value))
+      throw new Error('Back up the paying wallet before copying it.');
+    return clipboard.writeText(value);
+  };
+}
 export function registerDesktopX402(
   window: BrowserWindow,
   profile: string,
@@ -196,7 +216,7 @@ export function registerDesktopX402(
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
     resolveOffer.resolve,
-    (payer) => wallet.fundable(payer),
+    async (payer) => wallet.fundable(payer),
   );
   const owner = frameOwner(window);
   const handle = createX402Handlers(
@@ -209,7 +229,7 @@ export function registerDesktopX402(
       review: (ref, policy, signal) =>
         reviewDesktopCharge(environment, ref, policy, signal),
     },
-    (value) => clipboard.writeText(value),
+    paidCopy(client, wallet),
     (progress) =>
       window.webContents.mainFrame.send(
         DESKTOP_X402.PROGRESS_CHANNEL,

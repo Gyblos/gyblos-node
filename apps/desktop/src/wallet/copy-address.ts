@@ -9,6 +9,7 @@ export function copyPublicWalletAddress(
 ): boolean {
   if (
     current.status !== WALLET_STATUS.READY ||
+    !current.backupVerified ||
     !current.address ||
     args.length !== 1 ||
     args[0] !== current.address

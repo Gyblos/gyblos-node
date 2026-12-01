@@ -1,5 +1,4 @@
 // Defers protected custody until explicitly approved; serializes wallet operations.
-// Native dialogs and all keys stay in the host; only public status crosses IPC.
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { readBackupFile } from './backup-files';
@@ -58,9 +57,9 @@ function operationFailure(
   }
   return WALLET_SETTINGS_RESULT.FAILED;
 }
-interface PayingWallet {
+interface PayingOptions {
   buyer?: HomeEnvironment;
-  changed?(): void;
+  changed?(): Promise<unknown>;
 }
 class DesktopWalletSession {
   private readonly library;
@@ -73,14 +72,16 @@ class DesktopWalletSession {
     private readonly dialogs: BackupDialogs,
     private readonly signal: AbortSignal,
     private readonly approveAccess: () => Promise<boolean> = async () => false,
-    private readonly paying: PayingWallet = {},
+    private readonly paying: PayingOptions = {},
   ) {
     this.library = createWalletLibrary(root, protection);
   }
-  private notify<T>(operation: Promise<T>) {
-    return operation.finally(() => {
-      if (!this.signal.aborted) this.paying.changed?.();
-    });
+  private async notify<T>(operation: Promise<T>) {
+    try {
+      return await operation;
+    } finally {
+      if (!this.signal.aborted) await this.paying.changed?.().catch(() => {});
+    }
   }
   private async reload() {
     if (this.signal.aborted) return unavailableCollection();
@@ -161,6 +162,11 @@ class DesktopWalletSession {
   async summary() {
     return (await this.collection()).wallet;
   }
+  snapshot() {
+    return this.signal.aborted
+      ? unavailableCollection().wallet
+      : this.current.wallet;
+  }
   activate(): Promise<WalletCollection> {
     if (this.signal.aborted) return Promise.resolve(unavailableCollection());
     if (this.current.wallet.status === WALLET_STATUS.READY)
@@ -174,7 +180,8 @@ class DesktopWalletSession {
     });
     return this.activation;
   }
-  payingKey(address: string) {
+  async payingKey(address: string) {
+    await this.pending?.catch(() => {});
     return this.exclusive(null, null, async () => {
       if (this.current.wallet.status !== WALLET_STATUS.READY) return null;
       try {
@@ -230,7 +237,7 @@ export function createDesktopWalletSession(
   dialogs: BackupDialogs,
   signal: AbortSignal,
   approveAccess?: () => Promise<boolean>,
-  paying?: PayingWallet,
+  paying?: PayingOptions,
 ) {
   return new DesktopWalletSession(
     root,

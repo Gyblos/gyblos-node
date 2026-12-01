@@ -11,12 +11,12 @@ import { useEffect, useState } from 'react';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
 import { depositShortfall } from '../funding/model';
-import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
 import {
-  BuyerFundingAddress,
   fundingAllowed,
-  fundingAmount,
-} from './BuyerFunding';
+  WALLET_STATUS,
+  type WalletSummary,
+} from '../wallet/model';
+import { BuyerFundingAddress, fundingAmount } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { MotionPresence } from './Motion';
@@ -35,14 +35,17 @@ async function copyAddress(address: string) {
     throw new Error('Address copy unavailable.');
 }
 
-function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
+function WalletFacts({
+  address,
+  backupVerified,
+}: Pick<WalletSummary, 'address' | 'backupVerified'>) {
   return (
     <dl className="wallet-facts">
       <div className="wallet-fact-address">
         <dt>Wallet address</dt>
         <dd className="wallet-address">
           <code>{address ?? 'Not available'}</code>
-          {address && (
+          {address && backupVerified && (
             <CopyButton
               key={address}
               value={address}
@@ -108,7 +111,10 @@ export function WalletDetails({
         {locked ? (
           <WalletAccess />
         ) : ready ? (
-          <WalletFacts address={wallet.address} />
+          <WalletFacts
+            address={wallet.address}
+            backupVerified={wallet.backupVerified}
+          />
         ) : (
           <Note>
             {wallet.status === WALLET_STATUS.LOADING

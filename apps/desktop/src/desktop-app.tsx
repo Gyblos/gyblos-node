@@ -86,6 +86,8 @@ import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
+import { WALLET_STATUS } from './wallet/model';
+import { X402_ACTION } from './x402-model';
 
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
@@ -194,6 +196,11 @@ export function DesktopApp() {
   };
   const network = useLocalNode();
   const wallet = useDesktopWallet();
+  const refreshBuyer = x402.run;
+  useEffect(() => {
+    if (wallet.status === WALLET_STATUS.READY)
+      void refreshBuyer({ action: X402_ACTION.STATUS });
+  }, [refreshBuyer, wallet.status, wallet.address]);
   const announcements = useNetworkCatalog();
   const now = Date.now();
   const networkModels = announcedModels(announcements.snapshot, now);

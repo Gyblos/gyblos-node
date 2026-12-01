@@ -177,7 +177,7 @@ async function changeRenewal(
   await reconnect();
 }
 async function changePayer(
-  { service, budget, check }: ManagedPorts,
+  { service, client, budget, check }: ManagedPorts,
   owner: Awaited<ReturnType<Service['start']>> | undefined,
   address: string,
   reconnect: () => Promise<void>,
@@ -188,6 +188,7 @@ async function changePayer(
     );
   assertConfigurableBudget(await budget.summary());
   check();
+  client.assertPolicyChange(owner, client.policy()?.policyId);
   if (!(await service.stopWhenIdle()))
     throw new PaidSellerLimitError(
       'Wait for the current buyer request to finish.',

@@ -22,7 +22,12 @@ import {
 import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
 import { DESKTOP_X402 } from './x402/constants';
 
-export { DESKTOP_X402, X402_ACTION } from './x402/constants';
+export {
+  DESKTOP_X402,
+  PAYER_REBIND,
+  X402_ACTION,
+  type PayerRebind,
+} from './x402/constants';
 export interface X402Record {
   id: string;
   sessionId: string;

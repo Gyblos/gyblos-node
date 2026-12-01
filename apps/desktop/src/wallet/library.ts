@@ -1,5 +1,4 @@
 // Internal Node-only collection: preserves original custody, imports separately and selects explicitly.
-// No UI/IPC/automatic creation, payment APIs, balance queries or native-store replacement.
 import { mkdir } from 'node:fs/promises';
 
 import { desktopWalletLibraryPaths } from '@gyblos/config/home-desktop';
@@ -227,15 +226,14 @@ async function adoptSecret(
     signal,
   );
 }
-async function storedKeyPair(
+async function selectedKeyPair(
   root: string,
   store: WalletProtection,
   address: string,
 ) {
   const collection = await entries(root, store);
-  await selected(root, store, collection);
   const wallet = collection.wallets.get(address);
-  if (!wallet)
+  if ((await selected(root, store, collection)) !== address || !wallet)
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   return wallet.withSecret(async (secret) => walletKeyPair(secret));
 }
@@ -283,7 +281,7 @@ export function createWalletLibrary(
     adopt: (secret: string, signal?: AbortSignal) =>
       run((store) => adoptSecret(root, store, secret, signal), signal),
     payingKey: (address: string, signal?: AbortSignal) =>
-      run((store) => storedKeyPair(root, store, address), signal),
+      run((store) => selectedKeyPair(root, store, address), signal),
     backup: (
       address: string,
       request: unknown,

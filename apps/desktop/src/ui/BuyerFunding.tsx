@@ -5,21 +5,13 @@ import { DEVNET } from '@gyblos/config/network';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import type { BuyerFunding } from '../funding/model';
-import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
+import { fundingAllowed } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
 import { Modal } from './Modal';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { useDesktopWallet } from './WalletState';
-
-export function fundingAllowed(wallet: WalletSummary, payer: string) {
-  return (
-    wallet.status === WALLET_STATUS.READY &&
-    wallet.address === payer &&
-    wallet.backupVerified
-  );
-}
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   const addressId = useId();

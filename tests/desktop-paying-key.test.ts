@@ -83,51 +83,57 @@ async function payingKey(session: ReturnType<typeof open>, address: string) {
   return [...key];
 }
 
-void test('unlocking moves the funded buyer key into a new protected wallet and deletes the plaintext file', async (context) => {
+async function select(session: ReturnType<typeof open>, address: string) {
+  assert.equal(
+    await session.run({ action: WALLET_SETTINGS_ACTION.SELECT, address }),
+    WALLET_SETTINGS_RESULT.SELECTED,
+  );
+}
+
+void test('unlocking adds a plaintext buyer key to the protected wallets and deletes the file', async (context) => {
   const { root, buyerHome, payer, keyFile, key } = await profile(context);
   const session = open(root, buyerHome);
   assert.equal(await session.payingKey(payer), null);
   const collection = await session.activate();
   assert.equal(collection.wallet.status, WALLET_STATUS.READY);
-  assert.equal(collection.wallet.address, payer);
+  assert.ok(collection.wallet.address);
+  assert.notEqual(collection.wallet.address, payer);
   assert.deepEqual(
-    collection.wallets.map((wallet) => wallet.address),
-    [payer],
+    collection.wallets.map((wallet) => wallet.address).sort(),
+    [collection.wallet.address, payer].sort(),
   );
   await missing(keyFile);
+  assert.equal(await session.payingKey(payer), null);
+  await select(session, payer);
   assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
-  const role = JSON.parse(
-    await readFile(join(buyerHome, 'buyer', 'role.json'), 'utf8'),
-  ) as { buyer: string };
-  assert.equal(role.buyer, payer);
 });
 
 void test('the verified backup recovers the key that pays', async (context) => {
-  const { home, root, buyerHome, payer } = await profile(context);
+  const { home, root, buyerHome } = await profile(context);
   const path = join(home, 'backup.json');
   const session = open(root, buyerHome, disposableProtection(), {
     approve: async () => true,
     save: async () => path,
     select: async () => path,
   });
-  await session.activate();
+  const active = (await session.activate()).wallet.address;
+  assert.ok(active);
+  await payingKey(session, active);
   for (const action of [BACKUP_ACTION.CREATE, BACKUP_ACTION.VERIFY])
     assert.notEqual(
       await session.backup({
         action,
         password: TEST_BACKUP_PASSWORD,
-        address: payer,
+        address: active,
       }),
       BACKUP_RESULT.FAILED,
     );
-  const wallet = (await session.collection()).wallet;
-  assert.equal(wallet.address, payer);
-  assert.equal(wallet.backupVerified, true);
+  assert.equal((await session.collection()).wallet.backupVerified, true);
   const recovered = await createBackupCodec().recover(
     await readFile(path),
     TEST_BACKUP_PASSWORD,
   );
-  assert.equal(recovered.address, payer);
+  assert.equal(recovered.address, active);
 });
 
 void test('an existing protected wallet keeps its selection and gains the buyer key', async (context) => {
@@ -145,13 +151,7 @@ void test('an existing protected wallet keeps its selection and gains the buyer 
   );
   await missing(keyFile);
   await payingKey(session, original.address);
-  assert.equal(
-    await session.run({
-      action: WALLET_SETTINGS_ACTION.SELECT,
-      address: payer,
-    }),
-    WALLET_SETTINGS_RESULT.SELECTED,
-  );
+  await select(session, payer);
   assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
 });
 
@@ -168,24 +168,36 @@ void test('a failed move keeps the plaintext key and a retry completes it', asyn
   const failed = await session.activate();
   assert.equal(failed.wallet.status, WALLET_STATUS.UNAVAILABLE);
   assert.equal(await readFile(keyFile, 'utf8'), key);
-  assert.equal(await session.payingKey(payer), null);
   fail = false;
   const retried = await session.activate();
   assert.equal(retried.wallet.status, WALLET_STATUS.READY);
-  assert.equal(retried.wallet.address, payer);
+  assert.ok(retried.wallets.some((wallet) => wallet.address === payer));
   await missing(keyFile);
 });
 
-void test('an unreadable buyer key is kept and blocks no later retry', async (context) => {
-  const { root, buyerHome, keyFile } = await profile(context);
+void test('a buyer key that cannot be read stays in place and never hides the wallet', async (context) => {
+  const { root, buyerHome, payer, keyFile } = await profile(context);
   await writeFile(keyFile, '[1,2,3]');
-  const session = open(root, buyerHome);
-  assert.equal(
-    (await session.activate()).wallet.status,
-    WALLET_STATUS.UNAVAILABLE,
-  );
+  const protection = disposableProtection();
+  const session = open(root, buyerHome, protection);
+  const first = await session.activate();
+  assert.equal(first.wallet.status, WALLET_STATUS.READY);
+  assert.notEqual(first.wallet.address, payer);
   assert.equal(await readFile(keyFile, 'utf8'), '[1,2,3]');
-  await missing(join(root, WALLET.DIRECTORY));
+  const again = await open(root, buyerHome, protection).activate();
+  assert.equal(again.wallet.status, WALLET_STATUS.READY);
+  assert.equal(again.wallet.address, first.wallet.address);
+  assert.equal(await readFile(keyFile, 'utf8'), '[1,2,3]');
+});
+
+void test('an interrupted wallet still reports recovery when a buyer key is waiting', async (context) => {
+  const { root, buyerHome, keyFile, key } = await profile(context);
+  const directory = join(root, WALLET.DIRECTORY);
+  await mkdir(directory, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await writeFile(join(directory, WALLET.STAGING), 'synthetic-interrupted');
+  const collection = await open(root, buyerHome).activate();
+  assert.equal(collection.wallet.status, WALLET_STATUS.RECOVERY_REQUIRED);
+  assert.equal(await readFile(keyFile, 'utf8'), key);
 });
 
 void test('an empty wallet marker left by a failed setup is replaced on the next unlock', async (context) => {
@@ -196,10 +208,9 @@ void test('an empty wallet marker left by a failed setup is replaced on the next
     recursive: true,
     mode: WALLET.PRIVATE_DIRECTORY,
   });
-  const protection = disposableProtection();
   const session = createDesktopWalletSession(
     root,
-    protection,
+    disposableProtection(),
     {
       approve: async () => true,
       save: async () => null,

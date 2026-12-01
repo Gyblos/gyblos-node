@@ -9,6 +9,7 @@ import { payerSync } from '@gyblos/desktop/payer-sync';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
+import { PAYER_REBIND, type PayerRebind } from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -31,69 +32,79 @@ function policy(
   };
 }
 
-void test('the host sends the bound wallet key and rebinds only after a wallet change', async () => {
-  let payer: string | null = OLD_PAYER;
-  let active: string | null = null;
-  const delivered: number[][] = [];
-  const requested: string[] = [];
-  const rebinds: string[] = [];
-  const keys: Uint8Array[] = [];
+function syncFixture(rebind: (address: string) => Promise<PayerRebind>) {
+  const state = {
+    payer: OLD_PAYER as string | null,
+    active: null as string | null,
+    requested: [] as string[],
+    delivered: [] as number[][],
+    keys: [] as Uint8Array[],
+    rebinds: [] as string[],
+  };
   const sync = payerSync({
-    active: async () => active,
+    active: async () => state.active,
     key: async (address) => {
-      requested.push(address);
+      state.requested.push(address);
       const key = new Uint8Array(64).fill(address === OLD_PAYER ? 1 : 2);
-      keys.push(key);
+      state.keys.push(key);
       return key;
     },
-    payer: () => payer,
+    payer: () => state.payer,
     deliver: (key) => {
-      delivered.push([...key]);
+      state.delivered.push([...key]);
       return true;
     },
-    rebind: async (next) => {
-      rebinds.push(next);
-      payer = next;
+    rebind: async (address) => {
+      state.rebinds.push(address);
+      return rebind(address);
     },
   });
+  return { state, sync };
+}
+
+void test('the host sends only the active wallet key, after binding the buyer to it', async () => {
+  const { state, sync } = syncFixture(async (address) => {
+    state.payer = address;
+    return PAYER_REBIND.CHANGED;
+  });
   await sync();
-  assert.deepEqual(requested, []);
-  active = OLD_PAYER;
+  assert.deepEqual(state.requested, []);
+  state.active = OLD_PAYER;
   await sync();
-  active = NEW_PAYER;
+  assert.deepEqual(state.rebinds, []);
+  state.active = NEW_PAYER;
   await sync();
-  assert.deepEqual(rebinds, []);
-  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER]);
-  await sync(true);
-  assert.deepEqual(rebinds, [NEW_PAYER]);
-  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER, NEW_PAYER]);
+  assert.deepEqual(state.rebinds, [NEW_PAYER]);
+  assert.deepEqual(state.requested, [OLD_PAYER, NEW_PAYER]);
   assert.deepEqual(
-    delivered.map((key) => key[0]),
-    [1, 1, 2],
+    state.delivered.map((key) => key[0]),
+    [1, 2],
   );
-  assert.ok(keys.every((key) => key.every((byte) => byte === 0)));
+  assert.ok(state.keys.every((key) => key.every((byte) => byte === 0)));
 });
 
-void test('a refused switch keeps paying from the bound wallet without restarting again', async () => {
-  const requested: string[] = [];
-  let rebinds = 0;
-  const sync = payerSync({
-    active: async () => NEW_PAYER,
-    key: async (address) => {
-      requested.push(address);
-      return new Uint8Array(64);
-    },
-    payer: () => OLD_PAYER,
-    deliver: () => true,
-    rebind: async () => {
-      rebinds++;
-      void sync();
-      throw new Error('An open channel keeps the current payer.');
-    },
+void test('a refused switch sends no key and waits for the next wallet action', async () => {
+  const { state, sync } = syncFixture(async () => {
+    void sync();
+    return PAYER_REBIND.REFUSED;
   });
+  state.active = NEW_PAYER;
   await sync(true);
-  assert.equal(rebinds, 1);
-  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER]);
+  assert.deepEqual(state.rebinds, [NEW_PAYER]);
+  await sync();
+  assert.deepEqual(state.rebinds, [NEW_PAYER]);
+  assert.deepEqual(state.requested, []);
+  await sync(true);
+  assert.deepEqual(state.rebinds, [NEW_PAYER, NEW_PAYER]);
+});
+
+void test('a deferred switch is tried again when the buyer starts', async () => {
+  const { state, sync } = syncFixture(async () => PAYER_REBIND.DEFERRED);
+  state.active = NEW_PAYER;
+  await sync(true);
+  await sync();
+  assert.deepEqual(state.rebinds, [NEW_PAYER, NEW_PAYER]);
+  assert.deepEqual(state.requested, []);
 });
 
 function runtime(maxAtomic = '0') {

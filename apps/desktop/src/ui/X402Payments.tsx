@@ -5,6 +5,7 @@ import { LOCALHOST, PORTS } from '@gyblos/config/hosts';
 import { ROUTES } from '@gyblos/config/paths';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { fundingAllowed } from '../wallet/model';
 import {
   DESKTOP_X402,
   effectiveX402Policy,
@@ -24,6 +25,7 @@ import { Modal } from './Modal';
 import { Pagination } from './Pagination';
 import { Badge, Button } from './UI';
 import type { X402View } from './useX402';
+import { useDesktopWallet } from './WalletState';
 
 function useCopyPolicy(buyer: X402View, policyId?: string) {
   const [copyError, setCopyError] = useState('');
@@ -48,6 +50,7 @@ export function X402Payments({
   initialAmount?: string;
 }) {
   const { summary, policy } = buyer.state;
+  const wallet = useDesktopWallet();
   const activePolicy = effectiveX402Policy(summary, policy);
   const { copyError, copy } = useCopyPolicy(buyer, activePolicy?.policyId);
   return (
@@ -69,13 +72,15 @@ export function X402Payments({
           <p>
             {activePolicy.model} · {x402Asset(activePolicy)}
           </p>
-          <CopyField
-            id="x402-payer"
-            actionLabel="Copy paying wallet address"
-            label="Paying wallet"
-            value={activePolicy.payer}
-            onCopy={() => copy(X402_ACTION.COPY_PAYER)}
-          />
+          {fundingAllowed(wallet, activePolicy.payer) && (
+            <CopyField
+              id="x402-payer"
+              actionLabel="Copy paying wallet address"
+              label="Paying wallet"
+              value={activePolicy.payer}
+              onCopy={() => copy(X402_ACTION.COPY_PAYER)}
+            />
+          )}
           <CopyField
             id="x402-mint"
             actionLabel="Copy token mint"

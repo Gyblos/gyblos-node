@@ -1,22 +1,28 @@
+import { PAYER_REBIND, type PayerRebind } from './x402/constants';
+
 interface PayerPorts {
   active(): Promise<string | null>;
   key(address: string): Promise<Uint8Array | null>;
   payer(): string | null;
   deliver(key: Uint8Array): boolean;
-  rebind(address: string): Promise<void>;
+  rebind(address: string): Promise<PayerRebind>;
 }
 
 export function payerSync(ports: PayerPorts) {
   let running: Promise<void> | null = null;
   let queued = false;
-  let queuedRebind = false;
-  async function once(rebind: boolean) {
+  let queuedWallet = false;
+  let refused: string | null = null;
+  async function once(walletChanged: boolean) {
+    if (walletChanged) refused = null;
     const active = await ports.active();
     if (!active) return;
-    if (rebind && ports.payer() !== active)
-      await ports.rebind(active).catch(() => {});
-    const bound = ports.payer();
-    const key = bound ? await ports.key(bound) : null;
+    if (ports.payer() !== active && refused !== active) {
+      const result = await ports.rebind(active);
+      if (result === PAYER_REBIND.REFUSED) refused = active;
+    }
+    if (ports.payer() !== active) return;
+    const key = await ports.key(active);
     if (!key) return;
     try {
       ports.deliver(key);
@@ -24,22 +30,22 @@ export function payerSync(ports: PayerPorts) {
       key.fill(0);
     }
   }
-  async function loop(rebind: boolean) {
-    let next = rebind;
+  async function loop(walletChanged: boolean) {
+    let next = walletChanged;
     do {
       queued = false;
-      queuedRebind = false;
+      queuedWallet = false;
       await once(next).catch(() => {});
-      next = queuedRebind;
+      next = queuedWallet;
     } while (queued);
   }
-  return (rebind = false) => {
+  return (walletChanged = false) => {
     if (running) {
       queued = true;
-      queuedRebind ||= rebind;
+      queuedWallet ||= walletChanged;
       return running;
     }
-    running = loop(rebind).finally(() => {
+    running = loop(walletChanged).finally(() => {
       running = null;
     });
     return running;

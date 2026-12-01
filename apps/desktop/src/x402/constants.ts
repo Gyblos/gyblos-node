@@ -50,6 +50,13 @@ export const X402_ACTION = {
   COPY_MINT: 'copy-mint',
 } as const;
 
+export const PAYER_REBIND = {
+  CHANGED: 'changed',
+  DEFERRED: 'deferred',
+  REFUSED: 'refused',
+} as const;
+export type PayerRebind = (typeof PAYER_REBIND)[keyof typeof PAYER_REBIND];
+
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
   REVEAL_CHANNEL: 'desktop:usdc-api-key-reveal',
