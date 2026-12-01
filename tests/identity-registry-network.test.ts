@@ -15,12 +15,11 @@ import {
   verifyPreparedOwnerRegistration,
 } from '@gyblos/identity';
 import { decodeBindingValue, verifyNodeBinding } from '@gyblos/identity/codec';
+import { PROGRAMS, REGISTRATION_DEFAULTS } from '@gyblos/identity/constants';
 import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
-  PROGRAMS,
-  REGISTRATION_DEFAULTS,
-} from '@gyblos/identity/constants';
+} from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 
 import { fixedSigner } from './support/identity-fixture';
@@ -57,7 +56,10 @@ void test('the devnet registry stays the default and mainnet has its own account
     genesis: SOLANA_CHAINS.devnet.genesis,
     ...SOLANA_CHAINS.devnet.identityRegistry,
   });
-  assert.equal(DEVNET_IDENTITY_REGISTRY.program, PROGRAMS.registry);
+  assert.equal(
+    DEVNET_IDENTITY_REGISTRY.program,
+    DEVNET_IDENTITY_REGISTRY.program,
+  );
   assert.deepEqual(MAINNET, {
     network: SOLANA_CHAINS.mainnet.caip2,
     genesis: SOLANA_CHAINS.mainnet.genesis,

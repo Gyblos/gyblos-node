@@ -1,7 +1,6 @@
 // Seller node lifecycle states and the local role-config schema version. Values only; no wallet,
 // network or process actions.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 
@@ -54,7 +53,6 @@ export const NODE_ERROR_CODES = {
   SELLER_PAYMENT_DESCRIPTION_INVALID: 'SELLER_PAYMENT_DESCRIPTION_INVALID',
   // A paid offer on a seller role set up without a payout and payment keys.
   SELLER_PAYMENT_ROLE_MISSING: 'SELLER_PAYMENT_ROLE_MISSING',
-  // The role's RPC is not devnet (or cannot say which chain it is): paid selling stays off.
   SELLER_PAYMENT_NETWORK_MISMATCH: 'SELLER_PAYMENT_NETWORK_MISMATCH',
   // The payout, fee treasury or fee payer token account is missing and could not be created, so a
   // claim would pay that share to the payment program: paid selling stays off.
@@ -196,7 +194,6 @@ export const SELLER_DAEMON_STATES = {
   FAILED: 'failed',
 } as const;
 
-export const NODE_NETWORKS = SOLANA_NETWORKS;
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =
   (typeof OFFER_CURRENCIES)[keyof typeof OFFER_CURRENCIES];

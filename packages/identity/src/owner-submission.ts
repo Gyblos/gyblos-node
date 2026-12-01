@@ -19,7 +19,6 @@ import {
 import { FINALIZED_COMMITMENT } from '@gyblos/config';
 
 import {
-  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_RESOLUTION_LIMITS,
   LIMITS,
   OWNER_REGISTRATION_LIMITS,
@@ -27,10 +26,10 @@ import {
   REGISTRATION_ERROR_LIMITS,
   REGISTRATION_FINAL_FAILURES,
   REGISTRATION_INSTRUCTION_FAILURES,
-  type IdentityRegistry,
 } from './constants';
 import { expiredOwnerRegistration } from './owner-recovery';
 import type { OwnerRegistration } from './owner-registration';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 
 export interface PreparedOwnerRegistration {
   wire: Base64EncodedWireTransaction;

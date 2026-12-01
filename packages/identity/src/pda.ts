@@ -7,7 +7,8 @@ import {
 } from '@solana/kit';
 
 import { utf8 } from './bytes';
-import { LIMITS, PROGRAMS, SEEDS } from './constants';
+import { LIMITS, SEEDS } from './constants';
+import { DEVNET_IDENTITY_REGISTRY } from './registry';
 
 const ADDRESS_ENCODER = getAddressEncoder();
 
@@ -21,7 +22,7 @@ export async function metadataKeyHash(key: string): Promise<Uint8Array> {
 
 export async function findAgentAddress(
   asset: Address,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ): Promise<Address> {
   const [pda] = await getProgramDerivedAddress({
     programAddress: program,
@@ -33,7 +34,7 @@ export async function findAgentAddress(
 export async function findMetadataAddress(
   asset: Address,
   key: string,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ): Promise<Address> {
   const [pda] = await getProgramDerivedAddress({
     programAddress: program,

@@ -19,8 +19,6 @@ import {
   type SolanaNetwork,
 } from './network';
 
-export { SOLANA_NETWORKS, type SolanaNetwork } from './network';
-
 export const MAINNET_GYBLOS_TREASURY =
   '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
 

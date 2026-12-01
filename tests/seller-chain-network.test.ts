@@ -7,11 +7,8 @@ import test from 'node:test';
 import { generateKeyPairSigner } from '@solana/kit';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
-import {
-  gyblosFeeTreasury,
-  SOLANA_CHAINS,
-  SOLANA_NETWORKS,
-} from '@gyblos/config/chain';
+import { gyblosFeeTreasury, SOLANA_CHAINS } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { loadRole, setupRole } from '@gyblos/node/roles';
 import { sellerChainPayments } from '@gyblos/node/seller-chain';

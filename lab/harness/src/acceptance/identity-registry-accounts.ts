@@ -19,11 +19,11 @@ import {
 } from '@gyblos/identity/codec';
 import {
   ACCOUNT_DISCRIMINATORS,
-  DEVNET_REGISTRY,
   METADATA_KEYS,
   MPL_CORE_ASSET_V1_KEY,
   PROGRAMS,
 } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { controlHex } from '@gyblos/protocol/control-validation';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -50,7 +50,7 @@ function addressBytes(value: Address) {
 function agentBytes(owner: Address, asset: Address) {
   return concatBytes([
     ACCOUNT_DISCRIMINATORS.agent,
-    addressBytes(DEVNET_REGISTRY.collection),
+    addressBytes(DEVNET_IDENTITY_REGISTRY.collection),
     addressBytes(owner),
     addressBytes(owner),
     addressBytes(asset),
@@ -85,7 +85,7 @@ export async function registryClaim(
     accounts: [
       {
         address: await findAgentAddress(asset),
-        owner: PROGRAMS.registry,
+        owner: DEVNET_IDENTITY_REGISTRY.program,
         data: agentBytes(subject.owner, asset),
       },
       {
@@ -99,7 +99,7 @@ export async function registryClaim(
       },
       {
         address: await findMetadataAddress(asset, METADATA_KEYS.nodeId),
-        owner: PROGRAMS.registry,
+        owner: DEVNET_IDENTITY_REGISTRY.program,
         data: concatBytes([
           ACCOUNT_DISCRIMINATORS.metadata,
           addressBytes(asset),

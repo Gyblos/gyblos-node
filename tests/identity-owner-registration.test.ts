@@ -15,6 +15,7 @@ import {
 } from '@gyblos/identity';
 import { decodeBindingValue, verifyNodeBinding } from '@gyblos/identity/codec';
 import { PROGRAMS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 
 import { fixedSigner } from './support/identity-fixture';
 import { startFakeRpc } from './support/identity-rpc-fake';
@@ -71,10 +72,10 @@ void test('the owner pays without prefunding and proves the owner wallet', async
     assert.deepEqual(
       built.message.instructions.map((item) => item.programAddress),
       [
-        PROGRAMS.registry,
-        PROGRAMS.registry,
+        DEVNET_IDENTITY_REGISTRY.program,
+        DEVNET_IDENTITY_REGISTRY.program,
         PROGRAMS.ed25519,
-        PROGRAMS.registry,
+        DEVNET_IDENTITY_REGISTRY.program,
       ],
     );
     const proof = built.message.instructions[2]?.data;

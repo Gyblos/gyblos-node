@@ -22,19 +22,18 @@ import {
   BINDING_STATUSES,
   CLAIMANT_DISQUALIFYING_CODES,
   COLLECTION_POLICY,
-  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_ERROR_CODES,
   METADATA_KEYS,
   PROGRAMS,
   READ_LIMITS,
   type BindingStatus,
   type CollectionPolicy,
-  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import { memcmpFilter } from './filters';
 import { findAgentAddress, findMetadataAddress } from './pda';
 import { decodeAccountBatch, decodeProgramAccounts } from './read-response';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 
 export interface NodeIdentity {
   asset: Address;

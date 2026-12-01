@@ -14,7 +14,8 @@ import {
   TIMEOUTS,
   type HomeEnvironment,
 } from '@gyblos/config';
-import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
+import { solanaChain } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
 import {
   buildOwnerRegistration,
@@ -29,10 +30,12 @@ import {
 import {
   BINDING_STATUSES,
   IDENTITY_ERROR_CODES,
-  identityRegistry,
   REGISTRATION_DEFAULTS,
-  type IdentityRegistry,
 } from '@gyblos/identity/constants';
+import {
+  identityRegistry,
+  type IdentityRegistry,
+} from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 import { createIdentityRegistrationRpc } from '@gyblos/identity/resolution-rpc';
 import { P2P_ROLES } from '@gyblos/protocol/constants';

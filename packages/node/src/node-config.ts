@@ -4,13 +4,12 @@ import { open } from 'node:fs/promises';
 
 import { parse, TomlError } from 'smol-toml';
 
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
 import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_VERSION,
-  NODE_NETWORKS,
 } from './constants';
 import {
   readDiagnosticSettings,
@@ -147,7 +146,7 @@ function readNetwork(value: unknown, path: ConfigPath, issues: IssueList) {
   if (typeof value !== 'string')
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
   return (
-    Object.values(NODE_NETWORKS).find((network) => network === value) ??
+    Object.values(SOLANA_NETWORKS).find((network) => network === value) ??
     issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path)
   );
 }

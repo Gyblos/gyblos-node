@@ -23,10 +23,10 @@ import {
   BINDING_VERSIONS,
   IDENTITY_ERROR_CODES,
   METADATA_KEYS,
-  PROGRAMS,
   type BindingVersion,
 } from './constants';
 import { IdentityError } from './errors';
+import { DEVNET_IDENTITY_REGISTRY } from './registry';
 import type { DetachedSigner } from './signers';
 
 const NODE_ID_HEX = /^[0-9a-f]{64}$/;
@@ -111,7 +111,7 @@ export function bindingMessage(
   return concatBytes([
     utf8(BINDING_LAYOUTS[version].domain),
     ...signed,
-    addressBytes(claim.program ?? PROGRAMS.registry),
+    addressBytes(claim.program ?? DEVNET_IDENTITY_REGISTRY.program),
     addressBytes(claim.asset),
     addressBytes(claim.owner),
   ]);
@@ -198,7 +198,7 @@ export function verifyNodeBinding(
   binding: NodeBinding,
   asset: Address,
   owner: Address,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ): Promise<boolean> {
   return verifyNodeSignature(
     binding.nodeId,

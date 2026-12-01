@@ -15,11 +15,11 @@ import {
 } from '@gyblos/identity/codec';
 import {
   ACCOUNT_DISCRIMINATORS,
-  DEVNET_REGISTRY,
   METADATA_KEYS,
   MPL_CORE_ASSET_V1_KEY,
   PROGRAMS,
 } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 
 const ADDRESS_ENCODER = getAddressEncoder();
 const REPUTATION_DIGESTS_BYTES = 3 * (32 + 8);
@@ -140,9 +140,9 @@ export async function addClaimant(
       }),
     );
   chain.set(addresses.agent, {
-    owner: PROGRAMS.registry,
+    owner: DEVNET_IDENTITY_REGISTRY.program,
     data: agentAccountBytes({
-      collection: spec.collection ?? DEVNET_REGISTRY.collection,
+      collection: spec.collection ?? DEVNET_IDENTITY_REGISTRY.collection,
       creator: spec.owner,
       owner: spec.owner,
       asset: spec.asset,
@@ -155,7 +155,7 @@ export async function addClaimant(
     data: coreAssetBytes(spec.owner),
   });
   chain.set(addresses.metadata, {
-    owner: PROGRAMS.registry,
+    owner: DEVNET_IDENTITY_REGISTRY.program,
     data: metadataBytes(spec.asset, METADATA_KEYS.nodeId, binding),
   });
   return addresses;

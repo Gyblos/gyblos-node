@@ -1,6 +1,7 @@
 import { PROTOCOL_FEE, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
+import { solanaChain } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   createUptoRecipientAccounts,
   type UptoRecipientAccountsRpc,

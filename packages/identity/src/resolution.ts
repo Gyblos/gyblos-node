@@ -10,14 +10,10 @@ import {
 } from '@gyblos/core/identity-policy';
 
 import { isCanonicalNodeId } from './binding';
-import {
-  DEVNET_IDENTITY_REGISTRY,
-  IDENTITY_ERROR_CODES,
-  IDENTITY_RESOLUTION_LIMITS,
-  type IdentityRegistry,
-} from './constants';
+import { IDENTITY_ERROR_CODES, IDENTITY_RESOLUTION_LIMITS } from './constants';
 import { IdentityError } from './errors';
 import { assertIdentityReadActive } from './read';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import { resolveNodeBinding } from './resolve';
 
 export type IdentityResolutionRpc = Pick<

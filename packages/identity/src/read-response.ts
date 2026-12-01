@@ -7,8 +7,9 @@ import {
   type Address,
 } from '@solana/kit';
 
-import { BASE64_ENCODING, IDENTITY_ERROR_CODES, PROGRAMS } from './constants';
+import { BASE64_ENCODING, IDENTITY_ERROR_CODES } from './constants';
 import { IdentityError } from './errors';
+import { DEVNET_IDENTITY_REGISTRY } from './registry';
 
 const BASE64_PATTERN =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -56,7 +57,7 @@ export function decodeAccountBatch(value: unknown, requested: number) {
 
 export function decodeProgramAccounts(
   value: unknown,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ) {
   if (!Array.isArray(value)) return invalid();
   const rows: unknown[] = value;

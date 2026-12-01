@@ -8,18 +8,18 @@ import test from 'node:test';
 
 import { generateKeyPairSigner, getAddressEncoder } from '@solana/kit';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buildOwnerRegistration,
   prepareOwnerRegistration,
   type OwnerRegistrationSubmission,
 } from '@gyblos/identity';
 import {
-  DEVNET_IDENTITY_REGISTRY,
   OWNER_REGISTRATION_STATUS,
   REGISTRATION_DEFAULTS,
 } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
 import {

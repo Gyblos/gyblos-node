@@ -6,9 +6,10 @@ import test from 'node:test';
 
 import { generateKeyPairSigner } from '@solana/kit';
 
-import { SOLANA_CHAINS, SOLANA_NETWORKS } from '@gyblos/config/chain';
+import { SOLANA_CHAINS } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { verifyPreparedOwnerRegistration } from '@gyblos/identity';
-import { identityRegistry } from '@gyblos/identity/constants';
+import { identityRegistry } from '@gyblos/identity/registry';
 import { loadRole, setupRole } from '@gyblos/node/roles';
 import { sellerRegistrationOperations } from '@gyblos/node/seller-registration';
 import { P2P_ROLES } from '@gyblos/protocol/constants';

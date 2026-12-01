@@ -21,7 +21,8 @@ import {
   nodeIdFromAddress,
   signNodeBinding,
 } from '@gyblos/identity/codec';
-import { DEVNET_REGISTRY, PROGRAMS } from '@gyblos/identity/constants';
+import { PROGRAMS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 
 import {
   addClaimant,
@@ -120,7 +121,7 @@ void test('claimants with undecodable, foreign-owned or missing accounts are non
     // Agent PDA with garbage bytes, then no agent PDA at all.
     (chain, rival) =>
       chain.set(rival.agent, {
-        owner: PROGRAMS.registry,
+        owner: DEVNET_IDENTITY_REGISTRY.program,
         data: new Uint8Array(9),
       }),
     (chain, rival) => chain.delete(rival.agent),
@@ -237,7 +238,10 @@ void test('metadata whose asset or key does not match its PDA is an invalid bind
       asset: k.honestAsset,
       node: k.node,
     });
-    chain.set(honest.metadata, { owner: PROGRAMS.registry, data: forged });
+    chain.set(honest.metadata, {
+      owner: DEVNET_IDENTITY_REGISTRY.program,
+      data: forged,
+    });
     await withRpc(chain, async ({ rpc }) => {
       const identity = await readNodeIdentity(rpc, { asset: k.honestAsset });
       assert.equal(identity?.bindingStatus, BINDING_STATUSES.INVALID);
@@ -303,9 +307,9 @@ void test('an agent PDA describing a different asset is rejected', async () => {
     node: k.node,
   });
   chain.set(honest.agent, {
-    owner: PROGRAMS.registry,
+    owner: DEVNET_IDENTITY_REGISTRY.program,
     data: agentAccountBytes({
-      collection: DEVNET_REGISTRY.collection,
+      collection: DEVNET_IDENTITY_REGISTRY.collection,
       creator: k.honestOwner,
       owner: k.honestOwner,
       asset: k.rivalAsset,

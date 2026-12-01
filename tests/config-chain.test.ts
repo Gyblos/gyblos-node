@@ -22,7 +22,6 @@ import {
   gyblosFeeTreasury,
   MAINNET_GYBLOS_TREASURY,
   SOLANA_CHAINS,
-  SOLANA_NETWORKS,
   solanaChain,
 } from '@gyblos/config/chain';
 import {
@@ -33,6 +32,7 @@ import {
   DEVNET_RPC_URL,
   DEVNET_TREASURY_OWNER,
   DEVNET_USDC,
+  SOLANA_NETWORKS,
 } from '@gyblos/config/network';
 
 void test('each network takes its CAIP-2, USDC mint and default RPC from the SDK', () => {
@@ -62,7 +62,10 @@ void test('the Gyblos fee treasury is chosen by network and refused where none i
     gyblosFeeTreasury(SOLANA_MAINNET_CAIP2),
     '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy',
   );
-  assert.equal(MAINNET_GYBLOS_TREASURY, DEVNET_GYBLOS_TREASURY);
+  assert.equal(
+    MAINNET_GYBLOS_TREASURY,
+    gyblosFeeTreasury(SOLANA_MAINNET_CAIP2),
+  );
   for (const network of [SOLANA_TESTNET_CAIP2, 'solana:unknown', ''])
     assert.equal(gyblosFeeTreasury(network), undefined);
   assert.notEqual(

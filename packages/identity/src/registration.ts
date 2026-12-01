@@ -28,12 +28,10 @@ import {
 } from './binding';
 import {
   BASE64_ENCODING,
-  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_ERROR_CODES,
   LIMITS,
   METADATA_KEYS,
   REGISTRATION_DEFAULTS,
-  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import {
@@ -42,6 +40,7 @@ import {
   setAgentWalletInstructions,
   setMetadataInstruction,
 } from './instructions';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import type { DetachedSigner } from './signers';
 
 const BASE64_BITS_PER_CHAR = 6;

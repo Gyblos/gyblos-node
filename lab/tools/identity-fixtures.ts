@@ -13,8 +13,8 @@ import { memcmpFilter } from '@gyblos/identity/codec';
 import {
   ACCOUNT_DISCRIMINATORS,
   ACCOUNT_OFFSETS,
-  PROGRAMS,
 } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { isMain } from '@gyblos/runtime';
 
 import { assertDevnet } from './identity-flow';
@@ -35,7 +35,7 @@ async function firstAccount(
   preferWithValue: boolean,
 ) {
   const all = await rpc
-    .getProgramAccounts(PROGRAMS.registry, {
+    .getProgramAccounts(DEVNET_IDENTITY_REGISTRY.program, {
       encoding: 'base64',
       filters: [memcmpFilter(ACCOUNT_OFFSETS.discriminator, discriminator)],
     })

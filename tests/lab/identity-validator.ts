@@ -15,7 +15,8 @@ import {
   labLayout,
   LOCALHOST,
 } from '@gyblos/config';
-import { DEVNET_REGISTRY, PROGRAMS } from '@gyblos/identity/constants';
+import { PROGRAMS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { assertLabHome } from '@gyblos/lab-harness/wallet';
 
 import type { SyntheticChain } from '../support/identity-accounts';
@@ -94,11 +95,11 @@ function validatorArgs(ledger: string, preload: SyntheticChain): string[] {
     ...['--gossip-port', String(GOSSIP_PORT)],
     ...['--dynamic-port-range', DYNAMIC_PORT_RANGE],
     ...['--url', DEVNET_RPC_URL],
-    ...['--clone-upgradeable-program', PROGRAMS.registry],
+    ...['--clone-upgradeable-program', DEVNET_IDENTITY_REGISTRY.program],
     ...['--clone-upgradeable-program', PROGRAMS.mplCore],
-    ...['--clone', DEVNET_REGISTRY.rootConfig],
-    ...['--clone', DEVNET_REGISTRY.registryConfig],
-    ...['--clone', DEVNET_REGISTRY.collection],
+    ...['--clone', DEVNET_IDENTITY_REGISTRY.rootConfig],
+    ...['--clone', DEVNET_IDENTITY_REGISTRY.registryConfig],
+    ...['--clone', DEVNET_IDENTITY_REGISTRY.collection],
     ...preloadArgs(preload),
   ];
 }

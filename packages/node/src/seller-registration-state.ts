@@ -15,7 +15,7 @@ import {
 import {
   DEVNET_IDENTITY_REGISTRY,
   type IdentityRegistry,
-} from '@gyblos/identity/constants';
+} from '@gyblos/identity/registry';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,

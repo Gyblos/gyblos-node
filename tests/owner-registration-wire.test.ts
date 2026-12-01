@@ -23,11 +23,8 @@ import {
   prepareOwnerRegistration,
   verifyPreparedOwnerRegistration,
 } from '@gyblos/identity';
-import {
-  DEVNET_IDENTITY_REGISTRY,
-  PROGRAMS,
-  REGISTRATION_DEFAULTS,
-} from '@gyblos/identity/constants';
+import { PROGRAMS, REGISTRATION_DEFAULTS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
 
 import { fixedSigner } from './support/identity-fixture';

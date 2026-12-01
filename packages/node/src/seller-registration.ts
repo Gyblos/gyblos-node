@@ -16,10 +16,8 @@ import type {
   OwnerRegistrationSubmission,
   PreparedOwnerRegistration,
 } from '@gyblos/identity';
-import {
-  OWNER_REGISTRATION_STATUS,
-  type IdentityRegistry,
-} from '@gyblos/identity/constants';
+import { OWNER_REGISTRATION_STATUS } from '@gyblos/identity/constants';
+import { type IdentityRegistry } from '@gyblos/identity/registry';
 
 import { openSellerRegistrationState } from './seller-registration-state';
 

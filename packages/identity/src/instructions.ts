@@ -21,17 +21,16 @@ import {
   utf8,
 } from './bytes';
 import {
-  DEVNET_IDENTITY_REGISTRY,
   ED25519_LAYOUT,
   IDENTITY_ERROR_CODES,
   INSTRUCTION_DISCRIMINATORS,
   LIMITS,
   PROGRAMS,
   WALLET_SET_MESSAGE_PREFIX,
-  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import { findAgentAddress, findMetadataAddress, metadataKeyHash } from './pda';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import type { DetachedSigner } from './signers';
 
 type AccountMetaWithSigner = AccountMeta | AccountSignerMeta;
@@ -109,7 +108,7 @@ export async function setMetadataInstruction(
   asset: Address,
   key: string,
   value: Uint8Array,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ): Promise<RegistryInstruction> {
   assertByteLength('metadata key', utf8(key), LIMITS.metadataKeyBytes);
   assertByteLength('metadata value', value, LIMITS.metadataValueBytes);
@@ -187,7 +186,7 @@ export async function setAgentWalletInstructions(
   asset: Address,
   wallet: DetachedSigner,
   deadline: bigint,
-  program: Address = PROGRAMS.registry,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
 ): Promise<[Instruction, RegistryInstruction]> {
   const walletBytes = new Uint8Array(ADDRESS_ENCODER.encode(wallet.address));
   const message = walletSetMessage(

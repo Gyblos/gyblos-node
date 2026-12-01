@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./codec": "./src/codec.ts",
     "./constants": "./src/constants.ts",
+    "./registry": "./src/registry.ts",
     "./resolution": "./src/resolution.ts",
     "./resolution-rpc": "./src/resolution-rpc.ts"
   },

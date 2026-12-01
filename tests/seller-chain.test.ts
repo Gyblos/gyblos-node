@@ -15,7 +15,7 @@ import {
   DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
 } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, setupRole } from '@gyblos/node/roles';

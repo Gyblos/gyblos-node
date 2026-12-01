@@ -18,18 +18,17 @@ import {
 import { decodeBindingValue, nodeIdToBytes } from './binding';
 import { ByteReader, bytesEqual } from './bytes';
 import {
-  DEVNET_IDENTITY_REGISTRY,
   ED25519_LAYOUT,
   IDENTITY_ERROR_CODES,
   INSTRUCTION_DISCRIMINATORS,
   LIMITS,
   REGISTRATION_DEFAULTS,
   REGISTRATION_ERROR_LIMITS,
-  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import type { PreparedOwnerRegistration } from './owner-submission';
 import { composeMessage, registrationInstructions } from './registration';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 
 type RegistrationMessage = ReturnType<
   ReturnType<typeof getCompiledTransactionMessageDecoder>['decode']

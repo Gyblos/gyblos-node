@@ -12,12 +12,12 @@ import {
   type HomeEnvironment,
 } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { relayOrigins } from '@gyblos/transport-iroh/relay-origins';
 
 import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_SOURCES,
-  NODE_NETWORKS,
   NODE_SETTINGS,
 } from './constants';
 import type { NodeConfig } from './node-config';
@@ -58,7 +58,7 @@ function resolveLocation(resolution: Resolution, file: NodeConfig | undefined) {
   const network = resolution.choose(
     NODE_SETTINGS.NETWORK,
     [fileCandidate('node.network', file?.node.network)],
-    NODE_NETWORKS.DEVNET,
+    SOLANA_NETWORKS.DEVNET,
   );
   const home = resolution.choose(
     NODE_SETTINGS.HOME,

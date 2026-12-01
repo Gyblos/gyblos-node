@@ -10,7 +10,7 @@ import {
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
 } from '@gyblos/config';
-import type { SolanaNetwork } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import {
   CONTROL_CODES,
@@ -152,7 +152,6 @@ export async function startSeller(
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
     });
-    const { chain } = settings;
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
@@ -203,16 +202,16 @@ export async function startSeller(
     if (sellsPaid && payments) {
       await stage('payments');
       paid = await payments(config, {
-        network: chain.network,
+        network: settings.chain.network,
         maxSessions: settings.limits.maxSessions,
       });
       disposers.push(paid.close);
       const terms = paid.description;
       if (
-        terms.network !== chain.caip2 ||
+        terms.network !== settings.chain.caip2 ||
         terms.mint !== config.mint ||
         terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-        terms.treasury !== chain.feeTreasury ||
+        terms.treasury !== settings.chain.feeTreasury ||
         [terms.feePayer, terms.authorizer].includes(terms.payTo)
       )
         throw new NodeError(
@@ -332,7 +331,7 @@ export async function startSeller(
         : undefined,
       nodeId: config.nodeId,
       nodeSigner,
-      network: chain.caip2,
+      network: settings.chain.caip2,
       // Quotes name the payment server's own terms when selling paid; free quotes never use them.
       mint: paid?.description.mint ?? config.mint,
       payTo: paid?.description.payTo ?? config.payTo ?? owner.address,

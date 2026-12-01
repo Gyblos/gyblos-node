@@ -11,11 +11,9 @@ import {
 import { FINALIZED_COMMITMENT } from '@gyblos/config';
 
 import {
-  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_ERROR_CODES,
   IDENTITY_RESOLUTION_LIMITS,
   REGISTRATION_ERROR_LIMITS,
-  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import { estimateOwnerFunding } from './owner-cost';
@@ -28,6 +26,7 @@ import {
   simulateOwnerAfter,
   type SponsoredMessage,
 } from './registration';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import { detachedSignerFromKeyPair, type DetachedSigner } from './signers';
 
 export interface OwnerRegistrationInput {

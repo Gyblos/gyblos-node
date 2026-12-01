@@ -9,11 +9,8 @@ import {
   IDENTITY_LOOKUP_KINDS as K,
 } from '@gyblos/core/identity-policy';
 import { resolveOwner } from '@gyblos/identity';
-import {
-  DEVNET_REGISTRY,
-  PROGRAMS,
-  READ_LIMITS,
-} from '@gyblos/identity/constants';
+import { PROGRAMS, READ_LIMITS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 
 import { addClaimant, coreAssetBytes } from './support/identity-accounts';
 import { fixedSigner } from './support/identity-fixture';
@@ -30,8 +27,8 @@ void test('read-only resolution returns verified binding provenance using finali
       nodeId: state.nodeId,
       scope: {
         network: DEVNET,
-        program: PROGRAMS.registry,
-        collection: DEVNET_REGISTRY.collection,
+        program: DEVNET_IDENTITY_REGISTRY.program,
+        collection: DEVNET_IDENTITY_REGISTRY.collection,
       },
       binding: {
         nodeId: state.nodeId,
@@ -238,8 +235,16 @@ void test('malformed RPC account batches are unavailable and cannot create a rev
       [],
       [null],
       [null, null, null, null],
-      [{ owner: PROGRAMS.registry, data: ['', 'base58'] }, null, null],
-      [{ owner: PROGRAMS.registry, data: ['!!!', 'base64'] }, null, null],
+      [
+        { owner: DEVNET_IDENTITY_REGISTRY.program, data: ['', 'base58'] },
+        null,
+        null,
+      ],
+      [
+        { owner: DEVNET_IDENTITY_REGISTRY.program, data: ['!!!', 'base64'] },
+        null,
+        null,
+      ],
     ]) {
       state.state.batchValue = batchValue;
       const lookup = await readRegistryIdentity(state.rpc, state.nodeId);
@@ -268,19 +273,28 @@ void test('malformed registry scan envelopes are unavailable instead of missing 
       [
         {
           pubkey: state.accounts.metadata,
-          account: { owner: PROGRAMS.registry, data: ['', 'base58'] },
+          account: {
+            owner: DEVNET_IDENTITY_REGISTRY.program,
+            data: ['', 'base58'],
+          },
         },
       ],
       [
         {
           pubkey: state.accounts.metadata,
-          account: { owner: PROGRAMS.registry, data: ['!!!', 'base64'] },
+          account: {
+            owner: DEVNET_IDENTITY_REGISTRY.program,
+            data: ['!!!', 'base64'],
+          },
         },
       ],
       [
         {
           pubkey: 'PRIVATE_BAD_PUBKEY',
-          account: { owner: PROGRAMS.registry, data: ['', 'base64'] },
+          account: {
+            owner: DEVNET_IDENTITY_REGISTRY.program,
+            data: ['', 'base64'],
+          },
         },
       ],
       [
@@ -299,7 +313,10 @@ void test('malformed registry scan envelopes are unavailable instead of missing 
     state.state.programValue = [
       {
         pubkey: state.accounts.metadata,
-        account: { owner: PROGRAMS.registry, data: ['', 'base64'] },
+        account: {
+          owner: DEVNET_IDENTITY_REGISTRY.program,
+          data: ['', 'base64'],
+        },
       },
     ];
     assert.equal(

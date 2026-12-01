@@ -11,7 +11,7 @@ import { SOLANA_CHAINS } from '@gyblos/config/chain';
 import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
-} from '@gyblos/identity/constants';
+} from '@gyblos/identity/registry';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
 
 void test('registration state is private, locked and retains one asset across restart', async () => {
