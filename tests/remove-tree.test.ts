@@ -56,6 +56,27 @@ void test('a folder that still reports a deleted file retries like a lock', asyn
   assert.equal(calls, 2);
 });
 
+void test('the next attempt waits until the pause ends', async () => {
+  let calls = 0;
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const removing = removeTree(
+    '/synthetic/root',
+    async () => {
+      calls++;
+      if (calls < 2) throw locked('EBUSY');
+    },
+    () => paused,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 1);
+  release();
+  await removing;
+  assert.equal(calls, 2);
+});
+
 void test('an error that is not a lock fails at once', async () => {
   let calls = 0;
   await assert.rejects(
