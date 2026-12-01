@@ -243,7 +243,7 @@ Rate limits:
     share an entry) and `model`, in that order;
   - models, model catalog and network: the route alone;
   - uptime: `?node=<NodeId>`, however the query was spelled;
-  - network history: the effective `days`;
+  - network history: `start`, `end` and `cuts`, as the only accepted spelling;
   - offer history: `?node=<NodeId>` or `?model=<model>`, then the effective
     `days`;
   - GitHub claims: the route and the NodeId. A claim's new state can therefore
@@ -517,10 +517,12 @@ that start at its own midnight:
   `start` is at most 92 days before that, and there are at most 100 buckets (99
   cuts). Anything else, including a request without a window or with a `days`
   parameter, is `400 INVALID_QUERY`.
-- **UTC days.** For the last N UTC days (N at most 92), set `start` to the UTC
-  midnight N−1 days before today's, `cuts` to each later UTC midnight up to
-  today's and `end` to the end of the current hour: each bucket is one UTC day,
-  the last one today so far.
+- **UTC days.** For the last N UTC days (N at most 91), set `end` to the current
+  time rounded up to a whole hour (`ceil(now / 3600000) × 3600000`), `start` to
+  the UTC midnight N−1 days before the last UTC midnight before `end`, and
+  `cuts` to every UTC midnight after `start` and before `end`: each bucket is
+  one UTC day, the last one today so far (at exactly midnight, `end` is that
+  midnight and the last bucket is yesterday).
 - It is read from the [uptime](#uptime) rows, so it counts NodeIds with an
   accepted presence in each five-minute slot. That is close to, but not the same
   as, the online rule of `/v1/network`, which also needs a current catalog.
@@ -995,12 +997,16 @@ version keeps working while a migration applies, and a code rollback leaves the
 additions unused. Never edit an applied migration.
 
 `0014` goes the other way: first deploy the Worker that no longer reads or
-writes `discovery_network_days`, then apply `0014` to the remote database. A
-Worker older than that deploy still uses the table: with the table dropped, its
-daily summary fails (logging `DISCOVERY_NETWORK_ROLLUP_FAILED`), its `?days=`
-reads answer `503`, and its pruning stops before the hourly rows. So never apply
-`0014` before that deploy, and do not roll the Worker back past it once `0014`
-is applied.
+writes `discovery_network_days`, then apply `0014` to the remote database.
+Before that deploy, confirm that the deployed Explorer already asks for
+[windows](#network-history): an older one that sends `?days=` gets `400` and
+shows Sellers online as unavailable. A Worker older than that deploy still uses
+the table: with the table dropped, its daily summary fails (logging
+`DISCOVERY_NETWORK_ROLLUP_FAILED`), its `?days=` reads answer `503`, and its
+pruning stops before the hourly rows. So never apply `0014` before that deploy,
+and do not roll the Worker back past it once `0014` is applied; if an older
+Worker is ever needed again, first re-create the table with a new generated
+migration, with founder approval, and never edit `0014`.
 
 Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
@@ -1051,13 +1057,13 @@ its first catalog, of 1 and of 64 models (the most a record allows); the
 batch of 7 statements to the first new NodeId per minute per instance and is not
 counted above. `read.network` lists two online sellers. The read rows bypass the
 response cache, `read.offerHistory` asks for the longest window of one node and
-`read.networkWindow` for 90 days cut at UTC midnights. `cron.rollupHours` is a
-catch-up run that rolls up the most hours a run allows; a run with nothing to
-roll up sends one statement, and the scheduled heartbeat write and GitHub claim
-recheck are not counted. The counts come from a small synthetic dataset; rows
-read grow with the data. A full scan is a statement whose local SQLite plan has
-a `SCAN` step, which includes small tables and intermediate results such as a
-`WITH` clause, so the count flags a plan change rather than a cost by itself.
+`read.networkWindow` for 90 one-day buckets. `cron.rollupHours` is a catch-up
+run that rolls up the most hours a run allows; a run with nothing to roll up
+sends one statement, and the scheduled heartbeat write and GitHub claim recheck
+are not counted. The counts come from a small synthetic dataset; rows read grow
+with the data. A full scan is a statement whose local SQLite plan has a `SCAN`
+step, which includes small tables and intermediate results such as a `WITH`
+clause, so the count flags a plan change rather than a cost by itself.
 
 `tests/d1-load.test.ts` caps every operation at these counts, so a change that
 sends more statements, round trips, batches, bound parameters or full scans

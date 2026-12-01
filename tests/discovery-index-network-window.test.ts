@@ -363,7 +363,7 @@ eachStorage(
   },
 );
 
-void test('the scheduled run also rolls up hours', async (context) => {
+void test('the scheduled run rolls up hours and logs one code when their table is missing', async (context) => {
   const database = await createSqliteD1();
   if (!database) return context.skip('node:sqlite unavailable');
   const storage = createD1Storage(database);
