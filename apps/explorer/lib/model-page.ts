@@ -84,7 +84,7 @@ export function modelEvidence({
   const observed = exact(complete.models);
   const evidenced = modelEvidenced({
     listed: modelListed(discovery, model),
-    active: activity === true,
+    active: activity === true || Boolean(exact(collector.models)),
     priced: history.series.length > 0,
     observed: Boolean(observed),
     demanded:

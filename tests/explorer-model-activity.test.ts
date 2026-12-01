@@ -69,3 +69,28 @@ void test('a malformed answer fails rather than fabricating evidence', async () 
   serve({ models: 'not-an-array' });
   await assert.rejects(readExactModel(MODEL));
 });
+
+void test('a window leaderboard hit evidences activity when the exact lookup is negative', async () => {
+  const { modelEvidence } = await import('@gyblos/explorer/model-page');
+  const model = { modelId: 'rare-model', variant: null, quantization: null };
+  const base = {
+    model,
+    discovery: { models: [], sellers: [], error: 'x' },
+    complete: { models: [], days: [] },
+    history: { series: [] },
+  };
+  const hit = { models: [{ ...model }] };
+  assert.equal(
+    modelEvidence({ ...base, collector: hit, activity: false } as never)
+      .evidenced,
+    true,
+  );
+  assert.equal(
+    modelEvidence({
+      ...base,
+      collector: { models: [] },
+      activity: null,
+    } as never).evidenced,
+    false,
+  );
+});
