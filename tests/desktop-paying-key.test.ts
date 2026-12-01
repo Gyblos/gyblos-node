@@ -204,6 +204,40 @@ void test('a failed move keeps the plaintext key and a retry completes it', asyn
   await missing(keyFile);
 });
 
+function selects(value: string, address: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return (
+      !!parsed &&
+      typeof parsed === 'object' &&
+      Object.keys(parsed).sort().join(',') === 'address,mac,version' &&
+      'address' in parsed &&
+      parsed.address === address
+    );
+  } catch {
+    return false;
+  }
+}
+void test('a moved key that cannot become active keeps the plaintext key for the next unlock', async (context) => {
+  const { root, buyerHome, payer, keyFile, key } = await profile(context);
+  const protection = disposableProtection();
+  const original = await createWalletService(root, protection).summary();
+  const encrypt = protection.encrypt;
+  let fail = true;
+  protection.encrypt = async (value) => {
+    if (fail && selects(value, payer))
+      throw new Error('Synthetic secure storage failure.');
+    return encrypt(value);
+  };
+  const failed = await open(root, buyerHome, protection).activate();
+  assert.equal(failed.wallet.address, original.address);
+  assert.equal(await readFile(keyFile, 'utf8'), key);
+  fail = false;
+  const retried = await open(root, buyerHome, protection).activate();
+  assert.equal(retried.wallet.address, payer);
+  await missing(keyFile);
+});
+
 void test('a buyer key that cannot be read stays in place and never hides the wallet', async (context) => {
   const { root, buyerHome, payer, keyFile } = await profile(context);
   await writeFile(keyFile, '[1,2,3]');

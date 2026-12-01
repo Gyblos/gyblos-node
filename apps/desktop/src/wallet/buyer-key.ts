@@ -28,8 +28,14 @@ export async function adoptBuyerKey(
   } finally {
     legacy.bytes.fill(0);
   }
-  if (await paysFrom(buyer, legacy.address).catch(() => false))
-    await library.select(legacy.address, signal).catch(() => {});
+  if (
+    (await paysFrom(buyer, legacy.address).catch(() => false)) &&
+    !(await library.select(legacy.address, signal).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return;
   if (!signal.aborted)
     await removeBuyerKeyFile(buyer, legacy.address).catch(() => {});
 }

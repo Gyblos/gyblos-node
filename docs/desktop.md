@@ -329,10 +329,12 @@ key, one address and one backup.
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
   wallet, so the paying address and its funds do not change. `buyer.json` is
-  deleted only after the protected copy reads back with the same address. A file
-  that cannot be read, a failed import or a failed deletion leaves the file in
-  place without hiding the wallet's status; the next unlock tries again, and an
-  address already in the library is not imported twice.
+  deleted only after the protected copy reads back with the same address and,
+  when `role.json` names it, after it becomes the active wallet. A file that
+  cannot be read, a failed import, a failed selection or a failed deletion
+  leaves the file in place without hiding the wallet's status; the next unlock
+  tries again, and an address already in the library is not imported twice.
+  These failures write no diagnostic record.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
