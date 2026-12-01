@@ -223,3 +223,39 @@ void test('an empty wallet marker left by a failed setup is replaced on the next
   assert.equal(collection.wallet.status, WALLET_STATUS.READY);
   assert.ok(collection.wallet.address);
 });
+
+void test('a wallet action finishes only after the paying key reaches the buyer', async (context) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-paying-order-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  let release = () => {};
+  let changes = 0;
+  const session = createDesktopWalletSession(
+    join(home, 'gyblos-wallet'),
+    disposableProtection(),
+    {
+      approve: async () => true,
+      save: async () => null,
+      select: async () => null,
+    },
+    new AbortController().signal,
+    async () => true,
+    {
+      changed: () => {
+        changes++;
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      },
+    },
+  );
+  let finished = false;
+  const activation = session.activate().then(() => {
+    finished = true;
+  });
+  while (changes === 0) await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(finished, false);
+  release();
+  await activation;
+  assert.equal(finished, true);
+});
