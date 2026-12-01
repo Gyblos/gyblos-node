@@ -18,6 +18,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let incomplete = false;
   let loseSendReply = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
+  const calls: string[] = [];
   const rpc = {
     isBlockhashValid: (value: string) => ({
       send: async () => ({
@@ -25,12 +26,15 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
         value: vm.blockhashValid(value),
       }),
     }),
-    getGenesisHash: () => ({
-      send: async () =>
-        wrongGenesis
-          ? 'wrong'
-          : vm.network.slice('solana:'.length) + '111111111111',
-    }),
+    getGenesisHash: () => {
+      calls.push('getGenesisHash');
+      return {
+        send: async () =>
+          wrongGenesis
+            ? 'wrong'
+            : vm.network.slice('solana:'.length) + '111111111111',
+      };
+    },
     getSlot: () => ({ send: async () => vm.slot() }),
     getLatestBlockhash: () => ({
       send: async () => ({
@@ -40,39 +44,48 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
         },
       }),
     }),
-    getEpochInfo: (config: { commitment: string }) => ({
-      send: async () => {
-        assert.equal(config.commitment, 'finalized');
-        return { absoluteSlot: vm.slot(), blockHeight: vm.height() };
-      },
-    }),
+    getEpochInfo: (config: { commitment: string }) => {
+      calls.push('getEpochInfo');
+      return {
+        send: async () => {
+          assert.equal(config.commitment, 'finalized');
+          return { absoluteSlot: vm.slot(), blockHeight: vm.height() };
+        },
+      };
+    },
     minimumLedgerSlot: () => ({ send: async () => vm.history.oldestSlot }),
     getFirstAvailableBlock: () => ({ send: async () => vm.history.oldestSlot }),
     getSignaturesForAddress: (
       id: Address,
       config: { commitment: string; before?: string; limit: number },
-    ) => ({
-      send: async () => {
-        assert.equal(config.commitment, 'finalized');
-        const found = vm.history.signatures(
-          id,
-          incomplete ? undefined : config.before,
-          config.limit,
-        );
-        return incomplete && found.length
-          ? Array.from({ length: config.limit }, () => found[0])
-          : found;
-      },
-    }),
-    getAccountInfo: (id: Address, config: { commitment: string }) => ({
-      send: async () => {
-        assert.equal(config.commitment, 'finalized');
-        return {
-          value: await vm.accountInfo(address(id), vm.network),
-          context: { slot: vm.slot() },
-        };
-      },
-    }),
+    ) => {
+      calls.push('getSignaturesForAddress');
+      return {
+        send: async () => {
+          assert.equal(config.commitment, 'finalized');
+          const found = vm.history.signatures(
+            id,
+            incomplete ? undefined : config.before,
+            config.limit,
+          );
+          return incomplete && found.length
+            ? Array.from({ length: config.limit }, () => found[0])
+            : found;
+        },
+      };
+    },
+    getAccountInfo: (id: Address, config: { commitment: string }) => {
+      calls.push('getAccountInfo');
+      return {
+        send: async () => {
+          assert.equal(config.commitment, 'finalized');
+          return {
+            value: await vm.accountInfo(address(id), vm.network),
+            context: { slot: vm.slot() },
+          };
+        },
+      };
+    },
     getBlockTime: () => ({ send: async () => vm.blockTime() }),
     getSignatureStatuses: (signatures: Signature[]) => ({
       send: async () => ({
@@ -95,34 +108,38 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     getTransaction: (
       id: Signature,
       config: { encoding: string; commitment: string },
-    ) => ({
-      send: async () => {
-        assert.equal(config.commitment, 'finalized');
-        const found = vm.history.transaction(id);
-        if (!found) return null;
-        if (config.encoding === 'base64') {
-          const wire = vm.history.encodedTransaction(id);
-          return !wire || hideOriginal
-            ? null
-            : { ...found, transaction: [wire, 'base64'] };
-        }
-        if (!wrongFee) return found;
-        return {
-          ...found,
-          meta: {
-            ...found.meta,
-            postTokenBalances: found.meta.postTokenBalances.map((balance) =>
-              balance.owner === vm.fee.address
-                ? { ...balance, uiTokenAmount: { amount: '999999' } }
-                : balance,
-            ),
-          },
-        };
-      },
-    }),
+    ) => {
+      calls.push('getTransaction');
+      return {
+        send: async () => {
+          assert.equal(config.commitment, 'finalized');
+          const found = vm.history.transaction(id);
+          if (!found) return null;
+          if (config.encoding === 'base64') {
+            const wire = vm.history.encodedTransaction(id);
+            return !wire || hideOriginal
+              ? null
+              : { ...found, transaction: [wire, 'base64'] };
+          }
+          if (!wrongFee) return found;
+          return {
+            ...found,
+            meta: {
+              ...found.meta,
+              postTokenBalances: found.meta.postTokenBalances.map((balance) =>
+                balance.owner === vm.fee.address
+                  ? { ...balance, uiTokenAmount: { amount: '999999' } }
+                  : balance,
+              ),
+            },
+          };
+        },
+      };
+    },
   } as unknown as ReturnType<typeof createSolanaRpc>;
   return {
     rpc,
+    calls,
     beforeSend: (handler: (wire: string) => Promise<void>) => {
       outgoing = handler;
     },

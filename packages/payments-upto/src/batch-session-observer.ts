@@ -48,6 +48,7 @@ interface ObserverState {
   options: BatchObserverOptions;
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
+  provenOpening?: string;
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -61,21 +62,30 @@ async function context(state: ObserverState, external?: AbortSignal) {
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
-  const found = await beforeAbort(signal, () =>
-    history.signatures(record.channelId, tip.slot),
-  );
-  if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
-  return { signal, record, tip, signatures: found.signatures };
+  const scan = async () => {
+    const found = await beforeAbort(signal, () =>
+      history.signatures(record.channelId, tip.slot),
+    );
+    if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
+    return found.signatures;
+  };
+  let scanned: ReturnType<typeof scan> | undefined;
+  const signatures = () => (scanned ??= scan());
+  return { signal, record, tip, signatures };
 }
 async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
+  cached = false,
 ) {
   const { rpc } = state;
+  const key =
+    current.record.channelId + '\0' + canonicalJson(current.record.opening);
+  if (cached && state.provenOpening === key) return true;
   const expected = getTransactionDecoder().decode(
     Buffer.from(current.record.opening!.deposit.transaction, 'base64'),
   ).messageBytes;
-  for (const transaction of current.signatures) {
+  for (const transaction of await current.signatures()) {
     const found = await beforeAbort(current.signal, () =>
       rpc
         .getTransaction(signature(transaction), {
@@ -89,8 +99,10 @@ async function originalLanded(
     const decoded = getTransactionDecoder().decode(
       Buffer.from(found.transaction[0], 'base64'),
     );
-    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected)))
+    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected))) {
+      state.provenOpening = key;
       return true;
+    }
   }
   return false;
 }
@@ -153,7 +165,7 @@ async function settlement(
     observationSdk(rpc, current.signal),
     UPTO_FINAL_COMMITMENT,
   );
-  for (const transaction of current.signatures) {
+  for (const transaction of await current.signatures()) {
     const found = await beforeAbort(current.signal, () =>
       receipts.transfer({
         transaction,
@@ -196,15 +208,19 @@ export function batchSessionObserver(options: BatchObserverOptions) {
   return {
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
-      if (
-        channelId !== current.record.channelId ||
-        !(await originalLanded(state, current))
-      )
+      if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
       const found = await channel(state, current);
-      if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
-        return SESSION_STATES.OPEN;
-      if (await settlement(state, current)) return SESSION_STATES.CLOSED;
+      if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
+        if (await originalLanded(state, current, true))
+          return SESSION_STATES.OPEN;
+        return sessionFail(SESSION_CODES.UNVERIFIED);
+      }
+      if (
+        (await originalLanded(state, current)) &&
+        (await settlement(state, current))
+      )
+        return SESSION_STATES.CLOSED;
       return sessionFail(SESSION_CODES.UNVERIFIED);
     },
     async bound(channelId: string) {

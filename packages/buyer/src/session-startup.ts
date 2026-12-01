@@ -70,7 +70,12 @@ async function executePaidSession(
   current.throwIfAborted();
   await manager.preflight(quote, input, current);
   current.throwIfAborted();
-  await manager.checkChannel(quote, current, openingIntent, !!permission);
+  const checked = await manager.checkChannel(
+    quote,
+    current,
+    openingIntent,
+    !!permission,
+  );
   current.throwIfAborted();
   const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
@@ -90,6 +95,7 @@ async function executePaidSession(
           onDelta
             ? (text) => onDelta(text, winner.quote.offer.requestDigest)
             : undefined,
+          checked.channelId,
         ),
       ),
     );

@@ -203,6 +203,7 @@ async function execute<Remote extends BatchDestination>(
   signal: AbortSignal,
   lease: PoolLease,
   onDelta?: (text: string) => Promise<void>,
+  checkedChannelId?: string,
 ) {
   const extended = requiresAgentLimits(
     recountSessionInput(quote, input, state.options.meter).input,
@@ -245,6 +246,7 @@ async function execute<Remote extends BatchDestination>(
     input,
     signal,
     onDelta,
+    checkedChannelId,
   );
   if (!(await (await catalog(state)).resolve(entry.terms.sellerNodeId)))
     return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -304,6 +306,7 @@ async function run<Remote extends BatchDestination>(
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
   onDelta?: (text: string) => Promise<void>,
+  checkedChannelId?: string,
 ) {
   const id = quote.offer.nodeId;
   const lease = state.admission.enter(id, quote.offer.requestId);
@@ -315,7 +318,15 @@ async function run<Remote extends BatchDestination>(
   return state.admission.track(
     Promise.resolve().then(async () => {
       try {
-        return await execute(state, quote, input, current, lease, onDelta);
+        return await execute(
+          state,
+          quote,
+          input,
+          current,
+          lease,
+          onDelta,
+          checkedChannelId,
+        );
       } catch (error) {
         lease.running = false;
         if (lease.registered) {
@@ -388,7 +399,8 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       input: FreeExecutionBuildInput,
       signal: AbortSignal,
       onDelta?: (text: string) => Promise<void>,
-    ) => run(state, quote, input, signal, onDelta),
+      checkedChannelId?: string,
+    ) => run(state, quote, input, signal, onDelta, checkedChannelId),
     reconcile: (signal: AbortSignal) =>
       state.admission.maintain(() => summarize(state, signal, false)),
     settle: (signal: AbortSignal) =>

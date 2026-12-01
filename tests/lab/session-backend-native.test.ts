@@ -16,6 +16,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
@@ -114,6 +115,16 @@ void test(
       paths: sellerPaths,
     });
     assert.equal(await observer.opening(JSON.parse(payload)), true);
+    local.calls.length = 0;
+    for (let check = 0; check < 2; check++) {
+      assert.equal(
+        await observer.status(opened.channelId, signal),
+        SESSION_STATES.OPEN,
+      );
+      assert.equal(local.calls.includes('getSignaturesForAddress'), false);
+      assert.equal(local.calls.includes('getTransaction'), false);
+      local.calls.length = 0;
+    }
     assert.equal(await observer.closing(opened.channelId), false);
     const request = {
       requestId: '12'.repeat(16),

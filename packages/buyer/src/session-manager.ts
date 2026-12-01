@@ -281,6 +281,7 @@ function checkSelectedChannel(
       return buyerKeyFail(result.blocker);
     if (result.blocker)
       throw new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+    return result;
   };
 }
 function sessionAuthorization(
@@ -348,7 +349,9 @@ export function makeManager(
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
-    checkReusableChannel: checkChannel,
+    checkReusableChannel: async (quote, signal) => {
+      await checkChannel(quote, signal);
+    },
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
