@@ -7,12 +7,12 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 
 import { RUN_MODES } from '@gyblos/config';
-
 import {
   newerVersion,
   UPDATE,
   updateNotice,
-} from '../apps/node/src/cli-update';
+} from '@gyblos/node-app/cli-update';
+
 import {
   daemonReady,
   installUnit,

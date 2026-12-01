@@ -8,6 +8,7 @@
     "./init-file": "./src/init-file.ts",
     "./cli-service": "./src/cli-service.ts",
     "./cli-status": "./src/cli-status.ts",
+    "./cli-update": "./src/cli-update.ts",
     "./status-system": "./src/status-system.ts",
     "./constants": "./src/constants.ts",
     "./paypal-demo": "./src/paypal-demo.ts",
