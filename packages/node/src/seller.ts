@@ -5,7 +5,6 @@ import { EndpointTicket } from '@number0/iroh';
 
 import {
   DIAGNOSTICS,
-  PROTOCOL_FEE,
   ROLE_FILES,
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
@@ -53,7 +52,7 @@ import {
   roleSigner,
   type RoleConfig,
 } from './roles';
-import type { SellerPayments } from './seller-chain';
+import { assertSellerPaymentTerms, type SellerPayments } from './seller-chain';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   liveSellerOffer,
@@ -206,17 +205,7 @@ export async function startSeller(
         maxSessions: settings.limits.maxSessions,
       });
       disposers.push(paid.close);
-      const terms = paid.description;
-      if (
-        terms.network !== settings.chain.caip2 ||
-        terms.mint !== config.mint ||
-        terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-        terms.treasury !== settings.chain.feeTreasury ||
-        [terms.feePayer, terms.authorizer].includes(terms.payTo)
-      )
-        throw new NodeError(
-          NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID,
-        );
+      assertSellerPaymentTerms(paid.description, config.mint, settings.chain);
     }
     const sessions = paid?.sessions
       ? await startSellerSessionHost({

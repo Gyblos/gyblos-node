@@ -1,6 +1,6 @@
 import { PROTOCOL_FEE, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { solanaChain } from '@gyblos/config/chain';
+import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   createUptoRecipientAccounts,
@@ -24,6 +24,21 @@ export const readGenesis: GenesisReader = async (rpcUrl) =>
       .getGenesisHash()
       .send({ abortSignal: AbortSignal.timeout(GENESIS_READ_MS) }),
   );
+
+export function assertSellerPaymentTerms(
+  terms: PaymentDescription,
+  mint: string,
+  chain: SolanaChain,
+) {
+  if (
+    terms.network !== chain.caip2 ||
+    terms.mint !== mint ||
+    terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
+    terms.treasury !== chain.feeTreasury ||
+    [terms.feePayer, terms.authorizer].includes(terms.payTo)
+  )
+    throw new NodeError(NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID);
+}
 
 export interface SellerPayments {
   sessions: SellerSessionComposition;
