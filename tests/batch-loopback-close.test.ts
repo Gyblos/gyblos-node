@@ -5,23 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_OVER_IROH } from '@gyblos/transport-iroh/constants';
 
+import { batchDeferred } from './support/batch-deferred';
 import { batchLoopback } from './support/batch-loopback';
+import { within } from './support/test-deadline';
 
 const IDS = { buyerNodeId: 'a'.repeat(64), sellerNodeId: 'b'.repeat(64) };
 const SETTLE_MS = 5_000;
 const CONNECTED_MS = 100;
-
-function within<T>(work: Promise<T>) {
-  return Promise.race([
-    work,
-    new Promise<never>((_resolve, reject) => {
-      setTimeout(
-        () => reject(new Error('openBi never settled')),
-        SETTLE_MS,
-      ).unref();
-    }),
-  ]);
-}
 
 async function loopbackConnection() {
   const wire = await batchLoopback(
@@ -38,8 +28,8 @@ void test('a loopback stream still opening rejects when its connection closes', 
   const opening = connection.openBi();
   connection.close(HTTP_OVER_IROH.streamCloseCode, []);
   await assert.rejects(
-    within(opening),
-    /^Error: Synthetic (stream|connection) closed$/,
+    within(opening, SETTLE_MS),
+    /^Error: Synthetic stream closed$/,
   );
 });
 
@@ -48,7 +38,7 @@ void test('a closed loopback connection refuses new streams', async (t) => {
   t.after(wire.close);
   connection.close(HTTP_OVER_IROH.streamCloseCode, []);
   await assert.rejects(
-    within(connection.openBi()),
+    within(connection.openBi(), SETTLE_MS),
     /^Error: Synthetic connection closed$/,
   );
 });
@@ -57,6 +47,7 @@ void test('a loopback stream rejects when its connection closes during the serve
   const { wire, connection } = await loopbackConnection();
   const emit = Server.prototype.emit;
   const held: (() => void)[] = [];
+  const seen = batchDeferred<void>();
   Server.prototype.emit = function (
     this: Server,
     event: string | symbol,
@@ -64,6 +55,7 @@ void test('a loopback stream rejects when its connection closes during the serve
   ) {
     if (event !== 'connection') return emit.call(this, event, ...args);
     held.push(() => emit.call(this, event, ...args));
+    seen.resolve();
     return true;
   };
   t.after(async () => {
@@ -72,8 +64,11 @@ void test('a loopback stream rejects when its connection closes during the serve
     await wire.close();
   });
   const opening = connection.openBi();
-  while (!held.length) await delay(1);
+  await within(Promise.race([seen.promise, opening]), SETTLE_MS);
   await delay(CONNECTED_MS);
   connection.close(HTTP_OVER_IROH.streamCloseCode, []);
-  await assert.rejects(within(opening), /^Error: Synthetic stream closed$/);
+  await assert.rejects(
+    within(opening, SETTLE_MS),
+    /^Error: Synthetic stream closed$/,
+  );
 });
