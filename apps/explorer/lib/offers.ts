@@ -37,6 +37,22 @@ export function modelListed(
   );
 }
 
+export function modelEvidenced(evidence: {
+  listed: boolean;
+  active: boolean;
+  priced: boolean;
+  observed: boolean;
+  demanded: boolean;
+}): boolean {
+  return (
+    evidence.listed ||
+    evidence.active ||
+    evidence.priced ||
+    evidence.observed ||
+    evidence.demanded
+  );
+}
+
 export function modelHref(model: ModelIdentity, days?: RangeDays) {
   const slug = encodeURIComponent(modelKey(model))
     .replaceAll('~', '%7E')

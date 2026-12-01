@@ -40,12 +40,13 @@ import type {
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, percent, pricePerMtok } from '../../../lib/format';
 import { modelView } from '../../../lib/model-catalog';
-import { modelNow } from '../../../lib/model-page';
+import { modelEvidence, modelNow } from '../../../lib/model-page';
 import {
   getOfferPriceHistory,
   type OfferPriceHistory as PriceHistory,
 } from '../../../lib/offer-price-history';
 import {
+  modelEvidenced,
   modelFromSlug,
   modelHref,
   modelKey,
@@ -291,6 +292,16 @@ async function readModel(
   };
 }
 
+function UnlistedModel() {
+  return (
+    <PageFrame title="Model" crumb="Model">
+      <p className="text-sm text-muted">
+        Model not currently listed on the Gyblos network.
+      </p>
+    </PageFrame>
+  );
+}
+
 export default async function ModelPage({
   params,
   searchParams,
@@ -304,6 +315,8 @@ export default async function ModelPage({
   const days = rangeOf(query, 'models');
   const read = await readModel(model, days);
   const { discovery, range, complete, history, collector } = read;
+  const inputs = { model, discovery, collector, complete, history };
+  const { evidenced, observed } = modelEvidence(inputs);
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -314,16 +327,7 @@ export default async function ModelPage({
   const find = (models: readonly ModelStat[] | undefined) =>
     models?.find((item) => modelKey(item) === key);
   const stat = find(collector.models);
-  const evidenced =
-    modelListed(discovery, model) || Boolean(stat) || history.series.length > 0;
-  if (!evidenced)
-    return (
-      <PageFrame title="Model" crumb="Model">
-        <p className="text-sm text-muted">
-          Model not currently listed on the Gyblos network.
-        </p>
-      </PageFrame>
-    );
+  if (!evidenced) return <UnlistedModel />;
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
@@ -356,7 +360,7 @@ export default async function ModelPage({
           stat={stat}
           compared={read.recent ? find(read.recent.models) : null}
           previous={read.earlier ? find(read.earlier.models) : null}
-          observed={find(complete.models)}
+          observed={observed}
           days={complete.days}
           modelId={model.modelId}
         />

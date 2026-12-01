@@ -3,7 +3,12 @@ import test from 'node:test';
 
 import { addressLookup } from '@gyblos/explorer/address-lookup';
 import { addressHref } from '@gyblos/explorer/config';
-import { modelFromSlug, modelHref, modelListed } from '@gyblos/explorer/offers';
+import {
+  modelEvidenced,
+  modelFromSlug,
+  modelHref,
+  modelListed,
+} from '@gyblos/explorer/offers';
 import { directoryHref, rangeOf, readQuery } from '@gyblos/explorer/paging';
 import { sellerFace, sellerHref } from '@gyblos/explorer/seller-identity';
 import { pagePath } from '@gyblos/explorer/seller-page';
@@ -139,4 +144,23 @@ void test('a model absent from catalog and offers is unlisted, present ones are 
     ],
   } as never;
   assert.equal(modelListed(exactVariant, crafted), true);
+});
+
+void test('the evidence matrix renders on any exact positive signal and only then', () => {
+  const none = {
+    listed: false,
+    active: false,
+    priced: false,
+    observed: false,
+    demanded: false,
+  };
+  assert.equal(modelEvidenced(none), false);
+  for (const key of [
+    'listed',
+    'active',
+    'priced',
+    'observed',
+    'demanded',
+  ] as const)
+    assert.equal(modelEvidenced({ ...none, [key]: true }), true);
 });

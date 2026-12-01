@@ -1,9 +1,9 @@
-import type { ModelSide, NetworkDay } from './collector-shape';
+import type { ModelSide, ModelStat, NetworkDay } from './collector-shape';
 import { COVERAGE_NOTES, COVERAGE_STATES, DISPLAY, UNITS } from './constants';
 import type { OfferedModel, Seller } from './discovery';
 import type { Latency } from './latency';
 import type { OfferPriceSeries } from './offer-price-history';
-import { uptimeRatio } from './offers';
+import { modelEvidenced, modelKey, modelListed, uptimeRatio } from './offers';
 
 export interface ModelNow {
   sellers: number;
@@ -57,6 +57,42 @@ export function modelNow(
       ? uptimes.reduce((sum, ratio) => sum + ratio, 0) / uptimes.length
       : null,
   };
+}
+
+export function modelEvidence({
+  model,
+  discovery,
+  collector,
+  complete,
+  history,
+}: {
+  model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  };
+  discovery: Parameters<typeof modelListed>[0];
+  collector: { models: readonly ModelStat[] };
+  complete: { models: readonly ModelStat[]; days: readonly NetworkDay[] };
+  history: { series: readonly unknown[] };
+}): { evidenced: boolean; observed: ModelStat | undefined } {
+  const key = modelKey(model);
+  const exact = (models: readonly ModelStat[]) =>
+    models.find((item) => modelKey(item) === key);
+  const observed = exact(complete.models);
+  const evidenced = modelEvidenced({
+    listed: modelListed(discovery, model),
+    active: Boolean(exact(collector.models)),
+    priced: history.series.length > 0,
+    observed: Boolean(observed),
+    demanded:
+      model.variant === null &&
+      model.quantization === null &&
+      complete.days.some((row) =>
+        row.demand.some((entry) => entry.modelId === model.modelId),
+      ),
+  });
+  return { evidenced, observed };
 }
 
 export function demandPoints(days: readonly NetworkDay[], modelId: string) {

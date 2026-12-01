@@ -107,15 +107,9 @@ void test('an oversized body stream is cancelled rather than drained', async () 
 void test('the stats reader admits responses beyond the default cap through its own bound', async () => {
   const { readWindow } = await import('@gyblos/explorer/stats-window');
   const { rollingWindow } = await import('@gyblos/explorer/range');
-  const padded = `{"pad":"${'0'.repeat(1_500_000)}"}`;
-  serve(padded);
   const window = rollingWindow(7, Date.parse('2026-11-28T06:10:00Z'), 'UTC');
-  await assert.rejects(
-    readWindow('models', window),
-    (error: unknown) => {
-      assert.ok(error instanceof Error);
-      assert.ok(!/size/.test(error.message));
-      return true;
-    },
-  );
+  const envelope = `{"start":${window.start},"end":${window.end},"pad":"${'0'.repeat(1_500_000)}"}`;
+  serve(envelope);
+  const body = (await readWindow('models', window)) as { pad: string };
+  assert.equal(body.pad.length, 1_500_000);
 });
