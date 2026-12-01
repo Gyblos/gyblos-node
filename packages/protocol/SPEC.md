@@ -1021,8 +1021,11 @@ deadlines, with one active operation per process/role and no queue. Seller signi
 local persistence and confirmation together have 2 s. Uncancellable work remains
 tracked until settled; later receipt work is dropped meanwhile. Cancellation
 checks precede commits and late results are ignored. Shutdown aborts receipt
-work without waiting indefinitely. The buyer may make three metadata attempts
-on static not-found/busy/internal replies with a 40 ms delay, within its budget.
+work without waiting indefinitely. A seller that receives `receipt.get` for a
+receipt it is still signing or storing answers once that work finishes, within
+the same 500 ms budget, instead of with not-found; a receipt it is not storing
+is not-found at once. The buyer may make three metadata attempts on static
+not-found/busy/internal replies with a 40 ms delay, within its budget.
 It persists its first signed pair before confirming and reuses that exact pair
 after a lost acknowledgment. Conflicting buyer attestations never overwrite it.
 A failed or missing receipt never retries inference, changes the selected seller

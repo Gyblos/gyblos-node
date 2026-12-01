@@ -19,9 +19,9 @@ owned by the [protocol specification](../packages/protocol/SPEC.md).
    (`gyblos/receipt/1`, methods `receipt.get` and `receipt.confirm`). It checks
    the receipt against its own view of the execution, signs its observation and
    sends the pair back. Both roles store the countersigned pair. The seller
-   stores its receipt in the background after the answer, so while the seller
-   answers `RECEIPT_NOT_FOUND` the buyer keeps asking for as long as the seller
-   may take to store it.
+   stores its receipt in the background after the answer; a lookup that arrives
+   while that store is still running is answered when it finishes, within the
+   seller's 500 ms budget, instead of with `RECEIPT_NOT_FOUND`.
 3. **Upload.** In release builds, each role's uploader sends its pending
    receipts in signed batches to the metrics collector at
    `https://collector.gyblos.com/v1`.
