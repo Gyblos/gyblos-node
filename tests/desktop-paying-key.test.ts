@@ -238,6 +238,21 @@ void test('a moved key that cannot become active keeps the plaintext key for the
   await missing(keyFile);
 });
 
+void test('a buyer role that cannot be read keeps the plaintext key for the next unlock', async (context) => {
+  const { root, buyerHome, payer, keyFile, key } = await profile(context);
+  const rolePath = join(buyerHome, 'buyer', 'role.json');
+  const role = await readFile(rolePath, 'utf8');
+  await writeFile(rolePath, '{');
+  const protection = disposableProtection();
+  const failed = await open(root, buyerHome, protection).activate();
+  assert.notEqual(failed.wallet.address, payer);
+  assert.equal(await readFile(keyFile, 'utf8'), key);
+  await writeFile(rolePath, role);
+  const retried = await open(root, buyerHome, protection).activate();
+  assert.equal(retried.wallet.address, payer);
+  await missing(keyFile);
+});
+
 void test('a buyer key that cannot be read stays in place and never hides the wallet', async (context) => {
   const { root, buyerHome, payer, keyFile } = await profile(context);
   await writeFile(keyFile, '[1,2,3]');

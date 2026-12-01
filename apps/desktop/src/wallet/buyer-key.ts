@@ -28,8 +28,10 @@ export async function adoptBuyerKey(
   } finally {
     legacy.bytes.fill(0);
   }
+  const named = await paysFrom(buyer, legacy.address).catch(() => null);
+  if (named === null) return;
   if (
-    (await paysFrom(buyer, legacy.address).catch(() => false)) &&
+    named &&
     !(await library.select(legacy.address, signal).then(
       () => true,
       () => false,
