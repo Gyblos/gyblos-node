@@ -19,23 +19,23 @@ approval.
 Routes sit at the root of the index host. The client base URL is
 `https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL` in `@gyblos/config`).
 
-| Route                              | Purpose                                                                                                         |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                   |
-| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                      |
-| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                    |
-| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)).   |
-| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                              |
-| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                       |
-| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                          |
-| `GET /v1/network/history`          | Average and peak sellers online per UTC day or per window of whole hours ([Network history](#network-history)). |
-| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                   |
-| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                    |
-| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                       |
-| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).                 |
-| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                      |
-| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                               |
-| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                               |
+| Route                              | Purpose                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/records`                 | Publish one signed public v2 catalog, presence or withdrawal.                                                 |
+| `GET /v1/sellers`                  | List live sellers of one model, paged by an opaque cursor.                                                    |
+| `GET /v1/models`                   | List models from live sellers, ordered by seller count; no query parameters.                                  |
+| `GET /v1/models/catalog`           | The same list with each model's `family`, `lab`, `source` and `categories` ([Model catalog](#model-catalog)). |
+| `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                            |
+| `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                     |
+| `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                        |
+| `GET /v1/network/history`          | Average and peak sellers online per bucket of a window of whole hours ([Network history](#network-history)).  |
+| `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
+| `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
+| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
+| `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
+| `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
+| `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
+| `GET /v1/profile/<NodeId>`         | One seller's display name, with its signed claim.                                                             |
 
 Common behavior:
 
@@ -485,17 +485,20 @@ entry, because only the registry carries categories.
 
 ## Network history
 
-`GET /v1/network/history?days=7|30|90` (default 7; any other value or parameter
-is `400 INVALID_QUERY`, unless the query is a [window](#windows)) gives, for
-each UTC day oldest first, how many sellers were online on average and at peak:
+`GET /v1/network/history?start=<ms>&end=<ms>[&cuts=<ms>,<ms>…]` gives, for a
+window of whole hours split at the given cuts, how many sellers were online on
+average and at peak in each bucket, oldest first, so a client can ask for days
+that start at its own midnight:
 
 ```json
 {
-  "days": 7,
+  "start": 1795478400000,
+  "end": 1795564800000,
   "slotMs": 300000,
   "history": [
     {
-      "day": "2026-11-24",
+      "start": 1795478400000,
+      "end": 1795564800000,
       "state": "final",
       "averageOnline": 1.9861,
       "peak": 2,
@@ -504,73 +507,57 @@ each UTC day oldest first, how many sellers were online on average and at peak:
       "expectedSlots": 288
     }
   ],
-  "generatedAt": 1800000001000
+  "generatedAt": 1795600000000
 }
 ```
-
-- It is read from the [uptime](#uptime) rows, so it counts NodeIds with an
-  accepted presence in each five-minute slot. That is close to, but not the same
-  as, the online rule of `/v1/network`, which also needs a current catalog.
-- `nodeSlots` is the sum over the day's slots of the NodeIds seen in each;
-  `averageOnline` is `nodeSlots / expectedSlots`, rounded to four decimals, and
-  `peak` is the most NodeIds seen in one slot.
-- `state` is `final` for a past day already summarized, `partial` for today
-  (counted live, `expectedSlots` is the slots so far, the current one included),
-  and `pending` for a past day not summarized yet (every number but
-  `expectedSlots` is `null`).
-- `coveredSlots` counts the slots vouched for by the ten-minute cron, which
-  writes a heartbeat (`discovery_index_heartbeat`, one row per hour with one bit
-  per slot) for its own slot and the one before. It shows that the scheduled run
-  happened, not that every request was served. An empty covered slot is a zero;
-  an uncovered one is unknown. Days before the heartbeat was deployed have
-  `coveredSlots: 0`.
-- **Daily summary.** After its heartbeat, each cron run summarizes up to four
-  missing past days of the last 90, newest first, into `discovery_network_days`
-  (one row per day). A day is summarized by the first run at least 15 minutes
-  after it ends, which is the 00:20 UTC run on schedule. The 00:00 run already
-  vouches for the day's last slot, so a run up to 15 minutes late still lands
-  before the summary, which is final. After a deploy, the 90 days fill in within
-  about four hours.
-- Failures log only the static codes `DISCOVERY_HEARTBEAT_FAILED` or
-  `DISCOVERY_NETWORK_ROLLUP_FAILED` (once per failed daily or hourly summary).
-  Heartbeat and summary rows are pruned with the uptime rows, after them, so a
-  missing table never stops uptime pruning.
-- **Cost.** One cache miss reads at most 90 summary rows, plus today's uptime
-  rows (one per NodeId and hour seen today) and at most 24 heartbeat rows. A
-  cron run reads the same for at most four past days.
-
-### Windows
-
-`GET /v1/network/history?start=<ms>&end=<ms>[&cuts=<ms>,<ms>…]` answers the same
-numbers for any window of whole hours, split at the given cuts, so a client can
-ask for days that start at its own midnight:
 
 - Every instant is a multiple of one hour (`3600000`), written without leading
   zeros, and the parameters come in exactly that order; points are strictly
   increasing, `end` is at most the end of the current hour (`end - 1h < now`),
   `start` is at most 92 days before that, and there are at most 100 buckets (99
-  cuts). Anything else, including `days` next to them, is `400 INVALID_QUERY`.
-- The answer has `start`, `end`, `slotMs`, `generatedAt` and one `history` entry
-  per bucket, oldest first, with `start` and `end` in place of `day` and the
-  same fields as a day. `expectedSlots` counts the bucket's slots up to the
-  current one, included.
+  cuts). Anything else, including a request without a window or with a `days`
+  parameter, is `400 INVALID_QUERY`.
+- **UTC days.** For the last N UTC days (N at most 92), set `start` to the UTC
+  midnight N−1 days before today's, `cuts` to each later UTC midnight up to
+  today's and `end` to the end of the current hour: each bucket is one UTC day,
+  the last one today so far.
+- It is read from the [uptime](#uptime) rows, so it counts NodeIds with an
+  accepted presence in each five-minute slot. That is close to, but not the same
+  as, the online rule of `/v1/network`, which also needs a current catalog.
+- `nodeSlots` is the sum over the bucket's slots of the NodeIds seen in each;
+  `averageOnline` is `nodeSlots / expectedSlots`, rounded to four decimals, and
+  `peak` is the most NodeIds seen in one slot. `expectedSlots` counts the
+  bucket's slots up to the current one, included.
 - `state` is `final` for a bucket that ended at least 15 minutes ago, `partial`
   for one still running or settling, and `pending` when any of its hours is
   neither summarized nor counted live (every number but `expectedSlots` is
   `null`).
-- **Hourly summary.** Each cron run, after the daily summary, summarizes the
-  newest run of missing settled hours of the last 92 days, up to 96 of them,
-  into `discovery_network_hours` (one row per hour), so on schedule it reads and
-  writes one hour. After a deploy, the 92 days fill in within about four hours.
-  The summaries of a UTC day add up to its daily row.
+- `coveredSlots` counts the slots vouched for by the ten-minute cron, which
+  writes a heartbeat (`discovery_index_heartbeat`, one row per hour with one bit
+  per slot) for its own slot and the one before. It shows that the scheduled run
+  happened, not that every request was served. An empty covered slot is a zero;
+  an uncovered one is unknown. Hours before the heartbeat was deployed have
+  `coveredSlots: 0`.
+- **Hourly summary.** Each cron run, after its heartbeat, summarizes the newest
+  run of missing settled hours of the last 92 days, up to 96 of them, into
+  `discovery_network_hours` (one row per hour), so on schedule it reads and
+  writes one hour. An hour is summarized by the first run at least 15 minutes
+  after it ends, which is the :20 run on schedule; the :00 run already vouches
+  for the hour's last slot, so a run up to 15 minutes late still lands before
+  the summary, which is final. After a deploy, the 92 days fill in within about
+  four hours.
 - **Live hours.** The hours at the end of a window that have no summary yet, at
   most 24, are counted live: on schedule, the current hour (when the window
   reaches it) and the one before it until the :20 run, and more when the cron is
   late, so a stalled cron does not blank the current day. Any other hour without
   a summary makes its bucket `pending`.
+- Failures log only the static codes `DISCOVERY_HEARTBEAT_FAILED` or
+  `DISCOVERY_NETWORK_ROLLUP_FAILED` (once per failed hourly summary). Heartbeat
+  and summary rows are pruned with the uptime rows, after them, so a missing
+  table never stops uptime pruning.
 - **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime rows
   (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
-  one or two. A cron run also reads the hourly rows of the last 92 days and the
+  one or two. A cron run reads the hourly rows of the last 92 days and the
   uptime and heartbeat rows of the hours it summarizes.
 
 ## Offer history
@@ -961,7 +948,7 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Adds                                                                                     |
+| Migration                     | Change                                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
 | `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
@@ -976,6 +963,7 @@ Migrations, applied in order:
 | `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
 | `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
 | `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                |
+| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.   |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1001,9 +989,18 @@ whose body holds only reviewed data statements.
 
 Apply a migration before deploying code that needs it, and apply it to the
 remote database only with founder approval. Each migration adds tables, columns
-(with defaults) or indexes; `0002` also drops one unused index. The running
-version therefore keeps working while a migration applies, and a code rollback
-leaves the additions unused. Never edit an applied migration.
+(with defaults) or indexes, except that `0002` also drops one unused index and
+`0014` drops the `discovery_network_days` table. For additions, the running
+version keeps working while a migration applies, and a code rollback leaves the
+additions unused. Never edit an applied migration.
+
+`0014` goes the other way: first deploy the Worker that no longer reads or
+writes `discovery_network_days`, then apply `0014` to the remote database. A
+Worker older than that deploy still uses the table: with the table dropped, its
+daily summary fails (logging `DISCOVERY_NETWORK_ROLLUP_FAILED`), its `?days=`
+reads answer `503`, and its pruning stops before the hourly rows. So never apply
+`0014` before that deploy, and do not roll the Worker back past it once `0014`
+is applied.
 
 Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
@@ -1037,15 +1034,15 @@ statements, round trips (direct statements plus batches), batches, the most
 bound parameters in one statement (D1 refuses more than 100) and full scans:
 
 ```text
-operation            statements  round trips  batches  max params  full scans
--------------------  ----------  -----------  -------  ----------  ----------
-publish.catalog1     11          3            1        18          3
-publish.catalog64    11          3            1        68          3
-read.network         7           7            0        5           7
-read.models          1           1            0        5           1
-read.offerHistory    2           2            0        4           1
-read.networkHistory  3           3            0        14          0
-cron.rollup          13          13           0        14          0
+operation           statements  round trips  batches  max params  full scans
+------------------  ----------  -----------  -------  ----------  ----------
+publish.catalog1    11          3            1        18          3
+publish.catalog64   11          3            1        68          3
+read.network        7           7            0        5           7
+read.models         1           1            0        5           1
+read.offerHistory   2           2            0        4           1
+read.networkWindow  3           3            0        14          0
+cron.rollupHours    99          4            1        14          0
 ```
 
 `publish.catalog1` and `publish.catalog64` are a registered NodeId publishing
@@ -1054,13 +1051,13 @@ its first catalog, of 1 and of 64 models (the most a record allows); the
 batch of 7 statements to the first new NodeId per minute per instance and is not
 counted above. `read.network` lists two online sellers. The read rows bypass the
 response cache, `read.offerHistory` asks for the longest window of one node and
-`read.networkHistory` for 90 days. `cron.rollup` is a catch-up run that rolls up
-the most days a run allows; a run with nothing to roll up sends one statement,
-and the scheduled heartbeat write and GitHub claim recheck are not counted. The
-counts come from a small synthetic dataset; rows read grow with the data. A full
-scan is a statement whose local SQLite plan has a `SCAN` step, which includes
-small tables and intermediate results such as a `WITH` clause, so the count
-flags a plan change rather than a cost by itself.
+`read.networkWindow` for 90 days cut at UTC midnights. `cron.rollupHours` is a
+catch-up run that rolls up the most hours a run allows; a run with nothing to
+roll up sends one statement, and the scheduled heartbeat write and GitHub claim
+recheck are not counted. The counts come from a small synthetic dataset; rows
+read grow with the data. A full scan is a statement whose local SQLite plan has
+a `SCAN` step, which includes small tables and intermediate results such as a
+`WITH` clause, so the count flags a plan change rather than a cost by itself.
 
 `tests/d1-load.test.ts` caps every operation at these counts, so a change that
 sends more statements, round trips, batches, bound parameters or full scans
