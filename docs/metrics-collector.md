@@ -1029,8 +1029,10 @@ activity that day has no row.
   so they are not counted.
 
 The explorer reads these aggregates through `GET /v1/stats/chain` (see
-[Chain stats](#chain-stats)). There is no mainnet treasury, and nothing
-reconciles paid receipts against settled amounts: no node signs paid receipt v2.
+[Chain stats](#chain-stats)). The collector reads devnet only, so it does not
+count the mainnet fee treasury (see
+[the network facts](configuration.md#network)), and nothing reconciles paid
+receipts against settled amounts: no node signs paid receipt v2.
 
 ## Order of checks
 

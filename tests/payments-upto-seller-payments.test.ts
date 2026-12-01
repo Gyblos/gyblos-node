@@ -146,7 +146,7 @@ void test('a deposit that is not a valid channel open is refused before any tran
   }
 });
 
-void test('mainnet seller is disabled before opening a ledger or sending', async () => {
+void test('a mainnet seller on a devnet RPC is refused before opening a ledger or sending', async () => {
   const { root, options, sent } = await setup();
   try {
     await assert.rejects(

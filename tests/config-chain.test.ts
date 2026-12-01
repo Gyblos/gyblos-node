@@ -20,6 +20,7 @@ import { UPTO_PROGRAM } from 'x402-upto-metered';
 import {
   chainForCaip2,
   gyblosFeeTreasury,
+  MAINNET_GYBLOS_TREASURY,
   SOLANA_CHAINS,
   SOLANA_NETWORKS,
   solanaChain,
@@ -57,7 +58,11 @@ void test('each network takes its CAIP-2, USDC mint and default RPC from the SDK
 
 void test('the Gyblos fee treasury is chosen by network and refused where none is configured', () => {
   assert.equal(gyblosFeeTreasury(SOLANA_DEVNET_CAIP2), DEVNET_GYBLOS_TREASURY);
-  assert.equal(gyblosFeeTreasury(SOLANA_MAINNET_CAIP2), DEVNET_GYBLOS_TREASURY);
+  assert.equal(
+    gyblosFeeTreasury(SOLANA_MAINNET_CAIP2),
+    '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy',
+  );
+  assert.equal(MAINNET_GYBLOS_TREASURY, DEVNET_GYBLOS_TREASURY);
   for (const network of [SOLANA_TESTNET_CAIP2, 'solana:unknown', ''])
     assert.equal(gyblosFeeTreasury(network), undefined);
   assert.notEqual(

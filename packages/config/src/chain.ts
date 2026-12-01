@@ -21,6 +21,9 @@ import {
 
 export { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 
+export const MAINNET_GYBLOS_TREASURY =
+  '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
+
 export const SOLANA_CHAINS = {
   [SOLANA_NETWORKS.DEVNET]: {
     network: SOLANA_NETWORKS.DEVNET,
@@ -40,7 +43,7 @@ export const SOLANA_CHAINS = {
     rpcUrl: MAINNET_RPC_URL,
     channelProgram: CHANNEL_PROGRAM,
     identityRegistry: IDENTITY_REGISTRY_MAINNET,
-    feeTreasury: DEVNET_GYBLOS_TREASURY,
+    feeTreasury: MAINNET_GYBLOS_TREASURY,
   },
 } as const;
 export type SolanaChain = (typeof SOLANA_CHAINS)[SolanaNetwork];
