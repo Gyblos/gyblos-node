@@ -167,6 +167,32 @@ function tokenBalanceOwners(rawSettle: unknown): string[] {
   return owners;
 }
 
+function lamportsOf(rawSettle: unknown, pubkey: string): [number, number] {
+  if (typeof rawSettle !== 'object' || rawSettle === null)
+    throw new Error('fixture: not an object');
+  const row = new Map(Object.entries(rawSettle));
+  const transaction = objectField(row, 'transaction');
+  const message = objectField(transaction, 'message');
+  const keys = objectRows(message.get('accountKeys'), 'accountKeys');
+  const index = keys.findIndex((key) => key.get('pubkey') === pubkey);
+  if (index < 0) throw new Error(`fixture: ${pubkey} not an account key`);
+  const meta = objectField(row, 'meta');
+  const pre = meta.get('preBalances');
+  const post = meta.get('postBalances');
+  if (!Array.isArray(pre) || !Array.isArray(post))
+    throw new Error('fixture: balances missing');
+  const before = pre[index];
+  const after = post[index];
+  if (
+    typeof before !== 'number' ||
+    typeof after !== 'number' ||
+    !Number.isSafeInteger(before) ||
+    !Number.isSafeInteger(after)
+  )
+    throw new Error('fixture: balance not an integer');
+  return [before, after];
+}
+
 void test('the surplus-sweep pair carries token dust the floored shares cannot divide', () => {
   const fixture = sweepFixture();
   const denominator = BigInt(PAYMENT_BINDING.bpsDenominator);
@@ -239,11 +265,22 @@ void test('the curated pair matches the raw finalized devnet transactions', asyn
     ]),
   );
   const owners = tokenBalanceOwners(rawSettle);
-  for (const recipient of fixture.recipients)
+  for (const recipient of fixture.recipients) {
     assert.ok(
       !owners.includes(recipient.owner),
       `recipient ${recipient.owner} had no token account: its share was redirected`,
     );
+    const recipientTokenAccount = await uptoTokenAccount(
+      recipient.owner,
+      fixture.mint,
+      TOKEN_PROGRAM_ADDRESS,
+    );
+    assert.deepEqual(
+      lamportsOf(rawSettle, recipientTokenAccount),
+      [0, 0],
+      `recipient token account of ${recipient.owner} never existed on chain`,
+    );
+  }
   const treasuryTokenAccount = await uptoTokenAccount(
     fixture.programTreasuryOwner,
     fixture.mint,
