@@ -5,7 +5,11 @@ import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
-import { bindBuyerPayer, memoryBuyerPayer } from '@gyblos/node/buyer-payer';
+import {
+  bindBuyerPayer,
+  keylessBuyerRole,
+  memoryBuyerPayer,
+} from '@gyblos/node/buyer-payer';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -48,8 +52,9 @@ export async function startBuyerWorker() {
       startDesktopBuyer(
         {
           environment: process.env,
-          prepareRole: () =>
+          prepareRole: keylessBuyerRole(process.env, () =>
             setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+          ),
         },
         (options) =>
           startBuyer({

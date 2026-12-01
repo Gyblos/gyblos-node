@@ -14,23 +14,24 @@ import test from 'node:test';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { createSessionPreflight } from '@gyblos/buyer/session-requirements';
-import { DEVNET_USDC } from '@gyblos/config';
+import { buyerApiKeyPathsIn, DEVNET_USDC } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import {
   bindBuyerPayer,
+  keylessBuyerRole,
   memoryBuyerPayer,
   readBuyerKeyFile,
   removeBuyerKeyFile,
 } from '@gyblos/node/buyer-payer';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { loadRole } from '@gyblos/node/roles';
+import { loadRole, setupRole } from '@gyblos/node/roles';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
-import { setupBuyer } from './support/buyer-home';
+import { inHome, setupBuyer } from './support/buyer-home';
 
 async function buyerHome(context: { after(fn: () => Promise<void>): void }) {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-buyer-payer-'));
@@ -77,12 +78,63 @@ void test('the payer is rebound only after the plaintext key leaves the buyer ho
   assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, other.address);
 });
 
+void test('API keys keep the payer they were issued for', async (context) => {
+  const own = await buyerHome(context);
+  const other = await buyerHome(context);
+  await removeBuyerKeyFile(own.environment, own.address);
+  await writeFile(buyerApiKeyPathsIn(own.environment).state, '{}');
+  await assert.rejects(bindBuyerPayer(own.environment, other.address));
+  const role = await loadRole(P2P_ROLES.BUYER, own.environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, own.address);
+});
+
+void test('an open channel keeps the payer that funded it', async (t) => {
+  const rig = await sessionRig();
+  t.after(async () => {
+    await rig.dispose();
+    await rm(rig.root, { recursive: true, force: true });
+  });
+  await rig.open();
+  const environment = { GYBLOS_HOME: rig.root };
+  const own = await setupBuyer(rig.root, DEVNET_USDC);
+  const other = await buyerHome(t);
+  await removeBuyerKeyFile(environment, own);
+  await assert.rejects(bindBuyerPayer(environment, other.address));
+  const role = await loadRole(P2P_ROLES.BUYER, environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, own);
+});
+
+void test('a new desktop buyer role keeps no key file, but an existing key file stays', async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-keyless-buyer-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const fresh = join(directory, 'fresh');
+  const role = await inHome(fresh, () =>
+    keylessBuyerRole({ GYBLOS_HOME: fresh }, () =>
+      setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+    )(),
+  );
+  assert.equal(role.role, P2P_ROLES.BUYER);
+  await assert.rejects(access(join(fresh, 'buyer', 'buyer.json')), {
+    code: 'ENOENT',
+  });
+  const existing = await buyerHome(context);
+  await inHome(existing.environment.GYBLOS_HOME, () =>
+    keylessBuyerRole(existing.environment, () =>
+      setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+    )(),
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(existing.keyFile, 'utf8')),
+    existing.key,
+  );
+});
+
 void test('payment state the buyer cannot read keeps the current payer', async (context) => {
   const own = await buyerHome(context);
   const other = await buyerHome(context);
   await removeBuyerKeyFile(own.environment, own.address);
   const paths = batchSessionPathsIn(own.environment, P2P_ROLES.BUYER);
-  await mkdir(paths.directory, { recursive: true });
+  await mkdir(paths.directory, { recursive: true, mode: 0o700 });
   await writeFile(paths.state, '{"synthetic":"unreadable"}');
   await assert.rejects(bindBuyerPayer(own.environment, other.address));
   const role = await loadRole(P2P_ROLES.BUYER, own.environment);

@@ -3,6 +3,7 @@ import { lstat, unlink } from 'node:fs/promises';
 import { createKeyPairSignerFromBytes } from '@solana/kit';
 
 import {
+  buyerApiKeyPathsIn,
   KEY_LIMITS,
   ROLE_FILES,
   ROLE_KEY_FILES,
@@ -14,7 +15,6 @@ import {
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import {
-  batchSessionTerminal,
   inspectBatchPool,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
@@ -23,11 +23,12 @@ import { saveJson } from '@gyblos/runtime';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { PaidBuyerError } from './buyer-paid-error';
+import { withStoppedBuyer } from './buyer-runtime';
 import { configurationAddress } from './configuration';
 import { NODE_ERROR_CODES, PAID_BUYER_CODES } from './constants';
 import { NodeError } from './errors';
 import { privateBytes } from './role-key-file';
-import { loadRole, type roleSigner } from './roles';
+import { loadRole, type RoleConfig, type roleSigner } from './roles';
 
 type BuyerSigner = Awaited<ReturnType<typeof roleSigner>>;
 export type BuyerPayer = () => Promise<BuyerSigner>;
@@ -57,14 +58,13 @@ async function withBuyerLock<T>(
     await lock.release();
   }
 }
-async function livePayments(environment: HomeEnvironment) {
-  const single = await inspectBatchSession(
-    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-  );
-  if (single && !batchSessionTerminal(single)) return true;
-  return (await inspectBatchPool(batchPoolPathsIn(environment))).some(
-    (entry) =>
-      !entry.stored || entry.uncertain || !batchSessionTerminal(entry.stored),
+async function paymentRecords(environment: HomeEnvironment) {
+  return (
+    (await present(buyerApiKeyPathsIn(environment).state)) ||
+    (await inspectBatchSession(
+      batchSessionPathsIn(environment, P2P_ROLES.BUYER),
+    )) !== undefined ||
+    (await inspectBatchPool(batchPoolPathsIn(environment))).length > 0
   );
 }
 function keyBytes(value: unknown) {
@@ -94,34 +94,51 @@ export async function readBuyerKeyFile(environment: HomeEnvironment) {
   }
 }
 
+async function discardKeyFile(environment: HomeEnvironment, address: string) {
+  const current = await readBuyerKeyFile(environment);
+  if (!current) return;
+  current.bytes.fill(0);
+  if (current.address !== address)
+    throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
+  await unlink(keyFile(environment));
+}
+
 export function removeBuyerKeyFile(
   environment: HomeEnvironment,
   address: string,
 ) {
-  return withBuyerLock(environment, async () => {
-    const current = await readBuyerKeyFile(environment);
-    if (!current) return;
-    current.bytes.fill(0);
-    if (current.address !== address)
-      throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
-    await unlink(keyFile(environment));
-  });
+  return withBuyerLock(environment, () => discardKeyFile(environment, address));
+}
+
+export function keylessBuyerRole(
+  environment: HomeEnvironment,
+  prepare: () => Promise<RoleConfig>,
+) {
+  return async () => {
+    const existed = await present(keyFile(environment));
+    const role = await prepare();
+    if (!existed && role.role === P2P_ROLES.BUYER)
+      await discardKeyFile(environment, role.buyer);
+    return role;
+  };
 }
 
 export function bindBuyerPayer(environment: HomeEnvironment, payer: string) {
   const code = NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID;
-  return withBuyerLock(environment, async () => {
-    const buyer = configurationAddress(payer, code);
-    if (await present(keyFile(environment))) throw new NodeError(code);
-    const role = await loadRole(P2P_ROLES.BUYER, environment);
-    if (role.role !== P2P_ROLES.BUYER) throw new NodeError(code);
-    if (role.buyer === buyer) return;
-    if (await livePayments(environment)) throw new NodeError(code);
-    await saveJson(
-      rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
-      { ...role, buyer },
-    );
-  });
+  return withStoppedBuyer(environment, () =>
+    withBuyerLock(environment, async () => {
+      const buyer = configurationAddress(payer, code);
+      if (await present(keyFile(environment))) throw new NodeError(code);
+      const role = await loadRole(P2P_ROLES.BUYER, environment);
+      if (role.role !== P2P_ROLES.BUYER) throw new NodeError(code);
+      if (role.buyer === buyer) return;
+      if (await paymentRecords(environment)) throw new NodeError(code);
+      await saveJson(
+        rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
+        { ...role, buyer },
+      );
+    }),
+  );
 }
 
 export function memoryBuyerPayer(environment: HomeEnvironment) {
