@@ -185,9 +185,13 @@ eachStorage(
   },
 );
 
-eachStorage('the days parameter is strict', async ({ call, clock }) => {
+eachStorage('a request without a window is rejected', async ({ call, clock }) => {
   clock.now = NOW;
   for (const query of [
+    '',
+    '?days=7',
+    '?days=30',
+    '?days=90',
     '?days=8',
     '?days=07',
     '?days=',
