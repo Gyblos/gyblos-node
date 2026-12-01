@@ -43,7 +43,8 @@
     "./sellers-online": "./lib/sellers-online.ts",
     "./stats-window": "./lib/stats-window.ts",
     "./time-zone": "./lib/time-zone.ts",
-    "./usage": "./lib/usage.ts"
+    "./usage": "./lib/usage.ts",
+    "./validate": "./lib/validate.ts"
   },
   "scripts": {
     "dev": "node scripts/build-registry.ts && next dev --port 4190",

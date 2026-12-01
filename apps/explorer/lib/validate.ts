@@ -27,6 +27,12 @@ export function num(value: unknown, where: string): number {
     throw new SourceShapeError(where);
   return value;
 }
+const MAX_EPOCH_MS = 8.64e15;
+export function timestamp(value: unknown, where: string): number {
+  const read = num(value, where);
+  if (Math.abs(read) > MAX_EPOCH_MS) throw new SourceShapeError(where);
+  return read;
+}
 export const nullable = <T>(
   value: unknown,
   read: (present: unknown) => T,
