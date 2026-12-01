@@ -209,6 +209,36 @@ void test('one batch preserves same-sequence conflict ordering', async () => {
     await home.close();
   }
 });
+void test('cross-catalog presence forks are blocked in either batch order', async () => {
+  for (const reverse of [false, true]) {
+    const home = await discoveryHome();
+    const run = await discoveryRun();
+    try {
+      const newer = {
+        ...run.known,
+        catalog: { ...run.known.catalog, sequence: 9 },
+        presence: { ...run.known.presence!, sequence: 10 },
+      };
+      const older = {
+        ...run.known,
+        catalog: { ...run.known.catalog, sequence: 8 },
+        presence: {
+          ...run.known.presence!,
+          sequence: 10,
+          issuedAt: run.known.presence!.issuedAt + 1,
+        },
+      };
+      await home.state.observeMany(reverse ? [older, newer] : [newer, older]);
+      const eligible = (state: typeof home.state) =>
+        state.eligible(run.config.sellers, run.context.now()).length;
+      assert.equal(eligible(home.state), 0);
+      assert.equal(eligible(await buyerDiscoveryState(home.environment)), 0);
+    } finally {
+      await run.wire.close();
+      await home.close();
+    }
+  }
+});
 void test('withdrawal tombstones survive restart and expiry; only a later catalog reopens the node', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();

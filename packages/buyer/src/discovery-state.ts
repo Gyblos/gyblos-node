@@ -107,7 +107,13 @@ export function mergeDiscoveryRow(
     };
   if (held.owner !== incoming.owner)
     return rotateDiscoveryOwner(held, incoming, allowOwnerChange);
-  if (incoming.catalogSequence < held.catalogSequence)
+  const catalogFork =
+    incoming.catalogSequence === held.catalogSequence &&
+    incoming.catalogDigest !== held.catalogDigest;
+  const presenceFork =
+    incoming.highWater === held.highWater &&
+    incoming.presenceDigest !== held.presenceDigest;
+  if (!catalogFork && !presenceFork && incoming.catalogSequence < held.catalogSequence)
     return {
       row:
         incoming.highWater > held.highWater
@@ -123,13 +129,6 @@ export function mergeDiscoveryRow(
           : held,
       accepted: false,
     };
-  const catalogFork =
-    incoming.catalogSequence === held.catalogSequence &&
-    incoming.catalogDigest !== held.catalogDigest;
-  const presenceFork =
-    incoming.highWater === held.highWater &&
-    incoming.catalogSequence === held.catalogSequence &&
-    incoming.presenceDigest !== held.presenceDigest;
   if (catalogFork || presenceFork)
     return {
       row: {
