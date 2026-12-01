@@ -2,7 +2,7 @@
 // Startup creates the missing accounts; these probes never send transactions.
 import { address } from '@solana/kit';
 
-import { DEVNET_GENESIS, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
+import { UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { uptoRecipientTokenAccounts } from '@gyblos/payments-upto';
 import { rateLimitedSolanaRpc } from '@gyblos/payments-upto/rpc-rate-limit';
 
@@ -30,7 +30,6 @@ export async function paymentAccountsStatus(query: PaymentAccountsQuery) {
   return { missing: missing.length, unusable: unusable.length };
 }
 
-// The fee payer's devnet SOL, in lamports; throws when the RPC cannot say.
 async function feePayerLamports(query: {
   rpcUrl: string;
   address: string;
@@ -67,12 +66,13 @@ export interface PaymentAccountsProbes {
 export async function paymentAccountsVerdict(
   query: PaymentAccountsQuery,
   probes: PaymentAccountsProbes,
+  genesis: string,
 ): Promise<'ready' | 'missing' | 'unusable' | 'unchecked' | 'other-network'> {
   const served = await (probes.genesis ?? readGenesis)(query.rpcUrl).catch(
     () => undefined,
   );
   if (served === undefined) return 'unchecked';
-  if (served !== DEVNET_GENESIS) return 'other-network';
+  if (served !== genesis) return 'other-network';
   try {
     const { missing, unusable } = await (
       probes.paymentAccounts ?? paymentAccountsStatus

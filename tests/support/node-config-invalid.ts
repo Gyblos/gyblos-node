@@ -48,12 +48,6 @@ export const INVALID_FIXTURES: readonly InvalidConfigFixture[] = [
     path: 'node',
   },
   {
-    name: 'mainnet',
-    toml: BASE.replace('"devnet"', '"mainnet"'),
-    code: 'MAINNET_UNSUPPORTED',
-    path: 'node.network',
-  },
-  {
     name: 'unknown network',
     toml: BASE.replace('"devnet"', '"testnet"'),
     code: 'INVALID_VALUE',

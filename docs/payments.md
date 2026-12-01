@@ -1,8 +1,10 @@
 # Payments
 
 Gyblos buyers pay sellers on Solana **devnet**, in Circle devnet USDC, through
-x402 payment channels. Devnet USDC has no market value, and the product refuses
-mainnet. A free offer needs no payment at all.
+x402 payment channels. Devnet USDC has no market value. A seller with
+`network = "mainnet"` is accepted for the mainnet pilot, which is not open yet
+(see [the network facts](configuration.md#network)); buyers stay on devnet. A
+free offer needs no payment at all.
 
 This page is the contributor overview of the payment paths. To charge for an
 offer as a seller operator, follow
@@ -79,7 +81,11 @@ on top of the seller's net price, not taken out of it:
   floors each payout. The rounding residual goes to the payment program's own
   treasury, so the fee Gyblos collects is approximate, not exactly 4%.
 
-The devnet treasury is a public Gyblos test wallet (`DEVNET_GYBLOS_TREASURY`).
+The fee treasury is chosen by network (`gyblosFeeTreasury` in
+`@gyblos/config/chain`), and a network without one is refused. The devnet
+treasury is a public Gyblos test wallet (`DEVNET_GYBLOS_TREASURY`); mainnet
+reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
+[the network facts](configuration.md#network)).
 
 ## Asset and network
 
@@ -87,6 +93,9 @@ The devnet treasury is a public Gyblos test wallet (`DEVNET_GYBLOS_TREASURY`).
   `packages/config/src/network.ts`). `install.sh` sets up the seller with that
   mint, and `pnpm buyer:init` sets up the buyer with it. Amounts are atomic
   units of a six-decimal token, so `1000000` is 1 USDC.
+- A seller with `network = "mainnet"` sells mainnet USDC only, at most 1 USDC
+  per channel, for the mainnet pilot; see
+  [the network facts](configuration.md#network).
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).
 - The x402 SDK versions and the local `@x402/svm` patch are pinned in

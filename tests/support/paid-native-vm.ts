@@ -8,6 +8,7 @@ import { getCreateAccountInstruction } from '@solana-program/system';
 import {
   getCreateAssociatedTokenIdempotentInstructionAsync,
   getInitializeMint2Instruction,
+  getMintEncoder,
   getMintSize,
   getMintToInstruction,
   getTokenDecoder,
@@ -27,17 +28,20 @@ import {
   getSignatureFromTransaction,
   getTransactionDecoder,
   lamports,
+  none,
   partiallySignTransaction,
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
+  some,
   type Instruction,
   type Transaction,
 } from '@solana/kit';
 import {
   SOLANA_DEVNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
+  USDC_MAINNET_ADDRESS,
   type FacilitatorSvmSigner,
 } from '@x402/svm';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
@@ -89,6 +93,7 @@ export async function nativeVm(
     payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     treasury?: string;
+    usdc?: boolean;
   } = {},
 ) {
   const bytes = await readFile(
@@ -121,7 +126,9 @@ export async function nativeVm(
   const fee = supplied.treasury
     ? { address: address(supplied.treasury) }
     : await generateKeyPairSigner();
-  const mint = supplied.mint ?? (await generateKeyPairSigner());
+  const mint = supplied.usdc
+    ? { address: address(USDC_MAINNET_ADDRESS) }
+    : (supplied.mint ?? (await generateKeyPairSigner()));
   for (const signer of [payer, feePayer])
     assert.ok(
       !(
@@ -235,21 +242,40 @@ export async function nativeVm(
       assert.ok(found && !(found instanceof FailedTransactionMetadata));
     },
   };
-  await send([
-    getCreateAccountInstruction({
-      payer: feePayer,
-      newAccount: mint,
-      lamports: svm.minimumBalanceForRentExemption(BigInt(getMintSize())),
-      space: BigInt(getMintSize()),
+  const mintBytes = BigInt(getMintSize());
+  if (!('keyPair' in mint))
+    svm.setAccount({
+      address: mint.address,
+      data: Uint8Array.from(
+        getMintEncoder().encode({
+          mintAuthority: some(feePayer.address),
+          supply: 0n,
+          decimals: 6,
+          isInitialized: true,
+          freezeAuthority: none(),
+        }),
+      ),
+      executable: false,
+      lamports: lamports(svm.minimumBalanceForRentExemption(mintBytes)),
       programAddress: TOKEN_PROGRAM_ADDRESS,
-    }),
-    getInitializeMint2Instruction({
-      mint: mint.address,
-      decimals: 6,
-      mintAuthority: feePayer.address,
-      freezeAuthority: null,
-    }),
-  ]);
+      space: mintBytes,
+    });
+  else
+    await send([
+      getCreateAccountInstruction({
+        payer: feePayer,
+        newAccount: mint,
+        lamports: svm.minimumBalanceForRentExemption(BigInt(getMintSize())),
+        space: BigInt(getMintSize()),
+        programAddress: TOKEN_PROGRAM_ADDRESS,
+      }),
+      getInitializeMint2Instruction({
+        mint: mint.address,
+        decimals: 6,
+        mintAuthority: feePayer.address,
+        freezeAuthority: null,
+      }),
+    ]);
   for (const owner of [
     payer.address,
     feePayer.address,

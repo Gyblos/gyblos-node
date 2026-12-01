@@ -52,8 +52,8 @@
       "required": ["network"],
       "properties": {
         "network": {
-          "description": "Only devnet is supported; mainnet is refused.",
-          "enum": ["devnet"]
+          "description": "The Solana network: devnet, or mainnet for the mainnet pilot.",
+          "enum": ["devnet", "mainnet"]
         },
         "data_dir": {
           "type": "string",
