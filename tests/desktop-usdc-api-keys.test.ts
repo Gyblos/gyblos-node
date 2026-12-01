@@ -163,6 +163,87 @@ void test('the owner copies a newly created delegated secret without exposing it
   }
 });
 
+void test('a created secret stays copyable when the buyer moves its unused keys to the protected wallet', async () => {
+  const scope = {
+    network: 'synthetic',
+    mint: '1'.repeat(32),
+    payer: '2'.repeat(32),
+  };
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope,
+  });
+  let policy: BuyerApiPolicy | null = {
+    version: 1,
+    policyId: '00000000-0000-4000-8000-000000000001',
+    model: 'synthetic-model',
+    maxTokens: 128,
+    maxAtomic: '0',
+    ...scope,
+  };
+  const contents = {};
+  const frame = {};
+  let clipboard = '';
+  const host = createUsdcApiHandlers(
+    {
+      policy: () => policy,
+      manageApiKeys: async (command) => {
+        const created =
+          command?.action === BUYER_KEY_ACTION.CREATE
+            ? await keys.create(command.name, command.limitAtomic)
+            : undefined;
+        const snapshot = await keys.snapshot();
+        return {
+          snapshot: { ...snapshot, scope: { ...scope, payer: policy!.payer } },
+          created,
+          url: 'http://127.0.0.1:8000/v1',
+          model: 'synthetic-model',
+        };
+      },
+    },
+    { contents, mainFrame: () => frame, destroyed: () => false },
+    (text) => {
+      clipboard = text;
+    },
+  );
+  const event = { sender: contents, senderFrame: frame };
+  try {
+    const created = parseUsdcApiState(
+      await host.run(event, [
+        {
+          action: 'create',
+          policyId: policy.policyId,
+          name: 'Coding tools',
+          limitAtomic: '100',
+        },
+      ]),
+    );
+    const id = created.snapshot?.keys[0]?.id;
+    assert.ok(id);
+    policy = null;
+    await host.run(event, [{ action: 'status' }]).catch(() => undefined);
+    policy = {
+      version: 1,
+      policyId: '00000000-0000-4000-8000-000000000002',
+      model: 'synthetic-model',
+      maxTokens: 128,
+      maxAtomic: '0',
+      ...scope,
+      payer: '3'.repeat(32),
+    };
+    const moved = parseUsdcApiState(
+      await host.run(event, [{ action: 'status' }]),
+    );
+    assert.deepEqual(moved.copyable, [id]);
+    await host.run(event, [
+      { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
+    ]);
+    assert.equal(keys.authenticate(clipboard), id);
+  } finally {
+    host.close();
+    await keys.close();
+  }
+});
 void test('API key table amounts use compact exact decimals without trimming atomic units', () => {
   const scope = { network: DEVNET, mint: DEVNET_USDC, payer: 'synthetic' };
   assert.equal(usdcApiAmount('2000', scope), '0.002 USDC');
