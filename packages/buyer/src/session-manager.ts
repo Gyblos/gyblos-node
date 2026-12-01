@@ -383,6 +383,7 @@ export function makeManager(
       policy.renewalBudgetAtomic && 'reconcile' in manager
         ? manager.reconcile
         : undefined,
+      manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, common.inspect),
     preparePaidChat: async () => {

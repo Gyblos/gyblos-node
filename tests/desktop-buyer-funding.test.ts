@@ -128,7 +128,7 @@ void test('only the same connected devnet buyer can copy or open the fixed Circl
     policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => undefined,
+    resolveOffer: async () => undefined,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     copy: (text) => {
       actions.push(text);
@@ -343,7 +343,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
-    resolveOffer: () => seller,
+    resolveOffer: async () => seller,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     switching: async () => {
       throw new Error('unreadable');

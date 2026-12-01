@@ -160,6 +160,9 @@ void test('uncertainty in A preserves an already sent B response and blocks ever
   fixture.offers[0]!.generate(async () => {
     aStarted.resolve();
     await failA.promise;
+    return completed();
+  });
+  t.mock.method(fixture.a.seller(), 'accept', async () => {
     throw new Error('Synthetic interrupted A');
   });
   fixture.offers[1]!.generate(async () => {

@@ -109,3 +109,27 @@ export async function acceptSellerBlock(
   });
   if (intent.terminal) context.blockExecutions.delete(intent.bill.requestId);
 }
+
+export async function releaseUnbilledSeller(
+  context: BatchSellerContext,
+  requestId: string,
+) {
+  let released = false;
+  await context.store.update((state) => {
+    const request = state.requests[requestId];
+    const progress = state.blocks?.[requestId];
+    if (
+      !request ||
+      request.accepted ||
+      (request.bill && BigInt(request.bill.chargedAtomic) !== 0n) ||
+      progress?.accepted ||
+      progress?.pending
+    )
+      return;
+    delete state.requests[requestId];
+    if (state.blocks) delete state.blocks[requestId];
+    released = true;
+  });
+  if (released) context.blockExecutions.delete(requestId);
+  return released;
+}

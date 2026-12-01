@@ -2,6 +2,7 @@ import {
   BATCH_METHODS,
   BatchChannelError,
 } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -14,10 +15,24 @@ import {
 
 import type { BuyerBatchContext } from './batch-buyer-types';
 
+type DeclinedCode =
+  typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
 export class DeclinedChannelRequest extends BatchChannelError {
-  constructor(readonly nodeId: string) {
-    super(SESSION_CODES.REQUEST_DECLINED);
+  constructor(
+    readonly nodeId: string,
+    code: DeclinedCode = SESSION_CODES.REQUEST_DECLINED,
+  ) {
+    super(code);
   }
+}
+function declinedCode(code: string): DeclinedCode | undefined {
+  if (code === PAID_EXECUTION_CODES.ENGINE) return code;
+  if (
+    code === SESSION_CODES.UNVERIFIED ||
+    code === SESSION_CODES.REQUEST_DECLINED
+  )
+    return SESSION_CODES.REQUEST_DECLINED;
+  return undefined;
 }
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -32,8 +47,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
       failure instanceof BatchClientError &&
       failure.remote &&
       failure.sent &&
-      (failure.code === SESSION_CODES.UNVERIFIED ||
-        failure.code === SESSION_CODES.REQUEST_DECLINED)
+      declinedCode(failure.code)
     ) ||
     !buyer.releaseDeclined
   )
@@ -57,5 +71,8 @@ export async function verifyDecline<Remote extends BatchDestination>(
     throw failure;
   }
   await context.options.onDeclined?.();
-  throw new DeclinedChannelRequest(context.terms.sellerNodeId);
+  throw new DeclinedChannelRequest(
+    context.terms.sellerNodeId,
+    declinedCode(failure.code),
+  );
 }

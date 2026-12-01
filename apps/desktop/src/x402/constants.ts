@@ -71,6 +71,7 @@ export const USDC_API_ACTION = {
   PREVIEW_AGENT: 'preview-agent',
   COPY_AGENT: 'copy-agent',
   WRITE_AGENT: 'write-agent',
+  CHECK_PAYMENTS: 'check-payments',
 } as const;
 export type UsdcApiAction =
   (typeof USDC_API_ACTION)[keyof typeof USDC_API_ACTION];
