@@ -293,8 +293,11 @@ export async function discoverBuyerSellers(
       if (!configured.has(entry.catalog.nodeId)) open.push(entry);
     } else if (trusted.owner === entry.catalog.owner)
       remembered.push(await rememberedEntry(entry, trusted, now()));
-    signal.throwIfAborted();
   }
+  if (remembered.length)
+    await state.observeMany(remembered.splice(0), {
+      allowOwnerChange: Boolean(config.identity),
+    });
   const drawn =
     config.discovery.open && options.openRelay
       ? drawOpen(
@@ -307,19 +310,20 @@ export async function discoverBuyerSellers(
       : [];
   for (const { newest, entries: listed } of drawn) {
     const trusted = await openSeller(newest, config, options, run, signal);
-    signal.throwIfAborted();
-    if (!trusted) continue;
+    if (!trusted) {
+      signal.throwIfAborted();
+      continue;
+    }
     for (const entry of listed) {
       if (trusted.owner !== entry.catalog.owner) continue;
       remembered.push(await rememberedEntry(entry, trusted, now()));
-      signal.throwIfAborted();
     }
+    if (remembered.length)
+      await state.observeMany(remembered.splice(0), {
+        allowOwnerChange: Boolean(config.identity),
+      });
+    signal.throwIfAborted();
   }
-  signal.throwIfAborted();
-  if (remembered.length)
-    await state.observeMany(remembered, {
-      allowOwnerChange: Boolean(config.identity),
-    });
   signal.throwIfAborted();
   return eligibleConfig(
     config,

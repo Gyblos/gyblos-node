@@ -338,13 +338,16 @@ export async function buyerDiscoveryState(
 ) {
   await assertRoleHome(P2P_ROLES.BUYER, environment);
   const { directory, path, lock } = await discoveryPaths(environment, access);
+  const rows = await readRows(path, access);
+  if ((await lstat(path).catch(() => undefined))?.isFile())
+    await (access.syncDirectory ?? syncDirectory)(directory);
   const session: DiscoverySession = {
     directory,
     path,
     lock,
     access,
     admission: discoveryAdmission(policy),
-    rows: await readRows(path, access),
+    rows,
     previous: Promise.resolve(),
     failed: false,
   };

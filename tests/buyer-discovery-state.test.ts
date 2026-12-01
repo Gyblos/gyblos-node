@@ -107,6 +107,40 @@ void test('unchanged repeated observations stay off the durability path', async 
     await home.close();
   }
 });
+void test('restart completes durability inherited from an interrupted rename', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  let directorySyncs = 0;
+  let failSync = true;
+  const access = {
+    platform: process.platform,
+    syncDirectory: async () => {
+      directorySyncs += 1;
+      if (failSync) throw new Error('synthetic directory sync failure');
+    },
+  };
+  try {
+    const interrupted = await buyerDiscoveryState(
+      home.environment,
+      undefined,
+      access,
+    );
+    await assert.rejects(interrupted.observe(run.known));
+    failSync = false;
+    directorySyncs = 0;
+    const restarted = await buyerDiscoveryState(
+      home.environment,
+      undefined,
+      access,
+    );
+    assert.equal(directorySyncs, 1);
+    assert.equal(await restarted.observe(run.known), true);
+    assert.equal(directorySyncs, 1);
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
 void test('one batch of changed observations enters the durability path once', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();
