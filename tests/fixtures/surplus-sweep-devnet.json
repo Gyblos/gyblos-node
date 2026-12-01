@@ -1,0 +1,44 @@
+{
+  "provenance": {
+    "description": "Selected public metadata of one real finalized Solana devnet open and settle_and_seal + distribute pair. The recipients' token accounts did not exist when distribute ran, so the payment-channel program paid the whole settled charge to its own treasury, including the one indivisible dust atom left by the floored shares.",
+    "derivedFrom": [
+      "tests/fixtures/chain/devnet-open.json",
+      "tests/fixtures/chain/devnet-seal-distribute.json"
+    ],
+    "finality": "Both transactions finalized on Solana devnet in November 2026; the pair is replayed offline with no fresh RPC observation.",
+    "privacy": "Public chain data only: addresses, amounts, slots and signatures. No keys, salts, payment payloads, logs or credentials."
+  },
+  "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+  "mint": "2vXUXK2rJTPtb7Wx9em4W9FdgtfD6HTnFxZz5oirLVcH",
+  "channel": "EVQfRwtXxHj13yGVrbU8DnPLbvC1pNe2qxpMMZ3pR3jN",
+  "payer": "DrmfjFNWzLDqDqUmxuFYWrfer2q2em89UpnLxqojnE9o",
+  "recipients": [
+    { "owner": "BJxYKSkMQmySQNNDSWcYNFdYWecGJpj7qnhtGc87Rga5", "bps": 9709 },
+    { "owner": "4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy", "bps": 291 }
+  ],
+  "programTreasuryOwner": "4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap",
+  "open": {
+    "signature": "24QZaafwq87gHF4dAciEk2p3jE2eqcpXSHqGAWT5Q9RY1162umBFciPqRfEXAo4Cc1LsUJgVAU2Gq1UA7wnTX8cp",
+    "slot": 517685193,
+    "depositAtomic": "10000"
+  },
+  "settle": {
+    "signature": "2Sd4Lb5WgwbnAyGuEcdfUvjbHxNUgiVe7wfUcoej1ShiyPUGo4dZPYqLx84fDswAbyv1ubmwt4JQKcsa1LVkzhM3",
+    "slot": 517685205,
+    "settledAtomic": "145"
+  },
+  "deltas": [
+    {
+      "owner": "4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap",
+      "deltaAtomic": "145"
+    },
+    {
+      "owner": "DrmfjFNWzLDqDqUmxuFYWrfer2q2em89UpnLxqojnE9o",
+      "deltaAtomic": "9855"
+    },
+    {
+      "owner": "EVQfRwtXxHj13yGVrbU8DnPLbvC1pNe2qxpMMZ3pR3jN",
+      "deltaAtomic": "-10000"
+    }
+  ]
+}
