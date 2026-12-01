@@ -173,6 +173,28 @@ void test('a new desktop buyer role keeps no key file, but an existing key file 
     JSON.parse(await readFile(existing.keyFile, 'utf8')),
     existing.key,
   );
+  const interrupted = await buyerHome(context);
+  await removeBuyerKeyFile(interrupted.environment, interrupted.address);
+  const resumed = await inHome(interrupted.environment.GYBLOS_HOME, () =>
+    keylessBuyerRole(interrupted.environment, () =>
+      setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+    )(),
+  );
+  assert.equal(
+    resumed.role === P2P_ROLES.BUYER && resumed.buyer,
+    interrupted.address,
+  );
+});
+
+void test('a ledger already moved to the new payer completes an interrupted binding', async (context) => {
+  const environment = await keylessHome(context);
+  const wallet = await buyerHome(context);
+  const moved = await ledger(environment);
+  moved.scope = { ...moved.scope, payer: wallet.address };
+  await writeFile(buyerApiKeyPathsIn(environment).state, JSON.stringify(moved));
+  await bindBuyerPayer(environment, wallet.address);
+  const role = await loadRole(P2P_ROLES.BUYER, environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, wallet.address);
 });
 
 void test('payment state the buyer cannot read keeps the current payer', async (context) => {

@@ -90,6 +90,7 @@ async function unusedKeyLedger(
       ? value.scope
       : undefined,
   );
+  if (scope.payer === next) return undefined;
   const state = buyerKeyState(text, scope);
   if (
     scope.payer !== current ||
@@ -184,7 +185,7 @@ export function keylessBuyerRole(
   return async () => {
     const existed = await present(keyFile(environment));
     const role = await prepare();
-    if (!existed && role.role === P2P_ROLES.BUYER)
+    if (!existed && (await present(keyFile(environment))))
       await unlink(keyFile(environment));
     return role;
   };
