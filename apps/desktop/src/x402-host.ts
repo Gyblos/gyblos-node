@@ -149,7 +149,7 @@ export function registerDesktopX402(
     () => client.policy(),
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
-    resolveOffer.resolve,
+    resolveOffer.current,
   );
   const owner = frameOwner(window);
   const handle = createX402Handlers(
