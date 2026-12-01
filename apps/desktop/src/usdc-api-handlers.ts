@@ -22,7 +22,7 @@ import type { X402Client } from './x402-client';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
-  Partial<Pick<X402Client, 'agentEndpoint'>>;
+  Partial<Pick<X402Client, 'agentEndpoint' | 'reconcileReviewedPool'>>;
 type Sender = { sender: unknown; senderFrame: unknown };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
@@ -186,6 +186,10 @@ class UsdcApiHost {
         input.action === USDC_API_ACTION.WRITE_AGENT
       )
         return await this.agentSetup(input);
+      if (input.action === USDC_API_ACTION.CHECK_PAYMENTS) {
+        await this.client.reconcileReviewedPool?.(policy).catch(() => {});
+        return await this.refresh();
+      }
       const { policyId: _policyId, ...command } = input;
       if (
         input.action === USDC_API_ACTION.CREATE ||
