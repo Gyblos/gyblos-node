@@ -20,8 +20,9 @@ export function createBatchStreamOutput(
   let inFlight = false;
   let failed = false;
   let failure: unknown;
+  const counter = meter.streamCounter?.();
   function checkAllowance(value: string) {
-    const tokens = meter.streamed(value);
+    const tokens = counter ? counter.count(value) : meter.streamed(value);
     if (!Number.isSafeInteger(tokens) || tokens < 0)
       return fail(PAID_EXECUTION_CODES.INTERNAL);
     if (tokens > allowance) return fail(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED);
