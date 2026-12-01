@@ -30,7 +30,12 @@ import {
   RegistrationDeclined,
   registrationSol,
 } from './cli-register-identity';
-import { EXIT, REGISTER, REGISTER_ERRORS } from './constants';
+import {
+  EXIT,
+  REGISTER,
+  REGISTER_ERRORS,
+  type RegisterErrorCode,
+} from './constants';
 import {
   discoverySettings,
   homeEnvironmentOf,
@@ -74,29 +79,6 @@ async function inviteOf(output: SellerOutput, prompt: Prompt | undefined) {
 }
 
 // The invite, or why there is none: an empty answer, an empty variable or no way to ask are told apart.
-async function registerSettings(
-  output: SellerOutput,
-): Promise<
-  | NonNullable<Awaited<ReturnType<typeof discoverySettings>>>
-  | { code: string; hint: string }
-> {
-  const discovery = await discoverySettings(output, true);
-  if (!discovery)
-    return {
-      code: REGISTER_ERRORS.CONFIG_INVALID,
-      hint: commandsFor(
-        runMode(output.env),
-        'configuration invalid; run `gyblos doctor`',
-      ),
-    };
-  if (discovery.network === SOLANA_NETWORKS.MAINNET)
-    return {
-      code: REGISTER_ERRORS.MAINNET_NOT_OPEN,
-      hint: 'mainnet registration opens with the mainnet discovery index; nothing was sent or signed',
-    };
-  return discovery;
-}
-
 async function checkedInvite(
   output: SellerOutput,
   prompt: Prompt | undefined,
@@ -118,6 +100,29 @@ async function checkedInvite(
       hint: `that is not an invite code; it is ${INVITE_SHAPE}`,
     };
   return { value };
+}
+
+async function registerSettings(
+  output: SellerOutput,
+): Promise<
+  | NonNullable<Awaited<ReturnType<typeof discoverySettings>>>
+  | { code: RegisterErrorCode; hint: string }
+> {
+  const discovery = await discoverySettings(output, true);
+  if (!discovery)
+    return {
+      code: REGISTER_ERRORS.CONFIG_INVALID,
+      hint: commandsFor(
+        runMode(output.env),
+        'configuration invalid; run `gyblos doctor`',
+      ),
+    };
+  if (discovery.network === SOLANA_NETWORKS.MAINNET)
+    return {
+      code: REGISTER_ERRORS.MAINNET_NOT_OPEN,
+      hint: 'mainnet registration opens with the mainnet discovery index; nothing was sent or signed',
+    };
+  return discovery;
 }
 
 class RegistrationUnavailable extends Error {

@@ -232,6 +232,8 @@ export const REGISTER_ERRORS = {
   CANCELLED: 'REGISTER_CANCELLED',
   MAINNET_NOT_OPEN: 'REGISTER_MAINNET_NOT_OPEN',
 } as const;
+export type RegisterErrorCode =
+  (typeof REGISTER_ERRORS)[keyof typeof REGISTER_ERRORS];
 
 export const LOG_ROLES = {
   BUYER: 'buyer',
