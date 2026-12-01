@@ -206,6 +206,8 @@ function pickerChannel(
   state: SessionState,
 ) {
   const config = context.prepared.config;
+  const observe =
+    options.observeChannel ?? observeChannelAt(context.role.rpcUrl);
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
@@ -233,7 +235,7 @@ function pickerChannel(
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,
-      options.observeChannel ?? observeChannelAt(context.role.rpcUrl),
+      observe,
       signal,
     );
   };
@@ -281,7 +283,6 @@ function checkSelectedChannel(
       return buyerKeyFail(result.blocker);
     if (result.blocker)
       throw new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
-    return result;
   };
 }
 function sessionAuthorization(
@@ -349,9 +350,7 @@ export function makeManager(
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
-    checkReusableChannel: async (quote, signal) => {
-      await checkChannel(quote, signal);
-    },
+    checkReusableChannel: checkChannel,
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
