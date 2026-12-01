@@ -3,6 +3,7 @@
 // on chain itself. The invite comes from GYBLOS_INVITE or a terminal question, never from the command line,
 // and is never printed; the index's origin is printed before anything is sent to it.
 import { HTTP_STATUS, runMode } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -275,6 +276,11 @@ export async function registerCommand(
         runMode(output.env),
         'configuration invalid; run `gyblos doctor`',
       ),
+    );
+  if (discovery.network === SOLANA_NETWORKS.MAINNET)
+    return fail(
+      REGISTER_ERRORS.MAINNET_NOT_OPEN,
+      'mainnet registration opens with the mainnet discovery index; nothing was sent or signed',
     );
   const invite = await checkedInvite(output, system.prompt);
   if ('code' in invite) return fail(invite.code, invite.hint);

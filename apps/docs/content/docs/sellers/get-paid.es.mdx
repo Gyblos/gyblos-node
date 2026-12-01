@@ -140,10 +140,14 @@ anuncie**, y solo pueden entrar los vendedores que Gyblos apruebe. Hasta entonce
 Cuando entres, el vendedor funciona así:
 
 - `config.toml` dice `network = "mainnet"` bajo `[node]`.
-- Las llaves del vendedor se crean para USDC de mainnet: `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+- Las llaves del vendedor se crean para USDC de mainnet en un hogar de vendedor nuevo, con llaves nuevas:
+  `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. La configuración nunca cambia el token de
+  un vendedor existente, así que un vendedor de devnet conserva su propio hogar y sus llaves.
 - El vendedor usa un RPC que responde como mainnet. Configúralo con `gyblos seller rpc set`. El RPC público de
   mainnet es lento y limitado, así que usa tu propio proveedor.
-- `gyblos seller register` registra al vendedor en el registro 8004 de **mainnet**. El dueño lo paga con SOL real.
+- `gyblos seller register` registra al vendedor en el registro 8004 de **mainnet**, y el dueño lo paga con SOL real. Mientras
+  el índice de descubrimiento de mainnet no esté activo, rechaza a un vendedor de mainnet con `REGISTER_MAINNET_NOT_OPEN` y no
+  envía ni firma nada.
 - El pagador de comisiones tiene SOL real.
 - Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
   mayor o cualquier token que no sea USDC de mainnet.

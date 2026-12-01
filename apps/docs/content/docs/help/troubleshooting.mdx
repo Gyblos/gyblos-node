@@ -143,11 +143,10 @@ same index where you registered and that at least one offer is ready.
 ### Registration [#registration]
 
 | Code or output                      | Meaning and remedy                                                                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `DISCOVERY_IDENTITY_NOT_REGISTERED` | Run `gyblos seller register` again in an interactive terminal. The owner needs devnet SOL; read the cost and approval steps first |
 | `REGISTER_IDENTITY_UNAVAILABLE`     | The registration didn't complete: read the hint about missing SOL, the simulation or an uncertain result before you retry         |
-| `REGISTER_CANCELLED`                | You answered something other than `yes` or `y`: nothing was signed or sent. Run `gyblos seller register` again                    |
-| `DISCOVERY_INVITE_INVALID`          | The code is wrong, used or expired. Ask for a new one in the [Gyblos Telegram](https://t.me/gyblos); don't post the old code      |
+| \1                                  | `REGISTER_MAINNET_NOT_OPEN`                                                                                                       | `config.toml` says `network = \"mainnet\"`, which is not open yet: nothing was sent or signed. Keep `network = \"devnet\"` | \n  | `DISCOVERY_INVITE_INVALID` | The code is wrong, used or expired. Ask for a new one in the [Gyblos Telegram](https://t.me/gyblos); don't post the old code |
 | `DISCOVERY_NODE_REVOKED`            | Ask in the [Gyblos Telegram](https://t.me/gyblos). Don't create another identity to get around the removal                        |
 | `DISCOVERY_RATE_LIMITED`            | Wait a minute before you retry                                                                                                    |
 | `DISCOVERY_UNAVAILABLE`             | Try later or ask in the [Gyblos Telegram](https://t.me/gyblos). Check the configured index before you submit an invite            |

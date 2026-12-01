@@ -136,10 +136,13 @@ announces it**, and only sellers that Gyblos approves can join. Until then, keep
 When you join, the seller works like this:
 
 - `config.toml` says `network = "mainnet"` under `[node]`.
-- The seller keys are set up for mainnet USDC: `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+- The seller keys are set up for mainnet USDC in a new seller home, with new keys:
+  `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. Setup never changes the token of an
+  existing seller, so a devnet seller keeps its own home and keys.
 - The seller uses an RPC that answers as mainnet. Set it with `gyblos seller rpc set`. The public mainnet RPC
   is slow and limited, so use your own provider.
-- `gyblos seller register` registers the seller in the **mainnet** 8004 registry. The owner pays it in real SOL.
+- `gyblos seller register` registers the seller in the **mainnet** 8004 registry, paid by the owner in real SOL. Until the
+  mainnet discovery index is live, it refuses a mainnet seller with `REGISTER_MAINNET_NOT_OPEN` and sends or signs nothing.
 - The fee payer holds real SOL.
 - A payment channel holds **at most 1 USDC**. The buyer and the seller each refuse a larger deposit, or any
   token other than mainnet USDC.

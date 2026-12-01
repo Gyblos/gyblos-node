@@ -498,13 +498,17 @@ founder announces it. On mainnet:
 - A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
   mainnet USDC only. Buyer and seller each refuse other terms when the session
   is created.
-- The seller is set up with the mainnet USDC mint
-  (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`)
-  and an RPC that serves mainnet: set `GYBLOS_RPC_URL` before setup, or run
-  `gyblos seller rpc set`. The public mainnet RPC is rate limited; a provider
-  key belongs in the RPC URL the role file keeps, never in `config.toml`.
-- `gyblos seller register` registers the seller in the mainnet 8004 registry,
-  paid by the owner key in real SOL.
+- The seller is set up with the mainnet USDC mint in a new home, with new keys
+  (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
+  setup never changes the mint of an existing role), and an RPC that serves
+  mainnet: set `GYBLOS_RPC_URL` before setup, or run `gyblos seller rpc set`,
+  which takes the network from the role's mint. The public mainnet RPC is rate
+  limited; a provider key belongs in the RPC URL the role file keeps, never in
+  `config.toml`.
+- The seller registration library uses the mainnet 8004 registry. Until the
+  mainnet discovery index reads that registry, `gyblos seller register` refuses
+  a mainnet seller with `REGISTER_MAINNET_NOT_OPEN` before it contacts the index
+  or signs anything.
 - The fee payer holds real SOL.
 
 ### Startup codes
