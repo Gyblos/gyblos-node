@@ -14,8 +14,9 @@ import test from 'node:test';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { createSessionPreflight } from '@gyblos/buyer/session-requirements';
-import { buyerApiKeyPathsIn, DEVNET_USDC } from '@gyblos/config';
+import { buyerApiKeyPathsIn, DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import {
   bindBuyerPayer,
@@ -78,14 +79,59 @@ void test('the payer is rebound only after the plaintext key leaves the buyer ho
   assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, other.address);
 });
 
-void test('API keys keep the payer they were issued for', async (context) => {
-  const own = await buyerHome(context);
-  const other = await buyerHome(context);
-  await removeBuyerKeyFile(own.environment, own.address);
-  await writeFile(buyerApiKeyPathsIn(own.environment).state, '{}');
-  await assert.rejects(bindBuyerPayer(own.environment, other.address));
-  const role = await loadRole(P2P_ROLES.BUYER, own.environment);
-  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, own.address);
+async function keylessHome(context: { after(fn: () => Promise<void>): void }) {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-keyless-ledger-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const home = join(directory, 'home');
+  const role = await inHome(home, () =>
+    keylessBuyerRole({ GYBLOS_HOME: home }, () =>
+      setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+    )(),
+  );
+  assert.equal(role.role, P2P_ROLES.BUYER);
+  const environment = { GYBLOS_HOME: home };
+  const keys = await openBuyerApiKeys(environment, {
+    network: DEVNET,
+    mint: DEVNET_USDC,
+    payer: role.role === P2P_ROLES.BUYER ? role.buyer : '',
+  });
+  await keys.create('Synthetic tool', '1000');
+  await keys.close();
+  return environment;
+}
+async function ledger(environment: { GYBLOS_HOME: string }) {
+  return JSON.parse(
+    await readFile(buyerApiKeyPathsIn(environment).state, 'utf8'),
+  ) as {
+    scope: { payer: string };
+    keys: { spentAtomic: string; settledAtomic: string }[];
+  };
+}
+
+void test('an unused API key ledger follows the first binding to the protected wallet', async (context) => {
+  const environment = await keylessHome(context);
+  const wallet = await buyerHome(context);
+  await bindBuyerPayer(environment, wallet.address);
+  const role = await loadRole(P2P_ROLES.BUYER, environment);
+  assert.equal(role.role === P2P_ROLES.BUYER && role.buyer, wallet.address);
+  assert.equal((await ledger(environment)).scope.payer, wallet.address);
+  const keys = await openBuyerApiKeys(environment, {
+    network: DEVNET,
+    mint: DEVNET_USDC,
+    payer: wallet.address,
+  });
+  await keys.close();
+});
+
+void test('an API key ledger with spend keeps the payer it was issued for', async (context) => {
+  const environment = await keylessHome(context);
+  const before = await loadRole(P2P_ROLES.BUYER, environment);
+  const spent = await ledger(environment);
+  spent.keys[0] = { ...spent.keys[0]!, spentAtomic: '1', settledAtomic: '1' };
+  await writeFile(buyerApiKeyPathsIn(environment).state, JSON.stringify(spent));
+  const wallet = await buyerHome(context);
+  await assert.rejects(bindBuyerPayer(environment, wallet.address));
+  assert.deepEqual(await loadRole(P2P_ROLES.BUYER, environment), before);
 });
 
 void test('an open channel keeps the payer that funded it', async (t) => {
