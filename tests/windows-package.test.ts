@@ -28,6 +28,12 @@ const CMD = join(
 // npm wrapper itself runs on the caller's Node, so only the container flag reaches it.
 const HOSTILE = { GYBLOS_CONTAINER: '1', NODE_OPTIONS: '--no-such-option' };
 const skip = process.platform !== 'win32' || !PACKAGE || !VERSION;
+const REMOVE = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 200,
+};
 
 interface Result {
   code: number;
@@ -105,7 +111,7 @@ void test(
         'seller',
       ]);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, REMOVE);
     }
   },
 );
@@ -150,7 +156,7 @@ void test(
         }),
       );
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, REMOVE);
     }
   },
 );
