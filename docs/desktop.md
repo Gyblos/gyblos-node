@@ -23,8 +23,9 @@ until then they are unsigned.
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
 | Settings         | Appearance, the design-system preview and version information                                    |
 
-The status bar shows **Update to** when a newer release exists. Open the notice,
-then choose **Open download page** to view the release on GitHub
+The status bar shows **Update to** when the latest GitHub release is newer than
+the app and includes a build for this platform. Open the notice, then choose
+**Open download page** to view the release on GitHub
 ([Network contact](#network-contact)).
 
 ## Run locally
@@ -213,7 +214,7 @@ The renderer has no network access. The host process makes these contacts:
 
 | Destination                                   | When                                                                                                     | How to turn it off                                                     |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `api.github.com` release list                 | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
+| `api.github.com` latest release               | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
@@ -448,9 +449,11 @@ these links and need no change per release. The release becomes latest when
 `publish` creates it, before the `desktop` job attaches these files. That job
 packages first; its signing jobs then wait for any approval the
 `desktop-signing` environment requires before they sign and notarize. Until it
-finishes, or if it fails, those links fail, so approve it promptly and re-run it
-if it fails. There is no automatic updater, and until signing is set up Windows
-SmartScreen and macOS Gatekeeper ask once before the first start.
+finishes, or if it fails, those links fail and running apps show no update
+notice, because the notice needs the latest release to carry the app's build.
+Approve it promptly and re-run it if it fails. There is no automatic updater,
+and until signing is set up Windows SmartScreen and macOS Gatekeeper ask once
+before the first start.
 
 ## Limits
 
