@@ -185,4 +185,6 @@ void test('a failed channel opening is recorded with its operation and stable co
       ],
     ],
   );
+  for (const [failure, cleanup] of [records.slice(4, 6), records.slice(6, 8)])
+    assert.equal(cleanup!.correlationId, failure!.correlationId);
 });

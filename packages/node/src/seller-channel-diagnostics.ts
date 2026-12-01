@@ -107,7 +107,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
             typeof error === 'object' &&
             Object.getOwnPropertyDescriptor(error, marker)?.value === true
           )
-            byOperation.get(operation)!.start().report({
+            report.report({
               phase: CHANNEL.phase,
               code: cleanup,
               level: DIAGNOSTIC_LEVELS.ERROR,
