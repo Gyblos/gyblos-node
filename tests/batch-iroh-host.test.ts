@@ -253,7 +253,7 @@ void test('the buyer refuses mismatched usage before creating any cumulative vou
   assert.equal(f.offers.generations(), 1);
   assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '0');
 });
-void test('an engine failure after the prompt never falls back or authorizes another request', async (t) => {
+void test('an engine failure after the prompt never falls back and releases only its unbilled request', async (t) => {
   const f = await fixture();
   t.after(f.close);
   f.offers.generate(async () => {
@@ -263,12 +263,10 @@ void test('an engine failure after the prompt never falls back or authorizes ano
     f.buyer.execute(await f.offers.quote(1), f.offers.input),
     { code: PAID_EXECUTION_CODES.ENGINE },
   );
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2), f.offers.input),
-    { code: SESSION_CODES.BUSY },
-  );
   assert.equal(f.offers.generations(), 1);
   assert.equal(await f.rig.buyer.recoverApproval(), undefined);
+  assert.equal(f.rig.buyer.snapshot().reservedAtomic, '0');
+  assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '0');
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 void test('wrong authenticated peer is rejected before reading any SDK opening', async (t) => {
