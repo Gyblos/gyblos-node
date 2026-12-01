@@ -9,6 +9,7 @@ import {
   RUN_MODES,
   type RunMode,
 } from '@gyblos/config';
+import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { SELLER_RELEASE_PATTERN } from '@gyblos/protocol/seller-version';
 
@@ -63,24 +64,6 @@ export function newerVersion(candidate: string, current: string): boolean {
   return next.pre.length > running.pre.length;
 }
 
-async function boundedText(response: Response) {
-  const reader = response.body?.getReader();
-  if (!reader) return undefined;
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) return Buffer.concat(chunks).toString('utf8');
-      size += part.value.byteLength;
-      if (size > UPDATE.maxBytes) return undefined;
-      chunks.push(part.value);
-    }
-  } finally {
-    reader.cancel().catch(() => {});
-  }
-}
-
 async function latestRelease(fetch: DiscoveryFetch) {
   try {
     const response = await fetch(UPDATE.latestUrl, {
@@ -89,8 +72,7 @@ async function latestRelease(fetch: DiscoveryFetch) {
       signal: AbortSignal.timeout(UPDATE.timeoutMs),
     });
     if (!response.ok) return undefined;
-    const text = await boundedText(response);
-    if (text === undefined) return undefined;
+    const text = await boundedText(response, UPDATE.maxBytes);
     const tag: unknown = (JSON.parse(text) as { tag_name?: unknown }).tag_name;
     return typeof tag === 'string' && tag.startsWith('v')
       ? tag.slice(1)
