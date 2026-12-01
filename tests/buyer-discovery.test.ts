@@ -69,6 +69,37 @@ void test('loopback HTTP discovery selects only independently trusted identities
     await home.close();
   }
 });
+void test('HTTP discovery persists a page of trusted sellers in one batch', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  const second = await discoveryRun();
+  try {
+    let directorySyncs = 0;
+    const state = await buyerDiscoveryState(home.environment, undefined, {
+      platform: process.platform,
+      syncDirectory: async () => {
+        directorySyncs++;
+      },
+    });
+    const config = await discoverBuyerSellers(
+      {
+        ...run.config,
+        sellers: [...run.config.sellers, ...second.config.sellers],
+      },
+      state,
+      {
+        fetch: async () => discoveryResponse([run.entry, second.entry]),
+        now: run.context.now,
+      },
+    );
+    assert.equal(config.sellers.length, 2);
+    assert.equal(directorySyncs, 1);
+  } finally {
+    await run.wire.close();
+    await second.wire.close();
+    await home.close();
+  }
+});
 void test('same NodeId with a different declared owner is dropped before any control connection', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();
