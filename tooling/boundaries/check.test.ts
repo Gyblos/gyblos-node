@@ -385,12 +385,15 @@ void test('only config chain facts reach the payment SDK, and bundled apps skip 
       'packages/config/src/chain.ts': "import '../../config/src/network.js';",
       'packages/config/src/network.ts': "import './chain.js';",
       'apps/desktop/src/ui/a.ts':
-        "import '../../../../packages/config/src/chain.js';",
+        "import '../../../../packages/node/src/a.js';",
+      'packages/node/src/a.ts': "import '../../config/src/chain.js';",
+      'packages/core/src/a.ts': "import '../../config/src/chain.js';",
     },
     async (files, root) => {
       const result = await analyze(files, root);
       hasRule(result, 'chain-sdk-only-in-config-chain');
       hasRule(result, 'bundled-apps-skip-config-chain');
+      hasRule(result, 'domain-has-no-sdk');
     },
   );
 });

@@ -2,6 +2,7 @@
 // Static analysis only: this module must never load product modules or secrets.
 import type {
   ICruiseOptions,
+  IForbiddenRuleType,
   IRegularForbiddenRuleType,
 } from 'dependency-cruiser';
 
@@ -19,9 +20,10 @@ const PACKAGE_PATH = '^packages/';
 const CORE_PATH = '^packages/core/';
 const PROTOCOL_PATH = '^packages/protocol/';
 const PRODUCT_PATH = '^(?:packages/|apps/)';
-const CHAIN_PATH = '(^|/)@x402/svm(?:/|$)|^packages/config/src/chain\\.ts$';
+const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
+const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/ui/|discovery-index/|metrics-collector/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|metrics-collector/|explorer/)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -49,7 +51,7 @@ export const CROSS_APP_ENTRYPOINT_EXCEPTIONS = [
   },
 ] as const;
 export interface BoundaryConfig {
-  forbidden: IRegularForbiddenRuleType[];
+  forbidden: IForbiddenRuleType[];
   options: ICruiseOptions;
 }
 
@@ -140,7 +142,7 @@ export function boundaryConfig(
       rule(
         'domain-has-no-sdk',
         { path: '^packages/(?:core|inference)/' },
-        { path: SDK_PATH },
+        { path: `${SDK_PATH}|${CONFIG_CHAIN_PATH}` },
       ),
       rule(
         'inference-only-uses-domain',
@@ -168,11 +170,12 @@ export function boundaryConfig(
         { path: '^packages/config/src/(?!chain\\.ts$)' },
         { path: CHAIN_PATH },
       ),
-      rule(
-        'bundled-apps-skip-config-chain',
-        { path: BUNDLED_APP_PATH },
-        { path: '^packages/config/src/chain\\.ts$' },
-      ),
+      {
+        name: 'bundled-apps-skip-config-chain',
+        severity: 'warn',
+        from: { path: BUNDLED_APP_PATH },
+        to: { path: CONFIG_CHAIN_PATH, reachable: true },
+      },
       rule(
         'runtime-only-uses-config',
         { path: '^packages/runtime/' },
