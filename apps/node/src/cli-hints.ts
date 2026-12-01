@@ -51,7 +51,7 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
   [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]:
     'this seller has no payment keys yet: run `gyblos setup --role seller --mint <mint>` again (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with devnet SOL',
   [NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH]:
-    'the role RPC must serve the network config.toml names, and a mainnet seller sells mainnet USDC; run `gyblos seller rpc set`',
+    'the role RPC must serve the network config.toml names (`gyblos seller rpc set`), and a mainnet seller needs its own home set up with mainnet USDC',
   [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]:
     'fund the fee payer with devnet SOL and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one',
   [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]:

@@ -8,9 +8,10 @@ creates trust. The discovery index also checks the binding before it registers a
 seller.
 
 `packages/identity` (`@gyblos/identity`) is the adapter. It is built on
-`@solana/kit`, without Anchor or an indexer. Each call takes an
-`IdentityRegistry` (`@gyblos/identity/registry`): the network, genesis, program,
-root and registry config and collection it trusts, pinned per network in
+`@solana/kit`, without Anchor or an indexer. Reads, registration and submission
+take an `IdentityRegistry` (`@gyblos/identity/registry`), and the low-level
+builders and PDA helpers take its program: the network, genesis, program, root
+and registry config and collection it trusts, pinned per network in
 `@gyblos/config` (`packages/config/src/identity.ts`, composed in
 `@gyblos/config/chain`). Without one it uses the devnet registry, which is what
 the discovery index and buyers use today. The seller passes the registry of its
