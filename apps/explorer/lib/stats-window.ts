@@ -2,7 +2,7 @@ import { COLLECTOR_URL } from './config';
 import { ALL_TIME, FETCH, RANGE, UNITS } from './constants';
 import { fetchJson } from './fetch-json';
 import { windowQuery, type RangeDays, type StatsWindow } from './range';
-import { list, num, record, SourceShapeError } from './validate';
+import { list, num, record, SourceShapeError, text } from './validate';
 
 const utcDay = (time: number) =>
   new Date(time).toISOString().slice(0, RANGE.dayPrecision);
@@ -63,6 +63,8 @@ export function completeDaysQuery(
   return { query: `?from=${from}&to=${last}`, last };
 }
 
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function readCompleteDays(
   resource: string,
   days: RangeDays,
@@ -70,30 +72,62 @@ export async function readCompleteDays(
   before = false,
 ) {
   const { query, last } = completeDaysQuery(days, now, before);
-  const body = record(
-    await fetchJson(
-      `${COLLECTOR_URL}/stats/${resource}${query}`,
+  const readPage = async (extra: string) => {
+    const body = record(
+      await fetchJson(
+        `${COLLECTOR_URL}/stats/${resource}${query}${extra}`,
+        resource,
+        FETCH.maxStatsBytes,
+      ),
       resource,
-      FETCH.maxStatsBytes,
-    ),
-    resource,
-  );
-  if (body.to !== last) throw new SourceShapeError('Unexpected stats window');
+    );
+    if (body.to !== last) throw new SourceShapeError('Unexpected stats window');
+    return body;
+  };
   if (days !== ALL_TIME) {
+    const body = await readPage('');
     if (body.from !== new URLSearchParams(query).get('from'))
       throw new SourceShapeError('Unexpected stats window');
     return body;
   }
-  if (
-    body.range !== ALL_TIME ||
-    typeof body.historyAvailable !== 'boolean' ||
-    typeof body.from !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(body.from) ||
-    body.from > last ||
-    !Number.isFinite(Date.parse(body.from)) ||
-    utcDay(Date.parse(body.from)) !== body.from ||
-    (!body.historyAvailable && body.from !== last)
-  )
-    throw new SourceShapeError('All-time history unavailable');
-  return body;
+  const check = (body: Record<string, unknown>) => {
+    if (
+      body.range !== ALL_TIME ||
+      typeof body.historyAvailable !== 'boolean' ||
+      typeof body.from !== 'string' ||
+      !DAY_TEXT.test(body.from) ||
+      body.from > last ||
+      !Number.isFinite(Date.parse(body.from)) ||
+      utcDay(Date.parse(body.from)) !== body.from ||
+      (!body.historyAvailable && body.from !== last)
+    )
+      throw new SourceShapeError('All-time history unavailable');
+  };
+  const first = await readPage(`&limit=${FETCH.statsPageDays}`);
+  check(first);
+  if (first.before === undefined) return first;
+  const start = text(first.from, 'stats.from');
+  const pages: unknown[][] = [list(first.days, 'stats.days')];
+  let cursor = first.before;
+  for (let pageCount = 1; ; pageCount += 1) {
+    if (
+      typeof cursor !== 'string' ||
+      !DAY_TEXT.test(cursor) ||
+      cursor <= start ||
+      pageCount >= FETCH.statsMaxPages
+    )
+      throw new SourceShapeError('All-time history unavailable');
+    const page = await readPage(
+      `&limit=${FETCH.statsPageDays}&before=${cursor}`,
+    );
+    check(page);
+    if (page.before !== undefined) {
+      if (typeof page.before !== 'string' || page.before >= cursor)
+        throw new SourceShapeError('All-time history unavailable');
+    }
+    pages.unshift(list(page.days, 'stats.days'));
+    if (page.before === undefined) break;
+    cursor = page.before;
+  }
+  return { ...first, days: pages.flat(), before: undefined };
 }
