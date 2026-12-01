@@ -130,3 +130,21 @@ void test('a session cleanup error that is not a lock is reported without anothe
   assert.equal(pauses, 0);
   assert.equal(reports, 1);
 });
+
+void test('a session cleanup pause that fails is reported without interrupting quit', () => {
+  let reports = 0;
+  const cleaned = cleanupDesktopSession(
+    'unused-synthetic-path',
+    () => {
+      reports += 1;
+    },
+    () => {
+      throw locked('EBUSY');
+    },
+    () => {
+      throw new Error('synthetic pause failure');
+    },
+  );
+  assert.equal(cleaned, false);
+  assert.equal(reports, 1);
+});
