@@ -25,7 +25,7 @@ import {
   parseChainTxQuery,
   type ChainTxReader,
 } from './stats-chain-txs';
-import type { StatsReader, StatsResource } from './stats-store';
+import type { ModelIdentity, StatsReader, StatsResource } from './stats-store';
 import {
   modelWindowStats,
   networkWindowStats,
@@ -73,7 +73,7 @@ type DayAnswer = (
   reader: StatsReader,
   range: DayRange,
   context: Context,
-) => Promise<StatsEnvelope>;
+) => Promise<StatsEnvelope | undefined>;
 type WindowAnswer = (
   reader: StatsReader,
   window: StatsWindow,
@@ -122,6 +122,38 @@ function register(
   });
 }
 
+function exactModelQuery(context: Context): ModelIdentity | undefined | null {
+  const present = [
+    STATS_QUERY.model,
+    STATS_QUERY.variant,
+    STATS_QUERY.quantization,
+  ].some((key) => context.req.query(key) !== undefined);
+  if (!present) return undefined;
+  const one = (key: string) => {
+    const all = context.req.queries(key) ?? [];
+    return all.length === 1 && all[0] !== '' ? all[0] : undefined;
+  };
+  const modelId = one(STATS_QUERY.model);
+  const variant = one(STATS_QUERY.variant);
+  const quantization = one(STATS_QUERY.quantization);
+  if (modelId === undefined) return null;
+  if (
+    context.req.query(STATS_QUERY.variant) !== undefined &&
+    variant === undefined
+  )
+    return null;
+  if (
+    context.req.query(STATS_QUERY.quantization) !== undefined &&
+    quantization === undefined
+  )
+    return null;
+  return {
+    modelId,
+    variant: variant ?? null,
+    quantization: quantization ?? null,
+  };
+}
+
 export function statsRoutes(
   app: Hono,
   reader: StatsReader | undefined,
@@ -135,7 +167,12 @@ export function statsRoutes(
       (stats, range) => networkStats(stats, range, dayOfTime(now())),
       (stats, window) => networkWindowStats(stats, window, now()),
     ],
-    [COLLECTOR_ROUTES.STATS_MODELS, modelStats, modelWindowStats],
+    [
+      COLLECTOR_ROUTES.STATS_MODELS,
+      (stats, range, context) =>
+        modelStats(stats, range, exactModelQuery(context)),
+      modelWindowStats,
+    ],
     [
       COLLECTOR_ROUTES.STATS_CHAIN,
       chainStats,

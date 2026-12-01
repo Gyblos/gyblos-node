@@ -18,7 +18,12 @@ import {
 import { ALL_TIME, RANGE } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
-import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import {
+  readCompleteDays,
+  readExactModel,
+  readWindow,
+  windowBuckets,
+} from './stats-window';
 import { unservedBaseline, withNotes } from './usage';
 import { list } from './validate';
 
@@ -86,6 +91,21 @@ export interface CompleteDays {
   version: number | null;
   error: string | null;
 }
+
+export const getModelActivity = cache(
+  async (model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  }): Promise<boolean | null> => {
+    try {
+      const rows = await readExactModel(model);
+      return rows.length > 0;
+    } catch {
+      return null;
+    }
+  },
+);
 
 export const getCompleteDays = cache(
   async (days: RangeDays, before = false): Promise<CompleteDays> => {

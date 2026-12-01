@@ -414,11 +414,17 @@ no history through the cutoff, `historyAvailable` is false and `from` equals
 `to`. Combining `range=all` with `from` or a future `to` is invalid. A
 malformed, impossible, reversed or too long bounded range, or a NodeId that is
 not 64 lowercase hex characters, answers `400 INVALID_QUERY`. Without a database
-the stats routes answer `503 COLLECTOR_UNAVAILABLE`. Reads spend their own
-per-address budget (`COLLECTOR_READ_LIMITER`, 120 per minute). A successful
-answer is `Cache-Control: public, max-age=300` and the Worker keeps it in the
-edge cache, keyed by URL, so repeated reads cost no database query; errors are
-never cached.
+the stats routes answer `503 COLLECTOR_UNAVAILABLE`.
+
+The models answer is a leaderboard of the 100 most used models. An exact lookup
+reads one identity beyond that cut: `model` (exact model id) with optional
+`variant` and `quantization` (each exact, absent meaning none) keeps only rows
+of that exact identity, capped or not. `variant` or `quantization` without
+`model`, an empty or repeated value, answers `400 INVALID_QUERY`. Reads spend
+their own per-address budget (`COLLECTOR_READ_LIMITER`, 120 per minute). A
+successful answer is `Cache-Control: public, max-age=300` and the Worker keeps
+it in the edge cache, keyed by URL, so repeated reads cost no database query;
+errors are never cached.
 
 Every daily aggregate answer has `from`, `to`, `formulaVersion` (the version
 every row in the answer was computed with, or `null` when there is no data or a

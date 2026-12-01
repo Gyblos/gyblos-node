@@ -40,7 +40,7 @@ import {
 import { distinctWhere, histogramSum, total } from './sql-primitives';
 import { coverageQueries, demandRequests } from './stats-coverage-read';
 import { firstPublicDay } from './stats-history';
-import type { StatsDayReader } from './stats-store';
+import type { ModelIdentity, StatsDayReader } from './stats-store';
 
 export type SellerTable = typeof aggSellerDaily | typeof aggSellerHourly;
 type TotalsTable = SellerTable | typeof aggNetworkDaily;
@@ -209,11 +209,37 @@ export const byModelCompleted = (daily: SellerTable) => [
 ];
 
 // Totals per model and paid flag, and the same models' observations, both capped in SQL.
-function models(orm: CollectorDatabase, range: DayRange) {
+function exactModels(
+  of: {
+    modelId: SQLiteColumn;
+    variant: SQLiteColumn;
+    quantization: SQLiteColumn;
+  },
+  exact: ModelIdentity,
+) {
+  return and(
+    eq(of.modelId, exact.modelId),
+    eq(of.variant, exact.variant ?? ''),
+    eq(of.quantization, exact.quantization ?? ''),
+  );
+}
+
+function models(
+  orm: CollectorDatabase,
+  range: DayRange,
+  exact?: ModelIdentity,
+) {
   const inRange = within(aggSellerDaily.day, range);
   const seen = aggModelObservedDaily;
   return orm.batch([
-    modelTotals(orm, inRange),
+    modelTotals(
+      orm,
+      inRange,
+      aggSellerDaily,
+      exact
+        ? exactModels(aggSellerDaily, exact)
+        : topModels(orm, inRange, aggSellerDaily),
+    ),
     orm
       .select({
         modelId: seen.modelId,
@@ -230,7 +256,9 @@ function models(orm: CollectorDatabase, range: DayRange) {
       .where(
         and(
           within(seen.day, range),
-          topModels(orm, inRange, aggSellerDaily, seen),
+          exact
+            ? exactModels(seen, exact)
+            : topModels(orm, inRange, aggSellerDaily, seen),
         ),
       )
       .groupBy(seen.modelId, seen.variant, seen.quantization, seen.paid),
@@ -240,6 +268,7 @@ export function modelTotals(
   orm: CollectorDatabase,
   inRange: SQL | undefined,
   daily: SellerTable = aggSellerDaily,
+  leader?: SQL,
 ) {
   return orm
     .select({
@@ -250,7 +279,7 @@ export function modelTotals(
       sellers: countDistinct(daily.sellerNodeId),
     })
     .from(daily)
-    .where(and(inRange, topModels(orm, inRange, daily)))
+    .where(and(inRange, leader ?? topModels(orm, inRange, daily)))
     .groupBy(...modelColumns(daily), daily.paid)
     .orderBy(...byModelCompleted(daily));
 }
@@ -345,8 +374,8 @@ export function dayStatsReader(orm: CollectorDatabase): StatsDayReader {
         buyerTotals,
       };
     },
-    async models(range) {
-      const [rows, observed] = await models(orm, range);
+    async models(range, exact) {
+      const [rows, observed] = await models(orm, range, exact);
       return { models: rows, observed };
     },
     async seller(nodeId, range) {

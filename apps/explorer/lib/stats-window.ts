@@ -29,6 +29,33 @@ export async function readWindow(
   return body;
 }
 
+export async function readExactModel(model: {
+  modelId: string;
+  variant: string | null;
+  quantization: string | null;
+}) {
+  const params = new URLSearchParams({ range: ALL_TIME, model: model.modelId });
+  if (model.variant !== null) params.set('variant', model.variant);
+  if (model.quantization !== null)
+    params.set('quantization', model.quantization);
+  const body = record(
+    await fetchJson(
+      `${COLLECTOR_URL}/stats/models?${params.toString()}`,
+      'models',
+      FETCH.maxStatsBytes,
+    ),
+    'models',
+  );
+  return list(body.models, 'models.models')
+    .map((row) => record(row, 'models.models[]'))
+    .filter(
+      (row) =>
+        row.modelId === model.modelId &&
+        (row.variant ?? null) === model.variant &&
+        (row.quantization ?? null) === model.quantization,
+    );
+}
+
 export function windowBuckets(
   body: Record<string, unknown>,
   window: StatsWindow,

@@ -65,6 +65,7 @@ export function modelEvidence({
   collector,
   complete,
   history,
+  activity,
 }: {
   model: {
     modelId: string;
@@ -75,6 +76,7 @@ export function modelEvidence({
   collector: { models: readonly ModelStat[] };
   complete: { models: readonly ModelStat[]; days: readonly NetworkDay[] };
   history: { series: readonly unknown[] };
+  activity: boolean | null;
 }): { evidenced: boolean; observed: ModelStat | undefined } {
   const key = modelKey(model);
   const exact = (models: readonly ModelStat[]) =>
@@ -82,7 +84,7 @@ export function modelEvidence({
   const observed = exact(complete.models);
   const evidenced = modelEvidenced({
     listed: modelListed(discovery, model),
-    active: Boolean(exact(collector.models)),
+    active: activity === true,
     priced: history.series.length > 0,
     observed: Boolean(observed),
     demanded:

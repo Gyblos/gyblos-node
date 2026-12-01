@@ -21,6 +21,7 @@ import {
 } from '../../../components/ui';
 import {
   getCompleteDays,
+  getModelActivity,
   getWindowModels,
   getWindowNetwork,
 } from '../../../lib/collector';
@@ -251,11 +252,12 @@ async function readModel(
   },
   days: RangeDays,
 ) {
-  const [discovery, range, complete, history] = await Promise.all([
+  const [discovery, range, complete, history, activity] = await Promise.all([
     getDiscovery(),
     requestWindow(days),
     getCompleteDays(days),
     getOfferPriceHistory({ model, days }),
+    getModelActivity(model),
   ]);
   const elapsed = elapsedWindow(range.window, range.now);
   const before = previousWindow(elapsed);
@@ -285,6 +287,7 @@ async function readModel(
     range,
     complete,
     history,
+    activity,
     collector,
     recent: comparable && !recent?.error ? recent : null,
     earlier: comparable && !earlier?.error ? earlier : null,
@@ -314,7 +317,14 @@ export default async function ModelPage({
   const days = rangeOf(query, 'models');
   const read = await readModel(model, days);
   const { discovery, range, complete, history, collector } = read;
-  const inputs = { model, discovery, collector, complete, history };
+  const inputs = {
+    model,
+    discovery,
+    collector,
+    complete,
+    history,
+    activity: read.activity,
+  };
   const { evidenced, observed } = modelEvidence(inputs);
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
