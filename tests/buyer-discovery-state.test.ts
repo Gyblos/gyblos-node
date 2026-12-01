@@ -86,6 +86,95 @@ void test('unchanged repeated observations do not rewrite the discovery state fi
     await home.close();
   }
 });
+void test('unchanged repeated observations stay off the durability path', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  let directorySyncs = 0;
+  const state = await buyerDiscoveryState(home.environment, undefined, {
+    platform: process.platform,
+    syncDirectory: async () => {
+      directorySyncs += 1;
+    },
+  });
+  try {
+    assert.equal(await state.observe(run.known), true);
+    assert.equal(directorySyncs, 1);
+    for (let index = 0; index < 20; index += 1)
+      assert.equal(await state.observe(run.known), true);
+    assert.equal(directorySyncs, 1);
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
+void test('one batch of changed observations enters the durability path once', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  let directorySyncs = 0;
+  const state = await buyerDiscoveryState(home.environment, undefined, {
+    platform: process.platform,
+    syncDirectory: async () => {
+      directorySyncs += 1;
+    },
+  });
+  try {
+    const sellers = Array.from({ length: 20 }, (_, index) => {
+      const nodeId = (index + 1).toString(16).padStart(64, '0');
+      return {
+        ...run.known,
+        catalog: { ...run.known.catalog, nodeId },
+        presence: { ...run.known.presence!, nodeId },
+      };
+    });
+    assert.deepEqual(
+      await state.observeMany(sellers),
+      sellers.map(() => true),
+    );
+    assert.equal(directorySyncs, 1);
+    const restarted = await buyerDiscoveryState(home.environment);
+    assert.equal(
+      restarted.eligible(
+        sellers.map((seller) => ({
+          owner: seller.catalog.owner,
+          nodeId: seller.catalog.nodeId,
+        })),
+        run.context.now(),
+      ).length,
+      sellers.length,
+    );
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
+void test('one batch preserves same-sequence conflict ordering', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  try {
+    const fork = {
+      ...run.known,
+      presence: {
+        ...run.known.presence!,
+        issuedAt: run.known.presence!.issuedAt + 1,
+      },
+    };
+    assert.deepEqual(await home.state.observeMany([run.known, fork]), [
+      true,
+      false,
+    ]);
+    const eligible = (state: typeof home.state) =>
+      state.eligible(run.config.sellers, run.context.now()).length;
+    assert.equal(eligible(home.state), 0);
+    assert.equal(
+      eligible(await buyerDiscoveryState(home.environment)),
+      0,
+      'the conflict tombstone must survive restart',
+    );
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});
 void test('withdrawal tombstones survive restart and expiry; only a later catalog reopens the node', async () => {
   const home = await discoveryHome();
   const run = await discoveryRun();

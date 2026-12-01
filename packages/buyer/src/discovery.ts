@@ -31,12 +31,10 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 
-async function rememberEntry(
+async function rememberedEntry(
   entry: DiscoveredSeller,
   trusted: StaticControlSeller,
-  state: BuyerDiscoveryState,
   now: number,
-  allowOwnerChange: boolean,
 ) {
   const withdrawal = trusted.withdrawal
     ? await verifyPublicV2(trusted.withdrawal, {
@@ -48,15 +46,12 @@ async function rememberEntry(
     : null;
   if (withdrawal && withdrawal.kind !== PUBLIC_RECORD_KINDS.WITHDRAWAL)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  await state.observe(
-    {
-      ...entry,
-      withdrawal,
-      badge: SELLER_BADGES.DECLARED_USAGE,
-      openChannel: false,
-    },
-    { allowOwnerChange },
-  );
+  return {
+    ...entry,
+    withdrawal,
+    badge: SELLER_BADGES.DECLARED_USAGE,
+    openChannel: false,
+  };
 }
 interface OpenMemory {
   refused: Map<string, number>;
@@ -281,6 +276,7 @@ export async function discoverBuyerSellers(
     now: now(),
   };
   const entries = await readAllPages(config, options, now, signal);
+  const remembered: Awaited<ReturnType<typeof rememberedEntry>>[] = [];
   // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
@@ -296,13 +292,7 @@ export async function discoverBuyerSellers(
     if (!trusted) {
       if (!configured.has(entry.catalog.nodeId)) open.push(entry);
     } else if (trusted.owner === entry.catalog.owner)
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
+      remembered.push(await rememberedEntry(entry, trusted, now()));
     signal.throwIfAborted();
   }
   const drawn =
@@ -321,16 +311,15 @@ export async function discoverBuyerSellers(
     if (!trusted) continue;
     for (const entry of listed) {
       if (trusted.owner !== entry.catalog.owner) continue;
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
+      remembered.push(await rememberedEntry(entry, trusted, now()));
       signal.throwIfAborted();
     }
   }
+  signal.throwIfAborted();
+  if (remembered.length)
+    await state.observeMany(remembered, {
+      allowOwnerChange: Boolean(config.identity),
+    });
   signal.throwIfAborted();
   return eligibleConfig(
     config,
