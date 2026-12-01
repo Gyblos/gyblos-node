@@ -320,7 +320,7 @@ key, one address and one backup.
   decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
-  at once, unread and never used, so `role.json` names a placeholder address
+  at once and never used for payment, so `role.json` names a placeholder address
   until the first binding.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
@@ -338,16 +338,17 @@ key, one address and one backup.
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
   The host first requires an idle buyer, no API key request in progress and no
   active chat budget; if one is pending it tries again on the next buyer start,
-  such as an app restart. A ledger already rewritten to the new payer by an
-  interrupted binding is accepted as moved. `set-payer` holds the buyer runtime
-  lock and refuses while `buyer.json` exists, while the home has a
-  single-channel record or a pool entry, or while its API key ledger has any
-  spend or a pending reservation. Those records are bound to the payer that
-  created them. An unused ledger is rewritten to the new payer together with
-  `role.json`, and restored if `role.json` cannot be written. After a refusal
-  the host tries again only on the next unlock, selection or restore. A buyer
-  bound to an inactive wallet receives no new key, although a running buyer
-  keeps the key it already holds until it restarts.
+  such as an app restart. A chat budget survives a restart, so it must be
+  finished first. A ledger already rewritten to the new payer by an interrupted
+  binding is accepted as moved. `set-payer` holds the buyer runtime lock and
+  refuses while `buyer.json` exists, while the home has a single-channel record
+  or a pool entry, or while its API key ledger has any spend or a pending
+  reservation. Those records are bound to the payer that created them. An unused
+  ledger is rewritten to the new payer together with `role.json`, and restored
+  if `role.json` cannot be written. After a refusal the host tries again only on
+  the next unlock, selection or restore. A buyer bound to an inactive wallet
+  receives no new key, although a running buyer keeps the key it already holds
+  until it restarts.
 - **Funding.** **Add funds** (its address, **Copy address** and the Circle
   faucet) and **Copy paying wallet address** require a ready active wallet that
   is the paying address and has a verified backup; the wallet's own **Copy

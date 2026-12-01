@@ -265,7 +265,10 @@ void test('a wallet action finishes only after the paying key reaches the buyer'
   const activation = session.activate().then(() => {
     finished = true;
   });
-  while (changes === 0) await new Promise((resolve) => setImmediate(resolve));
+  const deadline = Date.now() + 10_000;
+  while (changes === 0 && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(changes, 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(finished, false);
   release();
