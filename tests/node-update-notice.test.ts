@@ -222,33 +222,37 @@ void test('updateNotice reads a body with a byte order mark and ignores an empty
     );
 });
 
-void test('updateNotice stops reading past the size cap and cancels the rest of the body', async () => {
+void test('updateNotice stops reading past the size cap and cancels the rest of the body, even when cancelling fails', async () => {
   const chunk = new TextEncoder().encode(' '.repeat(16_384));
-  let pulled = 0;
-  let cancelled = false;
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode('{"tag_name":"v9.0.0"}'));
-    },
-    pull(controller) {
-      if (pulled >= 4_194_304) return controller.close();
-      pulled += chunk.byteLength;
-      controller.enqueue(chunk);
-    },
-    cancel() {
-      cancelled = true;
-    },
-  });
-  assert.equal(
-    await updateNotice(
-      { GYBLOS_VERSION: '0.1.0-beta.5' },
-      async () => new Response(body),
-      RUN_MODES.CONTAINER,
-    ),
-    undefined,
-  );
-  assert.ok(pulled <= UPDATE.maxBytes + 2 * chunk.byteLength, String(pulled));
-  assert.equal(cancelled, true);
+  for (const failing of [false, true]) {
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"tag_name":"v9.0.0"}'));
+      },
+      pull(controller) {
+        if (pulled >= 4_194_304) return controller.close();
+        pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+        if (failing) throw new Error('cancel failed');
+      },
+    });
+    assert.equal(
+      await updateNotice(
+        { GYBLOS_VERSION: '0.1.0-beta.5' },
+        async () => new Response(body),
+        RUN_MODES.CONTAINER,
+      ),
+      undefined,
+      String(failing),
+    );
+    assert.ok(pulled <= UPDATE.maxBytes + 2 * chunk.byteLength, String(pulled));
+    assert.equal(cancelled, true);
+  }
 });
 
 void test(
