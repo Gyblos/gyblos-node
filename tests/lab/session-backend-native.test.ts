@@ -151,6 +151,10 @@ void test(
     assert.equal(vm.sends(), submitted);
     await local.snapshotAccount(opened.channelId);
     const settled = await seller.close();
+    assert.equal(
+      await statusObserver.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     local.freezeAccount(opened.channelId);
     const racingObserver = batchSessionObserver({
       ...base,
