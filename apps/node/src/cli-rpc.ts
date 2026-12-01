@@ -1,5 +1,5 @@
 import { LOOPBACK_HOST_NAMES, NODE_ENVIRONMENT } from '@gyblos/config';
-import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
+import { SOLANA_CHAINS, type SolanaChain } from '@gyblos/config/chain';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
@@ -10,7 +10,6 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
 import { EXIT, RPC_COMMANDS } from './constants';
-import { configuredNetwork } from './seller-home';
 
 export interface RpcCommandContext {
   env: Readonly<Record<string, string | undefined>>;
@@ -19,11 +18,10 @@ export interface RpcCommandContext {
   prompt?: Prompt;
   // The chain an RPC serves; tests inject one so they never reach the network.
   genesis?: GenesisReader;
-  cwd?: string;
 }
 
 const USAGE =
-  'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the configured network)\n';
+  'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
 const RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
 const NO_SELLER =
@@ -36,8 +34,6 @@ const STALE_MESSAGE = `gyblos seller rpc set: ${NODE_ENVIRONMENT.rpcUrl} already
 const STALE = Symbol('stale');
 const UNREADABLE =
   "gyblos seller rpc: this seller's role file cannot be read; nothing was changed.\n";
-const CONFIG_INVALID =
-  'gyblos seller rpc: the configuration is invalid; run `gyblos doctor`. Nothing was changed.\n';
 const HELP = new Set(['--help', '-h']);
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(LOOPBACK_HOST_NAMES);
 
@@ -146,18 +142,13 @@ export async function rpcCommand(
     context.stderr(role);
     return EXIT.failure;
   }
-  const network = await configuredNetwork({
-    env: context.env,
-    cwd: context.cwd ?? process.cwd(),
-  });
-  if (network === undefined) {
-    context.stderr(CONFIG_INVALID);
-    return EXIT.failure;
-  }
-  const chain = solanaChain(network);
+  const chain =
+    role.mint === SOLANA_CHAINS.mainnet.usdc
+      ? SOLANA_CHAINS.mainnet
+      : SOLANA_CHAINS.devnet;
   if (action === undefined) {
     const kind =
-      role.rpcUrl === chain.rpcUrl ? ` (the public ${network} RPC)` : '';
+      role.rpcUrl === chain.rpcUrl ? ` (the public ${chain.network} RPC)` : '';
     context.stdout(`This seller uses ${urlOrigin(role.rpcUrl)}${kind}.\n`);
     return EXIT.ok;
   }

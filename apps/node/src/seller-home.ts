@@ -84,9 +84,3 @@ async function startupSettings(output: Pick<SellerOutput, 'env' | 'cwd'>) {
   const resolved = resolveNodeConfig({ file: read.config, env: output.env });
   return resolved.ok ? resolved.settings : undefined;
 }
-
-export async function configuredNetwork(
-  output: Pick<SellerOutput, 'env' | 'cwd'>,
-) {
-  return (await startupSettings(output))?.network;
-}

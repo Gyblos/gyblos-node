@@ -134,8 +134,8 @@ antes de ejecutarlo.
 
 `seller rpc` muestra el origen del RPC de Solana que usa el vendedor. `seller rpc set` pide la URL en una
 terminal interactiva (un script sin terminal usa `GYBLOS_RPC_URL`), nunca la recibe como argumento, la guarda solo después de que
-responde como la red de `config.toml` (devnet, salvo que diga `mainnet`) y no cambia nada más; `seller rpc reset` vuelve al RPC
-público de esa red. El vendedor
+responde como la red del vendedor (mainnet si se configuró con USDC de mainnet, devnet si no) y no cambia nada más;
+`seller rpc reset` vuelve al RPC público de esa red. El vendedor
 lee el RPC guardado al arrancar. Después de `set` o `reset`, reinícialo según cómo lo ejecutes:
 
 - **Docker:** ejecuta `docker compose restart seller` desde la carpeta del vendedor.

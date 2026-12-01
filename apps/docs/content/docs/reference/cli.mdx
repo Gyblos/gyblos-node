@@ -133,8 +133,8 @@ you run it.
 
 `seller rpc` shows the origin of the Solana RPC the seller uses. `seller rpc set` asks for the URL on an
 interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, saves it only after it answers as
-the network in `config.toml` (devnet unless it says `mainnet`), and changes nothing else; `seller rpc reset` goes back to that
-network's public RPC. The seller reads
+the seller's network (mainnet for a seller set up with mainnet USDC, devnet otherwise), and changes nothing else;
+`seller rpc reset` goes back to that network's public RPC. The seller reads
 the saved RPC at startup. After `set` or `reset`, restart it according to how you run it:
 
 - **Docker:** run `docker compose restart seller` from the seller folder.
