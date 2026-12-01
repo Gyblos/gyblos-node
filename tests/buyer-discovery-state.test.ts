@@ -197,11 +197,13 @@ void test('one batch preserves same-sequence conflict ordering', async () => {
     const eligible = (state: typeof home.state) =>
       state.eligible(run.config.sellers, run.context.now()).length;
     assert.equal(eligible(home.state), 0);
+    const restarted = await buyerDiscoveryState(home.environment);
     assert.equal(
-      eligible(await buyerDiscoveryState(home.environment)),
+      eligible(restarted),
       0,
       'the conflict tombstone must survive restart',
     );
+    assert.equal(await restarted.observe(run.known), false);
   } finally {
     await run.wire.close();
     await home.close();
