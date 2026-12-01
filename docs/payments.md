@@ -1,8 +1,10 @@
 # Payments
 
 Gyblos buyers pay sellers on Solana **devnet**, in Circle devnet USDC, through
-x402 payment channels. Devnet USDC has no market value, and the product refuses
-mainnet. A free offer needs no payment at all.
+x402 payment channels. Devnet USDC has no market value. A seller with
+`network = "mainnet"` is accepted for the mainnet pilot, which is not open yet
+(see [the network facts](configuration.md#network)); buyers stay on devnet. A
+free offer needs no payment at all.
 
 This page is the contributor overview of the payment paths. To charge for an
 offer as a seller operator, follow

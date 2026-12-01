@@ -468,10 +468,12 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 
 ### Network
 
-`node.network` selects every chain fact the node uses, from
-`@gyblos/config/chain`: the CAIP-2 network, genesis hash, USDC mint and default
-RPC (from `@x402/svm`), the payment-channel program, the 8004 identity registry
-and the Gyblos fee treasury. Without a file the network is `devnet`.
+`node.network` selects every chain fact the seller uses, from
+`@gyblos/config/chain`: the CAIP-2 network, USDC mint and default RPC (taken
+from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
+identity registry and the Gyblos fee treasury. Without a file the network is
+`devnet`. Buyers, `gyblos buyer init` and the desktop app stay on devnet for
+now, and `gyblos setup` still defaults a new role's RPC to devnet.
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -526,7 +528,7 @@ founder announces it. On mainnet:
 | `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                             |
 | `SELLER_PAYMENT_ROLE_MISSING`         | A paid offer on a role without a payout and payment keys                                                                              |
 | `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                         |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not devnet                                                                                                          |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                 |
 | `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                       |
 | `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token |
 
