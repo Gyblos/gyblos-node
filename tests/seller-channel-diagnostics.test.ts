@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { SELLER_CHANNEL_DIAGNOSTICS } from '@gyblos/node/constants';
+import {
+  SELLER_CHANNEL_DIAGNOSTICS,
+  SELLER_UNBILLED_RELEASE_FAILED,
+} from '@gyblos/node/constants';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
 import { OPENING_RELEASE_FAILED } from '@gyblos/payments-upto/batch-session';
 import {
@@ -162,6 +165,24 @@ void test('a failed channel opening is recorded with its operation and stable co
     [
       [BATCH_METHODS.OPEN, SESSION_CODES.UNAVAILABLE],
       [BATCH_METHODS.OPEN, SELLER_CHANNEL_DIAGNOSTICS.releaseFailedCode],
+    ],
+  );
+  t.mock.method(session, 'open', async () => {
+    const failure = new PaymentSessionError(SESSION_CODES.UNAVAILABLE);
+    Object.defineProperty(failure, SELLER_UNBILLED_RELEASE_FAILED, {
+      value: true,
+    });
+    throw failure;
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.UNAVAILABLE });
+  assert.deepEqual(
+    records.slice(6).map((record) => [record.operation, record.code]),
+    [
+      [BATCH_METHODS.OPEN, SESSION_CODES.UNAVAILABLE],
+      [
+        BATCH_METHODS.OPEN,
+        SELLER_CHANNEL_DIAGNOSTICS.unbilledReleaseFailedCode,
+      ],
     ],
   );
 });

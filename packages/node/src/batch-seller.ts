@@ -33,6 +33,7 @@ import { isBlockSeller } from './batch-block-ports';
 import { createSellerBlockPlan } from './batch-block-seller';
 import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
+import { SELLER_UNBILLED_RELEASE_FAILED } from './constants';
 import { sellerExecutionTelemetry } from './free-telemetry';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 import { requireBlocksForLongRequest } from './seller-long-requests';
@@ -91,7 +92,12 @@ async function releaseFailed(
     !signal.aborted &&
     batchError(error).code === PAID_EXECUTION_CODES.ENGINE
   )
-    await session.releaseUnbilled?.(requestId).catch(() => false);
+    await session.releaseUnbilled?.(requestId).catch(() => {
+      if (error && typeof error === 'object' && Object.isExtensible(error))
+        Object.defineProperty(error, SELLER_UNBILLED_RELEASE_FAILED, {
+          value: true,
+        });
+    });
 }
 async function executeObserved(
   request: BatchExecutionRequest,

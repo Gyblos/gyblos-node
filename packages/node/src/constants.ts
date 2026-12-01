@@ -501,4 +501,8 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   unknownCode: 'SELLER_CHANNEL_FAILED',
   // A failed opening could not release its never-funded channel, so the buyer stays blocked.
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
+  unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
 } as const;
+export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
+  'gyblos.seller.unbilledReleaseFailed',
+);
