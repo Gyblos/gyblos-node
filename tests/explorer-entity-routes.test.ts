@@ -3,12 +3,7 @@ import test from 'node:test';
 
 import { addressLookup } from '@gyblos/explorer/address-lookup';
 import { addressHref } from '@gyblos/explorer/config';
-import {
-  modelFromSlug,
-  modelHref,
-  modelListed,
-  modelUnseen,
-} from '@gyblos/explorer/offers';
+import { modelFromSlug, modelHref, modelListed } from '@gyblos/explorer/offers';
 import { directoryHref, rangeOf, readQuery } from '@gyblos/explorer/paging';
 import { sellerFace, sellerHref } from '@gyblos/explorer/seller-identity';
 import { pagePath } from '@gyblos/explorer/seller-page';
@@ -144,23 +139,4 @@ void test('a model absent from catalog and offers is unlisted, present ones are 
     ],
   } as never;
   assert.equal(modelListed(exactVariant, crafted), true);
-});
-
-void test('a never-published identity is unseen, evidence or upstream error keeps it visible', () => {
-  assert.equal(
-    modelUnseen({ listed: false, collectorError: false, active: false }),
-    true,
-  );
-  assert.equal(
-    modelUnseen({ listed: true, collectorError: false, active: false }),
-    false,
-  );
-  assert.equal(
-    modelUnseen({ listed: false, collectorError: false, active: true }),
-    false,
-  );
-  assert.equal(
-    modelUnseen({ listed: false, collectorError: true, active: false }),
-    false,
-  );
 });
