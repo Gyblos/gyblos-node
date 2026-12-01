@@ -261,29 +261,33 @@ async function readModel(
   const elapsed = elapsedWindow(range.window, range.now);
   const before = previousWindow(elapsed);
   const compare = days !== ALL_TIME;
-  const [collector, recent, earlier, current, previous] = await Promise.all([
-    getWindowModels(range.window),
-    compare ? getWindowModels(elapsed) : null,
-    compare ? getWindowModels(before) : null,
-    compare
-      ? getWindowNetwork(
-          elapsed,
-          windowSlots(elapsed, TIME_ZONE.utc, range.now),
-          false,
-        )
-      : null,
-    compare
-      ? getWindowNetwork(
-          before,
-          windowSlots(before, TIME_ZONE.utc, range.now),
-          false,
-        )
-      : null,
-  ]);
+  const allTime = await requestWindow(ALL_TIME);
+  const [collector, evidence, recent, earlier, current, previous] =
+    await Promise.all([
+      getWindowModels(range.window),
+      days === ALL_TIME ? null : getWindowModels(allTime.window),
+      compare ? getWindowModels(elapsed) : null,
+      compare ? getWindowModels(before) : null,
+      compare
+        ? getWindowNetwork(
+            elapsed,
+            windowSlots(elapsed, TIME_ZONE.utc, range.now),
+            false,
+          )
+        : null,
+      compare
+        ? getWindowNetwork(
+            before,
+            windowSlots(before, TIME_ZONE.utc, range.now),
+            false,
+          )
+        : null,
+    ]);
   const comparable = comparableSource(current, previous) !== null;
   return {
     discovery,
     range,
+    evidence: evidence ?? collector,
     complete,
     history,
     collector,
@@ -304,7 +308,7 @@ export default async function ModelPage({
   const query = readQuery(await searchParams, modelHref(model));
   const days = rangeOf(query, 'models');
   const read = await readModel(model, days);
-  const { discovery, range, complete, history, collector } = read;
+  const { discovery, range, complete, history, collector, evidence } = read;
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -315,14 +319,12 @@ export default async function ModelPage({
   const find = (models: readonly ModelStat[] | undefined) =>
     models?.find((item) => modelKey(item) === key);
   const stat = find(collector.models);
-  if (
-    modelUnseen({
-      listed: modelListed(discovery, model),
-      collectorError: Boolean(collector.error),
-      active: Boolean(stat),
-    })
-  )
-    notFound();
+  const unseen = modelUnseen({
+    listed: modelListed(discovery, model),
+    collectorError: Boolean(evidence.error),
+    active: evidence.models.some((item) => modelKey(item) === key),
+  });
+  if (unseen) notFound();
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
