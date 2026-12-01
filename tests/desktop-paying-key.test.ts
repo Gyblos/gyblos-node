@@ -76,18 +76,17 @@ function open(
 async function missing(path: string) {
   await assert.rejects(access(path), { code: 'ENOENT' });
 }
-async function payingAddress(session: ReturnType<typeof open>) {
-  const paying = await session.payingKey();
-  assert.ok(paying);
-  const signer = await createKeyPairSignerFromBytes(paying.key);
-  assert.equal(signer.address, paying.address);
-  return paying;
+async function payingKey(session: ReturnType<typeof open>, address: string) {
+  const key = await session.payingKey(address);
+  assert.ok(key);
+  assert.equal((await createKeyPairSignerFromBytes(key)).address, address);
+  return [...key];
 }
 
 void test('unlocking moves the funded buyer key into a new protected wallet and deletes the plaintext file', async (context) => {
   const { root, buyerHome, payer, keyFile, key } = await profile(context);
   const session = open(root, buyerHome);
-  assert.equal(await session.payingKey(), null);
+  assert.equal(await session.payingKey(payer), null);
   const collection = await session.activate();
   assert.equal(collection.wallet.status, WALLET_STATUS.READY);
   assert.equal(collection.wallet.address, payer);
@@ -96,9 +95,7 @@ void test('unlocking moves the funded buyer key into a new protected wallet and 
     [payer],
   );
   await missing(keyFile);
-  const paying = await payingAddress(session);
-  assert.equal(paying.address, payer);
-  assert.deepEqual([...paying.key], JSON.parse(key));
+  assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
   const role = JSON.parse(
     await readFile(join(buyerHome, 'buyer', 'role.json'), 'utf8'),
   ) as { buyer: string };
@@ -147,7 +144,7 @@ void test('an existing protected wallet keeps its selection and gains the buyer 
     [original.address, payer].sort(),
   );
   await missing(keyFile);
-  assert.equal((await payingAddress(session)).address, original.address);
+  await payingKey(session, original.address);
   assert.equal(
     await session.run({
       action: WALLET_SETTINGS_ACTION.SELECT,
@@ -155,9 +152,7 @@ void test('an existing protected wallet keeps its selection and gains the buyer 
     }),
     WALLET_SETTINGS_RESULT.SELECTED,
   );
-  const paying = await payingAddress(session);
-  assert.equal(paying.address, payer);
-  assert.deepEqual([...paying.key], JSON.parse(key));
+  assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
 });
 
 void test('a failed move keeps the plaintext key and a retry completes it', async (context) => {
@@ -173,7 +168,7 @@ void test('a failed move keeps the plaintext key and a retry completes it', asyn
   const failed = await session.activate();
   assert.equal(failed.wallet.status, WALLET_STATUS.UNAVAILABLE);
   assert.equal(await readFile(keyFile, 'utf8'), key);
-  assert.equal(await session.payingKey(), null);
+  assert.equal(await session.payingKey(payer), null);
   fail = false;
   const retried = await session.activate();
   assert.equal(retried.wallet.status, WALLET_STATUS.READY);

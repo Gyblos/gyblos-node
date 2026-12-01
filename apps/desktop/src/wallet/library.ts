@@ -227,14 +227,15 @@ async function adoptSecret(
     signal,
   );
 }
-async function selectedKeyPair(
+async function storedKeyPair(
   root: string,
   store: WalletProtection,
   address: string,
 ) {
   const collection = await entries(root, store);
+  await selected(root, store, collection);
   const wallet = collection.wallets.get(address);
-  if ((await selected(root, store, collection)) !== address || !wallet)
+  if (!wallet)
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   return wallet.withSecret(async (secret) => walletKeyPair(secret));
 }
@@ -282,7 +283,7 @@ export function createWalletLibrary(
     adopt: (secret: string, signal?: AbortSignal) =>
       run((store) => adoptSecret(root, store, secret, signal), signal),
     payingKey: (address: string, signal?: AbortSignal) =>
-      run((store) => selectedKeyPair(root, store, address), signal),
+      run((store) => storedKeyPair(root, store, address), signal),
     backup: (
       address: string,
       request: unknown,

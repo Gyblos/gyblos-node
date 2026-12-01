@@ -305,13 +305,13 @@ The key that pays sellers is the active protected wallet's key. There is one
 key, one address and one backup.
 
 - **Delivery.** After an approved unlock, and after every wallet selection,
-  restore or managed buyer start, the host decrypts the active key and posts it
-  as a 64-byte key pair over the buyer utility's private parent port
-  (`BUYER_SIDECAR.PAYER`). The buyer (`@gyblos/node/buyer-payer`) keeps it in
-  memory only after checking it against the `buyer` address in its `role.json`.
-  Without it, every paid request stops before quote checks with
-  `PAID_BUYER_PAYER_LOCKED` and is reported as never sent. Free chat needs no
-  key, and passive status never decrypts.
+  restore or managed buyer start, the host decrypts the key of the wallet the
+  buyer is bound to, normally the active one, and posts it as a 64-byte key pair
+  over the buyer utility's private parent port (`BUYER_SIDECAR.PAYER`). The
+  buyer (`@gyblos/node/buyer-payer`) keeps it in memory only after checking it
+  against the `buyer` address in its `role.json`. Without it, every paid request
+  stops before quote checks with `PAID_BUYER_PAYER_LOCKED` and is reported as
+  never sent. Free chat needs no key, and passive status never decrypts.
 - **Migration.** A buyer home created by an earlier version, or by this one
   before the first unlock, holds a plaintext `buyer/buyer.json`. On approved
   unlock the host reads it with the role-key file checks. Without a protected
@@ -326,8 +326,9 @@ key, one address and one backup.
   while `buyer.json` exists, or while the single channel or any pool channel is
   not terminal or cannot be read, so a different key never signs for an open
   channel. The buyer then restarts and receives the new key. A refused switch
-  keeps the running buyer bound to, and paying from, the previous address. The
-  host retries on the next managed buyer start or approved unlock.
+  keeps the buyer bound to, and paying from, the previous address; the host
+  tries again on the next approved unlock, selection or restore, never on a
+  buyer restart.
 - **Funding.** **Add funds**, **Copy address** and the Circle faucet require a
   ready active wallet that is the paying address and has a verified backup. The
   host checks this as well as the renderer. The wallet summary's
@@ -360,8 +361,8 @@ replacement for missing, partial or inaccessible custody.
 - `adopt(secret)` adds a raw key, the migrated buyer key, through the same
   protected publication as a restore, without changing the selection. An address
   already present is skipped.
-- `payingKey(address)` returns the selected wallet's key pair for the buyer and
-  refuses any other address.
+- `payingKey(address)` returns a stored wallet's key pair for the buyer. The
+  host asks only for the address the buyer is bound to.
 
 A private directory lock serializes instances; a remaining lock reports busy and
 is never stolen. Failed writes and incomplete destinations stay for inspection.

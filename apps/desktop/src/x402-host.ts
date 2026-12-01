@@ -34,7 +34,8 @@ import { DESKTOP_X402 } from './x402-model';
 import { automaticBuyer } from './x402-startup';
 
 interface PayingWallet {
-  payingKey(): Promise<{ address: string; key: Uint8Array } | null>;
+  active(): Promise<string | null>;
+  payingKey(address: string): Promise<Uint8Array | null>;
   fundable(payer: string): Promise<boolean>;
   onChange(listener: () => void): void;
 }
@@ -118,7 +119,8 @@ function syncPayingWallet(
   rebind: (address: string) => Promise<void>,
 ) {
   const sync = payerSync({
-    key: () => wallet.payingKey(),
+    active: () => wallet.active(),
+    key: (address) => wallet.payingKey(address),
     payer: () => (client.managed() ? (client.policy()?.payer ?? null) : null),
     deliver(key) {
       const bytes = Array.from(key);
@@ -130,7 +132,7 @@ function syncPayingWallet(
     },
     rebind,
   });
-  wallet.onChange(() => void sync());
+  wallet.onChange(() => void sync(true));
   return sync;
 }
 function frameOwner(window: BrowserWindow) {

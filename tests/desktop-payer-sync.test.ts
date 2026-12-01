@@ -31,18 +31,20 @@ function policy(
   };
 }
 
-void test('the host sends the active wallet key only to a buyer that pays from it, then clears it', async () => {
+void test('the host sends the bound wallet key and rebinds only after a wallet change', async () => {
   let payer: string | null = OLD_PAYER;
+  let active: string | null = null;
   const delivered: number[][] = [];
+  const requested: string[] = [];
   const rebinds: string[] = [];
   const keys: Uint8Array[] = [];
-  let address: string | null = null;
   const sync = payerSync({
-    key: async () => {
-      if (!address) return null;
-      const key = new Uint8Array(64).fill(9);
+    active: async () => active,
+    key: async (address) => {
+      requested.push(address);
+      const key = new Uint8Array(64).fill(address === OLD_PAYER ? 1 : 2);
       keys.push(key);
-      return { address, key };
+      return key;
     },
     payer: () => payer,
     deliver: (key) => {
@@ -55,33 +57,43 @@ void test('the host sends the active wallet key only to a buyer that pays from i
     },
   });
   await sync();
-  assert.deepEqual(delivered, []);
-  address = OLD_PAYER;
+  assert.deepEqual(requested, []);
+  active = OLD_PAYER;
+  await sync();
+  active = NEW_PAYER;
   await sync();
   assert.deepEqual(rebinds, []);
-  assert.equal(delivered.length, 1);
-  address = NEW_PAYER;
-  await Promise.all([sync(), sync()]);
+  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER]);
+  await sync(true);
   assert.deepEqual(rebinds, [NEW_PAYER]);
-  assert.equal(delivered.length >= 2, true);
+  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER, NEW_PAYER]);
+  assert.deepEqual(
+    delivered.map((key) => key[0]),
+    [1, 1, 2],
+  );
   assert.ok(keys.every((key) => key.every((byte) => byte === 0)));
 });
 
-void test('a buyer that cannot switch payers keeps no key', async () => {
-  const delivered: unknown[] = [];
+void test('a refused switch keeps paying from the bound wallet without restarting again', async () => {
+  const requested: string[] = [];
+  let rebinds = 0;
   const sync = payerSync({
-    key: async () => ({ address: NEW_PAYER, key: new Uint8Array(64) }),
-    payer: () => OLD_PAYER,
-    deliver: (key) => {
-      delivered.push(key);
-      return true;
+    active: async () => NEW_PAYER,
+    key: async (address) => {
+      requested.push(address);
+      return new Uint8Array(64);
     },
+    payer: () => OLD_PAYER,
+    deliver: () => true,
     rebind: async () => {
-      throw new Error('busy');
+      rebinds++;
+      void sync();
+      throw new Error('An open channel keeps the current payer.');
     },
   });
-  await sync();
-  assert.deepEqual(delivered, []);
+  await sync(true);
+  assert.equal(rebinds, 1);
+  assert.deepEqual(requested, [OLD_PAYER, OLD_PAYER]);
 });
 
 function runtime(maxAtomic = '0') {

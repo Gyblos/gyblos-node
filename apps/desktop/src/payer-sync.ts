@@ -1,5 +1,6 @@
 interface PayerPorts {
-  key(): Promise<{ address: string; key: Uint8Array } | null>;
+  active(): Promise<string | null>;
+  key(address: string): Promise<Uint8Array | null>;
   payer(): string | null;
   deliver(key: Uint8Array): boolean;
   rebind(address: string): Promise<void>;
@@ -7,30 +8,38 @@ interface PayerPorts {
 
 export function payerSync(ports: PayerPorts) {
   let running: Promise<void> | null = null;
-  let again = false;
-  async function once() {
-    const current = await ports.key();
-    if (!current) return;
+  let queued = false;
+  let queuedRebind = false;
+  async function once(rebind: boolean) {
+    const active = await ports.active();
+    if (!active) return;
+    if (rebind && ports.payer() !== active)
+      await ports.rebind(active).catch(() => {});
+    const bound = ports.payer();
+    const key = bound ? await ports.key(bound) : null;
+    if (!key) return;
     try {
-      if (ports.payer() !== current.address)
-        await ports.rebind(current.address);
-      if (ports.payer() === current.address) ports.deliver(current.key);
+      ports.deliver(key);
     } finally {
-      current.key.fill(0);
+      key.fill(0);
     }
   }
-  async function loop() {
+  async function loop(rebind: boolean) {
+    let next = rebind;
     do {
-      again = false;
-      await once().catch(() => {});
-    } while (again);
+      queued = false;
+      queuedRebind = false;
+      await once(next).catch(() => {});
+      next = queuedRebind;
+    } while (queued);
   }
-  return () => {
+  return (rebind = false) => {
     if (running) {
-      again = true;
+      queued = true;
+      queuedRebind ||= rebind;
       return running;
     }
-    running = loop().finally(() => {
+    running = loop(rebind).finally(() => {
       running = null;
     });
     return running;

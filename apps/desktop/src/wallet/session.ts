@@ -174,15 +174,11 @@ class DesktopWalletSession {
     });
     return this.activation;
   }
-  payingKey() {
+  payingKey(address: string) {
     return this.exclusive(null, null, async () => {
-      const { status, address } = this.current.wallet;
-      if (status !== WALLET_STATUS.READY || !address) return null;
+      if (this.current.wallet.status !== WALLET_STATUS.READY) return null;
       try {
-        return {
-          address,
-          key: await this.library.payingKey(address, this.signal),
-        };
+        return await this.library.payingKey(address, this.signal);
       } catch {
         return null;
       }

@@ -121,7 +121,12 @@ export function registerDesktopWallet(
   );
   return {
     settled: () => session?.settled() ?? Promise.resolve(),
-    payingKey: () => session?.payingKey() ?? Promise.resolve(null),
+    async active() {
+      const wallet = await session?.summary();
+      return wallet?.status === WALLET_STATUS.READY ? wallet.address : null;
+    },
+    payingKey: (address: string) =>
+      session?.payingKey(address) ?? Promise.resolve(null),
     async fundable(payer: string) {
       const wallet = await session?.summary();
       return (
