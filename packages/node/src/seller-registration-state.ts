@@ -12,7 +12,10 @@ import {
   verifyPreparedOwnerRegistration,
   type PreparedOwnerRegistration,
 } from '@gyblos/identity';
-import type { IdentityRegistry } from '@gyblos/identity/constants';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  type IdentityRegistry,
+} from '@gyblos/identity/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,
@@ -145,18 +148,17 @@ export async function openSellerRegistrationState(
   registry: IdentityRegistry,
 ) {
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
-  const path = rolePathIn(
-    environment,
-    P2P_ROLES.SELLER,
-    ROLE_FILES.sellerRegistration,
-  );
+  const [file, lockFile] =
+    registry.network === DEVNET_IDENTITY_REGISTRY.network
+      ? [ROLE_FILES.sellerRegistration, ROLE_FILES.sellerRegistrationLock]
+      : [
+          ROLE_FILES.sellerRegistrationMainnet,
+          ROLE_FILES.sellerRegistrationMainnetLock,
+        ];
+  const path = rolePathIn(environment, P2P_ROLES.SELLER, file);
   await ensureSellerDirectory(environment);
   const lock = await acquireProcessLock(
-    rolePathIn(
-      environment,
-      P2P_ROLES.SELLER,
-      ROLE_FILES.sellerRegistrationLock,
-    ),
+    rolePathIn(environment, P2P_ROLES.SELLER, lockFile),
   );
   let queue: Promise<unknown> = Promise.resolve();
   let closing = false;
