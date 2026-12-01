@@ -33,7 +33,6 @@ export function macSigning(settings: Environment, root: string) {
   return {
     osxSign: {
       identity,
-      continueOnError: false,
       optionsForFile: () => ({ hardenedRuntime: true, entitlements }),
     },
     osxNotarize: { appleApiKey, appleApiKeyId, appleApiIssuer },
