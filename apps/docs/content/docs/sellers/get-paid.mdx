@@ -4,7 +4,8 @@ description: Set a price on your offer, fund the fee payer with test SOL, and se
 ---
 
 In the beta, a seller can charge for its model on Solana **devnet**, in Circle devnet USDC. Devnet USDC has no
-market value: the beta tests the payment path, not real income. Mainnet is not open.
+market value: the beta tests the payment path, not real income. Mainnet is not open yet: see
+[Mainnet pilot](#mainnet-pilot).
 
 ## What you can sell [#beta-scope]
 
@@ -126,6 +127,25 @@ free, let pending payments settle and close any reusable channels. Keep your pay
 Gyblos if anything stays unresolved.
 
 Then replace `price = {...}` with `free = {...}` and apply the change.
+
+## Mainnet pilot [#mainnet-pilot]
+
+Gyblos is preparing a pilot on Solana mainnet, with real USDC and real SOL. It is **not open until Gyblos
+announces it**, and only sellers that Gyblos approves can join. Until then, keep `network = "devnet"`.
+
+When you join, the seller works like this:
+
+- `config.toml` says `network = "mainnet"` under `[node]`.
+- The seller keys are set up for mainnet USDC: `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+- The seller uses an RPC that answers as mainnet. Set it with `gyblos seller rpc set`. The public mainnet RPC
+  is slow and limited, so use your own provider.
+- `gyblos seller register` registers the seller in the **mainnet** 8004 registry. The owner pays it in real SOL.
+- The fee payer holds real SOL.
+- A payment channel holds **at most 1 USDC**. The buyer and the seller each refuse a larger deposit, or any
+  token other than mainnet USDC.
+
+If the RPC answers as another network, or a mainnet seller is set up with another token, the seller refuses to
+sell with `SELLER_PAYMENT_NETWORK_MISMATCH` before it creates any account.
 
 ## Next steps
 

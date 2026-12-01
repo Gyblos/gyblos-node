@@ -50,8 +50,8 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
-- `version = 1` y `[node] network = "devnet"` son obligatorios. Mainnet se rechaza con
-  `MAINNET_UNSUPPORTED`.
+- `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
+  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que no está abierto hasta que Gyblos lo anuncie.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 
@@ -59,7 +59,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 
 | Clave                     | Tipo y valor por defecto                                                                                              |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `node.network`            | Obligatoria: `"devnet"`                                                                                               |
+| `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                 |
 | `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado         |
 | `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto `https://discovery.gyblos.com/v1`                                     |
 | `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/"]`; sin ruta, query, credenciales ni duplicados |

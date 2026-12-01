@@ -100,7 +100,7 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | --------------------- | --------------------------- | ------------------------- | ----------------------------------- |
 | network               |                             | `node.network`            | `devnet`                            |
 | home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                     |
-| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | `https://api.devnet.solana.com`     |
+| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC            |
 | payout wallet         |                             | `node.payout_wallet`      | unset                               |
 | relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/`     |
 | relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                |
@@ -181,7 +181,7 @@ The file may be at most 64 KiB (`FILE_TOO_LARGE`) and 8 tables deep.
 
 | Key             | Type   | Meaning                                                                                                                                                        |
 | --------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `network`       | string | Required. `"devnet"`; `"mainnet"` is refused with `MAINNET_UNSUPPORTED`                                                                                        |
+| `network`       | string | Required. `"devnet"` or `"mainnet"`; see [Network](#network)                                                                                                   |
 | `data_dir`      | string | Local home, same meaning as `GYBLOS_HOME`; relative paths resolve against the working directory. The seller refuses it (see [Seller startup](#seller-startup)) |
 | `payout_wallet` | string | A Solana address, never the node key. The seller refuses it; the role file owns the payout                                                                     |
 | `rpc_url`       | string | `https`, or `http` on loopback; no credentials or query. The seller refuses it; the role file owns the RPC                                                     |
@@ -369,7 +369,7 @@ What the seller does with each part of the file:
 | `[telemetry]`                                   | Used                                                                                                                                         |
 | `[diagnostics]`                                 | Accepted                                                                                                                                     |
 | `[[offers]]` with `free`                        | Served over the free channel with daily and per-buyer token caps                                                                             |
-| `[[offers]]` with `price`                       | Sold on devnet over the paid stream; see [Paid offers](#paid-offers)                                                                         |
+| `[[offers]]` with `price`                       | Sold on `node.network` over the paid stream; see [Paid offers](#paid-offers)                                                                 |
 | `[node]` `data_dir`, `rpc_url`, `payout_wallet` | Refused with `SELLER_SETTING_UNSUPPORTED`: the role files own them. `GYBLOS_HOME` instead of `data_dir` is fine; `GYBLOS_RPC_URL` is ignored |
 | `[buyer]`                                       | Ignored                                                                                                                                      |
 
@@ -447,10 +447,9 @@ variable or the relay token's variable stops it with
 
 ### Paid offers
 
-A paid offer is sold on devnet over reusable x402 batch-settlement channels.
-Buyers pay the seller's price plus the protocol fee (`PROTOCOL_FEE` in
-`@gyblos/config`, 4% on devnet), rounded up. Startup accepts a paid offer only
-when:
+A paid offer is sold on `node.network` over reusable x402 batch-settlement
+channels. Buyers pay the seller's price plus the protocol fee (`PROTOCOL_FEE` in
+`@gyblos/config`, 4%), rounded up. Startup accepts a paid offer only when:
 
 - Its engine meters it: recounted with the model's pinned public tokenizer (only
   the catalog's Qwen3 hybrid models have one), or the provider's declared usage,
@@ -458,12 +457,55 @@ when:
 - The seller role was set up with a payout and payment keys
   (`SELLER_PAYMENT_ROLE_MISSING` otherwise), and the payout is neither the fee
   payer nor the authorizer key (`SELLER_PAYMENT_DESCRIPTION_INVALID`).
-- The role's RPC serves devnet (`SELLER_PAYMENT_NETWORK_MISMATCH`).
+- The role's RPC serves the network `node.network` names and, on mainnet, the
+  role's mint is mainnet USDC (`SELLER_PAYMENT_NETWORK_MISMATCH`). This is
+  checked before any token account is created.
 - The payout, protocol fee treasury and fee payer token accounts exist or can be
   created (`SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`).
 
-The fee payer needs devnet SOL to prepare the payout accounts and pay channel
-transaction fees. See [payment sessions](payment-sessions.md).
+The fee payer needs SOL on that network to prepare the payout accounts and pay
+channel transaction fees. See [payment sessions](payment-sessions.md).
+
+### Network
+
+`node.network` selects every chain fact the node uses, from
+`@gyblos/config/chain`: the CAIP-2 network, genesis hash, USDC mint and default
+RPC (from `@x402/svm`), the payment-channel program, the 8004 identity registry
+and the Gyblos fee treasury. Without a file the network is `devnet`.
+
+| Fact                 | `devnet`                                       | `mainnet`                                      |
+| -------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| USDC mint            | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+| Default RPC          | `https://api.devnet.solana.com`                | `https://api.mainnet-beta.solana.com`          |
+| Channel program      | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
+| 8004 program         | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` | `8oo4dC4JvBLwy5tGgiH3WwK4B9PWxL9Z4XjA2jzkQMbQ` |
+| 8004 root config     | `GGQfKNpXq8HchNxecLfXi8D7xz9PDppdPAPgr5Fx4Nvd` | `FkmKMw5a8HfE733zJ1qCaLVNR7iMFFhEU5dHWxkfBCue` |
+| 8004 registry config | `Djy4TKPvFyEumcVTDCqJUHWErKqcaeRj4ULWwaPkedor` | `BXnjUb5ZqEXovwTCrRzh6JPRxFydprLERJV2JJyCFZUz` |
+| 8004 collection      | `6CTyGPcn8dMwKEqgtvx2XCpkGUd7uqCVK6937RSM5bhA` | `DbjsWo7iUs7QZyJxLgNyVxvAAjQZCXroJHoGok8h8Umg` |
+| Gyblos fee treasury  | `4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy` | `4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy` |
+
+The mainnet 8004 accounts were read from that program's `root_config`; a test
+derives the root and registry config addresses from each program. Mainnet reuses
+the current fee treasury address for now (founder decision, 2026-11-29). A
+network without a configured fee treasury is refused; there is no fallback to
+devnet. The payment-channel program's own treasury, which receives escrow
+surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
+`x402-upto-metered`).
+
+`network = "mainnet"` is for the mainnet pilot, which is not open until the
+founder announces it. On mainnet:
+
+- A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
+  mainnet USDC only. Buyer and seller each refuse other terms when the session
+  is created.
+- The seller is set up with the mainnet USDC mint
+  (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`)
+  and an RPC that serves mainnet: set `GYBLOS_RPC_URL` before setup, or run
+  `gyblos seller rpc set`. The public mainnet RPC is rate limited; a provider
+  key belongs in the RPC URL the role file keeps, never in `config.toml`.
+- `gyblos seller register` registers the seller in the mainnet 8004 registry,
+  paid by the owner key in real SOL.
+- The fee payer holds real SOL.
 
 ### Startup codes
 
@@ -595,11 +637,11 @@ only.
 Errors (`NODE_CONFIG_ISSUE_CODES` in `packages/node/src/constants.ts`):
 `TOML_SYNTAX`, `FILE_NOT_FOUND`, `FILE_UNREADABLE`, `FILE_TOO_LARGE`,
 `UNKNOWN_KEY`, `MISSING_KEY`, `WRONG_TYPE`, `INVALID_VALUE`,
-`UNSUPPORTED_VERSION`, `MAINNET_UNSUPPORTED`, `INVALID_ADDRESS`, `INVALID_URL`,
-`INSECURE_URL`, `INVALID_ENV_NAME`, `INLINE_SECRET`, `DUPLICATE_VALUE`,
-`TOO_MANY`, `UNKNOWN_MODEL`, `NON_CANONICAL_DECIMAL`, `PRICE_OUT_OF_RANGE`,
-`PRICE_ZERO`, `PRICING_CONFLICT`, `PRICING_MISSING`, `INVALID_CAP`,
-`RELAY_ONLY_CONFLICT`, `INVALID_LIMIT`, `REASONING_UNSUPPORTED`.
+`UNSUPPORTED_VERSION`, `INVALID_ADDRESS`, `INVALID_URL`, `INSECURE_URL`,
+`INVALID_ENV_NAME`, `INLINE_SECRET`, `DUPLICATE_VALUE`, `TOO_MANY`,
+`UNKNOWN_MODEL`, `NON_CANONICAL_DECIMAL`, `PRICE_OUT_OF_RANGE`, `PRICE_ZERO`,
+`PRICING_CONFLICT`, `PRICING_MISSING`, `INVALID_CAP`, `RELAY_ONLY_CONFLICT`,
+`INVALID_LIMIT`, `REASONING_UNSUPPORTED`.
 
 Warnings (`NODE_CONFIG_WARNING_CODES`): `ENV_SWITCH_NOT_STRICT` (a switch
 variable other than `1` or `0`), `REASONING_UNVERIFIED` (an offer whose levels

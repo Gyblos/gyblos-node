@@ -4,8 +4,8 @@ description: Pon precio a tu oferta, carga el pagador de comisiones con SOL de p
 ---
 
 En la beta, un vendedor puede cobrar por su modelo en **devnet** de Solana, en USDC de devnet de Circle. Los USDC
-de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Mainnet no está
-abierta.
+de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Mainnet aún no está
+abierta: mira el [piloto de mainnet](#piloto-de-mainnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -131,6 +131,25 @@ precio a gratis, deja que se liquiden los pagos pendientes y cierra los canales 
 pago y tus llaves, y contacta con Gyblos si algo queda sin resolver.
 
 Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
+
+## Piloto de mainnet [#piloto-de-mainnet]
+
+Gyblos prepara un piloto en mainnet de Solana, con USDC y SOL reales. **No está abierto hasta que Gyblos lo
+anuncie**, y solo pueden entrar los vendedores que Gyblos apruebe. Hasta entonces, mantén `network = "devnet"`.
+
+Cuando entres, el vendedor funciona así:
+
+- `config.toml` dice `network = "mainnet"` bajo `[node]`.
+- Las llaves del vendedor se crean para USDC de mainnet: `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+- El vendedor usa un RPC que responde como mainnet. Configúralo con `gyblos seller rpc set`. El RPC público de
+  mainnet es lento y limitado, así que usa tu propio proveedor.
+- `gyblos seller register` registra al vendedor en el registro 8004 de **mainnet**. El dueño lo paga con SOL real.
+- El pagador de comisiones tiene SOL real.
+- Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
+  mayor o cualquier token que no sea USDC de mainnet.
+
+Si el RPC responde como otra red, o un vendedor de mainnet está configurado con otro token, el vendedor se niega
+a vender con `SELLER_PAYMENT_NETWORK_MISMATCH` antes de crear cualquier cuenta.
 
 ## Siguientes pasos
 
