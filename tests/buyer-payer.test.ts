@@ -95,9 +95,9 @@ async function keylessHome(context: { after(fn: () => Promise<void>): void }) {
     mint: DEVNET_USDC,
     payer: role.role === P2P_ROLES.BUYER ? role.buyer : '',
   });
-  await keys.create('Synthetic tool', '1000');
+  const created = await keys.create('Synthetic tool', '1000');
   await keys.close();
-  return environment;
+  return { environment, secret: created.secret };
 }
 async function ledger(environment: { GYBLOS_HOME: string }) {
   return JSON.parse(
@@ -108,8 +108,8 @@ async function ledger(environment: { GYBLOS_HOME: string }) {
   };
 }
 
-void test('an unused API key ledger follows the first binding to the protected wallet', async (context) => {
-  const environment = await keylessHome(context);
+void test('an API key made before the first unlock keeps working after the binding, and the unlocked key pays', async (context) => {
+  const { environment, secret } = await keylessHome(context);
   const wallet = await buyerHome(context);
   await bindBuyerPayer(environment, wallet.address);
   const role = await loadRole(P2P_ROLES.BUYER, environment);
@@ -120,11 +120,25 @@ void test('an unused API key ledger follows the first binding to the protected w
     mint: DEVNET_USDC,
     payer: wallet.address,
   });
+  assert.ok(keys.authenticate(secret));
   await keys.close();
+  const payer = memoryBuyerPayer(environment);
+  await payer.accept(wallet.key);
+  const signer = await payer.payer();
+  assert.equal(signer.address, wallet.address);
+  const rig = await sessionRig({ payer: signer });
+  context.after(async () => {
+    await rig.dispose();
+    await rm(rig.root, { recursive: true, force: true });
+  });
+  await rig.open();
+  await rig.serve(1, '100');
+  assert.equal(rig.terms.buyer, wallet.address);
+  assert.deepEqual(rig.calls, ['deposit']);
 });
 
 void test('an API key ledger with spend keeps the payer it was issued for', async (context) => {
-  const environment = await keylessHome(context);
+  const { environment } = await keylessHome(context);
   const before = await loadRole(P2P_ROLES.BUYER, environment);
   const spent = await ledger(environment);
   spent.keys[0] = { ...spent.keys[0]!, spentAtomic: '1', settledAtomic: '1' };
@@ -187,7 +201,7 @@ void test('a new desktop buyer role keeps no key file, but an existing key file 
 });
 
 void test('a ledger already moved to the new payer completes an interrupted binding', async (context) => {
-  const environment = await keylessHome(context);
+  const { environment } = await keylessHome(context);
   const wallet = await buyerHome(context);
   const moved = await ledger(environment);
   moved.scope = { ...moved.scope, payer: wallet.address };
