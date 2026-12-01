@@ -19,7 +19,8 @@ import {
   nodeIdFromAddress,
   signNodeBinding,
 } from '@gyblos/identity/codec';
-import { PROGRAMS, READ_LIMITS } from '@gyblos/identity/constants';
+import { READ_LIMITS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 
 import {
   addClaimant,
@@ -206,7 +207,7 @@ void test('a claimant whose verified binding names a different NodeId never reso
     }),
   );
   chain.set((await fixedSigner(10)).address, {
-    owner: PROGRAMS.registry,
+    owner: DEVNET_IDENTITY_REGISTRY.program,
     data: metadataBytes(k.firstAsset, METADATA_KEYS.nodeId, stray),
   });
   await withRpc(chain, async ({ rpc }) => {

@@ -84,8 +84,9 @@ profile with a zero ceiling can still serve free requests.
 | `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close | 900 to 3600; 900 when omitted                       |
 
 `request.maxAtomic` still limits each question, and a question can't exceed the
-session's remaining unreserved funds. The protocol fee and treasury always come
-from `PROTOCOL_FEE`; the seller can't change them.
+session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
+and the treasury from `gyblosFeeTreasury(network)` in `@gyblos/config/chain`;
+the seller can't change them, and a network without a fee treasury is refused.
 
 Start the chat:
 
@@ -621,7 +622,9 @@ downgrade.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are
-  refused.
+  accepted only in mainnet USDC and with a deposit of at most 1 USDC
+  (`MAINNET_PILOT_MAX_USDC_ATOMIC`), checked by buyer and seller alike when the
+  session terms are parsed.
 - Code:
   [Reusable payment session composition](architecture.md#reusable-payment-session-composition)
   lists the owning modules.

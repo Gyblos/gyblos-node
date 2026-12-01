@@ -5,7 +5,7 @@ import { DISCOVERY_INDEX_URL } from '@gyblos/config';
 
 import { NETWORK_CATALOG } from './constants';
 import { registerCatalogHandlers } from './handlers';
-import { createCatalogSession } from './session';
+import { createCatalogSession, createOfferResolver } from './session';
 
 export function registerNetworkCatalog(
   window: BrowserWindow,
@@ -55,15 +55,5 @@ export function registerNetworkCatalog(
       destroyed: () => window.isDestroyed(),
     },
   );
-  const resolve = (offerId: string) =>
-    catalog.resolve(offerId) ?? search.resolve(offerId);
-  return {
-    resolve,
-    async current(offerId: string) {
-      const found = resolve(offerId);
-      if (found) return found;
-      await catalog.browse();
-      return resolve(offerId);
-    },
-  };
+  return { current: createOfferResolver(catalog, search) };
 }
