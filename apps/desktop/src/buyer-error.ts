@@ -158,7 +158,7 @@ export function desktopBuyerFailure(
   )
     return new DesktopBuyerFailure(
       PAID_BUYER_CODES.PAYER_LOCKED,
-      'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. Your message was not sent.',
+      'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
       true,
     );
   if (

@@ -27,6 +27,7 @@ import { WalletSelector } from './WalletSelector';
 import {
   useDesktopWallet,
   useDesktopWalletActions,
+  useDesktopWallets,
   useRefreshDesktopWallet,
 } from './WalletState';
 
@@ -71,6 +72,7 @@ export function WalletDetails({
   onAddFunds: () => void;
 }) {
   const wallet = useDesktopWallet();
+  const saved = useDesktopWallets();
   const { funding, loading, refresh: refreshFunding } = observation;
   const shortfall =
     funding?.balanceAtomic == null
@@ -102,12 +104,20 @@ export function WalletDetails({
                 : 'Not available'}
           </Badge>
         </div>
-        {wallet.address && funding && wallet.address !== funding.payer && (
-          <p className="ui-help-text">
-            The local buyer pays from {funding.payer}. Choose Use wallet on it
-            to pay.
-          </p>
-        )}
+        {wallet.address &&
+          funding &&
+          wallet.address !== funding.payer &&
+          (saved.some((item) => item.address === funding.payer) ? (
+            <p className="ui-help-text">
+              The local buyer pays from {funding.payer}. Choose Use wallet on it
+              to pay.
+            </p>
+          ) : (
+            <p className="ui-help-text">
+              The local buyer is not using this wallet yet. If paying stays
+              locked, restart the app and unlock the wallet again.
+            </p>
+          ))}
         {locked ? (
           <WalletAccess />
         ) : ready ? (
