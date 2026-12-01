@@ -81,12 +81,12 @@ What happens on chain:
   over (version, sequence, program, asset, owner); the sequence is the
   registration time in milliseconds.
 - The asset key and the signed attempt are stored in
-  `<home>/seller/registration-8004-v1.json` (devnet) or
-  `registration-8004-mainnet-v1.json` (mainnet), each under its own private lock
-  (`@gyblos/node/seller-registration`). Running the command again checks that
-  attempt first. It resends the same signed bytes when the outcome is unknown,
-  and builds a new attempt with the same asset, after fresh consent, only when
-  the old one has expired and the asset is absent.
+  `<home>/seller/registration-8004-v1.json` under a private lock
+  (`@gyblos/node/seller-registration`), devnet only until mainnet registration
+  opens. Running the command again checks that attempt first. It resends the
+  same signed bytes when the outcome is unknown, and builds a new attempt with
+  the same asset, after fresh consent, only when the old one has expired and the
+  asset is absent.
 
 > **Warning:** Registration spends the owner's devnet SOL and can't be undone;
 > most of the cost is rent. Keep the registration file while an attempt is

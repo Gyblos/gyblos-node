@@ -96,8 +96,6 @@ void test('role file and key names inside a role directory are unchanged', () =>
     identityStateLock: 'identity-state-8004.lock',
     sellerRegistration: 'registration-8004-v1.json',
     sellerRegistrationLock: 'registration-8004-v1.lock',
-    sellerRegistrationMainnet: 'registration-8004-mainnet-v1.json',
-    sellerRegistrationMainnetLock: 'registration-8004-mainnet-v1.lock',
     publicSequence: 'public-sequence-v2.json',
     publicSequenceLock: 'public-sequence-v2.lock',
     githubVerification: 'github-verification.json',

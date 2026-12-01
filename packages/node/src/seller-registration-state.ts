@@ -147,18 +147,20 @@ export async function openSellerRegistrationState(
   identity: { owner: string; nodeId: string },
   registry: IdentityRegistry,
 ) {
+  if (registry.network !== DEVNET_IDENTITY_REGISTRY.network) fail();
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
-  const [file, lockFile] =
-    registry.network === DEVNET_IDENTITY_REGISTRY.network
-      ? [ROLE_FILES.sellerRegistration, ROLE_FILES.sellerRegistrationLock]
-      : [
-          ROLE_FILES.sellerRegistrationMainnet,
-          ROLE_FILES.sellerRegistrationMainnetLock,
-        ];
-  const path = rolePathIn(environment, P2P_ROLES.SELLER, file);
+  const path = rolePathIn(
+    environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerRegistration,
+  );
   await ensureSellerDirectory(environment);
   const lock = await acquireProcessLock(
-    rolePathIn(environment, P2P_ROLES.SELLER, lockFile),
+    rolePathIn(
+      environment,
+      P2P_ROLES.SELLER,
+      ROLE_FILES.sellerRegistrationLock,
+    ),
   );
   let queue: Promise<unknown> = Promise.resolve();
   let closing = false;

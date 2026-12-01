@@ -12,6 +12,7 @@ import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
 } from '@gyblos/identity/registry';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
 
 void test('registration state is private, locked and retains one asset across restart', async () => {
@@ -71,37 +72,23 @@ void test('registration state is private, locked and retains one asset across re
   }
 });
 
-void test('a pending registration on one network never blocks the other network', async () => {
+void test('registration state refuses the mainnet registry until mainnet registration opens', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyb-register-networks-'));
   const environment = { GYBLOS_HOME: root };
   const identity = {
     owner: '11111111111111111111111111111112',
     nodeId: '01'.repeat(32),
   };
-  const key = generateKeyPairSync('ed25519').privateKey.export({
-    format: 'jwk',
-  });
-  assert.ok(key.d && key.x);
-  const secret = [
-    ...Buffer.from(key.d, 'base64url'),
-    ...Buffer.from(key.x, 'base64url'),
-  ];
   try {
-    const devnet = await openSellerRegistrationState(
-      environment,
-      identity,
-      DEVNET_IDENTITY_REGISTRY,
+    await assert.rejects(
+      openSellerRegistrationState(
+        environment,
+        identity,
+        identityRegistry(SOLANA_CHAINS.mainnet),
+      ),
+      { code: NODE_ERROR_CODES.SELLER_REGISTRATION_STATE_UNAVAILABLE },
     );
-    await devnet.create(secret);
-    const mainnet = await openSellerRegistrationState(
-      environment,
-      identity,
-      identityRegistry(SOLANA_CHAINS.mainnet),
-    );
-    assert.equal(await mainnet.read(), undefined);
-    await mainnet.close();
-    assert.deepEqual((await devnet.read())?.assetSecret, secret);
-    await devnet.close();
+    await assert.rejects(stat(join(root, 'seller')), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
