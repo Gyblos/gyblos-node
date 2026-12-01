@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export const REMOVE_TREE = {
   attempts: 10,
   delayMs: 300,
-  lockCodes: ['EBUSY', 'EPERM'],
+  lockCodes: ['EBUSY', 'EPERM', 'ENOTEMPTY'],
 } as const;
 
 type Remove = (

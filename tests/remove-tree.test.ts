@@ -29,6 +29,15 @@ void test('a lock that clears lets a later attempt remove the tree', async () =>
   assert.equal(calls, 3);
 });
 
+void test('a folder that still reports a deleted file retries like a lock', async () => {
+  let calls = 0;
+  await removeTree('/synthetic/root', async () => {
+    calls++;
+    if (calls < 2) throw locked('ENOTEMPTY');
+  });
+  assert.equal(calls, 2);
+});
+
 void test('an error that is not a lock fails at once', async () => {
   let calls = 0;
   await assert.rejects(
