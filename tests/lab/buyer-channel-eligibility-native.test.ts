@@ -99,29 +99,6 @@ for (const expired of [false, true])
   );
 
 void test(
-  'a reused open channel is observed once before dispatch',
-  { skip: NATIVE_CAPABILITY.transportSkip },
-  async (t) => {
-    const request = globalThis.fetch;
-    const host = await sessionProductHost();
-    t.after(host.close);
-    const { ask } = await buyerClient(host, request);
-    const first = await ask(64);
-    assert.equal(first.status, 200, await first.clone().text());
-    const original = host.finance.observeChannel;
-    let reads = 0;
-    host.finance.observeChannel = async (...args) => {
-      reads++;
-      return original(...args);
-    };
-    await host.restartBuyer();
-    const reused = await ask(64);
-    assert.equal(reused.status, 200, await reused.clone().text());
-    assert.equal(reads, 1);
-  },
-);
-
-void test(
   'finality changing after preflight blocks the selected request before renewal and releases only its reservation',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
@@ -261,7 +238,7 @@ void test(
     const original = host.finance.observeChannel;
     let reads = 0;
     host.finance.observeChannel = async (...args) => {
-      if (++reads === 1) throw new Error('Synthetic transient observation');
+      if (++reads === 2) throw new Error('Synthetic transient observation');
       return original(...args);
     };
     await host.restartBuyer();

@@ -207,7 +207,6 @@ async function run<Remote extends BatchDestination>(
   signal: AbortSignal,
   start: StartChannelWork,
   onDelta?: (text: string) => Promise<void>,
-  checkedChannelId?: string,
 ) {
   const { options } = state;
   const extended = await verifyQuestion(state, quote, input, signal);
@@ -231,8 +230,7 @@ async function run<Remote extends BatchDestination>(
       ? await options.financialPermission(renew)
       : await renew();
   const before = ready.financial.snapshot();
-  if (before.channelId && before.channelId !== checkedChannelId)
-    await options.checkReusableChannel?.(quote, signal);
+  if (before.channelId) await options.checkReusableChannel?.(quote, signal);
   const value = await start(() =>
     ready.host.execute(quote, input, signal, onDelta),
   ).catch(async (error: unknown) => {
@@ -353,7 +351,6 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       data: FreeExecutionBuildInput,
       signal: AbortSignal,
       onDelta?: (text: string) => Promise<void>,
-      checkedChannelId?: string,
     ) {
       if (state.active) return sessionFail(SESSION_CODES.BUSY);
       const currentSignal = AbortSignal.any([signal, state.lifetime.signal]);
@@ -371,7 +368,6 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
           currentSignal,
           authority.start,
           onDelta,
-          checkedChannelId,
         );
       } finally {
         await authority.settled();
