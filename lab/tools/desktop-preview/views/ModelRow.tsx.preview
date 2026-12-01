@@ -233,7 +233,7 @@ const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly str
   ['Mistral', 'Magistral', ['Small 24B']],
 ];
 const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
-const PREVIEW_CONTEXTS = ['32K', '128K', '256K'] as const;
+const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
 const PREVIEW_CATEGORIES = [MODEL_CATEGORY.EVERYDAY, MODEL_CATEGORY.REASONING, MODEL_CATEGORY.WRITING, MODEL_CATEGORY.CODING] as const;
 const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
   ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
@@ -262,9 +262,9 @@ const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
 ];
 const ALL_LABS = 'All labs';
 const ALL_FAMILIES = 'All families';
-const CONTEXT_FILTERS = ['Any context', '128K+', '256K+'] as const;
 const CATALOG_SORTS = ['Most sellers', 'Lowest price', 'Name'] as const;
 const contextK = (context: string) => Number.parseInt(context, 10);
+const CONTEXT_OPTIONS = contextFilters(PREVIEW_CATALOG.map((entry) => contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND));
 type ChannelExample = 'eligible' | 'expired' | 'settled' | 'unknown';
 function channelExample() {
   const value = new URLSearchParams(location.search).get('channel');
@@ -312,24 +312,24 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
   const [channel, setChannel] = useState(channelExample);
   const [lab, setLab] = useState(ALL_LABS);
   const [family, setFamily] = useState(ALL_FAMILIES);
-  const [context, setContext] = useState<(typeof CONTEXT_FILTERS)[number]>(CONTEXT_FILTERS[0]);
+  const [context, setContext] = useState<string>(CONTEXT_FILTER.ANY);
   const [sort, setSort] = useState<(typeof CATALOG_SORTS)[number]>(CATALOG_SORTS[0]);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
   const labs = [ALL_LABS, ...new Set(PREVIEW_CATALOG.map((entry) => entry.model.family))];
   const families = [ALL_FAMILIES, ...new Set(PREVIEW_CATALOG.filter((entry) => lab === ALL_LABS || entry.model.family === lab).map((entry) => entry.family))];
-  const minContext = context === CONTEXT_FILTERS[0] ? 0 : contextK(context);
+  const minContext = CONTEXT_OPTIONS.find((option) => option.label === context)?.tokens ?? 0;
   const rows = PREVIEW_CATALOG.filter(
     (entry) =>
       matchesCatalog({ ...entry.model, family: entry.model.family + ' ' + entry.family }, query, filter) &&
       (lab === ALL_LABS || entry.model.family === lab) &&
       (family === ALL_FAMILIES || entry.family === family) &&
-      contextK(entry.model.context) >= minContext,
+      contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND >= minContext,
   )
     .map((entry) => entry.model)
     .sort((a, b) => (sort === 'Name' ? a.name.localeCompare(b.name) : sort === 'Lowest price' ? a.input - b.input : b.providers - a.providers));
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
-  const filtered = lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTERS[0];
+  const filtered = lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTER.ANY;
   const reset = (apply: () => void) => {
     apply();
     setPage(1);
@@ -340,10 +340,10 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
       <div className="ui-toolbar preview-catalog-filters">
         <ChoiceMenu label="Model lab" value={lab} options={labs} onChange={(v) => reset(() => { setLab(v); setFamily(ALL_FAMILIES); })} />
         <ChoiceMenu label="Model family" value={family} options={families} onChange={(v) => reset(() => setFamily(v))} />
-        <ChoiceMenu label="Model context" value={context} options={CONTEXT_FILTERS} onChange={(v) => reset(() => setContext(v))} />
+        <ChoiceMenu label="Model context" value={context} options={CONTEXT_OPTIONS.map((option) => option.label)} onChange={(v) => reset(() => setContext(v))} />
         <ChoiceMenu label="Sort models" value={sort} options={CATALOG_SORTS} onChange={(v) => reset(() => setSort(v))} />
         <span className="ui-help-text" aria-live="polite">{rows.length === 1 ? '1 model' : rows.length + ' models'}</span>
-        {filtered && <Button onClick={() => reset(() => { setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTERS[0]); })}>Clear filters</Button>}
+        {filtered && <Button onClick={() => reset(() => { setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
       </div>
       <List label="Model catalog">
         {rows.length ? (

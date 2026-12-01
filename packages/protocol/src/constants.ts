@@ -135,6 +135,9 @@ export const MODEL_IDS = {
   QWEN3_8B: 'qwen3-8b',
   QWEN3_14B: 'qwen3-14b',
   QWEN3_32B: 'qwen3-32b',
+  QWEN3_8_27B: 'qwen3.8-27b',
+  INKLING_2_MINI: 'inkling-2-mini',
+  QWEN3_6_35B_A3B: 'qwen3.6-35b-a3b',
 } as const;
 
 export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];

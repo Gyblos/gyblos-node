@@ -50,8 +50,8 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 
 ## File rules [#file-format-and-defaults]
 
-- `version = 1` and `[node] network = "devnet"` are required. Mainnet is refused with
-  `MAINNET_UNSUPPORTED`.
+- `version = 1` and `[node] network` are required. Use `"devnet"`. `"mainnet"` is accepted for the
+  [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which is not open until Gyblos announces it.
 - Unknown keys fail. The file can be at most 64 KiB.
 - Counts are TOML integers, not floats or quoted numbers.
 
@@ -59,7 +59,7 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 
 | Key                       | Type and default                                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `node.network`            | Required: `"devnet"`                                                                                               |
+| `node.network`            | Required: `"devnet"` or `"mainnet"`                                                                                |
 | `discovery.publish`       | Boolean; default `false`. `true` lists the seller in the discovery index once it is registered                     |
 | `discovery.url`           | HTTPS, or loopback HTTP, base URL; default `https://discovery.gyblos.com/v1`                                       |
 | `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/"]`; no path, query, credentials or duplicates       |

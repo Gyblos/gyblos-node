@@ -1,13 +1,14 @@
 import { useState } from 'react';
 
+import { CONTEXT_FILTER } from './constants';
+import { contextFilters } from './context-filters';
 import type { CatalogModel } from './model-types';
 
-const CONTEXT = { 'Any context': 0, '128K+': 131072, '256K+': 262144 } as const;
 const ALL_VARIANTS = 'All variants';
 const MODEL_SORT = ['Most offers', 'Lowest price', 'Name'] as const;
 export function useCatalogFilters(models: readonly CatalogModel[]) {
   const [variant, setVariant] = useState(ALL_VARIANTS);
-  const [context, setContext] = useState<keyof typeof CONTEXT>('Any context');
+  const [context, setContext] = useState<string>(CONTEXT_FILTER.ANY);
   const [sort, setSort] = useState<(typeof MODEL_SORT)[number]>(MODEL_SORT[0]);
   const variants = [
     ALL_VARIANTS,
@@ -15,10 +16,12 @@ export function useCatalogFilters(models: readonly CatalogModel[]) {
       models.flatMap((model) => (model.variant ? [model.variant] : [])),
     ),
   ];
+  const contexts = contextFilters(models.map((model) => model.contextTokens));
+  const selected = contexts.find((option) => option.label === context);
   const filtered = models.filter(
     (model) =>
       (variant === ALL_VARIANTS || model.variant === variant) &&
-      (model.contextTokens ?? 0) >= CONTEXT[context],
+      (model.contextTokens ?? 0) >= (selected?.tokens ?? 0),
   );
   const groups = new Map<string, CatalogModel[]>();
   for (const model of filtered) {
@@ -44,12 +47,9 @@ export function useCatalogFilters(models: readonly CatalogModel[]) {
     variant,
     variants,
     setVariant,
-    context,
-    contexts: Object.keys(CONTEXT),
-    setContext: (value: string) => {
-      if (value === 'Any context' || value === '128K+' || value === '256K+')
-        setContext(value);
-    },
+    context: selected ? context : CONTEXT_FILTER.ANY,
+    contexts: contexts.map((option) => option.label),
+    setContext,
     sort,
     sorts: MODEL_SORT,
     setSort,
