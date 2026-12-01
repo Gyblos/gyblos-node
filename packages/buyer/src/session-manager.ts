@@ -11,10 +11,6 @@ import {
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
 } from '@gyblos/node/buyer-session';
-import {
-  buyerSessionChain,
-  buyerSessionPoolChain,
-} from '@gyblos/node/buyer-session-chain';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -52,6 +48,7 @@ import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
   prepareChosenMeter,
+  sessionChains,
   sessionMeter,
   type BuyerStartupOptions,
 } from './session-requirements';
@@ -329,6 +326,7 @@ export function makeManager(
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
   const checkChannel = checkSelectedChannel(context, options, state);
+  const chains = sessionChains(options);
   const common: Parameters<
     typeof createBuyerSessionManager<ReturnType<typeof sellerAddress>>
   >[0] = {
@@ -345,7 +343,7 @@ export function makeManager(
     endpoint,
     now: Date.now,
     inspect: inspectSingle,
-    backend: async () => (options.batch ?? buyerSessionChain)(role),
+    backend: async () => chains.batch(role),
     destination: sessionDestination(context, state, policy),
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
@@ -361,17 +359,16 @@ export function makeManager(
       ? createBuyerSessionPool({
           ...common,
           inspect: () => inspectBatchPool(batchPoolPathsIn(process.env)),
-          pool: () =>
-            (options.pool ?? buyerSessionPoolChain)(
-              role,
-              policy.totalDepositAtomic!,
-            ),
+          pool: () => chains.pool(role, policy.totalDepositAtomic!),
         })
       : createBuyerSessionManager(common);
   if ('ownsRequest' in manager) state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
-  const check = createSessionPreflight(loadMeter, policy, () =>
-    context.endpoint.id().toString(),
+  const check = createSessionPreflight(
+    loadMeter,
+    policy,
+    () => context.endpoint.id().toString(),
+    options.payer,
   );
   return {
     ...manager,

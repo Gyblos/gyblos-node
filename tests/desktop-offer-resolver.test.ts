@@ -269,6 +269,7 @@ void test('funding waits for the offer resolver before reading the channel', asy
   };
   const service = fundingHandlers({
     accepts: () => true,
+    fundable: async () => true,
     policy: () => ({
       version: BUYER_API.VERSION,
       policyId: 'a',

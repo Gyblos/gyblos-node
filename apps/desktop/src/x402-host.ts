@@ -23,20 +23,29 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { registerFunding } from './funding/host';
+import { payerSync } from './payer-sync';
 import { createUsdcApiHandlers } from './usdc-api-handlers';
 import { USDC_API } from './usdc-api-model';
 import { X402Budget } from './x402-budget';
 import { X402Client } from './x402-client';
 import { createX402Handlers } from './x402-handlers';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
-import { DESKTOP_X402 } from './x402-model';
+import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
 import { automaticBuyer } from './x402-startup';
+import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
+interface PayingWallet {
+  active(): Promise<string | null>;
+  payingKey(address: string): Promise<Uint8Array | null>;
+  fundable(payer: string): boolean;
+  onChange(listener: () => Promise<unknown>): void;
+}
 function managedBuyer(
   profile: string,
   directory: string,
   client: X402Client,
   budget: X402Budget,
+  connected: () => void,
 ) {
   const environment = buyerEnvironment(
     profile,
@@ -50,6 +59,16 @@ function managedBuyer(
       cwd: profile,
       stdio: 'ignore',
       env: environment,
+    });
+  const write = (args: string[], failure: string) =>
+    new Promise<void>((resolve, reject) => {
+      const writer = fork(args);
+      const timeout = setTimeout(() => writer.kill(), DESKTOP_X402.START_MS);
+      writer.once('exit', (code) => {
+        clearTimeout(timeout);
+        if (code === 0) resolve();
+        else reject(new Error(failure));
+      });
     });
   const service = new ManagedBuyer(
     (_home, _token, maxAtomic, autoPrices) =>
@@ -73,28 +92,61 @@ function managedBuyer(
           if (!client.policy()) void managed.start().catch(() => {});
         }),
       setRenewalBudget: (amount) =>
-        new Promise<void>((resolve, reject) => {
-          const writer = fork([
-            BUYER_SIDECAR.SET_RENEWAL,
-            JSON.stringify(amount),
-          ]);
-          const timeout = setTimeout(
-            () => writer.kill(),
-            DESKTOP_X402.START_MS,
-          );
-          writer.once('exit', (code) => {
-            clearTimeout(timeout);
-            if (code === 0) resolve();
-            else
-              reject(new Error('Could not save the channel renewal budget.'));
-          });
-        }),
+        write(
+          [BUYER_SIDECAR.SET_RENEWAL, JSON.stringify(amount)],
+          'Could not save the channel renewal budget.',
+        ),
+      setPayer: (address) =>
+        write(
+          [BUYER_SIDECAR.SET_PAYER, address],
+          'Could not change the paying wallet.',
+        ),
+      connected,
       close: () => service.close(),
     },
     client,
     budget,
   );
-  return { environment, managed };
+  return {
+    environment,
+    managed,
+    post: (message: unknown) => service.post(message),
+  };
+}
+async function rebindOutcome(
+  change: () => Promise<void>,
+): Promise<PayerRebind> {
+  try {
+    await change();
+    return PAYER_REBIND.CHANGED;
+  } catch (error) {
+    return error instanceof PaidSellerLimitError
+      ? PAYER_REBIND.DEFERRED
+      : PAYER_REBIND.REFUSED;
+  }
+}
+function syncPayingWallet(
+  wallet: PayingWallet,
+  client: X402Client,
+  post: (message: unknown) => boolean,
+  rebind: (address: string) => Promise<void>,
+) {
+  const sync = payerSync({
+    active: () => wallet.active(),
+    key: (address) => wallet.payingKey(address),
+    payer: () => (client.managed() ? (client.policy()?.payer ?? null) : null),
+    deliver(key) {
+      const bytes = Array.from(key);
+      try {
+        return post({ kind: BUYER_SIDECAR.PAYER, key: bytes });
+      } finally {
+        bytes.fill(0);
+      }
+    },
+    rebind: (address) => rebindOutcome(() => rebind(address)),
+  });
+  wallet.onChange(() => sync(true));
+  return sync;
 }
 function frameOwner(window: BrowserWindow) {
   return {
@@ -127,6 +179,13 @@ function ownedBudget(profile: string) {
     release: async () => (await ownership?.catch(() => null))?.release(),
   };
 }
+function paidCopy(client: X402Client, wallet: PayingWallet) {
+  return (value: string) => {
+    if (value === client.policy()?.payer && !wallet.fundable(value))
+      throw new Error('Back up the paying wallet before copying it.');
+    return clipboard.writeText(value);
+  };
+}
 export function registerDesktopX402(
   window: BrowserWindow,
   profile: string,
@@ -134,15 +193,22 @@ export function registerDesktopX402(
   resolveOffer: ReturnType<
     typeof import('./catalog/host').registerNetworkCatalog
   >,
+  wallet: PayingWallet,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget);
-  const { environment, managed } = managedBuyer(
+  let connected = () => {};
+  const { environment, managed, post } = managedBuyer(
     profile,
     directory,
     client,
     budget,
+    () => connected(),
   );
+  const sync = syncPayingWallet(wallet, client, post, (address) =>
+    managed.rebindPayer(address),
+  );
+  connected = () => void sync();
   const closeFunding = registerFunding(
     window,
     environment,
@@ -150,6 +216,7 @@ export function registerDesktopX402(
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
     resolveOffer.current,
+    async (payer) => wallet.fundable(payer),
   );
   const owner = frameOwner(window);
   const handle = createX402Handlers(
@@ -162,7 +229,7 @@ export function registerDesktopX402(
       review: (ref, policy, signal) =>
         reviewDesktopCharge(environment, ref, policy, signal),
     },
-    (value) => clipboard.writeText(value),
+    paidCopy(client, wallet),
     (progress) =>
       window.webContents.mainFrame.send(
         DESKTOP_X402.PROGRESS_CHANNEL,

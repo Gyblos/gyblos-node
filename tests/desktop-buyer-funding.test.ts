@@ -125,6 +125,7 @@ void test('only the same connected devnet buyer can copy or open the fixed Circl
   });
   const service = fundingHandlers({
     accepts: () => accepted,
+    fundable: async () => true,
     policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
@@ -334,6 +335,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
   const { policy, seller } = await fundedChannel(t);
   const service = fundingHandlers({
     accepts: () => true,
+    fundable: async () => true,
     policy: () => ({
       ...policy,
       payer,

@@ -14,6 +14,7 @@
     "./seller-session-chain": "./src/seller-session-chain.ts",
     "./buyer-session": "./src/buyer-session.ts",
     "./buyer-session-chain": "./src/buyer-session-chain.ts",
+    "./buyer-payer": "./src/buyer-payer.ts",
     "./session-accounting": "./src/session-accounting.ts",
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",

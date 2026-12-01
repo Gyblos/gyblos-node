@@ -84,9 +84,15 @@ class UsdcApiHost {
       policy.mint !== this.binding.mint ||
       policy.payer !== this.binding.payer
     ) {
-      this.secrets.clear();
+      if (
+        policy &&
+        this.binding &&
+        (policy.network !== this.binding.network ||
+          policy.mint !== this.binding.mint)
+      )
+        this.secrets.clear();
       this.state = emptyUsdcApi();
-      this.binding = policy;
+      this.binding = policy ?? this.binding;
     }
     return policy;
   }

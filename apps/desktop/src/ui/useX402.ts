@@ -1,5 +1,5 @@
 // Calls the fixed main-process bridge; no wallet credentials or network calls in the renderer.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   emptyX402,
@@ -23,8 +23,10 @@ export function useX402() {
     policy: null,
   }));
   const [busy, setBusy] = useState(false);
+  const runs = useRef(0);
   const run = useCallback(
     async (input: unknown, onDelta?: (text: string) => void) => {
+      runs.current++;
       setBusy(true);
       let unsubscribe: (() => void) | undefined;
       let listening = true;
@@ -63,9 +65,20 @@ export function useX402() {
       // The original request retains its durable state and reports its own failure.
     }
   }, []);
+  const refresh = useCallback(async () => {
+    const started = runs.current;
+    try {
+      const result = parseX402Result(
+        await window.desktopX402?.run({ action: X402_ACTION.STATUS }),
+      );
+      if (runs.current === started) setState(result);
+    } catch {
+      return;
+    }
+  }, []);
   useEffect(() => {
     void run({ action: X402_ACTION.STATUS });
   }, [run]);
-  return { state, busy, run, stop };
+  return { state, busy, run, stop, refresh };
 }
 export type X402View = ReturnType<typeof useX402>;
