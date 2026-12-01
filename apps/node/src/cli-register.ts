@@ -74,6 +74,29 @@ async function inviteOf(output: SellerOutput, prompt: Prompt | undefined) {
 }
 
 // The invite, or why there is none: an empty answer, an empty variable or no way to ask are told apart.
+async function registerSettings(
+  output: SellerOutput,
+): Promise<
+  | NonNullable<Awaited<ReturnType<typeof discoverySettings>>>
+  | { code: string; hint: string }
+> {
+  const discovery = await discoverySettings(output, true);
+  if (!discovery)
+    return {
+      code: REGISTER_ERRORS.CONFIG_INVALID,
+      hint: commandsFor(
+        runMode(output.env),
+        'configuration invalid; run `gyblos doctor`',
+      ),
+    };
+  if (discovery.network === SOLANA_NETWORKS.MAINNET)
+    return {
+      code: REGISTER_ERRORS.MAINNET_NOT_OPEN,
+      hint: 'mainnet registration opens with the mainnet discovery index; nothing was sent or signed',
+    };
+  return discovery;
+}
+
 async function checkedInvite(
   output: SellerOutput,
   prompt: Prompt | undefined,
@@ -268,20 +291,8 @@ export async function registerCommand(
   };
   const identity = await sellerIdentity(homeEnvironmentOf(output), output);
   if (!identity) return EXIT.failure;
-  const discovery = await discoverySettings(output, true);
-  if (!discovery)
-    return fail(
-      REGISTER_ERRORS.CONFIG_INVALID,
-      commandsFor(
-        runMode(output.env),
-        'configuration invalid; run `gyblos doctor`',
-      ),
-    );
-  if (discovery.network === SOLANA_NETWORKS.MAINNET)
-    return fail(
-      REGISTER_ERRORS.MAINNET_NOT_OPEN,
-      'mainnet registration opens with the mainnet discovery index; nothing was sent or signed',
-    );
+  const discovery = await registerSettings(output);
+  if ('code' in discovery) return fail(discovery.code, discovery.hint);
   const invite = await checkedInvite(output, system.prompt);
   if ('code' in invite) return fail(invite.code, invite.hint);
   if (identity.payTo !== undefined && identity.payTo !== identity.owner)
