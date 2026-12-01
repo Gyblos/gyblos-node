@@ -107,6 +107,26 @@ void test('docs: no page carries an invite or a relay token', async () => {
   }
 });
 
+void test('docs: every table row has the columns of its header and no stray replacement text', async () => {
+  const cells = (line: string) => line.match(/(?<!\\)\|/g)?.length ?? 0;
+  for (const path of await files(CONTENT)) {
+    if (!path.endsWith('.mdx')) continue;
+    let header: number | undefined;
+    for (const [index, line] of (await readFile(path, 'utf8'))
+      .split('\n')
+      .entries()) {
+      const where = `${relative(ROOT, path)}:${index + 1}`;
+      if (!line.startsWith('|')) {
+        header = undefined;
+        continue;
+      }
+      header ??= cells(line);
+      assert.equal(cells(line), header, where);
+      assert.doesNotMatch(line, /\\[0-9]/, where);
+    }
+  }
+});
+
 void test('docs: the seller handbook quotes output that the node still prints', async () => {
   const paths = (await files(CONTENT)).filter((path) => path.endsWith('.mdx'));
   const pages = await Promise.all(

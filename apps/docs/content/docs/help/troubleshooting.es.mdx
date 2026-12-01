@@ -145,10 +145,12 @@ registraste y que al menos una oferta está lista.
 ### Registro [#registro]
 
 | Código o salida                     | Significado y solución                                                                                                                             |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DISCOVERY_IDENTITY_NOT_REGISTERED` | Vuelve a ejecutar `gyblos seller register` en una terminal interactiva. El dueño necesita SOL de devnet; lee antes los pasos de costo y aprobación |
 | `REGISTER_IDENTITY_UNAVAILABLE`     | El registro no terminó: lee la pista sobre SOL faltante, la simulación o un resultado incierto antes de reintentar                                 |
-| \1                                  | `REGISTER_MAINNET_NOT_OPEN`                                                                                                                        | `config.toml` dice `network = \"mainnet\"`, que aún no está abierta: no se envió ni firmó nada. Mantén `network = \"devnet\"` | \n  | `DISCOVERY_INVITE_INVALID` | El código es incorrecto, ya se usó o venció. Pide uno nuevo en el [Telegram de Gyblos](https://t.me/gyblos); no publiques el código anterior |
+| `REGISTER_CANCELLED`                | Respondiste algo distinto de `yes` o `y`: no se firmó ni se envió nada. Vuelve a ejecutar `gyblos seller register`                                 |
+| `REGISTER_MAINNET_NOT_OPEN`         | `config.toml` dice `network = "mainnet"`, que aún no está abierta: no se envió ni firmó nada. Mantén `network = "devnet"`                          |
+| `DISCOVERY_INVITE_INVALID`          | El código es incorrecto, ya se usó o venció. Pide uno nuevo en el [Telegram de Gyblos](https://t.me/gyblos); no publiques el código anterior       |
 | `DISCOVERY_NODE_REVOKED`            | Pregunta en el [Telegram de Gyblos](https://t.me/gyblos). No crees otra identidad para saltarte la baja                                            |
 | `DISCOVERY_RATE_LIMITED`            | Espera un minuto antes de reintentar                                                                                                               |
 | `DISCOVERY_UNAVAILABLE`             | Inténtalo más tarde o pregunta en el [Telegram de Gyblos](https://t.me/gyblos). Revisa el índice configurado antes de enviar una invitación        |
