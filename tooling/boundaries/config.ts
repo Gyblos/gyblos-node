@@ -19,6 +19,9 @@ const PACKAGE_PATH = '^packages/';
 const CORE_PATH = '^packages/core/';
 const PROTOCOL_PATH = '^packages/protocol/';
 const PRODUCT_PATH = '^(?:packages/|apps/)';
+const CHAIN_PATH = '(^|/)@x402/svm(?:/|$)|^packages/config/src/chain\\.ts$';
+const BUNDLED_APP_PATH =
+  '^apps/(?:desktop/src/ui/|discovery-index/|metrics-collector/|explorer/)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -159,6 +162,16 @@ export function boundaryConfig(
         {
           path: '^(?:packages/(?!config/)|apps/|lab/|tooling/)',
         },
+      ),
+      rule(
+        'chain-sdk-only-in-config-chain',
+        { path: '^packages/config/src/(?!chain\\.ts$)' },
+        { path: CHAIN_PATH },
+      ),
+      rule(
+        'bundled-apps-skip-config-chain',
+        { path: BUNDLED_APP_PATH },
+        { path: '^packages/config/src/chain\\.ts$' },
       ),
       rule(
         'runtime-only-uses-config',
