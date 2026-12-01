@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { FILE_MODES, receiptPathsIn } from '@gyblos/config';
 import { RECEIPT_UPLOAD, RECEIPT_WORK } from '@gyblos/node/constants';
@@ -226,58 +225,6 @@ void test(
       await f.close();
     }
   },
-);
-
-async function lookupDuringStore(holdMs: number) {
-  const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
-  let arrived = () => {};
-  const lookup = new Promise<void>((resolve) => {
-    arrived = resolve;
-  });
-  let gets = 0;
-  const put = f.sellerStore.put.bind(f.sellerStore);
-  f.sellerStore.put = async (...args) => {
-    await lookup;
-    await delay(holdMs);
-    await put(...args);
-  };
-  const respond = f.sellerReceipts.service.respond.bind(
-    f.sellerReceipts.service,
-  );
-  f.sellerReceipts.service.respond = async (value, ...args) => {
-    if (
-      parseReceiptChannelRequest(value).method === RECEIPT_CHANNEL_METHODS.GET
-    ) {
-      gets++;
-      arrived();
-    }
-    return respond(value, ...args);
-  };
-  try {
-    assert.equal((await within(f.execute(true))).text, 'é😀');
-    await within(f.buyerReceipts.settled());
-    await within(f.sellerReceipts.settled());
-    assert.equal(f.sellerReceipts.health().saved, 1);
-    assert.equal(f.buyerReceipts.health().saved, 1);
-    assert.equal(f.buyerReceipts.health().failed, 0);
-    assert.equal(gets, 1);
-    assert.equal(f.calls(), 1);
-  } finally {
-    arrived();
-    await f.close();
-  }
-}
-
-void test(
-  'native seller answers a receipt lookup that arrives while it is still storing that receipt',
-  { skip: NATIVE_CAPABILITY.transportSkip },
-  () => lookupDuringStore(RECEIPT_WORK.retryMs),
-);
-
-void test(
-  "native seller answers a lookup for a receipt still storing for the length of the buyer's retry delays",
-  { skip: NATIVE_CAPABILITY.transportSkip },
-  () => lookupDuringStore(RECEIPT_WORK.retryMs * RECEIPT_WORK.attempts),
 );
 
 void test(

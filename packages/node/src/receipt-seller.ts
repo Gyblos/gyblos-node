@@ -62,46 +62,70 @@ function settledOrAborted(task: Promise<unknown>, signal: AbortSignal) {
   });
 }
 
+function storingLookups(store: ReceiptRuntimeStore) {
+  const storing = new Map<string, Promise<unknown>>();
+  const lookups = new Set<Promise<unknown>>();
+  let closed = false;
+  const reload = async (
+    key: ReceiptStoreKey,
+    signal: AbortSignal,
+    pending: Promise<unknown>,
+  ) => {
+    await settledOrAborted(pending, signal);
+    return closed ? undefined : store.load(key, signal);
+  };
+  return {
+    track(record: FreeSellerReceiptInput, task: Promise<unknown>) {
+      const settled = task.catch(() => {});
+      const key = storingKey({
+        executionRequestId: record.requestId,
+        requestDigest: record.requestDigest,
+        buyerNodeId: record.buyerNodeId,
+        sellerNodeId: record.sellerNodeId,
+      });
+      if (key === undefined) return;
+      storing.set(key, settled);
+      void settled.then(() => {
+        if (storing.get(key) === settled) storing.delete(key);
+      });
+    },
+    async load(key: ReceiptStoreKey, signal: AbortSignal) {
+      const found = await store.load(key, signal);
+      const pending = found ? undefined : storing.get(storingKey(key) ?? '');
+      if (!pending) return found;
+      const lookup = reload(key, signal, pending);
+      const tracked = lookup.catch(() => {});
+      lookups.add(tracked);
+      void tracked.then(() => lookups.delete(tracked));
+      return lookup;
+    },
+    close() {
+      closed = true;
+    },
+    async settled() {
+      await Promise.all(lookups);
+    },
+  };
+}
+
 export function createSellerReceiptRuntime(options: {
   nodeId: string;
   store: ReceiptRuntimeStore;
   signer: Signer;
 }) {
   const work = createReceiptWork(RECEIPT_WORK.sellerMs);
-  const storing = new Map<string, Promise<unknown>>();
-  const track = (record: FreeSellerReceiptInput, task: Promise<unknown>) => {
-    const settled = task.catch(() => {});
-    const key = storingKey({
-      executionRequestId: record.requestId,
-      requestDigest: record.requestDigest,
-      buyerNodeId: record.buyerNodeId,
-      sellerNodeId: record.sellerNodeId,
-    });
-    if (key === undefined) return;
-    storing.set(key, settled);
-    void settled.then(() => {
-      if (storing.get(key) === settled) storing.delete(key);
-    });
-  };
+  const lookups = storingLookups(options.store);
   return {
     service: createReceiptService({
       nodeId: options.nodeId,
       store: {
         confirm: (receipt, signal) => options.store.confirm(receipt, signal),
-        async load(key, signal) {
-          const found = await options.store.load(key, signal);
-          const pending = found
-            ? undefined
-            : storing.get(storingKey(key) ?? '');
-          if (!pending) return found;
-          await settledOrAborted(pending, signal);
-          return options.store.load(key, signal);
-        },
+        load: lookups.load,
       },
     }),
     publisher: {
       publish(record: FreeSellerReceiptInput) {
-        track(
+        lookups.track(
           record,
           work.run(async (signal) => {
             const receipt = await createFreeSellerReceipt(
@@ -117,7 +141,7 @@ export function createSellerReceiptRuntime(options: {
     paidPublisher: {
       publish(input: PaidSellerReceiptInput) {
         const record = structuredClone(input);
-        track(
+        lookups.track(
           record.record,
           work.run(async (signal) => {
             const receipt = await createPaidSellerReceipt(
@@ -131,8 +155,14 @@ export function createSellerReceiptRuntime(options: {
       },
     },
     health: receiptHealth(work.health, options.store.currentUploadHealth),
-    close: work.close,
-    settled: work.settled,
+    close() {
+      lookups.close();
+      return work.close();
+    },
+    async settled() {
+      await work.settled();
+      await lookups.settled();
+    },
   };
 }
 function sellerRecord(
