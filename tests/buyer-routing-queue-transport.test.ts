@@ -17,6 +17,28 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
 
+async function reached(
+  barrier: Promise<void>,
+  operation: Promise<unknown>,
+  message: string,
+) {
+  await Promise.race([
+    barrier,
+    operation.then(
+      () => assert.fail(message),
+      (error: unknown) => assert.fail(new Error(message, { cause: error })),
+    ),
+  ]);
+}
+
+function realDelay(milliseconds: number) {
+  return new Promise<void>((done) => {
+    AbortSignal.timeout(milliseconds).addEventListener('abort', () => done(), {
+      once: true,
+    });
+  });
+}
+
 void test('paid transport preparation preserves the unsent queue timeout and never generates a second prompt', async (t) => {
   const fixture = await multisellerLoopback();
   const finish = batchDeferred<void>();
@@ -57,18 +79,20 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
   const router = createBuyerRouter({
     policy: parseBuyerRoutingPolicy({
       onBusy: BUYER_BUSY_POLICIES.WAIT,
-      queueWaitMs: 1000,
+      queueWaitMs: 100,
     }),
     pinnedNodeId: fixture.a.terms.sellerNodeId,
     priceCeilings: fixture.offers[0]!.base.prices,
     unresolved: async () => {
       const blocked = await buyer.unresolved();
       if (++checks === 3) preflight.resolve();
+      if (checks === 4) await realDelay(200);
       return blocked;
     },
     reference: async () => fixture.offers[0]!.base.prices,
   });
   t.after(async () => {
+    t.mock.timers.reset();
     finish.resolve();
     resume.resolve();
     await router.close();
@@ -98,6 +122,7 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
       }
     },
   };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const first = router.execute(
     {
       ...ports,
@@ -109,20 +134,34 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
     },
     AbortSignal.timeout(5000),
   );
-  await entered.promise;
+  await reached(
+    entered.promise,
+    first,
+    'the first request ended before it held the seller',
+  );
   const second = assert.rejects(
     router.execute(ports, AbortSignal.timeout(5000)),
     {
       code: BUYER_ROUTING_CODES.QUEUE_TIMEOUT,
     },
   );
-  await preflight.promise;
+  await reached(
+    preflight.promise,
+    second,
+    'the queued request ended before its preflight check',
+  );
   await setImmediate();
   armed = true;
   finish.resolve();
   await first;
-  await paused.promise;
+  await reached(
+    paused.promise,
+    second,
+    'the queue wait ended before paid transport preparation',
+  );
+  t.mock.timers.tick(100);
   await second;
+  t.mock.timers.reset();
   assert.equal(fixture.offers[0]!.generations(), 1);
   assert.equal(fixture.offers[1]!.generations(), 0);
   assert.deepEqual(fixture.a.calls, ['deposit']);

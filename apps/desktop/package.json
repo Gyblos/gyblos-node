@@ -113,6 +113,8 @@
   "devDependencies": {
     "electron": "45.5.0",
     "@electron/packager": "20.3.0",
+    "@electron/osx-sign": "2.7.1",
+    "@electron/notarize": "3.1.2",
     "esbuild": "0.28.2",
     "vite": "8.4.0",
     "@types/react": "19.3.3",

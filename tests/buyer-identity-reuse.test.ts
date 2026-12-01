@@ -1,7 +1,14 @@
 // Exercises public identity reuse with deterministic clocks, synthetic signed accounts and loopback RPC.
 // No real chain, funded keys, discovery trust or operator data is used.
 import assert from 'node:assert/strict';
-import { readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -222,6 +229,122 @@ void test('a cache check that cannot read the history falls back to the registry
     assert.ok(f.rpc.state.calls.length > calls);
     await rm(file);
     await writeFile(file, saved, { mode: 0o600 });
+  } finally {
+    await f.close();
+  }
+});
+
+void test('repeated verification of an unchanged binding does not rewrite the identity state file', async () => {
+  const f = await fixture();
+  try {
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const path = join(
+      homeLayout(f.environment).roles.buyer,
+      ROLE_FILES.identityState,
+    );
+    const before = await stat(path);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const after = await stat(path);
+    assert.equal(after.ino, before.ino);
+  } finally {
+    await f.close();
+  }
+});
+
+void test('batch verification reads registries concurrently and commits durable rows in input order', async () => {
+  const f = await fixture();
+  try {
+    const extra = {
+      node: await fixedSigner(54),
+      owner: (await fixedSigner(55)).address,
+      asset: (await fixedSigner(56)).address,
+    };
+    const nodeId2 = Buffer.from(
+      getAddressEncoder().encode(extra.node.address),
+    ).toString('hex');
+    await addClaimant(f.chain, {
+      node: extra.node,
+      owner: extra.owner,
+      asset: extra.asset,
+      sequence: 1n,
+    });
+    let fast = 0;
+    f.rpc.state.delayForCall = (method, wire) => {
+      if (method === 'getGenesisHash') return 30;
+      if (!wire.includes(extra.asset)) return 60;
+      fast += 1;
+      return 5;
+    };
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const subjects = [f.subject, { nodeId: nodeId2, owner: extra.owner }];
+    const decisions = await verifier.verifyBatch?.(subjects);
+    assert.ok(decisions);
+    assert.deepEqual(
+      decisions.map((decision) => decision.ok),
+      [true, true],
+    );
+    assert.ok(fast > 0, 'the fast seller was never delayed');
+    const peak = f.rpc.state.peakInflight.get('getMultipleAccounts') ?? 0;
+    assert.ok(peak >= 2, `expected concurrent registry reads, peak ${peak}`);
+    const bytes = await readFile(
+      join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
+      'utf8',
+    );
+    const rows = (
+      JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+    ).rows;
+    assert.deepEqual(
+      rows.map((row) => row.binding.nodeId),
+      [f.subject.nodeId, nodeId2],
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+void test('batch verification commits an early seller whose read completed before a later sibling abort', async () => {
+  const f = await fixture();
+  try {
+    const extra = {
+      node: await fixedSigner(54),
+      owner: (await fixedSigner(55)).address,
+      asset: (await fixedSigner(56)).address,
+    };
+    const nodeId2 = Buffer.from(
+      getAddressEncoder().encode(extra.node.address),
+    ).toString('hex');
+    await addClaimant(f.chain, {
+      node: extra.node,
+      owner: extra.owner,
+      asset: extra.asset,
+      sequence: 1n,
+    });
+    f.rpc.state.delayForCall = (method, wire) => {
+      if (method === 'getGenesisHash') return 30;
+      return wire.includes(extra.asset) ? 120 : 5;
+    };
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const controller = new AbortController();
+    const pending = verifier.verifyBatch?.(
+      [f.subject, { nodeId: nodeId2, owner: extra.owner }],
+      controller.signal,
+    );
+    assert.ok(pending);
+    void pending.catch(() => {});
+    setTimeout(() => controller.abort(), 90);
+    await assert.rejects(pending);
+    const bytes = await readFile(
+      join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
+      'utf8',
+    );
+    const rows = (
+      JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+    ).rows;
+    assert.deepEqual(
+      rows.map((row) => row.binding.nodeId),
+      [f.subject.nodeId],
+    );
   } finally {
     await f.close();
   }
