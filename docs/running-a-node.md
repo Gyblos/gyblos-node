@@ -813,8 +813,12 @@ Then run `gyblos seller init`,
 the machine's own Ollama as in [Without Docker](#without-docker).
 `gyblos seller status` says to update with `npm install -g gyblos@latest` and
 then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). `npx gyblos` runs commands, but the
-service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+nvm-managed Node follows that Node version). A service that still starts the
+seller with the removed `gyblos start` is flagged by `gyblos seller status`, and
+`gyblos seller service restart` refuses it, or a definition it cannot read, with
+`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
+run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -841,9 +845,18 @@ nothing is committed to the repository:
    latest, which is what `https://gyblos.com/install.sh` serves, and moves the
    `:beta` tag. An older line's patch never replaces either. Releases are never
    marked pre-release, because GitHub's latest download skips those.
-4. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
+4. The `desktop` job runs `desktop-packages.yml` with the tag: it packages the
+   desktop app, signed when the secrets in
+   [desktop-signing.md](desktop-signing.md) exist, and attaches the packages and
+   their `.sha256` files to the release. The release is titled
+   `Gyblos <version>`, and its notes list the desktop files, the seller
+   installers and how to verify checksums and signatures.
+5. When enabled, the `npm` job publishes the [npm packages](#npm-package) with
    provenance. A version already on npm is skipped, and `latest` moves only to a
    newer version.
+
+Push one release tag at a time: a newer pending run replaces an older pending
+one. If only the `publish` job fails, re-run that failed job.
 
 The package is public, so the image exposes the node's source. Cutting a release
 and the one-time repository setup are a maintainer procedure kept outside the
@@ -877,13 +890,14 @@ The build checks the Node archive against the SHA-256 pinned in
 for a local build of this machine's target, with no download.
 
 The packaged seller keeps its home and `config.toml` in `~/.gyblos` and runs as
-`gyblos start`; `gyblos seller service install` makes the service run the
+`gyblos seller start`; `gyblos seller service install` makes the service run the
 launcher.
 
 ## Buyer
 
-The local buyer runs from a checkout; the installers and the npm package contain
-the seller only. The
+The packaged release (the npm package and the native archives) runs the local
+buyer as `gyblos buyer <command>`; from a checkout the `pnpm buyer*` scripts run
+the same commands. The
 [desktop app](https://docs.gyblos.com/en/buyers/desktop-app) runs the same buyer
 for people who do not use a terminal.
 
@@ -910,15 +924,16 @@ pnpm buyer:chat
 To serve OpenAI- and Anthropic-compatible clients instead, run one of these
 endpoints on `127.0.0.1:4031`:
 
-| Command           | What it executes                                                         | Token                | Concurrency                                   |
-| ----------------- | ------------------------------------------------------------------------ | -------------------- | --------------------------------------------- |
-| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One request at a time (`PAID_BUYER_BUSY`)     |
-| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller |
+| Command           | What it executes                                                         | Token                | Concurrency                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
+| `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller                                                                                         |
 
-Both use the same `selection.json`. Every `pnpm buyer*` script runs the one
-buyer executable, `apps/buyer/src/bin.ts`, with a subcommand: `start`, `free`,
-`chat`, `init`, `setup`, `auto`, `agent` or `withdraw`.
-`node --import tsx apps/buyer/src/bin.ts --help` lists them; `pnpm buyer --help`
+Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
+with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
+`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
+packaged release runs the same commands as `gyblos buyer <command>`, with its
+home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
 does not, because that script already passes `start`. Client setup, formats,
 tools, coding agents and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
@@ -974,13 +989,15 @@ are refused. It contains:
 - `models` (optional): 1 to 32 `{ id, aliases?, selection, maxTokens? }` entries
   that the endpoint serves by name. A client sends `id` or an alias as `model`.
   The list must serve `request.selection.modelId` by name. `GET /v1/models`
-  lists them with `max_output_tokens` and `context_length`: the smallest context
-  its sellers list in their verified catalogs (configured sellers at the buyer's
-  own prices; with open discovery, also the index's free sellers), so a prompt
-  sized to it fits whichever seller is chosen. One read that finds it serves 30
-  seconds; the field is left out when no seller's catalog can be read within 4
-  seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid modes
-  refuse to start unless every listed model meets the paid limits.
+  lists them with `max_output_tokens` (capped at the payment channel's 4,096
+  when the sellers whose catalogs it knows list the model only paid) and
+  `context_length`: the smallest context its sellers list in their verified
+  catalogs (configured sellers at the buyer's own prices; with open discovery,
+  also the index's free sellers), so a prompt sized to it fits whichever seller
+  is chosen. One read that finds it serves 30 seconds; the field is left out
+  when no seller's catalog can be read within 4 seconds. An unknown name gets
+  404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid modes refuse to start unless every
+  listed model meets the paid limits.
 - `session` is required for a positive request ceiling. Guided setup includes a
   deposit of 1 USDC and a one-hour lifetime. Existing paid profiles can
   [add the session settings](payment-sessions.md#explicit-startup-policy).
@@ -1011,8 +1028,9 @@ to at most 32768 (default 4096, the sellers' default answer limit; a seller
 refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `pnpm buyer:init` or
-`node:setup`), `SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
+and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+`gyblos setup --role buyer` when the buyer settings already exist),
+`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
 `SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
 `IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
 `SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
@@ -1149,12 +1167,20 @@ Paid execution is devnet only and needs:
   [Solana devnet faucet](https://faucet.solana.com) and
   [Circle's devnet faucet](https://faucet.circle.com). No Gyblos command funds a
   role;
-- the pinned public tokenizer (`pnpm node:tokenizer`), because the buyer
-  recounts every answer itself;
-- `request.selection.modelId` `qwen3-0.6b`, reasoning `off`, `network` devnet
-  and `asset` the role's mint, with `maxAtomic` the maximum charge for one
-  response and `priceCeilings` the highest prices it accepts (protocol fee
-  included).
+- `request.selection.modelId` matching an eligible seller offer, reasoning
+  `off`, `network` devnet and `asset` the role's mint, with `maxAtomic` the
+  maximum charge for one response and `priceCeilings` the highest prices it
+  accepts (protocol fee included).
+
+In the CLI endpoint, models the buyer can recount use recounted quotes and need
+the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
+provider-declared usage without the tokenizer (see
+[Payment sessions](payment-sessions.md#prerequisites)).
+
+A paid request above 128 output tokens or 64 KiB of input needs an updated
+seller, and runs for at most 20 minutes; a seller can turn these off with
+`[limits] long_requests = false`. See
+[long requests](payment-sessions.md#long-requests).
 
 If a channel needs recovery, stop the buyer and follow the
 [channel recovery guide](recovery.md#reusable-batch-recovery). Never reset or

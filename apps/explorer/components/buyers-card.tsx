@@ -4,7 +4,7 @@ import type { NetworkBuyers } from '../lib/collector';
 import { DISPLAY } from '../lib/constants';
 import type { RangeDays } from '../lib/range';
 import { buyersText, newBuyersText } from '../lib/usage';
-import { StatCard } from './board/stat-card';
+import { StatCard, type Variant } from './board/stat-card';
 
 const MIN = DISPLAY.minPublicBuyers;
 
@@ -16,20 +16,21 @@ export function BuyersCard({
 }: {
   buyers: NetworkBuyers | null;
   days: RangeDays;
-  variant?: 'footer' | 'plain';
+  variant?: Variant;
   className?: string;
 }) {
   const side = (figure: 'free' | 'paid') =>
     buyersText(buyers?.[figure].allTime ?? null);
+  const rows = variant === 'footer' ? 'row-span-4' : 'row-span-3';
   return (
     <div
-      className={`row-span-4 grid grid-rows-subgrid gap-y-0 ${className ?? ''}`}
+      className={`${rows} grid grid-rows-subgrid gap-y-0 ${className ?? ''}`}
     >
       <StatCard
         variant={variant}
         icon={Users}
         label="Buyers, all time"
-        hint={`Distinct buyers up to the end of yesterday, UTC: free buyers by NodeId, paid buyers by wallet (or by NodeId when the receipt names no wallet), never added together. A buyer counts from its first receipt reported by the seller and not disputed by the buyer, and stays counted if that receipt is disputed later. New: that first receipt falls in the range. Counts below ${MIN} are shown as < ${MIN}.`}
+        hint={`Distinct buyers up to the end of yesterday: free buyers by NodeId, paid buyers by wallet (or by NodeId when the receipt names no wallet), never added together. A buyer counts from its first receipt reported by the seller and not disputed by the buyer, and stays counted if that receipt is disputed later. New: that first receipt falls in the range. Counts below ${MIN} are shown as < ${MIN}.`}
         sides={{ free: side('free'), paid: side('paid') }}
         caption={
           <span

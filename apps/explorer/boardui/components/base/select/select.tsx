@@ -77,12 +77,12 @@ export interface SelectProps<T extends object> extends Omit<
 
 function triggerStyles(size: SelectSize, triggerClassName?: string) {
   return cx(
-    'flex w-full cursor-pointer items-center justify-between rounded-2lg',
+    'flex w-full cursor-pointer items-center justify-between rounded-md',
     'border border-border-button-default bg-background-primary-default shadow-xs',
     'text-text-primary',
     'transition-[background-color,border-color,box-shadow,padding,font-size] duration-200 ease motion-reduce:transition-none',
     'hover:bg-background-primary-hover hover:border-border-button-hover',
-    'outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring',
+    'outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring',
     'disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none',
     size === 'sm'
       ? 'gap-1 px-[7px] py-1 text-body-2-medium'

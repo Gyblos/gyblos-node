@@ -24,4 +24,5 @@ export const block = {
     cumulativeAtomic: '8',
   },
   terminal: null,
+  salt: null,
 };

@@ -37,6 +37,7 @@ import {
   diagnosticCause,
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
@@ -172,15 +173,16 @@ export function httpRequestLifecycle(
     if (!response.writableEnded) diagnostic.cancelled();
     cancel();
   };
-  const timer = setTimeout(() => {
+  const timer = idleTimeout(() => {
     diagnostic.timeout();
     expire(cancel);
   }, requestMs);
   response.once('close', disconnected);
   return {
     controller,
+    progress: () => timer.refresh(),
     close() {
-      clearTimeout(timer);
+      timer.close();
       response.removeListener('close', disconnected);
     },
   };

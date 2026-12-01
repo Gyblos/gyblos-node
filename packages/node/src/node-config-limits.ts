@@ -13,6 +13,7 @@ import { FREE_EXECUTION_ADMISSION } from '@gyblos/core/constants';
 
 import { NODE_CONFIG_ISSUE_CODES, SELLER_LIMIT_CEILINGS } from './constants';
 import {
+  flag,
   integer,
   optional,
   table,
@@ -28,13 +29,16 @@ export interface NodeLimits {
   globalRequestsPerMinute?: number;
   maxFreeBuyersPerDay?: number;
   maxSessions?: number;
+  longRequests?: boolean;
 }
 
 export interface SellerLimits {
   transport: TransportLimits;
   maxFreeBuyers: number;
   maxSessions: number;
+  longRequests: boolean;
 }
+const LONG_REQUESTS_KEY = 'long_requests';
 
 const LIMIT_KEYS = {
   max_connections: 'maxConnections',
@@ -94,6 +98,7 @@ export function sellerLimits(limits: NodeLimits = {}): SellerLimits {
     maxFreeBuyers:
       limits.maxFreeBuyersPerDay ?? FREE_EXECUTION_ADMISSION.maxBuyers,
     maxSessions: limits.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
+    longRequests: limits.longRequests ?? true,
   };
 }
 
@@ -108,12 +113,20 @@ export function readLimits(
   const read: NodeLimits = {};
   for (const [key, field] of Object.entries(LIMIT_KEYS) as [
     keyof typeof LIMIT_KEYS,
-    keyof NodeLimits,
+    (typeof LIMIT_KEYS)[keyof typeof LIMIT_KEYS],
   ][])
     read[field] = optional(section, key, path, (item, at) =>
       limit(item, at, issues, SELLER_LIMIT_CEILINGS[field]),
     );
-  unknownKeys(section, path, Object.keys(LIMIT_KEYS), issues);
+  read.longRequests = optional(section, LONG_REQUESTS_KEY, path, (item, at) =>
+    flag(item, at, issues),
+  );
+  unknownKeys(
+    section,
+    path,
+    [...Object.keys(LIMIT_KEYS), LONG_REQUESTS_KEY],
+    issues,
+  );
   if (!issues.cleanSince(mark)) return undefined;
   // Every connected buyer reserves its per-minute requests from the global budget, so the budget must
   // cover a full pool; otherwise later buyers are refused and one buyer can hold the whole budget.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseSellerStats } from '@gyblos/explorer/collector-shape';
+import { parseSellerWindow } from '@gyblos/explorer/collector-shape';
 import { DISPLAY, RANGE, SELLER_STATUS } from '@gyblos/explorer/constants';
 import type { DiscoverySnapshot, Seller } from '@gyblos/explorer/discovery';
 import {
@@ -23,7 +23,7 @@ import {
   sellerTotals,
   unknownSeller,
 } from '@gyblos/explorer/seller-profile';
-import { buyersText, dailyRequests } from '@gyblos/explorer/usage';
+import { dailyRequests } from '@gyblos/explorer/usage';
 
 const NODE = 'a'.repeat(64);
 const OTHER = 'b'.repeat(64);
@@ -89,7 +89,7 @@ void test('seller page links stay on the seller page and keep every other parame
   );
 });
 
-const side = (requests: number, buyers: number | null) => ({
+const side = (requests: number) => ({
   requests: {
     headline: requests,
     bilateral: requests,
@@ -109,21 +109,25 @@ const side = (requests: number, buyers: number | null) => ({
     },
     total: { samples: 0, p50Ms: null, p95Ms: null, bucketsMs: [], counts: [] },
   },
-  buyers,
-  withheld: buyers === null,
+});
+const DAYS = [{ day: '2026-11-21' }, { day: '2026-11-22' }];
+const bucket = (day: string) => ({
+  start: Date.parse(day),
+  end: Date.parse(day) + 86_400_000,
+  coverage: 'final',
 });
 const statsAnswer = () => ({
   nodeId: NODE,
-  from: '2026-11-21',
-  to: '2026-11-22',
+  start: Date.parse('2026-11-21'),
+  end: Date.parse('2026-11-23'),
   formulaVersion: 3,
   aggregatedAt: 1_795_389_024_085,
-  days: [
-    { day: '2026-11-21', free: side(3, null), paid: null },
+  buckets: [
+    { ...bucket('2026-11-21'), free: side(3), paid: null },
     {
-      day: '2026-11-22',
+      ...bucket('2026-11-22'),
       free: null,
-      paid: { ...side(6, 6), authorizedAtomic: '12', feeAtomic: '1' },
+      paid: { ...side(6), authorizedAtomic: '12', feeAtomic: '1' },
     },
   ],
   models: [
@@ -131,7 +135,7 @@ const statsAnswer = () => ({
       modelId: 'served-only',
       variant: null,
       quantization: null,
-      free: side(3, null),
+      free: side(3),
       paid: null,
     },
     {
@@ -139,31 +143,32 @@ const statsAnswer = () => ({
       variant: null,
       quantization: 'q8',
       free: null,
-      paid: side(6, null),
+      paid: side(6),
     },
   ],
 });
 
-void test('a seller stats answer is checked at the boundary, buyers withheld below the public minimum', () => {
-  const stats = parseSellerStats(statsAnswer());
+const parseStats = (answer: ReturnType<typeof statsAnswer>) =>
+  parseSellerWindow(answer, answer.buckets, DAYS);
+
+void test('a seller stats window is checked at the boundary and names each bucket', () => {
+  const stats = parseStats(statsAnswer());
   assert.equal(stats.aggregatedAt, 1_795_389_024_085);
   assert.equal(stats.days.length, 2);
-  assert.equal(stats.days[0]!.free!.withheld, true);
-  assert.equal(buyersText(stats.days[0]!.free), `< ${DISPLAY.minPublicBuyers}`);
-  assert.equal(buyersText(stats.days[1]!.paid), '6');
-  assert.equal(buyersText(null), '—');
   assert.deepEqual(dailyRequests(stats.days), [
-    { day: '2026-11-21', free: 3, paid: null },
-    { day: '2026-11-22', free: null, paid: 6 },
+    { day: '2026-11-21', free: 3, paid: 0 },
+    { day: '2026-11-22', free: 0, paid: 6 },
   ]);
   assert.deepEqual(
     stats.models.map((model) => model.modelId),
     ['served-only', 'qwen3-0.6b'],
   );
   const broken = statsAnswer();
-  Reflect.set(broken.days[0]!.free!, 'withheld', 'yes');
-  assert.throws(() => parseSellerStats(broken));
-  assert.throws(() => parseSellerStats({ ...statsAnswer(), days: 'x' }));
+  Reflect.set(broken.buckets[0]!.free!.requests, 'headline', 'x');
+  assert.throws(() => parseStats(broken));
+  const unknownState = statsAnswer();
+  Reflect.set(unknownState.buckets[0]!, 'coverage', 'later');
+  assert.throws(() => parseStats(unknownState));
 });
 
 const offer = (
@@ -298,7 +303,7 @@ void test('a seller profile joins the listed offer, the network status and the i
 });
 
 void test('the model table lists current offers first, then models served in the range only', () => {
-  const stats = parseSellerStats(statsAnswer());
+  const stats = parseStats(statsAnswer());
   const rows = sellerModelRows(listed(NODE, OWNER).models, stats.models);
   assert.deepEqual(
     rows.map((row) => [
@@ -317,7 +322,7 @@ void test('the model table lists current offers first, then models served in the
 });
 
 void test('seller totals sum each side and the paid authorized amount over the range', () => {
-  const totals = sellerTotals(parseSellerStats(statsAnswer()).days);
+  const totals = sellerTotals(parseStats(statsAnswer()).days);
   assert.deepEqual(
     [totals.active.length, totals.free.requests, totals.paid.requests],
     [2, 3, 6],
@@ -328,7 +333,7 @@ void test('seller totals sum each side and the paid authorized amount over the r
 });
 
 void test('a valid NodeId unknown to the index and without activity is not a seller page', () => {
-  const stats = { ...parseSellerStats(statsAnswer()), error: null };
+  const stats = { ...parseStats(statsAnswer()), error: null };
   const idle = { aggregatedAt: null, days: [], models: [], error: null };
   const nobody = snapshot([], []);
   assert.equal(unknownSeller(OTHER, nobody, idle), true);
@@ -358,11 +363,15 @@ void test('a valid NodeId unknown to the index and without activity is not a sel
     ),
     false,
   );
-  const quiet = parseSellerStats({
-    ...statsAnswer(),
-    days: [{ day: '2026-11-21', free: null, paid: null }],
-    models: [],
-  });
+  const quiet = parseSellerWindow(
+    {
+      ...statsAnswer(),
+      buckets: [{ ...bucket('2026-11-21'), free: null, paid: null }],
+      models: [],
+    },
+    [{ ...bucket('2026-11-21'), free: null, paid: null }],
+    DAYS,
+  );
   assert.equal(unknownSeller(OTHER, nobody, { ...quiet, error: null }), true);
 });
 

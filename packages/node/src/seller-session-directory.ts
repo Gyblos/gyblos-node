@@ -3,9 +3,14 @@ import {
   batchSessionTerminal,
   type BatchSellerRegistry,
 } from '@gyblos/payments-upto/batch-session';
-import { batchError, batchFail } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  batchError,
+  batchFail,
+} from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { createLongRequestBudget } from './seller-long-requests';
 import {
   startSellerSessions,
   type SellerSessionHost,
@@ -14,6 +19,7 @@ import {
 
 export interface SellerSessionComposition {
   registry: BatchSellerRegistry;
+  longRequests?: boolean;
 }
 type Common = Omit<SellerSessionOptions, 'buyerNodeId' | 'backend'>;
 type Options = Common & SellerSessionComposition;
@@ -22,6 +28,7 @@ interface State {
   hosts: Map<string, SellerSessionHost>;
   active?: Promise<unknown>;
   closed: boolean;
+  long: ReturnType<typeof createLongRequestBudget>;
 }
 async function host(state: State, peer: string) {
   let current = state.hosts.get(peer);
@@ -85,6 +92,7 @@ export async function startSellerSessionHost(
     options,
     hosts: new Map(),
     closed: false,
+    long: createLongRequestBudget(options.longRequests ?? true, options.now),
   };
   try {
     // Recovery does not depend on the newly configured capacity.
@@ -97,21 +105,27 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
-      exchange: (request, peer, signal, onDelta, blocks, blockMode, route) =>
+      exchange: (request, peer, signal, ...tail) =>
         run(state, signal, async () => {
           signal.throwIfAborted();
+          const cut = state.long.admit(request, peer);
           const current = await host(state, peer);
+          const charged = current.chargedAtomic?.();
           try {
             const reply = await current.service.exchange(
               request,
               peer,
               signal,
-              onDelta,
-              blocks,
-              blockMode,
-              route,
+              ...tail,
             );
+            if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
+            if (request.method === BATCH_METHODS.APPROVE)
+              state.long.approved(peer);
             return reply;
+          } catch (error) {
+            if (cut && current.chargedAtomic?.() === charged)
+              cut.failed(batchError(error).code);
+            throw error;
           } finally {
             // An OPEN with a lost acknowledgement still owns its live recovery timer.
             if (!current.ownsSession?.()) {

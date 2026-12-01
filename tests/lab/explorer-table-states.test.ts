@@ -1,22 +1,15 @@
 // Exercises the Explorer's public page against local Discovery and Collector responses.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
-const HOST = '127.0.0.1';
-const APP = new URL('../../apps/explorer/', import.meta.url);
-const next = createRequire(new URL('package.json', APP)).resolve(
-  'next/dist/bin/next',
-);
+import {
+  copyExplorer,
+  removeExplorer,
+  renderPages,
+} from '../support/explorer-next';
+
 const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 const now = Date.now();
 const activeDay = utcDay(now - AGGREGATES.dayMs);
@@ -24,40 +17,64 @@ const inactiveDay = utcDay(now - 2 * AGGREGATES.dayMs);
 
 type State = 'empty' | 'populated' | 'unavailable';
 
-function networkWindow(
-  query: URLSearchParams,
-  state: State,
-  generatedAt: number,
-) {
-  const from = query.get('from');
+const latency = {
+  samples: 0,
+  p50Ms: null,
+  p95Ms: null,
+  bucketsMs: [],
+  counts: [],
+};
+const freeSide = {
+  requests: { headline: 7, bilateral: 7, sellerOnly: 0, disputed: 0 },
+  outcomes: { completed: 3, failed: 4, cancelled: 0 },
+  successRate: 3 / 7,
+  tokens: { input: 1, output: 2, reasoning: 0, reasoningUnknown: 0 },
+  sellerLatency: { firstToken: latency, total: latency },
+};
+
+function windowBuckets(query: URLSearchParams, state: State, now: number) {
+  const cuts = query.get('cuts')?.split(',').map(Number) ?? [];
+  const points = [query.get('start'), ...cuts, query.get('end')].map(Number);
+  return points.slice(1).map((end, index) => ({
+    start: points[index]!,
+    end,
+    coverage: end > now ? 'partial' : 'final',
+    free:
+      state === 'populated' && utcDay(points[index]!) === activeDay
+        ? freeSide
+        : null,
+  }));
+}
+
+const STATS = ['network', 'models', 'chain'].map((name) => `/stats/${name}`);
+
+function stats(path: string, query: URLSearchParams, state: State) {
+  const generatedAt = Date.now();
+  const range = query.get('range') ? { range: query.get('range') } : {};
+  if (query.has('start'))
+    return {
+      ...range,
+      start: Number(query.get('start')),
+      end: Number(query.get('end')),
+      aggregatedAt: generatedAt,
+      formulaVersion: AGGREGATES.formulaVersion,
+      index: { backfillDone: true, updatedAt: generatedAt },
+      buckets: windowBuckets(query, state, generatedAt),
+      models: [],
+    };
   const to = query.get('to');
-  assert.ok(from && to, 'the seven-day view requests explicit UTC bounds');
+  const from = query.get('from') ?? to;
+  assert.ok(from && to, 'a complete-day read requests explicit UTC bounds');
   const days = [];
   for (
     let day = Date.parse(from);
     day <= Date.parse(to);
     day += AGGREGATES.dayMs
-  ) {
-    const date = utcDay(day);
-    days.push({
-      day: date,
-      free: null,
-      paid: null,
-      observed:
-        state === 'populated' && date === activeDay
-          ? { routes: { direct: 4, relay: 3, unknown: 0 } }
-          : null,
-      demand: [],
-    });
-  }
-  const observed = days.some((row) => row.observed);
-  return {
-    from,
-    to,
-    days,
-    aggregatedAt: observed ? generatedAt : null,
-    formulaVersion: observed ? AGGREGATES.formulaVersion : null,
-  };
+  )
+    days.push({ day: utcDay(day), free: null, paid: null, demand: [] });
+  return path === '/stats/network'
+    ? { ...range, from, to, days, aggregatedAt: null, formulaVersion: null }
+    : { ...range, from, to, models: [] };
 }
 
 function sources(state: State) {
@@ -113,115 +130,22 @@ function sources(state: State) {
       },
     ],
     ['/uptime', { firstSeenAt: generatedAt, windows: [] }],
-    ['/stats/models', { models: [] }],
-    ['/stats/chain', { days: [], index: { backfillDone: true } }],
   ]);
-  return createServer((request, response) => {
-    if (state === 'unavailable') {
-      response.writeHead(503).end();
-      return;
-    }
-    const url = new URL(request.url ?? '/', 'http://' + HOST);
-    const payload =
-      url.pathname === '/stats/network'
-        ? networkWindow(url.searchParams, state, generatedAt)
-        : payloads.get(url.pathname);
-    if (!payload) {
-      response.writeHead(404).end();
-      return;
-    }
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(payload));
-  });
+  if (state === 'unavailable') return null;
+  return (url: URL) =>
+    STATS.includes(url.pathname)
+      ? stats(url.pathname, url.searchParams, state)
+      : payloads.get(url.pathname);
 }
 
 async function pageHtml(dir: string, state: State) {
-  const fixture = sources(state).listen(0, HOST);
-  await once(fixture, 'listening');
-  const address = fixture.address();
-  assert.ok(address && typeof address !== 'string');
-  const source = 'http://' + HOST + ':' + address.port;
-  // Each scenario gets a fresh process so the cached Discovery snapshot can't leak across tests.
-  const app = spawn(
-    process.execPath,
-    [next, 'dev', '--webpack', '--hostname', HOST, '--port', '0'],
-    {
-      cwd: dir,
-      env: {
-        ...process.env,
-        GYBLOS_DISCOVERY_URL: source,
-        GYBLOS_COLLECTOR_URL: source,
-        NEXT_TELEMETRY_DISABLED: '1',
-        NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(dir, 'fonts.cjs'),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
-  const closed = new Promise<void>((resolve) => {
-    app.once('close', () => resolve());
-  });
-  let output = '';
-  try {
-    const url = await new Promise<string>((resolve, reject) => {
-      const timeout = setTimeout(
-        () => reject(new Error(output || 'Explorer did not start')),
-        30_000,
-      );
-      app.once('close', () => {
-        clearTimeout(timeout);
-        reject(new Error(output || 'Explorer stopped'));
-      });
-      app.once('error', (error) => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-      app.stdout.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
-        const local = /Local:\s+(http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1];
-        if (local && output.includes('Ready')) {
-          clearTimeout(timeout);
-          resolve(local);
-        }
-      });
-      app.stderr.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
-      });
-    });
-    let html = '';
-    let overview = '';
-    let css = '';
-    const stylesheets = new Set<string>();
-    for (const path of ['/?range=7', '/sellers?range=7', '/stats?range=7']) {
-      const response = await fetch(url + path, {
-        signal: AbortSignal.timeout(120_000),
-      });
-      assert.equal(response.status, 200, output);
-      const page = await response.text();
-      if (path.startsWith('/?')) overview = page;
-      else html += page;
-      for (const [, href] of page.matchAll(
-        /<link\b[^>]*href="([^"]+\.css[^"]*)"/g,
-      ))
-        if (href) stylesheets.add(href);
-    }
-    for (const href of stylesheets) {
-      const response = await fetch(url + href, {
-        signal: AbortSignal.timeout(60_000),
-      });
-      assert.equal(response.status, 200);
-      css += await response.text();
-    }
-    return { overview, html, css };
-  } finally {
-    app.kill();
-    try {
-      await closed;
-    } finally {
-      await new Promise<void>((resolve) => {
-        fixture.close(() => resolve());
-      });
-    }
-  }
+  const { pages, css } = await renderPages(dir, sources(state), [
+    '/?range=7',
+    '/sellers?range=7',
+    '/stats?range=7',
+  ]);
+  const [overview = '', ...rest] = pages;
+  return { overview, html: rest.join(''), css };
 }
 
 function tableFor(html: string, column: string) {
@@ -247,33 +171,9 @@ function emptyBody(html: string, column: string) {
 
 let dir: string;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'gyblos-explorer-'));
-  for (const name of [
-    'app',
-    'boardui',
-    'components',
-    'lib',
-    'package.json',
-    'tsconfig.json',
-    'next.config.ts',
-    'postcss.config.json',
-  ]) {
-    await cp(new URL(name, APP), join(dir, name), { recursive: true });
-  }
-  await symlink(
-    fileURLToPath(new URL('node_modules', APP)),
-    join(dir, 'node_modules'),
-    'junction',
-  );
-  // Font files don't affect the server-rendered rows. Keep Next's CSS loader offline.
-  await writeFile(
-    join(dir, 'fonts.cjs'),
-    "module.exports = new Proxy({}, { get: () => '@font-face { font-family: Fixture; src: local(Arial); }' });",
-  );
+  dir = await copyExplorer();
 });
-after(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true });
-});
+after(() => removeExplorer(dir));
 
 void test('Explorer pages expose one focusable main target after the first skip link', async () => {
   const { overview, html: directories } = await pageHtml(dir, 'empty');
@@ -309,7 +209,7 @@ void test('Explorer gives offerless Sellers and inactive Daily one spanning row 
   );
   assert.match(
     emptyBody(empty, 'Seller first token p50'),
-    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No daily activity in this range\.<\/span><\/td><\/tr>$/i,
+    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No activity in this range\.<\/span><\/td><\/tr>$/i,
   );
 });
 
@@ -323,7 +223,7 @@ void test('Explorer shows offer and active-day rows without empty rows', async (
   const sellers = tableFor(populated, 'Online since').body;
   const daily = tableFor(populated, 'Seller first token p50').body;
   assert.match(sellers, /fixture-model/);
-  assert.match(populated, /Complete UTC days/);
+  assert.match(populated, /Last 7 complete UTC days/);
   assert.match(populated, /id="usage"/);
   assert.match(populated, /id="payments"/);
   assert.match(populated, /id="daily-on-chain"/);

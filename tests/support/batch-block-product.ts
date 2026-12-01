@@ -57,6 +57,7 @@ export async function blockProduct(
     receipt?: (evidence: BuyerReceiptEvidence) => void | Promise<void>;
     // false runs the same paid session without blocks (no stable-prefix meter, no block transport).
     blocks?: boolean;
+    progress?: () => void;
     settleInterrupted?: boolean;
     diagnostics?: DiagnosticSink;
     route?: RouteProbe;
@@ -67,6 +68,7 @@ export async function blockProduct(
     // The seller serves each connection in the protocol it asks for, as Iroh does, so one channel can
     // carry block and whole-response requests.
     perConnection?: boolean;
+    meter?: ChatTokenizer;
   } = {},
 ) {
   const f = await sessionRig({
@@ -96,10 +98,11 @@ export async function blockProduct(
   );
   const buyer = createBuyerBatchSession({
     ...wire,
+    transport: { onProgress: options.progress },
     terms: f.terms,
     buyer: f.buyer,
     meter: blocks
-      ? blockTestMeter
+      ? (options.meter ?? blockTestMeter)
       : { ...blockTestMeter, stablePrefix: undefined },
     now: f.now,
     unresolved: async () => false,

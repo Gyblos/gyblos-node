@@ -17,8 +17,9 @@ If your tool retries the interrupted question with the same API key, automatic r
 ## Automatic seller selection
 
 Auto lets your buyer pick a seller for you. By default it uses free offers only. To let it use paid offers, open
-**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. Under **Automatic seller
-selection**, check **Allow paid offers in Auto**, then enter:
+**Usage & payments → Limits** in the desktop app and choose **Manage chat budget**. If a paid Chat budget
+is active, choose **Finish session** before changing Auto settings. Under **Automatic seller selection**,
+check **Allow paid offers in Auto**, then enter:
 
 - the maximum per response, in USDC;
 - the maximum input price and the maximum output price, in USDC per million tokens.
@@ -39,7 +40,10 @@ and choose **Save Auto settings**.
 
 - The [Gyblos desktop app](/en/buyers/desktop-app), installed and open. Keep it open while your tools use
   it.
-- For priced models: a budget authorized in the app's **Payments**. Free models need no wallet.
+- For priced models: a positive API key spending limit and a buyer configured for paid offers. For paid Auto,
+  [enable paid offers and set a positive maximum per response](#automatic-seller-selection); the managed
+  buyer sets up the required payment-channel policy. A positive key limit alone does not enable paid
+  offers. Free models need no wallet.
 
 ## Create an API key [#create-an-api-key]
 
@@ -75,8 +79,9 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Replace `YOUR_API_KEY` with the key you copied.
 
-When the app can't learn a model's context size, the configuration uses 32,768 tokens of context, and the
-output limit is the buyer's answer limit. The buyer shortens the answer limit to fit the seller it picks.
+When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
+output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
+seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
 conversation instead of stopping.
 When the models change, choose **Write configuration** again.
@@ -84,6 +89,26 @@ When the models change, choose **Write configuration** again.
 Then pick a Gyblos model with `/models` (OpenCode), `/model` (pi and Claude Code) or
 `codex --profile gyblos`. Agents that send many tools and long instructions, such as Claude Code, need a
 seller that serves a larger model.
+
+With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
+
+`GET /v1/models` reports each model's `max_output_tokens` for the path that serves it. When only paid
+sellers offer the model, that is the buyer's answer limit capped at 4,096, the payment channel bound. When
+a free seller can serve it, or the buyer knows no seller's catalog for it, it is the buyer's answer limit;
+if a paid seller answers instead, the answer stops at that limit or 4,096, whichever is lower.
+`context_length` appears only when the buyer knows its sellers' catalogs; without it, the app uses the
+8,192-token fallback above.
+
+A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
+before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
+that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
+accepts, the answer explains why.
+
+When the seller's model is recounted with its public tokenizer, as most Ollama models are, the answer arrives in
+parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
+count the seller states, and then checks that count and the content. If they don't match, the request fails and
+that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
+release to pay in parts.
 
 ## Use the key in your own code [#use-the-key]
 
@@ -161,8 +186,9 @@ console.log(message.content[0].text);
 | Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
 | Images, structured output, several answers per request               | No: refused with a 400 error             |
 
-By default, a seller serves each buyer up to **30 answers per minute**. An answer is at most **4096
-tokens**; a longer answer stops at the limit with finish reason `length`.
+By default, a seller serves each buyer up to **30 answers per minute** and an answer is at most **4096
+tokens**. A free offer may allow up to 32,768; a payment channel answer never exceeds 4,096. A longer
+answer stops at the limit with finish reason `length`.
 
 The Responses API refuses `parallel_tool_calls: false`, non-default sampling and non-neutral reasoning
 before it contacts a seller, because the signed request can't carry those constraints. Codex versions
@@ -282,12 +308,14 @@ finishes, and `usage` counts everything it generated.
 | 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                       |
 | 404                                                                                  | The app can't use that model; the message lists the ones it can                             |
 | 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Check its status in **Connections**.                    |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Choose **Review payments** in **Connect agents**.       |
 | 504                                                                                  | The local queue deadline expired or the seller timed out                                    |
 
 If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.
 
 The table gives the HTTP status before the response headers are sent. For a key review, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries while the ledger requires review. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
+
+When a seller's engine fails before sending any output, the buyer releases that request, the tool receives 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE`, and your keys stay active. Nothing was charged for it.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final data event with `error.code`. Anthropic Messages sends an `error` event with `error.code`. Responses sends a `response.failed` event with `response.error.gyblos_code`.
 

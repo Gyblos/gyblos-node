@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
+  verifyInferenceClaim,
   verifyInferencePrefix,
   verifyInferenceUsage,
 } from '@gyblos/inference/conversation';
@@ -35,7 +36,70 @@ import {
 } from './batch-receipts';
 import { verifyDecline } from './buyer-declined-request';
 import { bounded } from './buyer-operation';
+import { PaidUndeliveredError } from './buyer-paid-error';
+import { sessionApproval } from './session-accounting';
 
+function priced(
+  request: BatchExecutionRequest,
+  usage: { inputTokens: number; outputTokens: number },
+) {
+  if (
+    usage.inputTokens + usage.outputTokens >
+    request.quote.offer.model.contextTokens
+  )
+    return batchFail(SESSION_CODES.LIMIT);
+  return {
+    ...usage,
+    chargedAtomic: usage.outputTokens
+      ? String(
+          chargeV2(
+            { input: usage.inputTokens, output: usage.outputTokens },
+            request.quote.offer.prices,
+          ),
+        )
+      : '0',
+  };
+}
+function openChannel<Remote extends BatchDestination>(
+  { options, terms }: BuyerBatchContext<Remote>,
+  signal: AbortSignal,
+) {
+  return () => {
+    signal.throwIfAborted();
+    if (options.now() >= terms.expiresAt)
+      return batchFail(SESSION_CODES.CLOSED);
+  };
+}
+function failedBlocks<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  callbacks: ReturnType<typeof blockCallbacks>,
+  buyer: SessionBlockBuyer,
+  baseAtomic: string,
+  request: BatchExecutionRequest,
+  pending: SessionRequest,
+  signal: AbortSignal,
+) {
+  const { options, terms } = context;
+  return async (error: unknown): Promise<never> => {
+    if (callbacks.paidFinal()) {
+      const { cumulativeAtomic } = buyer.snapshot();
+      throw new PaidUndeliveredError(
+        error,
+        terms.sellerNodeId,
+        sessionApproval({
+          approvedAtomic: String(BigInt(cumulativeAtomic) - BigInt(baseAtomic)),
+          cumulativeAtomic,
+          depositAtomic: terms.depositAtomic,
+        }),
+      );
+    }
+    if (options.settleInterrupted && callbacks.hasAcknowledgedPrefix()) {
+      await context.closeInterrupted();
+      throw error;
+    }
+    return verifyDecline(context, pending, request.channelId, signal, error);
+  };
+}
 function blockCallbacks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
@@ -43,11 +107,16 @@ function blockCallbacks<Remote extends BatchDestination>(
   buyer: SessionBlockBuyer,
   baseAtomic: string,
   check: () => void,
-): BatchBlockClient & { hasAcknowledgedPrefix(): boolean } {
+): BatchBlockClient & {
+  hasAcknowledgedPrefix(): boolean;
+  paidFinal(): boolean;
+} {
   const { options } = context;
   let partial = false;
+  let paid = false;
   return {
     hasAcknowledgedPrefix: () => partial,
+    paidFinal: () => paid,
     verification: {
       binding: {
         channelId: request.channelId,
@@ -59,7 +128,7 @@ function blockCallbacks<Remote extends BatchDestination>(
       depositAtomic: options.terms.depositAtomic,
       maxTokens: request.input.maxTokens,
       async verify(text, terminal) {
-        check();
+        if (!terminal) check();
         let usage;
         try {
           usage = terminal
@@ -68,22 +137,17 @@ function blockCallbacks<Remote extends BatchDestination>(
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
-        if (
-          usage.inputTokens + usage.outputTokens >
-          request.quote.offer.model.contextTokens
-        )
-          return batchFail(SESSION_CODES.LIMIT);
-        return {
-          ...usage,
-          chargedAtomic: usage.outputTokens
-            ? String(
-                chargeV2(
-                  { input: usage.inputTokens, output: usage.outputTokens },
-                  request.quote.offer.prices,
-                ),
-              )
-            : '0',
-        };
+        return priced(request, usage);
+      },
+      async claim(claimed) {
+        check();
+        let usage;
+        try {
+          usage = verifyInferenceClaim(request.input, claimed, options.meter);
+        } catch {
+          return batchFail(SESSION_CODES.UNVERIFIED);
+        }
+        return priced(request, usage);
       },
     },
     approve: (intent, transportCheck) => {
@@ -96,6 +160,7 @@ function blockCallbacks<Remote extends BatchDestination>(
     acknowledge: async (intent) => {
       await buyer.acknowledgeBlock(intent);
       partial = !intent.terminal;
+      paid = intent.terminal;
     },
   };
 }
@@ -131,11 +196,7 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     maxAtomic: request.quote.offer.maxAtomic,
   };
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
-  const check = () => {
-    signal.throwIfAborted();
-    if (options.now() >= terms.expiresAt)
-      return batchFail(SESSION_CODES.CLOSED);
-  };
+  const check = openChannel(context, signal);
   check();
   await bounded(
     buyer.beginBlocks(
@@ -167,14 +228,18 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
       },
       callbacks,
     )
-    .catch(async (error: unknown) => {
-      if (options.settleInterrupted && callbacks.hasAcknowledgedPrefix()) {
-        await context.closeInterrupted();
-        throw error;
-      }
-      return verifyDecline(context, pending, request.channelId, signal, error);
-    });
-  check();
+    .catch(
+      failedBlocks(
+        context,
+        callbacks,
+        buyer,
+        baseAtomic,
+        request,
+        pending,
+        signal,
+      ),
+    );
+  signal.throwIfAborted();
   if (
     !('bill' in result) ||
     buyer.snapshot().reservedAtomic !== '0' ||

@@ -172,6 +172,11 @@
           "minimum": 1,
           "maximum": 16,
           "default": 16
+        },
+        "long_requests": {
+          "description": "Accept paid requests above 128 output tokens or 64 KiB of input (default true). false refuses them before any deposit.",
+          "type": "boolean",
+          "default": true
         }
       }
     },

@@ -3,9 +3,16 @@ import test from 'node:test';
 
 import { getTransactionTable } from '@gyblos/explorer/chain-txs';
 import { operationBefore } from '@gyblos/explorer/chain-txs-shape';
-import { CHAIN_TXS, PAGING, RANGE } from '@gyblos/explorer/constants';
+import {
+  CATEGORY_FILTER,
+  CHAIN_TXS,
+  PAGES,
+  PAGING,
+  RANGE,
+} from '@gyblos/explorer/constants';
 import {
   canonicalPageHref,
+  categoryHref,
   movedHomeHref,
   pageOf,
   pageRedirect,
@@ -127,9 +134,9 @@ void test("a section's range resets only that section's tables, and an old range
       overview: [],
       chart: [],
       models: ['models'],
-      usage: ['daily', 'demand'],
-      payments: ['chainDaily'],
-      activity: ['models', 'daily'],
+      usage: ['daily', 'demand', 'utcDaily'],
+      payments: ['chainDaily', 'chainUtcDaily'],
+      activity: ['models', 'daily', 'utcDaily'],
     },
   );
   assert.equal(
@@ -413,4 +420,65 @@ void test('saved operation links retain their cursor when newer rows shift numbe
   assert.equal(urls.length, 1);
   assert.equal(urls[0]?.searchParams.get('before'), CURSOR);
   assert.equal(urls[0]?.searchParams.has('page'), false);
+});
+
+void test('the models category is read from the URL, kept by table links and reset to page 1 when it changes', () => {
+  assert.equal(CATEGORY_FILTER.param, 'category');
+  const query = readQuery(
+    {
+      category: 'coding',
+      modelsPage: '2',
+      modelsRange: '7',
+      modelsSort: '-input',
+    },
+    PAGES.models,
+  );
+  assert.equal(query.category, 'coding');
+  for (const value of [
+    undefined,
+    '',
+    'poetry',
+    'Coding',
+    ['coding', 'general'],
+  ])
+    assert.equal(
+      readQuery({ category: value }, PAGES.models).category,
+      undefined,
+      String(value),
+    );
+  assert.equal('category' in readQuery({}, PAGES.models), false);
+  assert.equal(readQuery({ category: 'coding' }).category, undefined);
+  const anchor = `#${PAGING.anchors.models}`;
+  assert.equal(
+    tablePager(query, 'models', pageOf(rows(12), 2)).hrefs[3],
+    `/models?category=coding&modelsRange=7&modelsPage=3&modelsSort=-input${anchor}`,
+  );
+  assert.equal(
+    sortHref(query, 'models', 'output'),
+    `/models?category=coding&modelsRange=7&modelsSort=-output${anchor}`,
+  );
+  assert.equal(
+    sectionRangeHref(
+      'category=coding&modelsPage=2',
+      'models',
+      30,
+      PAGES.models,
+    ),
+    '/models?category=coding&modelsRange=30',
+  );
+  const search = 'category=coding&modelsPage=2&modelsRange=7&modelsSort=-input';
+  assert.equal(
+    categoryHref(search, 'reasoning'),
+    '/models?category=reasoning&modelsRange=7&modelsSort=-input',
+  );
+  assert.equal(
+    categoryHref(search, null),
+    '/models?modelsRange=7&modelsSort=-input',
+  );
+  assert.equal(
+    canonicalPageHref({ category: 'poetry', modelsPage: '2' }, PAGES.models),
+    '/models?modelsPage=2',
+  );
+  assert.equal(canonicalPageHref({ category: 'coding' }, PAGES.models), null);
+  assert.equal(canonicalPageHref({ category: 'poetry' }), null);
 });

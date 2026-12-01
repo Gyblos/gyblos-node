@@ -8,6 +8,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   createSessionBlockVerifier,
+  sealSessionCheckpoint,
   SESSION_BLOCK_KINDS,
 } from '@gyblos/protocol/session-blocks';
 
@@ -25,6 +26,11 @@ function verifier() {
       outputTokens: text.length,
       chargedAtomic: String(2 + text.length),
     }),
+    claim: async (usage) => ({
+      inputTokens: 2,
+      outputTokens: usage.outputTokens,
+      chargedAtomic: String(2 + usage.outputTokens),
+    }),
   });
 }
 function ack(digest: string, index = 0, total = '8') {
@@ -36,6 +42,7 @@ function ack(digest: string, index = 0, total = '8') {
     cumulativeAtomic: total,
   };
 }
+const unusedClaim = async () => assert.fail('unexpected sealed claim');
 const code = (expected: string) => (error: unknown) =>
   error instanceof BatchChannelError && error.code === expected;
 
@@ -43,7 +50,6 @@ void test('a checkpoint must be durably acknowledged before another block is acc
   const v = verifier();
   const first = await v.accept(block);
   await assert.rejects(v.accept(block), code(SESSION_CODES.BUSY));
-  v.acknowledge(ack(first.digest));
   const last = {
     ...block,
     index: 1,
@@ -55,9 +61,14 @@ void test('a checkpoint must be durably acknowledged before another block is acc
       usage: { inputTokens: 2, outputTokens: 2 },
       finishReason: ENGINE_DONE_REASONS.STOP,
     },
+    salt: 'ab'.repeat(32),
   };
-  const second = await v.accept(last);
+  const sealed = await sealSessionCheckpoint(last);
+  await assert.rejects(v.acceptSealed(sealed), code(SESSION_CODES.BUSY));
+  v.acknowledge(ack(first.digest));
+  const second = await v.acceptSealed(sealed);
   v.acknowledge(ack(second.digest, 1, '9'));
+  await v.reveal(last);
   v.finish();
   await assert.rejects(v.accept(last), code(SESSION_CODES.BUSY));
 });
@@ -101,6 +112,7 @@ void test('a failing independent recount prevents all later approvals', async ()
     request: block.bill,
     baseAtomic: '5',
     depositAtomic: '25',
+    claim: unusedClaim,
     maxTokens: 10,
     verify: async () => {
       throw new Error('synthetic failure');
@@ -127,6 +139,7 @@ void test('combined block output keeps the existing aggregate text bound', async
     request: block.bill,
     baseAtomic: '5',
     depositAtomic: '25',
+    claim: unusedClaim,
     maxTokens: 10,
     verify: async () => ({
       inputTokens: 2,
@@ -159,6 +172,7 @@ for (const interrupted of ['EOF', 'invalid ACK']) {
       request: block.bill,
       baseAtomic: '5',
       depositAtomic: '25',
+      claim: unusedClaim,
       maxTokens: 10,
       verify: async () => {
         await paused;
@@ -226,7 +240,7 @@ for (const scenario of [
     expected: SESSION_CODES.BINDING,
   },
 ]) {
-  void test(`second checkpoint rejects ${scenario.name} even if its recount agrees`, async () => {
+  void test(`a sealed final claim rejects ${scenario.name} even if its claim port agrees`, async () => {
     let calls = 0;
     const v = createSessionBlockVerifier({
       binding,
@@ -234,14 +248,15 @@ for (const scenario of [
       baseAtomic: '5',
       depositAtomic: scenario.deposit,
       maxTokens: scenario.maxTokens,
-      verify: async () =>
-        ++calls === 1
-          ? { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' }
-          : {
-              inputTokens: scenario.input,
-              outputTokens: scenario.output,
-              chargedAtomic: scenario.amount,
-            },
+      verify: async () => {
+        calls++;
+        return { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' };
+      },
+      claim: async () => ({
+        inputTokens: scenario.input,
+        outputTokens: scenario.output,
+        chargedAtomic: scenario.amount,
+      }),
     });
     const first = await v.accept(block);
     v.acknowledge(ack(first.digest));
@@ -250,19 +265,20 @@ for (const scenario of [
       outputTokens: scenario.output,
     };
     await assert.rejects(
-      v.accept({
-        ...block,
+      v.acceptSealed({
+        ...binding,
         index: 1,
-        text: 'b',
+        kind: SESSION_BLOCK_KINDS.SEALED,
+        blockDigest: '33'.repeat(32),
         usage,
         bill: {
           ...block.bill,
           chargedAtomic: scenario.amount,
           cumulativeAtomic: String(5 + Number(scenario.amount)),
         },
-        terminal: { text: 'ab', usage, finishReason: ENGINE_DONE_REASONS.STOP },
       }),
       code(scenario.expected),
     );
+    assert.equal(calls, 1);
   });
 }

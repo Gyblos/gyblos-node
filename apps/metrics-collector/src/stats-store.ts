@@ -1,7 +1,7 @@
 // Owns the stats read port: what the public stats use case needs from aggregate storage. Row types
 // come from the aggregate schema; the D1 adapter is stats-read.ts.
 import type { COLLECTOR_ROUTES, FirstSeenKind } from './constants';
-import type { DayBounds, DayRange } from './days';
+import type { DayRange } from './days';
 import type {
   aggDemandDaily,
   aggObservedDaily,
@@ -10,6 +10,7 @@ import type {
 import type { aggFailuresDaily, aggOriginDaily } from './schema-breakdowns';
 import type { aggChainDaily } from './schema-chain';
 import type { CoverageRows } from './stats-coverage';
+import type { StatsWindow } from './windows';
 
 // Summed receipt totals of grouped rows, with the newest computation time and the formula versions
 // they were computed with.
@@ -71,15 +72,64 @@ export interface ChainIndexState {
 export type StatsResource = (typeof COLLECTOR_ROUTES)[
   'STATS_NETWORK' | 'STATS_MODELS' | 'STATS_SELLER' | 'STATS_CHAIN'];
 
-export type IntradayBounds = Pick<DayBounds, 'start' | 'end'>;
-export interface IntradayRow {
-  at: number;
-  requests: number;
-  tokens: number;
-  paidOut: string;
+type InBucket<T> = T & { bucket: number };
+export interface WindowCoverageRows {
+  days: { day: string; cutoff: number }[];
+  pending: { day: string }[];
+  scannedAt: number | null;
+  receiptStart: { day: string | null }[];
+  eventStart: { at: number | null }[];
 }
-export interface StatsReader {
-  intraday?(bounds: IntradayBounds): Promise<IntradayRow[]>;
+export type ChainInstructionBucketRow = InBucket<
+  Pick<
+    ChainDayRow,
+    | 'transactions'
+    | 'opens'
+    | 'settles'
+    | 'topUps'
+    | 'settleAndSeals'
+    | 'requestCloses'
+    | 'seals'
+    | 'distributes'
+    | 'reclaims'
+    | 'channels'
+    | 'payers'
+    | 'payees'
+    | 'depositedAtomic'
+  >
+>;
+export type ChainPayoutBucketRow = InBucket<
+  Pick<
+    ChainDayRow,
+    | 'gyblosFeesAtomic'
+    | 'programTreasuryAtomic'
+    | 'refundedAtomic'
+    | 'paidOutAtomic'
+  >
+>;
+export interface StatsWindowReader {
+  networkWindow(window: StatsWindow): Promise<{
+    totals: InBucket<TotalsRow>[];
+    coverage: WindowCoverageRows;
+  }>;
+  modelsWindow(window: StatsWindow): Promise<ModelRow[]>;
+  sellerWindow(
+    nodeId: string,
+    window: StatsWindow,
+  ): Promise<{
+    totals: InBucket<TotalsRow>[];
+    models: SellerModelRow[];
+    coverage: WindowCoverageRows;
+  }>;
+  chainWindow(window: StatsWindow): Promise<{
+    instructions: ChainInstructionBucketRow[];
+    undecodable: InBucket<{ undecodable: number }>[];
+    settled: InBucket<{ settledAtomic: string }>[];
+    payouts: ChainPayoutBucketRow[];
+    index: ChainIndexState | null;
+  }>;
+}
+export interface StatsDayReader {
   firstDay(
     resource: StatsResource,
     to: string,
@@ -118,3 +168,4 @@ export interface StatsReader {
     range: DayRange,
   ): Promise<{ days: ChainDayRow[]; index: ChainIndexState | null }>;
 }
+export interface StatsReader extends StatsDayReader, StatsWindowReader {}

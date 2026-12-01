@@ -75,6 +75,23 @@ export class UnsentChannelRequestError extends Error {
   }
 }
 
+export class UnsentLongRequestError extends UnsentChannelRequestError {
+  constructor(nodeId: string, cause: unknown) {
+    super(nodeId, cause);
+    this.name = 'UnsentLongRequestError';
+  }
+}
+
+export function refusedLongRequest(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return error;
+  if (remotePreparationBusy(error)) return new UnsentSellerBusyError(nodeId);
+  return new UnsentLongRequestError(nodeId, error);
+}
+
 async function withChannelAuthorization<T>(
   authorize: BuyerSessionOptions<BatchDestination>['authorizeRequest'],
   quote: SignedOfferV2,
@@ -155,6 +172,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   terms: PaymentSessionTerms,
   signal: AbortSignal,
+  extended = false,
 ) {
   // Blocks certify prefixes with the model's tokenizer; a declared offer has none, so it prepares without.
   const blocks =
@@ -173,7 +191,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         version: BATCH_CHANNEL.version,
         method: BATCH_METHODS.PREPARE,
         requestId: randomBytes(PAYMENT_SESSION.requestIdBytes).toString('hex'),
-        params: { quote, terms },
+        params: { quote, terms, ...(extended && { agentLimits: true }) },
       },
       signal,
     );
@@ -188,9 +206,11 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         current: SignedOfferV2,
         proposed: PaymentSessionTerms,
         blockMode: boolean,
+        needsExtended: boolean,
       ) {
         if (
           used ||
+          (needsExtended && !extended) ||
           current.signature !== signature ||
           canonicalJson(proposed) !== binding ||
           blockMode !== blocks
@@ -207,9 +227,27 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
       if (remotePreparationBusy(error))
         throw new UnsentSellerBusyError(terms.sellerNodeId);
     }
+    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
     throw error;
   } finally {
     await client.close();
     await client.settled();
   }
+}
+
+export async function prepareOpening<Remote extends BatchDestination>(
+  options: Parameters<typeof prepareNewChannel<Remote>>[0] & {
+    preparation?: PreparedChannel;
+  },
+  quote: SignedOfferV2,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+  extended: boolean,
+  start: StartChannelWork,
+) {
+  if (extended || options.openingSupportsBlocks !== undefined)
+    return start(() =>
+      prepareNewChannel(options, quote, terms, signal, extended),
+    );
+  return options.preparation;
 }

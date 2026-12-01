@@ -19,15 +19,26 @@ import {
   td,
   Unavailable,
 } from '../../../components/ui';
-import { getCollector } from '../../../lib/collector';
-import { ALL_TIME, DISPLAY, PAGES, PAGING } from '../../../lib/constants';
+import {
+  getCompleteDays,
+  getWindowModels,
+  getWindowNetwork,
+} from '../../../lib/collector';
+import type { ModelStat } from '../../../lib/collector-shape';
+import {
+  ALL_TIME,
+  DISPLAY,
+  PAGES,
+  PAGING,
+  TIME_ZONE,
+} from '../../../lib/constants';
 import type {
   DiscoverySnapshot,
   OfferedModel,
   Seller,
 } from '../../../lib/discovery';
 import { getDiscovery } from '../../../lib/discovery-render';
-import { count, percent, pricePerMtok, utc } from '../../../lib/format';
+import { count, percent, pricePerMtok } from '../../../lib/format';
 import { modelView } from '../../../lib/model-catalog';
 import { modelNow } from '../../../lib/model-page';
 import {
@@ -40,6 +51,7 @@ import {
   modelKey,
   uptimeRatio,
 } from '../../../lib/offers';
+import { comparableSource } from '../../../lib/overview-activity';
 import {
   directoryHref,
   rangeOf,
@@ -47,13 +59,22 @@ import {
   tablePager,
   type ExplorerQuery,
 } from '../../../lib/paging';
-import { displayRange } from '../../../lib/range';
+import {
+  displayRange,
+  elapsedWindow,
+  previousWindow,
+  windowSlots,
+  type RangeDays,
+} from '../../../lib/range';
+import { requestTimeZone } from '../../../lib/request-time-zone';
+import { requestWindow } from '../../../lib/request-window';
 import {
   githubByNode,
   namesByNode,
   sellerHref,
 } from '../../../lib/seller-identity';
 import { SITE } from '../../../lib/site';
+import { completeDaysText } from '../../../lib/usage';
 
 export const dynamic = 'force-dynamic';
 type Params = Promise<{ slug: string }>;
@@ -102,7 +123,7 @@ const OFFER_HEAD = [
 ];
 const weekUptime = (seller: Seller) => uptimeRatio(seller, DISPLAY.weekWindow);
 
-function OffersTable({
+async function OffersTable({
   discovery,
   offers,
   query,
@@ -112,6 +133,7 @@ function OffersTable({
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'models');
+  const { format } = await requestTimeZone();
   const accounts = githubByNode(discovery.network);
   const names = namesByNode(discovery.network);
   const page = pagedRows(query, 'sellers', offers, !discovery.error, {
@@ -125,7 +147,7 @@ function OffersTable({
       <SectionTitle
         id="sellers"
         title="Current offers"
-        meta={`As of ${utc(discovery.datedAt ?? discovery.generatedAt)}`}
+        meta={`As of ${format.zoned(discovery.datedAt ?? discovery.generatedAt)}`}
       />
       <Table
         minWidth={DISPLAY.defaultTable}
@@ -213,6 +235,54 @@ function otherVariants(
   return [...variants.values()];
 }
 
+async function readModel(
+  model: {
+    modelId: string;
+    variant: string | null;
+    quantization: string | null;
+  },
+  days: RangeDays,
+) {
+  const [discovery, range, complete, history] = await Promise.all([
+    getDiscovery(),
+    requestWindow(days),
+    getCompleteDays(days),
+    getOfferPriceHistory({ model, days }),
+  ]);
+  const elapsed = elapsedWindow(range.window, range.now);
+  const before = previousWindow(elapsed);
+  const compare = days !== ALL_TIME;
+  const [collector, recent, earlier, current, previous] = await Promise.all([
+    getWindowModels(range.window),
+    compare ? getWindowModels(elapsed) : null,
+    compare ? getWindowModels(before) : null,
+    compare
+      ? getWindowNetwork(
+          elapsed,
+          windowSlots(elapsed, TIME_ZONE.utc, range.now),
+          false,
+        )
+      : null,
+    compare
+      ? getWindowNetwork(
+          before,
+          windowSlots(before, TIME_ZONE.utc, range.now),
+          false,
+        )
+      : null,
+  ]);
+  const comparable = comparableSource(current, previous) !== null;
+  return {
+    discovery,
+    range,
+    complete,
+    history,
+    collector,
+    recent: comparable && !recent?.error ? recent : null,
+    earlier: comparable && !earlier?.error ? earlier : null,
+  };
+}
+
 export default async function ModelPage({
   params,
   searchParams,
@@ -224,12 +294,8 @@ export default async function ModelPage({
   if (!model) notFound();
   const query = readQuery(await searchParams, modelHref(model));
   const days = rangeOf(query, 'models');
-  const [discovery, collector, earlier, history] = await Promise.all([
-    getDiscovery(),
-    getCollector(days, 0, query.closed),
-    days === ALL_TIME ? null : getCollector(days, 1, query.closed),
-    getOfferPriceHistory({ model, days, closed: query.closed }),
-  ]);
+  const read = await readModel(model, days);
+  const { discovery, range, complete, history, collector } = read;
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -237,11 +303,9 @@ export default async function ModelPage({
       .filter((offer) => modelKey(offer) === key)
       .map((offer) => ({ seller, offer })),
   );
-  const stat = collector.models.find((item) => modelKey(item) === key);
-  const previous =
-    !earlier || earlier.error
-      ? null
-      : earlier.models.find((item) => modelKey(item) === key);
+  const find = (models: readonly ModelStat[] | undefined) =>
+    models?.find((item) => modelKey(item) === key);
+  const stat = find(collector.models);
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
@@ -258,12 +322,11 @@ export default async function ModelPage({
         ])}
         directory={directoryHref(PAGES.models, query, 'models')}
         days={days}
-        closed={query.closed}
       />
       <SectionTitle
         id={PAGING.anchors.models}
         title={`Activity, ${displayRange(days)}`}
-        meta={query.closed ? 'Completed UTC days' : undefined}
+        meta={`Buyer first token, engine speed and unserved demand: ${completeDaysText(days)}`}
         range={{ section: 'models', days }}
       />
       {collector.error ? (
@@ -273,8 +336,10 @@ export default async function ModelPage({
       ) : (
         <ModelActivity
           stat={stat}
-          previous={previous}
-          days={collector.days}
+          compared={read.recent ? find(read.recent.models) : null}
+          previous={read.earlier ? find(read.earlier.models) : null}
+          observed={find(complete.models)}
+          days={complete.days}
           modelId={model.modelId}
         />
       )}
@@ -287,7 +352,7 @@ export default async function ModelPage({
         history={history}
         bySeller
         sellers={sellerIdentities(discovery, history)}
-        overview={<ModelPrices history={history} />}
+        overview={<ModelPrices history={history} zone={range.format.zone} />}
       />
     </PageFrame>
   );

@@ -26,6 +26,7 @@ import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
+import { longRefusals } from './long-refusals';
 import { routedRequest } from './model-routes';
 import {
   automaticPoolRoute,
@@ -63,6 +64,7 @@ async function executePaidSession(
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
+  progress?: () => void,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -75,7 +77,7 @@ async function executePaidSession(
   const scope = (state.openingIntent ??= new AsyncLocalStorage<
     string | undefined
   >());
-  state.selections.set(id, { ...winner, permission });
+  state.selections.set(id, { ...winner, permission, progress });
   if (sending) state.sending.set(id, sending);
   let result: Awaited<ReturnType<typeof manager.execute>>;
   try {
@@ -194,6 +196,9 @@ function executeSingleRoute(
   return executeBuyerQuote(
     {
       ...ports,
+      free: (winner, current) => ports.free(winner, current),
+      paid: (winner, current, progress) =>
+        ports.paid(winner, current, progress, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
       select: (excluded, current) =>
@@ -242,12 +247,15 @@ function sessionExecutor(
       model?.sellerChoice,
     );
     let unfit = false;
+    const long = longRefusals();
     const onUnfit = () => {
       unfit = true;
     };
     const paidInput = withBatchOutputLimit(input);
     const ports: BuyerRoutePorts<ChatResult> = {
+      sellerWait: model?.sellerWait,
       takeFreeResend: retries.takeFreeResend,
+      takeRefusal: long.takeRefusal,
       select: fittingSelect(
         config.discovery?.paidAuto && !model?.sellerChoice
           ? (excluded, current, route) =>
@@ -272,31 +280,36 @@ function sessionExecutor(
         retries,
         model?.explicitFree === true,
       ),
-      paid: (winner, current, sending) => {
-        if (retries.failure()) throw retries.failure();
-        if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-        return observeBuyerExecution(
-          context.dependencies,
-          winner,
-          paidInput,
-          current,
-          onDelta,
-          (emit) => {
-            checkPaidSellerRequest(request, context.role, winner.quote);
-            return executePaidSession(
-              manager,
-              state,
-              winner,
-              paidInput,
-              current,
-              emit,
-              sending,
-              permission,
-              model?.openingIntent,
-            );
-          },
-        );
-      },
+      paid: (winner, current, sending, progress) =>
+        long.paid(winner.nodeId, async () => {
+          if (retries.failure()) throw retries.failure();
+          if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+          return observeBuyerExecution(
+            context.dependencies,
+            winner,
+            paidInput,
+            current,
+            onDelta,
+            (emit) => {
+              checkPaidSellerRequest(request, context.role, winner.quote);
+              return executePaidSession(
+                manager,
+                state,
+                winner,
+                paidInput,
+                current,
+                emit,
+                sending,
+                permission,
+                model?.openingIntent,
+                () => {
+                  progress?.();
+                  model?.progress?.();
+                },
+              );
+            },
+          );
+        }),
     };
     const routed = await (
       router && !model?.sellerChoice
@@ -311,9 +324,7 @@ function sessionExecutor(
             model?.selection,
             signal,
           )
-    ).catch((error: unknown) => {
-      throw retries.selectionError(error, unfit);
-    });
+    ).catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
 }

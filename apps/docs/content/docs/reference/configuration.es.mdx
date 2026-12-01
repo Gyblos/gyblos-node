@@ -85,7 +85,7 @@ La subida al recolector de métricas no tiene clave en `config.toml`; consulta l
 
 ### Capacidad [#capacidad-del-vendedor]
 
-Todas las claves de `[limits]` son enteros opcionales, de al menos 1, y solo se definen en el archivo:
+Todas las claves de `[limits]` son opcionales y solo se definen en el archivo. Estos conteos son enteros, de al menos 1:
 
 | Clave                        | Por defecto | Máximo | Significado                                                      |
 | ---------------------------- | ----------- | ------ | ---------------------------------------------------------------- |
@@ -99,6 +99,10 @@ Todas las claves de `[limits]` son enteros opcionales, de al menos 1, y solo se 
 defecto de las claves omitidas. Una solicitud es una respuesta: las llamadas de cotización, catálogo y recibo
 que la rodean no cuentan. Doctor imprime los límites efectivos. Son independientes de los límites de tokens
 de cada oferta.
+
+`long_requests` es la única clave booleana de `[limits]`, `true` por defecto. Con `false` tu vendedor rechaza
+las solicitudes pagadas de más de 128 tokens de salida o 64 KiB de entrada, y los compradores las envían a
+otro vendedor. Las solicitudes más cortas no cambian. Consulta [Cobra](/es/sellers/get-paid#solicitudes-largas).
 
 ### Ofertas [#campos-de-la-oferta]
 
@@ -154,7 +158,7 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 
 | Variable                    | Significado                                                                                                                                                                        |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GYBLOS_CONFIG`             | El archivo que leen `start`, `doctor` y `seller init`; `config validate` usa `--config`                                                                                            |
+| `GYBLOS_CONFIG`             | El archivo que leen `seller start`, `doctor` y `seller init`; `config validate` usa `--config`                                                                                     |
 | `GYBLOS_HOME`               | El home del vendedor (llaves y estado); fijo en `/data` en la imagen Docker                                                                                                        |
 | `GYBLOS_RELAYS`             | Orígenes de relay separados por comas                                                                                                                                              |
 | `GYBLOS_RELAY_TOKEN`        | Token de relay opcional, solo para un relay que lo exija; guárdalo en `seller.env`                                                                                                 |

@@ -1,7 +1,9 @@
 # BoardUI catalog for the Explorer
 
-This workspace holds the official component sources for design review. From the
-repository root, run `pnpm install --frozen-lockfile`, then
+The shipped Explorer's operative design contract is
+[apps/explorer/DESIGN.md](../../apps/explorer/DESIGN.md). This workspace holds
+the official component sources for design review. From the repository root, run
+`pnpm install --frozen-lockfile`, then
 `pnpm --filter @gyblos/boardui-catalog sync` and
 `pnpm --filter @gyblos/boardui-catalog typecheck`. The CLI version and npm
 dependencies are locked. The CLI fetches the current public registry, so
@@ -11,8 +13,7 @@ serves routes under `apps/explorer/app`.
 
 Run `pnpm --filter @gyblos/boardui-catalog preview` to browse the eight proposed
 components at port 4194. The gallery has its own Next.js route root and uses
-demonstration data. The catalog pins React Aria 1.17.0, the upstream context
-menu’s declared baseline. The product uses its existing 1.22.1 adapters.
+demonstration data. The catalog and the product use React Aria 1.22.1.
 
 The installed [BoardUI skill](../../.agents/skills/boardui/SKILL.md) describes
 each component and its license tier. The public registry resolved 90 items

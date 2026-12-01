@@ -118,7 +118,7 @@ function githubResponse(
   );
 }
 
-for (const branch of ['develop', 'main']) {
+for (const branch of ['main']) {
   void test(`request binds an immutable same-repository PR into ${branch}`, async () => {
     const script = await workflowScript('ai-security-review.yml', 0);
     const result = exerciseScript(script, branch);
@@ -175,14 +175,16 @@ void test('trusted scripts continue refusing unsupported target branches', async
     await workflowScript('ai-security-review.yml', -1),
     await workflowScript('ai-review-state.yml', 0),
   ]) {
-    assert.deepEqual(exerciseScript(script, 'feature/stack'), {
-      output: '',
-      writes: [],
-    });
+    for (const branch of ['develop', 'feature/stack']) {
+      assert.deepEqual(exerciseScript(script, branch), {
+        output: '',
+        writes: [],
+      });
+    }
   }
 });
 
-void test('request and state events target develop and main', async () => {
+void test('request and state events target only release PRs into main', async () => {
   for (const path of ['ai-review-request.yml', 'ai-review-state.yml']) {
     const content = await readFile('.github/workflows/' + path, 'utf8');
     const branches = content.match(/branches:\s*\[([^\]]+)\]/)?.[1];
@@ -192,7 +194,7 @@ void test('request and state events target develop and main', async () => {
         .split(',')
         .map((branch) => branch.trim())
         .sort(),
-      ['develop', 'main'],
+      ['main'],
     );
   }
 });

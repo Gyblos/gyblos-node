@@ -28,7 +28,14 @@ import {
 } from './support/status-fixture';
 
 const CONTAINER = { GYBLOS_CONTAINER: '1' };
-const DAEMON = ['node', '--import', 'tsx', 'apps/node/src/bin.ts', 'start'];
+const DAEMON = [
+  'node',
+  '--import',
+  'tsx',
+  'apps/node/src/bin.ts',
+  'seller',
+  'start',
+];
 
 async function withProc(
   processes: Record<string, string[] | null>,
@@ -101,7 +108,8 @@ void test('daemonProcess finds the daemon entry among other processes, never cou
       '99': DAEMON,
       // Only an argument equal to the entry counts, not one that merely contains it, and only its `start`:
       // other `gyblos` commands run through the same entry.
-      '12': ['node', 'apps/node/src/bin.ts.bak', 'start'],
+      '12': ['node', 'apps/node/src/bin.ts.bak', 'seller', 'start'],
+      '14': ['node', '--import', 'tsx', 'apps/node/src/bin.ts', 'start'],
       '13': [
         'node',
         '--import',

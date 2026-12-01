@@ -15,6 +15,7 @@ import type { SessionBlockSeller } from '@gyblos/protocol/session-blocks';
 import {
   acceptSellerBlock,
   checkpointSeller,
+  releaseUnbilledSeller,
   resumeSellerBlock,
 } from './batch-block-seller';
 import {
@@ -133,6 +134,8 @@ export async function createBatchSeller(
       exclusive(() => reserveSeller(context, request, peer)),
     finish: (requestId, chargedAtomic) =>
       exclusive(() => finishSeller(context, requestId, chargedAtomic)),
+    releaseUnbilled: (requestId) =>
+      exclusive(() => releaseUnbilledSeller(context, requestId)),
     accept: (bill, voucher, peer) =>
       exclusive(() => acceptSeller(context, bill, voucher, peer)),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),

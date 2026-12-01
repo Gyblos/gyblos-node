@@ -1,6 +1,9 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
 import { recountSessionInput } from '@gyblos/core/session-input';
-import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
+import {
+  matchBatchTerms,
+  requiresAgentLimits,
+} from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
@@ -15,6 +18,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import {
+  prepareNewChannel,
   RefusedChannelPreparation,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
@@ -44,7 +48,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options } = state;
-  recountSessionInput(quote, input, options.meter);
+  const checked = recountSessionInput(quote, input, options.meter);
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))
     return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -54,6 +58,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
     options.credentialId?.(quote.offer.requestId),
     signal,
   );
+  return requiresAgentLimits(checked.input);
 }
 export async function checkInterruptedQuestion(
   inspect: State<BatchDestination>['options']['inspect'],
@@ -79,6 +84,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   signal: AbortSignal,
   switching: boolean,
   canRenew: boolean,
+  extended: boolean,
   start: StartChannelWork,
 ) {
   const options = state.options;
@@ -135,10 +141,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     if (options.policy.renewalBudgetAtomic !== undefined)
       await checkWallet(state, opened, expected, signal);
   }
-  const settlement = snapshot.channelId
-    ? ((await opened.host.reconcile(signal)) ??
-      (await start(() => opened.host.close(signal))))
-    : undefined;
+  if (extended)
+    await start(() =>
+      checkReplacementLimits(opened, quote, proposed, signal, {
+        options,
+        switching,
+      }),
+    );
+  const settlement = await settlePrevious(snapshot, opened, signal, start);
   const terms = replacement(settlement?.chargedAtomic ?? '0');
   signal.throwIfAborted();
   await disconnectChannel(opened);
@@ -147,6 +157,37 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     terms,
     verify: () => verify(terms),
   };
+}
+
+async function settlePrevious<Remote extends BatchDestination>(
+  snapshot: SessionSnapshot,
+  opened: Current<Remote>,
+  signal: AbortSignal,
+  start: StartChannelWork,
+) {
+  if (!snapshot.channelId) return undefined;
+  return (
+    (await opened.host.reconcile(signal)) ??
+    start(() => opened.host.close(signal))
+  );
+}
+
+async function checkReplacementLimits<Remote extends BatchDestination>(
+  opened: Current<Remote>,
+  quote: SignedOfferV2,
+  proposed: PaymentSessionTerms,
+  signal: AbortSignal,
+  {
+    options,
+    switching,
+  }: { options: State<Remote>['options']; switching: boolean },
+) {
+  if (switching)
+    await prepareNewChannel(options, quote, proposed, signal, true);
+  else if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
+    await opened.host.checkAgentLimits(quote, signal, proposed);
+  else if (options.now() < opened.terms.expiresAt)
+    await opened.host.checkAgentLimits(quote, signal);
 }
 
 async function verifyReplacementQuote<Remote extends BatchDestination>(

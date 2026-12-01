@@ -119,3 +119,41 @@ void test('Auto keeps an affordable paid alternative and never selects again aft
   assert.deepEqual(quoted, [expensive.offer.nodeId, cheap.offer.nodeId]);
   assert.deepEqual(sent, [cheap.offer.nodeId]);
 });
+
+void test('paid Auto tries a different seller before a deposit when the quoted context is too small', async (t) => {
+  const rig = await sessionRig();
+  t.after(() => rig.dispose());
+  const fixture = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const first = await fixture.quote(1);
+  const second = await fixture.quote(2, {
+    nodeId: 'b'.repeat(64),
+    maxAtomic: '0',
+    prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
+  t.mock.method(Date, 'now', () => first.offer.issuedAt);
+  const preflight = createSessionPreflight(
+    async () => ({
+      ...fixture.meter,
+      chat: () => first.offer.model.contextTokens,
+    }),
+    {
+      depositAtomic: '1000000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    () => first.offer.buyerNodeId,
+  );
+  const signal = new AbortController().signal;
+  const result = await selectAffordableAutoQuote(
+    new Set(),
+    signal,
+    async (skipped) => {
+      const quote = skipped.has(first.offer.nodeId) ? second : first;
+      return { quote, nodeId: quote.offer.nodeId };
+    },
+    async (quote) => {
+      await preflight(quote, fixture.input, signal);
+    },
+  );
+  assert.equal(result.nodeId, second.offer.nodeId);
+});

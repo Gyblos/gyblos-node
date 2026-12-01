@@ -14,12 +14,14 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   EXIT,
   SERVICE,
+  SERVICE_ERRORS,
   SERVICE_KINDS,
   SERVICE_STATES,
   STATUS,
+  type ServiceKind,
   type ServiceState,
 } from './constants';
-import { serviceLocation } from './service';
+import { ServiceError, serviceLocation } from './service';
 import { windowsServiceRunning } from './service-run';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
@@ -85,7 +87,11 @@ export async function daemonProcess(
     const argv = cmdline.split('\0');
     const at = argv.indexOf(SERVICE.entry);
     // The daemon is the entry's `start`; other `gyblos` commands run through the same entry.
-    if (at !== -1 && argv[at + 1] === SERVICE.start) return true;
+    if (
+      at !== -1 &&
+      SERVICE.start.every((part, index) => argv[at + 1 + index] === part)
+    )
+      return true;
   }
   return false;
 }
@@ -121,7 +127,7 @@ export const inContainer = (
 // Windows has no uid; its service is the account's scheduled task.
 const NO_UID = -1;
 
-function serviceKind(system: StatusSystem) {
+function serviceKind(system: Pick<StatusSystem, 'platform' | 'uid'>) {
   if (system.platform === 'win32') return SERVICE_KINDS.SCHEDULED_TASK;
   if (system.uid === undefined || system.uid === 0) return undefined;
   if (system.platform === 'linux') return SERVICE_KINDS.SYSTEMD_USER;
@@ -133,15 +139,62 @@ function serviceKind(system: StatusSystem) {
 // shim (apps/node/src/main.ts); status asks their operators to reinstall.
 export const LEGACY_SERVICE_ENTRY = 'apps/node/src/main.ts';
 
-export async function legacyService(system: StatusSystem) {
+function startsBareDaemon(definition: string, kind: ServiceKind) {
+  const [seller, start] = SERVICE.start;
+  if (kind === SERVICE_KINDS.LAUNCHD)
+    return new RegExp(
+      `<string>(?!${seller}<)[^<]*</string>\\s*<string>${start}</string>`,
+    ).test(definition);
+  return definition
+    .split('\n')
+    .some(
+      (line) =>
+        line.startsWith('ExecStart=') &&
+        line.endsWith(` ${start}`) &&
+        !line.endsWith(` ${seller} ${start}`),
+    );
+}
+
+export async function legacyService(
+  system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
+) {
   const kind = serviceKind(system);
   if (!kind || system.uid === undefined) return false;
+  let path: string;
   try {
-    const path = serviceLocation(kind, system.accountHome, system.uid).path;
-    return (await readFile(path, 'utf8')).includes(LEGACY_SERVICE_ENTRY);
+    path = serviceLocation(kind, system.accountHome, system.uid).path;
+    await lstat(path);
   } catch {
     return false;
   }
+  const definition = await readFile(path, 'utf8').catch(() => undefined);
+  if (definition === undefined)
+    return (
+      kind === SERVICE_KINDS.SYSTEMD_USER || kind === SERVICE_KINDS.LAUNCHD
+    );
+  return (
+    definition.includes(LEGACY_SERVICE_ENTRY) ||
+    startsBareDaemon(definition, kind)
+  );
+}
+
+export async function requireCurrentService(
+  system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
+  path: string,
+) {
+  try {
+    await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw new ServiceError(SERVICE_ERRORS.NOT_INSTALLED);
+    throw error;
+  }
+  const kind = serviceKind(system);
+  if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
+    return;
+  const definition = await readFile(path, 'utf8').catch(() => undefined);
+  if (definition === undefined || startsBareDaemon(definition, kind))
+    throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
 // The seller image's container, else the unit or agent `gyblos seller service install` writes, and whether

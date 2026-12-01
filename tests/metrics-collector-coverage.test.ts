@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 import { networkStats } from '@gyblos/metrics-collector/stats';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 
 import {
   DAY,

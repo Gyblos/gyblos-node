@@ -2,7 +2,8 @@
 // stopped service to be gone within its own bound (Task Scheduler's wait, launchd's ExitTimeOut) and saying
 // how to start it again when that cannot be confirmed.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -17,6 +18,10 @@ import {
   waitForTaskStop,
 } from '@gyblos/node-app/service-restart';
 import { taskScriptHome } from '@gyblos/node-app/service-windows';
+import {
+  legacyService,
+  requireCurrentService,
+} from '@gyblos/node-app/status-system';
 
 import { scenario } from './support/doctor-fixture';
 import { fakeSystem, readySeller, service } from './support/service-cli';
@@ -44,6 +49,19 @@ void test('restart keeps the installed unit and its limits; without a service it
       ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
     ]);
     assert.equal(await readFile(path, 'utf8'), before);
+    await writeFile(path, before.replace(/ seller start$/m, ' start'));
+    commands.length = 0;
+    const outdated = await service(run, ['restart'], system);
+    assert.equal(outdated.code, 1);
+    assert.match(outdated.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(outdated.output, /seller service uninstall/);
+    assert.deepEqual(commands, []);
+    await writeFile(
+      path,
+      before.replace(/ \S+ seller start$/m, ' apps/node/src/main.ts'),
+    );
+    const shim = await service(run, ['restart'], system);
+    assert.equal(shim.code, 0, shim.output);
   }));
 
 void test('each platform restarts its service in place: launchd bootout then bootstrap, Windows graceful stop then run', () => {
@@ -213,4 +231,58 @@ void test('Windows reads the seller home the installed task runs, not the invoki
     taskScriptHome('x --home "relative\\path" --config "C:\\c.toml"'),
     undefined,
   );
+});
+
+void test('restart reads the definition only for a systemd unit or a launch agent, and refuses one it cannot read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-restart-task-'));
+  try {
+    const unreadable = join(root, 'task');
+    await mkdir(unreadable);
+    const bareStart = join(root, 'bare-start');
+    await writeFile(bareStart, 'ExecStart=/x start\n');
+    const account = { accountHome: root, uid: undefined };
+    await requireCurrentService({ ...account, platform: 'win32' }, unreadable);
+    await requireCurrentService({ ...account, platform: 'win32' }, bareStart);
+    await assert.rejects(
+      requireCurrentService(
+        { accountHome: root, uid: 501, platform: 'linux' },
+        unreadable,
+      ),
+      (error: unknown) =>
+        error instanceof ServiceError && error.code === SERVICE_ERRORS.OUTDATED,
+    );
+    await assert.rejects(
+      requireCurrentService(
+        { ...account, platform: 'win32' },
+        join(root, 'missing'),
+      ),
+      (error: unknown) =>
+        error instanceof ServiceError &&
+        error.code === SERVICE_ERRORS.NOT_INSTALLED,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('status flags only a definition that exists, never a service it cannot locate', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-status-legacy-'));
+  try {
+    const linux = (accountHome: string) => ({
+      platform: 'linux' as const,
+      uid: 1000,
+      accountHome,
+    });
+    assert.equal(await legacyService(linux(join(root, "o'brien"))), false);
+    assert.equal(await legacyService(linux('relative/home')), false);
+    await writeFile(join(root, '.config'), '');
+    assert.equal(await legacyService(linux(root)), false);
+    await rm(join(root, '.config'));
+    await mkdir(join(root, SERVICE.systemdUserDirectory, SERVICE.unit), {
+      recursive: true,
+    });
+    assert.equal(await legacyService(linux(root)), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

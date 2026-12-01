@@ -18,7 +18,7 @@ const VALUE = {
     'max-w-full min-w-0 font-mono text-[clamp(1rem,11cqi,1.375rem)] leading-tight tabular-nums',
 } as const;
 
-type Variant = keyof typeof VALUE;
+export type Variant = keyof typeof VALUE;
 type Sides = Record<(typeof SIDES)[number], ReactNode>;
 
 function Pills({
@@ -35,7 +35,7 @@ function Pills({
       className={cx(
         'flex items-start gap-1',
         sides
-          ? 'min-h-[3.25rem] flex-col @min-[18rem]:min-h-6 @min-[18rem]:flex-row'
+          ? 'min-h-[3.25rem] flex-col @min-[16rem]:min-h-6 @min-[16rem]:flex-row'
           : 'min-h-6',
       )}
     >
@@ -47,6 +47,7 @@ function Pills({
               key={index}
               delta={delta}
               side={sides ? SIDES[index] : undefined}
+              size="md"
             />
           ) : (
             <Chip key={index}>
@@ -84,7 +85,7 @@ function Value({
   return (
     <span
       data-loading-field=""
-      className="grid w-full min-w-0 auto-rows-[2rem] items-center gap-x-4 @min-[18rem]:flex @min-[18rem]:h-8"
+      className="grid w-full min-w-0 auto-rows-[2rem] items-center gap-x-4 @min-[16rem]:flex @min-[16rem]:h-8"
     >
       {SIDES.map((side) => (
         <span key={side} className="inline-flex h-8 items-center gap-1">
@@ -125,17 +126,24 @@ function PlainCard({
   changed,
 }: CardProps & { changed: (Delta | null)[] | null }) {
   const frame =
-    'row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-xl bg-background-secondary-default p-3';
+    'row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-lg bg-background-secondary-default p-3';
   const content = (
     <>
-      <span className="flex items-center gap-2">
-        <span className="flex items-center rounded-md bg-stat-card-icon-background p-1.5">
+      <span className="@container flex items-center gap-2">
+        <span className="flex items-center rounded-sm bg-stat-card-icon-background p-1.5 @max-[7rem]:hidden">
           <Icon
             aria-hidden
             className="size-4 shrink-0 text-foreground-icon-primary"
           />
         </span>
-        <span className={cx('min-w-0 flex-1', LABEL)}>{label}</span>
+        <span
+          className={cx(
+            'min-w-0 flex-1 @max-[7rem]:text-caption-1-medium',
+            LABEL,
+          )}
+        >
+          {label}
+        </span>
         {hint && !selection ? <StatHint label={label} hint={hint} /> : null}
       </span>
       <span
@@ -169,8 +177,8 @@ function PlainCard({
       onClick={selection.onPress}
       className={cx(
         frame,
-        'cursor-pointer text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-signal',
-        selection.pressed && 'ring-1 ring-inset ring-signal',
+        'cursor-pointer text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal',
+        selection.pressed && 'ring-1 ring-inset ring-signal/50',
       )}
     >
       {content}
@@ -213,9 +221,9 @@ export function StatCard({
     );
   const band = caption;
   return (
-    <section className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-xl bg-background-secondary-default p-2">
+    <section className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-lg bg-background-secondary-default p-2">
       <div className="flex w-full items-start justify-between gap-2.5 p-2">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-2lg bg-stat-card-icon-background">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-stat-card-icon-background">
           <Icon
             aria-hidden
             className="size-5 shrink-0 text-foreground-icon-primary"
@@ -228,7 +236,7 @@ export function StatCard({
         <Value variant={variant} value={value} sides={sides} money={money} />
       </div>
       {band || changed ? (
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 self-end rounded-2lg bg-background-inner-default py-1.5 ps-2.5 pe-1.5 shadow-card">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 self-end rounded-sm bg-background-inner-default py-1.5 ps-2.5 pe-1.5 shadow-card">
           {band && (
             <p className="min-w-0 text-body-regular text-text-secondary">
               {band}

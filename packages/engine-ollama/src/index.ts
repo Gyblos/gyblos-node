@@ -32,6 +32,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 import type { EngineWireUsage } from '@gyblos/protocol/wire-usage';
+import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { GENERATION, MODEL_LIMITS } from './constants';
 import { MODEL } from './model';
@@ -127,6 +128,7 @@ async function readGeneration(
   input: GenerateInput,
   signal: AbortSignal,
   attempt: EngineAttempt,
+  progress: () => void,
   tools?: readonly ToolDefinition[],
 ): Promise<InferenceResult> {
   // With tools offered, text streams up to a possible call; the calls are read once generation ends.
@@ -180,6 +182,7 @@ async function readGeneration(
           throw new BoundFailure();
         if (event.response) {
           const fragment = event.response;
+          progress();
           attempt.fragments++;
           signal.throwIfAborted();
           await callerCallback(attempt, input.onFragment);
@@ -295,6 +298,15 @@ async function checkModel(
   }
 }
 
+function generationIdle(timeout: number, input: GenerateInput) {
+  const controller = new AbortController();
+  const timer = idleTimeout(
+    () => controller.abort(),
+    generationDeadlineMs(timeout, input.maxTokens, input.inputTokens),
+  );
+  return { deadline: controller.signal, timer };
+}
+
 export function createOllama(
   base: string,
   fetchImpl: typeof fetch = fetch,
@@ -327,13 +339,7 @@ export function createOllama(
       input.signal?.throwIfAborted();
       await assertModel(input.signal);
       input.signal?.throwIfAborted();
-      const deadline = AbortSignal.timeout(
-        generationDeadlineMs(
-          generationTimeoutMs,
-          input.maxTokens,
-          input.inputTokens,
-        ),
-      );
+      const { deadline, timer } = generationIdle(generationTimeoutMs, input);
       const attempt: EngineAttempt = {
         caller: input.signal,
         deadline,
@@ -363,10 +369,13 @@ export function createOllama(
           input,
           signal,
           attempt,
+          () => timer.refresh(),
           tools,
         );
       } catch (error) {
         throw engineFailure(error, attempt);
+      } finally {
+        timer.close();
       }
     },
   };

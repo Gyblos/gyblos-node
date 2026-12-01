@@ -14,6 +14,7 @@
     "./response-metrics": "./src/response-metrics.ts",
     "./window-chrome": "./src/window-chrome.ts",
     "./package-assets": "./scripts/package-assets.ts",
+    "./package-signing": "./scripts/package-signing.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./status-tone": "./src/ui/status-tone.ts",
     "./context-filters": "./src/ui/context-filters.ts",
@@ -111,11 +112,13 @@
     "@gyblos/runtime": "workspace:*"
   },
   "devDependencies": {
-    "electron": "45.3.2",
+    "electron": "45.5.0",
     "@electron/packager": "20.3.0",
+    "@electron/osx-sign": "2.7.1",
+    "@electron/notarize": "3.1.2",
     "esbuild": "0.28.2",
-    "vite": "8.3.8",
-    "@types/react": "19.3.0",
+    "vite": "8.4.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0"
   }
 }

@@ -12,7 +12,12 @@ import {
   batchVoucher,
 } from './batch-channel-validation';
 import { batchInputBoundary } from './batch-input';
-import { BATCH_CHANNEL, BATCH_METHODS } from './batch/constants';
+import {
+  AGENT_REQUEST_LIMITS,
+  BATCH_CHANNEL,
+  BATCH_METHODS,
+  LEGACY_SESSION_LIMITS,
+} from './batch/constants';
 import { canonicalJson } from './canonical';
 import type { SignedOfferV2 } from './control-types';
 import {
@@ -30,7 +35,7 @@ import {
 } from './payment-session';
 import { bytesHex } from './public-validation';
 import { signingBytes } from './signing';
-import { isToolConversation } from './tools';
+import { isToolConversation, toolMessageBytes, toolsBytes } from './tools';
 
 function quoteFor(value: unknown): SignedOfferV2 {
   const row = controlObject(value, ['offer', 'signature']);
@@ -44,11 +49,18 @@ function preparation(value: unknown, opening = false) {
     value !== null &&
     typeof value === 'object' &&
     Object.hasOwn(value, 'terms');
+  const agentLimits =
+    !opening &&
+    value !== null &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'agentLimits');
   const row = controlObject(value, [
     'quote',
+    ...(agentLimits ? ['agentLimits'] : []),
     ...(opening ? ['payload'] : []),
     ...(hasTerms ? ['terms'] : []),
   ]);
+  if (agentLimits && row.agentLimits !== true) return batchFail();
   return { row, terms: hasTerms ? { terms: batchTerms(row.terms) } : {} };
 }
 function conversationInput(
@@ -110,7 +122,11 @@ function parse(value: unknown): BatchChannelRequest {
       return {
         ...header,
         method: row.method,
-        params: { quote: quoteFor(params.quote), ...terms },
+        params: {
+          quote: quoteFor(params.quote),
+          ...terms,
+          ...(params.agentLimits === true && { agentLimits: true }),
+        },
       };
     }
     case BATCH_METHODS.OPEN: {
@@ -231,5 +247,31 @@ export function buildBatchExecutionRequest(
       quote,
       input: batchExecutionInput(quote, input),
     }),
+  );
+}
+
+function inputBytes(input: BatchExecutionRequest['input']) {
+  return input.messages.reduce(
+    (bytes, message) => bytes + toolMessageBytes(message),
+    toolsBytes(input.tools),
+  );
+}
+export function requiresAgentLimits(input: BatchExecutionRequest['input']) {
+  return (
+    input.maxTokens > LEGACY_SESSION_LIMITS.maxOutputTokens ||
+    inputBytes(input) > LEGACY_SESSION_LIMITS.inputBytes
+  );
+}
+export function batchRequestMs(input: BatchExecutionRequest['input']) {
+  if (!requiresAgentLimits(input)) return LEGACY_SESSION_LIMITS.requestMs;
+  const reading =
+    Math.ceil(inputBytes(input) / AGENT_REQUEST_LIMITS.bytesPerInputToken) *
+    AGENT_REQUEST_LIMITS.msPerInputToken;
+  const answering =
+    Math.max(0, input.maxTokens - LEGACY_SESSION_LIMITS.maxOutputTokens) *
+    AGENT_REQUEST_LIMITS.msPerOutputToken;
+  return Math.min(
+    AGENT_REQUEST_LIMITS.maxRequestMs,
+    LEGACY_SESSION_LIMITS.requestMs + reading + answering,
   );
 }

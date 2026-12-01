@@ -1,11 +1,5 @@
 import type { ModelSide, NetworkDay } from './collector-shape';
-import {
-  COVERAGE_NOTES,
-  COVERAGE_STATES,
-  DISPLAY,
-  RANGE,
-  UNITS,
-} from './constants';
+import { COVERAGE_NOTES, COVERAGE_STATES, DISPLAY, UNITS } from './constants';
 import type { OfferedModel, Seller } from './discovery';
 import type { Latency } from './latency';
 import type { OfferPriceSeries } from './offer-price-history';
@@ -39,8 +33,6 @@ const lowest = (values: bigint[]) =>
   values.length
     ? values.reduce((low, value) => (value < low ? value : low))
     : null;
-const isoDay = (at: number) =>
-  new Date(at).toISOString().slice(0, RANGE.dayPrecision);
 
 export function modelNow(
   offers: readonly { seller: Seller; offer: OfferedModel }[],
@@ -159,32 +151,20 @@ function latestBySeller(
 
 export function priceDays(
   series: readonly OfferPriceSeries[],
-  from: number,
-  to: number,
-  knownFrom = from,
+  days: readonly { start: number; end: number; day: string }[],
+  knownFrom = days[0]?.start ?? 0,
 ): PriceDay[] {
-  const result: PriceDay[] = [];
-  const start = Math.floor(from / UNITS.msPerDay) * UNITS.msPerDay;
-  for (let day = start; day < to; day += UNITS.msPerDay) {
-    const end = day + UNITS.msPerDay;
-    if (end <= knownFrom) {
-      result.push({
-        day: isoDay(day),
-        sellers: null,
-        input: null,
-        output: null,
-      });
-      continue;
-    }
-    const paid = latestBySeller(series, day, end, isPaid);
-    result.push({
-      day: isoDay(day),
-      sellers: latestBySeller(series, day, end).length,
+  return days.map(({ start, end, day }) => {
+    if (end <= knownFrom)
+      return { day, sellers: null, input: null, output: null };
+    const paid = latestBySeller(series, start, end, isPaid);
+    return {
+      day,
+      sellers: latestBySeller(series, start, end).length,
       input: spread(paid.map((quote) => quote.input)),
       output: spread(paid.map((quote) => quote.output)),
-    });
-  }
-  return result;
+    };
+  });
 }
 
 export const sideTokens = (side: ModelSide | null) =>

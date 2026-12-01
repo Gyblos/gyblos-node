@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmod,
+  copyFile,
   cp,
   mkdir,
   mkdtemp,
@@ -16,28 +17,9 @@ import {
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { packager } from '@electron/packager';
-
-import {
-  DESKTOP_PACKAGE,
-  DESKTOP_TARGETS,
-  type DesktopTarget,
-} from './constants';
+import { DESKTOP_PACKAGE } from './constants';
 import { stageDesktopAssets } from './package-assets';
-
-function chosenTarget(): DesktopTarget {
-  const index = process.argv.indexOf('--target');
-  const name =
-    index >= 0
-      ? process.argv[index + 1]
-      : `${process.platform}-${process.arch}`;
-  const target = DESKTOP_TARGETS.find((entry) => entry.name === name);
-  if (!target)
-    throw new Error(
-      `Unsupported desktop target ${name}; use one of ${DESKTOP_TARGETS.map((entry) => entry.name).join(', ')}.`,
-    );
-  return target;
-}
+import { appName, chosenTarget, packagedApp } from './package-target';
 
 // A release version from the tag (without the leading v), else the app's own version.
 function releaseVersion(own: string) {
@@ -61,82 +43,90 @@ const target = chosenTarget();
 // The .app must be sealed again after packaging renames it, or macOS reports it as damaged; codesign
 // exists only on macOS.
 if (target.platform === 'darwin' && process.platform !== 'darwin')
-  throw new Error(
-    'Package darwin targets on macOS, where the app is signed ad hoc.',
-  );
+  throw new Error('Package darwin targets on macOS, where codesign exists.');
 const manifest: { version: string; devDependencies: { electron: string } } =
   JSON.parse(await readFile('package.json', 'utf8'));
 const version = releaseVersion(manifest.version);
-const stage = resolve('dist/stage');
+const archiveOnly = process.argv.includes('--archive-only');
 const packages = resolve('dist/packages');
 const release = resolve('dist/release');
-await rm(stage, { recursive: true, force: true });
-await mkdir(stage, { recursive: true });
 await mkdir(release, { recursive: true });
-await stageDesktopAssets('dist', stage);
-await writeFile(
-  join(stage, 'package.json'),
-  JSON.stringify({
-    name: DESKTOP_PACKAGE.executable,
-    productName: DESKTOP_PACKAGE.name,
-    author: DESKTOP_PACKAGE.maintainer,
-    version,
-    main: 'main.cjs',
-  }),
-);
-const sdk = dirname(require.resolve('@number0/iroh'));
-const bindingName = `@number0/iroh-${target.binding}`;
-let binding: string;
-try {
-  binding = dirname(
-    require.resolve(`${bindingName}/package.json`, { paths: [sdk] }),
-  );
-} catch {
-  throw new Error(
-    `${bindingName} is not installed; install with pnpm supportedArchitectures covering ${target.name}.`,
-  );
-}
-await mkdir(join(stage, 'node_modules/@number0'), { recursive: true });
-await cp(sdk, join(stage, 'node_modules/@number0/iroh'), {
-  recursive: true,
-  dereference: true,
-});
-await cp(binding, join(stage, 'node_modules', bindingName), {
-  recursive: true,
-  dereference: true,
-});
 
-const [packaged] = await packager({
-  dir: stage,
-  out: packages,
-  name:
-    target.platform === 'darwin'
-      ? DESKTOP_PACKAGE.name
-      : DESKTOP_PACKAGE.executable,
-  executableName: DESKTOP_PACKAGE.executable,
-  appVersion: version,
-  platform: target.platform,
-  arch: target.arch,
-  electronVersion: manifest.devDependencies.electron,
-  appBundleId: DESKTOP_PACKAGE.bundleId,
-  ...(target.platform !== 'linux' ? { icon: resolve('resources/gyblos') } : {}),
-  asar: false,
-  overwrite: true,
-  prune: false,
-});
-if (!packaged) throw new Error('Electron packager produced no package.');
-// Unsigned for distribution, but sealed ad hoc so Gatekeeper offers "Open" instead of "damaged".
+async function packageApp() {
+  const stage = resolve('dist/stage');
+  await rm(stage, { recursive: true, force: true });
+  await mkdir(stage, { recursive: true });
+  await stageDesktopAssets('dist', stage);
+  await writeFile(
+    join(stage, 'package.json'),
+    JSON.stringify({
+      name: DESKTOP_PACKAGE.executable,
+      productName: DESKTOP_PACKAGE.name,
+      author: DESKTOP_PACKAGE.maintainer,
+      version,
+      main: 'main.cjs',
+    }),
+  );
+  const sdk = dirname(require.resolve('@number0/iroh'));
+  const bindingName = `@number0/iroh-${target.binding}`;
+  let binding: string;
+  try {
+    binding = dirname(
+      require.resolve(`${bindingName}/package.json`, { paths: [sdk] }),
+    );
+  } catch {
+    throw new Error(
+      `${bindingName} is not installed; install with pnpm supportedArchitectures covering ${target.name}.`,
+    );
+  }
+  await mkdir(join(stage, 'node_modules/@number0'), { recursive: true });
+  await cp(sdk, join(stage, 'node_modules/@number0/iroh'), {
+    recursive: true,
+    dereference: true,
+  });
+  await cp(binding, join(stage, 'node_modules', bindingName), {
+    recursive: true,
+    dereference: true,
+  });
+
+  const { packager } = await import('@electron/packager');
+  const [packaged] = await packager({
+    dir: stage,
+    out: packages,
+    name: appName(target),
+    executableName: DESKTOP_PACKAGE.executable,
+    appVersion: version,
+    platform: target.platform,
+    arch: target.arch,
+    electronVersion: manifest.devDependencies.electron,
+    appBundleId: DESKTOP_PACKAGE.bundleId,
+    ...(target.platform !== 'linux'
+      ? { icon: resolve('resources/gyblos') }
+      : {}),
+    asar: false,
+    overwrite: true,
+    prune: false,
+  });
+  if (!packaged) throw new Error('Electron packager produced no package.');
+  return packaged;
+}
+
+const packaged = archiveOnly
+  ? packagedApp(packages, target)
+  : await packageApp();
 if (target.platform === 'darwin') {
   const app = join(packaged, `${DESKTOP_PACKAGE.name}.app`);
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
-    stdio: 'inherit',
-  });
+  if (!archiveOnly)
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
+      stdio: 'inherit',
+    });
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], {
     stdio: 'inherit',
   });
 }
 
 const base = `gyblos-desktop-${version}-${target.name}`;
+const versionless = `gyblos-desktop-${target.name}`;
 const outputs: string[] = [];
 const run = (command: string, args: string[], cwd: string) =>
   execFileSync(command, args, { cwd, stdio: 'inherit' });
@@ -226,6 +216,11 @@ if (target.platform === 'linux') {
     await rm(temporary, { recursive: true, force: true });
   }
   outputs.push(archive);
+}
+for (const output of [...outputs]) {
+  const copy = join(release, versionless + basename(output).slice(base.length));
+  await copyFile(output, copy);
+  outputs.push(copy);
 }
 for (const output of outputs) {
   const digest = createHash('sha256')

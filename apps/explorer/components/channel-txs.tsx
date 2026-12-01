@@ -13,7 +13,6 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Chip, type ChipColor } from '../boardui/components/base/badges/chip';
 import { getTransactionTable } from '../lib/chain-txs';
 import {
   CHAIN_TX_LABELS,
@@ -28,9 +27,12 @@ import {
 } from '../lib/config';
 import { DISPLAY, PAGES, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
+import { type ZoneFormat } from '../lib/format';
 import type { GithubAccount } from '../lib/network-status';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
+import { Chip, type ChipColor } from './board/chip';
 import { Pager } from './pager';
 import { SellerCell } from './seller-cell';
 import {
@@ -58,7 +60,7 @@ export const TX_AMOUNT_HEAD = [
 ];
 
 const HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   ...TX_AMOUNT_HEAD,
   { label: 'Transaction' },
@@ -140,7 +142,7 @@ const OPERATIONS: Record<ChainTxKind, { color: ChipColor; icon: LucideIcon }> =
 export function OperationChip({ kind }: { kind: ChainTxKind }) {
   const { color, icon: Icon } = OPERATIONS[kind];
   return (
-    <Chip variant="caption" color={color}>
+    <Chip color={color} mono={false}>
       <Icon aria-hidden className="size-3.5 shrink-0" />
       {CHAIN_TX_LABELS[kind]}
     </Chip>
@@ -171,10 +173,20 @@ export function TxAmount({ row }: { row: Row }) {
   );
 }
 
-export function TxLine({ row, seller }: { row: Row; seller?: ReactNode }) {
+export function TxLine({
+  row,
+  format,
+  seller,
+}: {
+  row: Row;
+  format: ZoneFormat;
+  seller?: ReactNode;
+}) {
   return (
     <tr className="border-t border-line">
-      <td className={timeCell}>{row.time}</td>
+      <td className={timeCell} title={format.zoned(row.at)}>
+        {format.minute(row.at)}
+      </td>
       <td className={td} title={row.kind}>
         <OperationChip kind={row.kind} />
       </td>
@@ -200,9 +212,10 @@ export async function ChannelTxs({
   preview?: boolean;
 }) {
   const { before } = query;
-  const [page, discovery] = await Promise.all([
+  const [page, discovery, { format }] = await Promise.all([
     getTransactionTable(query),
     getDiscovery(),
+    requestTimeZone(),
   ]);
   if (page.error)
     return (
@@ -238,6 +251,7 @@ export async function ChannelTxs({
             <TxLine
               key={row.key}
               row={row}
+              format={format}
               seller={
                 <Seller
                   accounts={accounts}

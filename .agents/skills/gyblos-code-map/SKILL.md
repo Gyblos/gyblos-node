@@ -1,6 +1,6 @@
 ---
 name: gyblos-code-map
-description: Where code goes in gyblos-node and how to add a package. Use before creating, moving or splitting a module, adding a package/adapter/app, deciding which package owns a value or type, or when a boundaries/lint check fails with "Unmapped source package" or an adapter/app independence rule.
+description: Where code goes in gyblos-node and how to add a package. Use when creating, moving or splitting a module, adding a package/adapter/app, deciding which package owns a value or type, or when a boundaries/lint check fails with "Unmapped source package" or an adapter/app independence rule.
 ---
 
 # Gyblos code map
@@ -8,6 +8,10 @@ description: Where code goes in gyblos-node and how to add a package. Use before
 The binding rules are in `AGENTS.md` (Layers and ownership, Hard rules) and the
 style details in `docs/code-standards.md`. This skill only helps apply them. If
 they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
+
+`docs/architecture.md` is the inventory of record for packages, apps and
+top-level workspaces; the examples below illustrate layer decisions and are not
+a complete inventory.
 
 ## 1. Pick the layer (first match wins)
 
@@ -23,13 +27,13 @@ they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
    HTTP index)? -> an adapter `packages/<kind>-<name>`. It may use protocol,
    core, config, runtime and its SDK; never another adapter, `node` or apps.
 4. Composes adapters into a running local node for either role (lifecycle,
-   roles/keys, seller free channels, control startup)? -> `packages/node`.
-   Buyer orchestration (selection, discovery, routing, payment sessions, the
-   buyer endpoint, buyer API keys)? -> `packages/buyer`.
-5. A process the user starts or deploys (CLI flags, proxy, reconcile, Electron,
-   a Worker)? -> `apps/node`, `apps/buyer` (arguments and process lifecycle only), `apps/desktop` or
-   `apps/discovery-index`. Apps never import each other; shared logic moves down
-   to `packages/node` or core.
+   roles/keys, seller free channels, seller payment-session hosting, control
+   startup)? -> `packages/node`. Buyer orchestration (selection, discovery,
+   routing, payment-session manager activation, the buyer endpoint, buyer API
+   keys)? -> `packages/buyer`.
+5. A process the user starts or deploys? -> the owning `apps/<name>`. Choose it
+   from the Apps table in `docs/architecture.md`. Apps never import each other;
+   shared logic moves down to the package layer that owns it.
 6. Operator-changeable value (port, limit, timeout, relay, index URL) or a local
    path? -> `packages/config` (`src/home*.ts` for paths). Fixed operational
    values stay in the owning package's `constants.ts`.
@@ -57,12 +61,12 @@ Splitting by concern inside a package uses a filename prefix, as in
 | Iroh control client/server                  | `packages/transport-iroh/src/control-*.ts`                      | Iroh I/O only                                              |
 | seller control startup/readiness            | `packages/node/src/control-*.ts`                                | composes transport + core                                  |
 | seller engine plugin (refuse, create)       | `packages/node/src/engine-registry-<kind>.ts`                   | implements `engine-factory`; register in `engine-registry` |
-| seller daemon composition                   | `packages/node/src/seller.ts`                                   | free offer only; paid selling off until phase 2            |
-| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/buyer` only parses arguments    |
+| seller daemon composition                   | `packages/node/src/seller.ts`                                   | free execution and payment sessions for priced offers      |
+| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/node` only parses arguments     |
 | discovery index client                      | `packages/discovery-http`                                       | HTTP adapter; index defaults in `config`                   |
 | discovery index server (Worker)             | `apps/discovery-index`                                          | deployable app; verification via protocol only             |
 | `GYBLOS_HOME` / `GYBLOS_LAB_HOME` layout    | `packages/config/src/home*.ts`                                  | only path owners                                           |
-| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`   | node composes adapter URL policies                           |
+| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`   | node composes adapter URL policies                         |
 | `gyblos` CLI (`config validate`)            | `apps/node/src/bin.ts` → `entry.ts` → `cli.ts`                  | one entry; output never prints env values                  |
 | devnet wallet config, `gate:*`              | `lab/harness`                                                   | lab-only                                                   |
 
@@ -88,8 +92,9 @@ Splitting by concern inside a package uses a filename prefix, as in
 6. Docs: one row in `docs/architecture.md`, a topical `docs/<name>.md` if it has
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
-7. `pnpm check` (typecheck incl. desktop renderer; lint = eslint + prettier +
-   tooling tests + boundaries; product + lab tests). Report exact counts.
+7. Run the authoritative local validation loop named in `AGENTS.md`:
+   `pnpm check`. Its exact composition is the `check` script in
+   `package.json`; do not copy that composition here. Report exact counts.
 
 ## 4. When a check fails
 

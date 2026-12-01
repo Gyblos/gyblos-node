@@ -13,6 +13,7 @@ import { batchDeferred } from '../support/batch-deferred';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
@@ -182,5 +183,31 @@ void test(
       release.resolve();
       await Promise.allSettled(restarted ? [outcome, restarted] : [outcome]);
     }
+  },
+);
+
+void test(
+  'a delegated extended request renews its depleted open channel once',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: 60000 },
+  async (t) => {
+    const request = globalThis.fetch;
+    const host = await sessionProductHost(
+      undefined,
+      undefined,
+      { meter: paidAcceptanceMeter, observe: () => {}, maxTokens: 256 },
+      undefined,
+      { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
+    );
+    t.after(host.close);
+    const { ask } = await buyerClient(host, request, '50000');
+    for (const limit of [64, 256]) {
+      const response = await ask(limit, AbortSignal.timeout(20000));
+      assert.equal(response.status, 200, await response.clone().text());
+      await response.arrayBuffer();
+    }
+    assert.equal(
+      host.finance.calls.filter((call) => call === 'deposit').length,
+      2,
+    );
   },
 );

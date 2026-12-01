@@ -33,8 +33,10 @@ import { isBlockSeller } from './batch-block-ports';
 import { createSellerBlockPlan } from './batch-block-seller';
 import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
+import { SELLER_UNBILLED_RELEASE_FAILED } from './constants';
 import { sellerExecutionTelemetry } from './free-telemetry';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
+import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
 
 export interface SellerBatchSessionOptions {
@@ -50,8 +52,7 @@ function batchObserver(
   request: BatchExecutionRequest,
   options: SellerBatchSessionOptions,
   live: LiveSellerOffer,
-  streaming: boolean,
-  route?: RouteProbe,
+  transport: ExecutionTransport,
 ) {
   try {
     return sellerExecutionTelemetry(
@@ -66,8 +67,8 @@ function batchObserver(
         nodeId: options.terms.sellerNodeId,
         meter: live.meter,
       },
-      streaming,
-      route,
+      Boolean(transport.onDelta || transport.blocks),
+      transport.route,
     );
   } catch {
     /* Optional metadata cannot block generation. */
@@ -75,9 +76,28 @@ function batchObserver(
 }
 // What the transport hands one execution: streaming, block exchange and its connection's path.
 interface ExecutionTransport {
+  onFragment?: () => Promise<void>;
   onDelta?: (text: string) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
+}
+async function releaseFailed(
+  session: SessionSeller,
+  requestId: string | undefined,
+  signal: AbortSignal,
+  error: unknown,
+) {
+  if (
+    requestId &&
+    !signal.aborted &&
+    batchError(error).code === PAID_EXECUTION_CODES.ENGINE
+  )
+    await session.releaseUnbilled?.(requestId).catch(() => {
+      if (error && typeof error === 'object' && Object.isExtensible(error))
+        Object.defineProperty(error, SELLER_UNBILLED_RELEASE_FAILED, {
+          value: true,
+        });
+    });
 }
 async function executeObserved(
   request: BatchExecutionRequest,
@@ -87,19 +107,14 @@ async function executeObserved(
   live: LiveSellerOffer,
   transport: ExecutionTransport,
 ) {
-  const { onDelta, blocks, route } = transport;
+  const { onDelta, blocks } = transport;
   const receivedAt = options.now();
   const started = performance.now();
   let first: number | null = null;
   const base = options.session.snapshot().cumulativeAtomic;
-  const observer = batchObserver(
-    request,
-    options,
-    live,
-    Boolean(onDelta || blocks),
-    route,
-  );
+  const observer = batchObserver(request, options, live, transport);
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
+  let requestId: string | undefined;
   try {
     plan = blocks
       ? await createSellerBlockPlan(
@@ -112,6 +127,7 @@ async function executeObserved(
         )
       : undefined;
     const pending = plan?.pending ?? (await batchSessionRequest(request));
+    requestId = pending.requestId;
     const result = await generateBatch(
       request,
       pending,
@@ -129,6 +145,7 @@ async function executeObserved(
           }
         : undefined,
       (duration) => observer?.generated(duration),
+      transport.onFragment,
     );
     const completed = plan ? await plan.complete(result.value) : result;
     // Every paid session request is attested, with or without blocks: the bill is the same signed
@@ -157,6 +174,7 @@ async function executeObserved(
         ? FREE_EXECUTION_CODES.CANCELLED
         : FREE_EXECUTION_CODES.ENGINE,
     );
+    await releaseFailed(options.session, requestId, signal, error);
     throw error;
   } finally {
     await plan?.release();
@@ -171,6 +189,7 @@ async function exchange(
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   route?: RouteProbe,
+  onFragment?: () => Promise<void>,
 ) {
   signal.throwIfAborted();
   const session = options.session;
@@ -205,6 +224,7 @@ async function exchange(
       (!live.meter.stablePrefix || !isBlockSeller(session))
     )
       return batchFail(SESSION_CODES.UNAVAILABLE);
+    requireBlocksForLongRequest(request, live, Boolean(blockMode || blocks));
     if (request.method === BATCH_METHODS.PREPARE)
       return { terms: structuredClone(options.terms) };
     if (request.method === BATCH_METHODS.OPEN)
@@ -215,6 +235,7 @@ async function exchange(
       onDelta,
       blocks,
       route,
+      onFragment,
     });
   }
   const channel =
@@ -256,7 +277,16 @@ export function createSellerBatchSession(
     }
   };
   return {
-    exchange: (request, peer, signal, onDelta, blocks, blockMode, route) =>
+    exchange: (
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks,
+      blockMode,
+      route,
+      onFragment,
+    ) =>
       run(peer, signal, () =>
         exchange(
           request,
@@ -267,6 +297,7 @@ export function createSellerBatchSession(
           blocks,
           blockMode,
           route,
+          onFragment,
         ),
       ),
     resumeBlock: (approval, peer, signal) =>

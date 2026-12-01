@@ -2,6 +2,8 @@ import { RiGithubFill, RiTwitterXFill } from '@remixicon/react';
 import Link from 'next/link';
 
 import { SITE_LINKS } from '../lib/config';
+import { TIME_ZONE } from '../lib/constants';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { TokenLogo } from './token-logo';
 
 const LINK = 'hover:text-ink';
@@ -17,11 +19,12 @@ const SOCIAL = [
   { label: 'X', href: SITE_LINKS.x, Icon: RiTwitterXFill },
 ] as const;
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const { format } = await requestTimeZone();
   return (
     <footer className="mt-16 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line py-6 text-xs text-dim">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/" className="text-sm font-medium tracking-tight text-ink">
+        <Link href="/" className="text-body-medium tracking-tight text-ink">
           gyblos
         </Link>
         <span className="inline-flex items-center gap-1.5">
@@ -31,6 +34,12 @@ export function SiteFooter() {
         <span className="inline-flex items-center gap-1.5">
           <TokenLogo token="USDC" className="size-3.5" />
           USDC
+        </span>
+        <span aria-hidden className="h-3 w-px bg-line" />
+        <span>
+          {format.zone === TIME_ZONE.utc
+            ? 'All times UTC'
+            : `Times and periods in ${format.zone}`}
         </span>
       </div>
       <nav

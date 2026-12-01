@@ -8,22 +8,24 @@ local wallet. This page is for developers working on the app. The public
 download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
-The app is experimental and runs on Solana devnet. Its packages are unsigned.
+The app is experimental and runs on Solana devnet. Release packages are signed
+once the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
+until then they are unsigned.
 
 ## Screens
 
-| Screen       | What it does                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| Chat         | One transcript and draft; the composer picks model, thinking, tools and payment method               |
-| Connections  | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md))     |
-| Models       | Searchable model list with a network check against the discovery index                               |
-| Applications | Web tools; unavailable services show as unavailable                                                  |
-| Activity     | Chat consumption, agent inference and confirmed payments                                             |
-| Payments     | The local buyer and Chat budget, the protected wallet and its backup, and the PayPal Sandbox summary |
-| Settings     | Appearance, the design-system preview and version information                                        |
+| Screen           | What it does                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
+| Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
+| Models           | Searchable model list with a network check against the discovery index                           |
+| Applications     | Web tools; unavailable services show as unavailable                                              |
+| Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
+| Settings         | Appearance, the design-system preview and version information                                    |
 
-The status bar shows **Update to** when a newer release exists. Open the notice,
-then choose **Open download page** to view the release on GitHub
+The status bar shows **Update to** when the latest GitHub release is newer than
+the app and includes a build for this platform. Open the notice, then choose
+**Open download page** to view the release on GitHub
 ([Network contact](#network-contact)).
 
 ## Run locally
@@ -60,17 +62,21 @@ conversation and draft and never starts a payment.
 The app starts its own buyer when it launches. On first start it creates a
 dedicated buyer home in the app's profile directory with the shared buyer
 initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
-configuration uses free models only. The buyer is the same buyer-owned
-executable the CLI runs (`apps/buyer/src/desktop-worker.ts`, staged as
-`buyer-service.cjs`); the renderer never imports another app.
+configuration uses free models only. The buyer runs the same buyer package the
+CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
+staged as `buyer-service.cjs`); the renderer never imports another app.
 
-The buyer listens on an ephemeral loopback port, and its bearer credential stays
-in the host. If the start fails, use **Retry local buyer**.
+The managed buyer listens on loopback port `4033`, so its Base URL stays the
+same across restarts, and its operator token stays in the host. If the port is
+taken, startup fails instead of choosing another port. Free the port and use
+**Retry local buyer** under **Usage & payments → Limits → Manage chat budget**.
 
-To use a buyer you configured yourself instead, choose **Connect a running
-buyer** and enter its **Local buyer URL** and **Private buyer connection key**.
+If the app has no connected buyer policy, **Usage & payments → Limits → Manage
+chat budget** offers **Connect a running buyer**. Enter the separately
+configured buyer's **Local buyer URL** and **Private buyer connection key**.
 Only literal `127.0.0.1` HTTP endpoints are accepted. Stop any other buyer that
-uses the same home first.
+uses the same home first. The button is not available while the app already has
+a buyer policy; it does not switch an active managed buyer.
 
 Relays: the Gyblos relays need no token. Set `GYBLOS_RELAY_TOKEN` in the app's
 launch environment only for an owned relay that requires one. `GYBLOS_RELAYS`,
@@ -81,14 +87,25 @@ from that environment are passed to the managed buyer.
 
 1. Choose a paid seller in **Models** and confirm the rates, maximum per
    response, channel deposit and duration. You can set an optional total Chat
-   budget in **Payments**.
+   budget in **Usage & payments → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
 3. Channel approvals accumulate for batch settlement. A zero-price offer never
    creates a transaction.
 4. Finish the session to close this desktop's permission. Confirmed payment
-   references stay in **Payments** and **Activity**.
+   references stay in **Usage & payments → Payments**.
+
+Stopping a paid question that still waits behind another request (for example an
+agent's) restores its draft unless you have typed a newer one. Desktop asks the
+managed buyer to cancel it through the owner-only
+`POST /v1/gyblos/cancel-queued` route, matched by the `gyblos-queue-id` header.
+The buyer answers `204` only before the question can reach a seller: while its
+request is still arriving, while it waits for an execution slot, or while it
+waits in a seller's queue on its first attempt. Then Desktop releases the
+reservation, even if the original response is lost. Any other answer keeps the
+existing payment review. Once an answer has started streaming, Stop aborts it
+immediately.
 
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
@@ -97,7 +114,9 @@ In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
 refreshes the observation. When an API key reservation needs review, it first
 checks for finalized evidence and reconciles the reservation when possible.
-**Refresh wallet** only updates the observation. Before sending to a pinned paid
+**Refresh wallet** only updates the observation. When the key ledger needs
+review, **Connect agents → Review payments** runs the same check first and opens
+**Usage & payments** only if the review remains. Before sending to a pinned paid
 seller, Chat checks the channel again and keeps the draft if spending is
 blocked. If the wallet observation fails, the last verified balance and its time
 appear when available.
@@ -111,9 +130,11 @@ qualifies and the result is still partial, the draft stays available for a later
 check.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
-the buyer's devnet, model, reasoning, identity, recount and journal checks; the
-paid runtime supports the pinned Qwen3 0.6B with reasoning off. Finishing does
-not submit a deferred aggregate payment or prove a refund.
+the buyer's devnet, model, reasoning, identity and journal checks. The buyer
+recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
+other eligible models, it checks the provider's declared usage against
+byte-based bounds. Finishing does not submit a deferred aggregate payment or
+prove a refund.
 
 The paying account is the buyer role's wallet, not the protected desktop wallet.
 Only the known devnet USDC mint is labelled USDC; other assets show atomic
@@ -195,7 +216,7 @@ The renderer has no network access. The host process makes these contacts:
 
 | Destination                                   | When                                                                                                     | How to turn it off                                                     |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `api.github.com` release list                 | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
+| `api.github.com` latest release               | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
@@ -212,13 +233,14 @@ uploaded.
 The app creates its private data folder and starts the buyer without asking for
 a folder and without touching protected custody. The wallet starts **locked**:
 no address, backup-verification claim or balance is exposed. Passive status,
-opening **Payments** and quitting with an unused wallet never consult OS
+opening **Usage & payments** and quitting with an unused wallet never consult OS
 encryption.
 
 Custody starts only on request:
 
-1. In **Payments → Wallet details**, the user chooses **Set up or unlock
-   wallet**.
+1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet**
+   row, then **Set up or unlock wallet**. The row shows the buyer's paying
+   balance, not the protected wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
    chat running with the wallet locked.
@@ -315,7 +337,7 @@ discovery, engine, wallet, payment or remote access, and reads no node data.
 Native failures are reported without raw SDK errors, identities or socket
 addresses.
 
-`desktop:package` builds an **unsigned** app for one target under
+`desktop:package` builds an unsigned app for one target under
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:
 
@@ -324,6 +346,11 @@ under `apps/desktop/dist/release/`:
 | `darwin-arm64` | `.zip` of `Gyblos.app`           | macOS only |
 | `win32-x64`    | `.zip`                           | any OS     |
 | `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb) | any OS     |
+
+Each archive is named with the version
+(`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
+(`gyblos-desktop-win32-x64.zip`), each with its own `.sha256`. Both names hold
+the same bytes; the app's update check reads the versioned names.
 
 ```sh
 pnpm desktop:package                       # this machine's target
@@ -334,21 +361,101 @@ pnpm desktop:package -- --target win32-x64
   copies no repository or operational directories. To build for another OS, add
   that platform to pnpm `supportedArchitectures` so its binding installs.
 - No macOS x64 Iroh binding exists, so there is no Intel Mac package.
-- The macOS app is sealed ad hoc, so Gatekeeper offers to open an app from an
-  unidentified developer instead of reporting it damaged.
+- Packaging never signs. The macOS app is sealed ad hoc, so Gatekeeper offers to
+  open an app from an unidentified developer instead of reporting it damaged,
+  and the Windows executable is unsigned.
+- Signing is a separate step on the app already in `dist/packages/`. In
+  `apps/desktop`, `node --import tsx scripts/sign.ts --target <target>` signs it
+  in place, then
+  `node --import tsx scripts/package.ts --target <target> --archive-only` writes
+  the archives, version-less copies and `.sha256` files from the signed app
+  without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
+- With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
+  variables, `scripts/sign.ts` signs every binary in the app with that Developer
+  ID through `@electron/osx-sign`, with the hardened runtime and
+  `resources/entitlements.mac.plist` (only `com.apple.security.cs.allow-jit`,
+  which V8 needs), notarizes it with `notarytool` and staples the ticket through
+  `@electron/notarize`. It then checks the app with `codesign`, `spctl` and
+  `stapler`.
+- With the three `GYBLOS_WINDOWS_SIGN_*` settings (store type, keystore and
+  alias), `scripts/sign.ts` has `jsign` sign `gyblos-desktop.exe` with an RFC
+  3161 timestamp. Its DLLs and the Iroh binding stay unsigned.
+- `scripts/sign.ts` fails without a platform's signing settings, and a partial
+  configuration fails instead of producing an unsigned package.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
 - The packaged executable accepts `--smoke` and needs no installed Node or
   workspace links.
 
-`.github/workflows/desktop-packages.yml` builds all three targets, starts each
-on its own OS with `--smoke` (the `.deb` installed with apt), and keeps them as
-artifacts. It runs by hand, on pull requests that change `apps/desktop/scripts/`
-or the workflow, and from `release-seller-image.yml`, which passes the tag and
-attaches the archives to that GitHub release. The packages have no Developer ID
-or code-signing certificate and no automatic updater, so Windows SmartScreen and
-macOS Gatekeeper ask once before the first start.
+`.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
+change `apps/desktop/scripts/` or the workflow, and from
+`release-seller-image.yml`, which passes the tag. Its jobs:
+
+- `macos` and `linux` install dependencies, build and package all three targets
+  unsigned. They have no environment and no secrets. `linux` installs the `.deb`
+  with apt and starts it with `--smoke`; its Linux packages are final. The
+  unsigned macOS and Windows archives go to the signing jobs as `unsigned-*`
+  artifacts kept for 30 days, the longest GitHub waits for an environment
+  approval.
+- `sign-macos` and `sign-windows` start together once both packaging jobs
+  finish, so they wait for the `desktop-signing` approval at the same time and
+  one approval normally covers both. A failed macOS package job therefore also
+  holds back Windows signing. They unpack those archives, sign the app when
+  signing is set up, and write the final archives with `--archive-only`.
+- `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
+  check its signature when signing is on (`spctl` on macOS, Authenticode on
+  Windows) and start it with `--smoke`. They have no secrets.
+- For a release, `publish` downloads the three `desktop-*` artifacts by name,
+  the signed ones last, checks every `.sha256` and that each versioned archive
+  has a byte-identical version-less copy, then attaches both to that GitHub
+  release.
+
+Every job that installs dependencies uses
+`pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
+script runs in this workflow. The signing jobs keep the code that runs near the
+secrets small. Outside pull requests they run in the protected `desktop-signing`
+environment and sign when its secrets and variables exist; pull requests and
+forks never sign. They build nothing, and run only `scripts/sign.ts` and
+`scripts/package.ts --archive-only`, which does not load the Electron packager.
+Each secret reaches only the step that uses it: the macOS certificate and API
+key reach the step that imports them into a temporary keychain, and the signing
+settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
+keychain and the notarization key are removed right after signing, even when it
+fails, before the archives are written. The Windows job checks the `jsign`
+package against its SHA-256 before installing it.
+`tests/desktop-release-workflow.test.ts` fails if any job installs with
+lifecycle scripts, or if a job that can reach the signing secrets runs any other
+`pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
+gives a secret to another step.
+
+The package jobs still build the app from the locked dependencies, so a
+dependency compromised at build time could change what the signing jobs sign.
+Signing cannot detect that; it only keeps the signing identity itself away from
+dependency code. [desktop-signing.md](desktop-signing.md) lists the accounts,
+secrets and variables. A release has these files:
+
+| Versioned                                   | Version-less                      |
+| ------------------------------------------- | --------------------------------- |
+| `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
+| `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
+| `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |
+| `gyblos-desktop-<version>-linux-x64.deb`    | `gyblos-desktop-linux-x64.deb`    |
+
+Links of the form
+`https://github.com/Gyblos/gyblos-node/releases/latest/download/<version-less name>`
+reach the release marked latest. Only a version newer than the current latest
+becomes latest, and beta versions are published as normal GitHub releases, not
+as prereleases, which GitHub never marks latest. The website can therefore use
+these links and need no change per release. The release becomes latest when
+`publish` creates it, before the `desktop` job attaches these files. That job
+packages first; its signing jobs then wait for any approval the
+`desktop-signing` environment requires before they sign and notarize. Until it
+finishes, or if it fails, those links fail and running apps show no update
+notice, because the notice needs the latest release to carry the app's build.
+Approve it promptly and re-run it if it fails. There is no automatic updater,
+and until signing is set up Windows SmartScreen and macOS Gatekeeper ask once
+before the first start.
 
 ## Limits
 

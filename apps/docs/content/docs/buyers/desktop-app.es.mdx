@@ -18,14 +18,15 @@ La barra de arranque avanza de izquierda a derecha. Muestra 0 %, 50 % o 100 % se
 Descarga el archivo para tu sistema desde la
 [última versión](https://github.com/Gyblos/gyblos-node/releases/latest), en **Assets**:
 
-| Sistema                               | Archivo                                     |
-| ------------------------------------- | ------------------------------------------- |
-| macOS (Apple Silicon: M1 o más nuevo) | `gyblos-desktop-<version>-darwin-arm64.zip` |
-| Windows 10/11 (x64)                   | `gyblos-desktop-<version>-win32-x64.zip`    |
-| Linux (Ubuntu, Debian; x64)           | `gyblos-desktop-<version>-linux-x64.deb`    |
-| Otro Linux (x64)                      | `gyblos-desktop-<version>-linux-x64.tar.gz` |
+| Sistema                               | Archivo                           |
+| ------------------------------------- | --------------------------------- |
+| macOS (Apple Silicon: M1 o más nuevo) | `gyblos-desktop-darwin-arm64.zip` |
+| Windows 10/11 (x64)                   | `gyblos-desktop-win32-x64.zip`    |
+| Linux (Ubuntu, Debian; x64)           | `gyblos-desktop-linux-x64.deb`    |
+| Otro Linux (x64)                      | `gyblos-desktop-linux-x64.tar.gz` |
 
-No hay versión para Mac con Intel. Cada archivo tiene al lado un archivo `.sha256`. Para comprobar una
+Cada archivo también se publica con la versión en el nombre, por ejemplo `gyblos-desktop-<version>-win32-x64.zip`;
+los dos nombres son la misma compilación. No hay versión para Mac con Intel. Cada archivo tiene al lado un archivo `.sha256`. Para comprobar una
 descarga, pon ambos en una carpeta y ejecuta `shasum -a 256 -c <file>.sha256` (macOS, Linux), o compara la
 salida de `certutil -hashfile <file> SHA256` (Windows).
 
@@ -59,7 +60,7 @@ Después de una actualización, macOS puede volver a avisarte antes de abrir la 
 En Ubuntu o Debian, instala el `.deb` y abre **Gyblos** desde el menú de aplicaciones:
 
 ```sh
-sudo apt install ./gyblos-desktop-<version>-linux-x64.deb
+sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` dentro de la carpeta.
@@ -74,6 +75,11 @@ gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por 
 app necesita llegar al índice de descubrimiento, al RPC de Solana devnet y a la red; si no hay ningún
 vendedor disponible, recibes un error, nunca una respuesta inventada.
 
+Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
+agente de programación, el chat vuelve a poner la pregunta en el editor, salvo que ya hayas escrito un
+borrador nuevo. Si el comprador confirma que canceló la pregunta antes de enviarla a un vendedor, no se
+cobra nada y puedes enviar la siguiente pregunta de inmediato.
+
 Mientras una respuesta está en curso, el botón de enviar pasa a ser **Stop response**; también puedes pulsar
 **Esc**. Detenerla conserva el texto parcial y no reenvía tu mensaje. Una respuesta interrumpida no se marca
 como completa.
@@ -82,7 +88,7 @@ Si el vendedor rechaza la pregunta antes de cobrarte, elige **Edit question**. S
 borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno. Una respuesta de pago interrumpida indica si el
 importe final sigue sin conocerse. Usa **Check status** o **Review in Payments** para revisar el presupuesto.
 Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
-Si el canal impide el envío, abre **Payments** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo. Si la validación local de PayPal rechaza la pregunta, usa **Edit question** para acortarla o quitar los marcadores reservados del modelo.
+Si el canal impide el envío, abre **Usage & payments → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo. Si la validación local de PayPal rechaza la pregunta, usa **Edit question** para acortarla o quitar los marcadores reservados del modelo.
 
 Si la sesión ya no está activa, abre **Connections** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
@@ -102,16 +108,15 @@ Para crear una key y conectar tus herramientas, consulta
 ## Pagos [#pagos]
 
 Las respuestas gratis no necesitan fondos, transacciones ni billetera. La identidad del comprador local es
-distinta de la billetera protegida de **Payments**.
+distinta de la billetera protegida de **Usage & payments → Overview**.
 
-Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Payments**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
-revises en **Payments**. Detener una respuesta no prueba que no hubo cobro.
+Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Usage & payments → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
+revises en **Usage & payments → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
 
 En **Models**, selecciona una oferta de pago y elige **Check payment channel**. **Check status** actualiza el estado del canal y de la cartera sin enviar tu borrador ni abrir un canal. Si tu perfil antiguo carece de configuración de canal, introduce primero un máximo. Desktop comprueba el canal antes de que confirmes el vendedor. Si una reserva de una clave API requiere revisión, **Check status** también comprueba si hay pruebas de liquidación definitiva. **Refresh wallet** solo actualiza los datos visibles. Al enviar, el chat vuelve a verificar el canal del vendedor de pago fijado y conserva tu borrador si el gasto está bloqueado. Si no se puede consultar el saldo actual, la app muestra el último importe verificado y su fecha cuando están disponibles.
 
-Si el comprador local no arranca, elige **Payments → Retry local buyer**. Eso solo reintenta el arranque: la
-app nunca reenvía sola un mensaje que falló. **Activity** guarda el historial de tus sesiones y sus
-referencias de pago.
+Si el comprador local no arranca, abre **Usage & payments → Limits → Manage chat budget** y elige **Retry local buyer**. Eso solo reintenta el arranque: la
+app nunca reenvía sola un mensaje que falló. **Usage & payments → Usage** muestra el historial de uso y **Usage & payments → Payments** muestra las referencias de pago.
 
 El historial conserva las respuestas parciales, el método de pago y cualquier borrador posterior. Abrir una conversación nunca vuelve a enviar la pregunta.
 
@@ -119,7 +124,7 @@ El historial conserva las respuestas parciales, el método de pago y cualquier b
 
 La billetera empieza bloqueada, y el chat gratis nunca la necesita. Para usarla:
 
-1. Abre **Payments → Wallet details** y elige **Set up or unlock wallet**.
+1. En **Usage & payments → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo con el que paga el comprador local, no el saldo de la billetera protegida.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige
    **Continue** para seguir, o **Cancel** para seguir chateando sin la billetera.
 3. Después tu sistema puede pedirte acceso:
@@ -136,8 +141,9 @@ respóndelo o cancélalo para terminar de cerrarla.
 
 ## Actualizaciones [#actualizaciones]
 
-La app busca actualizaciones al iniciar y cada cinco minutos mientras sigue abierta. Cuando se publica una
-versión más nueva para tu sistema, la barra de estado muestra **Update to**. Abre el aviso y elige **Open download page** para ver la versión en GitHub; la app nunca
+La app busca actualizaciones al iniciar y cada cinco minutos mientras sigue abierta. Cuando la última
+versión publicada es más nueva que tu app e incluye una compilación para tu sistema, la barra de estado
+muestra **Update to**. Abre el aviso y elige **Open download page** para ver la versión en GitHub; la app nunca
 descarga ni instala nada por su cuenta. La búsqueda no envía identidad ni contenido de chats. Para
 desactivarla, consulta [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones).
 
@@ -160,7 +166,7 @@ Para desinstalarla, borra la app. Las carpetas de datos se quedan hasta que las 
 <Callout type="warn" title="Borrar gyblos-wallet borra tu billetera">
   Borrar la carpeta `gyblos-wallet` elimina para siempre las llaves de la
   billetera y los fondos que tengan. No se puede deshacer. Antes, haz una copia
-  de la billetera desde **Payments**, o conserva la carpeta.
+  de la billetera desde **Usage & payments → Overview**, o conserva la carpeta.
 </Callout>
 
 ## Ayuda [#ayuda]

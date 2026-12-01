@@ -74,7 +74,7 @@ export async function signPublicV2(
     return controlFail(CONTROL_CODES.SIGNATURE);
   return { record, signature: bytesHex(signature) };
 }
-async function referenceV2(
+export async function referenceV2(
   record: PublicRecordV2,
   trusted: PublicCatalogV2 | undefined,
   now: number,

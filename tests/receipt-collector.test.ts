@@ -10,6 +10,7 @@ import {
 } from '@gyblos/core/constants';
 import {
   createPrivateReceiptCollector,
+  prepareCollectedReceipt,
   ReceiptCollectorError,
   type PrivateReceiptStore,
 } from '@gyblos/core/receipt-collector';
@@ -25,6 +26,7 @@ import {
 } from '@gyblos/protocol/receipt';
 
 import {
+  collectBytes,
   collectorPair,
   collectorStore,
   receiptBytes,
@@ -35,7 +37,8 @@ void test('collector stores a verified free pair without returning private metad
   const { pair } = await collectorPair();
   const memory = collectorStore();
   assert.deepEqual(
-    await createPrivateReceiptCollector(memory.store).collect(
+    await collectBytes(
+      createPrivateReceiptCollector(memory.store),
       receiptBytes(pair),
     ),
     { status: STATUSES.STORED },
@@ -48,8 +51,8 @@ void test('collector treats concurrent identical pairs as one stored observation
   const memory = collectorStore();
   const collector = createPrivateReceiptCollector(memory.store);
   const results = await Promise.all([
-    collector.collect(receiptBytes(pair)),
-    collector.collect(receiptBytes(pair)),
+    collectBytes(collector, receiptBytes(pair)),
+    collectBytes(collector, receiptBytes(pair)),
   ]);
   assert.deepEqual(
     results.map((value) => value.status).sort(),
@@ -72,8 +75,8 @@ void test('collector conflicts when the same execution changes its request diges
   };
   const memory = collectorStore();
   const collector = createPrivateReceiptCollector(memory.store);
-  await collector.collect(receiptBytes(pair));
-  await assert.rejects(collector.collect(receiptBytes(changed)), {
+  await collectBytes(collector, receiptBytes(pair));
+  await assert.rejects(collectBytes(collector, receiptBytes(changed)), {
     code: CODES.CONFLICT,
   });
   assert.deepEqual([...memory.entries.values()][0]!.receipt, pair);
@@ -86,7 +89,10 @@ void test('collector preserves disputed pairs as disputed rather than agreed usa
     disputed: [RECEIPT_DISPUTE_FIELDS.OUTPUT_TOKENS],
   }));
   const memory = collectorStore();
-  await createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair));
+  await collectBytes(
+    createPrivateReceiptCollector(memory.store),
+    receiptBytes(pair),
+  );
   assert.equal(
     [...memory.entries.values()][0]!.receipt.buyer.record.verdict,
     RECEIPT_VERDICTS.DISPUTED,
@@ -99,7 +105,10 @@ void test('collector refuses a signed but false agreed verdict before storage', 
   }));
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair)),
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
+      receiptBytes(pair),
+    ),
     { code: CODES.DISPUTE },
   );
   assert.equal(memory.calls(), 0);
@@ -110,7 +119,10 @@ void test('collector preserves unknown buyer token counts without inventing usag
     observed: { ...value.observed, inputTokens: null, outputTokens: null },
   }));
   const memory = collectorStore();
-  await createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair));
+  await collectBytes(
+    createPrivateReceiptCollector(memory.store),
+    receiptBytes(pair),
+  );
   assert.equal(
     [...memory.entries.values()][0]!.receipt.buyer.record.observed.inputTokens,
     null,
@@ -128,7 +140,10 @@ void test('collector rejects paid receipts even if the signed charge is zero', a
   }));
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair)),
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
+      receiptBytes(pair),
+    ),
     { code: CODES.NOT_FREE },
   );
   assert.equal(memory.calls(), 0);
@@ -136,7 +151,8 @@ void test('collector rejects paid receipts even if the signed charge is zero', a
 void test('collector requires a buyer attestation, not a seller-only observation', async () => {
   const { pair } = await collectorPair();
   await assert.rejects(
-    createPrivateReceiptCollector(collectorStore().store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(collectorStore().store),
       receiptBytes({ seller: pair.seller }),
     ),
     { code: CODES.PAIR_REQUIRED },
@@ -146,7 +162,8 @@ void test('collector rejects a forged seller signature without storage', async (
   const { pair } = await collectorPair();
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
       receiptBytes({
         ...pair,
         seller: { ...pair.seller, signature: '00'.repeat(64) },
@@ -159,7 +176,8 @@ void test('collector rejects a forged seller signature without storage', async (
 void test('collector rejects a forged buyer signature without storage', async () => {
   const { pair } = await collectorPair();
   await assert.rejects(
-    createPrivateReceiptCollector(collectorStore().store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(collectorStore().store),
       receiptBytes({
         ...pair,
         buyer: { ...pair.buyer, signature: '00'.repeat(64) },
@@ -175,7 +193,8 @@ void test('collector rejects a valid buyer signature bound to another seller rec
     buyer.sign,
   );
   await assert.rejects(
-    createPrivateReceiptCollector(collectorStore().store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(collectorStore().store),
       receiptBytes(pair),
     ),
     { code: CODES.BINDING },
@@ -185,7 +204,8 @@ void test('collector rejects unknown fields before writing private storage', asy
   const { pair } = await collectorPair();
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
       receiptBytes({ ...pair, extra: true }),
     ),
     { code: CODES.INVALID },
@@ -196,11 +216,12 @@ void test('collector rejects noncanonical JSON and duplicate keys', async () => 
   const { pair } = await collectorPair();
   const collector = createPrivateReceiptCollector(collectorStore().store);
   await assert.rejects(
-    collector.collect(new TextEncoder().encode(JSON.stringify(pair))),
+    collectBytes(collector, new TextEncoder().encode(JSON.stringify(pair))),
     { code: CODES.INVALID },
   );
   await assert.rejects(
-    collector.collect(
+    collectBytes(
+      collector,
       new TextEncoder().encode('{"seller":null,"seller":null}'),
     ),
     { code: CODES.INVALID },
@@ -208,11 +229,12 @@ void test('collector rejects noncanonical JSON and duplicate keys', async () => 
 });
 void test('collector rejects invalid UTF8 and excessive depth', async () => {
   const collector = createPrivateReceiptCollector(collectorStore().store);
-  await assert.rejects(collector.collect(Uint8Array.of(255)), {
+  await assert.rejects(collectBytes(collector, Uint8Array.of(255)), {
     code: CODES.INVALID,
   });
   await assert.rejects(
-    collector.collect(
+    collectBytes(
+      collector,
       new TextEncoder().encode(
         '['.repeat(RECEIPT_COLLECTOR_LIMITS.depth + 1) +
           '0' +
@@ -225,7 +247,8 @@ void test('collector rejects invalid UTF8 and excessive depth', async () => {
 void test('collector rejects oversized input before storage', async () => {
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
       new Uint8Array(RECEIPT_COLLECTOR_LIMITS.bytes + 1),
     ),
     { code: CODES.LIMIT },
@@ -238,7 +261,8 @@ void test('collector checks cancellation before any storage call', async () => {
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
       receiptBytes(pair),
       controller.signal,
     ),
@@ -261,20 +285,26 @@ void test('collector has no queue and releases admission when backend work settl
     },
   };
   const collector = createPrivateReceiptCollector(store);
-  const pending = Array.from({ length: RECEIPT_COLLECTOR_LIMITS.active }, () =>
-    collector.collect(receiptBytes(pair)),
+  const entries = await Promise.all(
+    Array.from({ length: RECEIPT_COLLECTOR_LIMITS.active + 1 }, () =>
+      prepareCollectedReceipt(receiptBytes(pair)),
+    ),
   );
+  const pending = entries
+    .slice(0, RECEIPT_COLLECTOR_LIMITS.active)
+    .map((entry) => collector.collectEntry(entry));
   const settled = Promise.allSettled(pending);
   try {
-    await assert.rejects(collector.collect(receiptBytes(pair)), {
-      code: CODES.BUSY,
-    });
+    await assert.rejects(
+      collector.collectEntry(entries[RECEIPT_COLLECTOR_LIMITS.active]!),
+      { code: CODES.BUSY },
+    );
   } finally {
     release();
   }
   assert.ok((await settled).every((result) => result.status === 'fulfilled'));
   assert.equal(entered, RECEIPT_COLLECTOR_LIMITS.active);
-  assert.deepEqual(await collector.collect(receiptBytes(pair)), {
+  assert.deepEqual(await collectBytes(collector, receiptBytes(pair)), {
     status: STATUSES.DUPLICATE,
   });
 });
@@ -287,7 +317,7 @@ void test('collector maps storage failure to a static typed error and releases a
   });
   for (let index = 0; index <= RECEIPT_COLLECTOR_LIMITS.active; index++)
     await assert.rejects(
-      collector.collect(receiptBytes(pair)),
+      collectBytes(collector, receiptBytes(pair)),
       (error: unknown) =>
         error instanceof ReceiptCollectorError &&
         error.code === CODES.STORAGE &&
@@ -298,7 +328,10 @@ void test('collector reports backend capacity without deleting or evicting obser
   const { pair } = await collectorPair();
   const memory = collectorStore(0);
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair)),
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
+      receiptBytes(pair),
+    ),
     { code: CODES.LIMIT },
   );
   assert.equal(memory.entries.size, 0);
@@ -307,7 +340,10 @@ void test('collector snapshots caller bytes before asynchronous verification', a
   const { pair } = await collectorPair();
   const memory = collectorStore();
   const bytes = receiptBytes(pair);
-  const result = createPrivateReceiptCollector(memory.store).collect(bytes);
+  const result = collectBytes(
+    createPrivateReceiptCollector(memory.store),
+    bytes,
+  );
   bytes.fill(0);
   assert.deepEqual(await result, { status: STATUSES.STORED });
 });
@@ -328,7 +364,7 @@ void test('collector isolates reused request IDs belonging to different signers'
   };
   const memory = collectorStore();
   const collector = createPrivateReceiptCollector(memory.store);
-  await collector.collect(receiptBytes(pair));
-  await collector.collect(receiptBytes(changed));
+  await collectBytes(collector, receiptBytes(pair));
+  await collectBytes(collector, receiptBytes(changed));
   assert.equal(memory.entries.size, 2);
 });

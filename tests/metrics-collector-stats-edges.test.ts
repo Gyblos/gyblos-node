@@ -11,7 +11,7 @@ import {
   COLLECTOR_LIMITS,
 } from '@gyblos/metrics-collector/constants';
 import { plausibleReceipt } from '@gyblos/metrics-collector/ingest';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { counts, latency } from '@gyblos/metrics-collector/stats-shape';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 import {
@@ -225,4 +225,17 @@ void test('receipt amounts and fees above the ceiling are implausible; a recent 
     plausibleReceipt(entry(base), sentAt - COLLECTOR_LIMITS.receiptClockSkewMs),
     true,
   );
+});
+
+void test('the retired intraday route is not found and reads nothing', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database);
+  const app = collector(database, NOW);
+
+  const answer = await get(app, `/v1/stats/intraday?from=2026-11-10&to=${DAY}`);
+
+  assert.equal(answer.status, 404);
+  assert.equal(answer.body.error, 'NOT_FOUND');
+  assert.equal(answer.cache, 'no-store');
+  assert.equal(database.log.length, 0);
 });

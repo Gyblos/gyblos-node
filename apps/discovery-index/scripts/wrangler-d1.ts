@@ -4,7 +4,8 @@ import {
   execFileSync,
   type ExecFileSyncOptionsWithStringEncoding,
 } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,6 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import type { DiscoveryDatabase } from '../src/d1-client';
 import * as schema from '../src/schema';
 
-const WRANGLER = 'wrangler@4.151.1';
 const DATABASE = 'gyblos-discovery';
 
 // Drizzle's dialect safely renders its bound values; this compilation-only client fails if a query is
@@ -32,6 +32,22 @@ export function compileSql(build: (database: DiscoveryDatabase) => SQLWrapper) {
   ).sql;
 }
 
+function installedWrangler(): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync(
+      createRequire(import.meta.url).resolve('wrangler/package.json'),
+      'utf8',
+    ),
+  );
+  const version: unknown =
+    typeof manifest === 'object' && manifest !== null
+      ? Reflect.get(manifest, 'version')
+      : undefined;
+  if (typeof version !== 'string')
+    throw new Error('The installed Wrangler package has no version.');
+  return `wrangler@${version}`;
+}
+
 // npm's npx script beside this Node binary, run by that binary: the same on every platform, with no shell
 // (SQL never meets a command interpreter) and no npx.cmd, which Node does not spawn without one. Node's
 // installers and version managers place npm at node_modules/npm next to node.exe on Windows and at
@@ -42,6 +58,7 @@ export function wranglerLaunch(
   args: readonly string[],
   exists: (path: string) => boolean = existsSync,
 ) {
+  const wrangler = installedWrangler();
   const paths = platform === 'win32' ? win32 : posix;
   const bin = paths.dirname(execPath);
   const npx =
@@ -56,10 +73,10 @@ export function wranglerLaunch(
           'bin',
           'npx-cli.js',
         );
-  if (exists(npx)) return { file: execPath, args: [npx, WRANGLER, ...args] };
+  if (exists(npx)) return { file: execPath, args: [npx, wrangler, ...args] };
   // macOS and Linux run a PATH npx directly (execFile, no shell); Windows has only npx.cmd, which Node does
   // not spawn without a shell, so it needs npm beside node.exe.
-  if (platform !== 'win32') return { file: 'npx', args: [WRANGLER, ...args] };
+  if (platform !== 'win32') return { file: 'npx', args: [wrangler, ...args] };
   throw new Error(
     "npm's npx was not found next to this Node.js; install Node.js with npm.",
   );

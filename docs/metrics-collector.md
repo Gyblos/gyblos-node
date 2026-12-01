@@ -27,11 +27,10 @@ rules. The local receipt receiver for private testing is a different app
 | `POST /v1/receipts`             | Upload one signed envelope of 1 to 50 receipts.                          |
 | `POST /v1/observations`         | Upload one signed envelope of 1 to 200 content-free telemetry events.    |
 | `GET /v1/health`                | `{ "ok": true }` once storage and every limiter exist.                   |
-| `GET /v1/stats/network`         | Network totals per UTC day ([public stats](#public-stats-api)).          |
-| `GET /v1/stats/intraday`        | Network requests, tokens and seller payouts per closed UTC half hour.    |
-| `GET /v1/stats/models`          | Totals per model over a day range.                                       |
-| `GET /v1/stats/sellers/:nodeId` | One seller's totals per day and per model.                               |
-| `GET /v1/stats/chain`           | Payment-channels program activity per UTC day ([chain](#chain-stats)).   |
+| `GET /v1/stats/network`         | Network totals per UTC day, or per hour-grid [window](#time-windows).    |
+| `GET /v1/stats/models`          | Totals per model over a day range or a time window.                      |
+| `GET /v1/stats/sellers/:nodeId` | One seller's totals per day or window bucket, and per model.             |
+| `GET /v1/stats/chain`           | Program activity per UTC day, or Gyblos activity per window bucket.      |
 | `GET /v1/stats/chain/txs`       | Gyblos channel instructions, newest first ([list](#chain-transactions)). |
 | `GET /v1/admin/rpc-probe`       | Operator check of the chain RPC endpoints ([probe](#chain-index)).       |
 
@@ -182,7 +181,10 @@ before it is uploaded.
   `buyer-cli`, `buyer-desktop`), release version, platform and architecture, and
   the uploader's own store time.
 - The collector also sees the uploader's IP address on the connection. It uses
-  the address for rate limits and never stores it.
+  the address for rate limits and never stores it. Workers Logs keeps, for 7
+  days, the lines the collector writes on its scheduled runs (problem codes and
+  the per-run `COLLECTOR_CHAIN_INDEX_RUN` counts) and possibly uncaught
+  exceptions. Invocation logs, which hold request metadata, and traces are off.
 - Prompts, responses, keys and endpoint addresses are never sent.
 
 **Receipts:**
@@ -498,29 +500,96 @@ statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
 grouped count over every first-seen buyer row, whatever the range.
 
-### Intraday network activity
+### Time windows
 
-`GET /v1/stats/intraday?from=2026-11-10&to=2026-11-16` requires those two
-parameters in that order. Both bounds are inclusive UTC dates and the range can
-cover one to seven completed days. An open day, extra query field or
-noncanonical query returns `400 INVALID_QUERY`.
+The network, models, seller and chain routes also answer a time window on the
+UTC hour grid: `?start=<ms>&end=<ms>&cuts=<ms>,<ms>,...`, with an optional
+leading `range=all`. Every value is epoch milliseconds and a multiple of 3600000
+(a whole UTC hour). `start` is inclusive and `end` exclusive. `end` may be the
+end of the hour in progress (`end - 3600000 < now`), so "the last 24 hours" is
+the 24 hours ending at the next full hour. `cuts` (omitted when there is one
+bucket) splits the window into buckets, each `[previous cut, next cut)`. The
+collector never knows a time zone: a reader sends its local midnights (or hours,
+or weeks) as cuts, and a 23- or 25-hour day on a daylight-saving change needs
+nothing special. A time zone whose offset is not a whole number of hours (+5:30,
++5:45) gets its days cut at the nearest hour of the grid it chooses. Values must
+be strictly increasing (`start < cuts < end`), there are at most 100 buckets,
+and without `range=all` the window is at most 92 days long. `range=all` lifts
+that span limit and is echoed as `range: "all"`. The models route takes no
+`cuts`. The query must be exactly in that order, with plain commas: a missing,
+repeated, extra, padded, encoded or reordered parameter answers
+`400 INVALID_QUERY` before any read, so equal windows share one edge-cache
+entry.
 
-The response is
-`{"rows":[{"at":1794268800000,"tokens":17,"requests":2,"paidOut":"80"}]}`. `at`
-is the inclusive half-hour start in epoch milliseconds. Rows are sorted oldest
-first. Each headline receipt counts once at the seller's signed `receivedAt`;
-tokens sum input and output across paid and free receipts. `paidOut` is decimal
-integer text in atomic devnet USDC, using the same balanced, Gyblos-attributed
-payout calculation as the daily chain totals. Block time assigns the payout to a
-half hour. Bins without a headline receipt or an attributed seller payout are
-omitted. A missing bin does not establish source coverage. Late uploads, index
-backfill and daily aggregation lag can cause temporary differences from the
-published daily totals.
+A window answer publishes receipt totals only, summed from the hourly seller
+aggregates (`collector_agg_seller_hourly`) that the 10-minute aggregation run
+writes with the daily ones. Unique buyer counts, new buyers, sellers active,
+models served, conflicts, observations, unserved demand, origins and failures
+stay daily: they come only from the day routes, over whole UTC days, as above.
+For network, models and seller the envelope is `start`, `end`, `formulaVersion`
+and `aggregatedAt`, from the rows as for days. A request to a day route that
+carries `start`, `end` or `cuts` is read as a window, so a day range mixed with
+them answers `400 INVALID_QUERY`.
 
-A read groups the indexed receipts and chain rows in one database batch. Only
-network-level counts and amounts leave the database. There are no seller, buyer,
-model, signature or receipt identifiers and no per-entity filters. In a quiet
-interval a count of one can reveal the token total of a single request.
+- network: `historyStart` and `buckets`, each `start`, `end`, `coverage` and the
+  `free` and `paid` totals sections (`requests`, `outcomes`, `successRate`,
+  `tokens`, `sellerLatency`, and `authorizedAtomic` and `feeAtomic` for paid),
+  `null` without data.
+- models: `models` over the whole window, capped and ordered as above, each side
+  with its totals and `sellers` (distinct sellers with a receipt of the model in
+  the window); no `observed`.
+- seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
+  seller) and `models`.
+- chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
+  `end` and `gyblosClaimed`, read from the chain index tables, which are public
+  chain data, from `historyFloorMs` at the earliest. Its envelope differs: the
+  rows are computed for the request, so `formulaVersion` is the current formula
+  and `aggregatedAt` the time the answer was computed. Program-wide transaction
+  counts exist only per UTC day (from the signature list), so window buckets
+  have no `program`. A bucket ends after the index last moved when
+  `index.updatedAt` is before its `end`.
+
+Each network and seller bucket has `coverage`, from the aggregation state of the
+UTC days it overlaps:
+
+- `unknown`: it ends at or before the capture start (or nothing was captured);
+- `pending`: one of its days from the capture start on is marked for
+  recomputation, or was last counted before the earlier of the bucket's end and
+  that day's end, when that moment has passed (an in-progress bucket over a past
+  day not yet counted to its end is pending too);
+- `partial`: otherwise, a bucket that includes the hour in progress;
+- `final`: otherwise. A day the last scan left unmarked counts as counted
+  through that scan.
+
+`historyStart` is the capture start: the start, in epoch milliseconds, of the
+first UTC day with a headline receipt or an observation anywhere on the network,
+or `null` when nothing was captured, the same start the day routes use. The
+seller route returns the same network-wide value, not the seller's first
+activity. Coverage covers the days from it on, so a bucket that begins before it
+can still read `final`; a reader that compares a window with an earlier one (a
+previous 24 hours, a previous week) treats a baseline that begins before
+`historyStart` as incomplete. Receipts disputed before the first headline
+receipt do not move it: those days read `unknown` on both the day and window
+routes, with only `requests.disputed` set.
+
+A window aligned to UTC days answers the same totals as the day routes for those
+days. Hourly totals, including the hour in progress, are updated at every
+aggregation run (at most 10 minutes late) and cached for 300 seconds. In a quiet
+hour a request count of one shows the token total and latency of a single
+request, and the seller route shows it for one seller, as a quiet day already
+does at day resolution.
+
+Each window answer is one round trip: a batch of six statements for the network
+(the bucketed totals and five coverage reads), seven for the seller and five for
+chain, and a single statement for models. Bucket bounds are written into the SQL
+as validated integers, so a window binds at most a few parameters. Network and
+model reads follow the hourly table's primary key, which starts with the hour,
+and seller reads its `(seller_node_id, hour)` index, so a read starts at the
+first stored hour of the window; its cost grows with the hourly rows inside it
+(for `range=all`, the whole hourly history from the first captured hour, one row
+per seller, model, variant, quantization, side and hour), not with the number of
+buckets. Coverage is evaluated per bucket from the capture start, never from an
+earlier `start`.
 
 ### Chain stats
 
@@ -778,11 +847,48 @@ is `no-store`, and it writes nothing.
   half for channels never polled, half for the least recently polled, so a burst
   of new opens (anyone can open one with a Gyblos memo) never starves the
   channels already known. Its later successful transactions are read in full,
-  oldest first, at most 20 per poll (the rest wait for the next poll). A channel
-  stops being followed once its account is gone (reclaimed), or when one poll
-  returns a full page (a thousand transactions in 30 minutes only come from an
-  attack): its later transactions are then no longer read, but its account state
-  still is.
+  oldest first, at most 20 per poll (the rest wait for the next poll). A closed
+  or reclaimed account never stops the follow by itself: the close can be
+  observed before the tail holding the final settlement is read. The follow ends
+  first-hand: a transaction that zeroes the channel account's lamports — the
+  fast-path distribute once the open slot window has passed, or the later
+  reclaim otherwise — is the deallocating one, and when the channel's own
+  ordered follow reads it, everything the retrieval order exposed before it is
+  already indexed and nothing valid can follow. Ordering inside one slot is not
+  execution order, so the scan finishes the deallocating slot before stopping:
+  reading the zeroing transaction records its slot on the channel row, the
+  follow stops once the scan moves past that slot, and the cursor still advances
+  monotonically — a spent budget inside the slot only postpones the stop to a
+  later poll, never re-reads and never forgets it. That first-hand guarantee is
+  bounded by what signature retrieval order exposes, and three retrieval
+  residues are accepted rather than fixed here, all pre-existing at scan level.
+  First, within one slot retrieval order is not execution order and is not
+  guaranteed stable across endpoints, so after a mid-slot cursor the remaining
+  same-slot entries can be omitted from later pages and a slot-crossing answer
+  can then finalize a tail with valid settlements still unread. Second, the
+  initial cursor is the open signature itself, so a valid instruction sharing
+  the open slot whose retrieval order places it before the open is never
+  returned to the scan at all — no instability, interruption or endpoint fault
+  is needed, and the omission can reach any later slot's tail because
+  termination still arrives eventually. Third, once a deallocating slot is
+  pending, an empty page is read as the end of the tail, and an endpoint that
+  does not recognize the cursor — because it lags behind the one that served it
+  — can answer empty and finalize an incomplete tail. Issue #689 tracks the
+  scan-semantics redesign for those three. Channels already drained before this
+  rule instead stop when a poll finds nothing new once the close is at least one
+  interval old and a distribute or reclaim is already indexed — row evidence is
+  not proof the scan reached it, so for that finite legacy population a batched
+  row plus a lagging empty answer can finalize an incomplete tail; that residue
+  is accepted rather than re-scanned. That migration also re-enables channels
+  dropped for flooding whose accounts later closed, since the rows cannot be
+  told apart: each costs one signature call before the flood drops it again, and
+  the cost is accepted. Entries still referencing the channel keep the polls
+  non-empty — each is read once, and the follow continues at one poll per
+  interval. A close re-funded in the same transaction never zeroes, so a channel
+  can be kept followed at the cost of locking its rent forever, the same
+  griefing as never closing it. Channels closed before this rule are re-enabled
+  once by migration 0010 — those with a stored follow position, resumed from it:
+  the writes are idempotent, so nothing counts twice.
 - **Accounts:** the accounts of the channels touched, of any never read, and of
   every Gyblos channel not closed whose state is older than 30 minutes
   (`getMultipleAccounts`, a hundred per call).
@@ -961,19 +1067,22 @@ D1 tables are declared once with Drizzle and created by the migrations; tests
 keep both identical. Migrations are generated with drizzle-kit from
 `src/schema.ts` (`pnpm collector:db:generate --name <change>`, configured in
 `apps/metrics-collector/drizzle.config.ts`); never write migration SQL by hand.
-The files below were written by hand before drizzle-kit, are applied in
-production and stay byte-for-byte unchanged. drizzle-kit's baseline
-(`migrations/meta/`, journal entry `0007_model_observed`) makes the next
-generated file `0008_<change>.sql`, the only one Wrangler then applies. Apply
-migrations to the remote database only with founder approval.
+The files `0001` to `0007` were written by hand before drizzle-kit, are applied
+in production and stay byte-for-byte unchanged. drizzle-kit's baseline
+(`migrations/meta/`, journal entry `0007_model_observed`) makes the generated
+files start at `0008_<change>.sql`, and Wrangler applies only those not yet
+applied. Apply migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                     | Tables                                                    |
-| ------------------------------ | ----------------------------- | --------------------------------------------------------- |
-| `src/schema.ts`                | `0001_metrics_collector.sql`  | Raw envelopes, reports, receipts, conflicts, observations |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql` | `collector_agg_*`, `collector_first_seen`                 |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`        | `collector_chain_*`                                       |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`     | `collector_agg_model_observed_daily`                      |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`       | `collector_agg_days`, an index on `first_day`             |
+| Schema file                    | Migration                             | Tables                                                                                                                                                             |
+| ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/schema.ts`                | `0001_metrics_collector.sql`          | Raw envelopes, reports, receipts, conflicts, observations                                                                                                          |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`         | `collector_agg_*`, `collector_first_seen`                                                                                                                          |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`                | `collector_chain_*`                                                                                                                                                |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`             | `collector_agg_model_observed_daily`                                                                                                                               |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`               | `collector_agg_days`, an index on `first_day`                                                                                                                      |
+| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql` | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                        |
+| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`      | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`    | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                            |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1025,17 +1134,17 @@ Cloudflare counts it per location, so it is approximate.
 
 ## Code layout
 
-| Layer       | Files                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry       | `src/worker.ts`: bindings, the scheduled run and the stats edge cache; inert on import.                                                                                         |
-| HTTP        | `src/app.ts`, `src/http.ts`, `src/stats-routes.ts`, `src/rpc-probe.ts`; shared runtime rate-limit key: `@gyblos/runtime/ip-key`.                                                |
-| Use cases   | `src/ingest.ts`, `src/ingest-observations.ts`, `src/stats.ts`, `src/stats-chain.ts`, `src/stats-chain-txs.ts` (with its read port)                                              |
-| Policy      | `@gyblos/core/public-receipts`: receipt verification, classification and merge rules.                                                                                           |
-| Storage     | `src/storage.ts` (port), `src/storage-d1*.ts` and `src/storage-memory.ts` (adapters)                                                                                            |
-| Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                    |
-| Stats reads | `src/stats-store.ts` (port), `src/stats-read.ts` and `src/stats-coverage.ts` (D1); `src/stats-chain-txs-read.ts` (D1, chain index tables)                                       |
-| Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts` |
-| Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                             |
+| Layer       | Files                                                                                                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry       | `src/worker.ts`: bindings, the scheduled run and the stats edge cache; inert on import.                                                                                                                                     |
+| HTTP        | `src/app.ts`, `src/http.ts`, `src/stats-routes.ts`, `src/rpc-probe.ts`; shared runtime rate-limit key: `@gyblos/runtime/ip-key`.                                                                                            |
+| Use cases   | `src/ingest.ts`, `src/ingest-observations.ts`, `src/stats.ts`, `src/stats-window.ts`, `src/stats-chain.ts`, `src/stats-chain-txs.ts` (with its read port)                                                                   |
+| Policy      | `@gyblos/core/public-receipts`: receipt verification, classification and merge rules.                                                                                                                                       |
+| Storage     | `src/storage.ts` (port), `src/storage-d1*.ts` and `src/storage-memory.ts` (adapters)                                                                                                                                        |
+| Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                                                                |
+| Stats reads | `src/stats-store.ts` (port), `src/stats-read*.ts`, `src/stats-window*-read.ts`, `src/stats-reader.ts` (both combined) and `src/stats-coverage.ts` (D1); `src/windows.ts` (hour-grid windows); `src/stats-chain-txs-read.ts` |
+| Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts`                                             |
+| Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                                                                         |
 
 ## Cost
 
@@ -1052,27 +1161,39 @@ gyblos-collector  4.23     41086         16077          1321991    29697        
 ```
 
 `pnpm d1:bench` runs one aggregation over three synthetic receipts per day on 1
-and on 31 pending days (the most one run takes) against the SQLite-backed D1
-test harness:
+and on 31 pending days (the most one run takes), and window reads over those 31
+aggregated days (network in 30 daily buckets and in 100 `range=all` buckets,
+chain in 30 daily buckets over a funded Gyblos channel per day with a settle and
+a balanced distribute payout), against the SQLite-backed D1 test harness:
 
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
 agg.day1             40          9            3        6           6
 agg.days31           760         39           33       6           66
+window.network30     6           1            1        2           0
+window.networkAll    6           1            1        2           0
+window.chain30       5           1            1        8           5
 ```
 
 Each pending day is one batch of 24 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
-each day's batch has statements whose plan scans an intermediate result.
-`tests/d1-load.test.ts` caps both runs at these counts.
+each day's batch has statements whose plan scans an intermediate result. The
+chain window's full scans are its grouped intermediate results and the
+single-row index cursor. `tests/d1-load.test.ts` caps every row at these counts.
 
 ## Operations
 
 Deploying, applying remote migrations, setting secrets and rebuilding aggregates
-for this service is a maintainer procedure kept outside the repository. The
-resource names, bindings and Cron Trigger are in
-`apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
+for this service is a maintainer procedure kept outside the repository.
+Migration 0009 is additive and safe to apply before deploying: every follow poll
+selects `dealloc_slot` and normal follow updates write it, so the column must
+exist before this version runs. Migration 0010 must only be applied once a
+worker running this version is deployed: an older worker would poll the
+re-enabled closed channels indefinitely, since their accounts are never read
+again. Recovery is at the mercy of endpoint retention — a ledger that has purged
+a victim's tail cannot return it. The resource names, bindings and Cron Trigger
+are in `apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
 
 ```sh
 curl -s https://collector.gyblos.com/v1/health

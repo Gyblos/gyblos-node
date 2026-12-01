@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { TextLink } from '../../../components/board/text-link';
 import { OfferPriceHistory } from '../../../components/offer-price-history';
 import { PageFrame } from '../../../components/page-frame';
 import { QueryRegion } from '../../../components/query-region';
@@ -10,11 +10,18 @@ import { SellerActivity } from '../../../components/seller-activity';
 import { SellerProfileSection } from '../../../components/seller-profile';
 import { SellerTxs } from '../../../components/seller-txs';
 import { Loading } from '../../../components/ui';
-import { ALL_TIME, PAGES, SELLER_STATUS } from '../../../lib/constants';
+import {
+  ALL_TIME,
+  PAGES,
+  SELLER_STATUS,
+  TIME_ZONE,
+} from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short } from '../../../lib/format';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
+import { lifetimeWindow, windowSlots } from '../../../lib/range';
+import { requestNow } from '../../../lib/request-now';
 import { sellerHref } from '../../../lib/seller-identity';
 import { missingSellerHistory, sellerNodeId } from '../../../lib/seller-page';
 import { sellerProfile, unknownSeller } from '../../../lib/seller-profile';
@@ -53,10 +60,17 @@ export default async function SellerPage({ params, searchParams }: Props) {
   if (!nodeId) notFound();
   const query = readQuery(await searchParams, sellerHref(nodeId));
   const days = rangeOf(query, 'activity');
+  const now = requestNow();
+  const lifetime = lifetimeWindow(now);
   const [snapshot, stats, history] = await Promise.all([
     getDiscovery(),
-    getSellerStats(nodeId, ALL_TIME),
-    getOfferPriceHistory({ nodeId, days, closed: query.closed }),
+    getSellerStats(
+      nodeId,
+      lifetime,
+      windowSlots(lifetime, TIME_ZONE.utc, now),
+      false,
+    ),
+    getOfferPriceHistory({ nodeId, days }),
   ]);
   if (
     unknownSeller(nodeId, snapshot, stats) &&
@@ -74,12 +88,12 @@ export default async function SellerPage({ params, searchParams }: Props) {
         <SellerProfileSection
           nodeId={nodeId}
           directory={
-            <Link
-              className="hover:text-ink hover:underline"
+            <TextLink
+              variant="quiet"
               href={directoryHref(PAGES.sellers, query, 'activity')}
             >
               All sellers →
-            </Link>
+            </TextLink>
           }
         />
       </Suspense>

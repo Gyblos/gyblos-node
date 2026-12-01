@@ -38,13 +38,12 @@ git clone https://github.com/YOUR-USER/gyblos-node.git
 cd gyblos-node
 git remote add upstream https://github.com/Gyblos/gyblos-node.git
 git fetch upstream
-git worktree add --detach ../gyblos-contribution upstream/develop
+git worktree add --no-track -b feat/describe-the-change ../gyblos-contribution upstream/develop
 cd ../gyblos-contribution
-git switch -c feat/describe-the-change
 ```
 
 `origin` is your fork; `upstream` is the authoritative repository. Use a prefix
-such as `feat/` or `fix/`. A separate worktree per task keeps unrelated changes
+such as `feat/` or `fix/`. An isolated worktree per task keeps unrelated changes
 apart.
 
 Set the public Git author identity you want before committing. GitHub provides
@@ -87,7 +86,7 @@ belongs.
 - Keep commits small and coherent.
 - For a docs site page (`apps/docs/content/docs`), update the English and the
   Spanish file together. Preview with `pnpm docs:dev` and check the export with
-  `pnpm docs:test`.
+  `pnpm docs:build && pnpm docs:test`.
 - Never run `gate:*`, funding, devnet or deployment commands to validate a
   change.
 
@@ -99,9 +98,11 @@ belongs.
    pnpm check
    ```
 
-   `pnpm check` runs typecheck, lint (including the tooling tests, skill check,
-   import boundaries and drizzle-kit's migration check) and every product,
-   standalone package and lab test.
+   `pnpm check` runs typecheck, the Worker dry-run bundles (`pnpm workers:check`),
+   lint (including the tooling tests, skill check, import boundaries and
+   drizzle-kit's migration check), every product, standalone package and lab
+   test, and the docs site build and export tests. It is the authoritative
+   local validation loop for the checks CI always requires.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 

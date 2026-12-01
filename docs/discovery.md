@@ -145,12 +145,15 @@ arrives. Withdrawals learned from configured signed records survive restarts and
 configuration changes.
 
 The file uses mode 0600 in a 0700 buyer directory, staged replacement and file
-and directory synchronization. Updates run under an exclusive
-`discovery-state-v2.lock`. The buyer stops selection, and does not repair
-anything on its own, when:
+and directory synchronization. Windows reports no such modes, so there the buyer
+directory and the file must instead grant access only to this account, SYSTEM
+and Administrators, read from their ACLs; directory synchronization is skipped.
+Updates run under an exclusive `discovery-state-v2.lock`. The buyer stops
+selection, and does not repair anything on its own, when:
 
 - the lock exists (the buyer never breaks it, even after a crash);
-- the state is malformed, has unsafe permissions, or cannot be persisted;
+- the state is malformed, has unsafe permissions (or, on Windows, permissions
+  that cannot be read), or cannot be persisted;
 - the state reaches 1 MiB, or 1,024 identities outside open discovery
   (tombstones and high-water marks are never pruned there).
 
@@ -319,7 +322,7 @@ leave `public-sequence-v2.lock` behind. The seller never breaks it on its own,
 and `gyblos doctor` reports `SEQUENCE_LOCK_PRESENT`. To recover:
 
 1. Stop every seller that uses this `GYBLOS_HOME`, including a lab harness. For
-   example, check with `pgrep -fl 'gyblos|bin.ts start'`.
+   example, check with `pgrep -fl 'gyblos|seller start'`.
 2. In the seller directory, remove `public-sequence-v2.lock` and any
    `public-sequence-v2.json.*.tmp` beside it.
 3. Run `gyblos doctor` again. `SEQUENCE_LOCK_PRESENT` no longer appears.

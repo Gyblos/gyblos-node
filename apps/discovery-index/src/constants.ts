@@ -275,14 +275,14 @@ export const NETWORK = {
   framingBytes: 256,
 } as const;
 export const NETWORK_HISTORY = {
-  dayOptions: [7, 30, 90],
-  defaultDays: 7,
-  maxDays: 90,
-  slotsPerDay: UPTIME.dayMs / UPTIME.slotMs,
   hoursPerDay: UPTIME.dayMs / UPTIME.hourMs,
   heartbeatSlots: 2,
   settleSlots: 3,
-  rollupDaysPerRun: 4,
+  rollupHoursPerRun: 96,
+  liveMaxHours: 24,
+  maxWindowDays: 92,
+  maxBuckets: 100,
+  windowQuery: { start: 'start', end: 'end', cuts: 'cuts', separator: ',' },
 } as const;
 export const NETWORK_DAY_STATES = {
   FINAL: 'final',

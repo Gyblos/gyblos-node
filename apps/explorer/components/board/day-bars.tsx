@@ -10,9 +10,11 @@ import {
 import type { FlowKind, FlowValue } from './animated-number';
 import { CHART, DELTA } from './constants';
 import { cx } from './cx';
+import { pointName } from './hovered';
 
 export interface BarPoint {
   day: string;
+  label?: string;
   value: number | null;
   amount: FlowValue;
   detail?: string;
@@ -83,7 +85,7 @@ function AxisLabels({
 
 function barLabel(row: BarPoint, label: string, kind: FlowKind) {
   return [
-    `${row.day} UTC`,
+    pointName(row),
     label,
     row.outside ? 'Outside selected period' : dayLabel(row.amount, kind),
     row.outside ? null : row.detail,
@@ -153,7 +155,7 @@ export function DayBars({
               type="button"
               key={row.day}
               className={cx(
-                'flex min-w-0 flex-1 cursor-crosshair flex-col items-center rounded-sm focus-visible:outline-signal',
+                'flex min-w-0 flex-1 cursor-crosshair flex-col items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal',
                 index === active && 'bg-raised',
                 row.outside && 'opacity-40',
               )}

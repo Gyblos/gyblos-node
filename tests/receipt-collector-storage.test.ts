@@ -19,6 +19,7 @@ import {
 import { signBuyerReceipt } from '@gyblos/protocol/receipt';
 
 import {
+  collectBytes,
   collectorPair,
   collectorStore,
   receiptBytes,
@@ -39,8 +40,8 @@ void test('collector preserves the first buyer attestation when timing is re-sig
   const memory = collectorStore();
   const collector = createPrivateReceiptCollector(memory.store);
   const results = await Promise.allSettled([
-    collector.collect(receiptBytes(pair)),
-    collector.collect(receiptBytes(changed)),
+    collectBytes(collector, receiptBytes(pair)),
+    collectBytes(collector, receiptBytes(changed)),
   ]);
   assert.equal(
     results.filter((result) => result.status === 'fulfilled').length,
@@ -56,8 +57,8 @@ void test('independent collector instances share atomic duplicate decisions in o
   const first = createPrivateReceiptCollector(memory.store);
   const second = createPrivateReceiptCollector(memory.store);
   const results = await Promise.all([
-    first.collect(receiptBytes(pair)),
-    second.collect(receiptBytes(pair)),
+    collectBytes(first, receiptBytes(pair)),
+    collectBytes(second, receiptBytes(pair)),
   ]);
   assert.deepEqual(
     results.map((result) => result.status).sort(),
@@ -69,7 +70,8 @@ void test('collector cancellation during signature verification prevents the sto
   const { pair } = await collectorPair();
   const memory = collectorStore();
   const controller = new AbortController();
-  const result = createPrivateReceiptCollector(memory.store).collect(
+  const result = collectBytes(
+    createPrivateReceiptCollector(memory.store),
     receiptBytes(pair),
     controller.signal,
   );
@@ -90,11 +92,11 @@ void test('collector suppresses a late acknowledgement without promising rollbac
   };
   const collector = createPrivateReceiptCollector(store);
   await assert.rejects(
-    collector.collect(receiptBytes(pair), controller.signal),
+    collectBytes(collector, receiptBytes(pair), controller.signal),
     { code: CODES.CANCELLED },
   );
   assert.equal(memory.entries.size, 1);
-  assert.deepEqual(await collector.collect(receiptBytes(pair)), {
+  assert.deepEqual(await collectBytes(collector, receiptBytes(pair)), {
     status: STATUSES.DUPLICATE,
   });
 });
@@ -106,7 +108,10 @@ void test('collector rejects invented dispute fields in a signed buyer attestati
   }));
   const memory = collectorStore();
   await assert.rejects(
-    createPrivateReceiptCollector(memory.store).collect(receiptBytes(pair)),
+    collectBytes(
+      createPrivateReceiptCollector(memory.store),
+      receiptBytes(pair),
+    ),
     { code: CODES.DISPUTE },
   );
   assert.equal(memory.calls(), 0);
@@ -116,11 +121,11 @@ void test('collector capacity refusal preserves duplicate acknowledgements at a 
   const second = await collectorPair();
   const memory = collectorStore(1);
   const collector = createPrivateReceiptCollector(memory.store);
-  await collector.collect(receiptBytes(first.pair));
-  await assert.rejects(collector.collect(receiptBytes(second.pair)), {
+  await collectBytes(collector, receiptBytes(first.pair));
+  await assert.rejects(collectBytes(collector, receiptBytes(second.pair)), {
     code: CODES.LIMIT,
   });
-  assert.deepEqual(await collector.collect(receiptBytes(first.pair)), {
+  assert.deepEqual(await collectBytes(collector, receiptBytes(first.pair)), {
     status: STATUSES.DUPLICATE,
   });
   assert.deepEqual([...memory.entries.values()][0]!.receipt, first.pair);
@@ -152,7 +157,8 @@ void test('collector keeps cancelled backend work in its bounded pool until it s
   const work = Array.from(
     { length: RECEIPT_COLLECTOR_LIMITS.active },
     (_, index) =>
-      collector.collect(
+      collectBytes(
+        collector,
         receiptBytes(pair),
         index === 0 ? controller.signal : undefined,
       ),
@@ -161,7 +167,7 @@ void test('collector keeps cancelled backend work in its bounded pool until it s
   await allEntered;
   controller.abort();
   try {
-    await assert.rejects(collector.collect(receiptBytes(pair)), {
+    await assert.rejects(collectBytes(collector, receiptBytes(pair)), {
       code: CODES.BUSY,
     });
   } finally {
@@ -174,7 +180,7 @@ void test('collector keeps cancelled backend work in its bounded pool until it s
   if (cancelled?.status === 'rejected')
     assert.equal(cancelled.reason.code, CODES.CANCELLED);
   assert.ok(results.slice(1).every((result) => result.status === 'fulfilled'));
-  assert.deepEqual(await collector.collect(receiptBytes(pair)), {
+  assert.deepEqual(await collectBytes(collector, receiptBytes(pair)), {
     status: STATUSES.DUPLICATE,
   });
 });

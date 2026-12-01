@@ -3,12 +3,14 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { zoneFormat } from '@gyblos/explorer/format';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
+import { offerPricePoints } from '@gyblos/explorer/offer-price-points';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
-  mock.method(Date, 'now', () => to + day / 2);
+  mock.method(Date, 'now', () => to);
 });
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -36,9 +38,9 @@ const period = {
 };
 const body = {
   model: model.modelId,
-  generatedAt: to + day / 2,
-  from: from - day / 2,
-  days: 8,
+  generatedAt: to,
+  from,
+  days: 7,
   periods: [period],
   truncated: false,
 };
@@ -78,7 +80,7 @@ void test('offer history clips explicit valid periods, keeps gaps and exact matc
   });
   const result = await getOfferPriceHistory({ model, days: 7 });
   assert.deepEqual(requests, [
-    `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=8`,
+    `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=7`,
   ]);
   assert.deepEqual(
     [result.error, result.truncated, result.from, result.to],
@@ -97,19 +99,21 @@ void test('offer history clips explicit valid periods, keeps gaps and exact matc
   );
 });
 
-void test('offer history uses the completed UTC day for 24h and clips longer open ranges to the snapshot', async () => {
-  const snapshot = to + day / 3;
+void test('offer history ends now for every range and stops an open offer at the snapshot', async () => {
+  const snapshot = to - day / 3;
   const full = {
     ...period,
     startedAt: to - 32 * day,
     endedAt: null,
     expiresAt: to + day,
   };
-  for (const [days, closed, count, first, last] of [
-    [1, false, 2, to - day, to],
-    [7, false, 7, to - 6 * day, snapshot],
-    [30, true, 31, to - 30 * day, to],
+  for (const [days, first] of [
+    [1, to - day],
+    [7, to - 7 * day],
+    [30, to - 30 * day],
   ] as const) {
+    const count = days;
+    const last = snapshot;
     const requests = source({
       ...body,
       days: count,
@@ -117,7 +121,7 @@ void test('offer history uses the completed UTC day for 24h and clips longer ope
       generatedAt: snapshot,
       periods: [full],
     });
-    const result = await getOfferPriceHistory({ model, days, closed });
+    const result = await getOfferPriceHistory({ model, days });
     assert.deepEqual(requests, [
       `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=${count}`,
     ]);
@@ -199,4 +203,41 @@ void test('offer history rejects mismatched scope, malformed prices, oversized p
   }
   globalThis.fetch = () => Promise.resolve(new Response(null, { status: 503 }));
   assert.equal((await getOfferPriceHistory({ model, days: 7 })).error, true);
+});
+
+void test('an offer period across a fall-back change reads forward with its offsets', () => {
+  const [bar] = offerPricePoints(
+    [
+      {
+        at: Date.UTC(2026, 10, 1, 5, 55),
+        end: Date.UTC(2026, 10, 1, 6, 5),
+        input: 1_000_000n,
+        output: 2_000_000n,
+      },
+    ],
+    'input',
+    zoneFormat('America/New_York'),
+  );
+  assert.equal(bar?.label, '2026-11-01 01:55 UTC−4');
+  assert.equal(bar?.detail, 'Through 2026-11-01 01:05 UTC−5');
+  assert.equal(bar?.band, '2026-11-01');
+  assert.equal(bar?.tick, '01:55');
+  assert.equal(bar?.amount, '1');
+});
+
+void test('offer periods in UTC keep the suffix-free wording', () => {
+  const [bar] = offerPricePoints(
+    [
+      {
+        at: Date.UTC(2026, 10, 1, 5, 55),
+        end: Date.UTC(2026, 10, 1, 6, 5),
+        input: 1_000_000n,
+        output: 2_000_000n,
+      },
+    ],
+    'output',
+    zoneFormat('UTC'),
+  );
+  assert.equal(bar?.label, '2026-11-01 05:55');
+  assert.equal(bar?.detail, 'Through 2026-11-01 06:05');
 });

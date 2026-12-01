@@ -5,12 +5,8 @@ import { test, type TestContext } from 'node:test';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import {
-  DEVNET,
-  DEVNET_GENESIS,
-  DEVNET_USDC,
-  TOKEN_PROGRAM_ADDRESS,
-} from '@gyblos/config/network';
+import { DEVNET, DEVNET_GENESIS, DEVNET_USDC } from '@gyblos/config/network';
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import {
   autoFundingAvailable,
@@ -132,7 +128,7 @@ void test('only the same connected devnet buyer can copy or open the fixed Circl
     policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => undefined,
+    resolveOffer: async () => undefined,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     copy: (text) => {
       actions.push(text);
@@ -347,7 +343,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
-    resolveOffer: () => seller,
+    resolveOffer: async () => seller,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     switching: async () => {
       throw new Error('unreadable');

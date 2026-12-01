@@ -18,8 +18,9 @@ Si tu herramienta reintenta la pregunta interrumpida con la misma API key, la se
 ## Selección automática de vendedor
 
 Auto deja que tu comprador elija un vendedor por ti. Por defecto usa solo ofertas gratis. Para que use ofertas
-pagadas, abre **Usage & payments → Limits** en la app de escritorio y elige **Manage chat budget**. En
-**Automatic seller selection**, marca **Allow paid offers in Auto** y escribe:
+pagadas, abre **Usage & payments → Limits** en la app de escritorio y elige **Manage chat budget**. Si
+tienes un presupuesto activo de Chat de pago, elige **Finish session** antes de cambiar la configuración
+de Auto. En **Automatic seller selection**, marca **Allow paid offers in Auto** y escribe:
 
 - el máximo por respuesta, en USDC;
 - el precio máximo de entrada y el precio máximo de salida, en USDC por millón de tokens.
@@ -41,8 +42,11 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 
 - La [app de escritorio de Gyblos](/es/buyers/desktop-app), instalada y abierta. Mantenla abierta mientras
   tus herramientas la usan.
-- Para modelos con precio: un presupuesto autorizado en **Payments** dentro de la app. Los modelos gratis
-  no necesitan billetera.
+- Para modelos con precio: un límite de gasto positivo en la clave API y un comprador configurado para
+  ofertas pagadas. Para Auto de pago, [habilita las ofertas pagadas y fija un máximo por respuesta mayor
+  que cero](#selección-automática-de-vendedor); el comprador que administra la app configura la política
+  de canal de pago necesaria. El límite de la clave por sí solo no habilita las ofertas pagadas. Los
+  modelos gratis no necesitan billetera.
 
 ## Crea una API key [#crear-una-api-key]
 
@@ -78,8 +82,9 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Reemplaza `YOUR_API_KEY` por la key que copiaste.
 
-Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 32.768 tokens de
-contexto, y el límite de salida es el límite de respuesta del comprador. El comprador acorta el límite de
+Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
+contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
+Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
 error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Cuando cambien los modelos, elige **Write
 configuration** otra vez.
@@ -87,6 +92,27 @@ configuration** otra vez.
 Luego elige un modelo de Gyblos con `/models` (OpenCode), `/model` (pi y Claude Code) o
 `codex --profile gyblos`. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
+
+Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
+
+`GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
+vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
+canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
+vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, la respuesta
+se corta en ese límite o en 4.096, el que sea menor. `context_length` aparece
+solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
+8.192 tokens descrito arriba.
+
+Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
+nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
+límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier
+pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la respuesta explica por qué.
+
+Cuando el modelo del vendedor se recuenta con su tokenizador público, como la mayoría de los modelos de Ollama, la
+respuesta llega por partes y tu comprador paga cada parte antes de recibir la siguiente. Paga la última parte
+antes de recibirla, según el conteo que declara el vendedor, y después revisa ese conteo y el contenido. Si no
+calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
+modelos, tu app y el vendedor necesitan la misma versión para pagar por partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 
@@ -164,8 +190,9 @@ console.log(message.content[0].text);
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
 
-Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**. Una respuesta tiene
-como máximo **4096 tokens**; una respuesta más larga se corta en el límite con finish reason `length`.
+Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
+como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
+nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
 
 La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
 razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
@@ -290,12 +317,14 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 | 403 `BUYER_KEY_REVOKED`                                                              | La key fue revocada; no se envió nada                                                             |
 | 404                                                                                  | La app no puede usar ese modelo; el mensaje lista los que sí puede                                |
 | 503                                                                                  | No hay vendedores disponibles. `Retry-After` sugiere cuándo reintentar; reintentar es tu decisión |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | El registro de API keys requiere revisión. Consulta su estado en **Connections**.                 |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | El registro de API keys requiere revisión. Elige **Review payments** en **Connect agents**.       |
 | 504                                                                                  | Venció el plazo en la cola local o el vendedor tardó demasiado                                    |
 
 Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: true`. Puedes reintentar con seguridad.
 
 La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
+
+Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE` y tus claves siguen activas. No se cobró nada por ella.
 
 Una vez iniciado el stream, el estado HTTP sigue siendo 200. Chat Completions envía un último evento de datos con `error.code`. Anthropic Messages envía un evento `error` con `error.code`. Responses envía un evento `response.failed` con `response.error.gyblos_code`.
 

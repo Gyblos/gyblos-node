@@ -82,6 +82,7 @@ export interface SessionSeller {
   open(payload: string): Promise<SessionSnapshot>;
   reserve(request: SessionRequest, peer: string): Promise<void>;
   finish(requestId: string, chargedAtomic: string): Promise<SessionBill>;
+  releaseUnbilled?(requestId: string): Promise<boolean>;
   accept(
     bill: SessionBill,
     voucher: SessionVoucher,
@@ -94,6 +95,7 @@ export interface SessionSeller {
 }
 export interface SessionBuyer {
   releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
+  releaseAbandoned?(): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;
     pending(): boolean;

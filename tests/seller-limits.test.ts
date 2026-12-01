@@ -48,6 +48,7 @@ void test('without [limits] the seller keeps the built-in limits', () => {
     transport: TRANSPORT_LIMITS,
     maxFreeBuyers: FREE_EXECUTION_ADMISSION.maxBuyers,
     maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
+    longRequests: true,
   });
 });
 
@@ -73,6 +74,7 @@ void test('[limits] values reach the transport limits the seller serves with', (
     },
     maxFreeBuyers: 10,
     maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
+    longRequests: true,
   });
 
   // One buyer gets 60 requests per window instead of 30.

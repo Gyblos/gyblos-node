@@ -12,7 +12,7 @@ import {
   COLLECTOR_LIMITERS,
 } from '@gyblos/metrics-collector/constants';
 import type { NetworkStats } from '@gyblos/metrics-collector/stats';
-import { statsReader } from '@gyblos/metrics-collector/stats-read';
+import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
 import { fakeLimiter } from './support/metrics-collector';

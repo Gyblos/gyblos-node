@@ -28,10 +28,13 @@ const CAPS: Record<D1LoadLabel, D1LoadCap> = {
   [D1_LOAD_LABELS.READ_NETWORK]: cap(7, 7, 0, 5, 7),
   [D1_LOAD_LABELS.READ_MODELS]: cap(1, 1, 0, 5, 1),
   [D1_LOAD_LABELS.READ_OFFER_HISTORY]: cap(2, 2, 0, 4, 1),
-  [D1_LOAD_LABELS.READ_NETWORK_HISTORY]: cap(3, 3, 0, 14, 0),
-  [D1_LOAD_LABELS.CRON_ROLLUP]: cap(13, 13, 0, 14, 0),
+  [D1_LOAD_LABELS.READ_NETWORK_WINDOW]: cap(3, 3, 0, 14, 0),
+  [D1_LOAD_LABELS.CRON_ROLLUP_HOURS]: cap(99, 4, 1, 14, 0),
   [D1_LOAD_LABELS.AGG_DAY_1]: cap(40, 9, 3, 6, 6),
   [D1_LOAD_LABELS.AGG_DAYS_31]: cap(760, 39, 33, 6, 66),
+  [D1_LOAD_LABELS.WINDOW_NETWORK_30]: cap(6, 1, 1, 2, 0),
+  [D1_LOAD_LABELS.WINDOW_NETWORK_ALL]: cap(6, 1, 1, 2, 0),
+  [D1_LOAD_LABELS.WINDOW_CHAIN_30]: cap(5, 1, 1, 8, 5),
 };
 
 let measured: Promise<D1LoadRow[] | null> | undefined;

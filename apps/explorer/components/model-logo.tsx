@@ -3,8 +3,8 @@
 import type { ModelView } from '../lib/model-catalog';
 
 const SIZES = {
-  sm: { tile: 'size-5 rounded-md text-[10px]', mark: 'size-3.5' },
-  lg: { tile: 'size-14 rounded-2xl text-xl', mark: 'size-9' },
+  sm: { tile: 'size-5 rounded-sm text-[10px]', mark: 'size-3.5' },
+  lg: { tile: 'size-14 rounded-lg text-xl', mark: 'size-9' },
 } as const;
 
 export function ModelLogo({

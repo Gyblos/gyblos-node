@@ -51,6 +51,7 @@ const CROSS_CUTTING_DEFINITIONS: CrossCuttingDefinition[] = [
       'packages/node/',
       'packages/buyer/',
       'apps/buyer/',
+      'apps/node/',
       'apps/discovery-index/',
     ],
     exactPaths: [],

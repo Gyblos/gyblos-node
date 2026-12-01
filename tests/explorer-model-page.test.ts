@@ -14,7 +14,9 @@ import {
   modelNow,
   priceDays,
 } from '@gyblos/explorer/model-page';
+import { daySlots } from '@gyblos/explorer/range';
 
+const UTC = 'UTC';
 const DAY = UNITS.msPerDay;
 const START = Date.UTC(2026, 10, 20);
 const offer = (input: string, output: string, contextTokens = 8192) => ({
@@ -189,8 +191,7 @@ void test('price days give each day the lowest, median and highest price across 
       series('b', [[START + DAY, START + 2 * DAY, 30n, 60n]]),
       series('c', [[START + DAY + 1, START + DAY + 2, 20n, 50n]]),
     ],
-    START,
-    START + 3 * DAY,
+    daySlots(START, START + 3 * DAY, UTC),
   );
   assert.deepEqual(
     days.map((day) => [day.day, day.sellers, day.input, day.output]),
@@ -215,7 +216,7 @@ void test('price days give each day the lowest, median and highest price across 
       ],
     ],
   );
-  const empty = priceDays([], START, START + DAY);
+  const empty = priceDays([], daySlots(START, START + DAY, UTC));
   assert.deepEqual(empty, [
     { day: '2026-11-20', sellers: 0, input: null, output: null },
   ]);
@@ -230,7 +231,10 @@ void test('price days count each seller once at its latest price and take the sp
   };
   const free = series('f', [[START, START + DAY, 0n, 0n]]);
   const paid = series('b', [[START, START + DAY, 30n, 60n]]);
-  const [day] = priceDays([contexts, larger, free, paid], START, START + DAY);
+  const [day] = priceDays(
+    [contexts, larger, free, paid],
+    daySlots(START, START + DAY, UTC),
+  );
   assert.deepEqual(day, {
     day: '2026-11-20',
     sellers: 3,
@@ -241,22 +245,21 @@ void test('price days count each seller once at its latest price and take the sp
     [START, START + DAY / 2, 40n, 90n],
     [START + DAY / 2, START + DAY, 0n, 0n],
   ]);
-  const [mixed] = priceDays([switched], START, START + DAY);
+  const [mixed] = priceDays([switched], daySlots(START, START + DAY, UTC));
   assert.deepEqual(mixed, {
     day: '2026-11-20',
     sellers: 1,
     input: { min: 40n, median: 40n, max: 40n },
     output: { min: 90n, median: 90n, max: 90n },
   });
-  const [onlyFree] = priceDays([free], START, START + DAY);
+  const [onlyFree] = priceDays([free], daySlots(START, START + DAY, UTC));
   assert.deepEqual([onlyFree?.sellers, onlyFree?.input], [1, null]);
 });
 
 void test('days before a truncated history begins are unknown, not empty', () => {
   const days = priceDays(
     [series('a', [[START + DAY, START + 2 * DAY, 10n, 40n]])],
-    START,
-    START + 2 * DAY,
+    daySlots(START, START + 2 * DAY, UTC),
     START + DAY,
   );
   assert.deepEqual(

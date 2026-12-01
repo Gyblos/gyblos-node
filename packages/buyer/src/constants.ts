@@ -1,8 +1,10 @@
 // Buyer call outcomes, phases, journal states, proxy error codes, measurement schema version, call and
 // proof bounds, error diagnostic codes and synthetic inference case names.
-import { ROLE_FILES, TRANSPORT_TIMEOUTS } from '@gyblos/config';
+import { ROLE_FILES, TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
 
@@ -14,6 +16,7 @@ export const BUYER_COMMANDS = {
   SETUP: 'setup',
   AUTO: 'auto',
   BUDGET: 'budget',
+  EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
 } as const;
@@ -161,6 +164,7 @@ export const FREE_BUYER = {
 } as const;
 export const FREE_BUYER_CODES = {
   INVALID: 'FREE_BUYER_INVALID_REQUEST',
+  CANCELLED: 'FREE_BUYER_CANCELLED_BEFORE_DISPATCH',
   UNAVAILABLE: 'FREE_BUYER_NO_OFFER',
   CONFIG: 'FREE_BUYER_CONFIGURATION_REQUIRED',
   BUSY: 'FREE_BUYER_BUSY',
@@ -179,7 +183,7 @@ export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
   NETWORK: 'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve devnet',
-  ROLE: 'PAID_WITHDRAW_ROLE_INVALID: run `pnpm node:setup --role buyer` first',
+  ROLE: 'PAID_WITHDRAW_ROLE_INVALID: the buyer role or its wallet key is missing or does not match; in a new home, run `gyblos buyer init` first',
   INCOMPLETE:
     'PAID_WITHDRAW_INCOMPLETE: stop the paid buyer, check the RPC, the wallet SOL and the buyer home, then run again',
   REFUSED:
@@ -227,6 +231,16 @@ export const PAID_BUYER_HTTP_MS =
   PAID_BUYER.requestMs +
   TRANSPORT_TIMEOUTS.connectMs +
   2 * PAID_BUYER.receiptMs;
+export const CHAT_TURN_TIMEOUT_MS =
+  PAID_BUYER_HTTP_MS -
+  PAID_BUYER.requestMs +
+  Math.max(
+    PAID_BUYER.requestMs,
+    AGENT_REQUEST_LIMITS.maxRequestMs +
+      BATCH_SESSION_DEFAULTS.openMs +
+      AGENT_REQUEST_LIMITS.buyerMarginMs,
+  ) +
+  UNITS.millisecondsPerSecond;
 // Preserve the existing buyer entry for shared payment outcomes.
 export { PAID_VERDICTS, type PaidVerdict } from '@gyblos/node/constants';
 // The OpenAI-compatible subset the free buyer accepts, and the fixed reasons it gives for refusing one.

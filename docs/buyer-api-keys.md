@@ -22,9 +22,9 @@ its deadline waiting for an execution slot returns HTTP 504 with
 
 ## Create a key
 
-1. In **Payments**, check that the local buyer is running. The app starts its
-   own buyer; use **Retry local buyer** or **Connect a running buyer** if it is
-   not.
+1. The app starts its own local buyer. If it is not running, open **Usage &
+   payments → Limits → Manage chat budget** and choose **Retry local buyer** or
+   **Connect a running buyer**.
 2. Open **Connections**.
 3. Choose **Create your first API key** or **New API key**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
@@ -42,10 +42,11 @@ or chat history, and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
-is taken, startup fails and **Payments → Retry local buyer** tries again; the
-app never picks another port. A separately running buyer that the user connects
-explicitly keeps its own Base URL. Configurations written by versions that used
-a changing port must be copied or written again once.
+is taken, startup fails. Free the port and choose **Retry local buyer** under
+**Usage & payments → Limits → Manage chat budget**; the app never picks another
+port. A separately running buyer that the user connects explicitly keeps its own
+Base URL. Configurations written by versions that used a changing port must be
+copied or written again once.
 
 Clients send the key as a bearer token to the Base URL:
 
@@ -135,6 +136,14 @@ review, the buyer sends `x-should-retry: false`. Configure your client to stop
 automatic retries while the ledger requires review. For a key review in a
 Responses JSON body, the Gyblos code appears in `error.code` for a verified
 unsent request or `error.gyblos_code` after possible dispatch.
+
+A seller engine failure before any output does not put the key under review.
+When the seller confirms that its channel holds no reservation, the buyer
+releases the request and the key reservation and returns 503
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
+buyer's bounded automatic check releases a request it never signed a voucher
+for, and **Connect agents → Review payments** in Desktop runs the same check.
+Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

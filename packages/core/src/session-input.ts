@@ -1,6 +1,10 @@
 // Recounts the entire quote-bound conversation before any session reservation or financial construction;
 // a declared offer, which has no public tokenizer, is estimated from its bytes instead.
-import { batchExecutionInput, batchFail } from '@gyblos/protocol/batch-channel';
+import {
+  BatchChannelError,
+  batchExecutionInput,
+  batchFail,
+} from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
@@ -22,6 +26,12 @@ function declaredEstimate(input: ReturnType<typeof batchExecutionInput>) {
     toolsBytes(input.tools),
   );
   return Math.ceil(bytes / DECLARED_ESTIMATE.bytesPerToken);
+}
+
+export class SessionContextOverflow extends BatchChannelError {
+  constructor() {
+    super(PAID_EXECUTION_CODES.LIMIT);
+  }
 }
 
 export function recountSessionInput(
@@ -55,12 +65,10 @@ export function recountSessionInput(
   } catch {
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   }
-  if (
-    !Number.isSafeInteger(inputTokens) ||
-    inputTokens < 0 ||
-    inputTokens + input.maxTokens > quote.offer.model.contextTokens
-  )
+  if (!Number.isSafeInteger(inputTokens) || inputTokens < 0)
     return batchFail(PAID_EXECUTION_CODES.LIMIT);
+  if (inputTokens + input.maxTokens > quote.offer.model.contextTokens)
+    throw new SessionContextOverflow();
   if (
     chargeV2(
       { input: inputTokens, output: input.maxTokens },

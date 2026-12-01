@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      attempt: ${{ github.run_attempt }}
       code: ${{ steps.diff.outputs.code }}
       windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
@@ -38,6 +39,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: bash .github/scripts/test-ci-changes.sh
+      - run: bash .github/scripts/test-wait-windows-package.sh
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
@@ -90,6 +92,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm workers:check
       - run: pnpm lint
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
@@ -177,6 +180,8 @@ jobs:
     if: needs.changes.outputs.windows_full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,7 +196,7 @@ jobs:
       - run: pnpm build:npm --version 0.0.0-ci.1 --target win32-x64 --archives dist/windows --out dist/windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-package
+          name: windows-package-${{ github.run_attempt }}
           path: dist/windows
           retention-days: 1
           if-no-files-found: error
@@ -201,13 +206,15 @@ jobs:
   # running daemon. Windows runners bill at twice Linux, so
   # only the Windows-specific tests run here.
   windows:
-    needs: [changes, windows-package]
-    if: >-
-      !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' &&
-      ((needs.changes.outputs.windows_full == 'true' && needs.windows-package.result == 'success') ||
-      (needs.changes.outputs.windows_full == 'false' && needs.windows-package.result == 'skipped'))
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      attempt: ${{ steps.package.outputs.attempt }}
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: ${{ needs.changes.outputs.windows_full == 'true' && 40 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,15 +227,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Desktop seller selection and channel chat
         run: node --import tsx --test tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts
+      - name: Wait for the Windows package
+        id: package
+        if: needs.changes.outputs.windows_full == 'true'
+        timeout-minutes: 20
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTION_ATTEMPT: ${{ needs.changes.outputs.attempt }}
+        run: bash .github/scripts/wait-windows-package.sh >> "$GITHUB_OUTPUT"
       - if: needs.changes.outputs.windows_full == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-package
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          name: windows-package-${{ steps.package.outputs.attempt }}
           path: ${{ runner.temp }}/windows-package
       - if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts
       - if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/windows-install.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/windows-install.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
@@ -250,8 +268,14 @@ jobs:
           FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
           PACKAGE: ${{ needs.windows-package.result }}
+          BUILT_ATTEMPT: ${{ needs.windows-package.outputs.attempt }}
+          TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
+          if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
+            echo "Windows must test the current package. Re-run all jobs."
+            exit 1
+          fi
           case "$CODE/$FULL/$WINDOWS/$PACKAGE" in
             true/true/success/success | true/false/success/skipped | false/false/skipped/skipped) ;;
             *) echo "Unexpected Windows check results"; exit 1 ;;

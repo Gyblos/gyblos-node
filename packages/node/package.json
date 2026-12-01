@@ -9,6 +9,7 @@
     "./session-policy": "./src/session-policy.ts",
     "./session-backend": "./src/session-backend.ts",
     "./seller-sessions": "./src/seller-sessions.ts",
+    "./seller-long-requests": "./src/seller-long-requests.ts",
     "./seller-session-directory": "./src/seller-session-directory.ts",
     "./seller-session-chain": "./src/seller-session-chain.ts",
     "./buyer-session": "./src/buyer-session.ts",
@@ -91,7 +92,8 @@
     "./receipt-uploader": "./src/receipt-uploader.ts",
     "./receipt-uploader-startup": "./src/receipt-uploader-startup.ts",
     "./observation-buffer": "./src/observation-buffer.ts",
-    "./diagnostics-startup": "./src/diagnostics-startup.ts"
+    "./diagnostics-startup": "./src/diagnostics-startup.ts",
+    "./batch-stream-output": "./src/batch-stream-output.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

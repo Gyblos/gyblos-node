@@ -116,6 +116,7 @@ export const chainChannels = sqliteTable(
     following: integer('following').notNull().default(0),
     followUntil: text('follow_until'),
     followedAt: integer('followed_at'),
+    deallocSlot: integer('dealloc_slot'),
   },
   (table) => [
     index('collector_chain_channels_by_payer').on(table.payer),

@@ -13,6 +13,7 @@ import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   encodeSessionBlock,
+  sealSessionCheckpoint,
   SESSION_BLOCK_KINDS,
   SESSION_BLOCKS,
   sessionBlockDigest,
@@ -29,6 +30,7 @@ import {
   type BlockStage,
 } from './batch-block-io';
 import type { BatchBlockExchange } from './batch-block-types';
+import { engineProgress } from './batch-progress';
 import type { BatchChannelService } from './batch-server';
 import { IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
@@ -45,6 +47,7 @@ interface BlockWriter {
   active: boolean;
   failed: boolean;
   broken: boolean;
+  progressing?: Promise<void>;
 }
 async function writeBlock(
   state: BlockWriter,
@@ -74,6 +77,7 @@ async function exchangeCheckpoint(
     return batchFail(SESSION_CODES.BUSY);
   state.active = true;
   try {
+    await state.progressing;
     matchBlockBinding(value, state.binding, state.index);
     const digest = await sessionBlockDigest(value);
     const ack: SessionBlockFrame = {
@@ -84,11 +88,14 @@ async function exchangeCheckpoint(
       blockDigest: digest,
       cumulativeAtomic: value.bill.cumulativeAtomic,
     };
+    const revealBytes = value.terminal ? encodeSessionBlock(value).length : 0;
     state.check();
     await writeBlock(
       state,
-      value,
-      encodeSessionBlock(ack).length + BATCH_STREAM.errorReserveBytes,
+      value.terminal ? await sealSessionCheckpoint(value) : value,
+      encodeSessionBlock(ack).length +
+        revealBytes +
+        BATCH_STREAM.errorReserveBytes,
     );
     const approval = await readSessionBlock(
       state.stream,
@@ -113,7 +120,8 @@ async function exchangeCheckpoint(
       BATCH_SESSION_DEFAULTS.operationMs,
     );
     state.check();
-    await writeBlock(state, ack);
+    await writeBlock(state, ack, revealBytes + BATCH_STREAM.errorReserveBytes);
+    if (value.terminal) await writeBlock(state, value);
     state.ended = value.terminal !== null;
     state.index++;
   } catch (error) {
@@ -121,6 +129,20 @@ async function exchangeCheckpoint(
     throw error;
   } finally {
     state.active = false;
+  }
+}
+async function progress(state: BlockWriter) {
+  if (state.active || state.ended || state.failed || state.progressing) return;
+  state.progressing = writeBlock(state, {
+    ...state.binding,
+    version: SESSION_BLOCKS.version,
+    index: state.index,
+    kind: SESSION_BLOCK_KINDS.PROGRESS,
+  });
+  try {
+    await state.progressing;
+  } finally {
+    state.progressing = undefined;
   }
 }
 export async function streamBatchBlocks(
@@ -164,6 +186,8 @@ export async function streamBatchBlocks(
       undefined,
       (value, accept) => exchangeCheckpoint(state, value, accept),
       true,
+      undefined,
+      engineProgress(request, () => progress(state)),
     );
     check();
     if (!state.ended || state.active || state.failed) return batchFail();
@@ -173,6 +197,7 @@ export async function streamBatchBlocks(
     await stage(stream.send.finish(), IROH_DEADLINES.egressMs);
     check();
   } catch (error) {
+    await state.progressing?.catch(() => undefined);
     if (signal.aborted || state.ended || state.broken) throw error;
     const frame: SessionBlockFrame = {
       ...binding,

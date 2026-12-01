@@ -3,8 +3,10 @@
 `tooling/security-review` runs an advisory, model-based review of repository
 source. It has two modes:
 
-- **Baseline**: a manual review of every app, package and cross-cutting flow.
-- **Pull request**: an incremental review of a PR into `develop` or `main`.
+- **Baseline**: a manual review of every app, package and cross-cutting flow, or
+  of one of them with `--unit`.
+- **Pull request**: an incremental security review of a release PR into `main`.
+  Everyday PRs into `develop` are left to the regular PR reviewers.
 
 It is advisory. The required Security and Static analysis checks keep their
 roles
@@ -55,6 +57,7 @@ artifact filename is rejected.
 | -------------------- | ------------------------------------------------------------------------------ |
 | `--output <dir>`     | Where artifacts go (required for `run`).                                       |
 | `--base-ref <sha>`   | The base commit, for pull-request mode.                                        |
+| `--unit <id>`        | Baseline only: review one unit, such as `flow-payments` (see `plan baseline`). |
 | `--source-ref <sha>` | The commit to review. Defaults to `HEAD`.                                      |
 | `--root <dir>`       | Review this committed checkout instead of the current one.                     |
 | `--model <model>`    | An explicit `openai/<model-id>` that your Pi supports. Defaults to `PI_MODEL`. |
@@ -79,13 +82,15 @@ payments, accesses live services or deploys.
 
 ## Reviewers and verification
 
-Every unit gets security, architecture and maintainability, and behavior
-reviewers. Specialists (protocol and crypto, payments and economics, P2P and
-identity, concurrency and recovery, desktop and local, supply chain, tests and
-evidence) are chosen deterministically from paths, including deleted files and
-consumers in cross-cutting flows. Repository rules, tests, deployment files and
-unclassified public files have visible coverage units. Path rules decide which
-reviews run; nothing may remove a required review.
+In a baseline, every unit gets security, architecture and maintainability, and
+behavior reviewers. A pull-request review keeps only the security reviewer and
+the specialists, to bound its cost. Specialists (protocol and crypto, payments
+and economics, P2P and identity, concurrency and recovery, desktop and local,
+supply chain, tests and evidence) are chosen deterministically from paths,
+including deleted files and consumers in cross-cutting flows. Repository rules,
+tests, deployment files and unclassified public files have visible coverage
+units. The mode and path rules decide which reviews run; nothing may remove a
+review the mode requires.
 
 Each candidate finding gets two fresh, independent verification sessions, and a
 disagreement stays pending. Code validates JSON keys, verdicts, evidence
@@ -95,8 +100,9 @@ claims a reproduced vulnerability or a severity: a candidate ends as
 authorized, bounded synthetic regression, then review.
 
 `--max-calls` bounds process invocations; at least two calls are reserved before
-reviewer work starts. It is not a cost cap, because Pi and the provider retry
-internally: set a spending limit on your provider project.
+reviewer work starts, and security reviewers run before other passes. It is not
+a cost cap, because Pi and the provider retry internally: set a spending limit
+on your provider project.
 
 ## Reading the results
 
@@ -123,13 +129,15 @@ checks, human review and an external audit remain necessary.
 
 ## GitHub Actions
 
-1. **AI review request** runs on PRs into `develop` or `main`. It records the
-   event, with no model credentials and no checkout.
+1. **AI review request** runs on release PRs into `main`. It records the event,
+   with no model credentials and no checkout.
 2. **AI security review** responds through `workflow_run`, so GitHub loads it
    from the default branch. It checks that the PR, head, base and repository are
    current, waits up to about a minute for GitHub to rebuild the merge commit
    after the base moves, and runs the trusted runner against the immutable PR
-   merge snapshot as data.
+   merge snapshot as data, capped at 40 Pi calls. A large release can exhaust
+   that budget: skipped tasks or verifications then publish `needs-validation`
+   or `error` instead of `clean`, and a single-unit baseline covers the rest.
 3. Its publisher validates the fixed status, rechecks that the head, base and
    merge commit are unchanged, applies one fixed label and posts a deterministic
    summary. It never runs or renders model text. Stale heads and forks get no
@@ -141,14 +149,23 @@ checks, human review and an external audit remain necessary.
    model credentials.
 5. **AI security baseline** accepts a manual dispatch only on the default branch
    (`develop`), records the dispatch commit and requires an explicit model and
-   invocation budget.
+   invocation budget (40 by default). An optional unit id limits it to one app,
+   package or flow; an unknown id fails before Pi starts.
 
 The workflows run only when the repository variable `AI_REVIEW_ENABLED` is
 `true`. They read the model from the `PI_REVIEW_MODEL` variable
 (`openai/<model-id>`, passed to the runner as `PI_MODEL`) and the key from the
-`OPENAI_API_KEY` Actions secret. They use the labels `ai-review:queued`,
-`ai-review:clean`, `ai-review:needs-validation` and `ai-review:error`, and clear
-a leftover `ai-review:running` label.
+`OPENAI_API_KEY` Actions secret. The optional `PI_REVIEW_THINKING` variable sets
+the Pi thinking level (`off`, `minimal`, `low`, `medium`, `high`, `xhigh` or
+`max`, passed as `PI_THINKING`); when it is unset the runner default applies,
+and any other value fails the review before Pi starts. Before any checkout, when
+both the key and the model are set, the PR review sends one minimal OpenAI
+request with them. If OpenAI reports an exhausted quota, a refused key or a
+model the key cannot use, the run stops without starting Pi and the comment
+names that cause; any other preflight outcome lets the review continue. The
+workflows use the labels `ai-review:queued`, `ai-review:clean`,
+`ai-review:needs-validation` and `ai-review:error`, and clear a leftover
+`ai-review:running` label.
 
 A green request check only records the event. A review ran only when the
 separate **AI security review** run executed Pi, uploaded its report and posted

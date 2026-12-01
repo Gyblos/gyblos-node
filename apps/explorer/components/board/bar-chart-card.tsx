@@ -10,6 +10,7 @@ import { cx } from './cx';
 import { DayBars, type BarPoint } from './day-bars';
 import type { Delta } from './delta';
 import { DeltaChip } from './delta-chip';
+import { pointName } from './hovered';
 import { SURFACE } from './styles';
 
 export type { BarPoint } from './day-bars';
@@ -19,7 +20,7 @@ function activeDetail(active: BarPoint) {
     active.amount === null
       ? (active.detail ?? 'No observation')
       : active.detail;
-  return [active.day, detail].filter(Boolean).join(', ');
+  return [pointName(active), detail].filter(Boolean).join(', ');
 }
 
 export function BarChartCard({
@@ -53,14 +54,14 @@ export function BarChartCard({
   );
   return (
     <div className={cx('min-w-0 p-4 sm:p-5', SURFACE.card)}>
-      <div className="text-sm text-muted">{title}</div>
+      <div className="text-body-medium text-muted">{title}</div>
       <ChartReadout
         kind={kind}
         value={active ? active.amount : total}
         badge={
           !active &&
           (change ? (
-            <DeltaChip delta={change} />
+            <DeltaChip delta={change} size="md" />
           ) : comparison ? (
             <Chip>No baseline</Chip>
           ) : null)

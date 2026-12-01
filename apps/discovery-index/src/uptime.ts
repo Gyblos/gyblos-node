@@ -48,12 +48,12 @@ export interface NetworkHistoryStorage {
   markAlive(now: number): Promise<void>;
   aliveSlots(sinceHour: number, untilHour: number): Promise<AliveRow[]>;
   onlineSlots(sinceHour: number, untilHour: number): Promise<OnlineRow[]>;
-  networkDays(firstDay: number): Promise<NetworkDayRow[]>;
-  saveNetworkDay(row: NetworkDayRow): Promise<void>;
+  networkHours(sinceHour: number, untilHour: number): Promise<NetworkHourRow[]>;
+  saveNetworkHours(rows: readonly NetworkHourRow[]): Promise<void>;
 }
 
-export interface NetworkDayRow {
-  day: number;
+export interface NetworkHourRow {
+  hour: number;
   nodeSlots: number;
   peak: number;
   coveredSlots: number;
@@ -73,8 +73,6 @@ export const slotOf = (now: number) => Math.floor(now / UPTIME.slotMs);
 export const hourOf = (now: number) => Math.floor(now / UPTIME.hourMs);
 export const slotBit = (now: number) =>
   1 << (slotOf(now) % UPTIME.slotsPerHour);
-export const dayOfHour = (hour: number) =>
-  Math.floor(hour / NETWORK_HISTORY.hoursPerDay);
 export const slotBits = (slots: number) =>
   Array.from({ length: UPTIME.slotsPerHour }, (_, bit) => (slots >> bit) & 1);
 export const vouchedSlots = (now: number) =>
@@ -219,15 +217,15 @@ function countOnline(
 
 function memoryHeartbeat() {
   const alive = new Map<number, number>();
-  const days = new Map<number, NetworkDayRow>();
+  const hours = new Map<number, NetworkHourRow>();
   return {
-    async networkDays(firstDay: number) {
-      return [...days.values()]
-        .filter((row) => row.day >= firstDay)
-        .sort((left, right) => left.day - right.day);
+    async networkHours(sinceHour: number, untilHour: number) {
+      return [...hours.values()]
+        .filter((row) => inHours(row.hour, sinceHour, untilHour))
+        .sort((left, right) => left.hour - right.hour);
     },
-    async saveNetworkDay(row: NetworkDayRow) {
-      days.set(row.day, { ...row });
+    async saveNetworkHours(rows: readonly NetworkHourRow[]) {
+      for (const row of rows) hours.set(row.hour, { ...row });
     },
     async markAlive(now: number) {
       for (const at of vouchedSlots(now))
@@ -242,8 +240,8 @@ function memoryHeartbeat() {
     pruneAlive(now: number) {
       for (const hour of alive.keys())
         if (hour < retainedHour(now)) alive.delete(hour);
-      for (const day of days.keys())
-        if (day < dayOfHour(retainedHour(now))) days.delete(day);
+      for (const hour of hours.keys())
+        if (hour < retainedHour(now)) hours.delete(hour);
     },
   };
 }

@@ -5,15 +5,18 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import type { BatchExecutionRequest } from '@gyblos/protocol/batch-channel';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   decodeSessionBlock,
   encodeSessionBlock,
+  sealSessionCheckpoint,
+  SESSION_BLOCK_KINDS,
   SESSION_BLOCKS,
   sessionBlockDigest,
   sessionBlockRequestDigest,
 } from '@gyblos/protocol/session-blocks';
 
-void test('session block v5 golden bytes and domains match independent OpenSSL and WebCrypto', async () => {
+void test('session block v6 golden bytes and domains match independent OpenSSL and WebCrypto', async () => {
   const fixture: {
     request: BatchExecutionRequest;
     requestDigest: string;
@@ -22,7 +25,7 @@ void test('session block v5 golden bytes and domains match independent OpenSSL a
   } = JSON.parse(
     await readFile(
       new URL(
-        import.meta.resolve('@gyblos/protocol/vectors/session-blocks-v5.json'),
+        import.meta.resolve('@gyblos/protocol/vectors/session-blocks-v6.json'),
       ),
       'utf8',
     ),
@@ -51,4 +54,44 @@ void test('session block v5 golden bytes and domains match independent OpenSSL a
     fixture.blockDigest,
   );
   assert.equal(await sessionBlockDigest(first.value), fixture.blockDigest);
+  const sealed = fixture.vectors.find(
+    (vector) =>
+      (vector.value as { kind: string }).kind === SESSION_BLOCK_KINDS.SEALED,
+  )!.value;
+  assert.deepEqual(sealed, await sealSessionCheckpoint(first.value));
+  for (const { value } of fixture.vectors)
+    if ('blockDigest' in (value as object))
+      assert.equal(
+        (value as { blockDigest: string }).blockDigest,
+        fixture.blockDigest,
+      );
+});
+
+void test('retired session block v5 bytes stay unchanged and are refused by v6', async () => {
+  const body = await readFile(
+    new URL(
+      import.meta.resolve('@gyblos/protocol/vectors/session-blocks-v5.json'),
+    ),
+  );
+  assert.equal(
+    createHash('sha256').update(body).digest('hex'),
+    'd795852127df5e4cbcc5725ebc13c784d9576896e8943b0ef8c5a227d703ea48',
+  );
+  const fixture: {
+    blockDigest: string;
+    vectors: { value: unknown; canonical: string; frameHex: string }[];
+  } = JSON.parse(body.toString());
+  assert.equal(
+    createHash('sha256')
+      .update('gyblos/session-block/v5\n' + fixture.vectors[0]!.canonical)
+      .digest('hex'),
+    fixture.blockDigest,
+  );
+  for (const vector of fixture.vectors) {
+    const bytes = Buffer.from(vector.frameHex, 'hex');
+    assert.equal(bytes.subarray(4).toString(), vector.canonical);
+    assert.throws(() => decodeSessionBlock(bytes), {
+      code: SESSION_CODES.INVALID,
+    });
+  }
 });

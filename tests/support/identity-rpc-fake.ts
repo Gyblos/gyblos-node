@@ -60,6 +60,8 @@ export interface FakeRpcState {
   } | null;
   sendSignature: string;
   delayMethods: Map<string, number>;
+  delayForCall?: (method: string, wire: string) => number;
+  peakInflight: Map<string, number>;
   onSend?: (wire: string) => Promise<void>;
 }
 
@@ -274,10 +276,19 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 }
 
 function serve(state: FakeRpcState): Server {
+  const inflight = new Map<string, number>();
   return createServer((request, response) => {
     readBody(request)
       .then(async (body) => {
         const call = asCall(body);
+        inflight.set(call.method, (inflight.get(call.method) ?? 0) + 1);
+        const active = inflight.get(call.method) ?? 0;
+        if (active > (state.peakInflight.get(call.method) ?? 0))
+          state.peakInflight.set(call.method, active);
+        const finish = () => {
+          inflight.set(call.method, (inflight.get(call.method) ?? 1) - 1);
+          response.end(responseBody);
+        };
         if (call.method === 'sendTransaction' && state.onSend)
           await state.onSend(String(call.params[0]));
         response.setHeader('content-type', 'application/json');
@@ -287,9 +298,12 @@ function serve(state: FakeRpcState): Server {
             id: call.id,
             ...respond(state, call),
           }) + ' '.repeat(state.responsePadding.get(call.method) ?? 0);
-        const wait = state.delayMethods.get(call.method) ?? 0;
-        if (wait > 0) setTimeout(() => response.end(responseBody), wait);
-        else response.end(responseBody);
+        const wait =
+          state.delayForCall?.(call.method, JSON.stringify(call.params)) ??
+          state.delayMethods.get(call.method) ??
+          0;
+        if (wait > 0) setTimeout(finish, wait);
+        else finish();
       })
       .catch((error: unknown) => {
         response.statusCode = 500;
@@ -318,6 +332,7 @@ export async function startFakeRpc(
     signatureStatus: null,
     sendSignature: '',
     delayMethods: new Map(),
+    peakInflight: new Map(),
   };
   const server = serve(state);
   server.listen(0, LOCALHOST);

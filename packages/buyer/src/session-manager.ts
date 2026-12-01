@@ -39,7 +39,6 @@ import {
   paidChannelEligibility,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
-import { PAID_BUYER_HTTP_MS } from './constants';
 import {
   permitsWinner,
   relayAllowed,
@@ -63,7 +62,10 @@ type Winner = Awaited<ReturnType<typeof selectWinner>>;
 export interface SessionState {
   activeRequest?: (id: string, seller: string) => boolean;
   openingIntent?: AsyncLocalStorage<string | undefined>;
-  selections: Map<string, Winner & { permission?: BuyerApiKeyOperation }>;
+  selections: Map<
+    string,
+    Winner & { permission?: BuyerApiKeyOperation; progress?: () => void }
+  >;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
@@ -304,6 +306,21 @@ async function unresolvedPool(totalDepositAtomic: string | undefined) {
       !entry.stored || entry.uncertain || !batchSessionTerminal(entry.stored),
   );
 }
+function sessionTransport(
+  state: SessionState,
+  relayOnly: boolean,
+): NonNullable<
+  BuyerSessionOptions<ReturnType<typeof sellerAddress>>['transport']
+> {
+  return {
+    relayOnly,
+    relayAllowed,
+    onProgress: (request) =>
+      state.selections.get(request.quote.offer.requestId)?.progress?.(),
+    beforeExecute: (request) =>
+      state.sending.get(request.quote.offer.requestId)?.(),
+  };
+}
 export function makeManager(
   context: Context,
   options: Options,
@@ -331,12 +348,7 @@ export function makeManager(
     backend: async () => (options.batch ?? buyerSessionChain)(role),
     destination: sessionDestination(context, state, policy),
     meter: activeMeter(state),
-    transport: {
-      relayOnly,
-      relayAllowed,
-      beforeExecute: (request) =>
-        state.sending.get(request.quote.offer.requestId)?.(),
-    },
+    transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
     checkReusableChannel: checkChannel,
     authorizeRequest: sessionAuthorization(state),
@@ -371,6 +383,7 @@ export function makeManager(
       policy.renewalBudgetAtomic && 'reconcile' in manager
         ? manager.reconcile
         : undefined,
+      manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, common.inspect),
     preparePaidChat: async () => {

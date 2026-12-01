@@ -5,8 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { BUYER_ROUTES, run, type BuyerRoutes } from '@gyblos/buyer-app/entry';
-import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import { BUYER_COMMANDS, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
+import { FreeBuyerStartupError } from '@gyblos/buyer/free-startup';
+import {
+  BUYER_ROUTES,
+  run,
+  type BuyerRoutes,
+} from '@gyblos/node-app/buyer-entry';
+import { startupMessage } from '@gyblos/node-app/buyer-free-main';
 
 const COMMANDS = Object.values(BUYER_COMMANDS);
 
@@ -91,12 +97,12 @@ void test('the buyer routes cover exactly the declared commands', () => {
 void test('the buyer executable runs each subcommand and keeps its exit code and messages', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-buyer-entry-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const executable = new URL('../apps/buyer/src/bin.ts', import.meta.url)
+  const executable = new URL('../apps/node/src/bin.ts', import.meta.url)
     .pathname;
   const spawn = (...args: string[]) =>
     spawnSync(
       process.execPath,
-      ['--import', import.meta.resolve('tsx'), executable, ...args],
+      ['--import', import.meta.resolve('tsx'), executable, 'buyer', ...args],
       {
         cwd: directory,
         env: { ...process.env, GYBLOS_HOME: directory },
@@ -105,21 +111,56 @@ void test('the buyer executable runs each subcommand and keeps its exit code and
     );
   const auto = spawn(BUYER_COMMANDS.AUTO);
   assert.equal(auto.status, 1);
-  assert.match(auto.stderr, /^Usage: pnpm buyer:auto /);
+  assert.match(auto.stderr, /^Usage: gyblos buyer auto /);
   assert.equal(spawn(BUYER_COMMANDS.AUTO, '-1', '1').status, 1);
   const help = spawn(BUYER_COMMANDS.INIT, '--help');
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /^Usage: pnpm buyer:init /);
+  assert.match(help.stdout, /^Usage: gyblos buyer init /);
   const invalid = spawn(BUYER_COMMANDS.INIT, '--nope');
   assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /^Usage: pnpm buyer:init /);
+  assert.match(invalid.stderr, /^Usage: gyblos buyer init /);
   const agent = spawn(BUYER_COMMANDS.AGENT, 'nope');
   assert.equal(agent.status, 1);
-  assert.match(agent.stderr, /^Usage: pnpm buyer:agent /);
+  assert.match(agent.stderr, /^Usage: gyblos buyer agent /);
   const unknown = spawn('nope');
   assert.equal(unknown.status, 1);
   assert.equal(unknown.stdout, '');
-  assert.match(unknown.stderr, /^Usage: buyer <command>/);
+  assert.match(unknown.stderr, /^Usage: gyblos buyer <command>/);
+  const budget = spawn(BUYER_COMMANDS.BUDGET);
+  assert.equal(budget.status, 1);
+  assert.match(budget.stderr, /Usage: gyblos buyer budget /);
+  const existing = spawn(BUYER_COMMANDS.EXISTING_CHANNEL, 'maybe');
+  assert.equal(existing.status, 1);
+  assert.match(
+    existing.stderr,
+    /Usage: gyblos buyer existing-channel on \| off/,
+  );
+  for (const args of [
+    [BUYER_COMMANDS.AUTO, 'off'],
+    [BUYER_COMMANDS.BUDGET, 'off'],
+    [BUYER_COMMANDS.EXISTING_CHANNEL, 'on'],
+    [BUYER_COMMANDS.AGENT, 'codex'],
+    [BUYER_COMMANDS.WITHDRAW],
+  ]) {
+    const missing = spawn(...args);
+    assert.notEqual(missing.status, 0, args.join(' '));
+    assert.match(missing.stderr, /`gyblos buyer init` first/, args.join(' '));
+  }
+  assert.match(
+    spawn(BUYER_COMMANDS.WITHDRAW).stderr,
+    /the buyer role or its wallet key is missing or does not match/,
+  );
+});
+
+void test('buyer startup hints name the installed commands', () => {
+  assert.match(
+    startupMessage(new FreeBuyerStartupError(FREE_BUYER_STARTUP.TOKENIZER)),
+    /run `gyblos buyer setup`/,
+  );
+  assert.match(
+    startupMessage(new FreeBuyerStartupError(FREE_BUYER_STARTUP.ROLE_MISSING)),
+    /run `gyblos buyer init` first; if buyer settings already exist, run `gyblos setup --role buyer --mint <their asset>`/,
+  );
 });
 
 void test('every root buyer script runs the one buyer executable with its own subcommand', async () => {
@@ -133,7 +174,7 @@ void test('every root buyer script runs the one buyer executable with its own su
     ),
   );
   const script = (command: string) =>
-    `node --import tsx apps/buyer/src/bin.ts ${command}`;
+    `node --import tsx apps/node/src/bin.ts buyer ${command}`;
   assert.deepEqual(buyer, {
     buyer: script(BUYER_COMMANDS.START),
     'buyer:free': script(BUYER_COMMANDS.FREE),
@@ -151,4 +192,5 @@ void test('buyer help documents the owner-only renewal budget and its off switch
   const err = capture();
   await run(['--help'], BUYER_ROUTES, { out: out.stream, err: err.stream });
   assert.match(out.lines.join(''), /budget <total USDC> \| off/);
+  assert.match(out.lines.join(''), /existing-channel on \| off/);
 });

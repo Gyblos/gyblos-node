@@ -108,7 +108,7 @@ interface Computed {
   minVersion: number | null;
   maxVersion: number | null;
 }
-const fromTotals = (row: TotalsRow): Computed => ({
+export const fromTotals = (row: TotalsRow): Computed => ({
   aggregatedAt: row.aggregatedAt,
   minVersion: row.minFormulaVersion,
   maxVersion: row.maxFormulaVersion,
@@ -122,10 +122,10 @@ export const fromRow = (row: {
   maxVersion: row.formulaVersion,
 });
 
-export function envelope(
-  range: DayRange,
+export function envelope<R extends object = DayRange>(
+  range: R,
   rows: readonly Computed[],
-): StatsEnvelope {
+): R & Omit<StatsEnvelope, keyof DayRange> {
   let aggregatedAt: number | null = null;
   const versions = new Set<number | null>();
   for (const row of rows) {
@@ -234,10 +234,10 @@ export async function networkStats(
 }
 
 // Joins the free and paid rows of each model, keeping the reader's order (most completed first).
-function modelEntries<T extends ModelRow | SellerModelRow, E extends object>(
-  rows: readonly T[],
-  extra: (row: T) => E,
-): ModelEntry<E, E>[] {
+export function modelEntries<
+  T extends ModelRow | SellerModelRow,
+  E extends object,
+>(rows: readonly T[], extra: (row: T) => E): ModelEntry<E, E>[] {
   const groups = groupBy(rows, (row) =>
     JSON.stringify([row.modelId, row.variant, row.quantization]),
   );

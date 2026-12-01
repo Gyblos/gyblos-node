@@ -2,12 +2,28 @@
 // this Node binary (no shell, so SQL never meets a command interpreter, and no npx.cmd, which Node will
 // not spawn without one). The paths are computed, not looked up on PATH. Offline; nothing is run.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
   wranglerD1,
   wranglerLaunch,
 } from '@gyblos/discovery-index/wrangler-d1';
+
+function rootWrangler(): string {
+  const root: unknown = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  );
+  assert.ok(typeof root === 'object' && root !== null);
+  assert.ok('devDependencies' in root);
+  const dependencies: unknown = root.devDependencies;
+  assert.ok(typeof dependencies === 'object' && dependencies !== null);
+  assert.ok('wrangler' in dependencies);
+  assert.equal(typeof dependencies.wrangler, 'string');
+  return `wrangler@${String(dependencies.wrangler)}`;
+}
+
+const WRANGLER = rootWrangler();
 
 const ARGS = [
   'd1',
@@ -33,7 +49,7 @@ void test('on Windows, npx-cli.js beside node.exe runs under node.exe', () => {
     file: 'C:\\Program Files\\nodejs\\node.exe',
     args: [
       'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js',
-      'wrangler@4.151.1',
+      WRANGLER,
       ...ARGS,
     ],
   });
@@ -55,7 +71,7 @@ void test('on macOS and Linux, npx-cli.js under lib/node_modules runs under the 
         file: '/home/me/.nvm/versions/node/v24.22.1/bin/node',
         args: [
           '/home/me/.nvm/versions/node/v24.22.1/lib/node_modules/npm/bin/npx-cli.js',
-          'wrangler@4.151.1',
+          WRANGLER,
           ...ARGS,
         ],
       },
@@ -70,7 +86,7 @@ void test('on macOS and Linux without npm beside node, npx on PATH runs without 
         seen.push(path);
         return false;
       }),
-      { file: 'npx', args: ['wrangler@4.151.1', ...ARGS] },
+      { file: 'npx', args: [WRANGLER, ...ARGS] },
     );
   // The beside-node path is always tried first.
   assert.deepEqual(seen, [
@@ -94,7 +110,7 @@ void test('Homebrew-style Node with npm in another prefix falls back to npx on P
       ARGS,
       (path) => path === '/opt/homebrew/lib/node_modules/npm/bin/npx-cli.js',
     ),
-    { file: 'npx', args: ['wrangler@4.151.1', ...ARGS] },
+    { file: 'npx', args: [WRANGLER, ...ARGS] },
   );
 });
 
@@ -105,7 +121,7 @@ void test('a failed Wrangler launch throws a static error without the SQL or its
     () =>
       wranglerD1(sql, { target: '--remote', json: false }, () => {
         throw new Error(
-          `Command failed: npx wrangler@4.151.1 d1 execute --command ${sql}\nspawn npx ENOENT`,
+          `Command failed: npx ${WRANGLER} d1 execute --command ${sql}\nspawn npx ENOENT`,
         );
       }),
     (error: unknown) =>

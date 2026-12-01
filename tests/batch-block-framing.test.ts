@@ -60,6 +60,9 @@ async function framing(
       verify: async () => {
         throw new Error('Invalid frame reached verification');
       },
+      claim: async () => {
+        throw new Error('Invalid frame reached verification');
+      },
     },
     approve: async () => {
       approvals++;
@@ -115,6 +118,7 @@ void test('the next declared block is checked against the remaining transcript b
       cumulativeAtomic: amount,
     },
     terminal: null,
+    salt: null,
   };
   const digest = await sessionBlockDigest(checkpoint);
   const ack = {

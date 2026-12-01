@@ -11,6 +11,7 @@ import {
   BATCH_METHODS,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type PaymentSessionTerms,
@@ -241,4 +242,56 @@ void test('the first lost OPEN acknowledgment retains its host until a proved au
     signal,
   );
   assert.equal(dispose.mock.callCount(), 1);
+});
+
+void test('a seller with long requests off refuses a long PREPARE before touching any session', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  let permits = 0;
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => {
+      permits++;
+      return true;
+    },
+    backend: () => ({
+      inspect: async () => undefined,
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    longRequests: false,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  const prepare = async (agentLimits: boolean) =>
+    parseBatchChannelRequest({
+      version: BATCH_CHANNEL.version,
+      requestId: '34'.repeat(16),
+      method: BATCH_METHODS.PREPARE,
+      params: {
+        terms: rig.terms,
+        quote: await offers.quote(1),
+        ...(agentLimits && { agentLimits: true }),
+      },
+    });
+  const signal = new AbortController().signal;
+  await assert.rejects(
+    host.service.exchange(await prepare(true), rig.terms.buyerNodeId, signal),
+    { code: PAID_EXECUTION_CODES.UNSUPPORTED },
+  );
+  assert.equal(permits, 0);
+  const prepared = await host.service.exchange(
+    await prepare(false),
+    rig.terms.buyerNodeId,
+    signal,
+  );
+  assert.ok('terms' in prepared);
 });

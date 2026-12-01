@@ -1,8 +1,14 @@
 // The context a route's sellers accept, read from their verified catalogs and presence (cached snapshots
 // reused) without asking any seller for a quote. /v1/models reports it so agents size prompts.
 import {
+  fallbackPriceCeilings,
+  type BuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import {
   announcedContext,
   listedContexts,
+  listedFree,
   type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
@@ -14,44 +20,98 @@ import {
   type FreeSelectionOptions,
   type PreparedSelection,
 } from './free-selection';
-import { verifyBuyerIdentity } from './identity';
+import { buyerIdentityVerification } from './identity';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { openDiscoveryRequest } from './quote-selection';
 import { verifiedSnapshots } from './selection';
-import type { StaticControlSeller } from './selection-config';
+import type {
+  BuyerSelectionConfig,
+  StaticControlSeller,
+} from './selection-config';
+import { referencePrices } from './session-routing';
 
+export interface RouteLimits {
+  contextTokens: number;
+  paidOnly: boolean;
+}
 // What reports a route's context; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   model: Route,
   signal: AbortSignal,
-) => Promise<number | undefined>;
+) => Promise<RouteLimits | undefined>;
 
 // The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
 // prices, and, with open discovery, sellers found in the index at the authorized ceilings.
-export function routeContextTokens(input: {
+export function routeLimits(input: {
   request: SellerRequest;
   sellers: readonly KnownSeller[];
   configured: ReadonlySet<string>;
   open: boolean;
   paidAuto?: boolean;
+  pinned?: string;
+  fallback?: BuyerRoutingPolicy;
   now: number;
-}) {
+}): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
     input.configured.has(seller.catalog.nodeId);
-  return announcedContext([
-    ...listedContexts({
+  const reached = (sellers: readonly KnownSeller[]) => [
+    {
       request: input.request,
-      sellers: input.sellers.filter(isConfigured),
+      sellers: sellers.filter(isConfigured),
       now: input.now,
-    }),
+    },
     ...(input.open
-      ? listedContexts({
-          request: openDiscoveryRequest(input.request, input.paidAuto),
-          sellers: input.sellers.filter((seller) => !isConfigured(seller)),
-          now: input.now,
-        })
+      ? [
+          {
+            request: openDiscoveryRequest(input.request, input.paidAuto),
+            sellers: sellers.filter((seller) => !isConfigured(seller)),
+            now: input.now,
+          },
+        ]
       : []),
+  ];
+  const pinned = input.pinned
+    ? input.sellers.filter((seller) => seller.catalog.nodeId === input.pinned)
+    : input.sellers;
+  const ceilings =
+    input.fallback &&
+    pinned[0] &&
+    fallbackPriceCeilings(
+      input.fallback,
+      referencePrices(pinned[0].catalog, input.request, input.now),
+      input.request.priceCeilings,
+    );
+  const replacements = ceilings
+    ? listedContexts({
+        request: { ...input.request, priceCeilings: ceilings },
+        sellers: input.sellers.filter(isConfigured),
+        now: input.now,
+      })
+    : [];
+  const contextTokens = announcedContext([
+    ...reached(pinned).flatMap(listedContexts),
+    ...replacements,
   ]);
+  return contextTokens === undefined
+    ? undefined
+    : { contextTokens, paidOnly: !reached(pinned).some(listedFree) };
+}
+
+export function routeReach(
+  config: Pick<BuyerSelectionConfig, 'discovery' | 'session' | 'routing'>,
+) {
+  const router = config.session?.totalDepositAtomic !== undefined;
+  return {
+    open:
+      config.discovery?.open === true &&
+      (!router || config.discovery.paidAuto === true),
+    fallback:
+      router &&
+      config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
+      config.routing.allowPinnedFallback
+        ? config.routing
+        : undefined,
+  };
 }
 
 export async function routeContext(
@@ -61,8 +121,9 @@ export async function routeContext(
   signal: AbortSignal,
 ) {
   const now = options.now ?? Date.now;
-  const verifyIdentity = (seller: StaticControlSeller, query?: AbortSignal) =>
-    verifyBuyerIdentity(prepared.identity, seller, query);
+  const { verifyIdentity, verifyIdentities } = buyerIdentityVerification(
+    prepared.identity,
+  );
   const request = routedRequest(prepared.config.request, model);
   const open = prepared.config.discovery?.open === true;
   const config = await withDiscovered(
@@ -74,7 +135,13 @@ export async function routeContext(
         ? openDiscoveryRequest(request, prepared.config.discovery?.paidAuto)
         : request,
     ),
-    { fetch: options.fetch ?? globalThis.fetch, now, signal, verifyIdentity },
+    {
+      fetch: options.fetch ?? globalThis.fetch,
+      now,
+      signal,
+      verifyIdentity,
+      verifyIdentities,
+    },
     // With open discovery, every seller the index lists is read too (a desktop buyer configures none).
     open ? new Set() : undefined,
   );
@@ -91,12 +158,13 @@ export async function routeContext(
     },
     signal,
   );
-  return routeContextTokens({
+  return routeLimits({
     request,
     sellers,
     configured: new Set(prepared.config.sellers.map((seller) => seller.nodeId)),
-    open,
+    ...routeReach(prepared.config),
     paidAuto: prepared.config.discovery?.paidAuto,
+    pinned: prepared.config.pinnedNodeId,
     now: now(),
   });
 }
@@ -111,7 +179,7 @@ export function cachedRouteContext(
 ): RouteContext {
   const entries = new Map<
     string,
-    { at: number; context: Promise<number | undefined> }
+    { at: number; context: Promise<RouteLimits | undefined> }
   >();
   return (model, signal) => {
     const key = JSON.stringify([model.selection, model.maxTokens]);

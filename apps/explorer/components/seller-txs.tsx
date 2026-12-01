@@ -4,7 +4,10 @@ import { HELP_TEXT } from '../lib/config';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestTimeZone } from '../lib/request-time-zone';
 import { sellerProfile } from '../lib/seller-profile';
+import { cx } from './board/cx';
+import { SURFACE } from './board/styles';
 import { TX_AMOUNT_HEAD, TxLine } from './channel-txs';
 import { Pager } from './pager';
 import {
@@ -19,7 +22,7 @@ const TITLE = 'Channel transactions';
 const ANCHORS = [PAGING.anchors.transactions];
 const NO_OWNERS = new Map<string, never>();
 const HEAD = [
-  { label: 'Time (UTC)' },
+  { label: 'Time' },
   prefixedColumn('Type', 'operation'),
   ...TX_AMOUNT_HEAD,
   { label: 'Transaction' },
@@ -30,7 +33,7 @@ function Note({ children }: { children: string }) {
   return (
     <>
       <SectionTitle id={PAGING.anchors.transactions} title={TITLE} />
-      <div className="rounded-xl border border-line bg-panel p-5 text-sm text-muted">
+      <div className={cx(SURFACE.panel, 'p-5 text-sm text-muted')}>
         {children}
       </div>
     </>
@@ -54,7 +57,10 @@ export async function SellerTxs({
         the discovery index publishes only while the seller is online.
       </Note>
     );
-  const page = await getTransactionTable(query, profile.owner);
+  const [page, { format }] = await Promise.all([
+    getTransactionTable(query, profile.owner),
+    requestTimeZone(),
+  ]);
   if (page.error) return <Unavailable title={TITLE} anchors={ANCHORS} />;
   return (
     <>
@@ -84,7 +90,7 @@ export async function SellerTxs({
         )}
         {page.transactions.map((tx) => {
           const row = txRow(tx, NO_OWNERS, page.treasury);
-          return <TxLine key={row.key} row={row} />;
+          return <TxLine key={row.key} row={row} format={format} />;
         })}
       </Table>
     </>
