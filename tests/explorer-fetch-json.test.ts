@@ -101,5 +101,21 @@ void test('an oversized body stream is cancelled rather than drained', async () 
     })) as typeof fetch;
   await assert.rejects(fetchJson('https://up.test/x', 'test'), /size/);
   assert.ok(cancels >= 1);
-  assert.ok(pulls <= 3);
+  assert.equal(pulls, 2);
+});
+
+void test('the stats reader admits responses beyond the default cap through its own bound', async () => {
+  const { readWindow } = await import('@gyblos/explorer/stats-window');
+  const { rollingWindow } = await import('@gyblos/explorer/range');
+  const padded = `{"pad":"${'0'.repeat(1_500_000)}"}`;
+  serve(padded);
+  const window = rollingWindow(7, Date.parse('2026-11-28T06:10:00Z'), 'UTC');
+  await assert.rejects(
+    readWindow('models', window),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.ok(!/size/.test(error.message));
+      return true;
+    },
+  );
 });
