@@ -1,0 +1,58 @@
+import {
+  DEVNET_RPC_URL,
+  MAINNET_RPC_URL,
+  SOLANA_DEVNET_CAIP2,
+  SOLANA_MAINNET_CAIP2,
+  USDC_DEVNET_ADDRESS,
+  USDC_MAINNET_ADDRESS,
+} from '@x402/svm';
+
+import {
+  IDENTITY_REGISTRY_DEVNET,
+  IDENTITY_REGISTRY_MAINNET,
+} from './identity';
+import {
+  CHANNEL_PROGRAM,
+  DEVNET_GENESIS,
+  DEVNET_GYBLOS_TREASURY,
+  SOLANA_NETWORKS,
+  type SolanaNetwork,
+} from './network';
+
+export { SOLANA_NETWORKS, type SolanaNetwork } from './network';
+
+export const SOLANA_CHAINS = {
+  [SOLANA_NETWORKS.DEVNET]: {
+    network: SOLANA_NETWORKS.DEVNET,
+    caip2: SOLANA_DEVNET_CAIP2,
+    genesis: DEVNET_GENESIS,
+    usdc: USDC_DEVNET_ADDRESS,
+    rpcUrl: DEVNET_RPC_URL,
+    channelProgram: CHANNEL_PROGRAM,
+    identityRegistry: IDENTITY_REGISTRY_DEVNET,
+    feeTreasury: DEVNET_GYBLOS_TREASURY,
+  },
+  [SOLANA_NETWORKS.MAINNET]: {
+    network: SOLANA_NETWORKS.MAINNET,
+    caip2: SOLANA_MAINNET_CAIP2,
+    genesis: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+    usdc: USDC_MAINNET_ADDRESS,
+    rpcUrl: MAINNET_RPC_URL,
+    channelProgram: CHANNEL_PROGRAM,
+    identityRegistry: IDENTITY_REGISTRY_MAINNET,
+    feeTreasury: DEVNET_GYBLOS_TREASURY,
+  },
+} as const;
+export type SolanaChain = (typeof SOLANA_CHAINS)[SolanaNetwork];
+
+export function solanaChain(network: SolanaNetwork): SolanaChain {
+  return SOLANA_CHAINS[network];
+}
+
+export function chainForCaip2(caip2: string): SolanaChain | undefined {
+  return Object.values(SOLANA_CHAINS).find((chain) => chain.caip2 === caip2);
+}
+
+export function gyblosFeeTreasury(caip2: string): string | undefined {
+  return chainForCaip2(caip2)?.feeTreasury;
+}

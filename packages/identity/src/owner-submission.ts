@@ -16,9 +16,10 @@ import {
   type SolanaRpcApi,
 } from '@solana/kit';
 
-import { DEVNET_GENESIS, FINALIZED_COMMITMENT } from '@gyblos/config';
+import { FINALIZED_COMMITMENT } from '@gyblos/config';
 
 import {
+  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_RESOLUTION_LIMITS,
   LIMITS,
   OWNER_REGISTRATION_LIMITS,
@@ -26,6 +27,7 @@ import {
   REGISTRATION_ERROR_LIMITS,
   REGISTRATION_FINAL_FAILURES,
   REGISTRATION_INSTRUCTION_FAILURES,
+  type IdentityRegistry,
 } from './constants';
 import { expiredOwnerRegistration } from './owner-recovery';
 import type { OwnerRegistration } from './owner-registration';
@@ -143,6 +145,7 @@ export async function checkOwnerRegistration(input: {
   lastValidBlockHeight: bigint;
   attempt?: { asset: Address; blockhash: Blockhash };
   timeoutMs?: number;
+  registry?: IdentityRegistry;
 }): Promise<OwnerRegistrationSubmission> {
   const unknown = { status: OWNER_REGISTRATION_STATUS.UNKNOWN };
   const rpc = input.rpc;
@@ -150,6 +153,7 @@ export async function checkOwnerRegistration(input: {
   const lastValidBlockHeight = input.lastValidBlockHeight;
   const attempt = input.attempt ? { ...input.attempt } : undefined;
   const timeoutMs = input.timeoutMs ?? OWNER_REGISTRATION_LIMITS.checkTimeoutMs;
+  const { genesis, program } = input.registry ?? DEVNET_IDENTITY_REGISTRY;
   if (
     lastValidBlockHeight < 0n ||
     !Number.isSafeInteger(timeoutMs) ||
@@ -163,7 +167,7 @@ export async function checkOwnerRegistration(input: {
       (await bounded(
         () => rpc.getGenesisHash().send({ abortSignal: signal }),
         signal,
-      )) !== DEVNET_GENESIS
+      )) !== genesis
     )
       return unknown;
     const result = await readStatus(rpc, transactionSignature, signal);
@@ -177,6 +181,7 @@ export async function checkOwnerRegistration(input: {
           lastValidBlockHeight,
           attempt,
           signal,
+          program,
         }),
       signal,
     );
@@ -190,9 +195,11 @@ export async function submitOwnerRegistration(input: {
   rpc: Rpc<SolanaRpcApi>;
   prepared: PreparedOwnerRegistration;
   timeoutMs?: number;
+  registry?: IdentityRegistry;
 }): Promise<OwnerRegistrationSubmission> {
   const unknown = { status: OWNER_REGISTRATION_STATUS.UNKNOWN };
   const { rpc } = input;
+  const { genesis } = input.registry ?? DEVNET_IDENTITY_REGISTRY;
   const prepared = { ...input.prepared };
   const timeoutMs = input.timeoutMs ?? IDENTITY_RESOLUTION_LIMITS.timeoutMs;
   if (
@@ -217,7 +224,7 @@ export async function submitOwnerRegistration(input: {
       (await bounded(
         () => rpc.getGenesisHash().send({ abortSignal: signal }),
         signal,
-      )) !== DEVNET_GENESIS
+      )) !== genesis
     )
       return unknown;
     const returned = await bounded(

@@ -1,5 +1,3 @@
-// Prepares candidate USDC buyer terms and keeps mainnet payments disabled. A syntactically valid
-// treasury is not proof that the address is the founder-approved multisig.
 import { isAddress } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2, USDC_MAINNET_ADDRESS } from '@x402/svm';
 
@@ -7,6 +5,11 @@ import { PROTOCOL_FEE } from '@gyblos/config';
 import { isMainnetPilotDepositAllowed } from '@gyblos/core/mainnet-pilot';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
+import {
+  SESSION_CODES,
+  sessionFail,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import type { UptoBuyerPolicy } from './client';
 
@@ -41,8 +44,11 @@ export function mainnetPilotBuyerPolicy(input: {
   };
 }
 
-// This is a code-level lock, not an environment flag. Enabling mainnet requires a reviewed change.
-export function assertPaymentNetworkEnabled(network: string): void {
-  if (network === SOLANA_MAINNET_CAIP2)
-    throw new PaymentError(PAYMENT_ERROR_CODES.UNTRUSTED_TERMS);
+export function assertMainnetPilotSession(
+  terms: Pick<PaymentSessionTerms, 'network' | 'mint' | 'depositAtomic'>,
+): void {
+  if (terms.network !== SOLANA_MAINNET_CAIP2) return;
+  if (terms.mint !== USDC_MAINNET_ADDRESS) sessionFail(SESSION_CODES.BINDING);
+  if (!isMainnetPilotDepositAllowed(terms.depositAtomic))
+    sessionFail(SESSION_CODES.LIMIT);
 }

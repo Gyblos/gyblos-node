@@ -45,6 +45,7 @@ export async function offerControlFixture() {
     owner,
     nodeId: node.catalog.nodeId,
     nodeSigner: node.signer,
+    network: DEVNET,
     mint: PUBLIC_TEST_OWNER,
     payTo: owner.address,
     feePayer: owner.address,

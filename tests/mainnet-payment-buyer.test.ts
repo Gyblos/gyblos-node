@@ -1,4 +1,3 @@
-// Mainnet remains locked and caller mutation cannot change the verified buyer policy or verifier.
 import assert from 'node:assert/strict';
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -34,7 +33,7 @@ const code = (expected: string) => (error: unknown) =>
 const memory = () =>
   memoryJournal(newLedger(NOW), JOURNAL_FAULTS.NONE, () => NOW);
 
-void test('mainnet buyer is disabled before journal writes or signatures', async () => {
+void test('a mainnet buyer outside the pilot terms is refused before journal writes or signatures', async () => {
   const journal = memory();
   const { options, counter } = await buyer(journal);
   assert.throws(
@@ -49,7 +48,7 @@ void test('mainnet buyer is disabled before journal writes or signatures', async
   assert.equal(counter.signed, 0);
 });
 
-void test('mainnet buyer stack refuses before creating a journal or calling RPC', () =>
+void test('a mainnet buyer stack outside the pilot terms refuses before creating a journal or calling RPC', () =>
   withRoot(async (root) => {
     const { options } = await buyer(memory());
     const paths = buyerJournalPathsIn({ GYBLOS_HOME: root });

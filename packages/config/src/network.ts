@@ -3,6 +3,13 @@ export const DEVNET = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1' as const;
 
 export const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 
+export const SOLANA_NETWORKS = {
+  DEVNET: 'devnet',
+  MAINNET: 'mainnet',
+} as const;
+export type SolanaNetwork =
+  (typeof SOLANA_NETWORKS)[keyof typeof SOLANA_NETWORKS];
+
 export const CHANNEL_PROGRAM = 'CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX';
 
 export const DEVNET_USDC = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
@@ -29,8 +36,6 @@ export const BUYER_RELAY_ONLY_ENV = 'GYBLOS_BUYER_RELAY_ONLY' as const;
 export const DEVNET_TREASURY_OWNER =
   '4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap';
 
-// Gyblos's devnet fee treasury: a public test wallet, devnet only. Its key is held privately by the
-// founder outside any repository; the address is public on purpose.
 export const DEVNET_GYBLOS_TREASURY =
   '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
 
@@ -40,5 +45,4 @@ export const DEVNET_GYBLOS_TREASURY =
 export const PROTOCOL_FEE = {
   // 4% (founder, 2026-11-10; was 3%).
   bps: 400,
-  treasury: DEVNET_GYBLOS_TREASURY,
 } as const;

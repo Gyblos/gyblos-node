@@ -3,8 +3,6 @@ import type { PaymentRequirements } from '@x402/core/types';
 import {
   BATCH_SETTLEMENT_SCHEME,
   isBatchFacilitatorPayload,
-  SOLANA_DEVNET_CAIP2,
-  SOLANA_TESTNET_CAIP2,
   TOKEN_PROGRAM_ADDRESS,
 } from '@x402/svm';
 
@@ -44,8 +42,10 @@ import type { BatchRecord } from './batch-session-types';
 import {
   BATCH_BLOCK_STATE,
   BATCH_RENEWAL_STATE,
+  SESSION_NETWORKS,
   UPTO_BUYER_DISTINCT_PARTIES,
 } from './constants';
+import { assertMainnetPilotSession } from './mainnet';
 
 export function atomic(value: unknown): string {
   return controlAtomic(value);
@@ -96,13 +96,12 @@ export function termsFor(value: unknown): PaymentSessionTerms {
       UPTO_BUYER_DISTINCT_PARTIES
   )
     sessionFail();
+  assertMainnetPilotSession(terms);
   return terms;
 }
-function network(value: unknown) {
-  if (value === SOLANA_DEVNET_CAIP2 || value === SOLANA_TESTNET_CAIP2)
-    return value;
-  return sessionFail(SESSION_CODES.BINDING);
-}
+const network = (value: unknown) =>
+  SESSION_NETWORKS.find((known) => known === value) ??
+  sessionFail(SESSION_CODES.BINDING);
 export function requestFor(value: unknown): SessionRequest {
   const row = controlObject(value, ['requestId', 'requestDigest', 'maxAtomic']);
   return {

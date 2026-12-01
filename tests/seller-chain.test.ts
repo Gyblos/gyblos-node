@@ -9,7 +9,13 @@ import test from 'node:test';
 
 import { generateKeyPairSigner } from '@solana/kit';
 
-import { DEVNET, DEVNET_GENESIS, PROTOCOL_FEE } from '@gyblos/config';
+import {
+  DEVNET,
+  DEVNET_GENESIS,
+  DEVNET_GYBLOS_TREASURY,
+  PROTOCOL_FEE,
+} from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/chain';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, setupRole } from '@gyblos/node/roles';
@@ -32,6 +38,7 @@ async function withHome(run: (home: string) => Promise<void>) {
 }
 
 const address = async () => (await generateKeyPairSigner()).address;
+const ON_DEVNET = { network: SOLANA_NETWORKS.DEVNET };
 
 void test('a new seller prepares channel payout accounts for its own keys and fee', () =>
   withHome(async () => {
@@ -45,7 +52,7 @@ void test('a new seller prepares channel payout accounts for its own keys and fe
     const payments = await sellerChainPayments(
       async () => DEVNET_GENESIS,
       chain.rpc,
-    )(role);
+    )(role, ON_DEVNET);
     try {
       assert.equal(chain.sent.length, 1);
       assert.deepEqual(payments.description, {
@@ -55,7 +62,7 @@ void test('a new seller prepares channel payout accounts for its own keys and fe
         feePayer: role.facilitator,
         authorizer: role.authorizer,
         protocolFeeBps: PROTOCOL_FEE.bps,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
       });
     } finally {
       await payments.close();
@@ -70,7 +77,10 @@ void test('a seller role without payment fields (earlier free setup) cannot sell
     const { authorizer, facilitator, payTo, ...role } = loaded;
     void [authorizer, facilitator, payTo];
     await assert.rejects(
-      sellerChainPayments(async () => DEVNET_GENESIS, offline().rpc)(role),
+      sellerChainPayments(async () => DEVNET_GENESIS, offline().rpc)(
+        role,
+        ON_DEVNET,
+      ),
       (error) =>
         error instanceof NodeError &&
         error.code === NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING,
@@ -91,7 +101,7 @@ void test('a role whose RPC is not devnet, or cannot answer, never opens payment
       },
     ])
       await assert.rejects(
-        sellerChainPayments(genesis, offline().rpc)(role),
+        sellerChainPayments(genesis, offline().rpc)(role, ON_DEVNET),
         (error) =>
           error instanceof NodeError &&
           error.code === NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH,
@@ -100,7 +110,7 @@ void test('a role whose RPC is not devnet, or cannot answer, never opens payment
     const payments = await sellerChainPayments(
       async () => DEVNET_GENESIS,
       offline().rpc,
-    )(role);
+    )(role, ON_DEVNET);
     await payments.close();
   }));
 
@@ -115,14 +125,17 @@ void test('a seller whose payout, fee or fee payer token account cannot be creat
       sellerChainPayments(
         async () => DEVNET_GENESIS,
         offline({ missing: true, refuse: true }).rpc,
-      )(role),
+      )(role, ON_DEVNET),
       (error) =>
         error instanceof NodeError &&
         error.code === NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE,
     );
     // Nothing was left open: the payments directory holds no ledger lock.
     await (
-      await sellerChainPayments(async () => DEVNET_GENESIS, offline().rpc)(role)
+      await sellerChainPayments(async () => DEVNET_GENESIS, offline().rpc)(
+        role,
+        ON_DEVNET,
+      )
     ).close();
   }));
 
@@ -133,10 +146,10 @@ void test('a changed seller fee payer is refused before preparing any payout acc
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     const chain = offline({ missing: true });
     await assert.rejects(
-      sellerChainPayments(
-        async () => DEVNET_GENESIS,
-        chain.rpc,
-      )({ ...role, facilitator: await address() }),
+      sellerChainPayments(async () => DEVNET_GENESIS, chain.rpc)(
+        { ...role, facilitator: await address() },
+        ON_DEVNET,
+      ),
       { code: NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID },
     );
     assert.equal(chain.sent.length, 0);

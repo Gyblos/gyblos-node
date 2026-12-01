@@ -23,13 +23,17 @@ import {
   signTransactionMessageWithSigners,
 } from '@solana/kit';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import {
   buildOwnerRegistration,
   checkOwnerRegistration,
   IdentityError,
 } from '@gyblos/identity';
-import { OWNER_REGISTRATION_STATUS } from '@gyblos/identity/constants';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  OWNER_REGISTRATION_STATUS,
+} from '@gyblos/identity/constants';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import { sellerRegistrationOperations } from '@gyblos/node/seller-registration';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
@@ -119,6 +123,7 @@ void test('registration fix: an existing verified asset for the same owner and N
       agentWallet: owner.address,
     });
     const operations = sellerRegistrationOperations({
+      network: SOLANA_NETWORKS.DEVNET,
       rpc: fake.rpc,
       environment: {},
       role: {
@@ -156,6 +161,7 @@ void test('registration fix: a signed non-registration wire cannot be persisted 
   const state = await openSellerRegistrationState(
     { GYBLOS_HOME: root },
     { owner: owner.address, nodeId: '01'.repeat(32) },
+    DEVNET_IDENTITY_REGISTRY,
   );
   try {
     await state.create(assetSecret);

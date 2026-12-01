@@ -21,13 +21,14 @@ import {
   utf8,
 } from './bytes';
 import {
-  DEVNET_REGISTRY,
+  DEVNET_IDENTITY_REGISTRY,
   ED25519_LAYOUT,
   IDENTITY_ERROR_CODES,
   INSTRUCTION_DISCRIMINATORS,
   LIMITS,
   PROGRAMS,
   WALLET_SET_MESSAGE_PREFIX,
+  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import { findAgentAddress, findMetadataAddress, metadataKeyHash } from './pda';
@@ -79,17 +80,18 @@ export async function registerInstruction(
   owner: TransactionSigner,
   asset: TransactionSigner,
   agentUri: string,
+  registry: IdentityRegistry = DEVNET_IDENTITY_REGISTRY,
 ): Promise<RegistryInstruction> {
   assertByteLength('agentUri', utf8(agentUri), LIMITS.uriBytes);
   const atomEnabled = false;
   return {
-    programAddress: PROGRAMS.registry,
+    programAddress: registry.program,
     accounts: [
-      readonlyMeta(DEVNET_REGISTRY.rootConfig),
-      readonlyMeta(DEVNET_REGISTRY.registryConfig),
-      writableMeta(await findAgentAddress(asset.address)),
+      readonlyMeta(registry.rootConfig),
+      readonlyMeta(registry.registryConfig),
+      writableMeta(await findAgentAddress(asset.address, registry.program)),
       signerMeta(asset),
-      writableMeta(DEVNET_REGISTRY.collection),
+      writableMeta(registry.collection),
       signerMeta(owner),
       readonlyMeta(PROGRAMS.system),
       readonlyMeta(PROGRAMS.mplCore),
@@ -107,15 +109,16 @@ export async function setMetadataInstruction(
   asset: Address,
   key: string,
   value: Uint8Array,
+  program: Address = PROGRAMS.registry,
 ): Promise<RegistryInstruction> {
   assertByteLength('metadata key', utf8(key), LIMITS.metadataKeyBytes);
   assertByteLength('metadata value', value, LIMITS.metadataValueBytes);
   const immutable = false;
   return {
-    programAddress: PROGRAMS.registry,
+    programAddress: program,
     accounts: [
-      writableMeta(await findMetadataAddress(asset, key)),
-      readonlyMeta(await findAgentAddress(asset)),
+      writableMeta(await findMetadataAddress(asset, key, program)),
+      readonlyMeta(await findAgentAddress(asset, program)),
       readonlyMeta(asset),
       signerMeta(owner),
       readonlyMeta(PROGRAMS.system),
@@ -184,6 +187,7 @@ export async function setAgentWalletInstructions(
   asset: Address,
   wallet: DetachedSigner,
   deadline: bigint,
+  program: Address = PROGRAMS.registry,
 ): Promise<[Instruction, RegistryInstruction]> {
   const walletBytes = new Uint8Array(ADDRESS_ENCODER.encode(wallet.address));
   const message = walletSetMessage(
@@ -198,14 +202,14 @@ export async function setAgentWalletInstructions(
     message,
   );
   const setWallet: RegistryInstruction = {
-    programAddress: PROGRAMS.registry,
+    programAddress: program,
     accounts: [
       {
         address: owner.address,
         role: AccountRole.READONLY_SIGNER,
         signer: owner,
       },
-      writableMeta(await findAgentAddress(asset)),
+      writableMeta(await findAgentAddress(asset, program)),
       readonlyMeta(asset),
       readonlyMeta(PROGRAMS.instructionsSysvar),
     ],

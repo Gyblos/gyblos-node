@@ -48,6 +48,7 @@ export interface BindingClaim {
   asset: Address;
   owner: Address;
   sequence: bigint;
+  program?: Address;
 }
 
 function bindingError(message: string): IdentityError {
@@ -110,7 +111,7 @@ export function bindingMessage(
   return concatBytes([
     utf8(BINDING_LAYOUTS[version].domain),
     ...signed,
-    addressBytes(PROGRAMS.registry),
+    addressBytes(claim.program ?? PROGRAMS.registry),
     addressBytes(claim.asset),
     addressBytes(claim.owner),
   ]);
@@ -197,6 +198,7 @@ export function verifyNodeBinding(
   binding: NodeBinding,
   asset: Address,
   owner: Address,
+  program: Address = PROGRAMS.registry,
 ): Promise<boolean> {
   return verifyNodeSignature(
     binding.nodeId,
@@ -204,6 +206,7 @@ export function verifyNodeBinding(
       asset,
       owner,
       sequence: binding.sequence,
+      program,
     }),
     binding.signature,
   );

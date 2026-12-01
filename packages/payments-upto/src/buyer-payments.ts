@@ -26,7 +26,7 @@ import {
   type UptoBuyerPolicy,
 } from './client';
 import type { UptoLedgerPaths } from './file-ledger';
-import { assertPaymentNetworkEnabled } from './mainnet';
+import { assertMainnetPilotDeposit } from './mainnet';
 import { rateLimitedSolanaRpc } from './rpc-rate-limit';
 import type { UptoChannelSettings } from './terms';
 
@@ -64,11 +64,11 @@ export async function openUptoBuyerPayments(
   const payerAddress = options.payer.address;
   const injectedObservationRpc = options.observationRpc;
   const rpcUrl = options.rpcUrl;
-  assertPaymentNetworkEnabled(policy.network);
   const now = options.now ?? Date.now;
   const network = policy.network;
   if (!caip(network))
     throw new PaymentError(PAYMENT_ERROR_CODES.UNTRUSTED_TERMS);
+  assertMainnetPilotDeposit(policy);
   const journal = await openUptoBuyerJournal({ paths: options.paths, now });
   const useConfiguredRpc = options.rpc === undefined;
   const rpc = options.rpc ?? rateLimitedSolanaRpc(rpcUrl);

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/constants';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
 
 void test('registration state is private, locked and retains one asset across restart', async () => {
@@ -25,22 +26,40 @@ void test('registration state is private, locked and retains one asset across re
     ...Buffer.from(key.x, 'base64url'),
   ];
   try {
-    const state = await openSellerRegistrationState(environment, identity);
+    const state = await openSellerRegistrationState(
+      environment,
+      identity,
+      DEVNET_IDENTITY_REGISTRY,
+    );
     assert.ok(state);
     assert.equal(await state.read(), undefined);
     await state.create(secret);
-    await assert.rejects(openSellerRegistrationState(environment, identity));
+    await assert.rejects(
+      openSellerRegistrationState(
+        environment,
+        identity,
+        DEVNET_IDENTITY_REGISTRY,
+      ),
+    );
     const path = join(root, 'seller', 'registration-8004-v1.json');
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     await state.close();
-    const reopened = await openSellerRegistrationState(environment, identity);
+    const reopened = await openSellerRegistrationState(
+      environment,
+      identity,
+      DEVNET_IDENTITY_REGISTRY,
+    );
     assert.deepEqual((await reopened.read())?.assetSecret, secret);
     await assert.rejects(reopened.create(secret));
     await reopened.close();
-    const foreign = await openSellerRegistrationState(environment, {
-      ...identity,
-      nodeId: '02'.repeat(32),
-    });
+    const foreign = await openSellerRegistrationState(
+      environment,
+      {
+        ...identity,
+        nodeId: '02'.repeat(32),
+      },
+      DEVNET_IDENTITY_REGISTRY,
+    );
     await assert.rejects(foreign.read());
     await foreign.close();
   } finally {

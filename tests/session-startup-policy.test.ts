@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { SOLANA_MAINNET_CAIP2, SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+
 import { PROTOCOL_FEE } from '@gyblos/config';
+import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import {
+  checkChannelAuthority,
   parseBuyerSessionPolicy,
   sessionTerms,
+  UnsentChannelLimitError,
 } from '@gyblos/node/session-policy';
 import {
   BATCH_CHANNEL,
@@ -61,7 +66,7 @@ void test('session terms use explicit deposit/lifetime and canonical network fee
   assert.equal(terms.depositAtomic, '1000');
   assert.equal(terms.expiresAt, signed.offer.issuedAt + 3600000);
   assert.equal(terms.protocolFeeBps, PROTOCOL_FEE.bps);
-  assert.equal(terms.treasury, PROTOCOL_FEE.treasury);
+  assert.equal(terms.treasury, gyblosFeeTreasury(signed.offer.network));
   assert.equal(terms.buyerNodeId, signed.offer.buyerNodeId);
   assert.equal(terms.sellerNodeId, signed.offer.nodeId);
 });
@@ -122,4 +127,47 @@ void test('a same-seller renewal budget preserves the per-channel cap and exclud
     assert.throws(() => parseBuyerSessionPolicy({ ...input, ...patch }), {
       code: SESSION_CODES.INVALID,
     });
+});
+
+void test('session terms take the fee treasury of the quoted network and refuse a network without one', async () => {
+  const signed = await quote();
+  const policy = {
+    depositAtomic: '1000',
+    lifetimeMs: 3600000,
+    withdrawDelaySeconds: 900,
+  };
+  const on = (network: string) => ({
+    ...signed,
+    offer: { ...signed.offer, network },
+  });
+  assert.equal(
+    sessionTerms(on(SOLANA_MAINNET_CAIP2), policy, signed.offer.issuedAt)
+      .treasury,
+    gyblosFeeTreasury(SOLANA_MAINNET_CAIP2),
+  );
+  assert.throws(
+    () => sessionTerms(on(SOLANA_TESTNET_CAIP2), policy, signed.offer.issuedAt),
+    { code: SESSION_CODES.BINDING },
+  );
+});
+
+void test('a channel whose treasury is not its network fee treasury is never used', async () => {
+  const signed = await quote();
+  const policy = {
+    depositAtomic: '1000',
+    lifetimeMs: 3600000,
+    withdrawDelaySeconds: 900,
+  };
+  const now = signed.offer.issuedAt;
+  const terms = sessionTerms(signed, policy, now);
+  checkChannelAuthority(policy, terms, '0', now, signed.offer.nodeId);
+  for (const changed of [
+    { ...terms, network: SOLANA_TESTNET_CAIP2 },
+    { ...terms, treasury: terms.payTo },
+  ])
+    assert.throws(
+      () =>
+        checkChannelAuthority(policy, changed, '0', now, signed.offer.nodeId),
+      (error) => error instanceof UnsentChannelLimitError,
+    );
 });

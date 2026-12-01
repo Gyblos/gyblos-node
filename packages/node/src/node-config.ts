@@ -4,6 +4,8 @@ import { open } from 'node:fs/promises';
 
 import { parse, TomlError } from 'smol-toml';
 
+import type { SolanaNetwork } from '@gyblos/config/network';
+
 import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
@@ -54,7 +56,7 @@ export type { NodeOffer, OfferModel, OfferPricing } from './node-config-offers';
 export interface NodeConfig {
   version: typeof NODE_CONFIG_VERSION;
   node: {
-    network: typeof NODE_NETWORKS.DEVNET;
+    network: SolanaNetwork;
     // Same meaning as GYBLOS_HOME: relative paths resolve against the working directory.
     dataDir?: string;
     payoutWallet?: string;
@@ -144,11 +146,10 @@ function readVersion(owner: Record<string, unknown>, issues: IssueList) {
 function readNetwork(value: unknown, path: ConfigPath, issues: IssueList) {
   if (typeof value !== 'string')
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
-  if (value === NODE_NETWORKS.MAINNET)
-    return issues.add(NODE_CONFIG_ISSUE_CODES.MAINNET_UNSUPPORTED, path);
-  if (value !== NODE_NETWORKS.DEVNET)
-    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path);
-  return NODE_NETWORKS.DEVNET;
+  return (
+    Object.values(NODE_NETWORKS).find((network) => network === value) ??
+    issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path)
+  );
 }
 
 function readNode(

@@ -27,7 +27,6 @@ import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import type { UptoBuyerWithdrawStep } from './buyer-withdraw';
 import { WITHDRAW_STEPS } from './constants';
-import { assertPaymentNetworkEnabled } from './mainnet';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -64,7 +63,6 @@ export async function recoverBatchBuyer(
       input.policy.mint !== record.terms.mint)
   )
     return sessionFail(SESSION_CODES.BINDING);
-  assertPaymentNetworkEnabled(record.terms.network);
   const common = {
     paths: input.paths,
     terms: record.terms,

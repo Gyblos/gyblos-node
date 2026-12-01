@@ -1,7 +1,7 @@
 // Synthetic conversational peers use the real session journals and loopback RPC, never live payments.
 import assert from 'node:assert/strict';
 
-import { PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { renderChat, renderConversation } from '@gyblos/engine-ollama/model';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
@@ -39,7 +39,7 @@ export async function batchConversation(
     depositAtomic: '10000',
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
     transaction: 'syntheticClose',
   });
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);

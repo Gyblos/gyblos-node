@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
 
-import { PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GYBLOS_TREASURY, PROTOCOL_FEE } from '@gyblos/config';
 import {
   batchPoolPathsIn,
   batchSessionPathsIn,
@@ -43,7 +43,7 @@ for (const blocks of [false, true]) {
         assert.fail('External RPC forbidden'),
       );
       const vm = await nativeVm(() => now, SOLANA_TESTNET_CAIP2, {
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
       });
       const local = sessionNativeRpc(vm);
       const root = await mkdtemp(join(tmpdir(), 'gyb-renewal-native-'));
@@ -57,7 +57,7 @@ for (const blocks of [false, true]) {
         payTo: vm.seller.address,
         feePayer: vm.feePayer.address,
         authorizer: vm.authorizer.address,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
         protocolFeeBps: PROTOCOL_FEE.bps,
         depositAtomic: '20000',
         expiresAt: now + 3_600_000,

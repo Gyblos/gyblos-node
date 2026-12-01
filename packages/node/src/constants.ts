@@ -1,6 +1,7 @@
 // Seller node lifecycle states and the local role-config schema version. Values only; no wallet,
 // network or process actions.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 
@@ -195,8 +196,7 @@ export const SELLER_DAEMON_STATES = {
   FAILED: 'failed',
 } as const;
 
-// Mainnet is recognized only so the validator can refuse it with a specific code.
-export const NODE_NETWORKS = { DEVNET: 'devnet', MAINNET: 'mainnet' } as const;
+export const NODE_NETWORKS = SOLANA_NETWORKS;
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =
   (typeof OFFER_CURRENCIES)[keyof typeof OFFER_CURRENCIES];
@@ -261,7 +261,6 @@ export const NODE_CONFIG_ISSUE_CODES = {
   WRONG_TYPE: 'WRONG_TYPE',
   INVALID_VALUE: 'INVALID_VALUE',
   UNSUPPORTED_VERSION: 'UNSUPPORTED_VERSION',
-  MAINNET_UNSUPPORTED: 'MAINNET_UNSUPPORTED',
   INVALID_ADDRESS: 'INVALID_ADDRESS',
   INVALID_URL: 'INVALID_URL',
   INSECURE_URL: 'INSECURE_URL',

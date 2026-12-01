@@ -1,4 +1,3 @@
-// Connects seller registration to the pinned devnet 8004 reader and owner-funded builder.
 // It never sends anything unless the caller asks to submit a previously persisted attempt.
 import {
   address,
@@ -15,6 +14,7 @@ import {
   TIMEOUTS,
   type HomeEnvironment,
 } from '@gyblos/config';
+import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
 import {
   buildOwnerRegistration,
@@ -29,7 +29,9 @@ import {
 import {
   BINDING_STATUSES,
   IDENTITY_ERROR_CODES,
+  identityRegistry,
   REGISTRATION_DEFAULTS,
+  type IdentityRegistry,
 } from '@gyblos/identity/constants';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 import { createIdentityRegistrationRpc } from '@gyblos/identity/resolution-rpc';
@@ -45,6 +47,7 @@ async function buildRegistration(
   rpc: Rpc<SolanaRpcApi>,
   environment: HomeEnvironment,
   role: SellerRole,
+  registry: IdentityRegistry,
   asset: Parameters<SellerRegistrationOperations['build']>[0],
   onEstimate?: (lamports: bigint) => void,
 ) {
@@ -60,6 +63,7 @@ async function buildRegistration(
     agentUri: REGISTRATION_DEFAULTS.agentUri,
     bindingSequence: BigInt(Date.now()),
     onEstimate,
+    registry,
   }).catch((error: unknown) => {
     if (error instanceof OwnerRegistrationFundsError)
       throw new NodeError(NODE_ERROR_CODES.SELLER_REGISTRATION_FUNDS_REQUIRED, {
@@ -87,13 +91,18 @@ export function sellerRegistrationOperations(input: {
   rpc?: Rpc<SolanaRpcApi>;
   environment: HomeEnvironment;
   role: SellerRole;
+  network: SolanaNetwork;
 }): SellerRegistrationOperations {
   const rpc = input.rpc ?? createIdentityRegistrationRpc(input.role.rpcUrl);
   const environment = { ...input.environment };
   const role = { ...input.role };
+  const registry = identityRegistry(solanaChain(input.network));
   return {
+    registry,
     async lookup(_expectedAsset) {
-      const found = await readRegistryIdentity(rpc, role.nodeId);
+      const found = await readRegistryIdentity(rpc, role.nodeId, {
+        registry,
+      });
       if (found.kind === IDENTITY_LOOKUP_KINDS.MISSING) return false;
       if (
         found.kind !== IDENTITY_LOOKUP_KINDS.BOUND ||
@@ -106,6 +115,7 @@ export function sellerRegistrationOperations(input: {
         {
           commitment: FINALIZED_COMMITMENT,
           signal: AbortSignal.timeout(TIMEOUTS.rpc),
+          registry,
         },
       );
       return actual?.owner === role.owner &&
@@ -116,8 +126,8 @@ export function sellerRegistrationOperations(input: {
         : undefined;
     },
     build: (asset, onEstimate) =>
-      buildRegistration(rpc, environment, role, asset, onEstimate),
-    send: (prepared) => submitOwnerRegistration({ rpc, prepared }),
+      buildRegistration(rpc, environment, role, registry, asset, onEstimate),
+    send: (prepared) => submitOwnerRegistration({ rpc, prepared, registry }),
     check: (prepared) => {
       const message = getCompiledTransactionMessageDecoder().decode(
         getTransactionDecoder().decode(getBase64Encoder().encode(prepared.wire))
@@ -131,6 +141,7 @@ export function sellerRegistrationOperations(input: {
           asset: address(message.staticAccounts[1]!),
           blockhash: blockhash(message.lifetimeToken),
         },
+        registry,
       });
     },
   };

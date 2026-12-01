@@ -28,7 +28,6 @@ import {
   snapshotJournal,
   snapshotJournalEntry,
 } from './journal-network';
-import { assertPaymentNetworkEnabled } from './mainnet';
 import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 
 export type UptoReconcileOutcome =
@@ -92,7 +91,6 @@ export async function observeUptoBuyer(
     journal: snapshotJournal(options.journal),
     rpc: observationRpc(snapshotRpc(options.rpc), signal),
   };
-  assertPaymentNetworkEnabled(fixed.network);
   checkJournalNetwork(fixed.network);
   if (!/^[0-9a-f]{64}$/.test(fixed.requestDigest)) return undefined;
   fixed.signal?.throwIfAborted();
@@ -236,7 +234,6 @@ export async function reconcileUptoBuyer(
   options: UptoReconcileOptions,
 ): Promise<UptoReconcileResult[]> {
   const network = options.network;
-  assertPaymentNetworkEnabled(network);
   const fixed: UptoReconcileOptions = {
     network,
     journal: snapshotJournal(options.journal),

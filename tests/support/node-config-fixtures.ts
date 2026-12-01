@@ -48,6 +48,7 @@ export function offer(fields: {
 
 export const VALID_FIXTURES: readonly { name: string; toml: string }[] = [
   { name: 'minimal', toml: BASE },
+  { name: 'mainnet', toml: BASE.replace('"devnet"', '"mainnet"') },
   {
     name: 'custom model',
     toml:

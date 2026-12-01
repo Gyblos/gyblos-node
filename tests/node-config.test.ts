@@ -133,14 +133,14 @@ void test('a TOML syntax error reports only a line and column', () => {
 void test('several problems are all reported, in document order', () => {
   const issues = issuesOf(
     parseNodeConfig(
-      `version = 2\n[node]\nnetwork = "mainnet"\ntoken = "${FAKE_SECRET}"\n`,
+      `version = 2\n[node]\nnetwork = "testnet"\ntoken = "${FAKE_SECRET}"\n`,
     ),
   );
   assert.deepEqual(
     issues.map((issue) => [issue.code, issue.path]),
     [
       ['UNSUPPORTED_VERSION', 'version'],
-      ['MAINNET_UNSUPPORTED', 'node.network'],
+      ['INVALID_VALUE', 'node.network'],
       ['INLINE_SECRET', 'node.token'],
     ],
   );

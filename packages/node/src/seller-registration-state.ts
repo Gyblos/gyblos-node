@@ -12,6 +12,7 @@ import {
   verifyPreparedOwnerRegistration,
   type PreparedOwnerRegistration,
 } from '@gyblos/identity';
+import type { IdentityRegistry } from '@gyblos/identity/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,
@@ -39,6 +40,7 @@ function object(value: unknown): value is Record<string, unknown> {
 async function parse(
   source: string,
   identity: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ): Promise<RegistrationState> {
   const value: unknown = JSON.parse(source);
   if (
@@ -91,6 +93,7 @@ async function parse(
         lastValidBlockHeight: BigInt(pending.lastValidBlockHeight),
       },
       { ...identity, asset: asset.address },
+      registry,
     );
     state.prepared = {
       wire: pending.wire,
@@ -125,12 +128,13 @@ function withPrepared(
 async function readState(
   path: string,
   subject: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
   const source = await readPrivateFile(
     path,
     SELLER_REGISTRATION_STATE.maxBytes,
   );
-  return source === undefined ? undefined : parse(source, subject);
+  return source === undefined ? undefined : parse(source, subject, registry);
 }
 async function ensureSellerDirectory(environment: HomeEnvironment) {
   await ensurePrivateDirectory(rolePathIn(environment, P2P_ROLES.SELLER, '.'));
@@ -138,6 +142,7 @@ async function ensureSellerDirectory(environment: HomeEnvironment) {
 export async function openSellerRegistrationState(
   environment: HomeEnvironment,
   identity: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
   const path = rolePathIn(
@@ -173,10 +178,10 @@ export async function openSellerRegistrationState(
     queue = result.catch(() => {});
     return result;
   };
-  const read = () => readState(path, subject);
+  const read = () => readState(path, subject, registry);
   const save = async (state: RegistrationState) => {
     const text = JSON.stringify(state);
-    await parse(text, subject);
+    await parse(text, subject, registry);
     try {
       await writePrivateFile(path, text, SELLER_REGISTRATION_STATE.maxBytes);
     } catch {

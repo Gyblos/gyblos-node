@@ -23,7 +23,11 @@ import {
   prepareOwnerRegistration,
   verifyPreparedOwnerRegistration,
 } from '@gyblos/identity';
-import { PROGRAMS, REGISTRATION_DEFAULTS } from '@gyblos/identity/constants';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  PROGRAMS,
+  REGISTRATION_DEFAULTS,
+} from '@gyblos/identity/constants';
 import { openSellerRegistrationState } from '@gyblos/node/seller-registration-state';
 
 import { fixedSigner } from './support/identity-fixture';
@@ -174,6 +178,7 @@ void test('registration state rejects noncanonical saved wire before it can be n
   const state = await openSellerRegistrationState(
     { GYBLOS_HOME: root },
     { owner: owner.address, nodeId: built.nodeId },
+    DEVNET_IDENTITY_REGISTRY,
   );
   try {
     await state.create(secret);

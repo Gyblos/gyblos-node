@@ -8,6 +8,7 @@ import { generateKeyPairSigner, type TransactionSigner } from '@solana/kit';
 import {
   buyerJournalPathsIn,
   DEVNET,
+  DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
   UPTO_CHANNEL_SETTINGS,
 } from '@gyblos/config';
@@ -48,7 +49,7 @@ void test('the buyer payment wrapper reads one finalized synthetic channel witho
       policy: {
         network: DEVNET,
         mint,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
         protocolFeeBps: PROTOCOL_FEE.bps,
       },
     });
@@ -66,7 +67,7 @@ void test('the buyer payment wrapper reads one finalized synthetic channel witho
                 { owner: channel, before: 1000n, after: 0n },
                 { owner: payTo, before: 0n, after: 97n },
                 { owner: signer.address, before: 0n, after: 900n },
-                { owner: PROTOCOL_FEE.treasury, before: 0n, after: 3n },
+                { owner: DEVNET_GYBLOS_TREASURY, before: 0n, after: 3n },
               ],
             },
           ],
@@ -90,7 +91,7 @@ void test('the buyer payment wrapper reads one finalized synthetic channel witho
       policy: {
         network: DEVNET,
         mint,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
         protocolFeeBps: PROTOCOL_FEE.bps,
         maxAtomic: '1000',
       },

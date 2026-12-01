@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DEVNET_TREASURY_OWNER, PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET, DEVNET_TREASURY_OWNER, PROTOCOL_FEE } from '@gyblos/config';
+import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import {
   feeSplitBps,
   grossAtomicPerMtok,
@@ -12,7 +13,7 @@ import {
 
 void test('devnet beta pins a 4% net surcharge and its approximate 9616/384 split', () => {
   assert.equal(PROTOCOL_FEE.bps, 400);
-  assert.notEqual(PROTOCOL_FEE.treasury, DEVNET_TREASURY_OWNER);
+  assert.notEqual(gyblosFeeTreasury(DEVNET), DEVNET_TREASURY_OWNER);
   assert.deepEqual(feeSplitBps(PROTOCOL_FEE.bps), {
     sellerBps: 9616,
     treasuryBps: 384,

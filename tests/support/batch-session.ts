@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { generateKeyPairSigner } from '@solana/kit';
-import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+import { SOLANA_DEVNET_CAIP2 } from '@x402/svm';
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
@@ -28,6 +28,7 @@ export async function sessionRig(nodes?: {
   transaction?: string;
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
+  network?: string;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
   let now = 1_800_000_000_000;
@@ -42,7 +43,7 @@ export async function sessionRig(nodes?: {
     buyerNodeId: nodes?.buyerNodeId ?? '12'.repeat(32),
     owner: seller.address,
     sellerNodeId: nodes?.sellerNodeId ?? '34'.repeat(32),
-    network: SOLANA_TESTNET_CAIP2,
+    network: nodes?.network ?? SOLANA_DEVNET_CAIP2,
     mint: nodes?.mint ?? mint.address,
     payTo: seller.address,
     feePayer: feePayer.address,

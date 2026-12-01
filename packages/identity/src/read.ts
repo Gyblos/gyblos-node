@@ -22,13 +22,14 @@ import {
   BINDING_STATUSES,
   CLAIMANT_DISQUALIFYING_CODES,
   COLLECTION_POLICY,
-  DEVNET_REGISTRY,
+  DEVNET_IDENTITY_REGISTRY,
   IDENTITY_ERROR_CODES,
   METADATA_KEYS,
   PROGRAMS,
   READ_LIMITS,
   type BindingStatus,
   type CollectionPolicy,
+  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import { memcmpFilter } from './filters';
@@ -54,6 +55,7 @@ export interface IdentityReadOptions {
   signal?: AbortSignal;
   // Optional absolute performance.now() deadline for bounded read composition.
   deadline?: number;
+  registry?: IdentityRegistry;
 }
 
 export type IdentityReadRpc = Pick<
@@ -147,10 +149,11 @@ async function verifiedBinding(
   value: Uint8Array,
   asset: Address,
   owner: Address,
+  program: Address,
 ): Promise<BindingResult> {
   try {
     const binding = decodeBindingValue(value);
-    const valid = await verifyNodeBinding(binding, asset, owner);
+    const valid = await verifyNodeBinding(binding, asset, owner, program);
     return valid
       ? {
           nodeId: binding.nodeId,
@@ -168,21 +171,24 @@ async function bindingFrom(
   metadata: RawAccount | undefined,
   asset: Address,
   owner: Address,
+  program: Address,
 ): Promise<BindingResult> {
   if (metadata === undefined) return MISSING_BINDING;
   const entry = decodeMetadataEntry(
-    expectProgram(metadata, PROGRAMS.registry, 'metadata'),
+    expectProgram(metadata, program, 'metadata'),
   );
   if (entry.asset !== asset || entry.key !== METADATA_KEYS.nodeId)
     return INVALID_BINDING;
-  return verifiedBinding(entry.value, asset, owner);
+  return verifiedBinding(entry.value, asset, owner, program);
 }
 
+const registryOf = (options: IdentityReadOptions) =>
+  options.registry ?? DEVNET_IDENTITY_REGISTRY;
 function assertCollection(
   collection: Address,
   options: IdentityReadOptions,
 ): void {
-  const expected = options.collection ?? DEVNET_REGISTRY.collection;
+  const expected = options.collection ?? registryOf(options).collection;
   if (expected === COLLECTION_POLICY.ANY || collection === expected) return;
   throw new IdentityError(
     IDENTITY_ERROR_CODES.COLLECTION_MISMATCH,
@@ -191,11 +197,11 @@ function assertCollection(
 }
 
 // Agent PDA, Core asset and nodeId metadata, in the order identityFrom expects them.
-async function claimantAddresses(asset: Address): Promise<Address[]> {
+async function claimantAddresses(asset: Address, program: Address) {
   return [
-    await findAgentAddress(asset),
+    await findAgentAddress(asset, program),
     asset,
-    await findMetadataAddress(asset, METADATA_KEYS.nodeId),
+    await findMetadataAddress(asset, METADATA_KEYS.nodeId, program),
   ];
 }
 
@@ -207,8 +213,9 @@ async function identityFrom(
 ): Promise<NodeIdentity | undefined> {
   if (accounts.agent === undefined || accounts.core === undefined)
     return undefined;
+  const { program } = registryOf(options);
   const agent = decodeAgentAccount(
-    expectProgram(accounts.agent, PROGRAMS.registry, 'agent account'),
+    expectProgram(accounts.agent, program, 'agent account'),
   );
   if (agent.asset !== asset) {
     throw new IdentityError(
@@ -221,7 +228,7 @@ async function identityFrom(
   const owner = decodeCoreAssetOwner(
     expectProgram(accounts.core, PROGRAMS.mplCore, 'Core asset'),
   );
-  const binding = await bindingFrom(accounts.metadata, asset, owner);
+  const binding = await bindingFrom(accounts.metadata, asset, owner, program);
   return {
     asset,
     owner,
@@ -284,7 +291,10 @@ export async function readClaimants(
 ): Promise<(NodeIdentity | undefined)[]> {
   const assets = [...new Set(claimants)];
   assertClaimantCount(assets.length);
-  const addresses = await Promise.all(assets.map(claimantAddresses));
+  const { program } = registryOf(options);
+  const addresses = await Promise.all(
+    assets.map((asset) => claimantAddresses(asset, program)),
+  );
   const accounts = await fetchAccounts(rpc, addresses.flat(), options);
   return Promise.all(
     assets.map((asset, index) =>
@@ -300,7 +310,7 @@ async function readAsset(
 ): Promise<NodeIdentity | undefined> {
   const accounts = await fetchAccounts(
     rpc,
-    await claimantAddresses(asset),
+    await claimantAddresses(asset, registryOf(options).program),
     options,
   );
   return identityFrom(asset, claimantAccounts(accounts, 0), options);
@@ -326,15 +336,16 @@ export async function registryAssets(
   options: IdentityReadOptions = {},
 ): Promise<Address[]> {
   assertIdentityReadActive(options);
+  const { program } = registryOf(options);
   const response = await rpc
-    .getProgramAccounts(PROGRAMS.registry, {
+    .getProgramAccounts(program, {
       encoding: BASE64_ENCODING,
       commitment: options.commitment ?? COMMITMENT,
       filters,
     })
     .send(options.signal ? { abortSignal: options.signal } : undefined);
   assertIdentityReadActive(options);
-  const accounts = decodeProgramAccounts(response);
+  const accounts = decodeProgramAccounts(response, program);
   return accounts.flatMap((item) => assetOf(item.data, decode));
 }
 

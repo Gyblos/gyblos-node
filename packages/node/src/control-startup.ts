@@ -2,7 +2,6 @@
 // The catalog lists exactly the offers listed at signing time, each mapped to its warmed engine.
 import { createSignableMessage, type KeyPairSigner } from '@solana/kit';
 
-import { DEVNET } from '@gyblos/config';
 import {
   CONTROL_RECORD_VERSION,
   DATA_RETENTION,
@@ -31,6 +30,7 @@ interface SellerControlStartupOptions {
   owner: KeyPairSigner;
   nodeId: string;
   nodeSigner: Signer;
+  network: string;
   mint: string;
   payTo: string;
   feePayer: string;
@@ -56,7 +56,7 @@ function publicModel(
     ...selection,
     contextTokens: model.contextTokens,
     pricing: {
-      network: DEVNET,
+      network: options.network,
       asset: options.mint,
       unit: V2_PRICING.unit,
       ...listedPrices(offer, options.protocolFeeBps),

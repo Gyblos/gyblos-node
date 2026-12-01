@@ -1,6 +1,11 @@
 // Owns the payments-upto catalogs: which port call a failure happened in, the fields of a seller's
 // own payment description, and the ledger file bounds and timing.
 import { TRANSACTION_SIZE_LIMIT } from '@solana/kit';
+import {
+  SOLANA_DEVNET_CAIP2,
+  SOLANA_MAINNET_CAIP2,
+  SOLANA_TESTNET_CAIP2,
+} from '@x402/svm';
 import { UPTO_WITHDRAW_STEPS } from 'x402-upto-metered';
 
 export const PAYMENT_PHASES = { ADMIT: 'admit', SETTLE: 'settle' } as const;
@@ -15,6 +20,11 @@ export const BATCH_BUYER_CHECKPOINTS = {
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
 } as const;
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
+export const SESSION_NETWORKS = [
+  SOLANA_DEVNET_CAIP2,
+  SOLANA_TESTNET_CAIP2,
+  SOLANA_MAINNET_CAIP2,
+] as const;
 export const BUYER_OBSERVATION_RPC_METHODS = [
   'getLatestBlockhash',
   'getSlot',

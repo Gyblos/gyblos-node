@@ -33,7 +33,6 @@ import {
   snapshotJournal,
   snapshotJournalEntry,
 } from './journal-network';
-import { assertPaymentNetworkEnabled } from './mainnet';
 
 export type UptoBuyerWithdrawStep =
   (typeof WITHDRAW_STEPS)[keyof typeof WITHDRAW_STEPS];
@@ -141,7 +140,6 @@ export async function withdrawUptoBuyer(
   options: UptoBuyerWithdrawOptions,
 ): Promise<UptoBuyerWithdrawResult[]> {
   const network = options.network;
-  assertPaymentNetworkEnabled(network);
   const withdraw = options.withdrawal.withdraw.bind(options.withdrawal);
   const fixed: UptoBuyerWithdrawOptions = {
     network,

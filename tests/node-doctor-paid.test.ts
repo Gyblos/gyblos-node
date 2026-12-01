@@ -6,7 +6,7 @@ import { chmod, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_GENESIS, PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GENESIS, DEVNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { FEE_PAYER_FUNDING } from '@gyblos/node/constants';
 
 import {
@@ -108,7 +108,7 @@ void test('doctor --online: missing payment token accounts warn, an unreadable R
     assert.deepEqual(asked, [
       {
         mint: role.mint,
-        owners: [role.payTo, PROTOCOL_FEE.treasury, role.facilitator],
+        owners: [role.payTo, DEVNET_GYBLOS_TREASURY, role.facilitator],
       },
     ]);
     const unreadable = await doctor(

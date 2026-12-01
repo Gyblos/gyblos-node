@@ -4,13 +4,13 @@
 import { EndpointTicket } from '@number0/iroh';
 
 import {
-  DEVNET,
   DIAGNOSTICS,
   PROTOCOL_FEE,
   ROLE_FILES,
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
 } from '@gyblos/config';
+import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import {
   CONTROL_CODES,
@@ -118,7 +118,7 @@ export async function startSeller(
     // refuse startup with SELLER_PAID_EXECUTION_UNAVAILABLE.
     payments?: (
       role: RoleConfig,
-      limits?: { maxSessions: number },
+      context: { network: SolanaNetwork; maxSessions: number },
     ) => Promise<SellerPayments>;
   } = {},
 ) {
@@ -152,6 +152,7 @@ export async function startSeller(
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
     });
+    const chain = solanaChain(settings.network);
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
@@ -202,15 +203,16 @@ export async function startSeller(
     if (sellsPaid && payments) {
       await stage('payments');
       paid = await payments(config, {
+        network: settings.network,
         maxSessions: settings.limits.maxSessions,
       });
       disposers.push(paid.close);
       const terms = paid.description;
       if (
-        terms.network !== DEVNET ||
+        terms.network !== chain.caip2 ||
         terms.mint !== config.mint ||
         terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-        terms.treasury !== PROTOCOL_FEE.treasury ||
+        terms.treasury !== chain.feeTreasury ||
         [terms.feePayer, terms.authorizer].includes(terms.payTo)
       )
         throw new NodeError(
@@ -330,6 +332,7 @@ export async function startSeller(
         : undefined,
       nodeId: config.nodeId,
       nodeSigner,
+      network: chain.caip2,
       // Quotes name the payment server's own terms when selling paid; free quotes never use them.
       mint: paid?.description.mint ?? config.mint,
       payTo: paid?.description.payTo ?? config.payTo ?? owner.address,

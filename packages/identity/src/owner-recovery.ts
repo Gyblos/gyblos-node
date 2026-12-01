@@ -19,6 +19,7 @@ export async function expiredOwnerRegistration(input: {
   lastValidBlockHeight: bigint;
   attempt: { asset: Address; blockhash: Blockhash };
   signal: AbortSignal;
+  program: Address;
 }) {
   const { rpc, signal, attempt } = input;
   const send = { abortSignal: signal };
@@ -61,8 +62,12 @@ export async function expiredOwnerRegistration(input: {
     return unknown;
   const addresses = [
     attempt.asset,
-    await findAgentAddress(attempt.asset),
-    await findMetadataAddress(attempt.asset, METADATA_KEYS.nodeId),
+    await findAgentAddress(attempt.asset, input.program),
+    await findMetadataAddress(
+      attempt.asset,
+      METADATA_KEYS.nodeId,
+      input.program,
+    ),
   ];
   const accounts = await rpc
     .getMultipleAccounts(addresses, { ...options, encoding: 'base64' })

@@ -18,12 +18,14 @@ import {
 import { decodeBindingValue, nodeIdToBytes } from './binding';
 import { ByteReader, bytesEqual } from './bytes';
 import {
+  DEVNET_IDENTITY_REGISTRY,
   ED25519_LAYOUT,
   IDENTITY_ERROR_CODES,
   INSTRUCTION_DISCRIMINATORS,
   LIMITS,
   REGISTRATION_DEFAULTS,
   REGISTRATION_ERROR_LIMITS,
+  type IdentityRegistry,
 } from './constants';
 import { IdentityError } from './errors';
 import type { PreparedOwnerRegistration } from './owner-submission';
@@ -36,6 +38,7 @@ async function restoreMessage(
   message: RegistrationMessage,
   prepared: Pick<PreparedOwnerRegistration, 'lastValidBlockHeight'>,
   expected: { owner: string; asset: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
   const metadata = new ByteReader(
     Uint8Array.from(message.instructions[1]!.data ?? []),
@@ -73,6 +76,7 @@ async function restoreMessage(
       },
       agentUri: REGISTRATION_DEFAULTS.agentUri,
       bindingSequence: binding.sequence,
+      registry,
     },
     deadline,
   );
@@ -92,6 +96,7 @@ async function restoreMessage(
 export async function verifyPreparedOwnerRegistration(
   prepared: Omit<PreparedOwnerRegistration, 'wire'> & { wire: string },
   expected: { owner: string; asset: string; nodeId: string },
+  registry: IdentityRegistry = DEVNET_IDENTITY_REGISTRY,
 ): Promise<void> {
   try {
     const wire = Uint8Array.from(getBase64Encoder().encode(prepared.wire));
@@ -123,6 +128,7 @@ export async function verifyPreparedOwnerRegistration(
       message,
       prepared,
       expected,
+      registry,
     );
     const asset = address(expected.asset);
     if (

@@ -3,12 +3,9 @@
 // home location never leave this module. Network use is limited to describing each offer's engine: one on
 // this machine always, a remote API only with --online, since that call carries the seller's API key;
 // --online also reads missing payment token accounts and checks this clock against the discovery index.
-import {
-  PROTOCOL_FEE,
-  ROLE_FILES,
-  ROLE_KEY_FILES,
-  type HomeEnvironment,
-} from '@gyblos/config';
+import { ROLE_FILES, ROLE_KEY_FILES } from '@gyblos/config';
+import { solanaChain, type SolanaNetwork } from '@gyblos/config/chain';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   CONTROL_METERING_MODES,
   OFFER_PRICING_KINDS,
@@ -216,6 +213,7 @@ async function roleChecks(environment: HomeEnvironment) {
 async function paymentsCheck(
   config: RoleConfig,
   options: DoctorOptions,
+  network: SolanaNetwork,
 ): Promise<Result> {
   if (
     config.role !== P2P_ROLES.SELLER ||
@@ -242,13 +240,15 @@ async function paymentsCheck(
     return fail(errorCode(error));
   }
   if (!options.online) return OK;
+  const chain = solanaChain(network);
   const verdict = await paymentAccountsVerdict(
     {
       rpcUrl: config.rpcUrl,
       mint: config.mint,
-      owners: [config.payTo, PROTOCOL_FEE.treasury, config.facilitator],
+      owners: [config.payTo, chain.feeTreasury, config.facilitator],
     },
     options.probes ?? {},
+    chain.genesis,
   );
   const funding = await feePayerFundingStatus(
     { rpcUrl: config.rpcUrl, address: config.facilitator },
@@ -382,7 +382,9 @@ export async function sellerDoctor(
   )
     add(
       DOCTOR_CHECKS.PAYMENTS,
-      role.config ? await paymentsCheck(role.config, options) : notChecked,
+      role.config
+        ? await paymentsCheck(role.config, options, config.settings.network)
+        : notChecked,
     );
   const index = config.settings?.publication?.baseUrl;
   if (options.online && index)

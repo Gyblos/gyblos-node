@@ -20,6 +20,7 @@ import {
 import {
   buyerJournalPathsIn,
   DEVNET,
+  DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
   UPTO_CHANNEL_SETTINGS,
 } from '@gyblos/config';
@@ -75,7 +76,7 @@ async function buyer(
       network: DEVNET,
       mint,
       protocolFeeBps: PROTOCOL_FEE.bps,
-      treasury: PROTOCOL_FEE.treasury,
+      treasury: DEVNET_GYBLOS_TREASURY,
       maxAtomic: '1000',
     },
     settings: UPTO_CHANNEL_SETTINGS,
@@ -92,7 +93,7 @@ async function buyer(
     feePayer: await address(),
     authorizer: await address(),
     protocolFeeBps: PROTOCOL_FEE.bps,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
     buyer: options.payer.address,
     requestDigest: DIGEST,
     maxAtomic: '1000',
@@ -190,7 +191,7 @@ void test('untrusted terms, another network or no RPC are refused before anythin
     { feePayer: terms.buyer },
     { payTo: terms.buyer },
     { payTo: terms.feePayer },
-    { payTo: PROTOCOL_FEE.treasury },
+    { payTo: DEVNET_GYBLOS_TREASURY },
   ])
     await assert.rejects(
       client.authorize({ ...terms, ...change }),

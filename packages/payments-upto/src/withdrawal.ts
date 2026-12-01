@@ -1,4 +1,3 @@
-// Wraps the generic withdrawal adapter with Gyblos's code-level network lock.
 import {
   createUptoWithdrawal as createWithdrawal,
   parseUptoWithdrawalAttempt,
@@ -7,7 +6,6 @@ import {
   type UptoWithdrawOptions,
 } from 'x402-upto-metered';
 
-import { assertPaymentNetworkEnabled } from './mainnet';
 import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 
 export type UptoWithdrawRpc = GenericWithdrawRpc & PaymentGenesisRpc;
@@ -17,7 +15,6 @@ export function createUptoWithdrawal(
   options: UptoWithdrawOptions,
 ) {
   const network = options.network;
-  assertPaymentNetworkEnabled(network);
   const fixedRpc: UptoWithdrawRpc = {
     getGenesisHash: rpc.getGenesisHash.bind(rpc),
     getAccountInfo: rpc.getAccountInfo.bind(rpc),

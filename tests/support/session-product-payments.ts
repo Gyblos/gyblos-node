@@ -7,6 +7,7 @@ import {
   batchPoolPathsIn,
   batchSessionPathsIn,
   DEVNET,
+  DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
 } from '@gyblos/config';
 import { roleSigner } from '@gyblos/node/roles';
@@ -205,7 +206,7 @@ export async function sessionProductPayments(
         feePayer: roles.seller.facilitator!,
         authorizer: roles.seller.authorizer!,
         protocolFeeBps: PROTOCOL_FEE.bps,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: DEVNET_GYBLOS_TREASURY,
       },
       sessions: { registry },
       close: async () => {},

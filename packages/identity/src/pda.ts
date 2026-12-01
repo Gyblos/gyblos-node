@@ -19,9 +19,12 @@ export async function metadataKeyHash(key: string): Promise<Uint8Array> {
   return new Uint8Array(digest).slice(0, LIMITS.keyHashBytes);
 }
 
-export async function findAgentAddress(asset: Address): Promise<Address> {
+export async function findAgentAddress(
+  asset: Address,
+  program: Address = PROGRAMS.registry,
+): Promise<Address> {
   const [pda] = await getProgramDerivedAddress({
-    programAddress: PROGRAMS.registry,
+    programAddress: program,
     seeds: [SEEDS.agent, ADDRESS_ENCODER.encode(asset)],
   });
   return pda;
@@ -30,9 +33,10 @@ export async function findAgentAddress(asset: Address): Promise<Address> {
 export async function findMetadataAddress(
   asset: Address,
   key: string,
+  program: Address = PROGRAMS.registry,
 ): Promise<Address> {
   const [pda] = await getProgramDerivedAddress({
-    programAddress: PROGRAMS.registry,
+    programAddress: program,
     seeds: [
       SEEDS.metadata,
       ADDRESS_ENCODER.encode(asset),

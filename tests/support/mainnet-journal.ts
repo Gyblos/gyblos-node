@@ -8,6 +8,7 @@ import { generateKeyPairSigner, type TransactionSigner } from '@solana/kit';
 import {
   buyerJournalPathsIn,
   DEVNET,
+  DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
   UPTO_CHANNEL_SETTINGS,
 } from '@gyblos/config';
@@ -43,7 +44,7 @@ export async function buyer(journal: UptoBuyerJournal) {
       network: DEVNET,
       mint,
       protocolFeeBps: PROTOCOL_FEE.bps,
-      treasury: PROTOCOL_FEE.treasury,
+      treasury: DEVNET_GYBLOS_TREASURY,
       maxAtomic: '1000',
     },
     settings: UPTO_CHANNEL_SETTINGS,
@@ -59,7 +60,7 @@ export async function buyer(journal: UptoBuyerJournal) {
     feePayer: await address(),
     authorizer: await address(),
     protocolFeeBps: PROTOCOL_FEE.bps,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
     buyer: payer.address,
     requestDigest: DIGEST,
     maxAtomic: '1000',

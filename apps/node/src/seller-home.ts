@@ -63,18 +63,30 @@ export async function discoverySettings(
   output: Pick<SellerOutput, 'env' | 'cwd'>,
   requireIndexUrl = false,
 ) {
-  const read = await readStartupConfig(output.env, output.cwd);
-  if (!read.ok) return undefined;
-  const resolved = resolveNodeConfig({ file: read.config, env: output.env });
-  if (!resolved.ok) return undefined;
+  const settings = await startupSettings(output);
+  if (!settings) return undefined;
   if (requireIndexUrl)
     try {
-      validateDiscoveryBaseUrl(resolved.settings.discoveryUrl);
+      validateDiscoveryBaseUrl(settings.discoveryUrl);
     } catch {
       return undefined;
     }
   return {
-    publish: resolved.settings.discoveryPublish,
-    url: resolved.settings.discoveryUrl,
+    publish: settings.discoveryPublish,
+    url: settings.discoveryUrl,
+    network: settings.network,
   };
+}
+
+async function startupSettings(output: Pick<SellerOutput, 'env' | 'cwd'>) {
+  const read = await readStartupConfig(output.env, output.cwd);
+  if (!read.ok) return undefined;
+  const resolved = resolveNodeConfig({ file: read.config, env: output.env });
+  return resolved.ok ? resolved.settings : undefined;
+}
+
+export async function configuredNetwork(
+  output: Pick<SellerOutput, 'env' | 'cwd'>,
+) {
+  return (await startupSettings(output))?.network;
 }

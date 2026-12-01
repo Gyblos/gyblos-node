@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -18,7 +18,7 @@ void test('shared startup manager executes three prompts with one capped deposit
     depositAtomic: '10000',
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
   });
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
   let created = 0;

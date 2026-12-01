@@ -16,11 +16,15 @@ import type {
   OwnerRegistrationSubmission,
   PreparedOwnerRegistration,
 } from '@gyblos/identity';
-import { OWNER_REGISTRATION_STATUS } from '@gyblos/identity/constants';
+import {
+  OWNER_REGISTRATION_STATUS,
+  type IdentityRegistry,
+} from '@gyblos/identity/constants';
 
 import { openSellerRegistrationState } from './seller-registration-state';
 
 export interface SellerRegistrationOperations {
+  registry: IdentityRegistry;
   // true means a matching binding exists; false means absent; undefined means unavailable.
   lookup(asset?: string): Promise<boolean | undefined>;
   build(
@@ -59,6 +63,7 @@ export async function registerSellerIdentity(input: {
   const state = await openSellerRegistrationState(
     input.environment,
     input.identity,
+    input.operations.registry,
   );
   try {
     let current = await state.read();

@@ -4,7 +4,6 @@
 import {
   BUYER_RELAY_ONLY_ENV,
   DEFAULT_HOMES,
-  DEVNET_RPC_URL,
   DISCOVERY_INDEX_URL,
   HOME_ENVIRONMENT,
   IROH_RELAYS,
@@ -12,6 +11,7 @@ import {
   SELLER_DISCOVERY,
   type HomeEnvironment,
 } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
 import { relayOrigins } from '@gyblos/transport-iroh/relay-origins';
 
 import {
@@ -80,7 +80,7 @@ function resolveLocation(resolution: Resolution, file: NodeConfig | undefined) {
       ),
       fileCandidate('node.rpc_url', file?.node.rpcUrl),
     ],
-    DEVNET_RPC_URL,
+    solanaChain(network).rpcUrl,
   );
   const payoutWallet = resolution.choose<string | undefined>(
     NODE_SETTINGS.PAYOUT_WALLET,

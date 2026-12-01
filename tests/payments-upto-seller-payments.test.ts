@@ -9,7 +9,12 @@ import test, { mock } from 'node:test';
 import { generateKeyPairSigner } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
-import { DEVNET, PROTOCOL_FEE, TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
+import {
+  DEVNET,
+  DEVNET_GYBLOS_TREASURY,
+  PROTOCOL_FEE,
+  TOKEN_PROGRAM_ADDRESS,
+} from '@gyblos/config';
 import { openUptoSellerPayments } from '@gyblos/payments-upto';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
@@ -35,7 +40,7 @@ async function setup(chain: Parameters<typeof offline>[0] = {}) {
     feePayer: feePayer.address,
     authorizer: authorizer.address,
     protocolFeeBps: PROTOCOL_FEE.bps,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
   };
   const options = {
     rpcUrl: 'https://rpc.invalid',

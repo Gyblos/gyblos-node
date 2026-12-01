@@ -288,7 +288,9 @@ export async function registerCommand(
   const prompt = system.prompt;
   const registerIdentity =
     system.registerIdentity ??
-    (prompt ? () => registerOnChain(output, identity, prompt) : undefined);
+    (prompt
+      ? () => registerOnChain(output, identity, prompt, discovery.network)
+      : undefined);
   const attempt = () =>
     registerSeller({
       baseUrl: discovery.url,
