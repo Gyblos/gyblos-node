@@ -33,6 +33,7 @@ import {
   parseDiscoveryRow,
   type DiscoveryRow,
 } from './discovery-state';
+import { acquireLock, releaseLock } from './discovery-lock';
 import { BuyerSelectionError } from './selection-config';
 
 function unavailable(): never {
@@ -62,41 +63,6 @@ async function privateAccess(
     (await pathsArePrivate(paths, access.acl)) !== ACL_VERDICTS.PRIVATE
   )
     unavailable();
-}
-async function acquireLock(lock: string) {
-  for (let attempts = 0; ; attempts += 1) {
-    try {
-      return await open(lock, 'wx', FILE_MODES.privateFile);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempts > 0)
-        throw error;
-    }
-    const claim = `${lock}.${randomUUID()}.claim`;
-    try {
-      await rename(lock, claim);
-    } catch {
-      continue;
-    }
-    const info = await lstat(claim);
-    if (Date.now() - info.mtimeMs < BUYER_DISCOVERY.lockStaleMs) {
-      await link(claim, lock).catch(() => undefined);
-      await rm(claim, { force: true });
-      unavailable();
-    }
-    await rm(claim, { force: true });
-  }
-}
-
-async function releaseLock(
-  handle: Awaited<ReturnType<typeof acquireLock>> | undefined,
-  lock: string,
-) {
-  if (!handle) return;
-  const held = await handle.stat();
-  const onDisk = await lstat(lock).catch(() => undefined);
-  await handle.close();
-  if (onDisk && onDisk.dev === held.dev && onDisk.ino === held.ino)
-    await rm(lock);
 }
 async function privateDirectory(directory: string, access: DiscoveryAccess) {
   try {
@@ -301,6 +267,11 @@ async function observeDiscoveryRows(
     await privateDirectory(session.directory, session.access);
     handle = await acquireLock(session.lock);
     const current = await latestRows(session);
+    const foreign =
+      current.size !== session.rows.size ||
+      [...current].some(
+        ([nodeId, row]) => !sameDiscoveryRow(session.rows.get(nodeId), row),
+      );
     const { accepted, changed } = mergeObservations(
       current,
       incoming,
@@ -314,6 +285,8 @@ async function observeDiscoveryRows(
         current,
         session.access.syncDirectory ?? syncDirectory,
       );
+    else if (foreign)
+      await (session.access.syncDirectory ?? syncDirectory)(session.directory);
     session.rows = current;
     return accepted;
   } catch {
