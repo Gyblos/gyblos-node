@@ -209,7 +209,7 @@ void test('updateNotice reads a body with a byte order mark and ignores an empty
   assert.match(
     (await updateNotice(
       older,
-      answer(`﻿${JSON.stringify({ tag_name: 'v0.1.0-beta.9' })}`),
+      answer(`\uFEFF${JSON.stringify({ tag_name: 'v0.1.0-beta.9' })}`),
       RUN_MODES.CONTAINER,
     )) ?? '',
     /^v0\.1\.0-beta\.9 is available/,
