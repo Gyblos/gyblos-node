@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
+import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
+import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import {
+  catalogDigestV2,
+  signPublicV2,
+} from '@gyblos/protocol/public-v2';
+
+import {
+  discoveryHome,
+  discoveryResponse,
+  discoveryRun,
+} from './support/buyer-discovery';
+
+void test('a poisoned configured entry does not discard fork evidence verified in the same refresh', async () => {
+  const home = await discoveryHome();
+  const victim = await discoveryRun();
+  const poisoned = await discoveryRun();
+  try {
+    assert.equal(await home.state.observe(victim.known), true);
+    const altered = {
+      ...victim.catalog,
+      dataPolicy: { ...victim.catalog.dataPolicy },
+      models: victim.catalog.models.map((model) => ({
+        ...model,
+        contextTokens: model.contextTokens + 1,
+      })),
+    };
+    const forkCatalog = await signPublicV2(altered, victim.nodeSigner);
+    const forkPresence = await signPublicV2(
+      { ...victim.known.presence!, catalogDigest: await catalogDigestV2(altered) },
+      victim.nodeSigner,
+    );
+    poisoned.config.sellers[0]!.withdrawal = await signPublicV2(
+      {
+        schemaVersion: poisoned.catalog.schemaVersion,
+        kind: PUBLIC_RECORD_KINDS.WITHDRAWAL,
+        owner: poisoned.catalog.owner,
+        nodeId: poisoned.catalog.nodeId,
+        sequence: poisoned.catalog.sequence + 2,
+        issuedAt: poisoned.context.now(),
+        expiresAt: poisoned.context.now() + 10000,
+        catalogDigest: 'f'.repeat(64),
+      },
+      poisoned.nodeSigner,
+    );
+    const config = await discoverBuyerSellers(
+      {
+        ...victim.config,
+        sellers: [...victim.config.sellers, ...poisoned.config.sellers],
+      },
+      home.state,
+      {
+        fetch: async () =>
+          discoveryResponse([
+            { catalog: forkCatalog, presence: forkPresence },
+            poisoned.entry,
+          ]),
+        now: victim.context.now,
+      },
+    );
+    assert.equal(config.sellers.length, 0);
+    const restarted = await buyerDiscoveryState(home.environment);
+    assert.equal(await restarted.observe(victim.known), false);
+    assert.equal(
+      restarted.eligible(victim.config.sellers, victim.context.now()).length,
+      0,
+    );
+  } finally {
+    await victim.wire.close();
+    await poisoned.wire.close();
+    await home.close();
+  }
+});
