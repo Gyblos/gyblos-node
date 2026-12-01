@@ -27,8 +27,8 @@ un secreto de firma nuevo va en ambos workflows.
    ejecución de release ya lo haya creado, vacío).
 2. En **Deployment branches and tags**, elige **Selected branches and tags** y
    agrega el patrón de tag `v*` y la rama `develop` (para la prueba manual). Una
-   ejecución manual desde otra rama se detiene entonces en el environment en vez
-   de compilar.
+   ejecución manual desde otra rama empaqueta sin firmar y se detiene en el
+   environment antes de firmar.
 3. En **Required reviewers**, agrega a los mantenedores que aprueban cada
    compilación firmada; deja **Prevent self-review** apagado solo si un único
    mantenedor debe aprobar sus propios releases.
@@ -85,8 +85,8 @@ Limpia el portapapeles y borra las copias locales del `.p12` y del `.p8`, o
 guárdalas solo en un gestor de contraseñas. El certificado dura cinco años.
 
 Qué hace el workflow con ellos: importa el certificado en un llavero temporal, y
-el empaquetador firma cada binario de `Gyblos.app` con el hardened runtime y
-`apps/desktop/resources/entitlements.mac.plist` (solo
+`apps/desktop/scripts/sign.ts` firma cada binario de `Gyblos.app` con el
+hardened runtime y `apps/desktop/resources/entitlements.mac.plist` (solo
 `com.apple.security.cs.allow-jit`), envía la app a `notarytool`, espera a Apple
 y engrapa el ticket. Luego el job revisa la app con `codesign`, `spctl` y
 `stapler` y borra el llavero. La notarización suele tardar minutos, pero puede
@@ -181,10 +181,12 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
 ## Después de agregar los secretos
 
 1. Ejecuta **Actions > Desktop packages > Run workflow** sobre `develop` y
-   aprueba el deployment `desktop-signing`. Una ejecución manual firma, así que
-   usa una notarización y algunas firmas. Las ejecuciones de pull requests nunca
-   firman. Cada release también espera esa aprobación antes de empaquetar la app
-   de escritorio.
+   aprueba el deployment `desktop-signing` cuando terminen los dos jobs de
+   empaquetado. Los jobs de firma de macOS y Windows la esperan juntos, así que
+   una aprobación normalmente cubre ambos; aprueba otra vez si uno sigue
+   esperando. Una ejecución manual firma, así que usa una notarización y algunas
+   firmas. Las ejecuciones de pull requests nunca firman. Cada release también
+   espera esa aprobación antes de firmar la app de escritorio.
 2. Descarga los artifacts. En un Mac, descomprime y ejecuta
    `spctl --assess --type execute -vv Gyblos.app`: debe imprimir
    `source=Notarized Developer ID`. En Windows, ejecuta
