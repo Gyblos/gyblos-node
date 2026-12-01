@@ -148,6 +148,7 @@ function runtime(maxAtomic = '0') {
     budget,
     checked,
     events,
+    service,
     connections: () => connections,
   };
 }
@@ -155,11 +156,42 @@ function runtime(maxAtomic = '0') {
 void test('switching the paying wallet restarts an idle managed buyer bound to the new address', async () => {
   const r = runtime();
   await r.buyer.start();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(r.connections(), 1);
   await r.buyer.rebindPayer(NEW_PAYER);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(r.events, ['start', 'stop', 'payer ' + NEW_PAYER, 'start']);
   assert.equal(r.client.policy()?.payer, NEW_PAYER);
   assert.equal(r.connections(), 2);
+  await r.buyer.close();
+});
+
+void test('a starting buyer is bound to the active wallet and then receives its key', async () => {
+  const r = runtime();
+  const delivered: string[] = [];
+  const sync = payerSync({
+    active: async () => NEW_PAYER,
+    key: async (address) => {
+      delivered.push(address);
+      return new Uint8Array(64);
+    },
+    payer: () => r.client.policy()?.payer ?? null,
+    deliver: () => true,
+    rebind: async (address) => {
+      try {
+        await r.buyer.rebindPayer(address);
+        return PAYER_REBIND.CHANGED;
+      } catch {
+        return PAYER_REBIND.DEFERRED;
+      }
+    },
+  });
+  r.service.connected = () => void sync();
+  await r.buyer.start();
+  for (let turn = 0; turn < 50 && !delivered.length; turn++)
+    await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(r.client.policy()?.payer, NEW_PAYER);
+  assert.deepEqual(delivered, [NEW_PAYER]);
   await r.buyer.close();
 });
 
@@ -247,4 +279,5 @@ void test('a locked paying wallet explains how to pay without a review', () => {
   );
   assert.equal('neverSent' in failure && failure.neverSent, true);
   assert.match(failure.message, /unlock your wallet/);
+  assert.match(failure.message, /local buyer pays from active/);
 });

@@ -123,7 +123,7 @@ async function connectManaged(
       );
     check();
     await reconcileFreePermission(client, budget, check);
-    service.connected?.();
+    setImmediate(() => service.connected?.());
     return connection;
   } catch (error) {
     await service.stop();

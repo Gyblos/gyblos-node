@@ -104,8 +104,8 @@ export function WalletDetails({
         </div>
         {wallet.address && funding && wallet.address !== funding.payer && (
           <p className="ui-help-text">
-            The buyer uses a different address. This backup covers the protected
-            desktop wallet.
+            The local buyer pays from {funding.payer}. Choose Use wallet on it
+            to pay.
           </p>
         )}
         {locked ? (

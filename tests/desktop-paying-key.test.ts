@@ -13,7 +13,7 @@ import test from 'node:test';
 
 import { createKeyPairSignerFromBytes } from '@solana/kit';
 
-import { DEVNET_USDC } from '@gyblos/config';
+import { buyerApiKeyPathsIn, DEVNET_USDC } from '@gyblos/config';
 import {
   BACKUP_ACTION,
   BACKUP_RESULT,
@@ -153,6 +153,19 @@ void test('an existing protected wallet keeps its selection and gains the buyer 
   await payingKey(session, original.address);
   await select(session, payer);
   assert.deepEqual(await payingKey(session, payer), JSON.parse(key));
+});
+
+void test('a moved key that already has payment records becomes the active wallet', async (context) => {
+  const { root, buyerHome, payer, keyFile } = await profile(context);
+  await writeFile(
+    buyerApiKeyPathsIn({ GYBLOS_HOME: buyerHome }).state,
+    '{"synthetic":"ledger"}',
+  );
+  const collection = await open(root, buyerHome).activate();
+  assert.equal(collection.wallet.status, WALLET_STATUS.READY);
+  assert.equal(collection.wallet.address, payer);
+  assert.equal(collection.wallets.length, 2);
+  await missing(keyFile);
 });
 
 void test('a failed move keeps the plaintext key and a retry completes it', async (context) => {
