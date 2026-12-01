@@ -103,12 +103,13 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Payments [#payments]
 
-Free answers need no funding or transaction, and no wallet. Paid answers are paid from the
-[protected wallet](#protected-wallet), whose key the app never keeps in a plain file. The local buyer's
-network identity is separate and holds no funds.
+Free answers need no funding or transaction, and no wallet. Paid answers are paid from the active
+[protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
+memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
 Unlock the wallet each time you open the app before you pay. While it is locked, Chat and your connected
-tools can't pay, and your message isn't sent.
+tools can't pay, and your message isn't sent. On Linux, paying needs GNOME Keyring or KWallet, like the
+wallet itself.
 
 To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. You can also set a total chat budget under **Usage & payments → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
 **Usage & payments → Limits → Manage chat budget**. Stopping a response doesn't prove that no charge occurred.
@@ -135,21 +136,21 @@ The wallet starts locked, and free chat never needs it. To use it:
      wallet stays unavailable; the app never stores its keys unprotected.
 
 Unlocking lets the local buyer pay from the active wallet until you quit the app. Every payment still
-follows your maximums and budgets. **Add funds** shows the wallet's address only after you save and
-verify its backup, because only that backup can recover the funds. Existing wallets and recovery records
-are kept. The app asks for a file only when you choose to back up or restore the wallet. If a system dialog is
-open when you quit, the app may wait for it: answer or cancel it to finish closing.
+follows your maximums and budgets. **Add funds** shows the wallet's address, and **Copy address** copies
+it, only after you save and verify its backup, because only that backup can recover the funds. Existing
+wallets and recovery records are kept. The app asks for a file only when you choose to back up or restore
+the wallet.
 
-If you used an earlier version, its buyer kept the paying key in an unprotected file in `gyblos-desktop`.
-The first unlock moves that key, and the funds at its address, into the protected wallet, then deletes
-the file. If you had no protected wallet, that key becomes your wallet. Otherwise it's added as another
-wallet and your current wallet stays active; choose **Use wallet** to pay from it. If the move fails, the
-file stays and the next unlock tries again.
+The local buyer pays from one wallet. The app moves it to the active wallet when you unlock, choose
+**Use wallet** or restore a backup, as long as the local buyer has no payment records and no API keys yet,
+and no answer or chat budget is in progress. After its first payment or API key, it keeps paying from that
+wallet: to pay, keep that wallet active. While another wallet is active, the local buyer can't pay.
 
-When you choose **Use wallet**, the app restarts the local buyer to pay from that wallet. It waits until
-no answer is running, no chat budget is active and no payment channel of the previous wallet is open.
-Until then the local buyer keeps paying from the previous wallet; restart the app and unlock the wallet
-again once they're finished.
+If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
+first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
+then deletes the file. Your active wallet doesn't change; choose **Use wallet** to pay from the moved key.
+If the app can't read or move the file, it leaves it in place and tries again at the next unlock. After
+this move, an earlier version of the app can't pay from that key.
 
 ## Updates [#updates]
 
@@ -175,8 +176,9 @@ Release builds also upload signed, content-free receipts and telemetry observati
 
 To uninstall, delete the app. The data folders stay until you delete them.
 
-- Deleting `gyblos-desktop` removes your conversations, activity, buyer settings and payment records.
-  Your funds stay in the wallet. Finish open payments first, because their records live in this folder.
+- Deleting `gyblos-desktop` removes your conversations, activity, buyer settings, API keys and payment
+  records. Your funds stay in the wallet. Finish open payments first, because their records live in
+  this folder.
 - Deleting `gyblos-wallet` removes the wallet's keys. Without a verified backup, the funds they hold are
   lost.
 

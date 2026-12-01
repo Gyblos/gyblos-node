@@ -108,11 +108,13 @@ Para crear una key y conectar tus herramientas, consulta
 ## Pagos [#pagos]
 
 Las respuestas gratis no necesitan fondos, transacciones ni billetera. Las respuestas pagadas se pagan
-desde la [billetera protegida](#billetera-protegida), cuya llave la app nunca guarda en un archivo sin
-cifrar. La identidad de red del comprador local es aparte y no guarda fondos.
+desde la [billetera protegida](#billetera-protegida) activa. Su llave se guarda cifrada y llega al
+comprador local solo en memoria, después de que desbloqueas la billetera. La identidad de red del
+comprador local es aparte y no guarda fondos.
 
 Desbloquea la billetera cada vez que abras la app, antes de pagar. Mientras está bloqueada, ni el chat ni
-tus herramientas conectadas pueden pagar, y tu mensaje no se envía.
+tus herramientas conectadas pueden pagar, y tu mensaje no se envía. En Linux, pagar necesita GNOME
+Keyring o KWallet, igual que la billetera.
 
 Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Usage & payments → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
 revises en **Usage & payments → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
@@ -139,23 +141,23 @@ La billetera empieza bloqueada, y el chat gratis nunca la necesita. Para usarla:
      la billetera queda no disponible; la app nunca guarda sus llaves sin protección.
 
 Desbloquearla permite que el comprador local pague desde la billetera activa hasta que cierres la app.
-Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera
-solo después de guardar y verificar su copia de seguridad, porque solo esa copia puede recuperar los
-fondos. Las billeteras y los registros de recuperación que ya existen se conservan. La app solo te pide
-un archivo cuando eliges hacer una copia o restaurar la billetera. Si hay un diálogo del sistema abierto cuando cierras la app, puede esperar a que termine:
-respóndelo o cancélalo para terminar de cerrarla.
+Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera,
+y **Copy address** la copia, solo después de guardar y verificar su copia de seguridad, porque solo esa
+copia puede recuperar los fondos. Las billeteras y los registros de recuperación que ya existen se
+conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera.
 
-Si usaste una versión anterior, su comprador guardaba la llave que paga en un archivo sin protección
-dentro de `gyblos-desktop`. El primer desbloqueo mueve esa llave, y los fondos de su dirección, a la
-billetera protegida, y luego borra el archivo. Si no tenías billetera protegida, esa llave pasa a ser tu
-billetera. Si ya tenías una, se agrega como otra billetera y la actual sigue activa; elige **Use wallet**
-para pagar desde ella. Si el traslado falla, el archivo se queda y el siguiente desbloqueo lo vuelve a
-intentar.
+El comprador local paga desde una sola billetera. La app lo pasa a la billetera activa cuando la
+desbloqueas, eliges **Use wallet** o restauras una copia, siempre que el comprador local todavía no tenga
+registros de pago ni claves API, y que no haya una respuesta ni un presupuesto de chat en curso. Después
+de su primer pago o clave API, sigue pagando desde esa billetera: para pagar, mantenla activa. Mientras
+otra billetera esté activa, el comprador local no puede pagar.
 
-Cuando eliges **Use wallet**, la app reinicia el comprador local para pagar desde esa billetera. Espera a
-que no haya ninguna respuesta en curso, ningún presupuesto de chat activo y ningún canal de pago abierto
-de la billetera anterior. Mientras tanto, el comprador local sigue pagando desde la billetera anterior;
-cuando terminen, reinicia la app y vuelve a desbloquear la billetera.
+Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
+`gyblos-desktop`. El primer desbloqueo agrega esa llave, y los fondos de su dirección, a tus billeteras
+protegidas como otra billetera, y luego borra el archivo. Tu billetera activa no cambia; elige **Use
+wallet** para pagar desde la llave trasladada. Si la app no puede leer o trasladar el archivo, lo deja
+donde está y lo vuelve a intentar en el siguiente desbloqueo. Después de este traslado, una versión
+anterior de la app ya no puede pagar con esa llave.
 
 ## Actualizaciones [#actualizaciones]
 
@@ -181,9 +183,9 @@ consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
 Para desinstalarla, borra la app. Las carpetas de datos se quedan hasta que las borres.
 
-- Borrar `gyblos-desktop` elimina tus conversaciones, tu actividad, los ajustes del comprador y los
-  registros de pago. Tus fondos se quedan en la billetera. Termina antes los pagos abiertos, porque sus
-  registros están en esa carpeta.
+- Borrar `gyblos-desktop` elimina tus conversaciones, tu actividad, los ajustes del comprador, las
+  claves API y los registros de pago. Tus fondos se quedan en la billetera. Termina antes los pagos
+  abiertos, porque sus registros están en esa carpeta.
 - Borrar `gyblos-wallet` elimina las llaves de la billetera. Sin una copia de seguridad verificada, los
   fondos que tengan se pierden.
 

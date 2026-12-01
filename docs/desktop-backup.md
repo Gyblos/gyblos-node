@@ -118,8 +118,8 @@ status. It never receives a key, a path, file contents or decrypted material.
 `@gyblos/desktop/wallet-restore` is the Node-only restorer the host calls for
 **Restore backup**. It authenticates the v1 format and derives the address from
 the recovered key; `codec.open` still requires an expected address. Its
-`install(secret)` entry runs the same steps for a raw key, which is how the
-migrated buyer key becomes a protected wallet.
+`install(secret)` entry runs the same steps for a raw key, which is how a
+migrated buyer key joins the wallet library.
 
 - It refuses any existing destination: a wallet directory, an empty directory, a
   file, a symlink or interrupted state. It never reads existing wallet keys,
