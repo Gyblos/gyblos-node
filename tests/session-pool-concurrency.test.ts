@@ -247,6 +247,13 @@ void test('concurrent new sellers cannot both allocate the same remaining shared
 });
 const SLOW_SETUP_MS = 1600;
 
+function settled(task: Promise<unknown>) {
+  return task.then(
+    () => 'settled',
+    () => 'settled',
+  );
+}
+
 async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
   const fixture = await multisellerLoopback();
   const paused = batchDeferred<void>();
@@ -271,18 +278,14 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
           close: (...input) => connection.close(...input),
           closed: () => connection.closed(),
           openBi: async () => {
-            if (
-              args[0].id().toString() === fixture.b.terms.sellerNodeId &&
-              ++bStreams === 3
-            ) {
-              paused.resolve();
-              await resume.promise;
+            if (args[0].id().toString() === fixture.b.terms.sellerNodeId) {
+              bStreams += 1;
+              if (bStreams === 3) {
+                paused.resolve();
+                await resume.promise;
+              } else if (bStreams < 3 && setupDelayMs > 0)
+                await delay(setupDelayMs);
             }
-            if (
-              args[0].id().toString() === fixture.b.terms.sellerNodeId &&
-              bStreams < 3
-            )
-              await delay(setupDelayMs);
             return connection.openBi();
           },
         };
@@ -302,7 +305,11 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
       t.signal,
     ),
   );
-  await aStarted.promise;
+  assert.equal(
+    await Promise.race([aStarted.promise.then(() => 'started'), settled(a)]),
+    'started',
+    'A settled before it started generating',
+  );
   const b = assert.rejects(
     buyer.execute(
       await fixture.offers[1]!.quote(2),
@@ -311,7 +318,11 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
     ),
     { code: PAID_EXECUTION_CODES.CANCELLED },
   );
-  await paused.promise;
+  assert.equal(
+    await Promise.race([paused.promise.then(() => 'paused'), settled(b)]),
+    'paused',
+    'B settled before its first prompt stream',
+  );
   failA.resolve();
   await a;
   await b;
