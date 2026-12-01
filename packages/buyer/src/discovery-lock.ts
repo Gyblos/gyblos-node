@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
 import { link, lstat, open, rename, rm } from 'node:fs/promises';
 
 import { FILE_MODES } from '@gyblos/config';

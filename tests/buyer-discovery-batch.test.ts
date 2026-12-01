@@ -4,10 +4,7 @@ import test from 'node:test';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
-import {
-  catalogDigestV2,
-  signPublicV2,
-} from '@gyblos/protocol/public-v2';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
   discoveryHome,
@@ -31,7 +28,10 @@ void test('a poisoned configured entry does not discard fork evidence verified i
     };
     const forkCatalog = await signPublicV2(altered, victim.nodeSigner);
     const forkPresence = await signPublicV2(
-      { ...victim.known.presence!, catalogDigest: await catalogDigestV2(altered) },
+      {
+        ...victim.known.presence!,
+        catalogDigest: await catalogDigestV2(altered),
+      },
       victim.nodeSigner,
     );
     poisoned.config.sellers[0]!.withdrawal = await signPublicV2(

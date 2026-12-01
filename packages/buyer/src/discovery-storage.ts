@@ -2,7 +2,7 @@
 // Never stores prompts, signed offers, authorization journals or private identity material.
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
@@ -27,13 +27,13 @@ import {
   matchesDiscovery,
   type DiscoveryAdmission,
 } from './discovery-admission';
+import { acquireLock, releaseLock } from './discovery-lock';
 import {
   discoveryObservation,
   mergeDiscoveryRow,
   parseDiscoveryRow,
   type DiscoveryRow,
 } from './discovery-state';
-import { acquireLock, releaseLock } from './discovery-lock';
 import { BuyerSelectionError } from './selection-config';
 
 function unavailable(): never {

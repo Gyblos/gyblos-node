@@ -6,9 +6,9 @@ import { randomInt } from 'node:crypto';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
   servesRequest,
+  type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
-import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   fetchSellers,
   supersedes,
@@ -333,6 +333,7 @@ export async function discoverBuyerSellers(
         continue;
       }
       for (const entry of listed) {
+        signal.throwIfAborted();
         if (trusted.owner !== entry.catalog.owner) continue;
         await rememberVerified(remembered, entry, trusted, now());
       }
