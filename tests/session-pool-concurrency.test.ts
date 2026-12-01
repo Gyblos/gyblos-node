@@ -249,8 +249,8 @@ const SLOW_SETUP_MS = 1600;
 
 function settled(task: Promise<unknown>) {
   return task.then(
-    () => 'settled',
-    () => 'settled',
+    () => 'fulfilled',
+    (error: unknown) => error,
   );
 }
 
@@ -298,28 +298,25 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
     await buyer.close();
     await fixture.close();
   });
-  const a = assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(1),
-      fixture.offers[0]!.input,
-      t.signal,
-    ),
+  const aRun = buyer.execute(
+    await fixture.offers[0]!.quote(1),
+    fixture.offers[0]!.input,
+    t.signal,
   );
+  const a = assert.rejects(aRun);
   assert.equal(
-    await Promise.race([aStarted.promise.then(() => 'started'), settled(a)]),
+    await Promise.race([aStarted.promise.then(() => 'started'), settled(aRun)]),
     'started',
     'A settled before it started generating',
   );
-  const b = assert.rejects(
-    buyer.execute(
-      await fixture.offers[1]!.quote(2),
-      fixture.offers[1]!.input,
-      t.signal,
-    ),
-    { code: PAID_EXECUTION_CODES.CANCELLED },
+  const bRun = buyer.execute(
+    await fixture.offers[1]!.quote(2),
+    fixture.offers[1]!.input,
+    t.signal,
   );
+  const b = assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
   assert.equal(
-    await Promise.race([paused.promise.then(() => 'paused'), settled(b)]),
+    await Promise.race([paused.promise.then(() => 'paused'), settled(bRun)]),
     'paused',
     'B settled before its first prompt stream',
   );
