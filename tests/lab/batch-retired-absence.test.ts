@@ -13,8 +13,13 @@ void test('a replacement opening proven never to land can be prepared again for 
   rig.financial.vm.expire();
   assert.equal((await rig.recover())[0]?.notCreated, true);
   const record = await rig.read();
+  const previous = structuredClone(record);
+  const channelId = record.terms.payTo;
+  previous.opening.voucher.channelId = channelId;
+  if (previous.voucher) previous.voucher.channelId = channelId;
   const retired = {
-    ...structuredClone(record),
+    ...previous,
+    channelId,
     state: 'open',
     pending: {},
     retired: true,
