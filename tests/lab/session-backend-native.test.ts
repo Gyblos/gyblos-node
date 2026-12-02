@@ -203,7 +203,13 @@ void test(
         }),
     );
     const slowStatus = fresh.status(opened.channelId, signal);
-    await entered;
+    await Promise.race([
+      entered,
+      slowStatus.then(
+        () => assert.fail('status completed before the account read hook'),
+        (error) => assert.fail(error),
+      ),
+    ]);
     local.beforeAccountRead(async () => {});
     assert.ok(await fresh.settlement(opened.channelId));
     releaseAccount();
