@@ -17,12 +17,17 @@ an unconfigured example. Subsequent navigation uses the normal desktop controls.
 The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
 `limit=0&keys=empty` for the free-models-only limit without earlier spending.
 Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
-review the balance while its synthetic check is still in progress. Account-wide
-settings start off: use `fallback=on` for the free-model fallback and
-`testnet=hidden` for the post-launch network menu without Testnet. The Testnet
-switch stays in the URL across reloads; other example changes last only until
-the page reloads. A copied API key is deliberately invalid. Connection examples
-can be copied from the setup guide on the Connections screen.
+review the balance while its synthetic check is still in progress. On Mainnet,
+`funding=under` (0.40 USDC) and `funding=cap` (1 USDC, the pilot maximum per
+seller channel) show the amounts in Add funds; `review=funds` opens that dialog
+on Usage & payments. `recovery=gone`, `recovery=waiting` or `recovery=done` adds
+a seller channel whose seller is gone to the Usage & payments overview;
+`review=recovery` opens its Recover deposit dialog. Account-wide settings start
+off: use `fallback=on` for the free-model fallback and `testnet=hidden` for the
+post-launch network menu without Testnet. The Testnet switch stays in the URL
+across reloads; other example changes last only until the page reloads. A copied
+API key is deliberately invalid. Connection examples can be copied from the
+setup guide on the Connections screen.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

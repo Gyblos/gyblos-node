@@ -18,8 +18,20 @@ export const PREVIEW_QUERY = {
 export const PREVIEW_FUNDING = {
   READY: 'ready',
   CHECKING: 'checking',
+  UNDER: 'under',
+  CAP: 'cap',
   READY_ATOMIC: 2_000_000,
+  UNDER_ATOMIC: 400_000,
   ATOMIC_PER_USDC: 1_000_000,
+} as const;
+
+export const PREVIEW_RECOVERY = {
+  QUERY: 'recovery',
+  GONE: 'gone',
+  WAITING: 'waiting',
+  DONE: 'done',
+  SPENT_ATOMIC: 380_000,
+  WAITED_SECONDS: 180,
 } as const;
 export const CHAT_FILTER = {
   ALL: 'All chats',

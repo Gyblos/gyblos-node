@@ -16,7 +16,7 @@ import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-mod
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
-import { CompactAmount, FUNDS_HOST, openPreviewFunds, PreviewFundsDialog, SegmentedBar, showPreviewToast, Tag, TONE, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, openPreviewFunds, PreviewFundsDialog, PreviewRecoveryRow, SegmentedBar, showPreviewToast, Tag, TONE, useSpending } from './PreviewKit';
 import { FormActions, FormField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -118,6 +118,7 @@ export function Payments(props: Props) {
               </li>
             </ul>
           </section>
+          <PreviewRecoveryRow />
         </>}
         {tab === 'activity' && <ActivitySessions conversations={props.chat.getSnapshot().sessions} activity={props.activity}
           x402={props.x402} onOpenChat={openChat} onSelect={setReceiptId} />}
