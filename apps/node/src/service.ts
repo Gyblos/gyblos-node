@@ -44,6 +44,7 @@ export interface ServiceRole {
   taskName: string;
   taskFile: string;
   taskScript: string;
+  supervisorCommand: string;
   pipePrefix: string;
   pipeFile: string;
 }

@@ -28,9 +28,9 @@ import { pipeName, taskName } from './service-windows';
 // Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
 export function requestStop(
   pipe: string,
-  role: ServiceRole = SELLER_SERVICE,
   timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
     SERVICE.secondMs,
+  role: ServiceRole = SELLER_SERVICE,
 ) {
   return new Promise<boolean>((done, fail) => {
     const socket = connect(pipe);
@@ -82,7 +82,7 @@ export async function stopWindowsService(
   role: ServiceRole = SELLER_SERVICE,
 ) {
   const pipe = await servicePipe(home, false, role);
-  return pipe ? requestStop(pipe, role) : false;
+  return pipe ? requestStop(pipe, undefined, role) : false;
 }
 
 // Whether a supervisor answers on this home's pipe.

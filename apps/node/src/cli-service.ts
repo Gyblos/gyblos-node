@@ -77,7 +77,7 @@ export interface ServiceSystem {
   // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
   // runs).
   windowsUser: () => Promise<string>;
-  stopWindowsService: (home: string, role: ServiceRole) => Promise<boolean>;
+  stopWindowsService: (home: string, role?: ServiceRole) => Promise<boolean>;
   // Windows: whether Task Scheduler still reports the task running.
   windowsTaskRunning: (task: string) => Promise<boolean>;
   // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
@@ -318,7 +318,7 @@ async function restart(
 ) {
   const { kind, uid } = account(system);
   const location = serviceLocation(kind, system.accountHome, uid, role);
-  await requireCurrentService(system, location.path);
+  await requireCurrentService(system, location.path, role);
   if (options.dryRun) {
     output.stdout('Commands:\n');
     for (const command of location.restart)

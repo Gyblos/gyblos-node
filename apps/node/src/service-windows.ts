@@ -40,7 +40,10 @@ const taskFile = (accountHome: string, file: string) =>
     file,
   );
 
-export function taskLocation(accountHome: string, role: ServiceRole) {
+export function taskLocation(
+  accountHome: string,
+  role: ServiceRole = SELLER_SERVICE,
+) {
   return {
     path: taskFile(accountHome, role.taskFile),
     files: [taskFile(accountHome, role.taskScript)],
@@ -65,7 +68,7 @@ function taskScript(input: ServiceInput, role: ServiceRole) {
   return [
     '@echo off',
     `rem ${role.description} service, started by the scheduled task ${taskName(input.accountHome, role)}.`,
-    `"${input.launcher}" ${SERVICE.run} --home "${input.home}" --config "${input.config}"`,
+    `"${input.launcher}" ${role.supervisorCommand} --home "${input.home}" --config "${input.config}"`,
     '',
   ].join('\r\n');
 }
@@ -83,7 +86,7 @@ export function taskScriptHome(script: string): string | undefined {
 }
 export async function installedTaskHome(
   accountHome: string,
-  role: ServiceRole,
+  role: ServiceRole = SELLER_SERVICE,
 ) {
   try {
     return taskScriptHome(
@@ -135,7 +138,10 @@ function taskXml(input: ServiceInput, role: ServiceRole) {
   ].join('\r\n');
 }
 
-export function taskPlan(input: ServiceInput, role: ServiceRole): ServicePlan {
+export function taskPlan(
+  input: ServiceInput,
+  role: ServiceRole = SELLER_SERVICE,
+): ServicePlan {
   if (input.launcher === undefined || !input.windowsUser)
     throw new ServiceError(SERVICE_ERRORS.PLATFORM_UNSUPPORTED);
   if (!/^S-1-[0-9-]+$/.test(input.windowsUser))

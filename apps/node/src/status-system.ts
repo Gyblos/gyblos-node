@@ -42,7 +42,10 @@ export interface StatusSystem {
   fetch: DiscoveryFetch;
   now: () => number;
   // Windows: whether the home's service supervisor answers on its pipe.
-  windowsServiceRunning?: (home: string, role: ServiceRole) => Promise<boolean>;
+  windowsServiceRunning?: (
+    home: string,
+    role?: ServiceRole,
+  ) => Promise<boolean>;
 }
 
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
@@ -182,6 +185,7 @@ export async function legacyService(
 export async function requireCurrentService(
   system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
   path: string,
+  role: ServiceRole = SELLER_SERVICE,
 ) {
   try {
     await lstat(path);
@@ -194,7 +198,10 @@ export async function requireCurrentService(
   if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
     return;
   const definition = await readFile(path, 'utf8').catch(() => undefined);
-  if (definition === undefined || startsBareDaemon(definition, kind))
+  if (
+    definition === undefined ||
+    (role.name === SELLER_SERVICE.name && startsBareDaemon(definition, kind))
+  )
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
