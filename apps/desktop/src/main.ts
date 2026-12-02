@@ -132,9 +132,6 @@ async function installDesktopServices(
     const resolveOffer = registerNetworkCatalog(window, signal);
     registerDesktopUpdate(window, signal);
     services.chats = registerChatArchive(window, app.getPath('userData'));
-    await removeDesktopActivityArtifacts(
-      process.env.PAYPAL_SANDBOX_STATE_DIRECTORY,
-    );
     services.x402 = registerDesktopX402(
       window,
       app.getPath('userData'),
@@ -143,6 +140,9 @@ async function installDesktopServices(
       wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
+    await removeDesktopActivityArtifacts(
+      process.env.PAYPAL_SANDBOX_STATE_DIRECTORY,
+    );
   }
 }
 

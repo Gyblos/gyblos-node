@@ -13,13 +13,17 @@ void test('obsolete desktop activity artifacts are removed without touching othe
       'desktop-activity-v1.json',
       'desktop-activity-v1.lock',
       'desktop-activity-v1.lock.takeover',
-      'desktop-activity-v1.json.deadbeef01.tmp',
-      'desktop-activity-v1.lock.deadbeef01.stale',
+      'desktop-activity-v1.json.12345678-1234-1234-1234-123456789abc.tmp',
+      'desktop-activity-v1.lock.12345678-1234-1234-1234-123456789abc.stale',
     ];
     const kept = [
       'paypal-sandbox-v1.json',
       'paypal-sandbox-v1.lock',
       'desktop-activity-v1.json.bak',
+      'desktop-activity-v1.json.deadbeef01.tmp',
+      'desktop-activity-v1.json.manual.tmp',
+      'desktop-activity-v1.lock.operator.stale',
+      'desktop-activity-v1.lock.manual.stale',
       'desktop-activity-v2.json',
       'notes.txt',
     ];
@@ -44,4 +48,14 @@ void test('activity cleanup ignores missing and non-absolute directories', async
   await removeDesktopActivityArtifacts(
     join(tmpdir(), 'gyblos-activity-cleanup-missing', 'does-not-exist'),
   );
+});
+
+void test('startup registers buyer services before awaiting artifact cleanup', async () => {
+  const source = await readFile('apps/desktop/src/main.ts', 'utf8');
+  const x402 = source.indexOf('registerDesktopX402(');
+  const node = source.indexOf('registerDesktopNode(');
+  const cleanup = source.indexOf('removeDesktopActivityArtifacts(');
+  assert.ok(x402 > -1 && node > -1 && cleanup > -1);
+  assert.ok(x402 < cleanup);
+  assert.ok(node < cleanup);
 });
