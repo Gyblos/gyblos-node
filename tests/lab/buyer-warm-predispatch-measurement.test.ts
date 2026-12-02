@@ -160,6 +160,15 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     'getTransaction',
     'getSignaturesForAddress',
   ]);
+  const freshStatus = batchSessionObserver({
+    ...common,
+    terms,
+    paths: buyerPaths,
+  });
+  assert.equal(
+    await freshStatus.status(opened.channelId, signal()),
+    SESSION_STATES.OPEN,
+  );
   const settled = await seller.close();
   await seller.dispose();
   sellerOpen = false;
