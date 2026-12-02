@@ -1,6 +1,7 @@
 // Buyer-authorized reusable-session limits, independent of each quote's request ceiling.
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -102,7 +103,8 @@ export function sessionTerms(
     payTo: offer.payTo,
     feePayer: offer.feePayer,
     authorizer: offer.authorizer,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury:
+      gyblosFeeTreasury(offer.network) ?? sessionFail(SESSION_CODES.BINDING),
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: policy.depositAtomic,
     expiresAt: now + policy.lifetimeMs,
@@ -154,7 +156,7 @@ export function checkChannelAuthority(
         BigInt(spendingAuthority(policy))) ||
     terms.withdrawDelaySeconds > policy.withdrawDelaySeconds ||
     terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-    terms.treasury !== PROTOCOL_FEE.treasury ||
+    terms.treasury !== gyblosFeeTreasury(terms.network) ||
     terms.expiresAt - now > policy.lifetimeMs
   )
     throw new UnsentChannelLimitError(nodeId);

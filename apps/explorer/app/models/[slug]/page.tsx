@@ -40,7 +40,7 @@ import type {
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, percent, pricePerMtok } from '../../../lib/format';
 import { modelView } from '../../../lib/model-catalog';
-import { modelNow } from '../../../lib/model-page';
+import { modelEvidence, modelNow } from '../../../lib/model-page';
 import {
   getOfferPriceHistory,
   type OfferPriceHistory as PriceHistory,
@@ -49,6 +49,7 @@ import {
   modelFromSlug,
   modelHref,
   modelKey,
+  modelListed,
   uptimeRatio,
 } from '../../../lib/offers';
 import { comparableSource } from '../../../lib/overview-activity';
@@ -87,12 +88,19 @@ export async function generateMetadata({
   const model = modelFromSlug((await params).slug);
   if (!model) return {};
   const path = modelHref(model);
-  const title = `${model.modelId} · ${SITE.name}`;
-  const description = `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`;
+  const discovery = await getDiscovery();
+  const known = modelListed(discovery, model);
+  const title = known
+    ? `${model.modelId} · ${SITE.name}`
+    : `Model · ${SITE.name}`;
+  const description = known
+    ? `Sellers, prices, requests, latency and unserved demand of ${model.modelId} on the Gyblos network.`
+    : 'Model not currently listed on the Gyblos network.';
   return {
     title,
     description,
     alternates: { canonical: path },
+    ...(known ? {} : { robots: { index: false, follow: true } }),
     openGraph: { type: 'website', url: path, title, description },
     twitter: { title, description },
   };
@@ -283,6 +291,16 @@ async function readModel(
   };
 }
 
+function UnlistedModel() {
+  return (
+    <PageFrame title="Model" crumb="Model">
+      <p className="text-sm text-muted">
+        Model not currently listed on the Gyblos network.
+      </p>
+    </PageFrame>
+  );
+}
+
 export default async function ModelPage({
   params,
   searchParams,
@@ -296,6 +314,8 @@ export default async function ModelPage({
   const days = rangeOf(query, 'models');
   const read = await readModel(model, days);
   const { discovery, range, complete, history, collector } = read;
+  const inputs = { model, discovery, collector, complete, history };
+  const { evidenced, observed } = modelEvidence(inputs);
   const key = modelKey(model);
   const view = modelView(discovery.models, model.modelId);
   const offers = discovery.sellers.flatMap((seller) =>
@@ -306,6 +326,7 @@ export default async function ModelPage({
   const find = (models: readonly ModelStat[] | undefined) =>
     models?.find((item) => modelKey(item) === key);
   const stat = find(collector.models);
+  if (!evidenced) return <UnlistedModel />;
   return (
     <PageFrame
       title={<ModelTitle modelId={model.modelId} view={view} />}
@@ -338,7 +359,7 @@ export default async function ModelPage({
           stat={stat}
           compared={read.recent ? find(read.recent.models) : null}
           previous={read.earlier ? find(read.earlier.models) : null}
-          observed={find(complete.models)}
+          observed={observed}
           days={complete.days}
           modelId={model.modelId}
         />

@@ -10,7 +10,11 @@ lifetime spending limit. Two credentials are involved:
   its spending limit itself, independently of the app.
 
 You create and manage keys in the [desktop app](desktop.md). Keep the app and
-its local buyer running while a client uses a key.
+its local buyer running while a client uses a key. Paid requests also need the
+desktop wallet unlocked since the app started; until then they fail with
+`PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
+wallet, so the local buyer keeps that wallet once a key has spent (see
+[Paying wallet](desktop.md#paying-wallet)).
 
 The endpoint admits up to four active or queued chat requests. A request waiting
 for an execution slot keeps its original deadline and cancellation signal, and
@@ -136,6 +140,14 @@ review, the buyer sends `x-should-retry: false`. Configure your client to stop
 automatic retries while the ledger requires review. For a key review in a
 Responses JSON body, the Gyblos code appears in `error.code` for a verified
 unsent request or `error.gyblos_code` after possible dispatch.
+
+A seller engine failure before any output does not put the key under review.
+When the seller confirms that its channel holds no reservation, the buyer
+releases the request and the key reservation and returns 503
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
+buyer's bounded automatic check releases a request it never signed a voucher
+for, and **Connect agents → Review payments** in Desktop runs the same check.
+Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

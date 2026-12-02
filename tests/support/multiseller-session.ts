@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
-import { PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import {
@@ -29,14 +29,14 @@ export async function multisellerSession(
     buyerNodeId: nodes.buyerNodeId,
     sellerNodeId: nodes.sellers[0]!,
     transaction: 'syntheticConfirmedClose',
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
   });
   const b = await sessionRig({
     depositAtomic,
     buyerNodeId: a.terms.buyerNodeId,
     sellerNodeId: nodes.sellers[1]!,
     transaction: 'syntheticConfirmedClose',
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: DEVNET_GYBLOS_TREASURY,
     payer: a.buyerOptions.payer,
     mint: a.terms.mint,
   });

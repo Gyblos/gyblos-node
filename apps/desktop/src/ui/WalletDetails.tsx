@@ -11,7 +11,11 @@ import { useEffect, useState } from 'react';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
 import { depositShortfall } from '../funding/model';
-import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
+import {
+  fundingAllowed,
+  WALLET_STATUS,
+  type WalletSummary,
+} from '../wallet/model';
 import { BuyerFundingAddress, fundingAmount } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
@@ -23,6 +27,7 @@ import { WalletSelector } from './WalletSelector';
 import {
   useDesktopWallet,
   useDesktopWalletActions,
+  useDesktopWallets,
   useRefreshDesktopWallet,
 } from './WalletState';
 
@@ -31,14 +36,17 @@ async function copyAddress(address: string) {
     throw new Error('Address copy unavailable.');
 }
 
-function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
+function WalletFacts({
+  address,
+  backupVerified,
+}: Pick<WalletSummary, 'address' | 'backupVerified'>) {
   return (
     <dl className="wallet-facts">
       <div className="wallet-fact-address">
         <dt>Wallet address</dt>
         <dd className="wallet-address">
           <code>{address ?? 'Not available'}</code>
-          {address && (
+          {address && backupVerified && (
             <CopyButton
               key={address}
               value={address}
@@ -80,6 +88,7 @@ export function WalletDetails({
     <section className="wallet-details" aria-label="Wallet details">
       <BuyerWallet
         {...{ funding, shortfall, busy, loading, refreshFunding, onAddFunds }}
+        fundable={!!funding && fundingAllowed(wallet, funding.payer)}
       />
       <section className="ui-section" aria-label="Protected desktop wallet">
         <h3>Protected desktop wallet</h3>
@@ -95,15 +104,15 @@ export function WalletDetails({
           </Badge>
         </div>
         {wallet.address && funding && wallet.address !== funding.payer && (
-          <p className="ui-help-text">
-            The buyer uses a different address. This backup covers the protected
-            desktop wallet.
-          </p>
+          <PayingWalletNote payer={funding.payer} />
         )}
         {locked ? (
           <WalletAccess />
         ) : ready ? (
-          <WalletFacts address={wallet.address} />
+          <WalletFacts
+            address={wallet.address}
+            backupVerified={wallet.backupVerified}
+          />
         ) : (
           <Note>
             {wallet.status === WALLET_STATUS.LOADING
@@ -118,6 +127,20 @@ export function WalletDetails({
         <WalletRecovery ready={ready} onBackup={onBackup} />
       </section>
     </section>
+  );
+}
+
+function PayingWalletNote({ payer }: { payer: string }) {
+  const saved = useDesktopWallets();
+  return saved.some((item) => item.address === payer) ? (
+    <p className="ui-help-text">
+      The local buyer pays from {payer}. Choose Use wallet on it to pay.
+    </p>
+  ) : (
+    <p className="ui-help-text">
+      The local buyer is not using this wallet yet. If paying stays locked,
+      restart the app and unlock the wallet again.
+    </p>
   );
 }
 
@@ -227,6 +250,7 @@ function BuyerWallet({
   loading,
   refreshFunding,
   onAddFunds,
+  fundable,
 }: {
   funding: ReturnType<typeof useBuyerFunding>['funding'];
   shortfall: string | null;
@@ -234,6 +258,7 @@ function BuyerWallet({
   loading: boolean;
   refreshFunding(): void;
   onAddFunds(): void;
+  fundable: boolean;
 }) {
   return (
     <section className="ui-section" aria-label="Buyer wallet">
@@ -260,7 +285,7 @@ function BuyerWallet({
       {shortfall && shortfall !== '0' && (
         <p>Add {fundingAmount(shortfall)} to open a new channel.</p>
       )}
-      {funding && <BuyerFundingAddress funding={funding} />}
+      {funding && fundable && <BuyerFundingAddress funding={funding} />}
       <Button disabled={loading} onClick={refreshFunding}>
         Refresh balance
       </Button>

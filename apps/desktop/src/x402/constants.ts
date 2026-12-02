@@ -50,6 +50,13 @@ export const X402_ACTION = {
   COPY_MINT: 'copy-mint',
 } as const;
 
+export const PAYER_REBIND = {
+  CHANGED: 'changed',
+  DEFERRED: 'deferred',
+  REFUSED: 'refused',
+} as const;
+export type PayerRebind = (typeof PAYER_REBIND)[keyof typeof PAYER_REBIND];
+
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
   REVEAL_CHANNEL: 'desktop:usdc-api-key-reveal',
@@ -71,6 +78,7 @@ export const USDC_API_ACTION = {
   PREVIEW_AGENT: 'preview-agent',
   COPY_AGENT: 'copy-agent',
   WRITE_AGENT: 'write-agent',
+  CHECK_PAYMENTS: 'check-payments',
 } as const;
 export type UsdcApiAction =
   (typeof USDC_API_ACTION)[keyof typeof USDC_API_ACTION];

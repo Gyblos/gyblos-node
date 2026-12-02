@@ -13,6 +13,7 @@ import {
 
 import { MODEL, renderChat } from './model';
 import { qwenStablePrefix } from './stable-prefix';
+import { qwenStreamCounter } from './stream-counter';
 import {
   renderAssistantOutput,
   renderInferenceConversation,
@@ -42,6 +43,7 @@ export function createModelTokenizer(artifacts: {
     count,
     stablePrefix: (text: string, targetTokens?: number) =>
       qwenStablePrefix(count, text, targetTokens),
+    streamCounter: () => qwenStreamCounter(count),
     input: (prompt: string) => count(renderChat(prompt)),
     // Tools count as the template renders them; without tools or tool turns, as the text template.
     chat: (

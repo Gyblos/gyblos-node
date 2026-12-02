@@ -120,6 +120,7 @@ export async function batchLoopback(
           closed.resolve();
         },
         async openBi() {
+          if (!open) throw new Error('Synthetic connection closed');
           const socket = connect({
             host: LOCALHOST,
             port,
@@ -132,8 +133,16 @@ export async function batchLoopback(
             sockets.delete(socket);
           });
           const stream = socketStream(socket);
-          await once(socket, 'connect');
-          controllers.add(await peer(socket.localPort!).promise);
+          const lost = new Promise<never>((_resolve, reject) => {
+            socket.once('close', () =>
+              reject(new Error('Synthetic stream closed')),
+            );
+          });
+          void lost.catch(() => undefined);
+          await Promise.race([once(socket, 'connect'), lost]);
+          controllers.add(
+            await Promise.race([peer(socket.localPort!).promise, lost]),
+          );
           return stream;
         },
       };

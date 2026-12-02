@@ -128,3 +128,29 @@ void test('a quote expiring during the final identity lookup cannot return an ac
     await run.wire.close();
   }
 });
+
+void test('configured seller identities verify through the batch port in config order', async () => {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  try {
+    const configured = run.config.sellers[0];
+    assert.ok(configured);
+    const sellers = [0, 1, 2].map((index) => ({
+      ...configured,
+      nodeId: `${configured.nodeId.slice(0, -2)}0${index}`,
+    }));
+    const batches: string[][] = [];
+    await discoverBuyerSellers({ ...run.config, sellers }, home.state, {
+      fetch: async () => discoveryResponse([]),
+      now: run.context.now,
+      verifyIdentities: async (batch) => {
+        batches.push(batch.map((seller) => seller.nodeId));
+        return batch.map(() => true);
+      },
+    });
+    assert.deepEqual(batches, [sellers.map((seller) => seller.nodeId)]);
+  } finally {
+    await run.wire.close();
+    await home.close();
+  }
+});

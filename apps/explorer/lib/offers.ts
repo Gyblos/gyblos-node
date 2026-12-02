@@ -20,6 +20,39 @@ export const modelKey = (model: {
 }) => JSON.stringify([model.modelId, model.variant, model.quantization]);
 type ModelIdentity = Pick<OfferedModel, 'modelId' | 'variant' | 'quantization'>;
 
+export function modelListed(
+  snapshot: Pick<DiscoverySnapshot, 'error' | 'models' | 'sellers'>,
+  model: ModelIdentity,
+): boolean {
+  if (snapshot.error) return false;
+  if (
+    model.variant === null &&
+    model.quantization === null &&
+    Object.hasOwn(snapshot.models, model.modelId)
+  )
+    return true;
+  const key = modelKey(model);
+  return snapshot.sellers.some((seller) =>
+    seller.models.some((offer) => modelKey(offer) === key),
+  );
+}
+
+export function modelEvidenced(evidence: {
+  listed: boolean;
+  active: boolean;
+  priced: boolean;
+  observed: boolean;
+  demanded: boolean;
+}): boolean {
+  return (
+    evidence.listed ||
+    evidence.active ||
+    evidence.priced ||
+    evidence.observed ||
+    evidence.demanded
+  );
+}
+
 export function modelHref(model: ModelIdentity, days?: RangeDays) {
   const slug = encodeURIComponent(modelKey(model))
     .replaceAll('~', '%7E')

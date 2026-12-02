@@ -5,18 +5,13 @@ import test from 'node:test';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
-import { buyerApiKeyPathsIn } from '@gyblos/config/home';
-import type { BuyerApiKeyQuote } from '@gyblos/node/buyer-api-keys';
-import {
-  finalizedKeyCharge,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { rolePathIn } from '@gyblos/config';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { blockTestMeter } from '../support/batch-block-product';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
@@ -106,7 +101,7 @@ void test(
 
 for (const meter of [paidAcceptanceMeter, blockTestMeter])
   void test(
-    'a restarted single-channel buyer releases only a finalized unsigned request from its delegated key' +
+    'a seller engine failure releases its delegated reservation without review across a restart' +
       (meter.stablePrefix ? ' with block delivery' : ''),
     {
       skip: NATIVE_CAPABILITY.transportSkip,
@@ -130,65 +125,19 @@ for (const meter of [paidAcceptanceMeter, blockTestMeter])
       const paid = (await first.json()).gyblos_payment.session;
       host.engine.fail(true);
       const broken = await ask(64);
-      assert.notEqual(broken.status, 200);
-      await host.restartBuyer();
-      const before = await status();
-      assert.equal(before.blocked, true);
-      assert.equal(
-        before.keys[0]?.reservedAtomic,
-        String(1000n - BigInt(paid.approvedAtomic)),
+      assert.equal(broken.status, 503);
+      assert.match(
+        await broken.text(),
+        new RegExp(PAID_EXECUTION_CODES.ENGINE),
       );
-      const existing = await inspectBatchSession(
-        batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-      );
-      assert.ok(existing?.snapshot.channelId);
-      const channelId = existing.snapshot.channelId;
-      const ledger: { pending: BuyerApiKeyQuote[] } = JSON.parse(
-        await readFile(buyerApiKeyPathsIn(process.env).state, 'utf8'),
-      );
-      const [binding] = ledger.pending;
-      assert.ok(binding);
-      let observations = 0;
-      const identity = {
-        payer: existing.terms.buyer,
-        mint: existing.terms.mint,
-        network: existing.terms.network,
-      };
-      const confirm = (candidate: BuyerApiKeyQuote) =>
-        finalizedKeyCharge(
-          batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-          candidate,
-          identity,
-          existing.terms.buyerNodeId,
-          async () => {
-            observations++;
-            return undefined;
-          },
-        );
-      assert.equal(
-        await confirm({ ...binding, sellerNodeId: '0'.repeat(64) }),
-        undefined,
-      );
-      assert.equal(
-        await confirm({ ...binding, requestId: '0'.repeat(32) }),
-        undefined,
-      );
-      assert.equal(await confirm({ ...binding, maxAtomic: '1' }), undefined);
-      assert.equal(observations, 0);
-      assert.equal(await confirm(binding), undefined);
-      assert.equal(observations, 1);
-
-      host.finance.settled.set(channelId, {
-        channelId,
-        chargedAtomic: paid.approvedAtomic,
-        refundedAtomic: String(100000n - BigInt(paid.approvedAtomic)),
-        transaction: 'syntheticConfirmedClose',
-      });
-      await host.restartBuyer();
-      const after = await status();
-      assert.equal(after.blocked, false);
-      assert.equal(after.keys[0]?.reservedAtomic, '0');
-      assert.equal(after.keys[0]?.spentAtomic, paid.approvedAtomic);
+      for (const restart of [false, true]) {
+        if (restart) await host.restartBuyer();
+        const current = await status();
+        assert.equal(current.blocked, false);
+        assert.equal(current.keys[0]?.reservedAtomic, '0');
+        assert.equal(current.keys[0]?.spentAtomic, paid.approvedAtomic);
+      }
+      assert.deepEqual(host.finance.calls, ['deposit']);
     },
   );
 

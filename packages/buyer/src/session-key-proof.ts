@@ -6,6 +6,7 @@ import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   batchSessionObserver,
+  declinedKeyCharge,
   finalizedKeyCharge,
   inspectBatchPool,
 } from '@gyblos/payments-upto/batch-session';
@@ -17,6 +18,7 @@ export function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
   reconcile?: (signal: AbortSignal) => Promise<unknown>,
+  release?: (signal: AbortSignal) => Promise<unknown>,
 ): ConfirmKeyCharge {
   return async (ref, scope, deadline) => {
     const pool = batchPoolPathsIn(process.env);
@@ -29,12 +31,16 @@ export function keyProof(
       slot && !slot.legacy
         ? batchPoolChannelPaths(pool, ref.sellerNodeId)
         : pool.legacy;
+    const buyerNodeId = context.endpoint.id().toString();
     return reviewPayment(async (signal) => {
+      await release?.(signal).catch(() => undefined);
+      const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
+      if (declined !== undefined) return declined;
       const charge = await finalizedKeyCharge(
         paths,
         ref,
         scope,
-        context.endpoint.id().toString(),
+        buyerNodeId,
         (terms, channelId) =>
           options.observeSettlement
             ? options.observeSettlement(channelId)

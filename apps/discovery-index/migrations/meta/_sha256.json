@@ -11,5 +11,6 @@
   "0010_offer_history.sql": "24ffc3140efde8b4db47196cd2dadf818b676a3db7e86e44e69f9df08962c318",
   "0011_network_history.sql": "37332038ac4058c48f2296fdbe221dde9d1642ce892731b95be13c4e969a2060",
   "0012_model_registry.sql": "896c2ddd906cf644a970c8be6b45a858b34efa4ba2566cdb8dbfbe6b994c8604",
-  "0013_network_hours.sql": "229b7c237c50f19e33264d44a35d258bdaa9c1da75b9b7b395b7c275ac584740"
+  "0013_network_hours.sql": "229b7c237c50f19e33264d44a35d258bdaa9c1da75b9b7b395b7c275ac584740",
+  "0014_drop_network_days.sql": "71a3e93ad257788a4c63bb32c86e2bbf96affcb6077f4647ecd270d3b20e935d"
 }

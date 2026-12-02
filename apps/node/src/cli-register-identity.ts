@@ -1,5 +1,6 @@
 // Prompts before submitting the seller-funded 8004 registration.
 // Private keys and transaction bytes remain inside the node registration service.
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   registerSellerIdentity,
   sellerRegistrationOperations,
@@ -25,13 +26,18 @@ export async function registerOnChain(
   output: SellerOutput,
   identity: NonNullable<Awaited<ReturnType<typeof sellerIdentity>>>,
   prompt: Prompt,
+  network: SolanaNetwork,
 ) {
   const environment = homeEnvironmentOf(output);
   let declined = false;
   const ready = await registerSellerIdentity({
     environment,
     identity: { owner: identity.owner, nodeId: identity.nodeId },
-    operations: sellerRegistrationOperations({ environment, role: identity }),
+    operations: sellerRegistrationOperations({
+      environment,
+      role: identity,
+      network,
+    }),
     onEstimate: (lamports) =>
       output.stdout(
         `Pre-simulation funding estimate: ${registrationSol(lamports)} SOL; the cost may change.\n`,

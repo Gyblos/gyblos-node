@@ -28,7 +28,8 @@ A development build from a source checkout uploads no receipts or observations u
 ## What never leaves your machine [#never-sent]
 
 - **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet
-  stay in their files. Nothing sends them anywhere.
+  stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
+  local buyer while the app runs. Nothing sends them anywhere.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
@@ -81,7 +82,10 @@ pending wait on disk for the next start; observations not sent by then are dropp
 
 **What is public.** The collector keeps the raw receipts private and publishes aggregates only: network,
 model and per-seller daily totals, keyed by NodeId. It uses your IP address for rate limiting and does
-not store it.
+not store it. Model totals are published as a leaderboard of the 100 most used models in the requested
+range, and for one exact identity (model, variant and quantization) on demand: an exact query answers
+that identity's rows even when they never made the leaderboard, so the totals of any model ever reported
+in a valid receipt are public, however few its requests.
 
 The same network, model and per-seller totals (requests, outcomes, tokens, seller latency, and the
 authorized amounts and fees of paid requests) are also published per UTC hour, including the hour in
@@ -191,7 +195,7 @@ to the last 92 days per request. It is kept after you unpublish, for about ten y
 ended, so past prices stay traceable.
 
 The index also publishes how many sellers were online (`/v1/network/history`): the average and
-peak counts per UTC day or per window of whole hours of the last 92 days, so down to a single hour, without NodeIds, computed from the same uptime the index already keeps.
+peak counts per window of whole hours of the last 92 days, so down to a single hour, without NodeIds, computed from the same uptime the index already keeps.
 
 `/v1/models/catalog` lists the offered models, up to 500, each with a `family` and `lab` read from the model id or from Gyblos's registry, never
 from what the seller claims. An id no rule recognizes shows family `other` and its publisher, or

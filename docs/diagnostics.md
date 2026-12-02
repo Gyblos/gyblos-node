@@ -90,6 +90,12 @@ settings for its local payment-channel records.
   - otherwise the typed session, payment or channel code;
   - otherwise `SELLER_CHANNEL_FAILED`.
 
+  A failed cleanup adds a second `error` record to the same operation, with the
+  same correlation ID, while the first record keeps the primary failure:
+  `SELLER_OPENING_RELEASE_FAILED` when a failed opening could not release its
+  channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
+  release its unbilled request (the buyer releases its side when it reconciles).
+
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never
   kept: it can hold transactions, addresses or RPC URLs. A failed attempt does

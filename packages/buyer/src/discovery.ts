@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
   servesRequest,
+  type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
 import {
@@ -15,6 +16,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { ControlError } from '@gyblos/protocol/control-validation';
 import { verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -31,12 +33,10 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 
-async function rememberEntry(
+async function rememberedEntry(
   entry: DiscoveredSeller,
   trusted: StaticControlSeller,
-  state: BuyerDiscoveryState,
   now: number,
-  allowOwnerChange: boolean,
 ) {
   const withdrawal = trusted.withdrawal
     ? await verifyPublicV2(trusted.withdrawal, {
@@ -48,15 +48,24 @@ async function rememberEntry(
     : null;
   if (withdrawal && withdrawal.kind !== PUBLIC_RECORD_KINDS.WITHDRAWAL)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  await state.observe(
-    {
-      ...entry,
-      withdrawal,
-      badge: SELLER_BADGES.DECLARED_USAGE,
-      openChannel: false,
-    },
-    { allowOwnerChange },
-  );
+  return {
+    ...entry,
+    withdrawal,
+    badge: SELLER_BADGES.DECLARED_USAGE,
+    openChannel: false,
+  };
+}
+async function rememberVerified(
+  remembered: KnownSeller[],
+  entry: DiscoveredSeller,
+  trusted: StaticControlSeller,
+  now: number,
+) {
+  try {
+    remembered.push(await rememberedEntry(entry, trusted, now));
+  } catch (error) {
+    if (!(error instanceof ControlError)) throw error;
+  }
 }
 interface OpenMemory {
   refused: Map<string, number>;
@@ -73,6 +82,10 @@ interface OpenOptions {
     seller: StaticControlSeller,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  verifyIdentities?: (
+    sellers: readonly StaticControlSeller[],
+    signal?: AbortSignal,
+  ) => Promise<boolean[]>;
   openRelay?: string;
   excluded?: ReadonlySet<string>;
 }
@@ -143,6 +156,7 @@ async function readAllPages(
   options: DiscoverOptions,
   now: () => number,
   signal: AbortSignal,
+  visit: (entries: DiscoveredSeller[]) => Promise<void>,
 ) {
   const read = async (cursor: string | undefined) => {
     signal.throwIfAborted();
@@ -150,7 +164,7 @@ async function readAllPages(
     // through every remembered entry of a trusted seller (within one page the client keeps one entry per
     // NodeId). The persistent store enforces
     // the high-water mark and retains live candidate IDs when the index repeats a held presence.
-    const result = await fetchSellers({
+    return fetchSellers({
       baseUrl: config.discovery.baseUrl,
       model: config.request.selection.modelId,
       fetch: options.fetch,
@@ -160,13 +174,12 @@ async function readAllPages(
       limit: BUYER_DISCOVERY.pageSize,
       cursor,
     });
-    signal.throwIfAborted();
-    return result;
   };
-  return readIndexPages(
+  await readIndexPages(
     read,
     config.discovery.maxPages,
     options.random ?? cryptoRandom,
+    visit,
   );
 }
 
@@ -234,16 +247,27 @@ async function verifiedConfiguredSellers(
 ) {
   if (config.identity && !options.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
+  const verifyBatch =
+    options.verifyIdentities ??
+    (async (
+      sellers: readonly StaticControlSeller[],
+      batchSignal?: AbortSignal,
+    ) => {
+      const trusted: boolean[] = [];
+      for (const seller of sellers) {
+        batchSignal?.throwIfAborted();
+        trusted.push(
+          !options.verifyIdentity ||
+            (await options.verifyIdentity(seller, batchSignal)),
+        );
+        batchSignal?.throwIfAborted();
+      }
+      return trusted;
+    });
+  const trusted = await verifyBatch(config.sellers, signal);
   const accepted = [];
-  for (const seller of config.sellers) {
-    signal.throwIfAborted();
-    if (
-      !options.verifyIdentity ||
-      (await options.verifyIdentity(seller, signal))
-    )
-      accepted.push(seller);
-    signal.throwIfAborted();
-  }
+  for (const [index, seller] of config.sellers.entries())
+    if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
 export async function discoverBuyerSellers(
@@ -265,57 +289,62 @@ export async function discoverBuyerSellers(
     lookups: 0,
     now: now(),
   };
-  const entries = await readAllPages(config, options, now, signal);
+  const remembered: KnownSeller[] = [];
+  const flush = async () => {
+    if (!remembered.length) return;
+    await state.observeMany(remembered.splice(0), {
+      allowOwnerChange: Boolean(config.identity),
+    });
+  };
   // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const open: DiscoveredSeller[] = [];
-  for (const entry of entries) {
-    if (
-      config.discovery?.paidAuto &&
-      config.pinnedNodeId &&
-      entry.catalog.nodeId !== config.pinnedNodeId
-    )
-      continue;
-    const trusted = identities.get(entry.catalog.nodeId);
-    if (!trusted) {
-      if (!configured.has(entry.catalog.nodeId)) open.push(entry);
-    } else if (trusted.owner === entry.catalog.owner)
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
+  const visit = async (entries: DiscoveredSeller[]) => {
+    for (const entry of entries) {
+      if (
+        config.discovery?.paidAuto &&
+        config.pinnedNodeId &&
+        entry.catalog.nodeId !== config.pinnedNodeId
+      )
+        continue;
+      const trusted = identities.get(entry.catalog.nodeId);
+      if (!trusted) {
+        if (!configured.has(entry.catalog.nodeId)) open.push(entry);
+      } else if (trusted.owner === entry.catalog.owner)
+        await rememberVerified(remembered, entry, trusted, now());
+    }
     signal.throwIfAborted();
-  }
-  const drawn =
-    config.discovery.open && options.openRelay
-      ? drawOpen(
-          open,
-          config.request,
-          now(),
-          options.random ?? cryptoRandom,
-          conversationSellers(config),
-        )
-      : [];
-  for (const { newest, entries: listed } of drawn) {
-    const trusted = await openSeller(newest, config, options, run, signal);
-    signal.throwIfAborted();
-    if (!trusted) continue;
-    for (const entry of listed) {
-      if (trusted.owner !== entry.catalog.owner) continue;
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
+  };
+  try {
+    await readAllPages(config, options, now, signal, visit);
+    const drawn =
+      config.discovery.open && options.openRelay
+        ? drawOpen(
+            open,
+            config.request,
+            now(),
+            options.random ?? cryptoRandom,
+            conversationSellers(config),
+          )
+        : [];
+    for (const { newest, entries: listed } of drawn) {
+      const trusted = await openSeller(newest, config, options, run, signal);
+      if (!trusted) {
+        signal.throwIfAborted();
+        continue;
+      }
+      for (const entry of listed) {
+        if (trusted.owner !== entry.catalog.owner) continue;
+        await rememberVerified(remembered, entry, trusted, now());
+      }
       signal.throwIfAborted();
     }
+  } catch (error) {
+    await flush().catch(() => {});
+    throw error;
   }
+  await flush();
   signal.throwIfAborted();
   return eligibleConfig(
     config,

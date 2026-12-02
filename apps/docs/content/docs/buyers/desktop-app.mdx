@@ -17,14 +17,15 @@ The startup bar fills from left to right. It shows 0%, 50% or 100% according to 
 Get the file for your system from the
 [latest release](https://github.com/Gyblos/gyblos-node/releases/latest), under **Assets**:
 
-| System                             | File                                        |
-| ---------------------------------- | ------------------------------------------- |
-| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-<version>-darwin-arm64.zip` |
-| Windows 10/11 (x64)                | `gyblos-desktop-<version>-win32-x64.zip`    |
-| Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-<version>-linux-x64.deb`    |
-| Other Linux (x64)                  | `gyblos-desktop-<version>-linux-x64.tar.gz` |
+| System                             | File                              |
+| ---------------------------------- | --------------------------------- |
+| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-darwin-arm64.zip` |
+| Windows 10/11 (x64)                | `gyblos-desktop-win32-x64.zip`    |
+| Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-linux-x64.deb`    |
+| Other Linux (x64)                  | `gyblos-desktop-linux-x64.tar.gz` |
 
-There is no build for Intel Macs. Each file has a `.sha256` file next to it. To check a download, put both
+Each file is also published with the version in its name, such as `gyblos-desktop-<version>-win32-x64.zip`;
+both names are the same build. There is no build for Intel Macs. Each file has a `.sha256` file next to it. To check a download, put both
 in one folder and run `shasum -a 256 -c <file>.sha256` (macOS, Linux), or compare the output of
 `certutil -hashfile <file> SHA256` (Windows).
 
@@ -56,7 +57,7 @@ After an update, macOS may warn you again before the app opens. Opening the app 
 On Ubuntu or Debian, install the `.deb` and open **Gyblos** from the applications menu:
 
 ```sh
-sudo apt install ./gyblos-desktop-<version>-linux-x64.deb
+sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside the folder.
@@ -102,8 +103,13 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Payments [#payments]
 
-Free answers need no funding or transaction, and no wallet. The local buyer's identity is separate from
-the protected wallet in **Usage & payments → Overview**.
+Free answers need no funding or transaction, and no wallet. Paid answers are paid from the active
+[protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
+memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
+
+Unlock the wallet each time you open the app before you pay. While it is locked, Chat and your connected
+tools can't pay, and your message isn't sent. On Linux, paying needs GNOME Keyring or KWallet, like the
+wallet itself.
 
 To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. You can also set a total chat budget under **Usage & payments → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
 **Usage & payments → Limits → Manage chat budget**. Stopping a response doesn't prove that no charge occurred.
@@ -119,7 +125,7 @@ Conversation history keeps partial answers, the payment method, and any newer dr
 
 The wallet starts locked, and free chat never needs it. To use it:
 
-1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the local buyer's paying balance, not the protected wallet's balance.
+1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**
    to go on, or **Cancel** to keep chatting without the wallet.
 3. Your system may then ask for access:
@@ -129,21 +135,39 @@ The wallet starts locked, and free chat never needs it. To use it:
    - **Linux**: GNOME Keyring or KWallet may ask to be unlocked. Without a supported secret store, the
      wallet stays unavailable; the app never stores its keys unprotected.
 
-Unlocking doesn't authorize a payment or enable funding. Existing wallets and recovery records are kept.
-The app asks for a file only when you choose to back up or restore the wallet. If a system dialog is
-open when you quit, the app may wait for it: answer or cancel it to finish closing.
+Unlocking lets the local buyer pay from the active wallet until you quit the app. Every payment still
+follows your maximums and budgets. **Add funds** shows the wallet's address, and **Copy address** copies
+it, only after you save and verify its backup, because only that backup can recover the funds. Existing
+wallets and recovery records are kept. The app asks for a file only when you choose to back up or restore
+the wallet. If a system dialog is open when you quit, the app may wait for it: answer or cancel it to
+finish closing.
+
+The local buyer pays from one wallet. When you unlock, choose **Use wallet** or restore a backup, the app
+moves it to the active wallet, as long as it has made no payment and no API key has spent. If an answer
+is running, the move waits until you restart the app. An active chat budget stays active after a
+restart: finish it in **Usage & payments → Limits → Manage chat budget** first. After its first
+payment, it keeps paying from that wallet: to pay, keep that wallet active. Once the local buyer is
+restarted while another wallet is active, it can't pay.
+
+If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
+first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
+then deletes the file. That key becomes your active wallet, so the local buyer keeps paying from the
+same address. Back it up before you add funds. If the app
+can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
+earlier version of the app can't pay from that key.
 
 ## Updates [#updates]
 
-The app checks for updates when it starts and every five minutes while it stays open. When a newer build
-for your system is published, the status bar shows **Update to**. Open it and choose **Open download page** to see the release on GitHub; the app
+The app checks for updates when it starts and every five minutes while it stays open. When the latest
+release is newer than your app and includes a build for your system, the status bar shows **Update to**. Open it and choose **Open download page** to see the release on GitHub; the app
 never downloads or installs anything by itself. The check sends no identity or chat content. To turn it
 off, see [Data and privacy](/en/reference/data-and-privacy#update-checks).
 
 ## Where the app keeps your data [#data]
 
-The app keeps your conversations, activity and its local buyer in a `gyblos-desktop` folder, and, once
-you set it up, its wallet in a `gyblos-wallet` folder, both in your system's application-data folder:
+The app keeps your conversations, activity, local buyer settings and payment records in a
+`gyblos-desktop` folder, and, once you set it up, its wallet in a `gyblos-wallet` folder, both in your
+system's application-data folder:
 
 | System  | Folder                          |
 | ------- | ------------------------------- |
@@ -155,6 +179,15 @@ Release builds also upload signed, content-free receipts and telemetry observati
 [Data and privacy](/en/reference/data-and-privacy).
 
 To uninstall, delete the app. The data folders stay until you delete them.
+
+- Deleting `gyblos-desktop` removes your conversations, activity, buyer settings, API keys and payment
+  records. Your funds stay in the wallet. Finish open payments first, because their records live in
+  this folder.
+- Deleting `gyblos-wallet` removes the wallet's keys. Without a verified backup, the funds they hold are
+  lost.
+
+The backup covers the wallet that pays, which is the active wallet. Back up each wallet that holds funds
+while it is active.
 
 <Callout type="warn" title="Deleting gyblos-wallet deletes your wallet">
   Deleting the `gyblos-wallet` folder permanently deletes the wallet's keys and

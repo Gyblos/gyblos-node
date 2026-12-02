@@ -34,6 +34,7 @@ import express from 'express';
 import {
   CHANNEL_PROGRAM,
   DEVNET,
+  DEVNET_GYBLOS_TREASURY,
   DEVNET_RPC_URL,
   DEVNET_TREASURY_OWNER,
   HTTP_STATUS,
@@ -105,7 +106,7 @@ export async function batchChannelCheck(
     for (const key of [funder, facilitatorKey])
       await chain.airdrop(key.address);
   const treasury = address(DEVNET_TREASURY_OWNER);
-  const gyblos = address(PROTOCOL_FEE.treasury);
+  const gyblos = address(DEVNET_GYBLOS_TREASURY);
   // Every distribution recipient needs a token account before redemption; the mint creates them.
   const mint = await chain.createTestMint(
     funder,

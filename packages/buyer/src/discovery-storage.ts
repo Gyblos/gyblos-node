@@ -2,7 +2,7 @@
 // Never stores prompts, signed offers, authorization journals or private identity material.
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { FILE_MODES } from '@gyblos/config';
@@ -27,6 +27,7 @@ import {
   matchesDiscovery,
   type DiscoveryAdmission,
 } from './discovery-admission';
+import { acquireLock, releaseLock } from './discovery-lock';
 import {
   discoveryObservation,
   mergeDiscoveryRow,
@@ -41,6 +42,7 @@ function unavailable(): never {
 interface DiscoveryAccess {
   platform: NodeJS.Platform;
   acl?: AclTools;
+  syncDirectory?: (directory: string) => Promise<void>;
 }
 const hostAccess: DiscoveryAccess = { platform: process.platform };
 async function privateAccess(
@@ -61,29 +63,6 @@ async function privateAccess(
     (await pathsArePrivate(paths, access.acl)) !== ACL_VERDICTS.PRIVATE
   )
     unavailable();
-}
-async function acquireLock(lock: string) {
-  for (let attempts = 0; ; attempts += 1) {
-    try {
-      return await open(lock, 'wx', FILE_MODES.privateFile);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempts > 0)
-        throw error;
-    }
-    const claim = `${lock}.${randomUUID()}.claim`;
-    try {
-      await rename(lock, claim);
-    } catch {
-      continue;
-    }
-    const info = await lstat(claim);
-    if (Date.now() - info.mtimeMs < BUYER_DISCOVERY.lockStaleMs) {
-      await link(claim, lock).catch(() => undefined);
-      await rm(claim, { force: true });
-      unavailable();
-    }
-    await rm(claim, { force: true });
-  }
 }
 async function privateDirectory(directory: string, access: DiscoveryAccess) {
   try {
@@ -175,6 +154,7 @@ async function writeRows(
   path: string,
   directory: string,
   rows: ReadonlyMap<string, DiscoveryRow>,
+  sync: (directory: string) => Promise<void>,
 ) {
   const bytes = JSON.stringify({
     schemaVersion: BUYER_DISCOVERY.schemaVersion,
@@ -189,7 +169,7 @@ async function writeRows(
     await file.sync();
     await file.close();
     await rename(temporary, path);
-    await syncDirectory(directory);
+    await sync(directory);
   } finally {
     await file.close();
     await rm(temporary, { force: true });
@@ -224,98 +204,161 @@ function admittedObservation(
   return result;
 }
 
+function mergeObservations(
+  current: Map<string, DiscoveryRow>,
+  incoming: readonly DiscoveryRow[],
+  allowOwnerChange: boolean | undefined,
+  admission: ReturnType<typeof discoveryAdmission>,
+) {
+  const accepted: boolean[] = [];
+  let changed = false;
+  for (const row of incoming) {
+    const result = admittedObservation(
+      current,
+      row,
+      allowOwnerChange,
+      admission,
+    );
+    if (!result) {
+      accepted.push(false);
+      continue;
+    }
+    const heldRow = current.get(row.nodeId);
+    if (!sameDiscoveryRow(heldRow, result.row)) {
+      current.set(row.nodeId, result.row);
+      changed = true;
+    }
+    accepted.push(result.accepted);
+  }
+  return { accepted, changed };
+}
+
+interface DiscoverySession {
+  directory: string;
+  path: string;
+  lock: string;
+  access: DiscoveryAccess;
+  admission: ReturnType<typeof discoveryAdmission>;
+  rows: Map<string, DiscoveryRow>;
+  previous: Promise<void>;
+  failed: boolean;
+}
+function latestRows(session: DiscoverySession) {
+  const { path, rows, access, admission } = session;
+  return readMonotonicRows(path, rows, access, admission?.evictable);
+}
+async function observeDiscoveryRows(
+  session: DiscoverySession,
+  sellers: readonly KnownSeller[],
+  options: { allowOwnerChange?: boolean },
+) {
+  const incoming = await Promise.all(
+    sellers.map((seller) => discoveryObservation(seller)),
+  );
+  const pending = session.previous;
+  let release = () => {};
+  session.previous = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await pending;
+  let handle: Awaited<ReturnType<typeof acquireLock>> | undefined;
+  try {
+    if (session.failed) unavailable();
+    await privateDirectory(session.directory, session.access);
+    handle = await acquireLock(session.lock);
+    const current = await latestRows(session);
+    const foreign =
+      current.size !== session.rows.size ||
+      [...current].some(
+        ([nodeId, row]) => !sameDiscoveryRow(session.rows.get(nodeId), row),
+      );
+    const { accepted, changed } = mergeObservations(
+      current,
+      incoming,
+      options.allowOwnerChange,
+      session.admission,
+    );
+    if (changed)
+      await writeRows(
+        session.path,
+        session.directory,
+        current,
+        session.access.syncDirectory ?? syncDirectory,
+      );
+    else if (foreign)
+      await (session.access.syncDirectory ?? syncDirectory)(session.directory);
+    session.rows = current;
+    return accepted;
+  } catch {
+    session.failed = true;
+    return unavailable();
+  } finally {
+    try {
+      await releaseLock(handle, session.lock);
+    } catch {
+      session.failed = true;
+      unavailable();
+    } finally {
+      release();
+    }
+  }
+}
+
 export async function buyerDiscoveryState(
   environment: HomeEnvironment,
   policy?: DiscoveryAdmission,
   access = hostAccess,
 ) {
-  const admission = discoveryAdmission(policy);
   await assertRoleHome(P2P_ROLES.BUYER, environment);
   const { directory, path, lock } = await discoveryPaths(environment, access);
-  let rows = await readRows(path, access);
-  const latest = () =>
-    readMonotonicRows(path, rows, access, admission?.evictable);
-  let previous = Promise.resolve();
-  let failed = false;
+  const rows = await readRows(path, access);
+  if ((await lstat(path).catch(() => undefined))?.isFile()) {
+    try {
+      await (access.syncDirectory ?? syncDirectory)(directory);
+    } catch {
+      unavailable();
+    }
+  }
+  const session: DiscoverySession = {
+    directory,
+    path,
+    lock,
+    access,
+    admission: discoveryAdmission(policy),
+    rows,
+    previous: Promise.resolve(),
+    failed: false,
+  };
   return {
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
       now: number,
     ) {
-      if (failed) unavailable();
+      if (session.failed) unavailable();
       return identities.filter((identity) =>
-        matchesDiscovery(rows, identity, now),
+        matchesDiscovery(session.rows, identity, now),
       );
     },
     async permits(owner: string, nodeId: string, digest: string, now: number) {
-      if (failed) unavailable();
+      if (session.failed) unavailable();
       await privateDirectory(directory, access);
-      rows = await latest();
+      session.rows = await latestRows(session);
       return (
-        rows.get(nodeId)?.catalogDigest === digest &&
-        matchesDiscovery(rows, { owner, nodeId }, now)
+        session.rows.get(nodeId)?.catalogDigest === digest &&
+        matchesDiscovery(session.rows, { owner, nodeId }, now)
       );
     },
     async observe(
       seller: KnownSeller,
       options: { allowOwnerChange?: boolean } = {},
     ) {
-      const incoming = await discoveryObservation(seller);
-      const pending = previous;
-      let release = () => {};
-      previous = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await pending;
-      let handle;
-      try {
-        if (failed) unavailable();
-        await privateDirectory(directory, access);
-        handle = await acquireLock(lock);
-        const current = await latest();
-        const result = admittedObservation(
-          current,
-          incoming,
-          options.allowOwnerChange,
-          admission,
-        );
-        if (!result) {
-          rows = current;
-          return false;
-        }
-        const heldRow = current.get(incoming.nodeId);
-        if (sameDiscoveryRow(heldRow, result.row)) {
-          await syncDirectory(directory);
-          rows = current;
-          return result.accepted;
-        }
-        current.set(incoming.nodeId, result.row);
-        await writeRows(path, directory, current);
-        rows = current;
-        return result.accepted;
-      } catch {
-        failed = true;
-        return unavailable();
-      } finally {
-        try {
-          if (handle) {
-            const held = await handle.stat();
-            const onDisk = await lstat(lock).catch(() => undefined);
-            await handle.close();
-            if (
-              onDisk !== undefined &&
-              onDisk.dev === held.dev &&
-              onDisk.ino === held.ino
-            )
-              await rm(lock);
-          }
-        } catch {
-          failed = true;
-          unavailable();
-        } finally {
-          release();
-        }
-      }
+      return (await observeDiscoveryRows(session, [seller], options))[0]!;
+    },
+    async observeMany(
+      sellers: readonly KnownSeller[],
+      options: { allowOwnerChange?: boolean } = {},
+    ) {
+      await observeDiscoveryRows(session, sellers, options);
     },
   };
 }

@@ -18,12 +18,16 @@ import type {
 } from '@gyblos/protocol/free-execution';
 import type { Signer } from '@gyblos/protocol/signing';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
-import { createReceiptService } from '@gyblos/transport-iroh/receipt-service';
+import {
+  createReceiptService,
+  type ReceiptStoreKey,
+} from '@gyblos/transport-iroh/receipt-service';
 
 import { RECEIPT_WORK } from './constants';
 import type { FreeMeter } from './free-meter';
 import { receiptSignal } from './receipt-file';
 import type { ReceiptRuntimeStore } from './receipt-store';
+import { lookupKey } from './receipt-store-schema';
 import { createReceiptWork, receiptHealth } from './receipt-work';
 
 export interface SellerReceiptPublisher {
@@ -38,49 +42,127 @@ export interface PaidSellerReceiptOptions {
   publisher: { publish(record: PaidSellerReceiptInput): void };
   engineKind: EngineKind;
 }
+const storingKey = (key: ReceiptStoreKey) => {
+  try {
+    return lookupKey(key);
+  } catch {
+    return undefined;
+  }
+};
+
+function settledOrAborted(task: Promise<unknown>, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    signal.addEventListener('abort', done, { once: true });
+    void task.then(done, done);
+  });
+}
+
+function storingLookups(store: ReceiptRuntimeStore) {
+  const storing = new Map<string, Promise<unknown>>();
+  const lookups = new Set<Promise<unknown>>();
+  let closed = false;
+  const reload = async (
+    key: ReceiptStoreKey,
+    signal: AbortSignal,
+    pending: Promise<unknown>,
+  ) => {
+    await settledOrAborted(pending, signal);
+    return closed ? undefined : store.load(key, signal);
+  };
+  return {
+    track(record: FreeSellerReceiptInput, task: Promise<unknown>) {
+      const settled = task.catch(() => {});
+      const key = storingKey({
+        executionRequestId: record.requestId,
+        requestDigest: record.requestDigest,
+        buyerNodeId: record.buyerNodeId,
+        sellerNodeId: record.sellerNodeId,
+      });
+      if (key === undefined) return;
+      storing.set(key, settled);
+      void settled.then(() => {
+        if (storing.get(key) === settled) storing.delete(key);
+      });
+    },
+    async load(key: ReceiptStoreKey, signal: AbortSignal) {
+      const found = await store.load(key, signal);
+      const pending = found ? undefined : storing.get(storingKey(key) ?? '');
+      if (!pending) return found;
+      const lookup = reload(key, signal, pending);
+      const tracked = lookup.catch(() => {});
+      lookups.add(tracked);
+      void tracked.then(() => lookups.delete(tracked));
+      return lookup;
+    },
+    close() {
+      closed = true;
+    },
+    async settled() {
+      await Promise.all(lookups);
+    },
+  };
+}
+
 export function createSellerReceiptRuntime(options: {
   nodeId: string;
   store: ReceiptRuntimeStore;
   signer: Signer;
 }) {
   const work = createReceiptWork(RECEIPT_WORK.sellerMs);
+  const lookups = storingLookups(options.store);
   return {
     service: createReceiptService({
       nodeId: options.nodeId,
-      store: options.store,
+      store: {
+        confirm: (receipt, signal) => options.store.confirm(receipt, signal),
+        load: lookups.load,
+      },
     }),
     publisher: {
       publish(record: FreeSellerReceiptInput) {
-        void work
-          .run(async (signal) => {
+        lookups.track(
+          record,
+          work.run(async (signal) => {
             const receipt = await createFreeSellerReceipt(
               record,
               options.signer,
             );
             receiptSignal(signal);
             await options.store.put(receipt, signal);
-          })
-          .catch(() => {});
+          }),
+        );
       },
     },
     paidPublisher: {
       publish(input: PaidSellerReceiptInput) {
         const record = structuredClone(input);
-        void work
-          .run(async (signal) => {
+        lookups.track(
+          record.record,
+          work.run(async (signal) => {
             const receipt = await createPaidSellerReceipt(
               record,
               options.signer,
             );
             receiptSignal(signal);
             await options.store.put(receipt, signal);
-          })
-          .catch(() => {});
+          }),
+        );
       },
     },
     health: receiptHealth(work.health, options.store.currentUploadHealth),
-    close: work.close,
-    settled: work.settled,
+    close() {
+      lookups.close();
+      return work.close();
+    },
+    async settled() {
+      await work.settled();
+      await lookups.settled();
+    },
   };
 }
 function sellerRecord(

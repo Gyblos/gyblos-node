@@ -25,8 +25,8 @@ pass, so a new signing secret goes in both workflows.
    may already have created it, empty).
 2. Under **Deployment branches and tags**, choose **Selected branches and tags**
    and add the tag pattern `v*` and the branch `develop` (for the manual test
-   run). A manual run from any other branch then stops at the environment gate
-   instead of building.
+   run). A manual run from any other branch then packages unsigned and stops at
+   the environment gate before signing.
 3. Under **Required reviewers**, add the maintainers who approve each signed
    build, and keep **Prevent self-review** off only if a single maintainer must
    approve their own releases.
@@ -83,10 +83,10 @@ Clear the clipboard, then delete the local `.p12` and `.p8` copies, or keep them
 only in a password manager. The certificate lasts five years.
 
 What the workflow does with them: it imports the certificate into a temporary
-keychain, and the packager signs every binary in `Gyblos.app` with the hardened
-runtime and `apps/desktop/resources/entitlements.mac.plist` (only
-`com.apple.security.cs.allow-jit`), sends the app to `notarytool`, waits for
-Apple and staples the ticket. The job then checks the app with `codesign`,
+keychain, and `apps/desktop/scripts/sign.ts` signs every binary in `Gyblos.app`
+with the hardened runtime and `apps/desktop/resources/entitlements.mac.plist`
+(only `com.apple.security.cs.allow-jit`), sends the app to `notarytool`, waits
+for Apple and staples the ticket. The job then checks the app with `codesign`,
 `spctl` and `stapler` and deletes the keychain. Notarization usually takes
 minutes but can take longer; the job allows an hour.
 
@@ -175,9 +175,11 @@ and no certificate type skips it.
 ## After adding the secrets
 
 1. Run **Actions > Desktop packages > Run workflow** on `develop` and approve
-   the `desktop-signing` deployment. A manual run signs, so it uses a
-   notarization and a few signatures. Pull request runs never sign. Each release
-   also waits for that approval before packaging the desktop app.
+   the `desktop-signing` deployment once both packaging jobs finish. The macOS
+   and Windows signing jobs wait for it together, so one approval normally
+   covers both; approve again if one is still waiting. A manual run signs, so it
+   uses a notarization and a few signatures. Pull request runs never sign. Each
+   release also waits for that approval before signing the desktop app.
 2. Download the artifacts. On a Mac, unzip and run
    `spctl --assess --type execute -vv Gyblos.app`: it should print
    `source=Notarized Developer ID`. On Windows, run

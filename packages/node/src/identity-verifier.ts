@@ -25,6 +25,10 @@ export interface BuyerIdentityVerifier {
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
   ): Promise<IdentityPolicyDecision>;
+  verifyBatch?(
+    subjects: readonly BuyerIdentitySubject[],
+    signal?: AbortSignal,
+  ): Promise<IdentityPolicyDecision[]>;
 }
 export async function openBuyerIdentityVerifier(
   environment: HomeEnvironment,
@@ -40,24 +44,26 @@ export async function openBuyerIdentityVerifier(
     IDENTITY_RESOLUTION_SCOPE,
     admission,
   );
-  const read = async (nodeId: string, signal?: AbortSignal, force = false) => {
-    const kept = force ? undefined : reuse.get(nodeId);
-    if (kept && (await state.known(nodeId)))
-      return { lookup: kept.lookup, fresh: false, at: kept.at };
-    reuse.drop(nodeId);
-    const lookup = await readRegistryIdentity(source, nodeId, { signal });
-    return { lookup, fresh: true, at: reuse.time() };
-  };
-  async function verify(
+  const read = async (
     subject: BuyerIdentitySubject,
     signal?: AbortSignal,
     force = false,
+  ) => {
+    if (subject.manualTrust === true) return undefined;
+    const kept = force ? undefined : reuse.get(subject.nodeId);
+    if (kept && (await state.known(subject.nodeId)))
+      return { lookup: kept.lookup, fresh: false, at: kept.at };
+    reuse.drop(subject.nodeId);
+    const lookup = await readRegistryIdentity(source, subject.nodeId, {
+      signal,
+    });
+    return { lookup, fresh: true, at: reuse.time() };
+  };
+  async function commit(
+    subject: BuyerIdentitySubject,
+    registry: Awaited<ReturnType<typeof read>>,
+    signal?: AbortSignal,
   ): Promise<IdentityPolicyDecision> {
-    signal?.throwIfAborted();
-    const registry =
-      subject.manualTrust === true
-        ? undefined
-        : await read(subject.nodeId, signal, force);
     const lookup = registry?.lookup;
     signal?.throwIfAborted();
     const decision = await state.evaluate({
@@ -78,5 +84,28 @@ export async function openBuyerIdentityVerifier(
     } else if (registry && !decision.ok) reuse.drop(subject.nodeId);
     return decision;
   }
-  return { verify: (subject, signal) => verify(subject, signal) };
+  async function verify(
+    subject: BuyerIdentitySubject,
+    signal?: AbortSignal,
+    force = false,
+  ): Promise<IdentityPolicyDecision> {
+    signal?.throwIfAborted();
+    return commit(subject, await read(subject, signal, force), signal);
+  }
+  async function verifyBatch(
+    subjects: readonly BuyerIdentitySubject[],
+    signal?: AbortSignal,
+  ): Promise<IdentityPolicyDecision[]> {
+    signal?.throwIfAborted();
+    const reads = subjects.map((subject) => {
+      const pending = read(subject, signal);
+      pending.catch(() => {});
+      return pending;
+    });
+    const decisions: IdentityPolicyDecision[] = [];
+    for (const [index, subject] of subjects.entries())
+      decisions.push(await commit(subject, await reads[index]!, signal));
+    return decisions;
+  }
+  return { verify, verifyBatch };
 }

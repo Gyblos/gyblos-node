@@ -99,6 +99,15 @@ void test('the minimum-width probe measures the live pane while a slide snapshot
   assert.ok(Number(skipped) > 0);
 });
 
+void test('a sidebar route change with motion on runs inside one native view transition', async () => {
+  const result = await minimumLayout(
+    '',
+    'check-view-transition.ts',
+    'checkViewTransition()',
+  );
+  assert.equal(result.passed, 'verified');
+});
+
 void test('the design-system dialog hides the action tooltip while its label is visible', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-dialog-action-'));
   try {
@@ -213,7 +222,7 @@ for (const example of [
         review,
         ...(proof && { 'status-proof': proof }),
       }).toString();
-      const result = await render(root, url, DESKTOP.MIN_WIDTH);
+      const result = await render(root, url, DESKTOP.MIN_WIDTH, true);
       assert.equal(/data-recovery-passed="([^"]+)"/.exec(result)?.[1], 'yes');
     } finally {
       await rm(root, { recursive: true, force: true });

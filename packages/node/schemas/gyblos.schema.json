@@ -52,8 +52,8 @@
       "required": ["network"],
       "properties": {
         "network": {
-          "description": "Only devnet is supported; mainnet is refused.",
-          "enum": ["devnet"]
+          "description": "The Solana network: devnet, or mainnet for the mainnet pilot.",
+          "enum": ["devnet", "mainnet"]
         },
         "data_dir": {
           "type": "string",
@@ -219,7 +219,10 @@
         "qwen3-14b",
         "qwen3:14b",
         "qwen3-32b",
-        "qwen3:32b"
+        "qwen3:32b",
+        "qwen3.8-27b",
+        "inkling-2-mini",
+        "qwen3.6-35b-a3b"
       ]
     },
     "offer": {

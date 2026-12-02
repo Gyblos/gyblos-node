@@ -2,20 +2,13 @@ import { and, asc, gte, lt } from 'drizzle-orm';
 
 import { UPTIME } from './constants';
 import type { DiscoveryDatabase } from './d1-client';
-import {
-  indexHeartbeat,
-  networkDays,
-  networkHours,
-  uptimeSlots,
-} from './schema';
+import { indexHeartbeat, networkHours, uptimeSlots } from './schema';
 import { mergedBits, slotCount } from './sqlite-expressions';
 import {
-  dayOfHour,
   hourOf,
   retainedHour,
   slotBit,
   vouchedSlots,
-  type NetworkDayRow,
   type NetworkHistoryStorage,
   type NetworkHourRow,
   type UptimeStorage,
@@ -33,9 +26,6 @@ async function pruneNetwork(database: DiscoveryDatabase, firstHour: number) {
   await database
     .delete(indexHeartbeat)
     .where(lt(indexHeartbeat.hour, firstHour));
-  await database
-    .delete(networkDays)
-    .where(lt(networkDays.day, dayOfHour(firstHour)));
   await database.delete(networkHours).where(lt(networkHours.hour, firstHour));
 }
 
@@ -145,32 +135,6 @@ function createD1NetworkHistory(
           integer(Reflect.get(row, name)),
         ),
       }));
-    },
-    async networkDays(firstDay: number) {
-      const rows = await database
-        .select()
-        .from(networkDays)
-        .where(gte(networkDays.day, firstDay))
-        .orderBy(asc(networkDays.day));
-      return rows.map((row) => ({
-        day: integer(row.day),
-        nodeSlots: integer(row.nodeSlots),
-        peak: integer(row.peak),
-        coveredSlots: integer(row.coveredSlots),
-      }));
-    },
-    async saveNetworkDay(row: NetworkDayRow) {
-      await database
-        .insert(networkDays)
-        .values(row)
-        .onConflictDoUpdate({
-          target: networkDays.day,
-          set: {
-            nodeSlots: row.nodeSlots,
-            peak: row.peak,
-            coveredSlots: row.coveredSlots,
-          },
-        });
     },
   };
 }

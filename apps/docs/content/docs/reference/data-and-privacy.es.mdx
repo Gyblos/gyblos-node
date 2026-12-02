@@ -28,7 +28,8 @@ definas `GYBLOS_COLLECTOR_URL`.
 ## Qué nunca sale de tu equipo [#lo-que-nunca-sale]
 
 - **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
-  billetera de escritorio se quedan en sus archivos. Nada las envía a ninguna parte.
+  billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
+  en la memoria de su comprador local mientras la app está abierta. Nada las envía a ninguna parte.
 - **Credenciales.** Una API key de motor va solo a su propio proveedor. Un token de relay va solo a un
   relay que lo exija. Ninguna se sube a Gyblos.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
@@ -82,7 +83,11 @@ descartan. La subida nunca retrasa ni bloquea una respuesta.
 
 **Qué es público.** El recolector guarda los recibos en privado y solo publica agregados: totales diarios
 de la red, por modelo y por vendedor, identificados por NodeId. Usa tu dirección IP para limitar la tasa
-de solicitudes y no la guarda.
+de solicitudes y no la guarda. Los totales por modelo se publican como una tabla de los 100 modelos más
+usados del período pedido, y para una identidad exacta (modelo, variante y cuantización) a pedido: una
+consulta exacta devuelve las filas de esa identidad aunque nunca hayan entrado en la tabla, así que los
+totales de cualquier modelo reportado alguna vez en un recibo válido son públicos, por pocas que sean
+sus solicitudes.
 
 Esos mismos totales de la red, por modelo y por vendedor (solicitudes, resultados, tokens, latencia del
 vendedor, y los montos autorizados y comisiones de las solicitudes de pago) se publican también por hora
@@ -198,7 +203,7 @@ modelo, hasta los últimos 92 días por consulta. Se conserva aunque dejes de pu
 después de que termina cada catálogo, para que los precios pasados sigan siendo rastreables.
 
 El índice también publica cuántos vendedores estuvieron online (`/v1/network/history`): el
-promedio y el máximo por día UTC o por ventana de horas completas de los últimos 92 días, o sea hasta por una sola hora, sin NodeIds, calculados con el mismo uptime que el índice ya guarda.
+promedio y el máximo por ventana de horas completas de los últimos 92 días, o sea hasta por una sola hora, sin NodeIds, calculados con el mismo uptime que el índice ya guarda.
 
 `/v1/models/catalog` lista los modelos ofrecidos, hasta 500, cada uno con una `family` y un `lab` leídos del id del modelo o del registro de Gyblos,
 nunca de lo que declara el vendedor. Un id que ninguna regla reconoce muestra la familia `other` y su

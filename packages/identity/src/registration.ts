@@ -40,6 +40,7 @@ import {
   setAgentWalletInstructions,
   setMetadataInstruction,
 } from './instructions';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import type { DetachedSigner } from './signers';
 
 const BASE64_BITS_PER_CHAR = 6;
@@ -65,6 +66,7 @@ export interface SponsoredRegistrationInput {
   // Ceiling on prefund + fee; a larger computed cost throws SPONSOR_COST_ABOVE_CEILING.
   maxSponsorCostLamports: bigint;
   probeLamports?: bigint;
+  registry?: IdentityRegistry;
 }
 
 export type SponsoredMessage = ReturnType<typeof composeMessage>;
@@ -133,20 +135,29 @@ export async function chainDeadline(
 export async function registrationInstructions(
   input: Pick<
     SponsoredRegistrationInput,
-    'owner' | 'asset' | 'node' | 'payoutWallet' | 'agentUri' | 'bindingSequence'
+    | 'owner'
+    | 'asset'
+    | 'node'
+    | 'payoutWallet'
+    | 'agentUri'
+    | 'bindingSequence'
+    | 'registry'
   >,
   deadline: bigint,
 ) {
+  const registry = input.registry ?? DEVNET_IDENTITY_REGISTRY;
   const binding = await signNodeBinding(input.node, {
     asset: input.asset.address,
     owner: input.owner.address,
     sequence: input.bindingSequence,
+    program: registry.program,
   });
   if (
     !(await verifyNodeBinding(
       binding,
       input.asset.address,
       input.owner.address,
+      registry.program,
     ))
   )
     throw new IdentityError(
@@ -157,18 +168,21 @@ export async function registrationInstructions(
     input.owner,
     input.asset,
     input.agentUri,
+    registry,
   );
   const metadata = await setMetadataInstruction(
     input.owner,
     input.asset.address,
     METADATA_KEYS.nodeId,
     encodeBindingValue(binding),
+    registry.program,
   );
   const wallet = await setAgentWalletInstructions(
     input.owner,
     input.asset.address,
     input.payoutWallet,
     deadline,
+    registry.program,
   );
   return {
     nodeId: binding.nodeId,

@@ -163,27 +163,30 @@ void test('only the owner can cancel its own queued question, before dispatch an
     await host.cancel(queueId, {
       headers: { authorization: 'Bearer ' + host.key },
     }),
-    403,
+    HTTP_STATUS.forbidden,
   );
   assert.equal(
     await host.cancel(queueId, {
       headers: { origin: 'https://example.com' },
     }),
-    403,
+    HTTP_STATUS.forbidden,
   );
   assert.equal(
     await host.cancel(queueId, { headers: { 'if-match': '"stale"' } }),
-    403,
+    HTTP_STATUS.forbidden,
   );
-  assert.equal(await host.cancel(queueId, { body: 'not empty' }), 403);
-  assert.equal(await host.cancel(randomUUID()), 403);
-  assert.equal(await host.cancel(queueId), 204);
-  assert.equal(await host.cancel(queueId), 403);
+  assert.equal(
+    await host.cancel(queueId, { body: 'not empty' }),
+    HTTP_STATUS.forbidden,
+  );
+  assert.equal(await host.cancel(randomUUID()), HTTP_STATUS.forbidden);
+  assert.equal(await host.cancel(queueId), HTTP_STATUS.noContent);
+  assert.equal(await host.cancel(queueId), HTTP_STATUS.forbidden);
   const refused = await queued;
   assert.equal(refused.ok, false);
   await refused.body?.cancel();
   host.release.resolve();
-  assert.equal((await first).status, 200);
+  assert.equal((await first).status, HTTP_STATUS.ok);
   assert.deepEqual(host.prompts, ['first']);
 });
 
@@ -192,10 +195,10 @@ void test('a question that reached execution cannot be cancelled as unsent', asy
   const queueId = randomUUID();
   const running = host.chat('running', queueId);
   await host.running.promise;
-  assert.equal(await host.cancel(queueId), 403);
+  assert.equal(await host.cancel(queueId), HTTP_STATUS.forbidden);
   host.release.resolve();
   const response = await running;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, HTTP_STATUS.ok);
   await response.body?.cancel();
   assert.deepEqual(host.prompts, ['running']);
 });
@@ -207,11 +210,11 @@ void test('a queue id already waiting cannot be reused by a second request', asy
   const queueId = randomUUID();
   const queued = host.chat('queued', queueId);
   await host.arrived(2);
-  assert.equal(await host.cancel(randomUUID()), 403);
+  assert.equal(await host.cancel(randomUUID()), HTTP_STATUS.forbidden);
   const duplicate = await host.chat('duplicate', queueId);
-  assert.equal(duplicate.status, 400);
+  assert.equal(duplicate.status, HTTP_STATUS.badRequest);
   await duplicate.body?.cancel();
-  assert.equal(await host.cancel(queueId), 204);
+  assert.equal(await host.cancel(queueId), HTTP_STATUS.noContent);
   await (await queued).body?.cancel();
   host.release.resolve();
   await (await first).body?.cancel();
@@ -233,7 +236,7 @@ void test('a question still sending its body can be cancelled and never executes
   });
   sending.write(json.slice(0, half));
   await host.arrived(1);
-  assert.equal(await host.cancel(queueId), 204);
+  assert.equal(await host.cancel(queueId), HTTP_STATUS.noContent);
   sending.end(json.slice(half));
   assert.notEqual(await answered, HTTP_STATUS.ok);
   assert.deepEqual(host.prompts, []);

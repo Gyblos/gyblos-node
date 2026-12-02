@@ -108,6 +108,18 @@ export async function writeIdentityFile(path: string, bytes: string) {
     await rm(temporary, { force: true });
   }
 }
+export async function syncIdentityDirectory(directory: string) {
+  if (process.platform === 'win32') return;
+  const opened = await open(
+    directory,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+  );
+  try {
+    await opened.sync();
+  } finally {
+    await opened.close();
+  }
+}
 export async function acquireIdentityLock(path: string) {
   const file = await open(path, 'wx', FILE_MODES.privateFile);
   try {

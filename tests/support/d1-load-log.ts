@@ -13,8 +13,6 @@ export const D1_LOAD_LABELS = {
   READ_NETWORK: 'read.network',
   READ_MODELS: 'read.models',
   READ_OFFER_HISTORY: 'read.offerHistory',
-  READ_NETWORK_HISTORY: 'read.networkHistory',
-  CRON_ROLLUP: 'cron.rollup',
   READ_NETWORK_WINDOW: 'read.networkWindow',
   CRON_ROLLUP_HOURS: 'cron.rollupHours',
   AGG_DAY_1: 'agg.day1',

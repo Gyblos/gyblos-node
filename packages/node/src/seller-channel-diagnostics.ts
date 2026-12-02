@@ -25,7 +25,10 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { SELLER_CHANNEL_DIAGNOSTICS as CHANNEL } from './constants';
+import {
+  SELLER_CHANNEL_DIAGNOSTICS as CHANNEL,
+  SELLER_UNBILLED_RELEASE_FAILED,
+} from './constants';
 
 export type SellerChannelOperation =
   BatchChannelRequest['method'] | typeof CHANNEL.resumeBlock;
@@ -36,7 +39,12 @@ const CODES = [
   ...BATCH_SDK_DIAGNOSTIC_CODES,
   CHANNEL.unknownCode,
   CHANNEL.releaseFailedCode,
+  CHANNEL.unbilledReleaseFailedCode,
 ];
+const RELEASE_FAILURES = [
+  [OPENING_RELEASE_FAILED, CHANNEL.releaseFailedCode],
+  [SELLER_UNBILLED_RELEASE_FAILED, CHANNEL.unbilledReleaseFailedCode],
+] as const;
 // Refusals a buyer can cause on purpose stay below the failures that need the operator.
 const EXPECTED: readonly string[] = [
   SESSION_CODES.INVALID,
@@ -93,17 +101,17 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
           cause: diagnosticCause(error),
         });
         // The opening's release was not written: a second record says why the channel stays blocked.
-        if (
-          error &&
-          typeof error === 'object' &&
-          Object.getOwnPropertyDescriptor(error, OPENING_RELEASE_FAILED)
-            ?.value === true
-        )
-          byOperation.get(operation)!.start().report({
-            phase: CHANNEL.phase,
-            code: CHANNEL.releaseFailedCode,
-            level: DIAGNOSTIC_LEVELS.ERROR,
-          });
+        for (const [marker, cleanup] of RELEASE_FAILURES)
+          if (
+            error &&
+            typeof error === 'object' &&
+            Object.getOwnPropertyDescriptor(error, marker)?.value === true
+          )
+            report.report({
+              phase: CHANNEL.phase,
+              code: cleanup,
+              level: DIAGNOSTIC_LEVELS.ERROR,
+            });
       } catch {
         /* Logging never changes the operation's outcome. */
       }

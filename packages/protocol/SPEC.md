@@ -1021,8 +1021,11 @@ deadlines, with one active operation per process/role and no queue. Seller signi
 local persistence and confirmation together have 2 s. Uncancellable work remains
 tracked until settled; later receipt work is dropped meanwhile. Cancellation
 checks precede commits and late results are ignored. Shutdown aborts receipt
-work without waiting indefinitely. The buyer may make three metadata attempts
-on static not-found/busy/internal replies with a 40 ms delay, within its budget.
+work without waiting indefinitely. A seller that receives `receipt.get` for a
+receipt it is still signing or storing answers once that work finishes, within
+the same 500 ms budget, instead of with not-found; a receipt it is not storing
+is not-found at once. The buyer may make three metadata attempts on static
+not-found/busy/internal replies with a 40 ms delay, within its budget.
 It persists its first signed pair before confirming and reuses that exact pair
 after a lost acknowledgment. Conflicting buyer attestations never overwrite it.
 A failed or missing receipt never retries inference, changes the selected seller
@@ -1551,6 +1554,14 @@ a large engine fragment therefore need not become an arbitrarily larger block
 when an earlier safe boundary exists. Text without such a frontier requires one
 terminal exact block within existing limits. Free/declared metering and legacy
 whole-result verification remain unchanged by the optional port.
+
+`RecountTokenizer.streamCounter` is optional and certified only by the
+tokenizer implementation that owns it. A counter serves one logical stream:
+every counted text must be prefix-coherent with all prior inputs (each a
+prefix of one growing document), though lengths need not increase
+monotonically. Implementations must return counts identical to a full recount
+of the same text; the port exists only to avoid quadratic recount cost.
+Settlement and buyer verification never use it.
 
 ### Opt-in duplex transport for session blocks
 

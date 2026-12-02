@@ -9,6 +9,7 @@ import test from 'node:test';
 import { generateKeyPairSigner, getAddressEncoder } from '@solana/kit';
 
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buildOwnerRegistration,
   prepareOwnerRegistration,
@@ -18,6 +19,7 @@ import {
   OWNER_REGISTRATION_STATUS,
   REGISTRATION_DEFAULTS,
 } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
 import {
@@ -55,6 +57,7 @@ void test('lost registration reply can resend only the identical signed attempt'
     OWNER_REGISTRATION_STATUS.UNKNOWN;
   const assets: string[] = [];
   const operations = {
+    registry: DEVNET_IDENTITY_REGISTRY,
     lookup: async () => false,
     build: async (asset: Awaited<ReturnType<typeof generateKeyPairSigner>>) => {
       assets.push(asset.address);
@@ -151,6 +154,7 @@ void test('registration checks the on-chain owner, node binding and payout walle
       nodeId,
     };
     const operations = sellerRegistrationOperations({
+      network: SOLANA_NETWORKS.DEVNET,
       rpc: fake.rpc,
       environment: {},
       role,
@@ -170,6 +174,7 @@ void test('registration checks the on-chain owner, node binding and payout walle
     });
     assert.equal(await operations.lookup(asset.address), true);
     const paid = sellerRegistrationOperations({
+      network: SOLANA_NETWORKS.DEVNET,
       rpc: fake.rpc,
       environment: {},
       role: {
@@ -185,6 +190,7 @@ void test('registration checks the on-chain owner, node binding and payout walle
       true,
     );
     const foreign = sellerRegistrationOperations({
+      network: SOLANA_NETWORKS.DEVNET,
       rpc: fake.rpc,
       environment: {},
       role: { ...role, owner: (await generateKeyPairSigner()).address },
@@ -209,6 +215,7 @@ void test('a price increase while the user decides requires fresh consent and se
         nodeId: '01'.repeat(32),
       },
       operations: {
+        registry: DEVNET_IDENTITY_REGISTRY,
         lookup: async () => false,
         build: async () => {
           builds++;
@@ -254,6 +261,7 @@ void test('a crash after saving the asset and before preparing wire preserves th
         nodeId: '01'.repeat(32),
       },
       operations: {
+        registry: DEVNET_IDENTITY_REGISTRY,
         lookup: async () => false,
         async build(asset: Awaited<ReturnType<typeof generateKeyPairSigner>>) {
           assets.push(asset.address);
