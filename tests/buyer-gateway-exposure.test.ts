@@ -63,21 +63,43 @@ void test('configuration determines exposure without making a connection or fetc
     publicUrl: 'https://localhost',
     tunnelActive: true,
   });
-  assert.notEqual(mistaken.reachableFromInternet, true);
+  assert.equal(mistaken.reachableFromInternet, true);
   assert.match(
     mistaken.reasons.join(' '),
     /public URL points at this computer/i,
-  );
-  const wide = gatewayExposure({ ...local, listenHost: '0.0.0.0' });
-  assert.equal(wide.reachableFromInternet, null);
-  assert.ok(
-    wide.reasons.includes('plain HTTP: API keys cross the network unencrypted'),
   );
   assert.equal(
     gatewayExposure({ ...local, listenHost: '10.1.2.3' }).mode,
     'lan',
   );
   assert.equal(connect.mock.callCount() + fetch.mock.callCount(), 0);
+});
+
+for (const listenHost of ['0.0.0.0', '::']) {
+  void test(`wildcard listener ${listenHost} has public exposure and unknown reachability`, () => {
+    const wide = gatewayExposure({ ...local, listenHost });
+    assert.equal(wide.mode, 'public');
+    assert.equal(wide.reachableFromInternet, null);
+    assert.ok(
+      wide.reasons.includes(
+        'plain HTTP: API keys cross the network unencrypted',
+      ),
+    );
+    assert.match(wide.reasons.join(' '), /all interfaces/i);
+  });
+}
+
+void test('an active tunnel exposes the gateway even without a usable public URL', () => {
+  for (const publicUrl of [undefined, 'invalid', 'https://box.local']) {
+    const report = gatewayExposure({ ...local, tunnelActive: true, publicUrl });
+    assert.equal(report.mode, 'public');
+    assert.equal(report.reachableFromInternet, true);
+    assert.ok(
+      report.reasons.includes(
+        'The active tunnel has no usable public URL configured.',
+      ),
+    );
+  }
 });
 
 void test('personal-computer warnings reflect platform facts even with a service installed', () => {

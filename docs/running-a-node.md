@@ -1272,6 +1272,11 @@ gyblos buyer gateway status [--json]
   `personalComputer` and an ordered list of `reasons`. The current CLI configures
   only a loopback listener. A separately managed proxy or tunnel can still
   publish it. Status does not discover those fronts or test connectivity.
+  In the shared report, a wildcard listener counts as public exposure because it
+  accepts connections on all interfaces. Its internet reachability is unknown.
+  A known-active tunnel counts as reachable even if its published address is
+  missing from configuration. When present, `publicUrl` contains the configured
+  HTTP(S) origin only.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It

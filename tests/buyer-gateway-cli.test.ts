@@ -84,7 +84,11 @@ void test('help, unknown commands and invalid flags never start anything', async
 void test('status includes the configured exposure in JSON and human output', async (t) => {
   const directory = await home(t);
   const json = io(directory);
-  assert.equal(await run(['status', '--json'], json.io), 0);
+  const serviceIo = {
+    ...json.io,
+    environment: { ...json.io.environment, INVOCATION_ID: 'test-service' },
+  };
+  assert.equal(await run(['status', '--json'], serviceIo), 0);
   const report = oneJson(json.out);
   assert.equal(report.running, false);
   assert.ok(report.exposure && typeof report.exposure === 'object');
@@ -93,13 +97,9 @@ void test('status includes the configured exposure in JSON and human output', as
     listenHost: '127.0.0.1',
     reachableFromInternet: false,
     personalComputer:
-      'personalComputer' in report.exposure && report.exposure.personalComputer,
+      process.platform === 'darwin' || process.platform === 'win32',
     reasons: ['Only the loopback listener is configured.'],
   });
-  assert.ok(
-    'personalComputer' in report.exposure &&
-      typeof report.exposure.personalComputer === 'boolean',
-  );
   const human = io(directory);
   assert.equal(await run(['status'], human.io), 0);
   assert.match(human.out.join(''), /Exposure: local.*127\.0\.0\.1/);

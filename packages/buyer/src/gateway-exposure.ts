@@ -1,6 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 
 import {
+  GATEWAY_TUNNEL_NOTICE,
   GATEWAY_EXPOSURE_MODE as MODE,
   PRIVATE_IPV4_RANGES,
   GATEWAY_SCOPE as SCOPE,
@@ -83,7 +84,10 @@ export function gatewayExposure(config: GatewayExposureConfig) {
       !config.facts.systemd &&
       !config.facts.container);
   const mode =
-    front || scope === SCOPE.PUBLIC || scope === SCOPE.NAME
+    front ||
+    scope === SCOPE.ANY ||
+    scope === SCOPE.PUBLIC ||
+    scope === SCOPE.NAME
       ? MODE.PUBLIC
       : scope === SCOPE.LOOPBACK
         ? MODE.LOCAL
@@ -94,7 +98,11 @@ export function gatewayExposure(config: GatewayExposureConfig) {
     reachableFromInternet = false;
     reasons.push('Only the loopback listener is configured.');
   } else {
-    if (scope !== SCOPE.LOOPBACK)
+    if (scope === SCOPE.ANY)
+      reasons.push(
+        'The listener accepts connections on all interfaces, including any public interface. Firewall and routing rules are unknown.',
+      );
+    else if (scope !== SCOPE.LOOPBACK)
       reasons.push(
         'The listener accepts connections beyond loopback. Firewall and routing rules are unknown.',
       );
@@ -107,14 +115,13 @@ export function gatewayExposure(config: GatewayExposureConfig) {
     if (endpointScope === SCOPE.PRIVATE)
       reasons.push('The public URL uses a private address or name.');
     if (config.tunnelActive) {
+      reachableFromInternet = true;
+      reasons.push(GATEWAY_TUNNEL_NOTICE);
       reasons.push(
-        'Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.',
+        publicEndpointConfigured
+          ? 'An active tunnel has a public URL.'
+          : 'The active tunnel has no usable public URL configured.',
       );
-      if (publicEndpointConfigured) {
-        reachableFromInternet = true;
-        reasons.push('An active tunnel has a public URL.');
-      } else if (!endpoint)
-        reasons.push('The active tunnel has no usable public URL configured.');
     } else if (publicEndpointConfigured)
       reasons.push(
         'A public URL is configured. Its route to the listener is unknown.',

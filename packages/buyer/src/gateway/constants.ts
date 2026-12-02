@@ -230,6 +230,9 @@ export const GATEWAY_HEADERS = {
 export const GATEWAY_SHARING_NOTICE =
   'Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.';
 
+export const GATEWAY_TUNNEL_NOTICE =
+  'Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.';
+
 export const GATEWAY_DIAGNOSTICS = {
   ...GATEWAY_DIAGNOSTIC_FORMAT,
   phases: {
