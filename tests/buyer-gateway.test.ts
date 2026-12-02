@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { GATEWAY_STARTUP_CODES } from '@gyblos/buyer/gateway-constants';
+import {
+  BuyerGatewayStartupError,
+  startBuyerGateway,
+} from '@gyblos/buyer/gateway-startup';
+import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+
+import {
+  syntheticBuyer,
+  unusedPort,
+  UPSTREAM_MODES,
+} from './support/buyer-gateway-upstream';
+
+const CLEANUPS = new WeakMap<test.TestContext, (() => unknown)[]>();
+function defer(t: test.TestContext, cleanup: () => unknown) {
+  let list = CLEANUPS.get(t);
+  if (!list) {
+    const created: (() => unknown)[] = [];
+    list = created;
+    CLEANUPS.set(t, created);
+    t.after(async () => {
+      for (const step of created.reverse()) await step();
+    });
+  }
+  list.push(cleanup);
+}
+
+async function home(t: test.TestContext) {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-gateway-'));
+  defer(t, () => rm(directory, { recursive: true, force: true }));
+  return { GYBLOS_HOME: directory };
+}
+
+async function startupCode(start: Promise<unknown>) {
+  try {
+    await start;
+  } catch (error) {
+    assert.ok(error instanceof BuyerGatewayStartupError);
+    return error.code;
+  }
+  assert.fail('the gateway started');
+}
+
+void test('the gateway answers /healthz and 404s every other path on loopback', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  defer(t, () => gateway.close());
+  assert.match(gateway.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const health = await fetch(`${gateway.url}/healthz`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok' });
+  for (const [method, path] of [
+    ['GET', '/'],
+    ['GET', '/healthz?x=1'],
+    ['POST', '/healthz'],
+    ['GET', '/v1/gyblos/status'],
+  ] as const) {
+    const response = await fetch(`${gateway.url}${path}`, { method });
+    assert.equal(response.status, 404, `${method} ${path}`);
+    const body = (await response.json()) as { error: { code: string } };
+    assert.equal(body.error.code, 'GATEWAY_NOT_FOUND');
+  }
+  assert.equal(upstream.forwarded().length, 0);
+});
+
+void test('status reports a running gateway and nothing once it stopped', async (t) => {
+  const environment = await home(t);
+  assert.deepEqual(await buyerGatewayStatus(environment), { running: false });
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  assert.deepEqual(await buyerGatewayStatus(environment), {
+    running: true,
+    ready: true,
+    port: gateway.port,
+    upstreamPort: upstream.port,
+  });
+  await gateway.close();
+  assert.deepEqual(await buyerGatewayStatus(environment), { running: false });
+  assert.deepEqual(
+    await readdir(join(environment.GYBLOS_HOME, 'buyer-gateway')),
+    [],
+  );
+  const again = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  await again.close();
+});
+
+void test('startup waits for a refused upstream, then fails with a code', async (t) => {
+  const environment = await home(t);
+  const started = performance.now();
+  assert.equal(
+    await startupCode(
+      startBuyerGateway({
+        environment,
+        port: 0,
+        upstreamPort: await unusedPort(),
+        timing: { refusedHoldMs: 700, refusedRetryMs: 100 },
+      }),
+    ),
+    GATEWAY_STARTUP_CODES.UPSTREAM_ABSENT,
+  );
+  assert.ok(performance.now() - started >= 500);
+  assert.deepEqual(
+    await readdir(join(environment.GYBLOS_HOME, 'buyer-gateway')),
+    [],
+  );
+});
+
+void test('startup serves a buyer that starts listening during the hold', async (t) => {
+  const environment = await home(t);
+  const port = await unusedPort();
+  const starting = startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: port,
+    timing: { refusedHoldMs: 10_000, refusedRetryMs: 100 },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const upstream = await syntheticBuyer({ port });
+  defer(t, () => upstream.close());
+  const gateway = await starting;
+  defer(t, () => gateway.close());
+  assert.equal(gateway.upstreamPort, port);
+  assert.ok(upstream.received.length >= 1);
+  assert.equal(upstream.forwarded().length, 0);
+});
+
+void test('startup refuses an upstream that does not demand a key', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer({ mode: UPSTREAM_MODES.FREE });
+  defer(t, () => upstream.close());
+  assert.equal(
+    await startupCode(
+      startBuyerGateway({ environment, port: 0, upstreamPort: upstream.port }),
+    ),
+    GATEWAY_STARTUP_CODES.UPSTREAM_UNVERIFIED,
+  );
+  const other = createServer((_request, response) =>
+    response.writeHead(401, { 'www-authenticate': 'Bearer' }).end('not json'),
+  );
+  await new Promise<void>((resolve) =>
+    other.listen(0, '127.0.0.1', () => resolve()),
+  );
+  defer(t, () => other.close());
+  assert.equal(
+    await startupCode(
+      startBuyerGateway({
+        environment,
+        port: 0,
+        upstreamPort: (other.address() as AddressInfo).port,
+      }),
+    ),
+    GATEWAY_STARTUP_CODES.UPSTREAM_UNVERIFIED,
+  );
+});
+
+void test('a second gateway on the same home and a used port are refused with codes', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  defer(t, () => gateway.close());
+  assert.equal(
+    await startupCode(
+      startBuyerGateway({ environment, port: 0, upstreamPort: upstream.port }),
+    ),
+    GATEWAY_STARTUP_CODES.RUNNING,
+  );
+  const otherHome = await home(t);
+  assert.equal(
+    await startupCode(
+      startBuyerGateway({
+        environment: otherHome,
+        port: gateway.port,
+        upstreamPort: upstream.port,
+      }),
+    ),
+    GATEWAY_STARTUP_CODES.PORT_IN_USE,
+  );
+  assert.deepEqual(await buyerGatewayStatus(otherHome), { running: false });
+});
+
+void test('invalid ports are refused before anything is created', async (t) => {
+  const environment = await home(t);
+  for (const options of [
+    { port: -1 },
+    { port: 70_000 },
+    { upstreamPort: 0 },
+    { port: 1.5 },
+    { timing: { drainMs: -1 } },
+  ])
+    assert.equal(
+      await startupCode(startBuyerGateway({ environment, ...options })),
+      GATEWAY_STARTUP_CODES.OPTIONS,
+    );
+  await assert.rejects(readdir(join(environment.GYBLOS_HOME, 'buyer-gateway')));
+});
+
+void test('an idle gateway closes at once and stops listening', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+    timing: { drainMs: 5_000 },
+  });
+  const health = await fetch(`${gateway.url}/healthz`);
+  await health.arrayBuffer();
+  const started = performance.now();
+  await gateway.close();
+  assert.ok(performance.now() - started < 5_000);
+  await assert.rejects(fetch(`${gateway.url}/healthz`));
+});
