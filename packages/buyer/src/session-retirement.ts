@@ -134,8 +134,7 @@ export async function journalExcluded(
     (stored?.retiredSellerNodeIds ?? []).filter(
       (nodeId) =>
         nodeId !== stored?.terms.sellerNodeId ||
-        !channelId ||
-        retirementOf(state).channels.has(channelId),
+        (!!channelId && retirementOf(state).channels.has(channelId)),
     ),
   );
 }
