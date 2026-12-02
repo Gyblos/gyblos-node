@@ -180,7 +180,7 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
-export const PAID_WITHDRAW_FLAGS = { YES: '--yes' } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes', HELP: '--help' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
   NETWORK:

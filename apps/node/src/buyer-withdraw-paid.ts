@@ -1,5 +1,5 @@
 // Run it again after `retryAfterSeconds` while it exits 2.
-import { stdin, stdout } from 'node:process';
+import { stderr, stdin } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import type { Readable } from 'node:stream';
 
@@ -30,7 +30,7 @@ export async function terminalConfirm(
   input: Readable & { isTTY?: boolean } = stdin,
 ) {
   if (!input.isTTY) return false;
-  const prompt = createInterface({ input, output: stdout });
+  const prompt = createInterface({ input, output: stderr });
   try {
     const answer = await prompt.question(question);
     return ['y', 'yes'].includes(answer.trim().toLowerCase());
@@ -95,9 +95,15 @@ export async function main(
   }
 }
 
+const USAGE =
+  'Usage: gyblos buyer withdraw [--yes]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.';
 export async function withdrawCommand(args: readonly string[]) {
+  if (args.includes(PAID_WITHDRAW_FLAGS.HELP)) {
+    console.log(USAGE);
+    return undefined;
+  }
   if (args.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
-    console.error('Usage: gyblos buyer withdraw [--yes]');
+    console.error(USAGE);
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
   }

@@ -213,6 +213,8 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
     'Existing settings were preserved. Edit selection.json to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+  [BUYER_INIT_CODES.NETWORK]:
+    'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
 };
 export function buyerInitMessage(error: unknown) {
   if (!(error instanceof BuyerInitError))
@@ -293,6 +295,8 @@ export async function main(args: string[]) {
             environment: process.env,
             network,
             signal: controller.signal,
+            genesis: async (url) =>
+              (await import('@gyblos/node/seller-chain')).readGenesis(url),
             prepareRole: () =>
               setupRole({ role: P2P_ROLES.BUYER, mint: chain.usdc }),
           }),

@@ -35,6 +35,8 @@ export interface BuyerIdentityVerifier {
     signal?: AbortSignal,
   ): Promise<IdentityPolicyDecision[]>;
 }
+const registryFor = (chain?: SolanaChain) =>
+  chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
 export async function openBuyerIdentityVerifier(
   environment: HomeEnvironment,
   rpc: IdentityResolutionRpc | string,
@@ -42,14 +44,11 @@ export async function openBuyerIdentityVerifier(
   options: IdentityReuseOptions & { chain?: SolanaChain } = {},
 ): Promise<BuyerIdentityVerifier> {
   const reuse = identityReuse(options);
-  const chainRegistry = options.chain
-    ? identityRegistry(options.chain)
-    : DEVNET_IDENTITY_REGISTRY;
   const source =
     typeof rpc === 'string' ? createIdentityResolutionRpc(rpc) : rpc;
   const state = await openBuyerIdentityState(
     environment,
-    identityResolutionScope(chainRegistry),
+    identityResolutionScope(registryFor(options.chain)),
     admission,
   );
   const read = async (
@@ -64,7 +63,7 @@ export async function openBuyerIdentityVerifier(
     reuse.drop(subject.nodeId);
     const lookup = await readRegistryIdentity(source, subject.nodeId, {
       signal,
-      registry: chainRegistry,
+      registry: registryFor(options.chain),
     });
     return { lookup, fresh: true, at: reuse.time() };
   };
