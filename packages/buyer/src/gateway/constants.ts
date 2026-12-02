@@ -1,4 +1,4 @@
-import { HTTP_STATUS, PORTS } from '@gyblos/config';
+import { HTTP_STATUS, PORTS, ROUTES } from '@gyblos/config';
 
 import {
   CHAT_ROUTES,
@@ -22,6 +22,14 @@ export const GATEWAY_DEFAULTS = {
   desktopUpstreamPort: PORTS.desktopBuyer,
   maxPort: 65_535,
 } as const;
+
+export const GATEWAY_ROUTES = [
+  { method: 'GET', path: CHAT_ROUTES.models, inference: false },
+  { method: 'POST', path: ROUTES.inference, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.messages, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.responses, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.countTokens, inference: false },
+] as const;
 
 export const GATEWAY_HEALTH = {
   path: '/healthz',

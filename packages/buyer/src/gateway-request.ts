@@ -1,25 +1,21 @@
 import type { IncomingMessage } from 'node:http';
 
-import { ROUTES } from '@gyblos/config';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
-import { CHAT_ROUTES, PAID_BUYER } from './constants';
-import { GATEWAY_CODES, type GatewayCode } from './gateway/constants';
+import { PAID_BUYER } from './constants';
+import {
+  GATEWAY_CODES,
+  GATEWAY_ROUTES,
+  type GatewayCode,
+} from './gateway/constants';
 import { buyerBearer } from './paid-token';
 
-export function gatewayPath(request: IncomingMessage) {
+export function gatewayRoute(request: IncomingMessage) {
   const path = request.url?.split('?', 1)[0];
-  if (request.method === 'GET' && path === CHAT_ROUTES.models) return path;
-  if (
-    request.method === 'POST' &&
-    (path === ROUTES.inference ||
-      path === CHAT_ROUTES.messages ||
-      path === CHAT_ROUTES.responses ||
-      path === CHAT_ROUTES.countTokens)
-  )
-    return path;
-  return undefined;
+  return GATEWAY_ROUTES.find(
+    (route) => request.method === route.method && route.path === path,
+  );
 }
 
 export function gatewayCredential(request: IncomingMessage) {
@@ -35,9 +31,11 @@ export function gatewayCredential(request: IncomingMessage) {
 export function gatewayBody(
   request: IncomingMessage,
   timeoutMs: number,
+  proceed?: () => void,
 ): Promise<Buffer | GatewayCode> {
   if (Number(request.headers['content-length']) > FREE_EXECUTION.requestBytes)
     return Promise.resolve(GATEWAY_CODES.REQUEST_TOO_LARGE);
+  proceed?.();
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
