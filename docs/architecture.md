@@ -299,10 +299,12 @@ file names and the lab home; the other files hold one area each:
   The seller's durable upto payment ledger and the buyer's journal of the
   channels it authorized stay in the private per-role payments directory. Each
   role has one bounded reusable channel journal with no prompts, answers or
-  signing keys. The buyer keeps a buyer-wide budget catalog with a deterministic
-  private slot per seller, and its legacy root files stay in place. The seller
-  keeps a bounded financial directory, and its legacy journals remain at their
-  original private path.
+  signing keys. A bounded scan cursor beside that journal holds only finalized
+  channel-history checkpoints whose deltas were fully evaluated; it is auxiliary
+  evidence, not a financial journal. The buyer keeps a buyer-wide budget catalog
+  with a deterministic private slot per seller, and its legacy root files stay
+  in place. The seller keeps a bounded financial directory, and its legacy
+  journals remain at their original private path.
 - `home-desktop.ts`: the wallet library is isolated from the node role homes and
   names identities by public base58 address. Desktop activity is private,
   descriptive history, separate from payment journals. Conversations live in the
