@@ -1,9 +1,11 @@
 // Two seller channels run independently; durable live ownership never becomes a recovery operation.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -243,7 +245,16 @@ void test('concurrent new sellers cannot both allocate the same remaining shared
     1,
   );
 });
-void test('A becoming uncertain cancels B held immediately before its first prompt write', async (t) => {
+const SLOW_SETUP_MS = 1600;
+
+function settled(task: Promise<unknown>) {
+  return task.then(
+    () => 'fulfilled',
+    (error: unknown) => error,
+  );
+}
+
+async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
   const fixture = await multisellerLoopback();
   const paused = batchDeferred<void>();
   const resume = batchDeferred<void>();
@@ -267,12 +278,13 @@ void test('A becoming uncertain cancels B held immediately before its first prom
           close: (...input) => connection.close(...input),
           closed: () => connection.closed(),
           openBi: async () => {
-            if (
-              args[0].id().toString() === fixture.b.terms.sellerNodeId &&
-              ++bStreams === 3
-            ) {
-              paused.resolve();
-              await resume.promise;
+            if (args[0].id().toString() === fixture.b.terms.sellerNodeId) {
+              bStreams += 1;
+              if (bStreams === 3) {
+                paused.resolve();
+                await resume.promise;
+              } else if (bStreams < 3 && setupDelayMs > 0)
+                await delay(setupDelayMs);
             }
             return connection.openBi();
           },
@@ -286,25 +298,41 @@ void test('A becoming uncertain cancels B held immediately before its first prom
     await buyer.close();
     await fixture.close();
   });
-  const a = assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(1),
-      fixture.offers[0]!.input,
-      AbortSignal.timeout(3000),
-    ),
+  const aRun = buyer.execute(
+    await fixture.offers[0]!.quote(1),
+    fixture.offers[0]!.input,
+    t.signal,
   );
-  await aStarted.promise;
-  const b = assert.rejects(
-    buyer.execute(
-      await fixture.offers[1]!.quote(2),
-      fixture.offers[1]!.input,
-      AbortSignal.timeout(3000),
-    ),
+  assert.equal(
+    await Promise.race([aStarted.promise.then(() => 'started'), settled(aRun)]),
+    'started',
+    'A settled before it started generating',
   );
-  await paused.promise;
+  const bRun = buyer.execute(
+    await fixture.offers[1]!.quote(2),
+    fixture.offers[1]!.input,
+    t.signal,
+  );
+  assert.equal(
+    await Promise.race([paused.promise.then(() => 'paused'), settled(bRun)]),
+    'paused',
+    'B settled before its first prompt stream',
+  );
   failA.resolve();
-  await a;
-  await b;
+  await assert.rejects(aRun);
+  await assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
   assert.equal(fixture.offers[1]!.generations(), 0);
   resume.resolve();
-});
+}
+
+void test(
+  'A becoming uncertain cancels B held immediately before its first prompt write',
+  { timeout: 30_000 },
+  (t) => uncertainACancelsHeldB(t, 0),
+);
+
+void test(
+  'A becoming uncertain cancels B held before its first prompt write after a slow channel setup',
+  { timeout: 30_000 },
+  (t) => uncertainACancelsHeldB(t, SLOW_SETUP_MS),
+);
