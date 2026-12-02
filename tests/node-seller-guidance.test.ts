@@ -68,6 +68,34 @@ void test('seller status names the next onboarding step only while the seller ru
     );
   }));
 
+void test('seller status on mainnet names the registration SOL without devnet or its faucet', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    await installUnit(home);
+    await writeFile(
+      join(home.root, 'config.toml'),
+      'version = 1\n[node]\nnetwork = "mainnet"\n',
+    );
+    const off = await status(home, system(home));
+    assert.match(
+      off.stdout,
+      new RegExp(
+        `^Next: publish: .* first run \`pnpm gyblos seller register\` with your gyb_ invite code \\(the owner ${OWNER} pays about 0\\.01 SOL once\\)\\.$`,
+        'm',
+      ),
+    );
+  }));
+
+void test('seller status with a config.toml that does not parse prints no next step', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    await installUnit(home);
+    await writeFile(join(home.root, 'config.toml'), 'version = [\n');
+    const result = await status(home, system(home));
+    assert.match(result.stdout, /configuration invalid/);
+    assert.doesNotMatch(result.stdout, /^(Next|Selling):/m);
+  }));
+
 void test('seller status --online says the seller is selling when listed, and how to fix an absent one', async () => {
   const listed = await discoverySeller({ modelId: 'qwen3-0.6b' });
   const other = await discoverySeller({ modelId: 'qwen3-0.6b' });

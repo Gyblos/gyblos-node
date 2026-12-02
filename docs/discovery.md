@@ -6,8 +6,12 @@ publish a signed catalog (the models they serve) and a short-lived presence
 verify every record themselves and contact each seller directly over Iroh.
 
 - The client is `packages/discovery-http` (`@gyblos/discovery-http`).
-- The default index is `https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL`
-  in `@gyblos/config`). Anyone can run another one.
+- Each network has its own default index (`DISCOVERY_INDEX_URLS` in
+  `@gyblos/config/discovery`): `https://discovery.gyblos.com/v1` on devnet and
+  `https://discovery-mainnet.gyblos.com/v1` on mainnet. A node uses the index of
+  its `node.network`; a buyer without `discovery.baseUrl` uses the index of its
+  request network, and refuses a network that has none. Anyone can run another
+  index.
 - The reference index is `apps/discovery-index`; its endpoints, limits and
   storage are in [discovery-index.md](discovery-index.md).
 - The signed record formats, domains and signing bytes are in
@@ -344,7 +348,8 @@ NodeId key signed them. It never vouches for owner identity, registration or
 availability, and clients re-verify everything. An index has no reason to store
 or log IP addresses, prompts, offers or payments.
 
-The reference base URL is `https://discovery.gyblos.com/v1`. All paths below are
+The reference base URLs are `https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet. All paths below are
 relative to the base URL. The client refuses redirects, so configure the exact
 base URL.
 

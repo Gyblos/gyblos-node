@@ -13,7 +13,8 @@ they do.
 - A running seller ([Install a seller](/en/sellers/beta-guide)), with the keys the installer created.
 - Your unused `gyb_` invite code.
 - About 0.02 devnet SOL on the owner address that `gyblos doctor` prints. Registration costs about 0.01 SOL
-  once; get it free from [the devnet faucet](https://faucet.solana.com). Use no mainnet funds or keys.
+  once; get it free from [the devnet faucet](https://faucet.solana.com). Use no mainnet funds or keys. A seller that
+  Gyblos approved for the mainnet pilot follows [Mainnet pilot](/en/sellers/get-paid#mainnet-pilot) instead.
 
 ## 1. Register [#register-the-identity-with-discovery]
 
@@ -40,9 +41,10 @@ NodeId.
 
 <Callout type="warn" title="Check where your invite goes">
   The command sends your invite to `discovery.url` in `config.toml`, or to
-  `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default is
-  `https://discovery.gyblos.com/v1`. If you changed either, make sure you trust
-  that destination before you register.
+  `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default follows
+  `node.network`: `https://discovery.gyblos.com/v1` on devnet and
+  `https://discovery-mainnet.gyblos.com/v1` on mainnet. If you changed either,
+  make sure you trust that destination before you register.
 </Callout>
 
 ### Enrollment on Solana [#complete-solana-enrollment-if-requested]
