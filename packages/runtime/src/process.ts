@@ -65,6 +65,7 @@ function writeShutdownNotice(text: string) {
 // a repeated Ctrl-C while the caller stops prints a notice instead of killing the process mid-write.
 export function shutdownSignal(
   notice: (text: string) => void = writeShutdownNotice,
+  repeatIpc = true,
 ) {
   let resolve: () => void = () => {};
   const signalled = new Promise<void>((done) => {
@@ -85,7 +86,9 @@ export function shutdownSignal(
     }
   };
   for (const signal of STOP_SIGNALS) process.on(signal, handler);
-  const stopListening = onStopMessage(handler);
+  const stopListening = onStopMessage(() => {
+    if (repeatIpc || received === 0) handler();
+  });
   return {
     signalled,
     dispose() {

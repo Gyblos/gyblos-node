@@ -80,10 +80,17 @@ export const waitForAgentUnload = (
   system: { launchAgentLoaded: (target: string) => Promise<boolean> },
   target: string,
   clock: Clock = REAL_CLOCK,
+  stopSeconds?: number,
 ) =>
   waitUntilStopped(
     () => system.launchAgentLoaded(target),
-    AGENT_STOP_LIMITS,
+    stopSeconds === undefined
+      ? AGENT_STOP_LIMITS
+      : {
+          ...AGENT_STOP_LIMITS,
+          waitMs:
+            (stopSeconds + SERVICE.agentStopMarginSeconds) * SERVICE.secondMs,
+        },
     clock,
   );
 

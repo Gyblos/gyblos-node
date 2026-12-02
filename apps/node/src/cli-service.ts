@@ -5,9 +5,9 @@
 // a unit that cannot start is never enabled. Prints paths and variable names, never a value from the file.
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, resolve, sep } from 'node:path';
+import { resolve, sep } from 'node:path';
 
 import {
   ENVIRONMENT_SWITCH,
@@ -18,7 +18,7 @@ import {
 import { homeLayout } from '@gyblos/config/home';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
-import { userSid } from '@gyblos/runtime/windows-acl';
+import { userSid, WINDOWS_SIDS } from '@gyblos/runtime/windows-acl';
 
 import { commandsFor } from './cli-next';
 import {
@@ -40,13 +40,14 @@ import {
   type ServiceRole,
 } from './service';
 import { readEnvironmentFile } from './service-environment';
+import { exists, writeServiceDefinition } from './service-install-files';
 import {
   launchAgentLoaded,
   waitForAgentUnload,
   waitForTaskStop,
   windowsTaskRunning,
 } from './service-restart';
-import { servicePipe, stopWindowsService } from './service-run';
+import { stopWindowsService } from './service-run';
 import { SELLER_SERVICE_PROFILE } from './service-seller';
 import { installedTaskHome, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
@@ -100,6 +101,7 @@ export interface ServiceOutput {
 
 export interface ServiceProfile {
   role: ServiceRole;
+  verify?: (values: Readonly<Record<string, string>>) => Promise<boolean>;
   hints: Readonly<Record<ServiceErrorCode, string>>;
   ready: (
     environment: Readonly<Record<string, string | undefined>>,
@@ -158,11 +160,21 @@ function account(system: ServiceSystem): { kind: ServiceKind; uid: number } {
 const sellerHome = (output: ServiceOutput) =>
   resolve(output.cwd, homeLayout(output.env).root);
 // The home the installed Windows task runs, else this shell's.
-const taskHome = async (
+async function stopInstalledTask(
   system: ServiceSystem,
   output: ServiceOutput,
   role: ServiceRole,
-) => (await installedTaskHome(system.accountHome, role)) ?? sellerHome(output);
+) {
+  const home =
+    (await installedTaskHome(system.accountHome, role)) ?? sellerHome(output);
+  const stopped = await system.stopWindowsService(home, role);
+  if (
+    !stopped &&
+    role.privateSettings &&
+    (await system.windowsTaskRunning(taskName(system.accountHome, role)))
+  )
+    throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+}
 
 async function serviceInput(
   system: ServiceSystem,
@@ -177,12 +189,16 @@ async function serviceInput(
   // From a checkout Windows has no launcher for the task to run.
   if (owner.kind === SERVICE_KINDS.SCHEDULED_TASK && !system.launcher)
     throw new ServiceError(SERVICE_ERRORS.PLATFORM_UNSUPPORTED);
+  const windowsUser =
+    owner.kind === SERVICE_KINDS.SCHEDULED_TASK
+      ? await system.windowsUser()
+      : undefined;
+  if (role.privateSettings && windowsUser === WINDOWS_SIDS.system)
+    throw new ServiceError(SERVICE_ERRORS.ROOT_REFUSED);
   const layout = homeLayout({ GYBLOS_HOME: sellerHome(output) });
   return {
     ...owner,
-    ...(owner.kind === SERVICE_KINDS.SCHEDULED_TASK
-      ? { windowsUser: await system.windowsUser() }
-      : {}),
+    ...(windowsUser === undefined ? {} : { windowsUser }),
     nodePath: system.nodePath,
     repository: system.repository,
     ...(system.launcher === undefined ? {} : { launcher: system.launcher }),
@@ -195,18 +211,6 @@ async function serviceInput(
     cpuQuota: options.cpu ?? SERVICE.defaultCpuQuota,
   };
 }
-
-async function exists(path: string) {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
-const UTF16_BOM = Buffer.from('\ufeff', 'utf16le');
 
 async function runAll(
   commands: readonly string[][],
@@ -233,8 +237,11 @@ async function install(
     output.stdout(
       'Note: this gyblos belongs to one nvm Node version; removing that version, or updating gyblos under another, leaves the service on the old copy. Reinstall the service after updating.\n',
     );
-  const values = await readEnvironmentFile(input.environmentFile);
-  if (!values)
+  const values = await readEnvironmentFile(
+    input.environmentFile,
+    role.privateSettings,
+  );
+  if (!values && !role.privateSettings)
     output.stdout(
       `No ${input.environmentFile}: put any api_key_env variables there, mode 0600.\n`,
     );
@@ -262,20 +269,14 @@ async function install(
   }
   if (await exists(plan.path))
     throw new ServiceError(SERVICE_ERRORS.ALREADY_INSTALLED);
-  await mkdir(dirname(plan.path), { recursive: true });
-  for (const file of plan.extra ?? [])
-    await writeFile(file.path, file.contents, { mode: SERVICE.unitMode });
-  await writeFile(
-    plan.path,
-    plan.encoding
-      ? Buffer.concat([UTF16_BOM, Buffer.from(plan.contents, plan.encoding)])
-      : plan.contents,
-    { flag: 'wx', mode: SERVICE.unitMode },
-  );
-  // The supervisor's pipe secret, kept in the private home.
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await servicePipe(input.home, true, role);
+  await writeServiceDefinition(input, plan, role);
   await runAll(plan.enable, system, output);
+  if (profile.verify && !(await profile.verify(values ?? {}))) {
+    output.stderr(
+      'Service enabled, but gateway verification failed. Check gateway status or uninstall the service.\n',
+    );
+    throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+  }
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
 }
@@ -298,9 +299,18 @@ async function uninstall(
   }
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await system.stopWindowsService(await taskHome(system, output, role), role);
+    await stopInstalledTask(system, output, role);
   // Stopping may fail when the service is already stopped; removal proceeds either way.
-  for (const command of location.disable) await system.run(command);
+  if (role.privateSettings && kind !== SERVICE_KINDS.LAUNCHD)
+    await runAll(location.disable, system, output);
+  else for (const command of location.disable) await system.run(command);
+  if (role.privateSettings && kind === SERVICE_KINDS.LAUNCHD)
+    await waitForAgentUnload(
+      system,
+      `gui/${uid}/${role.label}`,
+      undefined,
+      role.stopTimeoutSeconds,
+    );
   await rm(location.path);
   for (const file of location.files ?? []) await rm(file, { force: true });
   await runAll(location.reload, system, output);
@@ -326,7 +336,7 @@ async function restart(
     return;
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await system.stopWindowsService(await taskHome(system, output, role), role);
+    await stopInstalledTask(system, output, role);
     const task = taskName(system.accountHome, role);
     try {
       await waitForTaskStop(system, task);
@@ -341,7 +351,12 @@ async function restart(
     const [stop, ...start] = location.restart;
     await system.run(stop!);
     try {
-      await waitForAgentUnload(system, `gui/${uid}/${role.label}`);
+      await waitForAgentUnload(
+        system,
+        `gui/${uid}/${role.label}`,
+        undefined,
+        role.stopTimeoutSeconds,
+      );
       await runAll(start, system, output);
     } catch {
       // Service paths never contain quotes (UNSAFE_PATH), so single quotes keep a home with spaces whole.

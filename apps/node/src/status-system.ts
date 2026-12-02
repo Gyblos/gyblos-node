@@ -24,6 +24,7 @@ import {
 } from './constants';
 import { ServiceError, serviceLocation, type ServiceRole } from './service';
 import { windowsServiceRunning } from './service-run';
+import { installedTaskHome } from './service-windows';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
 export interface ProbeResult {
@@ -212,7 +213,7 @@ export async function serviceState(
   environment: Readonly<Record<string, string | undefined>>,
   role: ServiceRole = SELLER_SERVICE,
 ): Promise<ServiceState> {
-  if (inContainer(environment)) {
+  if (role.name === SELLER_SERVICE.name && inContainer(environment)) {
     try {
       return (await system.daemonInContainer())
         ? SERVICE_STATES.ACTIVE
@@ -237,7 +238,9 @@ export async function serviceState(
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
     if (!system.windowsServiceRunning) return SERVICE_STATES.UNKNOWN;
     return (await system.windowsServiceRunning(
-      homeLayout(environment).root,
+      (role.privateSettings
+        ? await installedTaskHome(system.accountHome, role)
+        : undefined) ?? homeLayout(environment).root,
       role,
     ))
       ? SERVICE_STATES.ACTIVE

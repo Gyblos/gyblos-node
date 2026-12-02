@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -9,13 +9,26 @@ import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { STOP_MESSAGE } from '@gyblos/runtime/process';
+import { restrictDirectory } from '@gyblos/runtime/windows-acl';
 
 import { gatewayLatch } from './buyer-gateway-upstream';
 
-export async function gatewayProcess(t: TestContext, port: number) {
+export async function gatewayProcess(
+  t: TestContext,
+  port: number,
+  managedPort?: number,
+) {
   const directory = await mkdtemp(
     join(await realpath(tmpdir()), 'gyblos-gateway-process-'),
   );
+  if (managedPort !== undefined) {
+    if (process.platform === 'win32') await restrictDirectory(directory);
+    await writeFile(
+      join(directory, 'buyer-gateway.env'),
+      `GYBLOS_GATEWAY_PORT=${managedPort}\nGYBLOS_GATEWAY_UPSTREAM_PORT=${port}\n`,
+      { mode: 0o600 },
+    );
+  }
   const child = spawn(
     process.execPath,
     [
@@ -34,10 +47,9 @@ export async function gatewayProcess(t: TestContext, port: number) {
       'buyer',
       'gateway',
       'start',
-      '--port',
-      '0',
-      '--upstream-port',
-      String(port),
+      ...(managedPort === undefined
+        ? ['--port', '0', '--upstream-port', String(port)]
+        : ['--service-environment']),
       '--json',
     ],
     {

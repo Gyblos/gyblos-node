@@ -3,6 +3,11 @@
 // Rendering lives in service.ts and the CLIs in cli-service.ts, cli-init.ts, cli-status.ts and cli-rpc.ts. The unit and
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
+import {
+  GATEWAY_COMMANDS,
+  GATEWAY_REQUEST_BACKSTOP_MS,
+} from '@gyblos/buyer/gateway-constants';
+import { BUYER_GATEWAY_PATHS } from '@gyblos/config/home-gateway';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // 130 is the shell's code for a run stopped with Ctrl-C.
@@ -94,6 +99,34 @@ export const SELLER_SERVICE = {
   supervisorCommand: SERVICE.run,
   pipePrefix: SERVICE.pipePrefix,
   pipeFile: SERVICE.pipeFile,
+} as const;
+
+export const GATEWAY_SERVICE_ENV = {
+  port: 'GYBLOS_GATEWAY_PORT',
+  upstream: 'GYBLOS_GATEWAY_UPSTREAM_PORT',
+  mode: 'GYBLOS_GATEWAY_ADDRESS_MODE',
+  origin: 'GYBLOS_GATEWAY_PUBLIC_ORIGIN',
+} as const;
+
+export const BUYER_GATEWAY_SERVICE = {
+  name: 'buyer gateway',
+  unit: 'gyblos-buyer-gateway.service',
+  label: 'com.gyblos.buyer-gateway',
+  description: 'Gyblos buyer gateway',
+  start: ['buyer', 'gateway', GATEWAY_COMMANDS.START, '--service-environment'],
+  baselineBytes: 0,
+  environmentFile: 'gatewayEnvironment',
+  logFile: 'gatewayLog',
+  taskName: 'Gyblos\\BuyerGateway',
+  taskFile: 'buyer-gateway-task.xml',
+  taskScript: 'buyer-gateway-service.cmd',
+  supervisorCommand: `buyer gateway ${GATEWAY_COMMANDS.SERVICE_RUN}`,
+  pipePrefix: '\\\\.\\pipe\\gyblos-buyer-gateway-',
+  pipeFile: BUYER_GATEWAY_PATHS.servicePipe,
+  stopTimeoutSeconds:
+    Math.ceil(GATEWAY_REQUEST_BACKSTOP_MS / SERVICE.secondMs) +
+    SERVICE.agentStopMarginSeconds,
+  privateSettings: true,
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's

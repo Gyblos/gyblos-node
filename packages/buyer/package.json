@@ -50,6 +50,7 @@
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts",
     "./gateway-constants": "./src/gateway/constants.ts",
+    "./gateway-upstream": "./src/gateway/upstream.ts",
     "./gateway-startup": "./src/gateway/startup.ts",
     "./gateway-status": "./src/gateway/status.ts"
   },

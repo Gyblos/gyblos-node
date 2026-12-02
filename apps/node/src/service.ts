@@ -33,6 +33,8 @@ export const defaultMemoryMax = (role: ServiceRole) =>
 export const DEFAULT_MEMORY_MAX = defaultMemoryMax(SELLER_SERVICE);
 
 export interface ServiceRole {
+  stopTimeoutSeconds?: number;
+  privateSettings?: boolean;
   name: string;
   unit: string;
   label: string;
@@ -159,19 +161,32 @@ function systemdUnit(input: ServiceInput, role: ServiceRole) {
     `WorkingDirectory=${run.workingDirectory}`,
     // Optional: the relay token and API keys live here, never in the unit. systemd lets it override the
     // Environment= lines below, so install refuses those names in the file.
-    `EnvironmentFile=-${input.environmentFile}`,
+    ...(role.privateSettings
+      ? []
+      : [`EnvironmentFile=-${input.environmentFile}`]),
     `Environment=${quoted(`GYBLOS_HOME=${input.home}`)}`,
     `Environment=${quoted(`GYBLOS_CONFIG=${input.config}`)}`,
     `Environment=${quoted(`PATH=${run.path}`)}`,
     `ExecStart=${quoted(executable!)} ${args.join(' ')}`,
     'KillSignal=SIGINT',
-    `TimeoutStopSec=${SERVICE.stopTimeoutSeconds}`,
+    `TimeoutStopSec=${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}`,
     'Restart=on-failure',
     `RestartSec=${SERVICE.restartSeconds}`,
     `CPUQuota=${input.cpuQuota}`,
     `MemoryMax=${input.memoryMax}`,
     `UMask=${SERVICE.umaskOctal}`,
     'NoNewPrivileges=true',
+    ...(role.privateSettings
+      ? [
+          'PrivateTmp=true',
+          'ProtectSystem=strict',
+          'ProtectHome=read-only',
+          `ReadWritePaths="${input.home}"`,
+          'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+          'LockPersonality=true',
+          'CapabilityBoundingSet=',
+        ]
+      : []),
     '',
     '[Install]',
     'WantedBy=default.target',
@@ -208,9 +223,10 @@ function launchAgent(input: ServiceInput, role: ServiceRole) {
     `  ${plistString(role.label)}`,
     '  <key>ProgramArguments</key>',
     '  <array>',
-    ...['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv].map(
-      (argument) => `    ${plistString(argument)}`,
-    ),
+    ...(role.privateSettings
+      ? run.argv
+      : ['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv]
+    ).map((argument) => `    ${plistString(argument)}`),
     '  </array>',
     '  <key>WorkingDirectory</key>',
     `  ${plistString(run.workingDirectory)}`,
@@ -233,7 +249,7 @@ function launchAgent(input: ServiceInput, role: ServiceRole) {
     '  <key>ThrottleInterval</key>',
     `  <integer>${SERVICE.restartSeconds}</integer>`,
     '  <key>ExitTimeOut</key>',
-    `  <integer>${SERVICE.stopTimeoutSeconds}</integer>`,
+    `  <integer>${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}</integer>`,
     '  <key>StandardOutPath</key>',
     `  ${plistString(input.logFile)}`,
     '  <key>StandardErrorPath</key>',

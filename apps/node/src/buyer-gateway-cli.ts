@@ -16,26 +16,46 @@ import {
   startBuyerGateway,
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { homeLayout } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
+
+import type { ServiceSystem } from './cli-service';
+import {
+  BUYER_GATEWAY_SERVICE,
+  SERVICE_COMMANDS,
+  SERVICE_STATES,
+} from './constants';
+import { ServiceError } from './service';
+import {
+  defaultStatusSystem,
+  serviceState,
+  type StatusSystem,
+} from './status-system';
 
 interface Output {
   writableNeedDrain?: boolean;
   write(text: string): unknown;
 }
 export interface GatewayCliIo {
+  service?: ServiceSystem;
+  status?: StatusSystem;
   out: Output;
   err: Output;
   environment: Readonly<Record<string, string | undefined>>;
 }
-type Shutdown = (force: () => void) => {
+type Shutdown = (
+  force: () => void,
+  repeatIpc?: boolean,
+) => {
   signalled: Promise<void>;
   dispose(): void;
 };
 
 const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
        gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
+       gyblos buyer gateway service install|restart|uninstall [--dry-run]
 `;
 
 const HINTS: Readonly<Record<GatewayStartupCode, string>> = {
@@ -62,6 +82,7 @@ const isGatewayCommand = (value: string | undefined): value is GatewayCommand =>
   Object.values<string | undefined>(GATEWAY_COMMANDS).includes(value);
 
 function startupCode(error: unknown): GatewayStartupCode {
+  if (error instanceof ServiceError) return GATEWAY_STARTUP_CODES.OPTIONS;
   return error instanceof BuyerGatewayStartupError
     ? error.code
     : GATEWAY_STARTUP_CODES.UNKNOWN;
@@ -77,6 +98,7 @@ function parseFlags(args: readonly string[]) {
   const { values } = parseArgs({
     args: [...args],
     options: {
+      'service-environment': { type: 'boolean' },
       port: { type: 'string' },
       'client-address-mode': { type: 'string' },
       'upstream-port': { type: 'string' },
@@ -99,6 +121,7 @@ function parseFlags(args: readonly string[]) {
   )
     throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
   return {
+    managed: values['service-environment'] === true,
     addressMode: mode,
     json: values.json === true,
     port: port(values.port),
@@ -116,21 +139,28 @@ async function start(
   );
   let gateway: Awaited<ReturnType<typeof startBuyerGateway>>;
   try {
+    const settings = flags.managed
+      ? await (
+          await import('./service-gateway')
+        ).managedGatewaySettings(
+          homeLayout(io.environment).files.gatewayEnvironment,
+        )
+      : flags;
     gateway = await startBuyerGateway({
       environment: io.environment,
-      port: flags.port,
-      addressMode: flags.addressMode,
+      port: settings.port,
+      addressMode: settings.addressMode,
       diagnosticSink: log.write,
       operatorLine: (line) => {
         if (!io.err.writableNeedDrain) io.err.write(line + '\n');
       },
-      upstreamPort: flags.upstreamPort,
+      upstreamPort: settings.upstreamPort,
     });
   } catch (error) {
     await log.close();
     return fail(io, flags.json, startupCode(error));
   }
-  const stopping = shutdown(gateway.force);
+  const stopping = shutdown(gateway.force, !flags.managed);
   io.err.write(`${GATEWAY_SHARING_NOTICE}\n`);
   io.out.write(
     flags.json
@@ -159,7 +189,14 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   } catch (error) {
     return fail(io, flags.json, startupCode(error));
   }
-  if (flags.json) io.out.write(`${JSON.stringify(current)}\n`);
+  const manager = await serviceState(
+    io.status ?? defaultStatusSystem(),
+    io.environment,
+    BUYER_GATEWAY_SERVICE,
+  );
+  const service =
+    manager === SERVICE_STATES.NOT_INSTALLED ? undefined : manager;
+  if (flags.json) io.out.write(`${JSON.stringify({ ...current, service })}\n`);
   else if (current.running === null)
     io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
@@ -167,6 +204,7 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     io.out.write(
       `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
+  if (!flags.json && service) io.out.write(`Gateway service: ${service}\n`);
   return EXIT.ok;
 }
 
@@ -230,6 +268,37 @@ async function commandLine(
     io.out.write(USAGE);
     return EXIT.ok;
   }
+  if (command === GATEWAY_COMMANDS.SERVICE_RUN)
+    return (await import('./service-run')).serviceRun(rest, {
+      role: BUYER_GATEWAY_SERVICE,
+    });
+  if (command === GATEWAY_COMMANDS.SERVICE) {
+    const [action, ...flags] = rest;
+    if (
+      !Object.values<string | undefined>(SERVICE_COMMANDS).includes(action) ||
+      flags.some((flag) => flag !== '--dry-run')
+    ) {
+      io.err.write(USAGE);
+      return EXIT.failure;
+    }
+    const { defaultServiceSystem, serviceCommand } =
+      await import('./cli-service');
+    const { GATEWAY_SERVICE_PROFILE } = await import('./service-gateway');
+    return (
+      (await serviceCommand(
+        action,
+        { dryRun: flags.includes('--dry-run') },
+        {
+          cwd: process.cwd(),
+          env: io.environment,
+          stdout: (line) => io.out.write(line),
+          stderr: (line) => io.err.write(line),
+        },
+        io.service ?? defaultServiceSystem(io.environment),
+        GATEWAY_SERVICE_PROFILE,
+      )) ?? EXIT.failure
+    );
+  }
   if (!isGatewayCommand(command)) {
     io.err.write(USAGE);
     return EXIT.failure;
@@ -242,6 +311,7 @@ async function commandLine(
   }
   if (command === GATEWAY_COMMANDS.STATUS) {
     if (
+      flags.managed ||
       flags.port !== undefined ||
       flags.upstreamPort !== undefined ||
       flags.addressMode !== undefined
