@@ -256,7 +256,7 @@ void test(
     assert.equal(await hidden.opening(JSON.parse(payload)), true);
     for (const unsettled of [unproven, unproven, hidden, hidden])
       await assert.rejects(unsettled.status(opened.channelId, signal), {
-        code: SESSION_CODES.UNVERIFIED,
+        code: UPTO_ERROR_CODES.UNAVAILABLE,
       });
     local.hideReceipts(false);
     local.wrongFee(true);

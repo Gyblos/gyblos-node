@@ -2,7 +2,11 @@
 // SIGKILL victims never close their journal; clean observation runs return only sanitized state.
 import assert from 'node:assert/strict';
 
-import { createUptoHintReader, UptoError } from 'x402-upto-metered';
+import {
+  createUptoHintReader,
+  UPTO_ERROR_CODES,
+  UptoError,
+} from 'x402-upto-metered';
 
 import { buyerJournalPathsIn, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import {
@@ -142,14 +146,25 @@ async function execute(
     }
     if (input.cut === CRASH_CUTS.REFUND_RESOLVED)
       await call(CRASH_CALLS.CUT, []);
-    const financial = await reconcileUptoBuyer({
-      ...policy,
-      journal,
-      rpc,
-      payer: payer.address,
-      expected: () => input.expectedAtomic,
-      report: async () => {},
-    });
+    let financial: Awaited<ReturnType<typeof reconcileUptoBuyer>> = [];
+    let financialUnavailable = false;
+    try {
+      financial = await reconcileUptoBuyer({
+        ...policy,
+        journal,
+        rpc,
+        payer: payer.address,
+        expected: () => input.expectedAtomic,
+        report: async () => {},
+      });
+    } catch (error) {
+      if (
+        !(error instanceof UptoError) ||
+        error.code !== UPTO_ERROR_CODES.UNAVAILABLE
+      )
+        throw error;
+      financialUnavailable = true;
+    }
     if (input.cut === CRASH_CUTS.REFUND_SETTLED)
       await call(CRASH_CALLS.CUT, []);
     const entry = await journal.get(CHANNEL_CRASH.digest);
@@ -172,7 +187,9 @@ async function execute(
             chargedAtomic: financial[0].chargedAtomic,
             refundedAtomic: financial[0].refundedAtomic,
           }
-        : null,
+        : financialUnavailable
+          ? { chargedAtomic: null, refundedAtomic: null }
+          : null,
       runtimeBlocked,
       startupBlocked: await hasUnresolvedBuyerPayments(paths),
     };

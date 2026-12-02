@@ -71,6 +71,7 @@ export interface BatchPaths {
   directory: string;
   state: string;
   lock: string;
+  scan: string;
 }
 export interface BatchHint {
   blockhash: string;
