@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+import {
+  inspectBatchSession,
+  renewBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { sessionRig } from './support/batch-session';
+
+async function openGeneration(uncertain = false) {
+  const rig = await sessionRig();
+  try {
+    await rig.open();
+    await rig.serve(1, '40');
+    if (uncertain) await rig.buyer.begin(rig.request(2));
+    const previous = await readFile(rig.buyerOptions.paths.state, 'utf8');
+    const channelId = rig.buyer.snapshot().channelId!;
+    return {
+      previous,
+      options: {
+        paths: rig.buyerOptions.paths,
+        expectedChannelId: channelId,
+        terms: {
+          ...rig.terms,
+          depositAtomic: '960',
+          expiresAt: rig.terms.expiresAt + 1,
+        },
+        now: rig.now,
+        observe: async () => assert.fail('a retired channel is not observed'),
+        totalBudgetAtomic: '1000',
+        retire: true,
+      },
+    };
+  } finally {
+    await rig.dispose();
+  }
+}
+
+void test('a retired open generation counts its signed usage as spent and lets the buyer stay or switch sellers', async () => {
+  for (const switchSeller of [false, true]) {
+    const { previous, options } = await openGeneration();
+    await assert.rejects(renewBatchSession({ ...options, retire: false }), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    await assert.rejects(
+      renewBatchSession({
+        ...options,
+        terms: { ...options.terms, depositAtomic: '961' },
+      }),
+      { code: SESSION_CODES.LIMIT },
+    );
+    assert.equal(await readFile(options.paths.state, 'utf8'), previous);
+    const terms = switchSeller
+      ? {
+          ...options.terms,
+          sellerNodeId: 'ab'.repeat(32),
+          owner: options.terms.authorizer,
+          payTo: options.terms.authorizer,
+        }
+      : options.terms;
+    await renewBatchSession({ ...options, terms, switchSeller });
+    await renewBatchSession({ ...options, terms, switchSeller });
+    const stored = await inspectBatchSession(options.paths);
+    assert.deepEqual(stored?.terms, terms);
+    assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
+    assert.equal(stored?.priorSpentAtomic, '40');
+    const record = JSON.parse(await readFile(options.paths.state, 'utf8'));
+    assert.deepEqual(record.history, [
+      { ...JSON.parse(previous), retired: true },
+    ]);
+  }
+});
+
+void test('an uncertain request keeps its open generation from being retired', async () => {
+  const { previous, options } = await openGeneration(true);
+  await assert.rejects(renewBatchSession(options), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  assert.equal(await readFile(options.paths.state, 'utf8'), previous);
+});
