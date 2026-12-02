@@ -12,6 +12,7 @@ import { Modal } from './Modal';
 import { PaypalSummary, WalletOverview } from './PaymentMethods';
 import { TabBar, type Tab } from './PaymentTabs';
 import { PaypalSessionPanel } from './PaypalSessionPanel';
+import { SellerRecovery } from './SellerRecovery';
 import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
 import { SpendingOverview } from './SpendingOverview';
@@ -73,26 +74,12 @@ export function Payments(props: Props) {
               buyer={props.x402}
               onLimits={() => setTab('limits')}
             />
-            <section className="ui-section" aria-label="Payment methods">
-              <div className="ui-section-title">
-                <h2>Payment methods</h2>
-              </div>
-              <ul className="preview-method-list">
-                <WalletOverview
-                  observation={observation}
-                  onAddFunds={props.onAddFunds}
-                  onDetails={() => setWalletOpen(true)}
-                />
-                <PaypalSummary
-                  session={props.session}
-                  onManage={() => {
-                    managePaypal(props.onPaymentMethod, () =>
-                      props.onManagePaypal(true),
-                    );
-                  }}
-                />
-              </ul>
-            </section>
+            <PaymentMethodsSection
+              props={props}
+              observation={observation}
+              onDetails={() => setWalletOpen(true)}
+            />
+            <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
         )}
         {tab === 'history' && (
@@ -117,6 +104,39 @@ export function Payments(props: Props) {
         />
       )}
     </PagePanel>
+  );
+}
+
+function PaymentMethodsSection({
+  props,
+  observation,
+  onDetails,
+}: {
+  props: Props;
+  observation: ReturnType<typeof useBuyerFunding>;
+  onDetails(): void;
+}) {
+  return (
+    <section className="ui-section" aria-label="Payment methods">
+      <div className="ui-section-title">
+        <h2>Payment methods</h2>
+      </div>
+      <ul className="preview-method-list">
+        <WalletOverview
+          observation={observation}
+          onAddFunds={props.onAddFunds}
+          onDetails={onDetails}
+        />
+        <PaypalSummary
+          session={props.session}
+          onManage={() => {
+            managePaypal(props.onPaymentMethod, () =>
+              props.onManagePaypal(true),
+            );
+          }}
+        />
+      </ul>
+    </section>
   );
 }
 

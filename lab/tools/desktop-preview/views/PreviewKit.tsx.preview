@@ -1,14 +1,12 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, ArrowCounterClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_QUERY, PREVIEW_RECOVERY } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
@@ -16,9 +14,8 @@ import type { BuyerFunding } from '../funding/model';
 import { AddBuyerFunds, fundingAmount } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
-import { CopyField, FormActions, FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput } from './Form';
 import { Facts, Pair } from './Management';
-import { useDesktopWallet } from './WalletState';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
@@ -333,9 +330,6 @@ export function PreviewKitShowcase() {
           ]}
         />
       </Panel>
-      <Panel title="Seller channel recovery">
-        <PreviewRecoveryRow example={PREVIEW_RECOVERY.GONE} />
-      </Panel>
       <Panel title="Status bar">
         <div className="pk-row">
           <PreviewUpdateButton version="0.2.0" onClick={() => {}} />
@@ -391,9 +385,6 @@ export function openPreviewFunds(host: FundsHost = FUNDS_HOST.CHAT) {
 }
 export function usePreviewBalance() {
   return useSyncExternalStore(subscribeFunds, () => fundsState().atomic);
-}
-export function previewSol(lamports: number) {
-  return (lamports / PREVIEW_RECOVERY.LAMPORTS_PER_SOL).toLocaleString(undefined, { maximumFractionDigits: 9 }) + ' SOL';
 }
 export function previewUsdc(atomic: number) {
   return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2) + ' USDC';
@@ -460,7 +451,7 @@ export function previewSetting<K extends keyof PreviewSettings>(key: K) {
   return settingsState()[key];
 }
 
-export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update' } as const;
+export const PREVIEW_EVENT = { NETWORK: PREVIEW_NETWORK_EVENT, UPDATE: 'preview:update' } as const;
 export const PREVIEW_NETWORKS = [
   PREVIEW_NETWORK.TESTNET,
   PREVIEW_NETWORK.MAINNET,
@@ -703,207 +694,13 @@ export function PreviewFundsDialog({ host, description, refreshFunding }: { host
     <MotionPresence>
       {open && (
         <Modal title={'Add funds · ' + network} description={description} close={() => updateFunds({ open: false })}>
-          {network === PREVIEW_NETWORK.TESTNET ? <AddBuyerFunds /> : <PreviewMainnetFunds />}
+          <AddBuyerFunds />
           <Button className="wide" onClick={() => {
             updateFunds({ atomic: PREVIEW_FUNDING.READY_ATOMIC, open: false });
             refreshFunding?.();
           }}>
             Preview: simulate 2 USDC arriving
           </Button>
-        </Modal>
-      )}
-    </MotionPresence>
-  );
-}
-const PILOT_CAP_ATOMIC = Number(MAINNET_PILOT_MAX_USDC_ATOMIC);
-function PreviewMainnetFunds() {
-  const address = useDesktopWallet().address;
-  const atomic = usePreviewBalance();
-  const missing = Math.max(0, PILOT_CAP_ATOMIC - atomic);
-  const channels = Math.floor(atomic / PILOT_CAP_ATOMIC);
-  return (
-    <div className="ui-form">
-      <p className="ui-help-text">Send real USDC on Solana to your buyer wallet. Other tokens or networks cannot be recovered.</p>
-      {address && (
-        <CopyField id="preview-mainnet-address" label="Buyer wallet address" value={address} actionLabel="Copy address" onCopy={() => void navigator.clipboard.writeText(address)} />
-      )}
-      <Facts compact>
-        <Pair label="Wallet balance" value={previewUsdc(atomic)} />
-        <Pair label="Each seller channel" value={'Up to ' + previewUsdc(PILOT_CAP_ATOMIC)} />
-        <Pair label="Still needed" value={missing ? previewUsdc(missing) : 'Nothing'} />
-      </Facts>
-      <Notice tone={missing ? TONE.WARNING : TONE.SUCCESS}>
-        {missing
-          ? 'Add ' + previewUsdc(missing) + ' to pay a seller. During the pilot each seller channel holds up to ' + previewUsdc(PILOT_CAP_ATOMIC) + '.'
-          : 'Enough for ' + (channels === 1 ? 'one seller channel' : channels + ' seller channels') + '. Unspent USDC returns to this wallet when a channel closes.'}
-      </Notice>
-      <ul className="preview-method-list">
-        <li className="preview-method-row" aria-label="PayPal">
-          <span className="ui-icon-tile" aria-hidden="true"><PaypalLogo size={18} /></span>
-          <div className="preview-method-copy">
-            <span className="preview-method-name"><h3>PayPal</h3><Tag tone={TONE.WARNING}>Demo</Tag></span>
-            <span className="ui-help-text">Choose PayPal in Usage &amp; payments.</span>
-          </div>
-        </li>
-      </ul>
-    </div>
-  );
-}
-
-type RecoveryState = (typeof PREVIEW_RECOVERY)[keyof Pick<typeof PREVIEW_RECOVERY, 'GONE' | 'WAITING' | 'DONE'>];
-declare global {
-  interface Window {
-    previewRecovery?: { state: RecoveryState | null; open: boolean };
-  }
-}
-const recoveryListeners = new Set<() => void>();
-function recoveryState() {
-  const value = new URLSearchParams(location.search).get(PREVIEW_RECOVERY.QUERY);
-  window.previewRecovery ??= {
-    state: value === PREVIEW_RECOVERY.GONE || value === PREVIEW_RECOVERY.WAITING || value === PREVIEW_RECOVERY.DONE ? value : null,
-    open: new URLSearchParams(location.search).get('review') === PREVIEW_RECOVERY.QUERY,
-  };
-  return window.previewRecovery;
-}
-function subscribeRecovery(listener: () => void) {
-  recoveryListeners.add(listener);
-  return () => {
-    recoveryListeners.delete(listener);
-  };
-}
-function updateRecovery(next: Partial<{ state: RecoveryState; open: boolean }>) {
-  window.previewRecovery = { ...recoveryState(), ...next };
-  recoveryListeners.forEach((listener) => listener());
-}
-function usePreviewRecovery() {
-  const state = useSyncExternalStore(subscribeRecovery, () => recoveryState().state);
-  const open = useSyncExternalStore(subscribeRecovery, () => recoveryState().open);
-  return { state, open };
-}
-const RECOVERY_GRACE_MINUTES = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds / 60;
-const RECOVERY_LEFT_MINUTES = (BATCH_SESSION_DEFAULTS.withdrawDelaySeconds - PREVIEW_RECOVERY.WAITED_SECONDS) / 60;
-const RECOVERY_RETURN_ATOMIC = PILOT_CAP_ATOMIC - PREVIEW_RECOVERY.SPENT_ATOMIC;
-const RECOVERY_SELLER = 'Seller 7ab1…61f0';
-const RECOVERY_COPY = {
-  [PREVIEW_RECOVERY.GONE]: {
-    tag: 'Seller unreachable',
-    tone: TONE.WARNING,
-    line: previewUsdc(RECOVERY_RETURN_ATOMIC) + ' of your deposit is still in its channel.',
-  },
-  [PREVIEW_RECOVERY.WAITING]: {
-    tag: 'Recovering',
-    tone: TONE.INFO,
-    line: previewUsdc(RECOVERY_RETURN_ATOMIC) + ' returns to your wallet in about ' + RECOVERY_LEFT_MINUTES + ' min.',
-  },
-  [PREVIEW_RECOVERY.DONE]: {
-    tag: 'Recovered',
-    tone: TONE.SUCCESS,
-    line: previewUsdc(RECOVERY_RETURN_ATOMIC) + ' returned to your wallet.',
-  },
-} as const;
-export function PreviewRecoveryRow({ example }: { example?: RecoveryState }) {
-  const state = usePreviewRecovery().state ?? example;
-  if (!state) return null;
-  const copy = RECOVERY_COPY[state];
-  return (
-    <section className="ui-section" aria-label="Seller channels">
-      <div className="ui-section-title"><h2>Seller channels</h2></div>
-      <ul className="preview-method-list">
-        <li className="preview-method-row" aria-label={RECOVERY_SELLER + ' channel'}>
-          <span className="ui-icon-tile" aria-hidden="true"><ArrowCounterClockwise size={18} /></span>
-          <div className="preview-method-copy">
-            <span className="preview-method-name"><h3>{RECOVERY_SELLER}</h3><Tag tone={copy.tone} dot>{copy.tag}</Tag></span>
-            <span className="ui-help-text">{copy.line}</span>
-          </div>
-          <div className="preview-method-actions">
-            <Button variant={state === PREVIEW_RECOVERY.GONE ? BUTTON_VARIANT.PRIMARY : undefined} onClick={() => updateRecovery({ open: true })}>
-              {state === PREVIEW_RECOVERY.GONE ? 'Recover deposit' : 'Details'}
-            </Button>
-          </div>
-        </li>
-      </ul>
-      <PreviewRecoveryDialog />
-    </section>
-  );
-}
-function PreviewRecoveryDialog() {
-  const { open } = usePreviewRecovery();
-  const state = usePreviewRecovery().state ?? PREVIEW_RECOVERY.GONE;
-  const address = useDesktopWallet().address;
-  const [solLamports, setSolLamports] = useState(() =>
-    new URLSearchParams(location.search).get(PREVIEW_RECOVERY.SOL_QUERY) === PREVIEW_RECOVERY.SOL_LOW ? 0 : PREVIEW_RECOVERY.SOL_READY_LAMPORTS,
-  );
-  const needsSol = state === PREVIEW_RECOVERY.GONE && solLamports < PREVIEW_RECOVERY.FEE_LAMPORTS;
-  const close = () => updateRecovery({ open: false });
-  const spent = previewUsdc(PREVIEW_RECOVERY.SPENT_ATOMIC);
-  const back = previewUsdc(RECOVERY_RETURN_ATOMIC);
-  return (
-    <MotionPresence>
-      {open && state && (
-        <Modal title="Recover deposit" close={close}>
-          <div className="ui-form">
-            <DetailSummary
-              status={{ label: RECOVERY_COPY[state].tag, tone: RECOVERY_COPY[state].tone }}
-              meta={'Llama 3.3 70B · ' + RECOVERY_SELLER}
-              totals={[
-                { label: 'Deposit', value: previewUsdc(PILOT_CAP_ATOMIC) },
-                { label: state === PREVIEW_RECOVERY.DONE ? 'Seller kept' : 'Spent', value: spent },
-                { label: state === PREVIEW_RECOVERY.DONE ? 'Returned' : 'Returns to you', value: back },
-              ]}
-              rows={[
-                { label: 'Channel', value: state === PREVIEW_RECOVERY.DONE ? 'Closed' : '5Pt7…w9Qm' },
-                ...(state === PREVIEW_RECOVERY.GONE
-                  ? [{ label: 'Last answer', value: '2 h ago' }, { label: 'Wait before payout', value: RECOVERY_GRACE_MINUTES + ' min' }]
-                  : state === PREVIEW_RECOVERY.WAITING
-                    ? [{ label: 'Time left', value: 'About ' + RECOVERY_LEFT_MINUTES + ' min' }]
-                    : []),
-                ...(state === PREVIEW_RECOVERY.DONE ? [] : [{ label: 'Network fee', value: 'About ' + previewSol(PREVIEW_RECOVERY.FEE_LAMPORTS) + ' from this wallet' }]),
-              ]}
-            />
-            {needsSol ? (
-              <>
-                <Notice>
-                  {'Add a little SOL first: recovery needs about ' + previewSol(PREVIEW_RECOVERY.FEE_LAMPORTS) + ' for Solana network fees, and this wallet has ' + previewSol(solLamports) + '.'}
-                </Notice>
-                {address && (
-                  <CopyField id="preview-recovery-address" label="Wallet address" value={address} actionLabel="Copy address" onCopy={() => void navigator.clipboard.writeText(address)} />
-                )}
-              </>
-            ) : (
-              <Notice tone={state === PREVIEW_RECOVERY.GONE ? TONE.WARNING : state === PREVIEW_RECOVERY.WAITING ? TONE.INFO : TONE.SUCCESS}>
-                {state === PREVIEW_RECOVERY.GONE
-                  ? 'This closes the channel for good. The seller has ' + RECOVERY_GRACE_MINUTES + ' min to claim the ' + spent + ' it earned; the rest returns to your wallet.'
-                  : state === PREVIEW_RECOVERY.WAITING
-                    ? 'The seller can still claim what it earned. Keep Gyblos open until recovery finishes.'
-                    : back + ' is back in your wallet. The seller kept ' + spent + ' for the answers it gave.'}
-              </Notice>
-            )}
-            <FormActions>
-              {state === PREVIEW_RECOVERY.GONE && (
-                <>
-                  <Button onClick={close}>Cancel</Button>
-                  {needsSol && (
-                    <Button onClick={() => setSolLamports(PREVIEW_RECOVERY.SOL_READY_LAMPORTS)}>Preview: simulate SOL arriving</Button>
-                  )}
-                  <Button variant={BUTTON_VARIANT.PRIMARY} disabled={needsSol} onClick={() => updateRecovery({ state: PREVIEW_RECOVERY.WAITING })}>
-                    {'Recover ' + back}
-                  </Button>
-                </>
-              )}
-              {state === PREVIEW_RECOVERY.WAITING && (
-                <>
-                  <Button onClick={() => updateRecovery({ state: PREVIEW_RECOVERY.DONE })}>Preview: skip the wait</Button>
-                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>Close</Button>
-                </>
-              )}
-              {state === PREVIEW_RECOVERY.DONE && (
-                <>
-                  <Button disabled>View transaction in explorer</Button>
-                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>Done</Button>
-                </>
-              )}
-            </FormActions>
-          </div>
         </Modal>
       )}
     </MotionPresence>

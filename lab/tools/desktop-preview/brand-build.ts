@@ -9,6 +9,7 @@ import type { InlineConfig, Plugin } from 'vite';
 import { transformCodeSamples } from './brand-code';
 import { replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
+import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
@@ -117,7 +118,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
             'utf8',
           ),
-        '<PaymentNetworkLabel />',
+        '<PaymentNetworkLabel notify={props.notify} />',
         '<PreviewNetwork />',
       ),
       layout.TITLEBAR_REWRITES,
@@ -137,6 +138,18 @@ export function transformBrand(source: string, id: string, desktop: string) {
     ]);
   const codeSample = transformCodeSamples(source, target, base);
   if (codeSample !== undefined) return codeSample;
+  if (target === `${base}/src/ui/useDesktopNetwork.ts`)
+    return replaceOnce(
+      source,
+      'const listeners = new Set<() => void>();',
+      `const listeners = new Set<() => void>();\nwindow.addEventListener('${PREVIEW_NETWORK_EVENT}', () => void window.desktopNetwork?.current().then((value) => { const network = parseDesktopNetwork(value); if (network) publish(network); }));`,
+    );
+  if (target === `${base}/src/ui/SellerRecovery.tsx`)
+    return replaceOnce(
+      source,
+      'useState<string | null>(null)',
+      `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
+    );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
     return source.replaceAll(
       'Could not open the devnet faucet.',

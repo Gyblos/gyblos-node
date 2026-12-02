@@ -18,6 +18,14 @@ export function previewFundingAtomic(mode: string | null) {
   return 0;
 }
 
+export function previewMainnet() {
+  const query = new URLSearchParams(location.search);
+  return (
+    query.get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ||
+    query.get(PREVIEW_QUERY.TESTNET) === PREVIEW_QUERY.TESTNET_HIDDEN
+  );
+}
+
 export function previewFunding(payer: string) {
   return {
     balance: async () => {
@@ -28,20 +36,15 @@ export function previewFunding(payer: string) {
           setTimeout(resolve, PREVIEW.balanceCheckDelayMs);
         });
       }
-      const mainnet =
-        query.get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ||
-        query.get(PREVIEW_QUERY.TESTNET) === PREVIEW_QUERY.TESTNET_HIDDEN;
-      return mainnet
-        ? null
-        : {
-            network: DEVNET,
-            payer,
-            balanceAtomic: String(
-              window.previewFunds?.atomic ?? previewFundingAtomic(mode),
-            ),
-            faucetAvailable: true,
-            channelRemainingAtomic: null,
-          };
+      return {
+        network: DEVNET,
+        payer,
+        balanceAtomic: String(
+          window.previewFunds?.atomic ?? previewFundingAtomic(mode),
+        ),
+        faucetAvailable: !previewMainnet(),
+        channelRemainingAtomic: null,
+      };
     },
     copyAddress: async (current: string) => {
       if (current !== payer) return false;

@@ -92,10 +92,17 @@ void test('preview funding follows the preview network', async () => {
     withPreviewGlobals(search, PREVIEW_FUNDING.READY_ATOMIC, () =>
       previewFunding('payer').balance(),
     );
-  assert.equal(await observe('?funding=ready&testnet=hidden'), null);
-  assert.equal(await observe('?funding=ready&network=mainnet'), null);
+  for (const search of [
+    '?funding=ready&testnet=hidden',
+    '?funding=ready&network=mainnet',
+  ]) {
+    const mainnet = await observe(search);
+    assert.equal(mainnet?.faucetAvailable, false);
+    assert.equal(mainnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
+  }
   const testnet = await observe('?funding=ready&network=testnet');
   assert.equal(testnet?.network, DEVNET);
+  assert.equal(testnet?.faucetAvailable, true);
   assert.equal(testnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
 });
 

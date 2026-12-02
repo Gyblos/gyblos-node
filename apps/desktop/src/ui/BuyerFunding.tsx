@@ -1,16 +1,23 @@
 // Shows the payer used by the local buyer for channel deposits.
 import { useId, useState } from 'react';
 
-import { DEVNET } from '@gyblos/config/network';
+import { DEVNET, SOLANA_NETWORKS } from '@gyblos/config/network';
+import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import type { BuyerFunding } from '../funding/model';
+import { NETWORK_LABELS } from '../network-model';
+import { pilotFunding } from '../pilot-funding';
 import { fundingAllowed } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
+import { Facts, Pair } from './Management';
 import { Modal } from './Modal';
+import { Notice } from './Notice';
+import { TONE } from './status-tone';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useDesktopNetwork } from './useDesktopNetwork';
 import { useDesktopWallet } from './WalletState';
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
@@ -43,6 +50,7 @@ export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
 export function AddBuyerFunds({ payer }: { payer?: string }) {
   const { funding, loading, refresh } = useBuyerFunding(payer);
   const wallet = useDesktopWallet();
+  const { network } = useDesktopNetwork();
   const [error, setError] = useState('');
   if (!funding)
     return (
@@ -65,6 +73,8 @@ export function AddBuyerFunds({ payer }: { payer?: string }) {
         </p>
       </div>
     );
+  if (network === SOLANA_NETWORKS.MAINNET)
+    return <MainnetFunds funding={funding} />;
   const devnet = funding.network === DEVNET && funding.faucetAvailable;
   return (
     <div className="ui-form">
@@ -91,6 +101,81 @@ export function AddBuyerFunds({ payer }: { payer?: string }) {
       )}
       {error && <p role="alert">{error}</p>}
       <small>The seller pays the channel transaction fees in SOL.</small>
+    </div>
+  );
+}
+
+export function AddFundsDialog({
+  payer,
+  description,
+  close,
+}: {
+  payer?: string;
+  description?: string;
+  close(): void;
+}) {
+  const { network } = useDesktopNetwork();
+  return (
+    <Modal
+      title={'Add funds · ' + NETWORK_LABELS[network]}
+      description={description}
+      close={close}
+    >
+      <AddBuyerFunds payer={payer} />
+    </Modal>
+  );
+}
+
+function MainnetFunds({ funding }: { funding: BuyerFunding }) {
+  const pilot =
+    funding.balanceAtomic === null ? null : pilotFunding(funding.balanceAtomic);
+  const missing = pilot !== null && pilot.missingAtomic !== '0';
+  return (
+    <div className="ui-form">
+      <p className="ui-help-text">
+        Send real USDC on Solana to your buyer wallet. Other tokens or networks
+        cannot be recovered.
+      </p>
+      <BuyerFundingAddress funding={funding} />
+      <Facts compact>
+        <Pair
+          label="Wallet balance"
+          value={
+            funding.balanceAtomic === null
+              ? 'Unavailable'
+              : fundingAmount(funding.balanceAtomic)
+          }
+        />
+        <Pair
+          label="Each seller channel"
+          value={'Up to ' + fundingAmount(MAINNET_PILOT_MAX_USDC_ATOMIC)}
+        />
+        <Pair
+          label="Still needed"
+          value={
+            pilot === null
+              ? 'Unavailable'
+              : missing
+                ? fundingAmount(pilot.missingAtomic)
+                : 'Nothing'
+          }
+        />
+      </Facts>
+      {pilot && (
+        <Notice tone={missing ? TONE.WARNING : TONE.SUCCESS}>
+          {missing
+            ? 'Add ' +
+              fundingAmount(pilot.missingAtomic) +
+              ' to pay a seller. During the pilot each seller channel holds up to ' +
+              fundingAmount(pilot.capAtomic) +
+              '.'
+            : 'Enough for ' +
+              (pilot.channels === 1
+                ? 'one seller channel'
+                : pilot.channels + ' seller channels') +
+              '. Unspent USDC returns to this wallet when a channel closes.'}
+        </Notice>
+      )}
     </div>
   );
 }

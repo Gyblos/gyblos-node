@@ -46,10 +46,10 @@ or extend a shared component (in `PreviewKit` for proposals) and add its row her
 in the same change. Agents load this through the
 [`gyblos-desktop-ui` skill](../../../.agents/skills/gyblos-desktop-ui/SKILL.md).
 
-This table governs the mockup. The preview and desktop share the shipped `Notice` component. `CodeBlock`, `DetailSummary`, `Tag`,
+This table governs the mockup. The preview and desktop share the shipped `Notice`, `AddBuyerFunds` and `SellerRecovery` components. `CodeBlock`, `DetailSummary`, `Tag`,
 `statusTone`, `FilterChips`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
-`Switch`, `PreviewFundsDialog`, `PreviewRecoveryRow`, `PreviewStatusBar`,
+`Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
@@ -69,7 +69,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Turn a global setting on or off   | `Switch` in a settings row                                                                                                                                                                         | checkbox or custom toggle                              |
 | Text field, label, help, error    | `FormField` + `FormInput` (`./Form`)                                                                                                                                                               | bare `<input>` and `<label>`                           |
 | Add funds dialog                  | `PreviewFundsDialog` with a `FUNDS_HOST`, opened by `openPreviewFunds(host)`; faucet on Testnet only                                                                                               | per-view Add funds modals                              |
-| Recover a gone seller's deposit   | `PreviewRecoveryRow` (Usage & payments overview row plus its `Recover deposit` dialog)                                                                                                             | per-view recovery buttons or status markup             |
+| Recover a gone seller's deposit   | shipped `SellerRecovery` over the synthetic `desktopRecovery` bridge (overview row plus its `Recover deposit` dialog)                                                                              | per-view recovery buttons or status markup             |
 | Copy a value (key, URL)           | `CopyField` (`./Form`)                                                                                                                                                                             | input plus a separate copy button                      |
 | Code, commands, config files      | `CodeBlock` with `language` and `title`                                                                                                                                                            | `<pre>` or `.ui-code-block`                            |
 | USDC amount input                 | `AmountEditor` / `CompactAmount` (`./PreviewKit`)                                                                                                                                                  | number inputs with custom steppers                     |

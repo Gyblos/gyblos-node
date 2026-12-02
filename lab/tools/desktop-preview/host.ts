@@ -49,6 +49,7 @@ import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
 import { createPaypalPreview } from './paypal';
+import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog } from './seller-listings';
 
 export function createPreviewHost(
@@ -383,6 +384,8 @@ export function createPreviewHost(
 
   return {
     desktopFunding: previewFunding(payer),
+    desktopNetwork: previewNetwork(),
+    desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,
     desktopWallet,

@@ -25,18 +25,19 @@ export const PREVIEW_FUNDING = {
   ATOMIC_PER_USDC: 1_000_000,
 } as const;
 
+export const PREVIEW_NETWORK_EVENT = 'preview:network';
 export const PREVIEW_RECOVERY = {
   QUERY: 'recovery',
-  GONE: 'gone',
-  WAITING: 'waiting',
-  DONE: 'done',
-  SPENT_ATOMIC: 380_000,
-  WAITED_SECONDS: 180,
   SOL_QUERY: 'sol',
   SOL_LOW: 'low',
-  FEE_LAMPORTS: 1_000_000,
-  SOL_READY_LAMPORTS: 20_000_000,
-  LAMPORTS_PER_SOL: 1_000_000_000,
+  SELLER: 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb',
+  CHANNEL: '4a1MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf',
+  MODEL: 'Llama 3.3 70B',
+  SPENT_ATOMIC: 380_000,
+  LAST_SEEN_MS: 7_200_000,
+  WAITED_MS: 180_000,
+  FEE_LAMPORTS: '1000000',
+  SOL_READY_LAMPORTS: '20000000',
 } as const;
 export const CHAT_FILTER = {
   ALL: 'All chats',
