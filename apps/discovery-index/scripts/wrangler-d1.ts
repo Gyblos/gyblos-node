@@ -13,10 +13,48 @@ import type { SQLWrapper } from 'drizzle-orm';
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+
 import type { DiscoveryDatabase } from '../src/d1-client';
 import * as schema from '../src/schema';
 
-const DATABASE = 'gyblos-discovery';
+const DATABASES = {
+  [SOLANA_NETWORKS.DEVNET]: 'gyblos-discovery',
+  [SOLANA_NETWORKS.MAINNET]: 'gyblos-discovery-mainnet',
+} as const satisfies Record<SolanaNetwork, string>;
+const ENV_OPTION = '--env';
+const ENV_PREFIX = `${ENV_OPTION}=`;
+const ENV_USAGE = `${ENV_OPTION} takes only ${SOLANA_NETWORKS.MAINNET}; leave it out for the devnet index.\n`;
+
+export function wranglerNetwork(
+  argv: readonly string[],
+): { network: SolanaNetwork; args: string[] } | undefined {
+  const args: string[] = [];
+  let network: SolanaNetwork | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg !== ENV_OPTION && !arg.startsWith(ENV_PREFIX)) {
+      args.push(arg);
+      continue;
+    }
+    const value =
+      arg === ENV_OPTION ? argv[(index += 1)] : arg.slice(ENV_PREFIX.length);
+    if (network || value !== SOLANA_NETWORKS.MAINNET) return undefined;
+    network = SOLANA_NETWORKS.MAINNET;
+  }
+  return { network: network ?? SOLANA_NETWORKS.DEVNET, args };
+}
+
+export function runForNetwork(
+  argv: readonly string[],
+  stderr: (text: string) => void,
+  run: (args: string[], network: SolanaNetwork) => number,
+) {
+  const target = wranglerNetwork(argv);
+  if (target) return run(target.args, target.network);
+  stderr(ENV_USAGE);
+  return 1;
+}
 
 // Drizzle's dialect safely renders its bound values; this compilation-only client fails if a query is
 // accidentally executed here.
@@ -95,15 +133,20 @@ export type RunProgram = (
 // included. Wrangler's own messages still reach this terminal and may quote the statement.
 export function wranglerD1(
   sql: string,
-  { target, json }: { target: '--remote' | '--local'; json: boolean },
+  {
+    target,
+    json,
+    network = SOLANA_NETWORKS.DEVNET,
+  }: { target: '--remote' | '--local'; json: boolean; network?: SolanaNetwork },
   run: RunProgram = (file, args, options) =>
     execFileSync(file, [...args], options),
 ): string {
   const launch = wranglerLaunch(process.platform, process.execPath, [
     'd1',
     'execute',
-    DATABASE,
+    DATABASES[network],
     target,
+    ...(network === SOLANA_NETWORKS.DEVNET ? [] : [ENV_OPTION, network]),
     ...(json ? ['--json'] : []),
     '--command',
     sql,
@@ -126,10 +169,15 @@ export const cellTime = (value: unknown) =>
 export const cellText = (value: unknown) =>
   typeof value === 'string' && value ? value : '-';
 
-export function wranglerQuery(sql: string, remote: boolean): unknown[] {
+export function wranglerQuery(
+  sql: string,
+  remote: boolean,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+): unknown[] {
   const output = wranglerD1(sql, {
     target: remote ? '--remote' : '--local',
     json: true,
+    network,
   });
   const parsed: unknown = JSON.parse(output);
   const first: unknown = Array.isArray(parsed) ? parsed[0] : undefined;

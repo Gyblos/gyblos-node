@@ -12,6 +12,7 @@ import { githubClaims as table } from '../src/schema';
 import {
   cellText as cell,
   compileSql,
+  runForNetwork,
   cellTime as time,
   wranglerQuery,
 } from './wrangler-d1';
@@ -92,8 +93,13 @@ export function runGithubClaims(argv: readonly string[], io: ClaimsIo) {
 }
 
 if (isMain(import.meta.url))
-  process.exitCode = runGithubClaims(process.argv.slice(2), {
-    stdout: (text) => process.stdout.write(text),
-    stderr: (text) => process.stderr.write(text),
-    query: wranglerQuery,
-  });
+  process.exitCode = runForNetwork(
+    process.argv.slice(2),
+    (text) => process.stderr.write(text),
+    (args, network) =>
+      runGithubClaims(args, {
+        stdout: (text) => process.stdout.write(text),
+        stderr: (text) => process.stderr.write(text),
+        query: (sql, remote) => wranglerQuery(sql, remote, network),
+      }),
+  );

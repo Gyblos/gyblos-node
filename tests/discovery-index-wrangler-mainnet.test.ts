@@ -43,10 +43,7 @@ function limits(value: unknown) {
 
 void test('the mainnet wrangler env is its own Worker, D1, limiters and domain on the mainnet registry', () => {
   const config = wranglerConfig();
-  const mainnet = record(
-    record(config.env, 'env').mainnet,
-    'env.mainnet',
-  );
+  const mainnet = record(record(config.env, 'env').mainnet, 'env.mainnet');
   assert.equal(mainnet.name, 'gyblos-discovery-mainnet');
   assert.notEqual(mainnet.name, config.name);
   assert.deepEqual(mainnet.vars, {

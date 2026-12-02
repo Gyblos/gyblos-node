@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
@@ -12,7 +12,9 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SQL = 'SELECT 1';
 
-function d1Args(network?: (typeof SOLANA_NETWORKS)[keyof typeof SOLANA_NETWORKS]) {
+function d1Args(
+  network?: (typeof SOLANA_NETWORKS)[keyof typeof SOLANA_NETWORKS],
+) {
   let seen: readonly string[] = [];
   wranglerD1(
     SQL,
