@@ -176,7 +176,12 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
 
 export function priorBatchSpent(record: BatchRecord): bigint {
   return (record.history ?? []).reduce(
-    (total, entry) => total + BigInt(entry.settlement?.chargedAtomic ?? '0'),
+    (total, entry) =>
+      total +
+      BigInt(
+        entry.settlement?.chargedAtomic ??
+          (entry.retired ? entry.cumulativeAtomic : '0'),
+      ),
     0n,
   );
 }

@@ -41,6 +41,18 @@ export function compatibleBuyerGeneration(
     next,
   );
 }
+export function retirableGeneration(record: BatchRecord) {
+  return (
+    record.state === SESSION_STATES.OPEN &&
+    record.channelId !== '' &&
+    record.opening !== null &&
+    record.closing === null &&
+    record.settlement === null &&
+    Object.keys(record.pending).length === 0 &&
+    Object.values(record.requests).every((request) => request.accepted) &&
+    Object.values(record.blocks ?? {}).every((progress) => !progress.pending)
+  );
+}
 export function parseBatchHistory(
   value: unknown,
   terms: PaymentSessionTerms,
@@ -64,23 +76,36 @@ export function parseBatchHistory(
       !('terms' in raw)
     )
       return sessionFail();
-    const entry = parse(raw, raw.terms);
+    const retired = 'retired' in raw;
+    if (retired && raw.retired !== true) return sessionFail();
+    const entry: BatchGeneration = {
+      ...parse(
+        Object.fromEntries(
+          Object.entries(raw).filter(([key]) => key !== 'retired'),
+        ),
+        raw.terms,
+      ),
+      version: raw.version,
+      ...(retired && { retired: true as const }),
+    };
     if (
       ((entry.state !== SESSION_STATES.CLOSED || !entry.settlement) &&
-        !batchOpeningAbsent(entry)) ||
+        !batchOpeningAbsent(entry) &&
+        !entry.retired) ||
+      (entry.retired && !retirableGeneration(entry)) ||
       !entry.channelId ||
       channels.has(entry.channelId) ||
       entry.terms.expiresAt <= expiresAt ||
       entry.terms.expiresAt >= terms.expiresAt ||
       !(
         sameBatchParties(entry.terms, terms) ||
-        ((entry.settlement || batchOpeningAbsent(entry)) &&
+        ((entry.settlement || batchOpeningAbsent(entry) || entry.retired) &&
           compatibleBuyerGeneration(entry.terms, terms))
       )
     )
       return sessionFail(SESSION_CODES.BINDING);
     expiresAt = entry.terms.expiresAt;
     channels.add(entry.channelId);
-    return { ...entry, version: raw.version };
+    return entry;
   });
 }

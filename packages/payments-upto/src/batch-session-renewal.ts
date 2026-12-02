@@ -22,6 +22,7 @@ import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import {
   compatibleBuyerGeneration,
+  retirableGeneration,
   sameBatchParties,
 } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
@@ -41,6 +42,7 @@ export interface BatchRenewalOptions {
   observe(channelId: string): Promise<SessionSettlement | undefined>;
   totalBudgetAtomic?: string;
   switchSeller?: boolean;
+  retire?: boolean;
 }
 
 export async function renewBatchSession(
@@ -66,9 +68,10 @@ export async function renewBatchSession(
       );
       return;
     }
+    const retiring = options.retire === true && retirableGeneration(previous);
     if (
       previous.channelId !== options.expectedChannelId ||
-      !canRenew(previous, terms, options)
+      !canRenew(previous, terms, options, retiring)
     )
       return sessionFail(SESSION_CODES.BINDING);
     const absent =
@@ -76,6 +79,7 @@ export async function renewBatchSession(
     if (
       !unsigned &&
       !absent &&
+      !retiring &&
       (previous.state !== SESSION_STATES.CLOSED || !previous.settlement)
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -87,18 +91,23 @@ export async function renewBatchSession(
     )
       return sessionFail(SESSION_CODES.LIMIT);
     const observed =
-      unsigned || absent
+      unsigned || absent || retiring
         ? undefined
         : await options.observe(previous.channelId);
     if (
       !unsigned &&
       !absent &&
+      !retiring &&
       (!observed ||
         canonicalJson(observed) !== canonicalJson(previous.settlement))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     checkBudget(
-      priorBatchSpent(previous) + BigInt(observed?.chargedAtomic ?? '0'),
+      priorBatchSpent(previous) +
+        BigInt(
+          observed?.chargedAtomic ??
+            (retiring ? previous.cumulativeAtomic : '0'),
+        ),
       terms.depositAtomic,
       options.totalBudgetAtomic,
     );
@@ -107,6 +116,7 @@ export async function renewBatchSession(
       terms,
       options.now(),
       unsigned,
+      retiring,
     );
     await lock.verify();
     await withBatchState(options.paths, () =>
@@ -141,10 +151,12 @@ function preparedGeneration(
   terms: PaymentSessionTerms,
   now: number,
   unsigned: boolean,
+  retiring: boolean,
 ) {
   const { history, ...current } = previous;
   const archived: BatchGeneration = {
     ...current,
+    ...(retiring && { retired: true as const }),
     version: current.blocks
       ? BATCH_BLOCK_STATE.version
       : PAYMENT_SESSION.version,
@@ -186,12 +198,14 @@ function canRenew(
   previous: BatchRecord,
   terms: PaymentSessionTerms,
   options: BatchRenewalOptions,
+  retiring: boolean,
 ) {
   return (
     sameBatchParties(previous.terms, terms) ||
     (options.switchSeller &&
       options.totalBudgetAtomic !== undefined &&
       (previous.settlement ||
+        retiring ||
         batchOpeningAbsent(previous) ||
         unsignedPreparation(previous)) &&
       compatibleBuyerGeneration(previous.terms, terms))

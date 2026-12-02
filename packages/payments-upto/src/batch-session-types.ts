@@ -44,6 +44,7 @@ export interface BatchBuyerBackend {
     terms: PaymentSessionTerms,
     totalBudgetAtomic: string,
     switchSeller?: boolean,
+    retire?: boolean,
   ): Promise<void>;
 }
 export interface BatchSellerBackend {
@@ -97,6 +98,7 @@ interface BatchFinancialRecord {
   blocks?: Record<string, BatchRequestBlocks>;
   // A seller opening whose deposit was never funded was released: no channel, no obligation, no slot.
   released?: true;
+  retired?: true;
 }
 export interface BatchGeneration extends BatchFinancialRecord {
   version: typeof PAYMENT_SESSION.version | typeof BATCH_BLOCK_STATE.version;
