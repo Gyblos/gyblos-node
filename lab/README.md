@@ -5,13 +5,14 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                     | Contents                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                           |
-| `lab/tools`              | Identity tools: `pnpm identity:fixtures` and the authorized-only `pnpm identity:devnet-run`.        |
-| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                        |
-| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)). |
-| `lab/docs`               | The pages listed below.                                                                             |
+| Path                     | Contents                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                      |
+| `lab/tools`              | Identity tools: `pnpm identity:fixtures` and the authorized-only `pnpm identity:devnet-run`.                   |
+| `lab/tools`              | `pnpm lab:real-opencode`: authorized-only real-network OpenCode end-to-end against the real buyer (see below). |
+| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                   |
+| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).            |
+| `lab/docs`               | The pages listed below.                                                                                        |
 
 ## Lab pages
 
@@ -22,6 +23,40 @@ checks, not gates.
 
 [tests/README.md](../tests/README.md) lists every acceptance run and how the
 offline suites report counts.
+
+## Real-network OpenCode end-to-end
+
+`pnpm lab:real-opencode` is an authorized-only check against the real network,
+never a CI suite. Without `GYBLOS_HOME` it provisions and reuses a dedicated
+test buyer home at `~/.gyblos-opencode-e2e` from the committed devnet test
+wallet fixture (see below); with `GYBLOS_HOME` set it uses that real buyer home
+instead. It also needs the real OpenCode binary (`OPENCODE_BIN` or
+`~/.opencode/bin/opencode`) and runs on macOS only: `sandbox-exec` is what
+confines OpenCode to loopback. It reuses a buyer already listening on the buyer
+port or spawns `buyer start` itself, creates a delegated key through the
+operator API (`--limit <atomic>`, default `10000`), writes the OpenCode
+configuration with the shared generator into a temporary home, runs OpenCode
+sandboxed to loopback and expects an exact answer, reports timings and the key's
+spend, then revokes the key and removes the temporary home. Secrets never reach
+the output. A payment-channel blocker, missing sellers or an expired channel
+makes it fail with the buyer's own error, exactly what a real user's tool would
+show.
+
+### Devnet test wallet
+
+`lab/tools/devnet-test-wallet.ts` commits the dedicated Solana devnet test
+wallet `27b9xbp1dbKDAzE2JExN1ggss7PwdkF99t6NoZE6pEPn`, secret key included. That
+exposure is deliberate (a founder decision), not a leak: the wallet exists only
+for automated devnet tests and must never hold mainnet assets. Devnet SOL and
+devnet USDC are worthless test tokens. Never replace those bytes with a key
+controlling real funds.
+
+The test home persists across runs, so a payment channel opened on one run is
+reused by the next; the first paid run is slow (channel opening waits on devnet
+confirmations) and later runs are fast. When the wallet needs refilling, send
+devnet SOL from https://faucet.solana.com and devnet USDC from
+https://faucet.circle.com to its address; any team wallet can also transfer
+devnet funds to it directly.
 
 ## Agent replay
 

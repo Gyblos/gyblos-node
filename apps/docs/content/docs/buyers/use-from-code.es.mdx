@@ -85,6 +85,12 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 
 Reemplaza `YOUR_API_KEY` por la key que copiaste.
 
+La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
+contrario, cada sesión nueva haría una petición cobrada extra. Las variables copiadas de Claude Code eliminan
+`ANTHROPIC_API_KEY` en esa terminal, para que una credencial de Anthropic ya presente no entre en conflicto
+con el bearer token de Gyblos, y usan el menor contexto servido para que la compactación empiece a tiempo con
+cada modelo configurado.
+
 Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
 Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
@@ -126,7 +132,9 @@ Primero lista los modelos que puedes usar:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key.
+Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key. Un cliente puede
+enviar la misma key en `Authorization: Bearer` y en `x-api-key`; enviar dos credenciales distintas en una
+misma petición es rechazado.
 
 ### SDK de OpenAI [#sdk-de-openai]
 

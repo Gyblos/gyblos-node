@@ -15,9 +15,9 @@ Each bullet states one limit and its effect. The linked page owns the details.
 - Docker NAT-direct connections did not pass the lab check. A relay session with
   inbound UDP blocked did complete paid calls. Hotspot/CGNAT, wider NAT coverage
   and a direct-to-relay switch during a session are untested.
-- Mainnet buyers, a mainnet discovery index, MPP, mobile apps, reputation,
-  penalties and decentralized seller discovery are not implemented. A mainnet
-  seller cannot register yet (`REGISTER_MAINNET_NOT_OPEN`).
+- Mainnet buyers, MPP, mobile apps, reputation, penalties and decentralized
+  seller discovery are not implemented. The mainnet discovery index is
+  implemented but not deployed until the mainnet pilot opens.
 
 ## Payments and recovery
 
