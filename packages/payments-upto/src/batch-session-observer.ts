@@ -223,8 +223,15 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         const proven = state.provenOpening === openingProofKey(current.record);
         if (!(await originalLanded(state, current, true)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
-        if (!proven && (await settlement(state, current)))
-          return SESSION_STATES.CLOSED;
+        if (!proven) {
+          try {
+            if (await settlement(state, current)) return SESSION_STATES.CLOSED;
+          } catch (error) {
+            if (state.provenOpening === openingProofKey(current.record))
+              delete state.provenOpening;
+            throw error;
+          }
+        }
         return SESSION_STATES.OPEN;
       }
       if (

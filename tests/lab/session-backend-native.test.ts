@@ -190,6 +190,19 @@ void test(
       await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    local.wrongFee(true);
+    const uncertain = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    await assert.rejects(uncertain.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    await assert.rejects(uncertain.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.wrongFee(false);
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
     local.hideOriginal(false);
