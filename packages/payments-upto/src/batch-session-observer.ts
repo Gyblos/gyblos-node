@@ -158,7 +158,7 @@ async function originalLanded(
   const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
   const transactions = await current.signatures();
-  if (!cached && current.checkpointOpening()) return true;
+  if (current.checkpointOpening()) return true;
   const expected = expectedOpening(current.record);
   for (const transaction of transactions) {
     if (
