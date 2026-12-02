@@ -1100,16 +1100,18 @@ in production and stay byte-for-byte unchanged. drizzle-kit's baseline
 files start at `0008_<change>.sql`, and Wrangler applies only those not yet
 applied. Apply migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                             | Tables                                                                                                                                                             |
-| ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/schema.ts`                | `0001_metrics_collector.sql`          | Raw envelopes, reports, receipts, conflicts, observations                                                                                                          |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`         | `collector_agg_*`, `collector_first_seen`                                                                                                                          |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`                | `collector_chain_*`                                                                                                                                                |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`             | `collector_agg_model_observed_daily`                                                                                                                               |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`               | `collector_agg_days`, an index on `first_day`                                                                                                                      |
-| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql` | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                        |
-| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`      | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed |
-| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`    | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                            |
+| Schema file                    | Migration                                    | Tables                                                                                                                                                             |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/schema.ts`                | `0001_metrics_collector.sql`                 | Raw envelopes, reports, receipts, conflicts, observations                                                                                                          |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`                | `collector_agg_*`, `collector_first_seen`                                                                                                                          |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`                       | `collector_chain_*`                                                                                                                                                |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`                    | `collector_agg_model_observed_daily`                                                                                                                               |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`                      | `collector_agg_days`, an index on `first_day`                                                                                                                      |
+| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql`        | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                        |
+| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`             | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`           | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                            |
+| `src/schema-aggregates.ts`     | `0012_agg_seller_daily_by_model.sql`         | An index on `collector_agg_seller_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                  |
+| `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying          |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
