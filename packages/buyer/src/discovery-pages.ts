@@ -15,9 +15,9 @@ type Listed = { catalog: { nodeId: string } };
 
 async function readPass<T extends Listed>(
   read: ReadPage<T>,
-  visit: VisitPage<T>,
   start: string | undefined,
   pages: number,
+  visit: VisitPage<T>,
   until?: string,
 ) {
   const cursors = new Set<string>(start === undefined ? [] : [start]);
@@ -53,21 +53,21 @@ export async function readIndexPages<T extends Listed>(
   random: () => number,
   visit: VisitPage<T>,
 ) {
-  const first = await readPass(read, visit, undefined, 1);
+  const first = await readPass(read, undefined, 1, visit);
   if (first.next === null) return;
   if (!NODE_CURSOR.test(first.next)) {
-    await readPass(read, visit, first.next, maxPages - 1);
+    await readPass(read, first.next, maxPages - 1, visit);
     return;
   }
   const start = randomStart(random);
   const tail = await readPass(
     read,
-    visit,
     first.next > start ? first.next : start,
     maxPages,
+    visit,
   );
   if (tail.next === null) {
     if (first.next < start)
-      await readPass(read, visit, first.next, maxPages - tail.used, start);
+      await readPass(read, first.next, maxPages - tail.used, visit, start);
   }
 }

@@ -314,10 +314,10 @@ export async function discoverBuyerSellers(
       } else if (trusted.owner === entry.catalog.owner)
         await rememberVerified(remembered, entry, trusted, now());
     }
+    signal.throwIfAborted();
   };
   try {
     await readAllPages(config, options, now, signal, visit);
-    signal.throwIfAborted();
     const drawn =
       config.discovery.open && options.openRelay
         ? drawOpen(

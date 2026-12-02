@@ -112,10 +112,9 @@ void test('cancellation during configured verification still persists later veri
       poisoned.nodeSigner,
     );
     const controller = new AbortController();
-    let clockCalls = 0;
+    let fetched = false;
     const now = () => {
-      clockCalls += 1;
-      if (clockCalls === 3) controller.abort();
+      if (fetched) controller.abort();
       return victim.context.now();
     };
     await assert.rejects(
@@ -126,11 +125,13 @@ void test('cancellation during configured verification still persists later veri
         },
         home.state,
         {
-          fetch: async () =>
-            discoveryResponse([
+          fetch: async () => {
+            fetched = true;
+            return discoveryResponse([
               poisoned.entry,
               { catalog: forkCatalog, presence: forkPresence },
-            ]),
+            ]);
+          },
           now,
           signal: controller.signal,
         },
