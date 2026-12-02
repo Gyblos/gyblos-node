@@ -93,6 +93,8 @@ is [apps/docs](../apps/docs/README.md).
   buyer can carry, the invariants scaling must keep, and proposed buyer changes.
 - [Buyer key evolution](buyer-key-evolution.md): a least-privilege provisioning
   credential, expiry, self-service reads, budget periods and rotation.
+- [Custody models for shared buyers](buyer-sharing-custody.md): who pays when a
+  buyer is shared, and why Gyblos stays non-custodial.
 
 ## Lab
 
