@@ -11,6 +11,7 @@ import {
   type BrowserWindow,
 } from 'electron';
 
+import { solanaChain } from '@gyblos/config/chain';
 import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
@@ -203,7 +204,7 @@ export function registerDesktopX402(
   network: SolanaNetwork,
 ) {
   const { budget, release } = ownedBudget(profile);
-  const client = new X402Client(budget);
+  const client = new X402Client(budget, fetch, solanaChain(network).caip2);
   let connected = () => {};
   const { environment, managed, post } = managedBuyer(
     profile,

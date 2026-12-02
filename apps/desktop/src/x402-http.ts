@@ -241,8 +241,11 @@ export async function buyerConnection(
   url: URL,
   token: string,
   managed: boolean,
+  network: string,
 ) {
   const policy = x402Policy(await readJson(response));
+  if (policy.network !== network)
+    throw new Error('Connect a buyer on the network selected in the app.');
   return {
     url,
     token,
