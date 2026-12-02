@@ -1,3 +1,5 @@
+import { signature } from '@solana/kit';
+
 import { canonicalJson } from '@gyblos/protocol';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 import {
@@ -8,7 +10,6 @@ import {
 import type { BatchPaths } from './batch-session-types';
 import { BATCH_SCAN_STATE } from './constants';
 
-const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 const FIELDS = [
   'version',
   'channelId',
@@ -20,6 +21,16 @@ const FIELDS = [
 export interface BatchScanCheckpoint {
   scannedThrough: string;
   openingTransaction: string;
+}
+
+function signatureValid(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    signature(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function valid(
@@ -40,10 +51,8 @@ function valid(
     row.version !== BATCH_SCAN_STATE.version ||
     row.channelId !== channelId ||
     row.terms !== canonicalJson(terms) ||
-    typeof row.scannedThrough !== 'string' ||
-    !SIGNATURE.test(row.scannedThrough) ||
-    typeof row.openingTransaction !== 'string' ||
-    !SIGNATURE.test(row.openingTransaction)
+    !signatureValid(row.scannedThrough) ||
+    !signatureValid(row.openingTransaction)
   )
     return undefined;
   return {
