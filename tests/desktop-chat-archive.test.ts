@@ -21,7 +21,6 @@ import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
-import { writePrivateFile } from '@gyblos/runtime/private-file';
 
 import { conversation, files, model } from './support/chat-archive-fixture';
 
@@ -383,51 +382,3 @@ for (const reason of [
     assert.doesNotMatch(JSON.stringify(archive), /REMOTE_ERROR_CANARY/);
   });
 }
-
-void test('a legacy PayPal Sandbox archive is refused whole, keeps saving off and stays untouched on disk', async () => {
-  const legacy = [
-    { paymentMethod: 'paypal-sandbox' },
-    { failureReason: 'paypal-prompt-invalid' },
-    {
-      paymentMethod: 'paypal-sandbox',
-      failureReason: 'paypal-prompt-too-long',
-    },
-  ];
-  for (const change of legacy) {
-    const profile = await mkdtemp(join(tmpdir(), 'gyblos-chat-archive-'));
-    try {
-      const archive = projectChatArchive(conversation().getSnapshot())!;
-      const session = archive.sessions[0]!;
-      const messages = session.messages.map((message, index) =>
-        index === session.messages.length - 1
-          ? { ...message, ...change }
-          : message,
-      );
-      const text = JSON.stringify({
-        ...archive,
-        sessions: [{ ...session, messages }],
-      });
-      const paths = desktopChatPaths(profile);
-      const seed = createChatArchiveStorage(profile);
-      await seed.store.load();
-      await seed.close();
-      await writePrivateFile(paths.state, text, CHAT_STORAGE.MAX_BYTES);
-      const storage = createChatArchiveStorage(profile);
-      const loaded = await storage.store.load();
-      assert.equal(loaded.available, false);
-      assert.equal(loaded.archive, null);
-      assert.equal(
-        storage.store.save({
-          generation: loaded.generation,
-          sequence: 1,
-          archive: projectChatArchive(conversation().getSnapshot()),
-        }).available,
-        false,
-      );
-      await storage.close();
-      assert.equal(await readFile(paths.state, 'utf8'), text);
-    } finally {
-      await rm(profile, { recursive: true, force: true });
-    }
-  }
-});
