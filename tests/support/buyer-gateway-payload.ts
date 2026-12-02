@@ -11,7 +11,7 @@ import {
 } from './buyer-gateway-listener';
 import { gatewayLatch } from './buyer-gateway-upstream';
 
-const size = 16384;
+const size = Buffer.poolSize;
 const key = 'gyb_' + 'D'.repeat(43);
 void test('buyer completion releases dispatch capacity and permits drain with a pending final client write', async (t) => {
   const prior = { ...buyerCatalog.GATEWAY_LIMITS };

@@ -62,61 +62,80 @@ function sendHeaders(response: ServerResponse, received: IncomingMessage) {
   response.flushHeaders();
 }
 
+function downstreamWriter(response: ServerResponse, stallMs: number) {
+  let paused: IncomingMessage | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  function resume() {
+    clearTimeout(timer);
+    response.off('drain', resume);
+    paused?.resume();
+    paused = undefined;
+  }
+  function stalled() {
+    gatewayEvent(response, diag.phases.transport, diag.codes.stall);
+    response.destroy();
+  }
+  response.once('finish', resume);
+  response.once('close', () => {
+    if (!response.writableFinished)
+      gatewayEvent(response, diag.phases.transport, diag.codes.disconnect);
+    resume();
+  });
+  return {
+    write(source: IncomingMessage, chunk: Buffer) {
+      if (response.destroyed || response.write(chunk)) return;
+      paused = source;
+      source.pause();
+      response.once('drain', resume);
+      timer = setTimeout(stalled, stallMs);
+    },
+    upstreamClosed() {
+      paused = undefined;
+    },
+  };
+}
+
 export function forwardGateway(options: GatewayDispatch) {
-  const { port, timing, request: client, response, path, key, body } = options;
-  return new Promise<void>((resolve) => {
-    const upstream = request({
-      host: LOCALHOST,
-      port,
-      method: client.method,
-      path,
-      headers: outgoingHeaders(port, key, client, body.length),
-      createConnection: () => options.socket,
-    });
-    let incoming: IncomingMessage | undefined;
-    let stall: NodeJS.Timeout | undefined;
+  const {
+    socket,
+    onStatus,
+    port,
+    timing,
+    request: client,
+    response,
+    path,
+    key,
+    body,
+  } = options;
+  const upstream = request({
+    host: LOCALHOST,
+    port,
+    method: client.method,
+    path,
+    headers: outgoingHeaders(port, key, client, body.length),
+    createConnection: () => socket,
+  });
+  const completion = new Promise<void>((resolve) => {
+    const downstream = downstreamWriter(response, timing.writeStallMs);
     let expired = false;
     const backstop = setTimeout(() => {
       expired = true;
       replyGatewayError(response, GATEWAY_CODES.UPSTREAM_TIMEOUT, path);
       upstream.destroy();
     }, timing.backstopMs);
-    function resume() {
-      clearTimeout(stall);
-      stall = undefined;
-      response.off('drain', resume);
-      incoming?.resume();
-    }
-    function disconnected() {
-      if (!response.writableFinished)
-        gatewayEvent(response, diag.phases.transport, diag.codes.disconnect);
-      resume();
-    }
-    response.once('finish', resume);
-    response.once('close', disconnected);
     upstream.once('error', () => {
       if (!expired)
         replyGatewayError(response, GATEWAY_CODES.UPSTREAM_FAILED, path);
     });
     upstream.once('close', () => {
       clearTimeout(backstop);
+      downstream.upstreamClosed();
       resolve();
     });
     upstream.once('response', (received) => {
-      incoming = received;
-      if (received.statusCode !== undefined)
-        options.onStatus(received.statusCode);
+      if (received.statusCode !== undefined) onStatus(received.statusCode);
       sendHeaders(response, received);
-      received.on('data', (chunk: Buffer) => {
-        if (!response.destroyed && !response.write(chunk)) {
-          received.pause();
-          response.once('drain', resume);
-          stall = setTimeout(() => {
-            gatewayEvent(response, diag.phases.transport, diag.codes.stall);
-            response.destroy();
-          }, timing.writeStallMs);
-        }
-      });
+      received.on('data', (chunk: Buffer) => downstream.write(received, chunk));
       received.once('end', () => {
         gatewayEvent(
           response,
@@ -135,6 +154,7 @@ export function forwardGateway(options: GatewayDispatch) {
         response.destroy();
       });
     });
-    upstream.end(client.method === 'POST' ? body : undefined);
   });
+  upstream.end(client.method === 'POST' ? body : undefined);
+  return completion;
 }
