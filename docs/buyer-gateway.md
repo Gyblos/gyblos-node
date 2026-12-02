@@ -1,8 +1,11 @@
 # Buyer gateway
 
-**Status: Decided, pending founder sign-off on the items listed under
-[Founder sign-off](#founder-sign-off).** This page is the design gate for the
-buyer gateway. Nothing here is implemented until the code and
+**Status: Proposed until the founder signs off on the items listed under
+[Founder sign-off](#founder-sign-off); this banner and the matching rows in
+[public decisions](public-decisions.md) and the
+[target architecture](target-architecture.md#decisions) change to Decided in the
+same PR, before it merges.** This page is the design gate for the buyer gateway.
+Nothing here is implemented until the code and
 [architecture.md](architecture.md) say so. It records the architecture decision,
 the credential and privacy model, the threat model with its abuse controls, and
 how the gateway verifies the buyer behind it and answers clients.
@@ -88,9 +91,12 @@ third-party hosted service remain future work (see
   That creates a second financial authority with its own failure modes (boot
   identifiers, cursors, dropped events, in-memory holds that do not survive a
   restart). Rejected; the buyer's ledger is the only one.
-- **A generic LLM gateway (LiteLLM, Bifrost, Kong).** They cannot understand
-  uncertain payments: they retry, fail over, cache and log bodies by default,
-  each of which breaks payment safety or the privacy posture. Rejected.
+- **A generic LLM gateway (LiteLLM, Bifrost, Kong).** None of them can tell a
+  paid request that may already have been sent from one that was not. Their
+  retry, failover, caching and body-logging features, some on by default and
+  some opt-in plugins, are exactly what payment safety and the privacy posture
+  forbid; with all of them turned off, what remains is a large dependency that
+  adds nothing the edge needs. Rejected.
 
 ### 2. Credential model: pass-through delegated keys
 
@@ -104,13 +110,18 @@ and refuses it when revoked or exhausted.
 Rules:
 
 - The edge accepts the credential from `Authorization: Bearer <key>` (OpenAI
-  SDKs) or `x-api-key: <key>` (Anthropic SDKs). Exactly one of the two must be
-  present. Both present, neither present, an empty value or a scheme other than
-  `Bearer` is refused at the edge with `GATEWAY_UNAUTHORIZED`; an ambiguous
-  credential is never resolved by picking one.
+  SDKs) or `x-api-key: <key>` (Anthropic SDKs). Exactly one credential line must
+  be present. Both headers, neither, the same header twice, an empty value or a
+  scheme other than `Bearer` is refused at the edge with `GATEWAY_UNAUTHORIZED`;
+  an ambiguous credential is never resolved by picking one. Duplicates are
+  detected in the raw header list (`request.rawHeaders`), because Node keeps
+  only the first `authorization` header in `request.headers`. The scheme is
+  matched case-insensitively, as the buyer does: the edge reuses `buyerBearer`
+  (`packages/buyer/src/paid-token.ts`) to extract the value, never a second
+  parser.
 - The presented value must match `BUYER_API_KEYS.TOKEN_PATTERN` from
-  `@gyblos/protocol/buyer-api` (`^gyb_[A-Za-z0-9_-]{43}$`) in full. The edge
-  uses that constant, never a second pattern and never a prefix test.
+  `@gyblos/protocol/buyer-api-keys` (`^gyb_[A-Za-z0-9_-]{43}$`) in full. The
+  edge uses that constant, never a second pattern and never a prefix test.
 - **Security invariant: the operator token can never cross the edge.** The
   operator token is 43 base64url characters with no prefix
   (`PAID_BUYER.tokenChars`, `packages/buyer/src/paid-token.ts`); a delegated key
@@ -123,10 +134,11 @@ Rules:
 - Revocation needs no edge involvement: the buyer stops authenticating a revoked
   key, so its next request gets `401 PAID_BUYER_UNAUTHORIZED`
   (`packages/node/src/buyer-api-keys.ts`).
-- Key creation, revocation and review stay local. They need the operator token
-  and an `If-Match` policy binding at `/v1/gyblos/api-keys`, which the edge
-  never forwards. Today the desktop app is the supported way to create keys; a
-  headless command is tracked in #864.
+- Key creation, revocation and review stay local. All three need the operator
+  token at `/v1/gyblos/api-keys`; creation and revocation also need the
+  `If-Match` policy binding. The edge never forwards that route. Today the
+  desktop app is the supported way to create keys; a headless command is tracked
+  in #864.
 
 **Rejected alternative: gateway-issued credentials.** A gateway-side store that
 maps remote credentials to buyer keys (the Antseed model) is a second identity
@@ -144,10 +156,11 @@ no limit would apply. The allowlist would still hide the owner control routes,
 but authentication would be bypassed entirely.
 
 **Decision.** The edge refuses to serve any upstream that does not demand
-authentication. Before it opens its listener, and again every 30 seconds and
-after every reconnection, it sends an unauthenticated probe and requires the
-buyer's `401 PAID_BUYER_UNAUTHORIZED` answer; anything else fails closed. The
-probe is specified in [Part 3, section 1](#1-upstream-verification-probe).
+authentication. Before it opens its listener, every 30 seconds, and before the
+first request on every new upstream connection, it sends an unauthenticated
+probe and requires the buyer's `401 PAID_BUYER_UNAUTHORIZED` answer; anything
+else fails closed. The probe is specified in
+[Part 3, section 1](#1-upstream-verification-probe).
 
 Consequences:
 
@@ -166,7 +179,7 @@ Consequences:
 | Gateway runtime: listener, allowlist, sanitization, limits, forwarding, upstream probe | `packages/buyer/src/gateway-*.ts`                                                    | Buyer orchestration over node. Inert on import, never reads `process.argv`, never writes to standard output, never exits. The allowlist sits beside the buyer's own route constants (`CHAT_ROUTES`) it must stay in sync with. |
 | Tunnel supervision (`cloudflared` child process)                                       | `packages/buyer/src/gateway-tunnel*.ts`                                              | Process supervision, not a transport. Same inertness rules.                                                                                                                                                                    |
 | Gateway codes, phases, limits and route allowlist                                      | `packages/buyer/src/constants.ts`                                                    | One canonical definition per owned value. Edge error codes are `GATEWAY_CODES`.                                                                                                                                                |
-| CLI glue                                                                               | `apps/node/src/buyer-gateway-cli.ts`, `apps/node/src/buyer-tunnel-cli.ts`            | Rule `only-buyer-executables-import-the-buyer-package` (`tooling/boundaries/config.ts`) lets only `apps/node/src/buyer-*.ts` import `@gyblos/buyer`.                                                                           |
+| CLI glue                                                                               | `apps/node/src/buyer-gateway-cli.ts`, `apps/node/src/buyer-tunnel-cli.ts`            | Rule `only-buyer-executables-import-the-buyer-package` (`tooling/boundaries/config.ts`) lets only `apps/buyer/` and `apps/node/src/buyer-*` import `@gyblos/buyer`.                                                            |
 | Command names                                                                          | `GATEWAY` (and `TUNNEL`) in `BUYER_COMMANDS`, with `GATEWAY_COMMANDS` beside it      | The buyer package owns the command catalog.                                                                                                                                                                                    |
 | Default listen port                                                                    | `PORTS.buyerGateway = 4034` in `packages/config/src/hosts.ts`                        | Ports have one owner. `4034` is unused and follows the buyer ports.                                                                                                                                                            |
 | Gateway lock and status file                                                           | A `packages/config/src/home*.ts` file                                                | Those files are the only owners of local paths.                                                                                                                                                                                |
@@ -176,6 +189,12 @@ Rules for the runtime:
 
 - The gateway takes its own process lock, never `buyer-runtime.lock`: it is not
   a buyer. Two gateways cannot share one home.
+- **Gateway home.** Like every command, the gateway uses `GYBLOS_HOME`; its own
+  lock and status file live in a gateway directory inside it, named in a
+  `packages/config/src/home*.ts` file (#843). On a desktop or a personal machine
+  that is the same home as the buyer's. On a server, the gateway runs as its own
+  operating-system user with its own home, so it cannot read the buyer's files
+  (see T7). The gateway reads nothing in the buyer's directories either way.
 - The upstream is configured as a port, not a URL. The host is always
   `127.0.0.1`. The edge refuses any non-loopback upstream by construction.
 - The edge listens on `127.0.0.1` only. Version 1 has no option to bind a wider
@@ -195,10 +214,11 @@ boundary checker in the same PR.
 
 **Rejected alternatives.**
 
-- **`packages/gateway`.** An unmapped package needs a layer-map change in
-  `tooling/boundaries/config.ts` with checker tests, and it would still need
-  buyer route constants from `packages/buyer`, which a package below the buyer
-  may not import. No benefit over `gateway-*.ts` in the buyer package.
+- **`packages/gateway`.** A new package needs its own layer in
+  `tooling/boundaries/config.ts`, with checker tests, mapped above
+  `packages/buyer` so that it can use the buyer's route constants and
+  formatters. That is cost without benefit over `gateway-*.ts` files in the
+  buyer package, which already sit at the right layer.
 - **`apps/gateway`.** It cannot import `@gyblos/buyer` without changing the
   reviewed boundary pattern, and the project decision is one runtime with two
   hosts, not a second user-facing app.
@@ -217,12 +237,15 @@ boundary checker in the same PR.
 - **Merges into the integration branch.** Merge commits only, never squash, and
   only with explicit founder approval for each PR, as for `develop`. Hosted CI
   does not run on PRs into this branch (CI runs on PRs into `develop` and
-  `main`), so each PR reports exact-head local `pnpm check` counts and the
-  three-reviewer review required by `AGENTS.md`, like a stacked child PR.
+  `main`), so each PR reports exact-head local `pnpm check` counts, the
+  three-reviewer review required by `AGENTS.md`, and that every automated review
+  of its current head has been read, like a stacked child PR.
 - **Keeping in sync with `develop`.** A maintainer merges `develop` into the
   integration branch through a PR with a merge commit, at least once a week and
   always before the final PR. Pushed commits are never rebased or rewritten.
-  Conflicts are resolved in that sync PR, which contains nothing else.
+  Conflicts are resolved in that sync PR, which contains nothing else. A sync PR
+  reports exact-head local `pnpm check` counts and the automated reviews of its
+  head; one that resolves conflicts also gets the three-reviewer review.
 - **Structural and behavior changes stay separate** inside the integration
   branch too. For example, generalizing service installation from the seller to
   both roles (#852) is its own structural PR.
@@ -251,9 +274,10 @@ boundary checker in the same PR.
 On the local path only the chosen seller sees a prompt. Through a gateway, every
 request also passes through the computer that runs the gateway and the buyer, so
 the gateway's operator can technically read prompts and responses. With a
-tunnel, the tunnel provider terminates TLS and can technically see the traffic
-too. Gyblos discloses this every time sharing is set up and never implies it
-away.
+tunnel, the tunnel provider terminates the encrypted connection before it
+reaches the gateway, so it can technically see the traffic too, including each
+client's API key. Gyblos discloses this every time sharing is set up and never
+implies it away.
 
 #### Disclosure texts
 
@@ -268,9 +292,9 @@ Spanish, in the same PR as the first implementation that a user can run):
 > operates that computer can technically read their prompts and responses, in
 > addition to the seller that answers. Gyblos records no prompts or responses at
 > the gateway, but people using a shared gateway are trusting its operator, not
-> only the seller. With a tunnel provider such as Cloudflare, the provider
-> carries the encrypted connection to the gateway and can technically see the
-> traffic too.
+> only the seller. With a tunnel provider such as Cloudflare, the provider ends
+> the encrypted connection before it reaches the gateway, so it can technically
+> see the traffic too, including the API keys clients send.
 
 **CLI**, printed once to standard error when `gyblos buyer gateway start` begins
 listening, and included as a field in its `--json` result:
@@ -282,7 +306,7 @@ Sharing: requests through this gateway pass through this computer. You can techn
 When a tunnel is in use, the tunnel command adds:
 
 ```text
-Sharing: the tunnel provider also carries this traffic and can technically see it.
+Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.
 ```
 
 **Desktop**, a confirmation shown each time the owner turns sharing on (the
@@ -295,15 +319,17 @@ wording is final only after the visual proposal is approved, #858):
 > technically read them, and so can the seller that answers. Gyblos does not
 > record them. Tell the people you share a key with.
 
-With a tunnel, the dialog adds: _Cloudflare also carries this traffic and can
-technically see it._
+With a tunnel, the dialog adds: _Cloudflare ends the encrypted connection before
+it reaches this computer, so it can technically see this traffic too, including
+the API keys people send._
 
 **For the person receiving a key**, included with the copied Base URL and key
 whenever the desktop app or the docs show how to share one:
 
 > This endpoint is run by the person who gave you this key. Your prompts and
 > responses pass through their computer and can technically be read by them and
-> by the seller that answers.
+> by the seller that answers. If the endpoint uses a tunnel provider, the
+> provider can technically see them too, and your key.
 
 #### What the gateway records
 
@@ -314,19 +340,25 @@ whenever the desktop app or the docs show how to share one:
 - **Bounded metadata only**, through the shared runtime diagnostic envelope with
   gateway-owned code and phase catalogs ([diagnostics.md](diagnostics.md)): the
   canonical route identifier, the status class, the catalog code, coarse timing,
-  and a short prefix of the SHA-256 digest of the presented key.
+  and a short prefix of the SHA-256 digest of the presented key. The prefix is
+  logged only for a credential that matches the full delegated-key pattern: a
+  malformed value may be another secret pasted by mistake, and a digest prefix
+  would let someone confirm a guess offline.
 - **Client addresses** live in memory only, for the duration of a rate-limit
   window, and are never written to a log or diagnostic.
 - **No persistence of requests.** Version 1 has no gateway database, no request
-  table and no stream spill to disk. Diagnostics follow the existing local
-  retention and never leave the machine.
+  table and no stream spill to disk. Response bytes the edge reads and discards
+  after a client leaves ([T10](#threats-and-decisions)) are never stored.
+  Diagnostics follow the existing local retention and never leave the machine.
 - The buyer behind the gateway is unchanged: its receipts, telemetry and
   diagnostics behave as for local clients and carry no prompts.
 
 **Rejected:** opt-in content logging, unbounded default retention, and stream
-resume that keeps generating after a disconnect and spills output to disk
-(Antseed). Each conflicts with the privacy posture, and stream resume also
-conflicts with payment-uncertainty semantics.
+resume that keeps the output after a disconnect, spills it to disk and replays
+it to a retry (Antseed). Each conflicts with the privacy posture, and replaying
+output also conflicts with payment-uncertainty semantics. The edge's
+read-and-discard rule (T10) is not resume: it lets the buyer finish and record
+the request, and keeps no byte of the output.
 
 ### 7. Scope boundaries
 
@@ -346,28 +378,32 @@ their own designs.
 
 The gateway turns a loopback-only endpoint into an internet-facing one where
 every accepted request can spend the operator's money, up to a delegated key's
-lifetime limit. The buyer protects itself against browsers and DNS rebinding by
-rejecting any `Origin` and any non-loopback `Host`
-(`packages/runtime/src/loopback-host.ts`). The edge rewrites `Host` on the
-buyer's behalf, so it becomes the enforcement point for everything those guards
-protected.
+lifetime limit. The buyer protects itself against DNS rebinding by answering
+`421` to any non-loopback `Host` (`packages/runtime/src/loopback-host.ts`), and
+against browsers by refusing an `Origin` on its inference and control routes
+(`packages/buyer/src/chat-admission.ts`, `packages/buyer/src/desktop-api.ts`; on
+inference it is a `400` after authentication, and `GET /v1/models` and
+`count_tokens` do not check it). The edge rewrites `Host` on the buyer's behalf,
+so it becomes the enforcement point for everything those guards protected, and
+it applies them more strictly than the buyer (T5).
 
 Volumetric denial of service is not designed here. It belongs to the front
 (Cloudflare, Caddy and the host's network) and is transferred to it.
 
 ### Threats and decisions
 
-| #   | Threat                         | Decision                                    |
-| --- | ------------------------------ | ------------------------------------------- |
-| T1  | Leaked delegated key           | Mitigate; residual risk accepted            |
-| T2  | Unauthenticated internet noise | Mitigate                                    |
-| T3  | Resource exhaustion            | Mitigate; volumetric part transferred       |
-| T4  | Concurrency starvation         | Mitigate                                    |
-| T5  | Browser-originated abuse       | Mitigate: non-browser posture               |
-| T6  | Host and header smuggling      | Mitigate                                    |
-| T7  | Operator token exposure        | Mitigate                                    |
-| T8  | Tunnel-specific exposure       | Mitigate and transfer                       |
-| T9  | Response-information leakage   | Accept for edge v1; buyer-side minimization |
+| #   | Threat                                           | Decision                                                      |
+| --- | ------------------------------------------------ | ------------------------------------------------------------- |
+| T1  | Leaked delegated key                             | Mitigate; residual risk accepted                              |
+| T2  | Unauthenticated internet noise                   | Mitigate                                                      |
+| T3  | Resource exhaustion                              | Mitigate; volumetric part transferred                         |
+| T4  | Concurrency starvation                           | Mitigate                                                      |
+| T5  | Browser-originated abuse                         | Mitigate: non-browser posture                                 |
+| T6  | Host and header smuggling                        | Mitigate                                                      |
+| T7  | Operator token and buyer home exposure           | Mitigate; same-user residual risk accepted on desktops        |
+| T8  | Tunnel-specific exposure                         | Mitigate and transfer                                         |
+| T9  | Response-information leakage                     | Accept for edge v1; buyer-side minimization for two fields    |
+| T10 | Cross-client availability through payment review | Mitigate at the edge; residual risk accepted; buyer follow-up |
 
 **T1. Leaked delegated key.** A key is a bearer credential; anyone holding it
 can spend it from any address. Blast radius: the key's remaining lifetime limit,
@@ -383,91 +419,197 @@ key with a low limit.
 **T2. Unauthenticated internet noise.** Scanners, path probes and credential
 stuffing with random `gyb_`-shaped strings. Every unknown route is a cheap 404;
 every malformed or missing credential is a cheap 401 at the edge; neither
-contacts the buyer. A well-formed unknown key reaches the buyer once and earns a
-401; failures count toward a per-address failure limit that blocks the address.
-Guessing a 256-bit key is not a practical attack.
+contacts the buyer. A well-formed unknown key reaches the buyer and earns a 401,
+which counts toward the address's failure limit. A key the buyer has not yet
+accepted creates no per-key limiter state, so random keys cannot fill the key
+table ([Client identity](#client-identity)). Guessing a 256-bit key is not a
+practical attack.
 
 **T3. Resource exhaustion without spend.** Oversized bodies are refused from the
 declared length and counted during reading. Slow headers, slow bodies and idle
-keep-alive connections hit the header, body and keep-alive timeouts. A client
-that stops reading a stream is cut after a write stall, which also cancels the
-request at the buyer. `GET /v1/models` and `POST /v1/messages/count_tokens` are
-free but share the per-key and per-address rate limits (the buyer also caches
-model context reads for 30 seconds). A request with a huge `max_tokens` can only
-reserve its own key's allowance; the buyer clamps output to the chosen seller
-and limits the quote to the key's remaining allowance. Its effect on shared
-channel collateral is bounded by the per-key concurrency cap and by the owner's
-own per-response limit, which the buyer enforces.
+keep-alive connections hit the header, body and keep-alive timeouts. Every
+refusal sent before the body is read closes the connection, so the edge never
+drains an unbounded body. Request bodies are buffered before forwarding, so the
+global connection cap bounds that memory at about 256 × 384 KiB, or 96 MiB. A
+client that stops reading a stream is disconnected after a write stall; the edge
+keeps reading the upstream response and discards it (T10), so the request still
+occupies its slots until the buyer finishes. `GET /v1/models` and
+`POST /v1/messages/count_tokens` are free but share the per-key and per-address
+rate limits (the buyer also caches model context reads for 30 seconds). A
+request with a huge `max_tokens` can only reserve its own key's allowance; the
+buyer clamps output to the chosen seller and limits the quote to the key's
+remaining allowance. Its effect on shared channel collateral is bounded by the
+per-key concurrency cap and by the owner's own per-response limit, which the
+buyer enforces.
 
 **T4. Concurrency starvation.** The buyer admits at most four active or queued
 chats in total (`FREE_BUYER.maxHttpRequests`) and executes one or two at a time.
 The edge caps each key at two in-flight inference requests and the whole edge at
-four, failing fast with 429 rather than queuing. One key can therefore hold at
-most half of the buyer's admission slots. A client that stops reading is cut by
-the write-stall timeout, so a slow stream cannot hold a slot indefinitely.
+three, one less than the buyer's admission, failing fast with 429 rather than
+queuing. One key can therefore hold at most half of the buyer's admission slots,
+and remote clients together can never take the last slot, which stays for the
+owner's own tools and Desktop Chat. A request whose client has gone keeps its
+slots until the buyer finishes it (T10), so disconnecting does not free capacity
+for an immediate retry.
 
 **T5. Browser-originated abuse.** The edge serves non-browser clients only. A
 request that carries an `Origin` header is refused with
-`GATEWAY_BROWSER_REFUSED`, matching the buyer's own posture; the edge never
-sends CORS headers, and `OPTIONS` is not on the allowlist, so every preflight
-fails. Because a request must carry `Authorization` or `x-api-key`, a browser
-always preflights it, so a malicious page cannot use a victim's key through the
-victim's browser. Rejected: a per-key `Origin` allowlist, which would need
-per-key configuration at the edge, that is, a credential store.
+`GATEWAY_BROWSER_REFUSED` on every route, before authentication. That is
+stricter than the buyer, which refuses `Origin` only on inference, with a 400
+after authentication. The edge never sends CORS headers, and `OPTIONS` is not on
+the allowlist, so every preflight fails. Because a request must carry
+`Authorization` or `x-api-key`, a browser always preflights it, so a malicious
+page cannot use a victim's key through the victim's browser. Rejected: a per-key
+`Origin` allowlist, which would need per-key configuration at the edge, that is,
+a credential store.
 
 **T6. Host and header smuggling.** The edge forwards an allowlist of headers,
 never a blocklist ([Request header policy](#request-header-policy)). `Host` is
-rebuilt as `127.0.0.1:<upstream port>`. Duplicate or ambiguous credentials are
-refused, never resolved. Internal headers (`if-match`, `gyblos-*`, `x-gyblos-*`)
-and forwarding headers are never forwarded. The query string is never forwarded:
-the edge matches the path without it and sends only the canonical path, so
-control routes that compare `request.url` exactly
-(`packages/buyer/src/desktop-api.ts`) cannot be reached through any query trick,
-and they are not on the allowlist in any case.
+rebuilt as `127.0.0.1:<upstream port>`. The edge accepts any inbound `Host`,
+because the front sends the public name, and never reflects it in a response.
+DNS rebinding to the loopback edge gains nothing without a key, and `/healthz`
+reveals only that a gateway is present. Duplicate or ambiguous credentials are
+refused, never resolved, using the raw header list. Internal headers
+(`if-match`, `gyblos-*`, `x-gyblos-*`) and forwarding headers are never
+forwarded. The edge re-frames every request: it buffers the body, sets
+`content-length` itself and never forwards `transfer-encoding`, so no request
+can be smuggled between the edge and the buyer. The query string is never
+forwarded: the edge matches the path without it and sends only the canonical
+path. Some buyer control routes compare `request.url` exactly
+(`packages/buyer/src/desktop-api.ts`) and others strip the query; none is on the
+allowlist, so no query trick reaches them.
 
-**T7. Operator token exposure.** Three independent controls: the full-pattern
-credential check (an operator token never passes), the route allowlist (no
-`/v1/gyblos/*` route is reachable), and the free-mode refusal probe (an upstream
-where every caller is the owner is never served). The edge never reads the
-buyer's token file. Residual risk: the edge is the internet-facing process; if
-it runs as the same operating-system user as the buyer, code execution in the
-edge could read the token file from the buyer's home. Server deployments run the
-gateway as a separate user with its own home, which the deployment reference
-documents (#857).
+**T7. Operator token and buyer home exposure.** Three independent controls: the
+full-pattern credential check (an operator token never passes), the route
+allowlist (no `/v1/gyblos/*` route is reachable), and the free-mode refusal
+probe (an upstream where every caller is the owner is never served). The edge
+never reads the buyer's files. Residual risk: the edge is the internet-facing
+process. If it runs as the same operating-system user as the buyer, code
+execution in the edge could read the whole buyer home: the operator token, the
+key ledger and any wallet material stored there.
 
-**T8. Tunnel-specific exposure.** The public URL is not a secret and is not
-treated as one: security rests on keys, never on an unguessable name, and quick
-tunnel addresses can be enumerated. Quick tunnels (`trycloudflare.com`) are for
-trials; persistent sharing uses a named tunnel or Caddy. Provider metadata
-headers (`cf-ray`, `cf-ipcountry`, `cf-visitor`, `cdn-loop` and the like) are
-never forwarded to the buyer; `cf-connecting-ip` is read only in tunnel mode,
-for rate-limit identity. The URL appears only in operator-facing status output,
-not in routine logs. The provider's view of plaintext traffic is disclosed
-([Disclosure texts](#disclosure-texts)). Volumetric protection is transferred to
-the provider.
+- **Servers:** the gateway runs as a separate user with its own home, which the
+  deployment reference documents (#857).
+- **Desktop:** the desktop app starts the gateway from the buyer's own utility
+  executable, as the same user, so a separate user is not possible. This
+  residual risk is accepted and stated in the desktop documentation.
+- **Hardening for the CLI host:** #843 evaluates running the edge under Node's
+  permission model, with file-system access limited to the gateway home and no
+  child processes (tunnel supervision is a separate process). If the packaged
+  executable supports it, it is adopted; if not, the decision is recorded there.
+
+**T8. Tunnel-specific exposure.**
+
+- **The public URL is not a secret** and is not treated as one: security rests
+  on keys, never on an unguessable name, and quick tunnel addresses can be
+  enumerated. Quick tunnels (`trycloudflare.com`) are for trials; persistent
+  sharing uses a named tunnel or Caddy. The URL appears only in operator-facing
+  status output, not in routine logs.
+- **The provider sees keys and content.** The provider terminates TLS, so it
+  sees every request in plaintext, including each client's `gyb_` key, not only
+  prompts. Provider-side logging or a compromised provider account can therefore
+  capture keys and spend them. This is disclosed
+  ([Disclosure texts](#disclosure-texts)), and operators who cannot accept it
+  use Caddy on their own host instead.
+- **The tunnel credential is a secret.** A named tunnel's connector credential
+  lets whoever holds it run another connector for the same tunnel, and the
+  provider then sends that connector a share of live requests, with their keys
+  and prompts. The gateway stores it as a private file in the gateway home,
+  never logs, prints or returns it in status output, and passes it to the
+  `cloudflared` child through a file or the child's environment, never as a
+  command-line argument, which other local users can read in process listings.
+  After a suspected credential leak, the operator rotates the tunnel credential
+  and every key that was used through the tunnel.
+- **Provider metadata headers** (`cf-ray`, `cf-ipcountry`, `cf-visitor`,
+  `cdn-loop` and the like) are never forwarded to the buyer; `cf-connecting-ip`
+  is read only in `cloudflare` mode, for rate-limit identity.
+- **Volumetric protection** is transferred to the provider.
 
 **T9. Response-information leakage.** Remote key holders see the buyer's
-responses, including `gyblos_payment`. Most of its fields describe the holder's
-own request; two describe the operator. The decision is in
-[Response policy](#4-response-policy): the edge passes responses through
-unchanged in version 1, and the buyer stops sending operator-level fields to
-delegated callers in a separate buyer-side change.
+responses. Two fields describe the operator and are removed at the source by a
+buyer-side change: `gyblos_payment.session` and `gyblos_payment.transaction`
+([Response policy](#4-response-policy)). The other signals that reach remote
+clients are accepted, because clients need them to behave correctly or because
+they are inherent to sharing one buyer:
+
+- `FREE_BUYER_BUSY` reveals that the owner or other keys are active;
+- `PAID_BUYER_PAYER_LOCKED` reveals that the owner's wallet is locked;
+- `BUYER_KEY_NEEDS_REVIEW` reveals that some request on this buyer has an
+  uncertain payment;
+- `GET /v1/models` reveals the operator's configured routes and their context
+  sizes;
+- response timing reveals the buyer's load.
+
+**T10. Cross-client availability through payment review.** One remote client can
+pause every other client and the owner. When a paid request is interrupted after
+dispatch, the buyer keeps its key reservation, and an abandoned reservation that
+automatic reconciliation cannot settle within its 10-second check puts the whole
+key ledger under review (`packages/buyer/src/api-key-execution.ts`,
+`packages/node/src/buyer-api-keys.ts`,
+[buyer-api-keys.md](buyer-api-keys.md#persistence-and-interruption)). A key
+holder with even a tiny limit could trigger that on purpose by disconnecting
+mid-stream, and an edge that closed the upstream on its own timers or at
+shutdown would trigger it by accident.
+
+Decision:
+
+- **Read and discard.** The edge never closes an upstream connection because of
+  the client. When the client disconnects or stalls, the edge stops writing to
+  it, keeps reading the upstream response to its end, and discards the bytes.
+  The buyer then completes the request and records its exact charge against the
+  disconnecting key's own allowance, instead of leaving it uncertain. The edge
+  stores nothing it discards.
+- **Bounded by the buyer.** Reading continues only until the buyer ends the
+  response, which its own deadlines bound, with the edge's request backstop
+  behind them ([control table](#control-table)). The request keeps its key,
+  address and edge slots until then.
+- **The edge cuts an upstream only as a last resort:** when the backstop fires,
+  or when the operator forces an immediate stop. Both are documented as able to
+  put the ledger under review.
+- **Cost, accepted:** a remote client cannot cancel a request by disconnecting;
+  the key pays for the whole response. This is the price of not letting one
+  client stall everyone else. An explicit cancellation that the buyer can settle
+  exactly is a buyer-side follow-up.
+- **Residual risk, accepted:** an uncertainty that does not come from a
+  disconnect (a seller failure, a lost settlement proof) still pauses the whole
+  buyer. Narrowing review to the affected channel is the buyer-side follow-up
+  proposed in the [capacity exploration](buyer-sharing-capacity.md), C2.
 
 ### Client identity
 
 Rate limits use one of two identities:
 
 - **Key identity:** the SHA-256 digest of the presented key, held in memory. The
-  secret itself is never stored; logs carry only a short prefix of the digest.
+  secret itself is never stored; logs carry only a short prefix of the digest. A
+  key gets per-key state only after the buyer has answered a request with that
+  key with something other than 401. Until then, the request counts only against
+  the address limits, the edge admission cap and the address's in-flight cap, so
+  random well-formed keys never create per-key state.
 - **Address identity:** derived by a mode the operator sets when starting the
-  gateway, because the edge always sits behind a local front:
+  gateway, because the edge always sits behind a local front and its socket peer
+  is always loopback:
   - `forwarded` (default): the last `X-Forwarded-For` hop, which is the address
-    the local front saw; when absent, the socket peer. Client-supplied earlier
-    hops are ignored.
+    the local front saw. Client-supplied earlier hops are ignored. A request
+    without the header goes to the unidentified bucket.
   - `cloudflare`: `CF-Connecting-IP`, set by the tunnel command automatically. A
-    request without it shares the strict unidentified bucket.
-  - An unparseable address shares the unidentified bucket. IPv6 addresses are
+    request without it goes to the unidentified bucket.
+  - An unparseable address goes to the unidentified bucket. IPv6 addresses are
     grouped by their `/64` prefix.
+
+Address limits are only as strong as the front's handling of `X-Forwarded-For`.
+Caddy replaces the header with the address it saw, and Cloudflare and nginx's
+`$proxy_add_x_forwarded_for` append that address; in each case the last hop is
+the real client. A front that passes the client's header through unchanged would
+let a client choose its address, and a front that adds no header puts every
+client in the unidentified bucket. The deployment reference (#857) lists the
+supported fronts. The gateway reports in `status`, and records a diagnostic on
+first occurrence, when requests arrive without the identity header, which
+signals a misconfigured front.
+
+**The unidentified bucket** is shared by everything that has no usable address.
+It has the ordinary rate limits but is never locked out, so one client in it
+cannot lock out the others. Per-key limits still separate verified keys inside
+it.
 
 Forwarding headers are read for identity only and never forwarded upstream.
 
@@ -479,34 +621,62 @@ buyer limit, the edge reuses the buyer's constant rather than a second literal.
 Every limiter keeps its state in memory, per process; two gateways do not share
 limits.
 
-| Control                        | Mechanism                                                                               | Default                                                                    | Identity   | Failure mode                                                          | Configurable       | Operator sees                   |
-| ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------- | ------------------ | ------------------------------- |
-| Listen address                 | Bind loopback only                                                                      | `127.0.0.1:4034`                                                           | n/a        | Startup fails if the port is taken                                    | Port flag only     | Startup code                    |
-| Route allowlist                | Exact method and path match                                                             | Five routes (see [Routes](#routes))                                        | n/a        | Anything else is 404, closed                                          | None               | `GATEWAY_NOT_FOUND`             |
-| Header size                    | `maxHeaderSize`                                                                         | 16,384 bytes (`FREE_BUYER.headers`)                                        | Connection | 431, connection closed                                                | None               | Diagnostic code                 |
-| Header timeout                 | `headersTimeout`                                                                        | 10 s (`FREE_BUYER.headerMs`)                                               | Connection | 408, connection closed                                                | None               | Diagnostic code                 |
-| Body timeout                   | `requestTimeout` for receiving the whole request                                        | 60 s                                                                       | Connection | 408 `GATEWAY_REQUEST_TIMEOUT`, never sent upstream                    | None               | Diagnostic code                 |
-| Keep-alive timeout             | `keepAliveTimeout`                                                                      | 5 s                                                                        | Connection | Idle connection closed                                                | None               | None                            |
-| Body size                      | Declared `content-length` check, then counted while reading; the body is fully buffered | 393,216 bytes (`FREE_EXECUTION.requestBytes`, the buyer's own cap)         | Request    | 413 `GATEWAY_REQUEST_TOO_LARGE`, connection closed, nothing forwarded | None               | Diagnostic code                 |
-| Global connections             | `server.maxConnections`                                                                 | 256                                                                        | Edge       | Excess sockets closed at once                                         | None               | Diagnostic code                 |
-| Per-address connections        | Socket caps at the front                                                                | Front's setting                                                            | Address    | Transferred: behind a local front every socket comes from loopback    | Front              | Front's logs                    |
-| Per-address requests in flight | Counter after headers are parsed                                                        | 8                                                                          | Address    | 429 `GATEWAY_RATE_LIMITED`                                            | None               | Diagnostic code                 |
-| Unauthenticated rate           | Token bucket over requests refused before the buyer and buyer 401s                      | 30 per minute, burst 10                                                    | Address    | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                         | None               | Diagnostic code                 |
-| Authentication failures        | Count of buyer 401s for well-formed keys                                                | 10 in 10 minutes, then the address is refused for 15 minutes               | Address    | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                         | None               | Diagnostic code                 |
-| Authenticated address rate     | Token bucket over requests with a well-formed key                                       | 300 per minute, burst 60                                                   | Address    | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                         | None               | Diagnostic code                 |
-| Key rate                       | Token bucket over every allowlisted route, free routes included                         | 120 per minute, burst 30                                                   | Key        | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                         | None               | Diagnostic code with key prefix |
-| Key concurrency                | In-flight inference requests                                                            | 2                                                                          | Key        | 429 `GATEWAY_CONCURRENCY_LIMITED`, `retry-after: 1`                   | None               | Diagnostic code with key prefix |
-| Edge admission                 | In-flight inference requests, fast fail, no queue                                       | 4 (`FREE_BUYER.maxHttpRequests`)                                           | Edge       | 429 `GATEWAY_BUSY`, `retry-after: 1`                                  | None               | Diagnostic code                 |
-| Limiter capacity               | Tracked identities per table                                                            | 10,000; new identities beyond it share the unidentified bucket             | Table      | Closed: overflow gets the strictest limits, never an unlimited pass   | None               | Diagnostic code                 |
-| Limiter failure                | Any internal limiter error                                                              | n/a                                                                        | Request    | Closed: 500 `GATEWAY_INTERNAL`, nothing forwarded                     | None               | Diagnostic code                 |
-| Upstream connect               | TCP connect to `127.0.0.1:<upstream port>`                                              | 2 s                                                                        | Request    | 503 `GATEWAY_UPSTREAM_UNAVAILABLE`, never sent, no retry              | Upstream port flag | Diagnostic code                 |
-| Refused connection hold        | Retry only `ECONNREFUSED`, every 500 ms, then re-probe before forwarding                | Up to 30 s                                                                 | Request    | 503 `GATEWAY_UPSTREAM_UNAVAILABLE`; client disconnect ends the hold   | None               | Diagnostic code                 |
-| Upstream response start        | Backstop until upstream response headers                                                | 300 s, longer than the buyer's paid deadline (`PAID_BUYER_HTTP_MS`, 270 s) | Request    | 504 `GATEWAY_UPSTREAM_TIMEOUT`, upstream closed, no retry             | None               | Diagnostic code                 |
-| Stream idle                    | Backstop with no upstream byte                                                          | 300 s, longer than the buyer's own idle deadline (180 s)                   | Request    | Both connections closed                                               | None               | Diagnostic code                 |
-| Client write stall             | Pending bytes the client has not drained                                                | 60 s                                                                       | Request    | Both connections closed; the buyer sees a disconnect and cancels      | None               | Diagnostic code                 |
-| Total duration                 | None; the buyer's deadlines end every request first                                     | None                                                                       | n/a        | n/a                                                                   | None               | n/a                             |
-| Shutdown drain                 | Stop accepting, finish in-flight requests, then close                                   | 90 s (`PAID_BUYER.drainMs`)                                                | Edge       | Remaining connections closed, which the buyer treats as disconnects   | None               | Lifecycle code                  |
-| Upstream verification          | Unauthenticated probe expecting 401                                                     | At startup, every 30 s, after every reconnection; 2 s timeout              | Upstream   | Closed: 503 `GATEWAY_UPSTREAM_UNVERIFIED` for new requests            | None               | Startup and diagnostic codes    |
+| Control                        | Mechanism                                                                                                  | Default                                                                                                                                 | Identity     | Failure mode                                                                                              | Configurable       | Operator sees                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------- |
+| Listen address                 | Bind loopback only                                                                                         | `127.0.0.1:4034`                                                                                                                        | n/a          | Startup fails if the port is taken                                                                        | Port flag only     | Startup code                       |
+| Route allowlist                | Exact method and path match                                                                                | Five forwarded routes and the edge's `/healthz` (see [Routes](#routes))                                                                 | n/a          | Anything else is 404, closed                                                                              | None               | `GATEWAY_NOT_FOUND`                |
+| Header size                    | Node's `maxHeaderSize`                                                                                     | 16,384 bytes (`FREE_BUYER.headers`)                                                                                                     | Connection   | Node's bare 431, connection closed; no envelope                                                           | None               | Diagnostic-only code               |
+| Header timeout                 | Node's `headersTimeout`                                                                                    | 10 s (`FREE_BUYER.headerMs`)                                                                                                            | Connection   | Node's bare 408, connection closed; no envelope                                                           | None               | Diagnostic-only code               |
+| Body timeout                   | An edge timer from the end of the headers to the end of the body                                           | 60 s                                                                                                                                    | Request      | 408 `GATEWAY_REQUEST_TIMEOUT`, connection closed, nothing forwarded                                       | None               | Diagnostic code                    |
+| Keep-alive timeout             | `keepAliveTimeout`                                                                                         | 5 s                                                                                                                                     | Connection   | Idle connection closed                                                                                    | None               | None                               |
+| Body size                      | Declared `content-length` check, then counted while reading; the body is fully buffered                    | 393,216 bytes (`FREE_EXECUTION.requestBytes`, the buyer's own cap)                                                                      | Request      | 413 `GATEWAY_REQUEST_TOO_LARGE`, connection closed, nothing forwarded                                     | None               | Diagnostic code                    |
+| Early refusal                  | Any refusal sent before the body is read                                                                   | `connection: close`                                                                                                                     | Request      | The unread body is never drained                                                                          | None               | n/a                                |
+| Global connections             | `server.maxConnections`                                                                                    | 256                                                                                                                                     | Edge         | Excess sockets closed at once                                                                             | None               | Diagnostic-only code               |
+| Per-address connections        | Socket caps at the front                                                                                   | Front's setting                                                                                                                         | Address      | Transferred: behind a local front every socket comes from loopback                                        | Front              | Front's logs                       |
+| Per-address requests in flight | Counter from parsed headers to the end of the upstream response, held requests included                    | 8                                                                                                                                       | Address      | 429 `GATEWAY_RATE_LIMITED`                                                                                | None               | Diagnostic code                    |
+| Unauthenticated rate           | Token bucket over edge refusals by route, `Origin` or credential shape, and buyer 401s                     | 30 per minute, burst 10                                                                                                                 | Address      | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                                                             | None               | Diagnostic code                    |
+| Authentication failures        | Count of buyer 401s for well-formed keys                                                                   | 10 in 10 minutes, then the address is refused for 15 minutes; never applied to the unidentified bucket                                  | Address      | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                                                             | None               | Diagnostic code                    |
+| Authenticated address rate     | Token bucket over requests with a well-formed key                                                          | 300 per minute, burst 60                                                                                                                | Address      | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                                                             | None               | Diagnostic code                    |
+| Key rate                       | Token bucket over every request with a verified key that passed the address checks, edge refusals included | 120 per minute, burst 30                                                                                                                | Verified key | 429 `GATEWAY_RATE_LIMITED` with `retry-after`                                                             | None               | Diagnostic code with key prefix    |
+| Key concurrency                | In-flight inference requests, from forwarding to the end of the upstream response, held requests included  | 2                                                                                                                                       | Verified key | 429 `GATEWAY_CONCURRENCY_LIMITED`, `retry-after: 1`                                                       | None               | Diagnostic code with key prefix    |
+| Edge admission                 | In-flight inference requests, fast fail, no queue, held requests included                                  | 3 (`FREE_BUYER.maxHttpRequests` − 1, keeping one buyer slot for the owner)                                                              | Edge         | 429 `GATEWAY_BUSY`, `retry-after: 1`                                                                      | None               | Diagnostic code                    |
+| Limiter tables                 | One table per identity kind, with idle expiry and least-recently-used eviction                             | Keys: 64 entries (twice `BUYER_API_KEYS.MAX_KEYS`); addresses: 10,000 entries; idle expiry 15 minutes, or the end of a lockout if later | Table        | When full, the least recently used entry is evicted; a new identity never falls into a shared bucket      | None               | Diagnostic code                    |
+| Limiter failure                | Any internal limiter error                                                                                 | n/a                                                                                                                                     | Request      | Closed: 500 `GATEWAY_INTERNAL`, nothing forwarded                                                         | None               | Diagnostic code                    |
+| Upstream connect               | TCP connect to `127.0.0.1:<upstream port>`                                                                 | 2 s                                                                                                                                     | Request      | 503 `GATEWAY_UPSTREAM_UNAVAILABLE`, never sent, no retry                                                  | Upstream port flag | Diagnostic code                    |
+| Refused connection hold        | Retry only `ECONNREFUSED`, every 500 ms; the request keeps its slots while held                            | Up to 30 s                                                                                                                              | Request      | 503 `GATEWAY_UPSTREAM_UNAVAILABLE`; client disconnect ends the hold                                       | None               | Diagnostic code                    |
+| Request backstop               | Total time from forwarding to the end of the upstream response; no idle timer                              | `CHAT_TURN_TIMEOUT_MS` (1,421 s) + 60 s                                                                                                 | Request      | 504 `GATEWAY_UPSTREAM_TIMEOUT` before response headers; connection close after; upstream closed, no retry | None               | Diagnostic-only code after headers |
+| Client write stall             | Pending bytes the client has not drained                                                                   | 60 s                                                                                                                                    | Request      | Client connection closed; the upstream is read to its end and discarded (T10)                             | None               | Diagnostic-only code               |
+| Client disconnect              | Client socket closed                                                                                       | n/a                                                                                                                                     | Request      | The upstream is read to its end and discarded (T10)                                                       | None               | Diagnostic-only code               |
+| Shutdown drain                 | Stop accepting; every forwarded request runs until its upstream response ends                              | Bounded by the request backstop; a second stop signal forces an immediate close                                                         | Edge         | Forced close cuts upstreams and can put the ledger under review                                           | None               | Lifecycle code                     |
+| Upstream verification          | Unauthenticated probe expecting 401                                                                        | At startup, every 30 s, and before the first request on every new upstream connection; 2 s timeout                                      | Upstream     | Closed: 503 `GATEWAY_UPSTREAM_UNVERIFIED` for new requests                                                | None               | Startup and diagnostic codes       |
+
+The diagnostic catalog is a superset of the client-facing codes: rows marked
+"diagnostic-only" have a gateway code in diagnostics but send the client no
+coded body. Their names are fixed with the diagnostics work (#849).
+
+### Order of checks
+
+Each request passes these steps in order; the first refusal ends it:
+
+1. **Global connection cap** and Node's **header limits** (bare 431 or 408).
+2. **Address identity**, then the **lockout** check (429), except for the
+   unidentified bucket.
+3. **Per-address in-flight** cap (429); the request counts from here until its
+   upstream response ends.
+4. **Route allowlist** (404), then **`Origin`** (403), then **credential shape**
+   (401). Each refusal debits the unauthenticated bucket; when that bucket is
+   empty, the answer is 429 instead.
+5. **Authenticated address rate** (429).
+6. **Key rate** (429), for a verified key only.
+7. **Body read** with the size cap (413) and the body timer (408).
+8. **Key concurrency** (429), for a verified key only, then **edge admission**
+   (429).
+9. **Upstream verified state** (503), then the **probe** if the upstream
+   connection is new.
+10. **Forward.** A buyer 401 debits the unauthenticated bucket and counts toward
+    the authentication-failure limit; any other answer marks the key verified.
+
+`/healthz` passes steps 1 to 3 and the unauthenticated bucket only.
 
 Why fast fail and no queue in front of the buyer: the buyer already queues up to
 four chats for one or two execution slots, so a deeper queue at the edge adds
@@ -514,10 +684,18 @@ memory exposure and latency without throughput. OpenAI and Anthropic SDKs retry
 429 after `retry-after` by default, and such a retry is a new request that never
 reached the buyer.
 
-Why the edge timeouts are longer than the buyer's: the buyer's own deadline must
-always fire first, so the client receives the buyer's coded answer and the key's
-accounting stays exact. The edge timeouts are backstops for a buyer that stops
-responding.
+Why the edge has no idle timer and its backstop is so long: the buyer's request
+timer is an idle timer that internal progress refreshes without sending a byte
+(`httpRequestLifecycle` in `packages/buyer/src/http-diagnostics.ts`). A paid
+request's seller reports progress every 10 seconds while it may run for up to 20
+minutes (`AGENT_REQUEST_LIMITS.maxRequestMs`), and the buyer sends no response
+header before the first text or, without streaming, before the whole answer. An
+edge byte-idle timer cannot see that progress and would cut legitimate requests.
+The backstop therefore reuses `CHAT_TURN_TIMEOUT_MS`, the buyer's own bound for
+one paid turn (the seller's 20-minute limit plus opening, receipt and margins),
+with a 60-second margin. It exists only for a buyer that stops responding; in
+normal operation the buyer always ends the request first, with its coded answer
+and exact accounting.
 
 ## Part 3: Verification, control plane and responses
 
@@ -566,11 +744,15 @@ No request is ever served before the first successful probe.
   finish, because they were forwarded to a verified buyer and cutting them would
   only create uncertainty.
 - The next successful probe restores service.
-- Every new upstream connection after a refused connection runs a probe before
-  any held request is forwarded: a refused connection means the buyer process
-  changed, and the new one must prove it demands authentication. This closes the
-  window in which a token-less buyer restarts on the same port between periodic
-  probes.
+- **Every new upstream connection is verified.** Before the first request on a
+  newly opened upstream connection, including a held request after a refused
+  connection, the edge runs the probe (on its own short connection, because the
+  buyer closes the connection after a 401) and forwards only if it passes. A
+  reused keep-alive connection needs no new probe: a connection that stayed open
+  is still to the same buyer process. A buyer that restarts closes every open
+  connection, so the edge's next request opens a new one and probes first. What
+  remains is the time between the probe's connection and the request's
+  connection on loopback, not a probe interval.
 
 **Rejected alternatives.**
 
@@ -599,6 +781,21 @@ reached the buyer, re-sending it could spend a key twice against seller payment
 sessions, and the buyer could not tell. A person or agent who decides to resend
 creates a new request with its own reservation; that is expected and safe.
 
+The same rule covers the client side: the edge never closes the upstream because
+the client left ([T10](#threats-and-decisions)).
+
+**Rejected alternatives.**
+
+- **Retrying a connect timeout.** A loopback connect that times out proves
+  nothing about a buyer that may be overloaded; the edge answers 503 with
+  `gyblos_never_sent: true` and lets the client decide.
+- **Retrying idempotent `GET` routes.** `GET /v1/models` is free, but one retry
+  rule for every route keeps the forwarding path simple and testable; clients
+  retry `GET` on their own.
+- **Antseed's 120-second hold.** A buyer restart takes seconds; holding a
+  request for two minutes keeps client connections and buffered bodies for
+  little benefit. The hold is 30 seconds.
+
 ### 3. Version skew
 
 **Decision.** No version negotiation in version 1. The edge and the buyer ship
@@ -626,17 +823,19 @@ lands, the fields reach remote key holders and are disclosed.
 
 #### Response headers
 
-| Header             | Policy                                                                                        | Why                                                                                       |
-| ------------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Status code        | Pass                                                                                          | Clients depend on it; the buyer sends headers lazily so early failures keep a real status |
-| `content-type`     | Pass                                                                                          | Distinguishes JSON from `text/event-stream`                                               |
-| `cache-control`    | Pass; edge-originated responses set `no-store`                                                | Streams carry `no-cache`; nothing may be cached by a front                                |
-| `x-should-retry`   | Pass                                                                                          | Stops SDK retries after a possible send                                                   |
-| `retry-after`      | Pass                                                                                          | Drives correct backoff for busy and cooling answers                                       |
-| `www-authenticate` | Pass                                                                                          | Part of the 401 contract                                                                  |
-| `content-length`   | Pass for a fixed-length body                                                                  | Framing                                                                                   |
-| Hop-by-hop headers | Drop (`connection`, `keep-alive`, `transfer-encoding`, `te`, `trailer`, `upgrade`, `proxy-*`) | The edge frames its own connection                                                        |
-| Any other header   | Drop                                                                                          | Allowlist, so a future buyer header is not exposed by accident                            |
+Status codes always pass through unchanged; the buyer sends headers lazily, so
+early failures keep a real status.
+
+| Header             | Policy                                                                                        | Why                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `content-type`     | Pass                                                                                          | Distinguishes JSON from `text/event-stream`                    |
+| `cache-control`    | Pass; edge-originated responses set `no-store`                                                | Streams carry `no-cache`; nothing may be cached by a front     |
+| `x-should-retry`   | Pass                                                                                          | Stops SDK retries after a possible send                        |
+| `retry-after`      | Pass                                                                                          | Drives correct backoff for busy and cooling answers            |
+| `www-authenticate` | Pass                                                                                          | Part of the 401 contract                                       |
+| `content-length`   | Pass for a fixed-length body                                                                  | Framing                                                        |
+| Hop-by-hop headers | Drop (`connection`, `keep-alive`, `transfer-encoding`, `te`, `trailer`, `upgrade`, `proxy-*`) | The edge frames its own connection                             |
+| Any other header   | Drop                                                                                          | Allowlist, so a future buyer header is not exposed by accident |
 
 The edge never compresses responses.
 
@@ -667,36 +866,45 @@ complete. They live in `GATEWAY_CODES` in `packages/buyer/src/constants.ts`, the
 owning package's catalog, and the same values are the gateway's diagnostic
 codes.
 
-**Envelope.** An edge refusal on a known inference route uses that route's error
-shape, through the same formatter the buyer uses (`chatApi(path).error`): OpenAI
-Chat Completions and Responses shape on their routes, Anthropic shape on
-`/v1/messages`. A refusal on an unknown route uses the OpenAI shape. Every edge
-error carries the catalog code, a message that is the code itself (no free text)
-and `gyblos_never_sent`; the OpenAI shape also carries `type: gyblos_error`, as
-the buyer's own refusals do.
+**Envelope.** An edge refusal uses the error shape of the route it answers,
+through the same formatter the buyer uses (`chatApi(path).error`): OpenAI Chat
+Completions and Responses shapes on their routes, the Anthropic shape on
+`/v1/messages` and `/v1/messages/count_tokens`, and the OpenAI shape on
+`/v1/models`, `/healthz` and unknown routes. Every edge error carries the
+catalog code, a message that is the code itself (no free text) and
+`gyblos_never_sent`; the OpenAI shape also carries `type: gyblos_error`, as the
+buyer's own refusals do.
+
+**Status remap on `/v1/responses`.** The edge also applies the route's
+`errorStatus`, as the buyer's `replyError` does
+(`packages/buyer/src/chat-api.ts`). On `/v1/responses` an error after which a
+retry is not safe (`gyblos_never_sent: false`) is sent as 400, because Codex
+retries any 5xx without reading `x-should-retry`. `GATEWAY_UPSTREAM_FAILED` and
+`GATEWAY_UPSTREAM_TIMEOUT` are therefore 400 on that route; a test covers both.
 
 #### Edge-originated codes
 
-| Code                           | HTTP | `x-should-retry` | `retry-after`         | `gyblos_never_sent` | Meaning                                                                       |
-| ------------------------------ | ---- | ---------------- | --------------------- | ------------------- | ----------------------------------------------------------------------------- |
-| `GATEWAY_NOT_FOUND`            | 404  | `false`          | none                  | `true`              | Unknown route or method; existence of other routes is not confirmed           |
-| `GATEWAY_UNAUTHORIZED`         | 401  | `false`          | none                  | `true`              | Missing, ambiguous or malformed credential; `www-authenticate: Bearer`        |
-| `GATEWAY_BROWSER_REFUSED`      | 403  | `false`          | none                  | `true`              | The request carries `Origin`; browsers are not supported                      |
-| `GATEWAY_REQUEST_TOO_LARGE`    | 413  | `false`          | none                  | `true`              | Body over the buyer's own cap; connection closed                              |
-| `GATEWAY_REQUEST_TIMEOUT`      | 408  | `false`          | none                  | `true`              | The client did not send the whole request in time                             |
-| `GATEWAY_RATE_LIMITED`         | 429  | not set          | seconds until a token | `true`              | A per-key or per-address rate limit                                           |
-| `GATEWAY_CONCURRENCY_LIMITED`  | 429  | not set          | `1`                   | `true`              | The key already has two inference requests in flight                          |
-| `GATEWAY_BUSY`                 | 429  | not set          | `1`                   | `true`              | The edge already has four inference requests in flight                        |
-| `GATEWAY_UPSTREAM_UNAVAILABLE` | 503  | not set          | `5`                   | `true`              | The buyer refused connections for the whole hold, or the connection timed out |
-| `GATEWAY_UPSTREAM_UNVERIFIED`  | 503  | `false`          | `30`                  | `true`              | The last probe failed; the operator must act                                  |
-| `GATEWAY_SHUTTING_DOWN`        | 503  | not set          | `5`                   | `true`              | The gateway is draining                                                       |
-| `GATEWAY_UPSTREAM_FAILED`      | 502  | `false`          | none                  | `false`             | The connection failed after the request may have reached the buyer            |
-| `GATEWAY_UPSTREAM_TIMEOUT`     | 504  | `false`          | none                  | `false`             | The response-start backstop fired; the request may have reached the buyer     |
-| `GATEWAY_INTERNAL`             | 500  | `false`          | none                  | `true`              | An internal edge failure before forwarding                                    |
+| Code                           | HTTP                        | `x-should-retry` | `retry-after`         | `gyblos_never_sent` | Meaning                                                                       |
+| ------------------------------ | --------------------------- | ---------------- | --------------------- | ------------------- | ----------------------------------------------------------------------------- |
+| `GATEWAY_NOT_FOUND`            | 404                         | `false`          | none                  | `true`              | Unknown route or method; existence of other routes is not confirmed           |
+| `GATEWAY_UNAUTHORIZED`         | 401                         | `false`          | none                  | `true`              | Missing, ambiguous or malformed credential; `www-authenticate: Bearer`        |
+| `GATEWAY_BROWSER_REFUSED`      | 403                         | `false`          | none                  | `true`              | The request carries `Origin`; browsers are not supported                      |
+| `GATEWAY_REQUEST_TOO_LARGE`    | 413                         | `false`          | none                  | `true`              | Body over the buyer's own cap; connection closed                              |
+| `GATEWAY_REQUEST_TIMEOUT`      | 408                         | `false`          | none                  | `true`              | The client did not send the whole request in time                             |
+| `GATEWAY_RATE_LIMITED`         | 429                         | not set          | seconds until a token | `true`              | A per-key or per-address rate limit                                           |
+| `GATEWAY_CONCURRENCY_LIMITED`  | 429                         | not set          | `1`                   | `true`              | The key already has two inference requests in flight                          |
+| `GATEWAY_BUSY`                 | 429                         | not set          | `1`                   | `true`              | The edge already has three inference requests in flight                       |
+| `GATEWAY_UPSTREAM_UNAVAILABLE` | 503                         | not set          | `5`                   | `true`              | The buyer refused connections for the whole hold, or the connection timed out |
+| `GATEWAY_UPSTREAM_UNVERIFIED`  | 503                         | `false`          | `30`                  | `true`              | The last probe failed; the operator must act                                  |
+| `GATEWAY_SHUTTING_DOWN`        | 503                         | not set          | `5`                   | `true`              | The gateway is draining                                                       |
+| `GATEWAY_UPSTREAM_FAILED`      | 502; 400 on `/v1/responses` | `false`          | none                  | `false`             | The connection failed after the request may have reached the buyer            |
+| `GATEWAY_UPSTREAM_TIMEOUT`     | 504; 400 on `/v1/responses` | `false`          | none                  | `false`             | The request backstop fired; the request may have reached the buyer            |
+| `GATEWAY_INTERNAL`             | 500                         | `false`          | none                  | `true`              | An internal edge failure before forwarding                                    |
 
 "Not set" leaves the SDK default, which retries 429 and 503; those requests
 never reached the buyer. Every answer that might follow a send sets
-`x-should-retry: false`, as the buyer does.
+`x-should-retry: false`, as the buyer does. Node's own 431 and header-timeout
+408 carry no envelope ([control table](#control-table)).
 
 Once the upstream has sent response headers, the status is committed. If the
 upstream connection then fails, the edge closes the client connection; it never
@@ -724,7 +932,18 @@ The operator resolves it locally, never through the gateway: in the desktop app
 with **Connect agents → Review payments**, or through the buyer's
 owner-authenticated reconciliation (`POST /v1/gyblos/reconcile-pool`) and the
 procedure in [recovery.md](recovery.md). The gateway documentation states this
-before an operator shares a key.
+before an operator shares a key. The edge itself causes a review only when it
+cuts a dispatched request: the request backstop or a forced stop. A client that
+disconnects or stalls does not, because of the read-and-discard rule
+([T10](#threats-and-decisions)).
+
+**Rejected alternatives.**
+
+- **405 for a method mismatch on a known path.** A 404 confirms nothing about
+  which routes exist.
+- **A gateway-specific error envelope.** Clients already parse the buyer's
+  shapes per route; a second envelope would break their error handling and
+  duplicate the buyer's status rules, including the Responses remap.
 
 ### 6. Not designed here
 
@@ -734,8 +953,8 @@ before an operator shares a key.
 - **Header-based sub-attribution** (`x-gyblos-client` and the like): one key is
   one client identity. Multi-tenant accounting is exploration work (#865).
 - **Key provisioning through the edge:** creating a key needs the operator token
-  and an `If-Match` policy binding, which the edge never sees. Key management
-  stays local (#864).
+  and the `If-Match` policy binding, neither of which the edge ever sees. Key
+  management stays local (#864).
 
 ## Request header policy
 
@@ -780,9 +999,11 @@ Everything else is `GATEWAY_NOT_FOUND`, without contacting the buyer: every
 and `HEAD`), and every other path. A test keeps this table in sync with the
 buyer's data-plane routes (`ROUTES.inference` and `CHAT_ROUTES`).
 
-The gateway's own liveness route (`/healthz`, #843) answers without a key,
-reveals no version or configuration, and does not count as an authentication
-failure.
+The gateway also serves its own liveness route, `GET /healthz` (#843), without
+contacting the buyer for it. It needs no key, is refused with `Origin` like
+every route, answers 200 while the upstream is verified and 503 otherwise, with
+an empty body, and reveals no version or configuration. It counts toward the
+unauthenticated rate but never toward authentication failures.
 
 ## Founder sign-off
 
@@ -791,24 +1012,55 @@ PR that adds this page:
 
 1. **Disclosure texts** in
    [Privacy and data policy](#6-privacy-and-data-policy), including the
-   tunnel-provider sentence.
+   tunnel-provider sentence: a tunnel provider ends the encrypted connection
+   before the gateway, so it can see the traffic and the API keys clients send.
 2. **Branching and merge strategy** in
-   [section 5](#5-branching-and-merge-strategy), including per-PR founder
-   approval on the integration branch and the criteria for merging to `develop`.
+   [Part 1, section 5](#5-branching-and-merge-strategy), including per-PR
+   founder approval on the integration branch and the criteria for merging to
+   `develop`.
 3. **Operator-level response fields** (`gyblos_payment.session`,
    `gyblos_payment.transaction`): whether the buyer-side minimization must land
    before the merge to `develop` (recommended) or the disclosure is accepted.
 4. **Control defaults** in the [control table](#control-table), which are
-   conservative and adjustable only by release.
+   conservative and adjustable only by release. Two carry a cost the founder
+   accepts with them: the edge admits three inference requests at once, one
+   fewer than the buyer, so the owner always keeps a slot; and a remote client
+   cannot cancel a dispatched request, because the edge reads it to its end and
+   discards it ([T10](#threats-and-decisions)), so a key pays for output nobody
+   receives.
 
 ## Consistency with the implementation issues
 
 This page refines these points in the implementation issues; where they differ,
 this page decides:
 
-- **#841, probe:** no keyed `GET /v1/models` at startup; the edge holds no key.
-  The probe is the unauthenticated 401 expectation alone, repeated every 30
-  seconds and after every reconnection.
+- **#841, #848, probe:** no keyed `GET /v1/models` at startup; the edge holds no
+  key. The probe is the unauthenticated 401 expectation alone, repeated every 30
+  seconds and before the first request on every new upstream connection, not
+  only after a refused connection.
+- **#843, upstream:** configured as a loopback port, not a base URL; the edge
+  never connects to anything but `127.0.0.1`.
+- **#843, gateway home:** the gateway uses `GYBLOS_HOME` with its own gateway
+  directory; on a server it runs as its own OS user with its own home
+  ([Part 1, section 4](#4-code-placement-and-boundaries)).
+- **#843, #846, shutdown drain:** no fixed drain window (#843 cites Antseed's 60
+  seconds). Every forwarded request is allowed to finish, bounded by the request
+  backstop, because cutting it can put a paid key under review; a second stop
+  signal forces an immediate close.
+- **#845, credentials:** duplicates are detected in `request.rawHeaders`,
+  because Node keeps only one `authorization` value; the `Bearer` scheme is
+  matched without regard to case, as the buyer does.
+- **#846, client disconnect:** the edge does not destroy the upstream when the
+  client leaves. It reads the upstream to its end and discards it, bounded by
+  the buyer's own deadlines and the request backstop, so a disconnect never puts
+  the key's ledger under review ([T10](#threats-and-decisions)). The cost is
+  that remote clients cannot cancel; resume and replay stay rejected.
+- **#846, timeouts:** no edge idle timer on streams. A single total request
+  backstop (`CHAT_TURN_TIMEOUT_MS` plus 60 seconds) sits above every buyer
+  deadline, so the edge never cuts a request the buyer is still serving.
+- **#846, request bodies:** buffered and size-checked but not parsed or
+  validated as JSON; the buyer validates bodies and answers in each route's
+  error shape.
 - **#844, query strings:** not refused with 400. The edge ignores the query for
   matching and forwards only the canonical path, because some clients add a
   query string (`packages/buyer/src/chat-api.ts`). Paths match exactly, with no
@@ -826,7 +1078,21 @@ this page decides:
   shared, and the buyer's own admission cap still applies.
 - **#847, address limits:** per-address connection caps are transferred to the
   front, because behind it every socket comes from loopback; the edge enforces
-  per-address requests in flight instead.
+  per-address requests in flight instead, and held requests count toward them.
+- **#847, limiter failure:** 500 `GATEWAY_INTERNAL` rather than a 503, so
+  clients do not retry automatically into a broken limiter; nothing is
+  forwarded.
+- **#847, key limits:** the key rate counts requests the edge refuses, and key
+  rate and concurrency apply only to keys the buyer has accepted; unverified
+  keys create no per-key state.
+- **#847, admission:** the edge admits three inference requests at once
+  (`FREE_BUYER.maxHttpRequests` − 1) and fails fast with 429 beyond that; no
+  queue.
+- **#847, identity:** a request with no usable client address goes to one
+  unidentified bucket, which is rate-limited but never locked out.
+- **#847, limiter tables:** bounded tables with idle expiry and
+  least-recently-used eviction; a new identity never falls into a shared
+  overflow bucket.
 
 ## References
 
