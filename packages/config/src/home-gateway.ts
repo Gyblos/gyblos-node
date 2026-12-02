@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { homeLayout, type HomeEnvironment } from './home';
+import { homeLayout, ROLE_FILES, type HomeEnvironment } from './home';
 
 export const BUYER_GATEWAY_PATHS = {
   directory: 'buyer-gateway',
@@ -15,6 +15,7 @@ export function buyerGatewayLayout(environment: HomeEnvironment) {
   );
   return {
     root,
+    diagnostics: join(root, ROLE_FILES.diagnostics),
     lock: join(root, BUYER_GATEWAY_PATHS.lock),
     state: join(root, BUYER_GATEWAY_PATHS.state),
   } as const;

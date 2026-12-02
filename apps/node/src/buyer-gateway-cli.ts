@@ -14,9 +14,12 @@ import {
   startBuyerGateway,
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
+import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
 interface Output {
+  writableNeedDrain?: boolean;
   write(text: string): unknown;
 }
 export interface GatewayCliIo {
@@ -106,15 +109,23 @@ async function start(
   io: GatewayCliIo,
   shutdown: Shutdown,
 ) {
+  const log = createDiagnosticLog(
+    buyerGatewayLayout(io.environment).diagnostics,
+  );
   let gateway: Awaited<ReturnType<typeof startBuyerGateway>>;
   try {
     gateway = await startBuyerGateway({
       environment: io.environment,
       port: flags.port,
       addressMode: flags.addressMode,
+      diagnosticSink: log.write,
+      operatorLine: (line) => {
+        if (!io.err.writableNeedDrain) io.err.write(line + '\n');
+      },
       upstreamPort: flags.upstreamPort,
     });
   } catch (error) {
+    await log.close();
     return fail(io, flags.json, startupCode(error));
   }
   const stopping = shutdown(gateway.force);
@@ -135,6 +146,7 @@ async function start(
     return EXIT.failure;
   } finally {
     stopping.dispose();
+    await log.close();
   }
 }
 

@@ -216,3 +216,35 @@ export const GATEWAY_HEADERS = {
 
 export const GATEWAY_SHARING_NOTICE =
   'Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.';
+
+export const GATEWAY_DIAGNOSTICS = {
+  component: 'buyer-gateway',
+  phases: {
+    lifecycle: 'lifecycle',
+    admission: 'admission',
+    relay: 'relay',
+    transport: 'transport',
+  },
+  operations: {
+    lifecycle: 'lifecycle',
+    unknown: 'unknown',
+    chat: 'chat',
+    responses: 'responses',
+    messages: 'messages',
+    tokens: 'count-tokens',
+    models: 'models',
+    health: 'health',
+  },
+  codes: {
+    started: 'GATEWAY_STARTED',
+    stopped: 'GATEWAY_STOPPED',
+    forwarded: 'GATEWAY_FORWARDED',
+    stall: 'GATEWAY_CLIENT_WRITE_STALL',
+    disconnect: 'GATEWAY_CLIENT_DISCONNECTED',
+    unidentified: 'GATEWAY_ADDRESS_UNIDENTIFIED',
+    forced: 'GATEWAY_FORCED_STOP',
+  },
+  prefixChars: 12,
+  statusDivisor: 100,
+  timingBucketMs: 1000,
+} as const;

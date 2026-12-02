@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -19,7 +19,9 @@ const CANARY = 'gateway-canary-7f3a1c';
 const EXECUTABLE = new URL('../apps/node/src/bin.ts', import.meta.url).pathname;
 
 async function home(t: test.TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-gateway-cli-'));
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyblos-gateway-cli-'),
+  );
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -211,5 +213,7 @@ void test('the gyblos executable routes the gateway commands and stops on reques
   assert.equal(code, 0);
   assert.equal(stdout.trim().split('\n').length, 1);
   assert.doesNotMatch(stdout + stderr, /canary/);
-  assert.deepEqual(await readdir(join(directory, 'buyer-gateway')), []);
+  assert.deepEqual(await readdir(join(directory, 'buyer-gateway')), [
+    'diagnostics',
+  ]);
 });

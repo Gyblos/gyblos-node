@@ -43,9 +43,10 @@ export function gatewayStateFile(path: string, upstreamPort: number) {
       schedule();
     },
     unidentified() {
-      if (unidentified) return;
+      if (unidentified) return false;
       unidentified = true;
       schedule();
+      return true;
     },
     async stop() {
       port = undefined;

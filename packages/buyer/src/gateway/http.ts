@@ -8,6 +8,7 @@ import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
 
 import { CHAT_ROUTES } from '../constants';
 import { verifiedGatewaySocket } from '../gateway-connect';
+import type { gatewayDiagnostics } from '../gateway-diagnostics';
 import { forwardGateway } from '../gateway-forward';
 import { gatewayAddress } from '../gateway-identity';
 import { gatewayDigest, gatewayLimits } from '../gateway-limits';
@@ -34,6 +35,7 @@ export interface GatewayListenerOptions {
   timing: GatewayTiming;
   upstreamPort: number;
   addressMode: GatewayAddressMode;
+  diagnostics: ReturnType<typeof gatewayDiagnostics>;
   unidentified: () => void;
   verified: (ready: boolean) => void;
 }
@@ -219,6 +221,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       keepAliveTimeout: options.timing.keepAliveMs,
     },
     (request, response) => {
+      options.diagnostics.observe(request, response);
       const work = handle(options, state, request, response).catch(() =>
         replyGatewayError(response, GATEWAY_CODES.INTERNAL),
       );
@@ -253,7 +256,10 @@ export async function listenGateway(options: GatewayListenerOptions) {
     verifying = true;
     void probeUpstream(options.upstreamPort, options.timing.probeMs).then(
       (outcome) => {
-        state.ready = outcome === PROBE_OUTCOMES.VERIFIED;
+        const verified = outcome === PROBE_OUTCOMES.VERIFIED;
+        if (state.ready && !verified)
+          options.diagnostics.lifecycle(GATEWAY_CODES.UPSTREAM_UNVERIFIED);
+        state.ready = verified;
         options.verified(state.ready);
         verifying = false;
       },
