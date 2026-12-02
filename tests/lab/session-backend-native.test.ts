@@ -190,6 +190,24 @@ void test(
       await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    let releaseAccount!: () => void;
+    let enteredAccount!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredAccount = resolve;
+    });
+    local.beforeAccountRead(
+      () =>
+        new Promise<void>((resolve) => {
+          enteredAccount();
+          releaseAccount = resolve;
+        }),
+    );
+    const slowStatus = fresh.status(opened.channelId, signal);
+    await entered;
+    local.beforeAccountRead(async () => {});
+    assert.ok(await fresh.settlement(opened.channelId));
+    releaseAccount();
+    assert.equal(await slowStatus, SESSION_STATES.CLOSED);
     local.wrongFee(true);
     const uncertain = batchSessionObserver({
       ...base,

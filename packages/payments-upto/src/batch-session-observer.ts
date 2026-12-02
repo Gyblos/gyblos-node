@@ -232,6 +232,8 @@ export function batchSessionObserver(options: BatchObserverOptions) {
             throw error;
           }
         }
+        if (state.provenSettlement === openingProofKey(current.record))
+          return SESSION_STATES.CLOSED;
         return SESSION_STATES.OPEN;
       }
       if (

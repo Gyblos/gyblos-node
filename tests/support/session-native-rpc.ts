@@ -23,6 +23,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     Awaited<ReturnType<typeof vm.accountInfo>>
   >();
   const frozen = new Set<string>();
+  let beforeAccount: () => Promise<void> = async () => {};
   const calls: string[] = [];
   const rpc = {
     isBlockhashValid: (value: string) => ({
@@ -84,6 +85,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       return {
         send: async () => {
           assert.equal(config.commitment, 'finalized');
+          await beforeAccount();
           return {
             value:
               frozen.has(id) && snapshots.has(id)
@@ -148,6 +150,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   return {
     rpc,
     calls,
+    beforeAccountRead: (handler: () => Promise<void>) => {
+      beforeAccount = handler;
+    },
     snapshotAccount: async (id: string) => {
       snapshots.set(id, await vm.accountInfo(address(id), vm.network));
     },
