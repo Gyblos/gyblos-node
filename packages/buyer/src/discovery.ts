@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
   servesRequest,
+  type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
 import {
@@ -15,6 +16,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import { ControlError } from '@gyblos/protocol/control-validation';
 import { verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -31,12 +33,10 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 
-async function rememberEntry(
+async function rememberedEntry(
   entry: DiscoveredSeller,
   trusted: StaticControlSeller,
-  state: BuyerDiscoveryState,
   now: number,
-  allowOwnerChange: boolean,
 ) {
   const withdrawal = trusted.withdrawal
     ? await verifyPublicV2(trusted.withdrawal, {
@@ -48,15 +48,24 @@ async function rememberEntry(
     : null;
   if (withdrawal && withdrawal.kind !== PUBLIC_RECORD_KINDS.WITHDRAWAL)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  await state.observe(
-    {
-      ...entry,
-      withdrawal,
-      badge: SELLER_BADGES.DECLARED_USAGE,
-      openChannel: false,
-    },
-    { allowOwnerChange },
-  );
+  return {
+    ...entry,
+    withdrawal,
+    badge: SELLER_BADGES.DECLARED_USAGE,
+    openChannel: false,
+  };
+}
+async function rememberVerified(
+  remembered: KnownSeller[],
+  entry: DiscoveredSeller,
+  trusted: StaticControlSeller,
+  now: number,
+) {
+  try {
+    remembered.push(await rememberedEntry(entry, trusted, now));
+  } catch (error) {
+    if (!(error instanceof ControlError)) throw error;
+  }
 }
 interface OpenMemory {
   refused: Map<string, number>;
@@ -281,56 +290,60 @@ export async function discoverBuyerSellers(
     now: now(),
   };
   const entries = await readAllPages(config, options, now, signal);
+  const remembered: KnownSeller[] = [];
+  const flush = async () => {
+    if (!remembered.length) return;
+    await state.observeMany(remembered.splice(0), {
+      allowOwnerChange: Boolean(config.identity),
+    });
+  };
   // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const open: DiscoveredSeller[] = [];
-  for (const entry of entries) {
-    if (
-      config.discovery?.paidAuto &&
-      config.pinnedNodeId &&
-      entry.catalog.nodeId !== config.pinnedNodeId
-    )
-      continue;
-    const trusted = identities.get(entry.catalog.nodeId);
-    if (!trusted) {
-      if (!configured.has(entry.catalog.nodeId)) open.push(entry);
-    } else if (trusted.owner === entry.catalog.owner)
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
-    signal.throwIfAborted();
-  }
-  const drawn =
-    config.discovery.open && options.openRelay
-      ? drawOpen(
-          open,
-          config.request,
-          now(),
-          options.random ?? cryptoRandom,
-          conversationSellers(config),
-        )
-      : [];
-  for (const { newest, entries: listed } of drawn) {
-    const trusted = await openSeller(newest, config, options, run, signal);
-    signal.throwIfAborted();
-    if (!trusted) continue;
-    for (const entry of listed) {
-      if (trusted.owner !== entry.catalog.owner) continue;
-      await rememberEntry(
-        entry,
-        trusted,
-        state,
-        now(),
-        Boolean(config.identity),
-      );
+  try {
+    for (const entry of entries) {
+      signal.throwIfAborted();
+      if (
+        config.discovery?.paidAuto &&
+        config.pinnedNodeId &&
+        entry.catalog.nodeId !== config.pinnedNodeId
+      )
+        continue;
+      const trusted = identities.get(entry.catalog.nodeId);
+      if (!trusted) {
+        if (!configured.has(entry.catalog.nodeId)) open.push(entry);
+      } else if (trusted.owner === entry.catalog.owner)
+        await rememberVerified(remembered, entry, trusted, now());
+    }
+    const drawn =
+      config.discovery.open && options.openRelay
+        ? drawOpen(
+            open,
+            config.request,
+            now(),
+            options.random ?? cryptoRandom,
+            conversationSellers(config),
+          )
+        : [];
+    for (const { newest, entries: listed } of drawn) {
+      const trusted = await openSeller(newest, config, options, run, signal);
+      if (!trusted) {
+        signal.throwIfAborted();
+        continue;
+      }
+      for (const entry of listed) {
+        signal.throwIfAborted();
+        if (trusted.owner !== entry.catalog.owner) continue;
+        await rememberVerified(remembered, entry, trusted, now());
+      }
       signal.throwIfAborted();
     }
+  } catch (error) {
+    await flush().catch(() => {});
+    throw error;
   }
+  await flush();
   signal.throwIfAborted();
   return eligibleConfig(
     config,
