@@ -2,6 +2,8 @@
 // cacheable. Bad input answers 400 INVALID_QUERY; no read port answers 503 COLLECTOR_UNAVAILABLE.
 import type { Context, Hono } from 'hono';
 
+import { controlIdentifier } from '@gyblos/protocol/control-validation';
+
 import {
   AGGREGATES,
   COLLECTOR_ERRORS,
@@ -166,7 +168,12 @@ function exactModelQuery(context: Context): ModelIdentity | undefined | null {
   if (!present) return undefined;
   const one = (key: string) => {
     const all = context.req.queries(key) ?? [];
-    return all.length === 1 && all[0] !== '' ? all[0] : undefined;
+    if (all.length !== 1 || all[0] === '') return undefined;
+    try {
+      return controlIdentifier(all[0]);
+    } catch {
+      return undefined;
+    }
   };
   const modelId = one(STATS_QUERY.model);
   const variant = one(STATS_QUERY.variant);
@@ -204,8 +211,11 @@ export function statsRoutes(
     ],
     [
       COLLECTOR_ROUTES.STATS_MODELS,
-      (stats, range, context) =>
-        modelStats(stats, range, exactModelQuery(context)),
+      async (stats, range, context) => {
+        const exact = exactModelQuery(context);
+        if (exact === null) return undefined;
+        return modelStats(stats, range, exact);
+      },
       modelWindowStats,
     ],
     [

@@ -438,11 +438,14 @@ The models answer is a leaderboard of the 100 most used models. An exact lookup
 reads one identity beyond that cut: `model` (exact model id) with optional
 `variant` and `quantization` (each exact, absent meaning none) keeps only rows
 of that exact identity, capped or not. `variant` or `quantization` without
-`model`, an empty or repeated value, answers `400 INVALID_QUERY`. Reads spend
-their own per-address budget (`COLLECTOR_READ_LIMITER`, 120 per minute). A
-successful answer is `Cache-Control: public, max-age=300` and the Worker keeps
-it in the edge cache, keyed by URL, so repeated reads cost no database query;
-errors are never cached.
+`model`, an empty or repeated value, answers `400 INVALID_QUERY`, as does a
+value that is not a protocol identifier (at most 128 characters of ASCII
+alphanumerics and `.`, `_`, `:`, `-` in slash-separated segments). The lookup is
+a day-route exception: window queries (`start`/`end`) reject the extra
+parameters. Reads spend their own per-address budget (`COLLECTOR_READ_LIMITER`,
+120 per minute). A successful answer is `Cache-Control: public, max-age=300` and
+the Worker keeps it in the edge cache, keyed by URL, so repeated reads cost no
+database query; errors are never cached.
 
 Every daily aggregate answer has `from`, `to`, `formulaVersion` (the version
 every row in the answer was computed with, or `null` when there is no data or a

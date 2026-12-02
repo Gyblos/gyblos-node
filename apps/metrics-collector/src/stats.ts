@@ -253,13 +253,9 @@ export function modelEntries<
 export async function modelStats(
   reader: StatsReader,
   range: DayRange,
-  exact?: ModelIdentity | null,
-): Promise<ModelStats | undefined> {
-  if (exact === null) return undefined;
-  const { models: rows, observed } = await reader.models(
-    range,
-    exact ?? undefined,
-  );
+  exact?: ModelIdentity,
+): Promise<ModelStats> {
+  const { models: rows, observed } = await reader.models(range, exact);
   const key = (row: ModelRow | ModelObservedRow) =>
     JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
   const seen = new Map(observed.map((row) => [key(row), row]));

@@ -208,7 +208,6 @@ export const byModelCompleted = (daily: SellerTable) => [
   asc(daily.paid),
 ];
 
-// Totals per model and paid flag, and the same models' observations, both capped in SQL.
 function exactModels(
   of: {
     modelId: SQLiteColumn;
