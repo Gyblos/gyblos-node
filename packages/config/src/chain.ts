@@ -15,12 +15,13 @@ import {
   CHANNEL_PROGRAM,
   DEVNET_GENESIS,
   DEVNET_GYBLOS_TREASURY,
+  MAINNET_GENESIS,
+  MAINNET_GYBLOS_TREASURY,
   SOLANA_NETWORKS,
   type SolanaNetwork,
 } from './network';
 
-export const MAINNET_GYBLOS_TREASURY =
-  '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
+export { MAINNET_GYBLOS_TREASURY };
 
 export const SOLANA_CHAINS = {
   [SOLANA_NETWORKS.DEVNET]: {
@@ -37,7 +38,7 @@ export const SOLANA_CHAINS = {
   [SOLANA_NETWORKS.MAINNET]: {
     network: SOLANA_NETWORKS.MAINNET,
     caip2: SOLANA_MAINNET_CAIP2,
-    genesis: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+    genesis: MAINNET_GENESIS,
     usdc: USDC_MAINNET_ADDRESS,
     anyMint: false,
     rpcUrl: MAINNET_RPC_URL,
