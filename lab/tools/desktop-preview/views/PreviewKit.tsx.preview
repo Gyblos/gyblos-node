@@ -1,7 +1,7 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
@@ -713,13 +713,6 @@ function PreviewMainnetFunds() {
         <CopyField id="preview-mainnet-address" label="Buyer wallet address" value={address} actionLabel="Copy address" onCopy={() => void navigator.clipboard.writeText(address)} />
       )}
       <ul className="preview-method-list">
-        <li className="preview-method-row" aria-label="PayPal">
-          <span className="ui-icon-tile" aria-hidden="true"><PaypalLogo size={18} /></span>
-          <div className="preview-method-copy">
-            <span className="preview-method-name"><h3>PayPal</h3><Tag tone={TONE.WARNING}>Demo</Tag></span>
-            <span className="ui-help-text">Choose PayPal in Usage &amp; payments.</span>
-          </div>
-        </li>
         <li className="preview-method-row" aria-label="Card">
           <span className="ui-icon-tile" aria-hidden="true"><CreditCard size={18} /></span>
           <div className="preview-method-copy">
@@ -1001,7 +994,7 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
   const [filter, setFilter] = useState<ChatFilter>(CHAT_FILTER.ALL);
   const running = useRef(new Set<string>());
   useEffect(() => {
-    const now = new Set(sessions.filter((session) => session.run || session.paypalRun).map((session) => session.id));
+    const now = new Set(sessions.filter((session) => session.run || session.paymentRun).map((session) => session.id));
     for (const id of running.current) if (!now.has(id) && id !== activeId) markUnread(id);
     running.current = now;
   }, [sessions, activeId]);
@@ -1088,7 +1081,7 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
           <section key={group.title} aria-label={group.title}>
             <h3 className="preview-chat-group-title">{group.title}</h3>
             {group.items.map((session) => {
-              const status = session.run || session.paypalRun ? CHAT_STATE.RUNNING : state.unread.includes(session.id) ? CHAT_STATE.UNREAD : null;
+              const status = session.run || session.paymentRun ? CHAT_STATE.RUNNING : state.unread.includes(session.id) ? CHAT_STATE.UNREAD : null;
               const pinned = state.pinned.includes(session.id);
               return (
                 <div key={session.id} className="preview-chat-row">

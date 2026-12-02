@@ -199,7 +199,7 @@ void test('preview free fallback applies only when a free model exists', async (
     await import('../../lab/tools/desktop-preview/funds-build');
   assert.ok(
     CHAT_FUNDS_REWRITES.some(([, to]) =>
-      to.includes('usePreviewFunds(model, !usingPaypal, models)'),
+      to.includes('usePreviewFunds(model, true, models)'),
     ),
   );
 });

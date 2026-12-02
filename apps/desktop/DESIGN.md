@@ -118,8 +118,7 @@ Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
 values stay “—”; zero is a known measurement. Buffered replies report observed
 round-trip time, never fabricated first-token latency or engine throughput.
-Reported token usage is bounded by the buyer policy. PayPal's per-response
-amount is recorded usage, not a capture. x402 cost comes from the already
+Reported token usage is bounded by the buyer policy. x402 cost comes from the already
 validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
@@ -144,14 +143,13 @@ An update notice sits in the status bar when a newer release exists; it opens
 the release page and never installs anything.
 
 Payments prioritizes the USDC wallet with its public address and funding
-availability, followed by a compact PayPal summary and a session-management
-dialog. Wallet details holds backup and restore (`WalletBackup`,
+availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
 never a key, path or file content. Spending filters are independent from Chat's selected payment method.
 Preserve all existing checkout, capture and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts. Aggregate PayPal sessions are grouped by last observation. Payment records retain their separate provider references.
+Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.
@@ -170,10 +168,7 @@ its container is 600 px or narrower.
   x402 uses the selected buyer role wallet, explicitly identified in Payments.
   Its verified per-inference receipts are separate from protected-wallet data.
   Simulated historical replies are never counted as payments.
-- Display validated, locally saved PayPal authorization/capture IDs through the
-  separate read-only reference bridge. Usage activity stays identifier-free.
-  Never substitute an order ID for a payment ID. Legacy history may lack IDs.
-- Tables abbreviate references and label PayPal columns Payment ID. Row-level
+- Tables abbreviate references and label the column Payment ID. Row-level
   Copy buttons are omitted; details show the full reference and Copy action.
 - A real x402 payment record includes its actual transaction hash and
   network. Its abbreviated hash must open an allowlisted explorer through a

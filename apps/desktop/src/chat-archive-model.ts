@@ -2,9 +2,13 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
-import { activityId } from './activity-model';
-import { CHAT_FAILURE, CHAT_STORAGE, chatFailureReason } from './constants';
-import { PAYMENT_METHOD, type PaymentMethod } from './paypal-model';
+import {
+  CHAT_FAILURE,
+  CHAT_STORAGE,
+  chatFailureReason,
+  PAYMENT_METHOD,
+  type PaymentMethod,
+} from './constants';
 import { parseResponseMetrics } from './response-metrics';
 import { modelArtwork } from './ui/announced-models';
 import {
@@ -70,6 +74,9 @@ function text(
 function id(value: unknown): value is string {
   return typeof value === 'string' && CHAT_STORAGE.ID_PATTERN.test(value);
 }
+function sessionId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
@@ -103,7 +110,7 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     (entry) => entry === item.paymentMethod,
   );
   const paymentId =
-    activityId(item.paymentSessionId) ||
+    sessionId(item.paymentSessionId) ||
     (method === PAYMENT_METHOD.USDC &&
       typeof item.paymentSessionId === 'string' &&
       BUYER_API.POLICY_PATTERN.test(item.paymentSessionId));
@@ -117,11 +124,8 @@ function parseMessage(value: unknown): ArchivedMessage | null {
       (!failureReason ||
         role !== CHAT_ROLE.ASSISTANT ||
         (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED) ||
-        (failureReason === CHAT_FAILURE.PAYPAL_PROMPT_TOO_LONG ||
-        failureReason === CHAT_FAILURE.PAYPAL_PROMPT_INVALID
-          ? method !== PAYMENT_METHOD.PAYPAL
-          : method !== PAYMENT_METHOD.USDC &&
-            failureReason !== CHAT_FAILURE.INTERRUPTED))) ||
+        (method !== PAYMENT_METHOD.USDC &&
+          failureReason !== CHAT_FAILURE.INTERRUPTED))) ||
     ('metrics' in item && (!metrics || role !== CHAT_ROLE.ASSISTANT)) ||
     ('reasoning' in item && (!reasoning || method !== PAYMENT_METHOD.USDC)) ||
     !text(item.text) ||
@@ -270,9 +274,7 @@ export function restoreChatArchive(archive: ChatArchive): ChatSnapshot {
           }),
         state:
           message.state === MESSAGE_STATE.PENDING
-            ? message.paymentMethod === PAYMENT_METHOD.PAYPAL
-              ? MESSAGE_STATE.FAILED
-              : MESSAGE_STATE.STOPPED
+            ? MESSAGE_STATE.STOPPED
             : message.state,
         model: { ...message.model, image: modelArtwork(message.model.id) },
       })),

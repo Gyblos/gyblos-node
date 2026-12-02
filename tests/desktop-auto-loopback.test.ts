@@ -6,7 +6,7 @@ import test from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { ChatController } from '@gyblos/desktop/chat-controller';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
@@ -105,12 +105,11 @@ void test('initial desktop status enables free HTTP chat and presents the actual
       free: true,
       image: { src: '' },
     };
-    const conversation = chat.startPaypal(
+    const conversation = chat.startPayment(
       'Synthetic question',
       model,
       'synthetic-request',
       initial.summary.sessionId ?? undefined,
-      PAYMENT_METHOD.USDC,
     );
     assert.ok(conversation);
     const result = await handle(event, [
@@ -121,7 +120,7 @@ void test('initial desktop status enables free HTTP chat and presents the actual
       },
     ]);
     assert.ok(result.reply);
-    chat.completePaypal(
+    chat.completePayment(
       conversation,
       'synthetic-request',
       result.reply.text,

@@ -2,7 +2,6 @@
 export const HISTORY_METHOD = {
   ALL: 'All methods',
   USDC: 'USDC',
-  PAYPAL: 'PayPal',
 } as const;
 export const HISTORY_PERIOD = {
   WEEK: 'Last 7 days',
@@ -13,11 +12,6 @@ export const HISTORY_SOURCE = {
   ALL: 'All usage',
   CHAT: 'Chat',
   AGENTS: 'Agents',
-} as const;
-export const HISTORY_KIND = {
-  PAYMENT: 'Payment',
-  USAGE: 'Usage',
-  AUTHORIZATION: 'Authorization',
 } as const;
 export const FINANCIAL_TONE = {
   NEUTRAL: 'neutral',

@@ -27,13 +27,11 @@ type ModelsProps = {
     choose(name: string): void;
   } | null;
   selected: string;
-  canSelect: boolean;
   onSelect(model: CatalogModel): void;
   catalog: ReturnType<typeof useNetworkCatalog>;
 };
 export function Models({
   selected,
-  canSelect,
   onSelect,
   catalog,
   networkModels,
@@ -64,45 +62,27 @@ export function Models({
           label="Find network models"
           onClick={() => setNetwork(true)}
         />
-        {!canSelect && <Badge>Preview</Badge>}
       </div>
-      {canSelect ? (
-        <CatalogOffers
-          policy={auto?.policy}
-          models={offers}
-          selected={selected}
-          automatic={!!auto?.selected}
-          buyerModels={auto?.buyerModels ?? []}
-          paid={!!auto?.paid}
-          onAuto={(name) => auto?.choose(name)}
-          onSelect={(id) => {
-            const offer = offers.find((row) => row.id === id);
-            if (offer) chooseOffer(offer);
-          }}
-        />
-      ) : (
-        <List label="Model catalog">
-          <PreviewRows
-            query={query}
-            filter={filter}
-            selected={selected}
-            onSelect={onSelect}
-          />
-        </List>
-      )}
-      {!canSelect && (
-        <p className="ui-help-text">
-          PayPal uses its configured local model. This catalog is a USDC
-          preview.
-        </p>
-      )}
+      <CatalogOffers
+        policy={auto?.policy}
+        models={offers}
+        selected={selected}
+        automatic={!!auto?.selected}
+        buyerModels={auto?.buyerModels ?? []}
+        paid={!!auto?.paid}
+        onAuto={(name) => auto?.choose(name)}
+        onSelect={(id) => {
+          const offer = offers.find((row) => row.id === id);
+          if (offer) chooseOffer(offer);
+        }}
+      />
       {network && (
         <Modal title="Find network models" close={() => setNetwork(false)}>
           <div className="ui-section">
             <NetworkCatalogPanel
               snapshot={catalog.searchResult}
               onLookup={catalog.lookup}
-              onSelect={canSelect ? chooseOffer : undefined}
+              onSelect={chooseOffer}
               selected={selected}
             />
           </div>
@@ -131,63 +111,5 @@ function CatalogFilter({
         if (next) change(next);
       }}
     />
-  );
-}
-function PreviewRows({
-  query,
-  filter,
-  selected,
-  onSelect,
-}: {
-  query: string;
-  filter: ModelFilter;
-  selected: string;
-  onSelect(model: CatalogModel): void;
-}) {
-  const rows = MODELS.filter((model) => matchesCatalog(model, query, filter));
-  if (!rows.length)
-    return <p className="ui-list-empty">No models match your search.</p>;
-  return rows.map((model) => (
-    <ModelRow
-      key={model.id}
-      model={model}
-      selected={selected}
-      canSelect={false}
-      onSelect={onSelect}
-    />
-  ));
-}
-
-function ModelRow({
-  model,
-  selected,
-  canSelect,
-  onSelect,
-}: {
-  model: CatalogModel;
-  selected: string;
-  canSelect: boolean;
-  onSelect(model: CatalogModel): void;
-}) {
-  return (
-    <ListRow
-      key={model.id}
-      leading={<ModelImage name={model.name} artwork={model.image} />}
-      selected={canSelect && selected === model.id}
-      onActivate={canSelect ? () => onSelect(model) : undefined}
-      trailing={
-        <div className="ui-price">
-          <strong>{model.free ? 'Free' : priceRange(model)}</strong>
-          <small>
-            {model.free ? 'Community supported' : 'In / out per 1M tokens'}
-          </small>
-        </div>
-      }
-    >
-      <RowCopy
-        title={model.name}
-        detail={model.family + ' · ' + model.context + ' context'}
-      />
-    </ListRow>
   );
 }

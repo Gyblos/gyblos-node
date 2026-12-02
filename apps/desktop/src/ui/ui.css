@@ -1717,13 +1717,6 @@
   font-size: var(--ui-detail);
   line-height: 1.6;
 }
-.payment-session .paypal-session-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-4) var(--space-4);
-}
 .payment-new-session {
   width: 100%;
   display: grid;
@@ -1752,19 +1745,6 @@
   color: var(--muted);
   font-size: var(--ui-detail);
   line-height: 1.6;
-}
-.paypal-chat-alert {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
-}
-.paypal-chat-alert p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--ui-detail);
 }
 
 @container (max-width: 960px) {

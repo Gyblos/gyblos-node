@@ -66,8 +66,6 @@ export const PREVIEW_FAILURE = {
   SHARED_UNSENT: 'unsent-shared-review',
   DECLINED: 'declined-turn',
   EXPIRED: 'expired-quote',
-  PAYPAL: 'paypal-turn',
-  PAYPAL_PROMPT: 'paypal-invalid-question',
   CLOSED: 'closed-channel',
   BINDING: 'seller-changed',
   OTHER_TURN: 'unbound-review',

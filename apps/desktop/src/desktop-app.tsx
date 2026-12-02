@@ -1,5 +1,3 @@
-// Hosts the buyer desktop, including the local PayPal Sandbox inference session.
-// Native chat uses the buyer bridge for x402 or the separate PayPal coordinator.
 import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
@@ -7,20 +5,12 @@ import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
-import { WINDOW_CHROME } from './constants';
+import { PAYMENT_METHOD, WINDOW_CHROME, type PaymentMethod } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
   type ReplacementTerms,
 } from './funding/model';
-import {
-  canSelectPreviewModel,
-  canSwitchPaymentMethod,
-  PAYMENT_METHOD,
-  paypalSessionCanConnectAgent,
-  shouldMonitorPaypal,
-  type PaymentMethod,
-} from './paypal-model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
 import {
@@ -72,16 +62,13 @@ import { useLocalNode } from './ui/NetworkStatus';
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
-import { PaypalAgentConnection } from './ui/PaypalAgentConnection';
 import { Settings } from './ui/Settings';
 import { SystemStatus } from './ui/SystemStatus';
 import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
-import { useActivity } from './ui/useActivity';
 import { useChatArchive } from './ui/useChatArchive';
-import { usePaypalSession } from './ui/usePaypalSession';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
 import { useDesktopWallet } from './ui/WalletState';
@@ -127,7 +114,6 @@ export function DesktopApp() {
   const update = useDesktopUpdate();
   const [updateOpen, setUpdateOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const [managePaypal, setManagePaypal] = useState(false);
   const [sidebarMoving, setSidebarMoving] = useState(false);
   function toggleSidebar() {
     setSidebarMoving(true);
@@ -155,36 +141,7 @@ export function DesktopApp() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     PAYMENT_METHOD.USDC,
   );
-  const monitorPaypal =
-    paymentMethod === PAYMENT_METHOD.PAYPAL &&
-    (view === UI_VIEW.CHAT ||
-      shouldMonitorPaypal(
-        paymentMethod,
-        view === UI_VIEW.PAYMENTS ||
-          view === UI_VIEW.ACTIVITY ||
-          view === UI_VIEW.CONNECT,
-      ));
-  const paypal = usePaypalSession(monitorPaypal);
   const x402 = useX402();
-  const paypalStatus = paypal.state.status;
-  const paypalBusy =
-    paypal.state.busy ||
-    !!paypal.state.pendingPrompt ||
-    !!paypal.state.pendingMessageId;
-  const paypalStatusFresh =
-    paypal.state.statusFresh && !paypal.state.busy && monitorPaypal;
-  useEffect(() => {
-    const showPaypalChat = () => {
-      setPaymentMethod(PAYMENT_METHOD.PAYPAL);
-      setRoute((current) => navigateState(current, UI_VIEW.CHAT));
-    };
-    const removeReturn = window.desktopPaypal?.onReturn?.(showPaypalChat);
-    const removeCancel = window.desktopPaypal?.onCancel?.(showPaypalChat);
-    return () => {
-      removeReturn?.();
-      removeCancel?.();
-    };
-  }, []);
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
     '--shell-header-height': string;
@@ -235,8 +192,6 @@ export function DesktopApp() {
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
   const conversationStorage = useChatArchive(chatController);
-  const activity = useActivity();
-  const [activitySession, setActivitySession] = useState<string | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
   const [connectedTools] = useState<ToolId[]>([]);
   const content = useRef<HTMLDivElement>(null);
@@ -271,7 +226,7 @@ export function DesktopApp() {
       if (key === 'b') {
         event.preventDefault();
         toggleSidebar();
-      } else if (key === 'k' && paymentMethod !== PAYMENT_METHOD.PAYPAL) {
+      } else if (key === 'k') {
         event.preventDefault();
         navigate(UI_VIEW.MODELS);
       } else if (key === 'n' && view === UI_VIEW.CHAT && !chatBusy) {
@@ -376,7 +331,6 @@ export function DesktopApp() {
   }
   function choose(next: Model) {
     autoAttempt.current++;
-    if (paymentMethod === PAYMENT_METHOD.PAYPAL) return;
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
       setPaidModel(next);
@@ -400,31 +354,19 @@ export function DesktopApp() {
     return (
       <ChatPaymentSelector
         value={paymentMethod}
-        locked={
-          chatBusy ||
-          !canSwitchPaymentMethod(
-            paymentMethod,
-            PAYMENT_METHOD.USDC,
-            paypalBusy,
-          )
-        }
+        locked={chatBusy}
         onChange={changePaymentMethod}
         onManage={() => navigate(UI_VIEW.PAYMENTS)}
       />
     );
   }
   function changePaymentMethod(next: PaymentMethod) {
-    if (!canSwitchPaymentMethod(paymentMethod, next, paypalBusy, chatBusy)) {
+    if (next !== paymentMethod && chatBusy) {
       setToast('Finish the current response before switching payment methods.');
       return false;
     }
     setPaymentMethod(next);
     return true;
-  }
-  function reviewPaypalPayments() {
-    if (!changePaymentMethod(PAYMENT_METHOD.PAYPAL)) return;
-    setManagePaypal(true);
-    navigate(UI_VIEW.PAYMENTS);
   }
   return (
     <div
@@ -447,27 +389,7 @@ export function DesktopApp() {
         onBack={goBack}
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
-      >
-        {paypalBusy &&
-          paymentMethod === PAYMENT_METHOD.PAYPAL &&
-          view !== UI_VIEW.CHAT && (
-            <span className="payment-operation-notice" role="status">
-              PayPal is checking, processing or needs attention.
-            </span>
-          )}
-        {paymentMethod === PAYMENT_METHOD.USDC &&
-          paypal.chat.hasKnownUnfinishedSession() && (
-            <Button
-              variant={BUTTON_VARIANT.TONAL}
-              title="Check PayPal session"
-              onClick={reviewPaypalPayments}
-            >
-              <span className="ui-window-action-label">
-                Review PayPal session
-              </span>
-            </Button>
-          )}
-      </WindowTitlebar>
+      ></WindowTitlebar>
       <BuyerSidebar
         view={view}
         collapsed={sidebarCollapsed}
@@ -507,16 +429,10 @@ export function DesktopApp() {
               ref={chatRef}
               chat={chatController}
               storageState={conversationStorage}
-              activity={activity}
-              onActivity={(id) => {
-                setActivitySession(id);
-                navigate(UI_VIEW.ACTIVITY);
-              }}
               active={view === UI_VIEW.CHAT}
               showToolbar={false}
               paymentMethod={paymentMethod}
               paymentControl={paymentSelector()}
-              paypal={paypal}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
               onBusyChange={setChatBusy}
@@ -537,15 +453,11 @@ export function DesktopApp() {
                 if (next) choose(next);
               }}
               onBrowseModels={() => navigate(UI_VIEW.MODELS)}
-              onReviewPaypal={() => {
-                reviewPaypalPayments();
-              }}
             />
           </div>
           {view === UI_VIEW.MODELS && (
             <Models
               selected={model.id}
-              canSelect={canSelectPreviewModel(paymentMethod)}
               onSelect={choose}
               catalog={announcements}
               networkModels={networkModels}
@@ -568,22 +480,6 @@ export function DesktopApp() {
                 onPayments={() => navigate(UI_VIEW.PAYMENTS)}
               />
             )}
-          {view === UI_VIEW.CONNECT &&
-            paymentMethod === PAYMENT_METHOD.PAYPAL && (
-              <PaypalAgentConnection
-                onlyConnected={paymentMethod !== PAYMENT_METHOD.PAYPAL}
-                sessionReady={paypalSessionCanConnectAgent(
-                  paypalStatus,
-                  paypalStatusFresh,
-                  paypalBusy,
-                )}
-                sessionStatus={paypalStatus}
-                sessionFresh={paypalStatusFresh}
-                contextOpen={contextOpen}
-                onCloseContext={() => setContextOpen(false)}
-                onPayments={reviewPaypalPayments}
-              />
-            )}
           {view === UI_VIEW.TOOLS && <Applications />}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
@@ -592,13 +488,7 @@ export function DesktopApp() {
               usage={
                 <Activity
                   x402={x402}
-                  activity={activity}
                   chat={chatController}
-                  selectedSession={activitySession}
-                  onSelectSession={setActivitySession}
-                  onPayments={() => {
-                    reviewPaypalPayments();
-                  }}
                   onOpenChat={(id) => {
                     chatRef.current?.openChat(id);
                     navigate(UI_VIEW.CHAT);
@@ -611,17 +501,9 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
-              session={paypal}
-              activity={activity}
-              managePaypal={managePaypal}
-              onManagePaypal={setManagePaypal}
               onPaymentMethod={changePaymentMethod}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
-              onActivity={(id) => {
-                setActivitySession(id ?? null);
-                navigate(UI_VIEW.ACTIVITY);
-              }}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
             />

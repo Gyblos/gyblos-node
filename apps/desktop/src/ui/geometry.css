@@ -19,9 +19,6 @@
 .desktop-frame .desktop-instructions,
 .desktop-frame .desktop-library,
 .desktop-frame .desktop-output,
-.desktop-frame .paypal-agent-session,
-.desktop-frame .paypal-agent-setup,
-.desktop-frame .paypal-session,
 .desktop-frame .resize-handle:hover,
 .desktop-frame .resize-handle[data-dragging='true'],
 .desktop-frame .session,
@@ -101,7 +98,6 @@ kbd {
 .desktop-frame .ui-composer-action,
 .dot,
 .network-status-dot,
-.paypal-agent-status-dot,
 .payment-state-dot,
 .step-number {
   border-radius: var(--radius-circle);

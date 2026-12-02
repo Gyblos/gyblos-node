@@ -686,10 +686,7 @@ html body .desktop-frame dialog.modal[data-origin='right'] {
 .desktop-frame .modal[data-size] .payment-session > .payment-session-state {
   padding-inline: 0;
 }
-.desktop-frame
-  .modal[data-size]
-  .payment-session
-  > :is(.paypal-session-actions, .ui-inline-actions) {
+.desktop-frame .modal[data-size] .payment-session > .ui-inline-actions {
   flex: 0 0 auto;
   padding: 0;
 }

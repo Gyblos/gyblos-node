@@ -1,7 +1,6 @@
 // Exposes fixed probe, public wallet status/copy and bounded setup/backup interactions; no signing or raw IPC.
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { parseActivityResult } from './activity-model';
 import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
 import {
   parseChatArchiveLoad,
@@ -10,18 +9,11 @@ import {
 import {
   CHAT_STORAGE,
   DESKTOP,
-  DESKTOP_ACTIVITY,
   DESKTOP_UPDATE,
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
-import { parsePaymentReferences } from './payment-reference-model';
-import {
-  DESKTOP_PAYPAL_AGENT,
-  parsePaypalAgentResult,
-} from './paypal-agent-model';
-import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
 import { parseStartupProgress } from './startup-progress';
 import {
@@ -111,20 +103,6 @@ contextBridge.exposeInMainWorld('desktopX402', {
   },
 });
 
-contextBridge.exposeInMainWorld('desktopActivity', {
-  copyReference: async (sessionId: string) =>
-    (await ipcRenderer.invoke(
-      DESKTOP_ACTIVITY.COPY_REFERENCE_CHANNEL,
-      sessionId,
-    )) === true,
-  references: async () =>
-    parsePaymentReferences(
-      await ipcRenderer.invoke(DESKTOP_ACTIVITY.REFERENCES_CHANNEL),
-    ),
-  summary: async () =>
-    parseActivityResult(await ipcRenderer.invoke(DESKTOP_ACTIVITY.CHANNEL)),
-});
-
 contextBridge.exposeInMainWorld('desktopCatalog', {
   summary: async () =>
     parseNetworkCatalog(
@@ -145,37 +123,6 @@ contextBridge.exposeInMainWorld('desktopNode', {
     parseLocalNodeState(await ipcRenderer.invoke(LOCAL_NODE.STATUS_CHANNEL)),
   retry: async () =>
     parseLocalNodeState(await ipcRenderer.invoke(LOCAL_NODE.RETRY_CHANNEL)),
-});
-
-contextBridge.exposeInMainWorld('desktopPaypal', {
-  run: async (request: unknown) =>
-    parsePaypalResult(
-      await ipcRenderer.invoke(DESKTOP_PAYPAL.CHANNEL, request),
-    ),
-  onReturn: (listener: () => void) => {
-    const handler = () => listener();
-    ipcRenderer.on(DESKTOP_PAYPAL.RETURN_CHANNEL, handler);
-    return () => {
-      ipcRenderer.removeListener(DESKTOP_PAYPAL.RETURN_CHANNEL, handler);
-    };
-  },
-  onCancel: (listener: () => void) => {
-    const handler = () => listener();
-    ipcRenderer.on(DESKTOP_PAYPAL.CANCEL_CHANNEL, handler);
-    return () => {
-      ipcRenderer.removeListener(DESKTOP_PAYPAL.CANCEL_CHANNEL, handler);
-    };
-  },
-});
-
-contextBridge.exposeInMainWorld('desktopPaypalAgent', {
-  run: async (request: unknown) =>
-    parsePaypalAgentResult(
-      await ipcRenderer.invoke(DESKTOP_PAYPAL_AGENT.CHANNEL, request),
-    ),
-  copy: async (request: unknown) =>
-    (await ipcRenderer.invoke(DESKTOP_PAYPAL_AGENT.COPY_CHANNEL, request)) ===
-    true,
 });
 
 contextBridge.exposeInMainWorld('desktopProbe', {

@@ -4,9 +4,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { CHAT_FAILURE } from '../constants';
-import { paypalPromptCorrection } from '../paypal-chat-notice';
-import { PAYMENT_METHOD } from '../paypal-model';
+import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
@@ -25,10 +23,6 @@ function beforeSending(reason: ChatMessage['failureReason']) {
       return 'The buyer could not open a channel with this seller before sending this question.';
     case CHAT_FAILURE.STALE_OFFER:
       return 'Refresh the model list to verify the seller and its current price before sending.';
-    case CHAT_FAILURE.PAYPAL_PROMPT_INVALID:
-      return paypalPromptCorrection;
-    case CHAT_FAILURE.PAYPAL_PROMPT_TOO_LONG:
-      return 'Shorten the question to fit the PayPal message limit.';
     case CHAT_FAILURE.NOT_SENT:
       return 'The buyer stopped this question before sending it.';
   }
@@ -57,7 +51,7 @@ function failureExplanation(
     default:
       return free
         ? 'The free response was interrupted. Any text shown is incomplete.'
-        : `The ${message.paymentMethod === PAYMENT_METHOD.PAYPAL ? 'PayPal' : 'USDC'} response was interrupted. The final charge is unknown.`;
+        : 'The USDC response was interrupted. The final charge is unknown.';
   }
 }
 

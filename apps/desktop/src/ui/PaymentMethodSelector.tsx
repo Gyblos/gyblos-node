@@ -1,7 +1,7 @@
 // Presents payment choices without creating sessions or accessing wallet state.
-import { CurrencyCircleDollar, PaypalLogo } from '@phosphor-icons/react';
+import { CurrencyCircleDollar } from '@phosphor-icons/react';
 
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
+import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import { ChoiceCard } from './UI';
 
 export function PaymentMethodSelector({
@@ -31,14 +31,6 @@ export function PaymentMethodSelector({
         leading={<CurrencyCircleDollar size={24} />}
         selected={value === PAYMENT_METHOD.USDC}
         onSelect={() => onChange(PAYMENT_METHOD.USDC)}
-      />
-      <ChoiceCard
-        name={name}
-        title="PayPal Sandbox"
-        description="Test funds"
-        leading={<PaypalLogo size={24} />}
-        selected={value === PAYMENT_METHOD.PAYPAL}
-        onSelect={() => onChange(PAYMENT_METHOD.PAYPAL)}
       />
     </fieldset>
   );
