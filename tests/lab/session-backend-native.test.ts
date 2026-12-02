@@ -165,6 +165,12 @@ void test(
       await warm.status(opened.channelId, signal),
       SESSION_STATES.OPEN,
     );
+    const sealed = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(await sealed.opening(JSON.parse(payload)), true);
     const request = {
       requestId: '12'.repeat(16),
       requestDigest: '34'.repeat(32),
@@ -190,6 +196,11 @@ void test(
       await observer.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    local.hideOriginal(true);
+    await assert.rejects(sealed.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.hideOriginal(false);
     const afterClose = await vm.accountInfo(
       address(opened.channelId),
       vm.network,
@@ -242,10 +253,17 @@ void test(
     await assert.rejects(uncertain.status(opened.channelId, signal), {
       code: SESSION_CODES.UNVERIFIED,
     });
-    local.wrongFee(false);
     local.patchAccountData(opened.channelId, (data) => {
       data.writeBigUInt64LE(0n, watermark);
     });
+    await assert.rejects(uncertain.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.wrongFee(false);
+    assert.equal(
+      await uncertain.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     let releaseAccount!: () => void;
     let enteredAccount!: () => void;
     const entered = new Promise<void>((resolve) => {
@@ -270,6 +288,45 @@ void test(
     assert.ok(await fresh.settlement(opened.channelId));
     releaseAccount();
     assert.equal(await slowStatus, SESSION_STATES.CLOSED);
+    assert.equal(
+      await sealed.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
+    const doubtful = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(await doubtful.opening(JSON.parse(payload)), true);
+    local.wrongFee(true);
+    await assert.rejects(doubtful.settlement(opened.channelId), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    await assert.rejects(doubtful.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.wrongFee(false);
+    const cold = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(
+      await cold.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
+    const interrupted = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    local.failReceipts(true);
+    await assert.rejects(interrupted.status(opened.channelId, signal));
+    local.failReceipts(false);
+    assert.equal(
+      await interrupted.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
     local.hideOriginal(false);
