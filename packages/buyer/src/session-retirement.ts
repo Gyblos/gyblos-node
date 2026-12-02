@@ -1,5 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolPathsIn,
+  batchSessionPathsIn,
+} from '@gyblos/config/home-payments';
 import {
   fallbackPriceCeilings,
   parseBuyerRoutingPolicy,
@@ -10,8 +13,10 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchPool,
+  inspectBatchSession,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -62,11 +67,17 @@ export function channels<
 >(
   state: RetirementState,
   selected: (quote: Quote, ...rest: Rest) => Promise<unknown>,
+  current = storedChannel,
 ) {
   return {
     async checkReusableChannel(quote: Quote, ...rest: Rest) {
       await selected(quote, ...rest);
-      if (retirementOf(state).discovered.delete(quote.offer.nodeId))
+      const { channels, discovered } = retirementOf(state);
+      const channelId = await current(quote.offer.nodeId);
+      if (
+        discovered.delete(quote.offer.nodeId) ||
+        (channelId !== undefined && channels.has(channelId))
+      )
         throw new UnsentSellerChoiceError(
           SESSION_CODES.STATUS_UNKNOWN,
           quote.offer.nodeId,
@@ -95,6 +106,34 @@ export function check<
     if (discovered.delete(quote.offer.nodeId))
       throw new RetiredSellerChannel(quote.offer.nodeId);
   };
+}
+function singleJournal() {
+  return inspectBatchSession(
+    batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
+  ).catch(() => undefined);
+}
+async function storedChannel(nodeId: string) {
+  const pool = await inspectBatchPool(batchPoolPathsIn(process.env), {
+    includeLegacy: false,
+  });
+  const stored = pool.length
+    ? pool.find((row) => row.terms.sellerNodeId === nodeId)?.stored
+    : await singleJournal();
+  return stored?.terms.sellerNodeId === nodeId && stored.snapshot.channelId
+    ? stored.snapshot.channelId
+    : undefined;
+}
+async function journalExcluded(state: RetirementState) {
+  const stored = await singleJournal();
+  const channelId = stored?.snapshot.channelId;
+  return new Set(
+    (stored?.retiredSellerNodeIds ?? []).filter(
+      (nodeId) =>
+        nodeId !== stored?.terms.sellerNodeId ||
+        !channelId ||
+        retirementOf(state).channels.has(channelId),
+    ),
+  );
 }
 interface RetirementConfig {
   session?: { totalDepositAtomic?: string };
@@ -140,29 +179,37 @@ async function preferred<T>(
 async function deprioritized<T>(
   state: RetirementState,
   select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
   softPin: boolean,
+  hard: ReadonlySet<string>,
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
 ) {
-  const avoid = [...retirementOf(state).channels.values()].filter(
-    (nodeId) =>
-      !excluded.has(nodeId) && (softPin || nodeId !== policy.pinnedNodeId),
+  const pin = softPin ? undefined : policy.pinnedNodeId;
+  const avoiding = (nodeId: string) => nodeId !== pin && !excluded.has(nodeId);
+  const hardAvoid = [...hard].filter(avoiding);
+  const softAvoid = [...retirementOf(state).channels.values()].filter(
+    (nodeId) => avoiding(nodeId) && !hard.has(nodeId),
   );
-  const found = avoid.length
-    ? await preferred(
-        select,
-        usable,
-        new Set([...excluded, ...avoid]),
-        signal,
-        policy,
-      )
-    : undefined;
-  return found ?? select(excluded, signal, policy);
+  const attempt = (avoid: string[]) =>
+    select(
+      new Set([...excluded, ...avoid]),
+      signal,
+      policy.pinnedNodeId && avoid.includes(policy.pinnedNodeId)
+        ? { ...policy, pinnedNodeId: undefined }
+        : policy,
+    );
+  if (softAvoid.length)
+    try {
+      return await attempt([...hardAvoid, ...softAvoid]);
+    } catch {
+      signal.throwIfAborted();
+    }
+  return attempt(hardAvoid);
 }
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
   usable = () => usableChannels(state),
+  excluded = () => journalExcluded(state),
 ) {
   const long = longRefusals();
   const softPin =
@@ -190,7 +237,8 @@ export function refusals(
                 policy.priceCeilings,
               );
         if (!priceCeilings) return undefined;
-        return preferred(ports.select, usable, new Set(tried), signal, {
+        const avoid = new Set([...tried, ...(await excluded())]);
+        return preferred(ports.select, usable, avoid, signal, {
           ...policy,
           priceCeilings,
         });
@@ -202,16 +250,16 @@ export function refusals(
           refused = false;
           return true;
         },
-        async select(excluded, signal, route) {
+        async select(skipped, signal, route) {
           policy = route;
           const winner =
             next ??
             (await deprioritized(
               state,
               ports.select,
-              usable,
               softPin,
-              excluded,
+              await excluded(),
+              skipped,
               signal,
               route,
             ));
