@@ -36,6 +36,8 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
+- [Buyer gateway](buyer-gateway.md): the design for sharing a buyer through a
+  public edge, its threat model, abuse controls and data policy.
 - [PayPal Sandbox prototype](paypal-sandbox.md): a local single-seller prototype
   with simulated payments.
 
