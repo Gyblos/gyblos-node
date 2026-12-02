@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import crypto from 'node:crypto';
+import fs, {mkdtemp, rm, unlink} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -225,7 +227,7 @@ void test('a saved snapshot with a reused live PID cannot prove gateway activity
     4096,
   );
   const result = await buyerGatewayStatus(environment);
-  assert.equal(result.running, false);
+  assert.equal(result.running, null);
   assert.ok(!('inFlight' in result));
 });
 
@@ -337,10 +339,10 @@ void test('fragmented input is forwarded once with its exact bytes', async (t) =
   );
 });
 
-void test('expiry and LRU capacity preserve an active address lockout', async (t) => {
+void test('idle expiry respects lockouts and capacity evicts the least recently used identity', async (t) => {
   const saved = { ...GATEWAY_LIMITS };
   Object.assign(GATEWAY_LIMITS, {
-    addressEntries: 1,
+    addressEntries: 2,
     idleMs: 15,
     failures: 1,
     lockMs: 3000,
@@ -364,7 +366,78 @@ void test('expiry and LRU capacity preserve an active address lockout', async (t
   };
   assert.equal(await send('192.0.2.1'), 401);
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(await send('192.0.2.2'), 429);
-  assert.equal(await send('192.0.2.1'), 429);
-  assert.equal(upstream.forwarded().length, 1);
+  assert.equal(await send('192.0.2.1'),429);
+  assert.equal(await send('192.0.2.2'),401);
+  assert.equal(await send('192.0.2.3'),401);
+  assert.equal(await send('192.0.2.2'),429);
+  assert.equal(upstream.forwarded().length,3);
+});
+
+void test('missing state during an active dispatch leaves activity unknown', async(t)=>{
+  const directory = await mkdtemp(join(tmpdir(),'gateway-missing-'));
+  const environment={GYBLOS_HOME:directory};
+  const upstream=await syntheticBuyer();
+  const gateway=await startBuyerGateway({environment,port:0,upstreamPort:upstream.port});
+  const arrived=gatewayLatch<void>();
+  const finish=gatewayLatch<void>();
+  upstream.setHandler(async (_req,res)=>{arrived.resolve();await finish.promise;res.end('done');});
+  const call=fetch(gateway.url+'/v1/models',{headers:{'x-api-key':'gyb_'+'M'.repeat(43)}});
+  const state=buyerGatewayLayout(environment).state;
+  try {
+    await arrived.promise;
+    const saved=await fs.readFile(state,'utf8');
+    await unlink(state);
+    try {assert.deepEqual(await buyerGatewayStatus(environment),{running:null});} finally {await writePrivateFile(state,saved,4096);}
+  } finally {
+    finish.resolve();await (await call).text();await gateway.close();await upstream.close();await rm(directory,{recursive:true,force:true});
+  }
+});
+
+void test('legacy state cannot identify a service on a reused port',async(t)=>{
+  const directory=await mkdtemp(join(tmpdir(),'gateway-legacy-'));
+  const environment={GYBLOS_HOME:directory};
+  const upstream=await syntheticBuyer({mode:'free'});
+  t.after(async()=>{await upstream.close();await rm(directory,{recursive:true,force:true});});
+  const layout=buyerGatewayLayout(environment);
+  await ensurePrivateDirectory(layout.root);
+  await writePrivateFile(layout.state,JSON.stringify({version:1,port:upstream.port,upstreamPort:upstream.port}),4096);
+  assert.deepEqual(await buyerGatewayStatus(environment),{running:null});
+  assert.equal(upstream.received.length,0);
+});
+
+void test('status retries a snapshot replaced during the initial private-file check',async(t)=>{
+  const directory=await mkdtemp(join(tmpdir(),'gateway-replace-'));
+  const environment={GYBLOS_HOME:directory};
+  const upstream=await syntheticBuyer();
+  const gateway=await startBuyerGateway({environment,port:0,upstreamPort:upstream.port});
+  t.after(async()=>{await gateway.close();await upstream.close();await rm(directory,{recursive:true,force:true});});
+  const state=buyerGatewayLayout(environment).state;
+  const saved=await fs.readFile(state,'utf8');
+  const lstat=fs.lstat;
+  let replaced=false;
+  const mock=t.mock.method(fs,'lstat',async(...args:Parameters<typeof lstat>)=>{
+    if(!replaced && args[0]===state){replaced=true;await writePrivateFile(state,saved,4096);}
+    return Reflect.apply(lstat,fs,args);
+  });
+  syncBuiltinESMExports();
+  try {assert.equal((await buyerGatewayStatus(environment)).running,true);assert.ok(replaced);}
+  finally{mock.mock.restore();syncBuiltinESMExports();}
+});
+
+void test('instance initialization failure leaves the gateway home available for another start',async(t)=>{
+  const directory=await mkdtemp(join(tmpdir(),'gateway-instance-'));
+  const environment={GYBLOS_HOME:directory};
+  const upstream=await syntheticBuyer();
+  t.after(async()=>{await upstream.close();await rm(directory,{recursive:true,force:true});});
+  const options={environment,port:0,upstreamPort:upstream.port};
+  const original=crypto.randomUUID;
+  const fault=t.mock.method(crypto,'randomUUID',()=>{
+    if(new Error().stack?.includes('gatewayStateFile')) throw new Error('synthetic initialization failure');
+    return original();
+  });
+  syncBuiltinESMExports();
+  try {await assert.rejects(startBuyerGateway(options));}
+  finally{fault.mock.restore();syncBuiltinESMExports();}
+  const gateway=await startBuyerGateway(options);
+  await gateway.close();
 });
