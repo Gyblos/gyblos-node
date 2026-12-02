@@ -307,18 +307,6 @@ rejected before inference.
 - After you copy a new configuration from **Connections**, apply it yourself;
   existing client settings don't update.
 
-## Browser demonstration
-
-A separate browser demonstration uses a USD 1.00 authorization:
-
-```sh
-pnpm paypal:sandbox
-```
-
-It prints a private local session link; don't share it. It listens on port 8765
-unless `PAYPAL_SANDBOX_PORT` sets another port. Don't run two processes on the
-same state directory at once.
-
 ## What the journal stores
 
 The private journal keeps payment IDs, the approved currency and prices,
