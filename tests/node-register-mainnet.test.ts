@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { FUNDS_WAIT } from '@gyblos/node/seller-funds';
@@ -13,7 +14,6 @@ import { REGISTER_ERRORS } from '../apps/node/src/constants';
 import { withHome, type Home } from './support/status-fixture';
 
 const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
-const MAINNET_INDEX = 'https://mainnet-index.example.com/v1';
 const OFFER =
   '[[offers]]\nmodel = "qwen3:0.6b"\nreasoning = ["off"]\nengine = { kind = "ollama", url = "http://127.0.0.1:11434/" }\nfree = { daily_token_cap = 20000, per_buyer_cap = 2000 }\n';
 const answer = (status: number, body: unknown) =>
@@ -22,16 +22,16 @@ const answer = (status: number, body: unknown) =>
     headers: { 'content-type': 'application/json' },
   });
 
-async function mainnetSeller(
+async function seller(
   home: Home,
-  options: { mint?: string; indexUrl?: string } = {},
+  options: { network?: string; mint?: string; indexUrl?: string } = {},
 ) {
   const discovery = options.indexUrl
     ? `[discovery]\nurl = "${options.indexUrl}"\n`
     : '';
   await writeFile(
     join(home.root, 'config.toml'),
-    `version = 1\n[node]\nnetwork = "mainnet"\n${discovery}${OFFER}`,
+    `version = 1\n[node]\nnetwork = "${options.network ?? 'mainnet'}"\n${discovery}${OFFER}`,
   );
   const path = join(home.seller, 'role.json');
   const role: unknown = JSON.parse(await readFile(path, 'utf8'));
@@ -88,7 +88,7 @@ async function register(
 
 void test('seller register: a mainnet seller is refused before the index or any on-chain step while discovery.url is the devnet index', () =>
   withHome(async (home) => {
-    await mainnetSeller(home);
+    await seller(home, { indexUrl: DISCOVERY_INDEX_URLS.devnet });
     let registered = 0;
     const result = await register(home, {
       registerIdentity: async () => {
@@ -98,17 +98,14 @@ void test('seller register: a mainnet seller is refused before the index or any 
     });
     assert.equal(result.code, 1);
     assert.match(result.stderr, new RegExp(REGISTER_ERRORS.NETWORK_MISMATCH));
-    assert.match(result.stderr, /discovery\.url/);
+    assert.match(result.stderr, /discovery\.url is the devnet index/);
     assert.equal(result.fetched, 0);
     assert.equal(registered, 0);
   }));
 
 void test('seller register: a mainnet seller whose role is not set up with mainnet USDC is refused before the index or any on-chain step', () =>
   withHome(async (home) => {
-    await mainnetSeller(home, {
-      mint: SOLANA_CHAINS.devnet.usdc,
-      indexUrl: MAINNET_INDEX,
-    });
+    await seller(home, { mint: SOLANA_CHAINS.devnet.usdc });
     let registered = 0;
     const result = await register(home, {
       registerIdentity: async () => {
@@ -123,9 +120,29 @@ void test('seller register: a mainnet seller whose role is not set up with mainn
     assert.equal(registered, 0);
   }));
 
-void test('seller register: a mainnet seller registers on chain, then with its mainnet index', () =>
+void test('seller register: a devnet seller is refused before the index or any on-chain step while discovery.url is the mainnet index', () =>
   withHome(async (home) => {
-    await mainnetSeller(home, { indexUrl: MAINNET_INDEX });
+    await seller(home, {
+      network: 'devnet',
+      indexUrl: `${DISCOVERY_INDEX_URLS.mainnet}/`,
+    });
+    let registered = 0;
+    const result = await register(home, {
+      registerIdentity: async () => {
+        registered++;
+        return true;
+      },
+    });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, new RegExp(REGISTER_ERRORS.NETWORK_MISMATCH));
+    assert.match(result.stderr, /discovery\.url is the mainnet index/);
+    assert.equal(result.fetched, 0);
+    assert.equal(registered, 0);
+  }));
+
+void test('seller register: a mainnet seller registers on chain, then with the default mainnet index', () =>
+  withHome(async (home) => {
+    await seller(home);
     let registered = 0;
     const result = await register(home, {
       registerIdentity: async () => {
@@ -137,13 +154,16 @@ void test('seller register: a mainnet seller registers on chain, then with its m
     assert.equal(registered, 1);
     assert.equal(result.fetched, 2);
     for (const url of result.urls)
-      assert.equal(new URL(url).origin, new URL(MAINNET_INDEX).origin);
+      assert.equal(
+        new URL(url).origin,
+        new URL(DISCOVERY_INDEX_URLS.mainnet).origin,
+      );
     assert.match(result.stdout, /Registered: this seller may now publish/);
   }));
 
 void test('seller register: mainnet SOL hints name neither devnet nor its faucet', () =>
   withHome(async (home) => {
-    await mainnetSeller(home, { indexUrl: MAINNET_INDEX });
+    await seller(home);
     for (const error of [
       new NodeError(NODE_ERROR_CODES.SELLER_REGISTRATION_FUNDS_REQUIRED, {
         missingLamports: 1_000_000n,
