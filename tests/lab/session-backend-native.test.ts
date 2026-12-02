@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { address } from '@solana/kit';
 import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+import { UPTO_ERROR_CODES } from 'x402-upto-metered';
 
 import { batchSessionPathsIn, PROTOCOL_FEE } from '@gyblos/config';
 import {
@@ -216,7 +217,7 @@ void test(
         afterBytes.readBigUInt64LE(index) === 40n
       )
         changedWatermarks.push(index);
-    assert.deepEqual(changedWatermarks.length, 1);
+    assert.equal(changedWatermarks.length, 1);
     const watermark = changedWatermarks[0]!;
     local.patchAccountData(opened.channelId, (data) => {
       data.writeBigUInt64LE(40n, watermark);
@@ -370,7 +371,9 @@ void test(
       paths: sellerPaths,
     });
     local.failReceipts(true);
-    await assert.rejects(interrupted.status(opened.channelId, signal));
+    await assert.rejects(interrupted.status(opened.channelId, signal), {
+      code: UPTO_ERROR_CODES.UNAVAILABLE,
+    });
     local.failReceipts(false);
     assert.equal(
       await interrupted.status(opened.channelId, signal),

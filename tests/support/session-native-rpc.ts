@@ -173,6 +173,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       });
     },
     freezeAccount: (id: string) => {
+      assert.ok(snapshots.has(id));
       frozen.add(id);
     },
     beforeSend: (handler: (wire: string) => Promise<void>) => {

@@ -106,7 +106,7 @@ async function originalLanded(
       Buffer.from(found.transaction[0], 'base64'),
     );
     if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected))) {
-      state.provenOpening = key;
+      if (!cached) state.provenOpening = key;
       return true;
     }
   }
@@ -208,18 +208,6 @@ async function settlement(
   }
   return undefined;
 }
-async function terminal(
-  state: ObserverState,
-  current: Awaited<ReturnType<typeof context>>,
-  cold: boolean,
-) {
-  try {
-    return await settlement(state, current);
-  } catch (error) {
-    if (cold) delete state.provenOpening;
-    throw error;
-  }
-}
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state: ObserverState = {
     options,
@@ -241,13 +229,13 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         if (String(found.settlement.settled) !== '0') state.advanced = key;
         if (
           (cold || state.advanced === key) &&
-          (await terminal(state, current, cold))
+          (await settlement(state, current))
         )
           return SESSION_STATES.CLOSED;
         if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
-        if (state.advanced === key)
-          return sessionFail(SESSION_CODES.UNVERIFIED);
-        return SESSION_STATES.OPEN;
+        if (cold) state.provenOpening = key;
+        if (state.advanced !== key) return SESSION_STATES.OPEN;
+        return sessionFail(SESSION_CODES.UNVERIFIED);
       }
       if (found) state.advanced = key;
       if (
