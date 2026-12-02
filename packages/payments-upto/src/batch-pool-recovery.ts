@@ -13,6 +13,11 @@ import {
   SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
+import {
+  createDiagnostics,
+  diagnosticCause,
+} from '@gyblos/runtime/diagnostics';
+import { PrivateFileError } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { openPoolStore, poolChild, poolPaths } from './batch-pool-store';
@@ -21,8 +26,9 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
+import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
-import { WITHDRAW_STEPS } from './constants';
+import { BATCH_POOL_DIAGNOSTICS, WITHDRAW_STEPS } from './constants';
 
 export async function recoverBatchPool(
   options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
@@ -30,50 +36,97 @@ export async function recoverBatchPool(
   try {
     return await recoverPoolEntries(options);
   } catch (error) {
-    if (
-      !(error instanceof PaymentSessionError) ||
-      (error.code !== SESSION_CODES.UNVERIFIED &&
-        error.code !== SESSION_CODES.INVALID)
-    )
-      throw error;
+    if (!catalogRefusal(error)) throw error;
   }
   const discovered = await recoverJournalHints(options);
   try {
-    return await recoverPoolEntries(options);
-  } catch {
-    return discovered;
+    const results = await recoverPoolEntries(options);
+    const known = new Set(results.map((result) => result.channelId));
+    return [
+      ...results,
+      ...discovered.filter((result) => !known.has(result.channelId)),
+    ];
+  } catch (error) {
+    reportCatalogRefusal(options, error);
+    return [...discovered, failureFor(error)];
   }
 }
 
-async function journalHints(paths: BatchPoolPaths): Promise<BatchPaths[]> {
-  const entries = await readdir(
-    join(paths.directory, BATCH_POOL_FILES.channels),
-    { withFileTypes: true },
-  ).catch((error: unknown) => {
+function catalogRefusal(error: unknown): boolean {
+  if (error instanceof PrivateFileError || error instanceof SyntaxError)
+    return true;
+  return (
+    error instanceof PaymentSessionError &&
+    (error.code === SESSION_CODES.UNVERIFIED ||
+      error.code === SESSION_CODES.INVALID ||
+      error.code === SESSION_CODES.UNAVAILABLE)
+  );
+}
+
+async function journalHints(
+  paths: BatchPoolPaths,
+): Promise<{ hints: BatchPaths[]; failure?: BatchRecoveryResult }> {
+  const hints: BatchPaths[] = [paths.legacy];
+  try {
+    for (const entry of await readdir(
+      join(paths.directory, BATCH_POOL_FILES.channels),
+      { withFileTypes: true },
+    ))
+      if (entry.isDirectory() && /^[a-f0-9]+$/.test(entry.name))
+        hints.push(batchPoolChannelPaths(paths, entry.name));
+    return { hints };
+  } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      return [];
-    throw error;
-  });
-  const children = entries
-    .filter((entry) => entry.isDirectory() && /^[a-f0-9]+$/.test(entry.name))
-    .map((entry) => batchPoolChannelPaths(paths, entry.name));
-  return [paths.legacy, ...children];
+      return { hints };
+    return { hints, failure: failureFor(error) };
+  }
 }
 
 async function recoverJournalHints(
   options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
 ): Promise<BatchRecoveryResult[]> {
-  const results: BatchRecoveryResult[] = [];
-  for (const hint of await journalHints(options.paths)) {
+  const { hints, failure } = await journalHints(options.paths);
+  const results: BatchRecoveryResult[] = failure ? [failure] : [];
+  for (const hint of hints) {
     try {
       options.signal?.throwIfAborted();
       const result = await recoverBatchBuyer({ ...options, paths: hint });
       if (result) results.push(result);
     } catch (error) {
-      results.push(failureFor(error));
+      results.push(failureFor(error, await hintChannelId(hint)));
     }
   }
   return results;
+}
+
+async function hintChannelId(paths: BatchPaths): Promise<string> {
+  try {
+    return (await readBatchRecord(paths))?.channelId ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function reportCatalogRefusal(
+  options: Omit<BatchRecoveryOptions, 'paths'>,
+  error: unknown,
+) {
+  createDiagnostics({
+    component: BATCH_POOL_DIAGNOSTICS.component,
+    operation: BATCH_POOL_DIAGNOSTICS.operation,
+    phases: [BATCH_POOL_DIAGNOSTICS.phase],
+    codes: [...Object.values(SESSION_CODES), BATCH_POOL_DIAGNOSTICS.code],
+    sink: options.diagnostics,
+  })
+    .start()
+    .report({
+      phase: BATCH_POOL_DIAGNOSTICS.phase,
+      code:
+        error instanceof PaymentSessionError
+          ? error.code
+          : BATCH_POOL_DIAGNOSTICS.code,
+      cause: diagnosticCause(error),
+    });
 }
 
 function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {

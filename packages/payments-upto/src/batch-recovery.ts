@@ -12,6 +12,7 @@ import {
   type SessionCode,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
 import {
@@ -36,6 +37,7 @@ export interface BatchRecoveryOptions {
   rpc?: ReturnType<typeof createSolanaRpc>;
   now?: () => number;
   signal?: AbortSignal;
+  diagnostics?: DiagnosticSink;
   sleep?: (ms: number) => Promise<void>;
   policy?: Pick<PaymentSessionTerms, 'network' | 'mint'>;
 }

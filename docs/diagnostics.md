@@ -77,6 +77,11 @@ settings for its local payment-channel records.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
+  `catalog`: a channel catalog that still refuses after journal-hint
+  reconciliation records one `error` — the typed session code when the failure
+  carries one, otherwise `BATCH_POOL_CATALOG_REFUSED`. Channel identifiers and
+  error text are never kept; each channel's own result still reaches the caller.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

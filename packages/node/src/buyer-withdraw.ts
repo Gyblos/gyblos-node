@@ -17,6 +17,10 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { NODE_ERROR_CODES } from './constants';
+import {
+  createLocalDiagnostics,
+  loadLocalDiagnostics,
+} from './diagnostics-startup';
 import { NodeError } from './errors';
 import { roleSigner, type RoleConfig } from './roles';
 import { readGenesis, type GenesisReader } from './seller-chain';
@@ -45,25 +49,35 @@ export function buyerChainWithdraw(
         throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
       });
     try {
-      const { rpcUrl, mint } = role;
-      // Devnet only: this signs and spends fees from the buyer's wallet.
-      const served = await genesis(rpcUrl).catch(() => undefined);
-      if (served !== DEVNET_GENESIS)
-        throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
-      const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
-        () => {
-          throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
-        },
+      const diagnostics = createLocalDiagnostics(
+        process.env,
+        P2P_ROLES.BUYER,
+        await loadLocalDiagnostics(process.env).catch(() => ({})),
       );
-      const batch = await recoverBatchPool({
-        paths,
-        payer,
-        rpcUrl,
-        policy: { network: DEVNET, mint },
-        ...(batchRpc ? { rpc: batchRpc } : {}),
-      });
-      for (const result of batch) await report(result);
-      return batch;
+      try {
+        const { rpcUrl, mint } = role;
+        // Devnet only: this signs and spends fees from the buyer's wallet.
+        const served = await genesis(rpcUrl).catch(() => undefined);
+        if (served !== DEVNET_GENESIS)
+          throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
+        const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
+          () => {
+            throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
+          },
+        );
+        const batch = await recoverBatchPool({
+          paths,
+          payer,
+          rpcUrl,
+          diagnostics: diagnostics.write,
+          policy: { network: DEVNET, mint },
+          ...(batchRpc ? { rpc: batchRpc } : {}),
+        });
+        for (const result of batch) await report(result);
+        return batch;
+      } finally {
+        await diagnostics.close();
+      }
     } finally {
       await lock.release();
     }
