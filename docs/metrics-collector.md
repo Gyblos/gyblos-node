@@ -158,9 +158,12 @@ before it is uploaded.
 
 **When it uploads:**
 
-- Every release build uploads to `https://collector.gyblos.com/v1`. That covers
-  CLI builds with `GYBLOS_VERSION` and the packaged desktop app, which passes
-  its version to the buyer it runs.
+- Every release build uploads to its network's collector, `COLLECTOR_URLS` in
+  `@gyblos/config/collector`: `https://collector.gyblos.com/v1` for devnet and
+  `https://collector-mainnet.gyblos.com/v1` for mainnet. The seller passes its
+  configured network; the buyer uses devnet. That covers CLI builds with
+  `GYBLOS_VERSION` and the packaged desktop app, which passes its version to the
+  buyer it runs.
 - Receipts have no opt-out.
 - Observations are on by default. Set `GYBLOS_OBSERVATIONS=off` to stop sending
   them; the packaged desktop app passes this setting to its buyer.
