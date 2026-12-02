@@ -94,3 +94,9 @@ entonces tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se
 peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor. Las claves
 API no pueden cambiarlo. Para permitir un depósito nuevo, detén el comprador y ejecuta
 `gyblos buyer existing-channel off`. Definir un presupuesto de renovación con `gyblos buyer budget` también quita esta restricción.
+
+## Vista previa de la pasarela del comprador
+
+La pasarela está en desarrollo. En la rama de integración de la pasarela, `gyblos buyer gateway start` escucha en el puerto local 4034 y espera un comprador autenticado en el puerto 4031. Para usar el comprador de escritorio, añade `--upstream-port 4033`. Consulta el estado con `gyblos buyer gateway status`.
+
+Antes de compartir una clave delegada, explica que, si el cliente se desconecta después del envío, el comprador termina la solicitud y puede cobrar por la respuesta. Un pago incierto pausa la inferencia hasta que el propietario lo concilie localmente en **Conectar agentes → Revisar pagos**.

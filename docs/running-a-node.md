@@ -1252,13 +1252,22 @@ gyblos buyer gateway status [--json]
   connection is retried every 500 ms for up to 30 seconds. A buyer started with
   `gyblos buyer free` treats every caller as its owner and is refused.
 - On stop, the edge refuses new requests with 503 `GATEWAY_SHUTTING_DOWN`, waits
-  up to 90 seconds (`PAID_BUYER.drainMs`) for requests in flight, then closes
-  the remaining connections, removes its status file and releases its lock.
+  for dispatched buyer responses to end, then removes its status file and
+  releases its lock. Each dispatch has one total backstop of about 29 minutes. A
+  second stop signal forces the connections closed and can leave payments under
+  review.
 - `status` reads the status file and asks the running edge's `/healthz`; it
   prints `{"running":false}` or the port, the upstream port and whether the edge
   is ready. `/healthz` answers without a key and reveals no version or
   configuration. Stopping a gateway from another process is not supported:
   Windows has no signal one process can send another to stop it gracefully.
+- With a delegated key, the gateway forwards GET `/v1/models` and POST
+  `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
+  `/v1/responses`. It drops query strings and refuses browser origins. It
+  verifies the upstream every 30 seconds and on each new connection.
+  Disconnecting after dispatch does not cancel the buyer or its charge. Resolve
+  uncertain payments locally in **Connect agents → Review payments** before
+  further calls.
 - Every other path answers 404 `GATEWAY_NOT_FOUND` without contacting the buyer.
 - The lock (`buyer-gateway/gateway.lock`) and status file
   (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.

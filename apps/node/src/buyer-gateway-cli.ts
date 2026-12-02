@@ -23,7 +23,10 @@ export interface GatewayCliIo {
   err: Output;
   environment: Readonly<Record<string, string | undefined>>;
 }
-type Shutdown = () => { signalled: Promise<void>; dispose(): void };
+type Shutdown = (force: () => void) => {
+  signalled: Promise<void>;
+  dispose(): void;
+};
 
 const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--json]
        gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
@@ -103,7 +106,7 @@ async function start(
   } catch (error) {
     return fail(io, flags.json, startupCode(error));
   }
-  const stopping = shutdown();
+  const stopping = shutdown(gateway.force);
   io.err.write(`${GATEWAY_SHARING_NOTICE}\n`);
   io.out.write(
     flags.json

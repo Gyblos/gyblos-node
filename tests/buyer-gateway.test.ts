@@ -213,7 +213,7 @@ void test('invalid ports are refused before anything is created', async (t) => {
     { port: 70_000 },
     { upstreamPort: 0 },
     { port: 1.5 },
-    { timing: { drainMs: -1 } },
+    { timing: { backstopMs: -1 } },
   ])
     assert.equal(
       await startupCode(startBuyerGateway({ environment, ...options })),
@@ -230,7 +230,7 @@ void test('an idle gateway closes at once and stops listening', async (t) => {
     environment,
     port: 0,
     upstreamPort: upstream.port,
-    timing: { drainMs: 5_000 },
+    timing: { backstopMs: 5_000 },
   });
   const health = await fetch(`${gateway.url}/healthz`);
   await health.arrayBuffer();
@@ -244,7 +244,11 @@ void test('the gateway refuses ambiguous authority and forwards only the delegat
   const environment = await home(t);
   const upstream = await syntheticBuyer();
   defer(t, () => upstream.close());
-  const gateway = await startBuyerGateway({ environment, upstreamPort: upstream.port, port: 0 });
+  const gateway = await startBuyerGateway({
+    environment,
+    upstreamPort: upstream.port,
+    port: 0,
+  });
   defer(t, () => gateway.close());
   const key = 'gyb_' + 'A'.repeat(43);
   for (const [path, headers, status] of [
@@ -261,11 +265,22 @@ void test('the gateway refuses ambiguous authority and forwards only the delegat
   }
   assert.equal(upstream.received.length, 1);
   upstream.setHandler((_request, response, bytes) => {
-    response.writeHead(201, { 'content-type': 'text/event-stream', 'x-private': 'private' }).end(bytes);
+    response
+      .writeHead(201, {
+        'content-type': 'text/event-stream',
+        'x-private': 'private',
+      })
+      .end(bytes);
   });
   const body = Buffer.from([0, 10, 255, 13]);
   const response = await fetch(gateway.url + '/v1/messages?discard=true', {
-    method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json', 'x-gyblos-private': 'private' }, body,
+    method: 'POST',
+    headers: {
+      'x-api-key': key,
+      'content-type': 'application/json',
+      'x-gyblos-private': 'private',
+    },
+    body,
   });
   assert.equal(response.status, 201);
   assert.equal(response.headers.get('x-private'), null);
@@ -279,9 +294,79 @@ void test('the gateway refuses ambiguous authority and forwards only the delegat
   assert.equal(forwarded?.headers['x-api-key'], undefined);
   assert.equal(forwarded?.headers['x-gyblos-private'], undefined);
   upstream.setMode(UPSTREAM_MODES.FREE);
-  const unavailable = await fetch(gateway.url + '/v1/models', { headers: { 'x-api-key': key } });
+  const unavailable = await fetch(gateway.url + '/v1/models', {
+    headers: { 'x-api-key': key },
+  });
   assert.equal(unavailable.status, 503);
   assert.equal(upstream.forwarded().length, 1);
   const health = await fetch(gateway.url + '/healthz');
   assert.equal(health.status, 503);
+});
+
+void test('Responses errors after dispatch cannot trigger an automatic retry', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+    timing: { backstopMs: 200 },
+  });
+  defer(t, () => gateway.close());
+  for (const timeout of [false, true]) {
+    upstream.setHandler((request) => {
+      if (!timeout) request.socket.destroy();
+    });
+    const response = await fetch(gateway.url + '/v1/responses', {
+      method: 'POST',
+      headers: { 'x-api-key': 'gyb_' + 'A'.repeat(43) },
+      body: '{}',
+    });
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get('x-should-retry'), 'false');
+    assert.match(
+      await response.text(),
+      timeout ? /GATEWAY_UPSTREAM_TIMEOUT/ : /GATEWAY_UPSTREAM_FAILED/,
+    );
+  }
+  assert.equal(upstream.forwarded().length, 2);
+});
+
+void test('disconnecting a stream leaves the buyer running and shutdown waits for its end', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({
+    environment,
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  defer(t, () => gateway.close());
+  let finish: () => void = () => assert.fail('the stream has not started');
+  upstream.setHandler((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write('data: first\n\n');
+    finish = () => {
+      assert.equal(response.destroyed, false);
+      response.end('data: last\n\n');
+    };
+  });
+  const controller = new AbortController();
+  const stream = await fetch(gateway.url + '/v1/messages', {
+    signal: controller.signal,
+    method: 'POST',
+    headers: { 'x-api-key': 'gyb_' + 'A'.repeat(43) },
+    body: '{}',
+  });
+  await stream.body?.getReader().read();
+  controller.abort();
+  let stopped = false;
+  const closing = gateway.close().then(() => {
+    stopped = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(stopped, false);
+  finish();
+  await closing;
 });

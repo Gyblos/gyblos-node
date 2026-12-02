@@ -3,7 +3,9 @@ import type { ServerResponse } from 'node:http';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { chatApi, defaultChatApi } from '../chat-api';
+import { CHAT_ROUTES, PAID_BUYER } from '../constants';
 import {
+  GATEWAY_CODES,
   GATEWAY_HEADERS,
   GATEWAY_REPLIES,
   type GatewayCode,
@@ -20,7 +22,9 @@ export function replyGatewayError(
     return;
   }
   const policy = GATEWAY_REPLIES[code];
-  const api = chatApi(path) ?? defaultChatApi;
+  const api =
+    chatApi(path === CHAT_ROUTES.countTokens ? CHAT_ROUTES.messages : path) ??
+    defaultChatApi;
   const status =
     api.errorStatus?.(policy.status, policy.neverSent) ?? policy.status;
   const headers: Record<string, string> = {
@@ -30,7 +34,9 @@ export function replyGatewayError(
   if (policy.noRetry) headers[GATEWAY_HEADERS.noRetry] = 'false';
   if (policy.retryAfterSeconds !== undefined)
     headers[GATEWAY_HEADERS.retryAfter] = String(policy.retryAfterSeconds);
-  if (policy.close) response.shouldKeepAlive = false;
+  if (code === GATEWAY_CODES.UNAUTHORIZED)
+    headers['www-authenticate'] = PAID_BUYER.authScheme;
+  response.shouldKeepAlive = false;
   response.writeHead(status, headers).end(
     JSON.stringify(
       api.error({

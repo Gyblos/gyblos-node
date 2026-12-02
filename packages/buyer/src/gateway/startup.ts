@@ -98,7 +98,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
         listenGateway({
           port: settings.port,
           timing: settings.timing,
-          ready: () => true,
+          upstreamPort: settings.upstreamPort,
         }),
       GATEWAY_STARTUP_CODES.UNKNOWN,
     );
@@ -118,7 +118,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
       GATEWAY_STARTUP_CODES.STATE,
     );
   } catch (error) {
-    await listener?.close(0).catch(() => undefined);
+    await listener?.close().catch(() => undefined);
     await lock.release().catch(() => undefined);
     throw error;
   }
@@ -128,10 +128,11 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
     url: `http://${LOCALHOST}:${running.port}`,
     port: running.port,
     upstreamPort: settings.upstreamPort,
+    force: running.force,
     close() {
       closing ??= (async () => {
         let failed = false;
-        await running.close(settings.timing.drainMs);
+        await running.close();
         await unlink(layout.state).catch(() => {
           failed = true;
         });

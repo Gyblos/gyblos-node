@@ -6,6 +6,13 @@ import {
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 
+import { verifiedGatewaySocket } from '../gateway-connect';
+import { forwardGateway } from '../gateway-forward';
+import {
+  gatewayBody,
+  gatewayCredential,
+  gatewayPath,
+} from '../gateway-request';
 import {
   GATEWAY_CODES,
   GATEWAY_HEADERS,
@@ -15,11 +22,12 @@ import {
 } from './constants';
 import { replyGatewayError } from './errors';
 import { BuyerGatewayStartupError } from './startup-error';
+import { PROBE_OUTCOMES, probeUpstream } from './upstream';
 
 export interface GatewayListenerOptions {
   port: number;
   timing: GatewayTiming;
-  ready: () => boolean;
+  upstreamPort: number;
 }
 
 const asksHealth = (request: IncomingMessage) =>
@@ -29,20 +37,85 @@ const asksHealth = (request: IncomingMessage) =>
 function replyHealth(response: ServerResponse, ready: boolean) {
   response
     .writeHead(ready ? HTTP_STATUS.ok : HTTP_STATUS.serviceUnavailable, {
-      'content-type': GATEWAY_HEADERS.contentType,
       'cache-control': GATEWAY_HEADERS.cacheControl,
     })
-    .end(
-      JSON.stringify({
-        status: ready ? GATEWAY_HEALTH.ready : GATEWAY_HEALTH.unavailable,
-      }),
+    .end();
+}
+
+interface GatewayState {
+  stopping: boolean;
+  ready: boolean;
+  forceStop: AbortController;
+}
+
+async function handle(
+  options: GatewayListenerOptions,
+  state: GatewayState,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  const path = gatewayPath(request);
+  const health = asksHealth(request);
+  if (state.stopping)
+    return replyGatewayError(response, GATEWAY_CODES.SHUTTING_DOWN, path);
+  if (!path && !health)
+    return replyGatewayError(response, GATEWAY_CODES.NOT_FOUND);
+  if (request.headers.origin !== undefined)
+    return replyGatewayError(response, GATEWAY_CODES.BROWSER_REFUSED, path);
+  if (!path) return replyHealth(response, state.ready);
+  const key = gatewayCredential(request);
+  if (!key)
+    return replyGatewayError(response, GATEWAY_CODES.UNAUTHORIZED, path);
+  const body = await gatewayBody(request, options.timing.requestMs);
+  if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
+  if (!state.ready)
+    return replyGatewayError(response, GATEWAY_CODES.UPSTREAM_UNVERIFIED, path);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  response.once('close', abort);
+  let socket;
+  try {
+    socket = await verifiedGatewaySocket(
+      options.upstreamPort,
+      options.timing,
+      AbortSignal.any([controller.signal, state.forceStop.signal]),
     );
+  } finally {
+    response.off('close', abort);
+  }
+  if (typeof socket === 'string') {
+    if (!controller.signal.aborted) state.ready = false;
+    return replyGatewayError(response, socket, path);
+  }
+  if (response.destroyed || state.stopping || !state.ready) {
+    socket.destroy();
+    return replyGatewayError(
+      response,
+      state.stopping
+        ? GATEWAY_CODES.SHUTTING_DOWN
+        : GATEWAY_CODES.UPSTREAM_UNVERIFIED,
+      path,
+    );
+  }
+  await forwardGateway({
+    socket,
+    port: options.upstreamPort,
+    request,
+    response,
+    path,
+    key,
+    body,
+    timing: options.timing,
+  });
 }
 
 export async function listenGateway(options: GatewayListenerOptions) {
-  let stopping = false;
-  let inflight = 0;
-  let drained: (() => void) | undefined;
+  const state: GatewayState = {
+    stopping: false,
+    ready: true,
+    forceStop: new AbortController(),
+  };
+  const pending = new Set<Promise<void>>();
   const server = createServer(
     {
       maxHeaderSize: options.timing.maxHeaderBytes,
@@ -51,15 +124,11 @@ export async function listenGateway(options: GatewayListenerOptions) {
       keepAliveTimeout: options.timing.keepAliveMs,
     },
     (request, response) => {
-      inflight++;
-      response.once('close', () => {
-        inflight--;
-        if (inflight === 0) drained?.();
-      });
-      if (stopping)
-        return replyGatewayError(response, GATEWAY_CODES.SHUTTING_DOWN);
-      if (asksHealth(request)) return replyHealth(response, options.ready());
-      replyGatewayError(response, GATEWAY_CODES.NOT_FOUND);
+      const work = handle(options, state, request, response).catch(() =>
+        replyGatewayError(response, GATEWAY_CODES.INTERNAL),
+      );
+      pending.add(work);
+      void work.then(() => pending.delete(work));
     },
   );
   await new Promise<void>((resolve, reject) => {
@@ -82,21 +151,30 @@ export async function listenGateway(options: GatewayListenerOptions) {
     server.close();
     throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
   }
+  let verifying = false;
+  const check = setInterval(() => {
+    if (verifying) return;
+    verifying = true;
+    void probeUpstream(options.upstreamPort, options.timing.probeMs).then(
+      (outcome) => {
+        state.ready = outcome === PROBE_OUTCOMES.VERIFIED;
+        verifying = false;
+      },
+    );
+  }, options.timing.verifyMs);
   return {
     port: address.port,
-    async close(drainMs: number) {
-      stopping = true;
+    force() {
+      state.forceStop.abort();
+      server.closeAllConnections();
+    },
+    async close() {
+      state.stopping = true;
+      clearInterval(check);
       const closed = new Promise<void>((resolve) =>
         server.close(() => resolve()),
       );
-      if (inflight > 0)
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, drainMs);
-          drained = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
+      await Promise.all(pending);
       server.closeAllConnections();
       await closed;
     },
