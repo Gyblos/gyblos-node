@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
 import {
@@ -158,6 +160,8 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     return fail(io, flags.json, startupCode(error));
   }
   if (flags.json) io.out.write(`${JSON.stringify(current)}\n`);
+  else if (current.running === null)
+    io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
   else
     io.out.write(
@@ -171,6 +175,53 @@ export async function run(
   io: GatewayCliIo,
   shutdown: Shutdown = shutdownSignal,
 ): Promise<number> {
+  let failed = false;
+  let pending = 0;
+  let closed = false;
+  const disable = () => {
+    failed = true;
+  };
+  const stream = io.err;
+  const cleanup = () => {
+    if (closed && !pending && stream instanceof EventEmitter)
+      stream.off('error', disable);
+  };
+  if (stream instanceof EventEmitter) stream.on('error', disable);
+  const err: Output = {
+    write(text) {
+      if (failed || stream.writableNeedDrain) return;
+      try {
+        if (stream instanceof Writable) {
+          pending++;
+          try {
+            stream.write(text, (error) => {
+              if (error) disable();
+              pending--;
+              setImmediate(cleanup);
+            });
+          } catch {
+            pending--;
+            disable();
+          }
+        } else stream.write(text);
+      } catch {
+        disable();
+      }
+    },
+  };
+  try {
+    return await commandLine(args, { ...io, err }, shutdown);
+  } finally {
+    closed = true;
+    setImmediate(cleanup);
+  }
+}
+
+async function commandLine(
+  args: readonly string[],
+  io: GatewayCliIo,
+  shutdown: Shutdown,
+) {
   const [command, ...rest] = args;
   if (command === '--help' || command === '-h') {
     io.out.write(USAGE);

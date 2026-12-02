@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { LOCALHOST } from '@gyblos/config';
 
 import { GATEWAY_CODES, type GatewayTiming } from './gateway/constants';
-import { PROBE_OUTCOMES, probeUpstream } from './gateway/upstream';
+import { PROBE_OUTCOMES } from './gateway/upstream';
 
 function connect(port: number, timeoutMs: number, signal: AbortSignal) {
   return new Promise<
@@ -34,14 +34,14 @@ export async function verifiedGatewaySocket(
   port: number,
   timing: GatewayTiming,
   signal: AbortSignal,
+  verify: () => Promise<boolean>,
 ) {
   const deadline = performance.now() + timing.refusedHoldMs;
   while (!signal.aborted) {
     const socket = await connect(port, timing.probeMs, signal);
     if (typeof socket !== 'string') {
-      const outcome = await probeUpstream(port, timing.probeMs);
-      if (outcome === PROBE_OUTCOMES.VERIFIED && !socket.destroyed)
-        return socket;
+      const verified = await verify();
+      if (verified && !socket.destroyed) return socket;
       socket.destroy();
       return GATEWAY_CODES.UPSTREAM_UNVERIFIED;
     }

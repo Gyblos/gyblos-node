@@ -91,18 +91,42 @@ async function requireBuyer(settings: ReturnType<typeof gatewaySettings>) {
 
 export async function startBuyerGateway(options: BuyerGatewayOptions) {
   const diagnostics = gatewayDiagnostics(options);
-  const settings = gatewaySettings(options);
-  const layout = buyerGatewayLayout(options.environment);
+  try {
+    return await start(options, diagnostics);
+  } catch (error) {
+    diagnostics.lifecycle(
+      error instanceof BuyerGatewayStartupError
+        ? error.code
+        : GATEWAY_STARTUP_CODES.UNKNOWN,
+    );
+    throw error;
+  }
+}
+
+async function lockHome(
+  layout: ReturnType<typeof buyerGatewayLayout>,
+): Promise<ProcessLock> {
   await guardedStep(
     () => ensurePrivateDirectory(layout.root),
     GATEWAY_STARTUP_CODES.STATE,
   );
-  const lock: ProcessLock = await guardedStep(
+  return guardedStep(
     () => acquireProcessLock(layout.lock),
     GATEWAY_STARTUP_CODES.RUNNING,
   );
+}
+
+async function start(
+  options: BuyerGatewayOptions,
+  diagnostics: ReturnType<typeof gatewayDiagnostics>,
+) {
+  const settings = gatewaySettings(options);
+  const layout = buyerGatewayLayout(options.environment);
+  const lock = await lockHome(layout);
   let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
-  const state = gatewayStateFile(layout.state, settings.upstreamPort);
+  const state = gatewayStateFile(layout.state, settings.upstreamPort, () =>
+    diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
+  );
   try {
     await requireBuyer(settings);
     listener = await guardedStep(
@@ -125,14 +149,17 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
     const port = listener.port;
     await guardedStep(() => state.start(port), GATEWAY_STARTUP_CODES.STATE);
   } catch (error) {
-    diagnostics.lifecycle(
-      error instanceof BuyerGatewayStartupError
-        ? error.code
-        : GATEWAY_STARTUP_CODES.UNKNOWN,
-    );
     await state.stop();
-    await listener?.close().catch(() => undefined);
-    await lock.release().catch(() => undefined);
+    await listener
+      ?.close()
+      .catch(() =>
+        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.closeFailed),
+      );
+    await lock
+      .release()
+      .catch(() =>
+        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.releaseFailed),
+      );
     throw error;
   }
   diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.started);
