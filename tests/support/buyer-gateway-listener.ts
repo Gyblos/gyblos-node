@@ -33,23 +33,31 @@ export async function gatewayListenerFixture(
 export function stallFinalWrite(t: TestContext, port: number) {
   let stalled: ServerResponse | undefined;
   const originalWrite = ServerResponse.prototype.write;
-  t.mock.method(
-    ServerResponse.prototype,
-    'write',
-    function (this: ServerResponse, ...args: unknown[]) {
-      const value = Reflect.apply(originalWrite, this, args);
-      if (stalled || this.socket?.localPort !== port) return value;
-      stalled = this;
+  const originalEnd = ServerResponse.prototype.end;
+  const prototype = ServerResponse.prototype;
+  const writeDescriptor = Object.getOwnPropertyDescriptor(prototype, 'write');
+  const endDescriptor = Object.getOwnPropertyDescriptor(prototype, 'end');
+  prototype.write = new Proxy(originalWrite, {
+    apply(target, response: ServerResponse, args: unknown[]) {
+      const value = Reflect.apply(target, response, args);
+      if (stalled || response.socket?.localPort !== port) return value;
+      stalled = response;
       return false;
     },
-  );
-  const originalEnd = ServerResponse.prototype.end;
-  t.mock.method(
-    ServerResponse.prototype,
-    'end',
-    function (this: ServerResponse, ...args: unknown[]) {
-      return this === stalled ? this : Reflect.apply(originalEnd, this, args);
+  });
+  prototype.end = new Proxy(originalEnd, {
+    apply(target, response: ServerResponse, args: unknown[]) {
+      return response === stalled
+        ? response
+        : Reflect.apply(target, response, args);
     },
-  );
+  });
+  t.after(() => {
+    if (writeDescriptor)
+      Object.defineProperty(prototype, 'write', writeDescriptor);
+    else Reflect.deleteProperty(prototype, 'write');
+    if (endDescriptor) Object.defineProperty(prototype, 'end', endDescriptor);
+    else Reflect.deleteProperty(prototype, 'end');
+  });
   return () => stalled;
 }
