@@ -348,7 +348,8 @@ NodeId key signed them. It never vouches for owner identity, registration or
 availability, and clients re-verify everything. An index has no reason to store
 or log IP addresses, prompts, offers or payments.
 
-The reference base URL is `https://discovery.gyblos.com/v1`. All paths below are
+The reference base URLs are `https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet. All paths below are
 relative to the base URL. The client refuses redirects, so configure the exact
 base URL.
 
