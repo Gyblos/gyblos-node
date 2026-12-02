@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { address } from '@solana/kit';
 import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
 
 import { batchSessionPathsIn, PROTOCOL_FEE } from '@gyblos/config';
@@ -155,6 +156,15 @@ void test(
     );
     assert.equal(local.calls.includes('getSignaturesForAddress'), false);
     assert.equal(local.calls.includes('getAccountInfo'), true);
+    const warm = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(
+      await warm.status(opened.channelId, signal),
+      SESSION_STATES.OPEN,
+    );
     const request = {
       requestId: '12'.repeat(16),
       requestDigest: '34'.repeat(32),
@@ -168,6 +178,10 @@ void test(
     await buyer.acknowledge(request.requestId);
     assert.equal(vm.sends(), submitted);
     await local.snapshotAccount(opened.channelId);
+    const beforeClose = await vm.accountInfo(
+      address(opened.channelId),
+      vm.network,
+    );
     const settled = await seller.close();
     assert.equal(settled.chargedAtomic, '40');
     assert.equal(settled.refundedAtomic, '960');
@@ -176,6 +190,26 @@ void test(
       await observer.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    const afterClose = await vm.accountInfo(
+      address(opened.channelId),
+      vm.network,
+    );
+    assert.ok(beforeClose);
+    assert.ok(afterClose);
+    const beforeBytes = Buffer.from(beforeClose.data[0], 'base64');
+    const afterBytes = Buffer.from(afterClose.data[0], 'base64');
+    const changedWatermarks: number[] = [];
+    for (let index = 0; index + 8 <= beforeBytes.length; index++)
+      if (
+        beforeBytes.readBigUInt64LE(index) === 0n &&
+        afterBytes.readBigUInt64LE(index) === 40n
+      )
+        changedWatermarks.push(index);
+    assert.deepEqual(changedWatermarks.length, 1);
+    const watermark = changedWatermarks[0]!;
+    local.patchAccountData(opened.channelId, (data) => {
+      data.writeBigUInt64LE(40n, watermark);
+    });
     local.freezeAccount(opened.channelId);
     const racing = batchSessionObserver({
       ...base,
@@ -190,6 +224,28 @@ void test(
       await racing.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    local.calls.length = 0;
+    assert.equal(
+      await warm.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(local.calls.includes('getSignaturesForAddress'), true);
+    local.wrongFee(true);
+    const uncertain = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    await assert.rejects(uncertain.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    await assert.rejects(uncertain.status(opened.channelId, signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
+    local.wrongFee(false);
+    local.patchAccountData(opened.channelId, (data) => {
+      data.writeBigUInt64LE(0n, watermark);
+    });
     let releaseAccount!: () => void;
     let enteredAccount!: () => void;
     const entered = new Promise<void>((resolve) => {
@@ -214,19 +270,6 @@ void test(
     assert.ok(await fresh.settlement(opened.channelId));
     releaseAccount();
     assert.equal(await slowStatus, SESSION_STATES.CLOSED);
-    local.wrongFee(true);
-    const uncertain = batchSessionObserver({
-      ...base,
-      terms,
-      paths: sellerPaths,
-    });
-    await assert.rejects(uncertain.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    await assert.rejects(uncertain.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    local.wrongFee(false);
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
     local.hideOriginal(false);

@@ -156,6 +156,16 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     snapshotAccount: async (id: string) => {
       snapshots.set(id, await vm.accountInfo(address(id), vm.network));
     },
+    patchAccountData: (id: string, patch: (data: Buffer) => void) => {
+      const found = snapshots.get(id);
+      assert.ok(found);
+      const data = Buffer.from(found.data[0], 'base64');
+      patch(data);
+      snapshots.set(id, {
+        ...found,
+        data: [data.toString('base64'), 'base64'],
+      });
+    },
     freezeAccount: (id: string) => {
       frozen.add(id);
     },

@@ -220,17 +220,11 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
-        const proven = state.provenOpening === openingProofKey(current.record);
         if (!(await originalLanded(state, current, true)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
-        if (!proven) {
-          try {
-            if (await settlement(state, current)) return SESSION_STATES.CLOSED;
-          } catch (error) {
-            if (state.provenOpening === openingProofKey(current.record))
-              delete state.provenOpening;
-            throw error;
-          }
+        if (String(found.settlement.settled) !== '0') {
+          if (await settlement(state, current)) return SESSION_STATES.CLOSED;
+          return sessionFail(SESSION_CODES.UNVERIFIED);
         }
         if (state.provenSettlement === openingProofKey(current.record))
           return SESSION_STATES.CLOSED;
