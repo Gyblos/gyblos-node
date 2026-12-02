@@ -13,12 +13,17 @@ import {
 
 import { sessionRig } from './support/batch-session';
 
-async function openGeneration(uncertain = false) {
+async function openGeneration(uncertain = false, declined = false) {
   const rig = await sessionRig();
   try {
     await rig.open();
     await rig.serve(1, '40');
-    if (uncertain) await rig.buyer.begin(rig.request(2));
+    if (uncertain || declined) await rig.buyer.begin(rig.request(2));
+    if (declined)
+      await rig.buyer.releaseDeclined!(
+        rig.buyer.snapshot().channelId!,
+        rig.request(2),
+      );
     const previous = await readFile(rig.buyerOptions.paths.state, 'utf8');
     const channelId = rig.buyer.snapshot().channelId!;
     return {
@@ -83,4 +88,12 @@ void test('an uncertain request keeps its open generation from being retired', a
     code: SESSION_CODES.UNVERIFIED,
   });
   assert.equal(await readFile(options.paths.state, 'utf8'), previous);
+});
+
+void test('a verified no-charge refusal does not keep its open generation from being retired', async () => {
+  const { options } = await openGeneration(false, true);
+  await renewBatchSession(options);
+  const stored = await inspectBatchSession(options.paths);
+  assert.equal(stored?.priorSpentAtomic, '40');
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
 });

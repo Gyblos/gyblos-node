@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { batchSessionPathsIn } from '@gyblos/config';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -13,13 +14,21 @@ import { batchQuote } from './support/batch-quote';
 const SINGLE = {};
 const POOL = {
   session: { totalDepositAtomic: '2' },
-  routing: { allowPinnedFallback: true },
+  routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
 };
-const prices = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
+const prices = {
+  inputAtomicPerMtok: '1000000000000',
+  outputAtomicPerMtok: '1000000000000',
+};
 
 async function market(
   order: string[],
-  options: { failures?: Set<string>; refused?: string[] } = {},
+  options: {
+    failures?: Set<string>;
+    refused?: string[];
+    configPin?: string;
+    pricier?: string;
+  } = {},
 ) {
   const { quote } = await batchQuote();
   const refused = new Set(options.refused ?? ['A']);
@@ -28,13 +37,20 @@ async function market(
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),
     async select(excluded, _signal, policy) {
-      selections.push(policy.pinnedNodeId);
-      const nodeId = policy.pinnedNodeId
-        ? excluded.has(policy.pinnedNodeId) ||
-          options.failures?.has(policy.pinnedNodeId)
-          ? undefined
-          : policy.pinnedNodeId
-        : order.find((id) => !excluded.has(id) && !options.failures?.has(id));
+      const pinned =
+        'pinnedNodeId' in policy ? policy.pinnedNodeId : options.configPin;
+      selections.push(pinned);
+      const usable = (id: string) =>
+        !excluded.has(id) &&
+        !options.failures?.has(id) &&
+        (id !== options.pricier ||
+          BigInt(policy.priceCeilings.inputAtomicPerMtok) >
+            BigInt(quote.offer.prices.inputAtomicPerMtok));
+      const nodeId = pinned
+        ? usable(pinned)
+          ? pinned
+          : undefined
+        : order.find(usable);
       if (!nodeId) throw new Error('No seller');
       return { nodeId, quote };
     },
@@ -218,4 +234,29 @@ void test('a channel found settled early during the final reuse check refuses th
       error.nodeId === quote.offer.nodeId,
   );
   await checkReusableChannel(quote, signal);
+});
+
+void test('a soft pool pin with no funded alternative still moves away from the configured pin', async () => {
+  const { ports, paid } = await market(['A', 'B'], { configPin: 'A' });
+  const routed = retiring.refusals({}, POOL, async () => []).route(ports);
+  assert.equal((await run(routed, 'A'))?.result, 'B');
+  assert.deepEqual(paid, ['A', 'B']);
+});
+
+void test('a pool retirement never moves to a pricier seller unless higher-price fallback is allowed', async () => {
+  for (const [allowHigherPriceFallback, expected] of [
+    [false, 'A'],
+    [true, 'B'],
+  ] as const) {
+    const { ports } = await market(['A', 'B'], { pricier: 'B' });
+    const config = {
+      ...POOL,
+      routing: parseBuyerRoutingPolicy({
+        allowPinnedFallback: true,
+        allowHigherPriceFallback,
+      }),
+    };
+    const routed = retiring.refusals({}, config, async () => []).route(ports);
+    assert.equal((await run(routed))?.result, expected);
+  }
 });
