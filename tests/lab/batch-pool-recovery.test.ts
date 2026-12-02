@@ -1,13 +1,16 @@
 // Checks real pooled batch recovery and financial credit; no seller remains running during recovery.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import {
+  BATCH_POOL_FILES,
+  batchPoolChannelPaths,
   batchPoolPathsIn,
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
+import { WITHDRAW_STEPS } from '@gyblos/payments-upto';
 import {
   createBatchBuyer,
   createBatchSeller,
@@ -17,7 +20,11 @@ import {
   recoverBatchPool,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
@@ -244,4 +251,157 @@ void test('pool recovery reconciles a journal from the chain when the catalog cl
     committedAtomic: '0',
     availableAtomic: '2000',
   });
+});
+
+void test('pool recovery reconciles journals from the chain when the catalog file is corrupt', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  rig.grace();
+  const channelId = rig.financial.buyer.snapshot().channelId;
+  const records: DiagnosticRecord[] = [];
+  const recover = () =>
+    recoverBatchPool({
+      ...rig.options,
+      paths,
+      diagnostics: (record) => {
+        records.push(record);
+      },
+    });
+  const settled = (results: Awaited<ReturnType<typeof recover>>) =>
+    results.some(
+      (result) =>
+        result.channelId === channelId &&
+        result.settlement?.refundedAtomic === '1000',
+    );
+  await writeFile(paths.state, 'not-json');
+  const corrupt = await recover();
+  assert.ok(settled(corrupt));
+  assert.ok(
+    corrupt.some(
+      (result) =>
+        result.step === WITHDRAW_STEPS.FAILED &&
+        result.channelId === '' &&
+        result.failure === SESSION_CODES.UNAVAILABLE,
+    ),
+  );
+  assert.ok(
+    records.some(
+      (record) =>
+        record.phase === 'catalog' &&
+        record.code === 'BATCH_POOL_CATALOG_REFUSED',
+    ),
+  );
+  records.length = 0;
+  await writeFile(paths.state, JSON.stringify({ version: 0, entries: [] }));
+  const invalid = await recover();
+  assert.ok(settled(invalid));
+  assert.ok(
+    invalid.some(
+      (result) =>
+        result.step === WITHDRAW_STEPS.FAILED &&
+        result.channelId === '' &&
+        result.failure === SESSION_CODES.INVALID,
+    ),
+  );
+  assert.ok(
+    records.some(
+      (record) =>
+        record.phase === 'catalog' && record.code === SESSION_CODES.INVALID,
+    ),
+  );
+});
+
+void test('pool recovery reconciles healthy journals when a pooled journal is corrupt', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const options = {
+    paths,
+    totalDepositAtomic: '2000',
+    now: rig.options.now,
+    backend: async (child: typeof rig.options.paths) =>
+      openBatchBuyerBackend({
+        ...rig.options,
+        paths: child,
+      }),
+  };
+  const pool = await openBatchBuyerPool(options);
+  await pool.allocate({
+    ...rig.financial.terms,
+    sellerNodeId: '56'.repeat(32),
+  });
+  await pool.dispose();
+  await writeFile(
+    batchPoolChannelPaths(paths, '56'.repeat(32)).state,
+    'corrupt',
+  );
+  rig.grace();
+  const results = await recoverBatchPool({ ...rig.options, paths });
+  assert.equal(results.length, 3);
+  assert.ok(
+    results.some((result) => result.settlement?.refundedAtomic === '1000'),
+  );
+  assert.equal(
+    results.filter((result) => result.step === WITHDRAW_STEPS.FAILED).length,
+    2,
+  );
+});
+
+void test('pool recovery reports the catalog refusal when every journal is gone', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const options = {
+    paths,
+    totalDepositAtomic: '2000',
+    now: rig.options.now,
+    backend: async (child: typeof rig.options.paths) =>
+      openBatchBuyerBackend({
+        ...rig.options,
+        paths: child,
+      }),
+  };
+  const pool = await openBatchBuyerPool(options);
+  await pool.allocate({
+    ...rig.financial.terms,
+    sellerNodeId: '56'.repeat(32),
+  });
+  await pool.dispose();
+  await unlink(rig.options.paths.state);
+  await unlink(batchPoolChannelPaths(paths, '56'.repeat(32)).state);
+  const results = await recoverBatchPool({ ...rig.options, paths });
+  assert.equal(results.length, 1);
+  assert.equal(results[0]!.step, WITHDRAW_STEPS.FAILED);
+  assert.equal(results[0]!.failure, SESSION_CODES.UNVERIFIED);
+  assert.equal(results[0]!.channelId, '');
+});
+
+void test('pool recovery names the journal a hint cannot bind', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const channelId = rig.financial.buyer.snapshot().channelId;
+  await writeFile(paths.state, 'not-json');
+  const results = await recoverBatchPool({
+    ...rig.options,
+    paths,
+    payer: rig.financial.vm.feePayer,
+  });
+  assert.equal(results.length, 2);
+  assert.equal(results[0]!.channelId, channelId);
+  assert.equal(results[0]!.failure, SESSION_CODES.BINDING);
+});
+
+void test('pool recovery still reconciles the legacy journal when channel enumeration fails', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  rig.grace();
+  await writeFile(paths.state, 'not-json');
+  await writeFile(join(paths.directory, BATCH_POOL_FILES.channels), 'x');
+  const results = await recoverBatchPool({ ...rig.options, paths });
+  assert.equal(results.length, 3);
+  assert.ok(
+    results.some((result) => result.settlement?.refundedAtomic === '1000'),
+  );
+  assert.equal(
+    results.filter((result) => result.step === WITHDRAW_STEPS.FAILED).length,
+    2,
+  );
 });
