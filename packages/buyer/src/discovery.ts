@@ -315,7 +315,6 @@ export async function discoverBuyerSellers(
       } else if (trusted.owner === entry.catalog.owner)
         await rememberVerified(remembered, entry, trusted, now());
     }
-    await flush();
     signal.throwIfAborted();
     const drawn =
       config.discovery.open && options.openRelay

@@ -144,3 +144,38 @@ void test('cancellation during configured verification still persists later veri
     await home.close();
   }
 });
+
+void test('mixed configured and open evidence commits one replay batch', async () => {
+  const home = await discoveryHome();
+  const configured = await discoveryRun();
+  const open = await discoveryRun();
+  try {
+    const observeMany = home.state.observeMany.bind(home.state);
+    let batches = 0;
+    home.state.observeMany = async (
+      ...args: Parameters<typeof observeMany>
+    ) => {
+      batches += 1;
+      return observeMany(...args);
+    };
+    await discoverBuyerSellers(
+      {
+        ...configured.config,
+        identity: { rpcUrl: 'https://rpc.test' },
+        discovery: { ...configured.config.discovery, open: true },
+      },
+      home.state,
+      {
+        fetch: async () => discoveryResponse([configured.entry, open.entry]),
+        now: configured.context.now,
+        openRelay: 'iroh://relay.test',
+        verifyIdentity: async () => true,
+      },
+    );
+    assert.equal(batches, 1);
+  } finally {
+    await configured.wire.close();
+    await open.wire.close();
+    await home.close();
+  }
+});
