@@ -38,6 +38,8 @@ export interface ServiceRole {
   label: string;
   description: string;
   start: readonly string[];
+  stopTimeoutSeconds: number;
+  repeatStop: boolean;
   baselineBytes: number;
   environmentFile: keyof ReturnType<typeof homeLayout>['files'];
   logFile: keyof ReturnType<typeof homeLayout>['files'];
@@ -165,7 +167,7 @@ function systemdUnit(input: ServiceInput, role: ServiceRole) {
     `Environment=${quoted(`PATH=${run.path}`)}`,
     `ExecStart=${quoted(executable!)} ${args.join(' ')}`,
     'KillSignal=SIGINT',
-    `TimeoutStopSec=${SERVICE.stopTimeoutSeconds}`,
+    `TimeoutStopSec=${role.stopTimeoutSeconds}`,
     'Restart=on-failure',
     `RestartSec=${SERVICE.restartSeconds}`,
     `CPUQuota=${input.cpuQuota}`,
@@ -233,7 +235,7 @@ function launchAgent(input: ServiceInput, role: ServiceRole) {
     '  <key>ThrottleInterval</key>',
     `  <integer>${SERVICE.restartSeconds}</integer>`,
     '  <key>ExitTimeOut</key>',
-    `  <integer>${SERVICE.stopTimeoutSeconds}</integer>`,
+    `  <integer>${role.stopTimeoutSeconds}</integer>`,
     '  <key>StandardOutPath</key>',
     `  ${plistString(input.logFile)}`,
     '  <key>StandardErrorPath</key>',

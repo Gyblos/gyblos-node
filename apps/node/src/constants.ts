@@ -85,6 +85,8 @@ export const SELLER_SERVICE = {
   label: SERVICE.label,
   description: SERVICE.description,
   start: SERVICE.start,
+  stopTimeoutSeconds: SERVICE.stopTimeoutSeconds,
+  repeatStop: true,
   baselineBytes: SERVICE.sellerBaselineBytes,
   environmentFile: 'sellerEnvironment',
   logFile: 'serviceLog',

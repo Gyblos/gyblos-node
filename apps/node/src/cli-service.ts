@@ -341,7 +341,12 @@ async function restart(
     const [stop, ...start] = location.restart;
     await system.run(stop!);
     try {
-      await waitForAgentUnload(system, `gui/${uid}/${role.label}`);
+      await waitForAgentUnload(
+        system,
+        `gui/${uid}/${role.label}`,
+        undefined,
+        role,
+      );
       await runAll(start, system, output);
     } catch {
       // Service paths never contain quotes (UNSAFE_PATH), so single quotes keep a home with spaces whole.

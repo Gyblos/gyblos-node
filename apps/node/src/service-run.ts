@@ -28,16 +28,19 @@ import { pipeName, taskName } from './service-windows';
 // Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
 export function requestStop(
   pipe: string,
-  timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
-    SERVICE.secondMs,
+  timeoutMs?: number,
   role: ServiceRole = SELLER_SERVICE,
 ) {
   return new Promise<boolean>((done, fail) => {
     const socket = connect(pipe);
-    const timer = setTimeout(() => {
-      socket.destroy();
-      fail(new Error(`the ${role.name} did not stop in time`));
-    }, timeoutMs);
+    const timer = setTimeout(
+      () => {
+        socket.destroy();
+        fail(new Error(`the ${role.name} did not stop in time`));
+      },
+      timeoutMs ??
+        (role.stopTimeoutSeconds + SERVICE.restartSeconds) * SERVICE.secondMs,
+    );
     socket.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       if (error.code === 'ENOENT') done(false);
@@ -138,10 +141,12 @@ class Supervisor {
     if (!child || child.exitCode !== null) return;
     const send = () => child.send(STOP_MESSAGE, () => undefined);
     send();
-    const resend = setInterval(send, STOP_RESEND_MS);
+    const resend = this.role.repeatStop
+      ? setInterval(send, STOP_RESEND_MS)
+      : undefined;
     const kill = setTimeout(
       () => child.kill(),
-      SERVICE.stopTimeoutSeconds * SERVICE.secondMs,
+      this.role.stopTimeoutSeconds * SERVICE.secondMs,
     );
     child.once('exit', () => {
       clearInterval(resend);
