@@ -241,6 +241,23 @@ void test(
       SESSION_STATES.CLOSED,
     );
     assert.equal(local.calls.includes('getSignaturesForAddress'), true);
+    local.hideReceipts(true);
+    const unproven = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    const hidden = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(await hidden.opening(JSON.parse(payload)), true);
+    for (const unsettled of [unproven, unproven, hidden, hidden])
+      await assert.rejects(unsettled.status(opened.channelId, signal), {
+        code: SESSION_CODES.UNVERIFIED,
+      });
+    local.hideReceipts(false);
     local.wrongFee(true);
     const uncertain = batchSessionObserver({
       ...base,
@@ -315,6 +332,38 @@ void test(
       await cold.status(opened.channelId, signal),
       SESSION_STATES.CLOSED,
     );
+    const concurrent = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    let releaseReceipt!: () => void;
+    let enteredReceipt!: () => void;
+    const receiptEntered = new Promise<void>((resolve) => {
+      enteredReceipt = resolve;
+    });
+    local.beforeReceiptRead(
+      () =>
+        new Promise<void>((resolve) => {
+          enteredReceipt();
+          releaseReceipt = resolve;
+        }),
+    );
+    const scanning = concurrent.status(opened.channelId, signal);
+    await Promise.race([
+      receiptEntered,
+      scanning.then(
+        () => assert.fail('status completed before the receipt read hook'),
+        (error) => assert.fail(error),
+      ),
+    ]);
+    local.beforeReceiptRead(async () => {});
+    assert.equal(
+      await concurrent.status(opened.channelId, signal),
+      SESSION_STATES.CLOSED,
+    );
+    releaseReceipt();
+    assert.equal(await scanning, SESSION_STATES.CLOSED);
     const interrupted = batchSessionObserver({
       ...base,
       terms,

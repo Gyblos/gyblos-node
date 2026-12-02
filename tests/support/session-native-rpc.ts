@@ -17,6 +17,8 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongFee = false;
   let incomplete = false;
   let failReceipts = false;
+  let hideReceipts = false;
+  let beforeReceipt: () => Promise<void> = async () => {};
   let loseSendReply = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
   const snapshots = new Map<
@@ -132,7 +134,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
               ? null
               : { ...found, transaction: [wire, 'base64'] };
           }
+          await beforeReceipt();
           if (failReceipts) throw new Error('Synthetic receipt read failed');
+          if (hideReceipts) return null;
           if (!wrongFee) return found;
           return {
             ...found,
@@ -191,6 +195,12 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     },
     failReceipts: (value: boolean) => {
       failReceipts = value;
+    },
+    hideReceipts: (value: boolean) => {
+      hideReceipts = value;
+    },
+    beforeReceiptRead: (handler: () => Promise<void>) => {
+      beforeReceipt = handler;
     },
   };
 }
