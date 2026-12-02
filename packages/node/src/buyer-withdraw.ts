@@ -10,11 +10,13 @@ import {
   type BatchRecoveryResult,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
   ensurePrivatePaymentPaths,
 } from '@gyblos/runtime/private-file';
 
+import { buyerWithdrawDiagnostics } from './buyer-withdraw-diagnostics';
 import { NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
 import { roleSigner, type RoleConfig } from './roles';
@@ -41,41 +43,47 @@ export async function buyerWithdrawPolicy(
 export function buyerChainWithdraw(
   genesis: GenesisReader = readGenesis,
   batchRpc?: BatchRecoveryOptions['rpc'],
+  diagnostics?: DiagnosticSink,
 ): (
   role: RoleConfig,
   report: (result: BuyerWithdrawalResult) => Promise<void>,
 ) => Promise<BuyerWithdrawalResult[]> {
-  return async (inputRole, report) => {
-    const role = { ...inputRole };
-    if (role.role !== P2P_ROLES.BUYER)
-      throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
-    const paths = batchPoolPathsIn(process.env);
-    const lock = await ensurePrivatePaymentPaths({
-      directory: paths.directory,
-      lock: paths.runtimeLock,
-    })
-      .then(() => acquireProcessLock(paths.runtimeLock))
-      .catch(() => {
-        throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
-      });
-    try {
-      const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
-      const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
-        () => {
-          throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
-        },
-      );
-      const batch = await recoverBatchPool({
-        paths,
-        payer,
-        rpcUrl,
-        policy,
-        ...(batchRpc ? { rpc: batchRpc } : {}),
-      });
-      for (const result of batch) await report(result);
-      return batch;
-    } finally {
-      await lock.release();
-    }
-  };
+  const channel = buyerWithdrawDiagnostics(diagnostics);
+  return async (inputRole, report) =>
+    channel(async (reportFailure) => {
+      const role = { ...inputRole };
+      if (role.role !== P2P_ROLES.BUYER)
+        throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
+      const paths = batchPoolPathsIn(process.env);
+      const lock = await ensurePrivatePaymentPaths({
+        directory: paths.directory,
+        lock: paths.runtimeLock,
+      })
+        .then(() => acquireProcessLock(paths.runtimeLock))
+        .catch(() => {
+          throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
+        });
+      try {
+        const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
+        const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
+          () => {
+            throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
+          },
+        );
+        const batch = await recoverBatchPool({
+          paths,
+          payer,
+          rpcUrl,
+          policy,
+          ...(batchRpc ? { rpc: batchRpc } : {}),
+        });
+        for (const result of batch) {
+          if (result.failure !== null) reportFailure(result);
+          await report(result);
+        }
+        return batch;
+      } finally {
+        await lock.release();
+      }
+    });
 }

@@ -18,6 +18,15 @@ the buyer's runtime lock, then the catalog lock, then one channel lock. A
 running buyer is refused. Recovery signs control transactions and spends buyer
 fees.
 
+A failed run names the boundary that stopped it, followed by the payment-session
+code: `PAID_WITHDRAW_JOURNAL` for the local payment journal,
+`PAID_WITHDRAW_OPENING` for original-opening verification,
+`PAID_WITHDRAW_OBSERVATION` for finalized chain evidence and
+`PAID_WITHDRAW_SIGNING` for a withdrawal that could not be signed or sent. Each
+channel's JSON line reports the same boundary in `failurePhase`, and the run
+writes a content-free record to the buyer diagnostics log (see
+[diagnostics](diagnostics.md)).
+
 Opening checkpoints retain the exact SDK message before each payer signature,
 then its verified signature. Restarting reuses the original salt, blockhash,
 channel and zero voucher; it does not create a replacement deposit. Control

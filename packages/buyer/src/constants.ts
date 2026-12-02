@@ -4,6 +4,7 @@ import { ROLE_FILES, TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
@@ -194,6 +195,16 @@ export const PAID_WITHDRAW_CODES = {
     'PAID_WITHDRAW_REFUSED: a journaled channel is not this buyer’s with its terms; nothing was signed for it',
   FAILED:
     'PAID_WITHDRAW_FAILED: a channel’s step failed (see its failure code); the others went on, run again later',
+  PHASES: {
+    [WITHDRAW_PHASES.POOL]:
+      'PAID_WITHDRAW_JOURNAL: the buyer’s local payment journal refused the channel; stop the paid buyer and check the buyer home, then run again',
+    [WITHDRAW_PHASES.OPENING]:
+      'PAID_WITHDRAW_OPENING: a channel’s original opening could not be verified; check the buyer home’s payment records and the RPC, then run again',
+    [WITHDRAW_PHASES.OBSERVATION]:
+      'PAID_WITHDRAW_OBSERVATION: the chain could not provide the evidence a step needs; check the RPC, then run again',
+    [WITHDRAW_PHASES.WITHDRAWAL]:
+      'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
+  },
 } as const;
 // A deposit ceiling of zero: a free quote, or a selection.json that buys nothing.
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
