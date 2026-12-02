@@ -74,11 +74,8 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'the discovery index did not report its time quickly; check the connection and run doctor again',
 };
 
-export const feePayerSol = (network: SolanaNetwork | undefined) =>
-  network ? solFunding(network) : { sol: 'SOL', faucet: undefined };
-
 function feePayerHints(network: SolanaNetwork | undefined) {
-  const { sol, faucet } = feePayerSol(network);
+  const { sol, faucet } = solFunding(network);
   return {
     [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]: `this seller has no payment keys yet: run \`gyblos setup --role seller --mint <mint>\` again (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with ${sol}`,
     [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]: `fund the fee payer with ${sol} and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one`,

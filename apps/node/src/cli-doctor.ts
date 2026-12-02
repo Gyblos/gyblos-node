@@ -11,8 +11,8 @@ import {
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import { issueLine, urlOrigin } from './cli-format';
-import { codeHint, feePayerSol } from './cli-hints';
-import { commandsFor } from './cli-next';
+import { codeHint } from './cli-hints';
+import { commandsFor, solFunding } from './cli-next';
 import { discoverySettings } from './seller-home';
 
 const STATUS_COLUMN = 4;
@@ -73,7 +73,7 @@ export async function doctor(
     stdout(`  owner   ${report.seller.owner}\n`);
     if (report.seller.feePayer)
       stdout(
-        `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${feePayerSol(network).sol} first)\n`,
+        `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${solFunding(network).sol} first)\n`,
       );
   }
   if (report.offers) {

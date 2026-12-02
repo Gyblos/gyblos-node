@@ -3,9 +3,9 @@
 import { RUN_MODES, type RunMode } from '@gyblos/config';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
-export const FAUCET = 'https://faucet.solana.com, choose devnet';
+const FAUCET = 'https://faucet.solana.com, choose devnet';
 
-export const solFunding = (network: SolanaNetwork) =>
+export const solFunding = (network: SolanaNetwork | undefined) =>
   network === SOLANA_NETWORKS.DEVNET
     ? { sol: 'devnet SOL', faucet: FAUCET }
     : { sol: 'SOL', faucet: undefined };
@@ -42,7 +42,7 @@ export function nextStep(
   listing: Listing,
   owner: string,
   mode: RunMode,
-  network: SolanaNetwork,
+  network: SolanaNetwork | undefined,
 ): string | undefined {
   const register = `\`${sellerCommand(mode, 'seller register')}\``;
   const { sol, faucet } = solFunding(network);

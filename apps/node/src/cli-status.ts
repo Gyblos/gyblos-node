@@ -297,8 +297,7 @@ const nextFor = (
   owner: string,
   output: Pick<StatusOutput, 'env'>,
   discovery: Awaited<ReturnType<typeof discoverySettings>>,
-) =>
-  discovery && nextStep(listing, owner, runMode(output.env), discovery.network);
+) => nextStep(listing, owner, runMode(output.env), discovery?.network);
 
 export async function statusCommand(
   options: { online: boolean },
