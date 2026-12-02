@@ -8,7 +8,6 @@ import {
   batchPoolPathsIn,
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
-import { WITHDRAW_STEPS } from '@gyblos/payments-upto';
 import {
   createBatchBuyer,
   createBatchSeller,
@@ -18,10 +17,7 @@ import {
   recoverBatchPool,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import {
-  SESSION_CODES,
-  type PaymentSessionTerms,
-} from '@gyblos/protocol/payment-session';
+import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
@@ -136,7 +132,7 @@ void test('pool does not credit a native refund whose final proof is temporarily
   });
 });
 
-void test('pool recovery reaches the chain when a renewed journal fails catalog import', async (t) => {
+void test('pool recovery reaches the chain when a renewed journal carries prior spend', async (t) => {
   const rig = await batchRecoveryRig(t);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
   const service = await createBatchSeller(rig.financial.sellerOptions);
@@ -174,12 +170,9 @@ void test('pool recovery reaches the chain when a renewed journal fails catalog 
   await buyer.dispose();
   await seller.dispose();
   const results = await recoverBatchPool({ ...rig.options, paths });
-  assert.equal(results.length, 2);
+  assert.equal(results.length, 1);
   assert.equal(results[0]!.channelId, settled.channelId);
   assert.deepEqual(results[0]!.settlement, settled);
-  assert.equal(results[1]!.step, WITHDRAW_STEPS.FAILED);
-  assert.equal(results[1]!.failure, SESSION_CODES.UNVERIFIED);
-  assert.equal(results[1]!.channelId, '');
   const journal = JSON.parse(await readFile(rig.options.paths.state, 'utf8'));
   assert.equal(journal.state, 'closed');
   assert.equal(journal.settlement.transaction, settled.transaction);

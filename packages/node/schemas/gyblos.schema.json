@@ -189,7 +189,7 @@
           "type": "boolean"
         },
         "url": {
-          "description": "Discovery index base URL (default https://discovery.gyblos.com/v1).",
+          "description": "Discovery index base URL (default https://discovery.gyblos.com/v1 on devnet, https://discovery-mainnet.gyblos.com/v1 on mainnet).",
           "type": "string",
           "maxLength": 2048,
           "pattern": "^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]{1,5})?)(/[^\\s?#@]*)?$"

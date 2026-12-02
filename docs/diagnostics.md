@@ -82,6 +82,17 @@ settings for its local payment-channel records.
   reconciliation records one `error` — the typed session code when the failure
   carries one, otherwise `BATCH_POOL_CATALOG_REFUSED`. Channel identifiers and
   error text are never kept; each channel's own result still reaches the caller.
+- **Buyer paid withdrawal.** Component `buyer-withdraw`, operation `withdraw`: a
+  `pnpm buyer:withdraw:paid` run records each channel row that carries a failure
+  code and the run's own thrown failure. The phase names the boundary that
+  refused: `setup` (role, lock and network checks), `pool` (local journal
+  accounting), `opening` (original-opening verification), `observation`
+  (finalized chain evidence) or `withdrawal` (signing and sending). Codes come
+  only from the session and node catalogs; unknown failures record
+  `BUYER_WITHDRAW_FAILED`. Channel-level refusals (`PAYMENT_SESSION_INVALID`,
+  `_BINDING`, `_BUSY`, `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`.
+  The printed per-channel JSON reports the same boundary in `failurePhase`; the
+  record itself holds no channel, wallet or endpoint values.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

@@ -19,6 +19,7 @@ import { PROGRAMS, REGISTRATION_DEFAULTS } from '@gyblos/identity/constants';
 import {
   DEVNET_IDENTITY_REGISTRY,
   identityRegistry,
+  MAINNET_IDENTITY_REGISTRY,
 } from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 
@@ -177,4 +178,8 @@ void test('the registry reader resolves only on the chain of its registry', asyn
         call.params[0] === MAINNET.program,
     ),
   );
+});
+
+void test('the Worker-safe mainnet identity registry matches the mainnet chain facts', () => {
+  assert.deepEqual(MAINNET_IDENTITY_REGISTRY, MAINNET);
 });

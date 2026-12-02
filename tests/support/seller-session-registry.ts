@@ -13,11 +13,11 @@ import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
-import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/chain';
 import {
   batchSellerPathsIn,
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import {
   createBatchBuyer,
   openBatchSellerRegistry,

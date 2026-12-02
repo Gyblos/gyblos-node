@@ -14,7 +14,8 @@ mismo o para entender qué hacen.
 - Tu código de invitación `gyb_` sin usar.
 - Unos 0,02 SOL de devnet en la dirección del dueño (`owner`) que muestra `gyblos doctor`. El registro cuesta
   unos 0,01 SOL una sola vez; consíguelos gratis en [el faucet de devnet](https://faucet.solana.com). No uses
-  fondos ni llaves de mainnet.
+  fondos ni llaves de mainnet. Un vendedor que Gyblos aprobó para el piloto de mainnet sigue en cambio el
+  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet).
 
 ## 1. Registra [#registra-la-identidad-en-descubrimiento]
 
@@ -41,9 +42,10 @@ público.
 
 <Callout type="warn" title="Comprueba adónde va tu invitación">
   El comando envía tu invitación a `discovery.url` de `config.toml`, o a
-  `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado es
-  `https://discovery.gyblos.com/v1`. Si cambiaste alguno de los dos, asegúrate
-  de que confías en ese destino antes de registrarte.
+  `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado
+  depende de `node.network`: `https://discovery.gyblos.com/v1` en devnet y
+  `https://discovery-mainnet.gyblos.com/v1` en mainnet. Si cambiaste alguno de
+  los dos, asegúrate de que confías en ese destino antes de registrarte.
 </Callout>
 
 ### Inscripción en Solana [#completa-la-inscripción-en-solana-si-se-solicita]

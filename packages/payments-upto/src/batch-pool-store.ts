@@ -33,9 +33,14 @@ import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { readBatchRecord } from './batch-session-state';
+import { priorBatchSpent, readBatchRecord } from './batch-session-state';
 import { BATCH_POOL_VERSION } from './constants';
 
+function presentKeys(value: unknown, name: string) {
+  return value && typeof value === 'object' && Object.hasOwn(value, name)
+    ? [name]
+    : [];
+}
 function parse(value: unknown): PoolRecord {
   const row = controlObject(value, ['version', 'entries']);
   if (row.version !== BATCH_POOL_VERSION) return sessionFail();
@@ -48,14 +53,11 @@ function parse(value: unknown): PoolRecord {
       'terms',
       'legacy',
       'ready',
-      ...(value &&
-      typeof value === 'object' &&
-      Object.hasOwn(value, 'replacing')
-        ? ['replacing']
-        : []),
+      ...presentKeys(value, 'replacing'),
       'requestId',
       'uncertain',
       'refundedAtomic',
+      ...presentKeys(value, 'priorSpentAtomic'),
     ]);
     const terms = termsFor(entry.terms);
     if (
@@ -92,6 +94,9 @@ function parse(value: unknown): PoolRecord {
           ? null
           : controlHex(entry.requestId, PAYMENT_SESSION.requestIdBytes),
       refundedAtomic,
+      ...(entry.priorSpentAtomic === undefined
+        ? {}
+        : { priorSpentAtomic: controlAtomic(entry.priorSpentAtomic) }),
     };
   });
   const first = entries[0]?.terms;
@@ -124,12 +129,6 @@ export async function readPool(
     readPrivateFile(paths.state, BATCH_SESSION_DEFAULTS.poolBytes),
   );
   const legacy = await readBatchRecord(paths.legacy);
-  // Pool generation accounting is separate; never silently discard a renewed root's historical spend.
-  if (
-    legacy?.history?.some((entry) => !replaceableOpening(entry)) &&
-    (raw !== undefined || includeLegacy)
-  )
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   if (raw === undefined) {
     if (!includeLegacy) return { version: BATCH_POOL_VERSION, entries: [] };
     if (!legacy) return { version: BATCH_POOL_VERSION, entries: [] };
@@ -151,6 +150,9 @@ export async function readPool(
               pending !== undefined),
           requestId: batchOpeningAbsent(legacy) ? null : (pending?.[0] ?? null),
           refundedAtomic: legacy.settlement?.refundedAtomic ?? '0',
+          ...(priorBatchSpent(legacy) > 0n
+            ? { priorSpentAtomic: String(priorBatchSpent(legacy)) }
+            : {}),
         },
       ],
     };
@@ -171,9 +173,9 @@ export async function readPool(
 }
 export async function poolChild(paths: BatchPoolPaths, row: PoolRow) {
   const record = await readBatchRecord(poolPaths(paths, row));
-  if (record?.history?.some((entry) => !replaceableOpening(entry)))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   if (!record || canonicalJson(record.terms) !== canonicalJson(row.terms))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  if (priorBatchSpent(record) !== BigInt(row.priorSpentAtomic ?? '0'))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
     row.refundedAtomic !== '0' &&

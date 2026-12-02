@@ -109,11 +109,15 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                               |
 | buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                 |
 | discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                 |
-| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | `https://discovery.gyblos.com/v1`   |
+| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)    |
 | file telemetry        |                             | `telemetry.file`          | off                                 |
 | diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`               |
 | seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits) |
 | offers                |                             | `[[offers]]`              | none                                |
+
+The default discovery index follows `node.network`: devnet uses
+`https://discovery.gyblos.com/v1` and mainnet uses
+`https://discovery-mainnet.gyblos.com/v1`.
 
 How the environment is read:
 
@@ -510,11 +514,13 @@ founder announces it. On mainnet:
   which takes the network from the role's mint. The public mainnet RPC is rate
   limited; a provider key belongs in the RPC URL the role file keeps, never in
   `config.toml`.
-- Seller registration reads and builds against the mainnet 8004 registry, but
-  its saved registration state is devnet only until mainnet registration opens.
-  Until the mainnet discovery index reads that registry,
-  `gyblos seller register` refuses a mainnet seller with
-  `REGISTER_MAINNET_NOT_OPEN` before it contacts the index or signs anything.
+- `gyblos seller register` registers in the mainnet 8004 registry, paid by the
+  owner in real SOL (about 0.01 SOL, once). It refuses with
+  `REGISTER_NETWORK_MISMATCH`, before it contacts the index or signs anything, a
+  role that does not sell mainnet USDC or a `discovery.url` that is the devnet
+  index.
+- Free offers need no payment keys and work as on devnet. A paid offer needs a
+  price above zero (`PRICE_ZERO`); a free offer is the zero-price listing.
 - The fee payer holds real SOL.
 
 ### Startup codes
