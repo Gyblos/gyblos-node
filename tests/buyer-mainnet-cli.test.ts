@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 
 import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import { runBuyerInit } from '@gyblos/node-app/buyer-init';
-import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
+import {
+  terminalConfirm,
+  withdrawCommand,
+  main as withdrawMain,
+} from '@gyblos/node-app/buyer-withdraw-paid';
 import { buildBuyerInit, type BuyerInitAnswers } from '@gyblos/node/buyer-init';
 
 import { inHome, setupBuyer } from './support/buyer-home';
@@ -117,5 +123,95 @@ void test('devnet withdraw keeps running without a question', async () => {
     });
   } finally {
     await rm(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+void test('the mainnet withdraw question goes to stderr, so stdout stays one JSON record per line', async (t) => {
+  const fixture = await withdrawHome(MAINNET_CHAIN.usdc);
+  try {
+    await inHome(fixture.directory, async () => {
+      const input = Object.assign(new PassThrough(), { isTTY: true });
+      const written = { stdout: '', stderr: '' };
+      const capture = (stream: 'stdout' | 'stderr') =>
+        t.mock.method(process[stream], 'write', (chunk: unknown) => {
+          written[stream] += String(chunk);
+          return true;
+        });
+      const mocks = [capture('stdout'), capture('stderr')];
+      let withdrawals = 0;
+      try {
+        const running = withdrawMain(
+          async () => {
+            withdrawals++;
+            return [];
+          },
+          undefined,
+          { confirm: (question) => terminalConfirm(question, input) },
+        );
+        input.end('y\n');
+        await running;
+      } finally {
+        for (const mock of mocks) mock.mock.restore();
+      }
+      assert.equal(withdrawals, 1);
+      const lines = written.stdout.split('\n').filter(Boolean);
+      assert.ok(lines.length > 0);
+      for (const line of lines) assert.doesNotThrow(() => JSON.parse(line));
+      assert.match(written.stderr, /Continue\? \[y\/N\]/);
+    });
+  } finally {
+    await rm(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+void test('withdraw --help prints its usage and exits 0', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-withdraw-help-'));
+  try {
+    await inHome(directory, async (errors) => {
+      const printed: string[] = [];
+      const log = t.mock.method(console, 'log', (line: string) => {
+        printed.push(line);
+      });
+      try {
+        await withdrawCommand(['--help']);
+      } finally {
+        log.mock.restore();
+      }
+      assert.equal(process.exitCode, 0);
+      assert.deepEqual(errors, []);
+      assert.match(printed.join('\n'), /gyblos buyer withdraw \[--yes\]/);
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+void test('the chat names the network a paid buyer pays on, and real USDC on mainnet', async () => {
+  for (const [network, automatic, mode] of [
+    [
+      SOLANA_NETWORKS.MAINNET,
+      true,
+      'automatic (free or paid by signed quote; mainnet, real USDC)',
+    ],
+    [SOLANA_NETWORKS.MAINNET, false, 'paid (mainnet, real USDC)'],
+    [SOLANA_NETWORKS.DEVNET, true, 'automatic (free or paid by signed quote)'],
+    [SOLANA_NETWORKS.DEVNET, false, 'paid (devnet)'],
+  ] as const) {
+    let output = '';
+    await chatSession({
+      model: 'synthetic',
+      maxTokens: 8,
+      maxAtomic: '100',
+      automatic,
+      network,
+      read: async () => '/exit',
+      write: (text) => {
+        output += text;
+      },
+      request: async () => {
+        throw new Error('no request expected');
+      },
+    });
+    assert.ok(output.includes(`Mode: ${mode}\n`), output);
   }
 });
