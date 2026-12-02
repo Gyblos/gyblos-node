@@ -680,6 +680,7 @@
   "lab/tools/identity-fixtures.ts": 3,
   "lab/tools/identity-flow.ts": 5,
   "lab/tools/identity-keys.ts": 3,
+  "lab/tools/real-opencode-e2e.ts": 4,
   "packages/config/src/batch-session.ts": 9,
   "packages/config/src/buyer-routing.ts": 1,
   "packages/config/src/collector.ts": 3,

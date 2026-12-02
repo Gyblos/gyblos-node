@@ -5,13 +5,14 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                     | Contents                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                           |
-| `lab/tools`              | Identity tools: `pnpm identity:fixtures` and the authorized-only `pnpm identity:devnet-run`.        |
-| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                        |
-| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)). |
-| `lab/docs`               | The pages listed below.                                                                             |
+| Path                     | Contents                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                      |
+| `lab/tools`              | Identity tools: `pnpm identity:fixtures` and the authorized-only `pnpm identity:devnet-run`.                   |
+| `lab/tools`              | `pnpm lab:real-opencode`: authorized-only real-network OpenCode end-to-end against the real buyer (see below). |
+| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                   |
+| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).            |
+| `lab/docs`               | The pages listed below.                                                                                        |
 
 ## Lab pages
 
@@ -22,6 +23,21 @@ checks, not gates.
 
 [tests/README.md](../tests/README.md) lists every acceptance run and how the
 offline suites report counts.
+
+## Real-network OpenCode end-to-end
+
+`pnpm lab:real-opencode` is an authorized-only check against the real network,
+never a CI suite. It needs `GYBLOS_HOME` pointing at a real buyer home (its
+`buyer/` directory with role, keys and selection) and the real OpenCode binary
+(`OPENCODE_BIN` or `~/.opencode/bin/opencode`). It reuses a buyer already
+listening on the buyer port or spawns `buyer start` itself, creates a delegated
+key through the operator API (`--limit <atomic>`, default `10000`), writes the
+OpenCode configuration with the shared generator into a temporary home, runs
+OpenCode sandboxed to loopback and expects an exact answer, reports timings and
+the key's spend, then revokes the key and removes the temporary home. Secrets
+never reach the output. A payment-channel blocker, missing sellers or an expired
+channel makes it fail with the buyer's own error, exactly what a real user's
+tool would show.
 
 ## Agent replay
 
