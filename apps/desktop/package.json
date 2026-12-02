@@ -68,7 +68,6 @@
     "./chat-archive-handlers": "./src/chat-archive-handlers.ts",
     "./chat-archive-storage": "./src/chat-archive-storage.ts",
     "./chat-archive-client": "./src/ui/chat-archive-client.ts",
-    "./history-presentation": "./src/ui/history-presentation.ts",
     "./x402-startup": "./src/x402-startup.ts",
     "./payer-sync": "./src/payer-sync.ts",
     "./update-check": "./src/update-check.ts",

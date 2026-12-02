@@ -150,6 +150,7 @@ export const CHAT_STORAGE = {
   POLL_MS: 500,
   LOAD_TIMEOUT_MS: 2000,
   ID_PATTERN: /^[A-Za-z0-9._:-]{1,128}$/,
+  PAYMENT_SESSION_ID_PATTERN: /^[a-f0-9]{64}$/,
 } as const;
 export const CHAT_STORAGE_STATE = {
   LOADING: 'loading',

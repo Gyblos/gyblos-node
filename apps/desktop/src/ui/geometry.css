@@ -98,7 +98,6 @@ kbd {
 .desktop-frame .ui-composer-action,
 .dot,
 .network-status-dot,
-.payment-state-dot,
 .step-number {
   border-radius: var(--radius-circle);
 }

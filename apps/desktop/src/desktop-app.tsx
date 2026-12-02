@@ -389,7 +389,7 @@ export function DesktopApp() {
         onBack={goBack}
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
-      ></WindowTitlebar>
+      />
       <BuyerSidebar
         view={view}
         collapsed={sidebarCollapsed}

@@ -168,7 +168,7 @@ its container is 600 px or narrower.
   x402 uses the selected buyer role wallet, explicitly identified in Payments.
   Its verified per-inference receipts are separate from protected-wallet data.
   Simulated historical replies are never counted as payments.
-- Tables abbreviate references and label the column Payment ID. Row-level
+- Tables abbreviate references and label the column Tx hash. Row-level
   Copy buttons are omitted; details show the full reference and Copy action.
 - A real x402 payment record includes its actual transaction hash and
   network. Its abbreviated hash must open an allowlisted explorer through a
