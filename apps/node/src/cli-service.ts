@@ -24,6 +24,7 @@ import { doctor } from './cli-doctor';
 import { commandsFor } from './cli-next';
 import {
   EXIT,
+  SELLER_SERVICE,
   SERVICE,
   SERVICE_COMMANDS,
   SERVICE_ERRORS,
@@ -34,10 +35,12 @@ import {
 } from './constants';
 import {
   DEFAULT_MEMORY_MAX,
+  defaultMemoryMax,
   ServiceError,
   serviceLocation,
   servicePlan,
   type ServiceInput,
+  type ServiceRole,
 } from './service';
 import { readEnvironmentFile } from './service-environment';
 import {
@@ -108,7 +111,7 @@ export interface ServiceSystem {
   // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
   // runs).
   windowsUser: () => Promise<string>;
-  stopWindowsService: (home: string) => Promise<boolean>;
+  stopWindowsService: (home: string, role: ServiceRole) => Promise<boolean>;
   // Windows: whether Task Scheduler still reports the task running.
   windowsTaskRunning: (task: string) => Promise<boolean>;
   // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
@@ -128,6 +131,30 @@ interface ServiceOutput {
   stderr: (text: string) => void;
   doctor?: DoctorProbes;
 }
+
+export interface ServiceProfile {
+  role: ServiceRole;
+  hints: Readonly<Record<ServiceErrorCode, string>>;
+  ready: (
+    environment: Readonly<Record<string, string | undefined>>,
+    output: ServiceOutput,
+  ) => Promise<boolean>;
+}
+
+export const SELLER_SERVICE_PROFILE: ServiceProfile = {
+  role: SELLER_SERVICE,
+  hints: HINTS,
+  ready: (environment, output) =>
+    doctor(
+      {
+        env: environment,
+        cwd: output.cwd,
+        probes: output.doctor,
+        online: false,
+      },
+      output,
+    ),
+};
 
 function runCommand(argv: readonly string[]) {
   return new Promise<number>((done) => {
@@ -180,13 +207,17 @@ function account(system: ServiceSystem): { kind: ServiceKind; uid: number } {
 const sellerHome = (output: ServiceOutput) =>
   resolve(output.cwd, homeLayout(output.env).root);
 // The home the installed Windows task runs, else this shell's.
-const taskHome = async (system: ServiceSystem, output: ServiceOutput) =>
-  (await installedTaskHome(system.accountHome)) ?? sellerHome(output);
+const taskHome = async (
+  system: ServiceSystem,
+  output: ServiceOutput,
+  role: ServiceRole,
+) => (await installedTaskHome(system.accountHome, role)) ?? sellerHome(output);
 
 async function serviceInput(
   system: ServiceSystem,
   options: ServiceOptions,
   output: ServiceOutput,
+  role: ServiceRole,
 ): Promise<ServiceInput> {
   // npx unpacks into a cache it may clear; a service must run an installed copy.
   if (system.launcher && ephemeral(system.launcher))
@@ -206,10 +237,10 @@ async function serviceInput(
     ...(system.launcher === undefined ? {} : { launcher: system.launcher }),
     home: layout.root,
     config: nodeConfigPath(output.env, output.cwd).path,
-    environmentFile: layout.files.sellerEnvironment,
-    logFile: layout.files.serviceLog,
+    environmentFile: layout.files[role.environmentFile],
+    logFile: layout.files[role.logFile],
     accountHome: system.accountHome,
-    memoryMax: options.memory ?? DEFAULT_MEMORY_MAX,
+    memoryMax: options.memory ?? defaultMemoryMax(role),
     cpuQuota: options.cpu ?? SERVICE.defaultCpuQuota,
   };
 }
@@ -239,12 +270,14 @@ async function runAll(
 }
 
 async function install(
+  profile: ServiceProfile,
   system: ServiceSystem,
   options: ServiceOptions,
   output: ServiceOutput,
 ) {
-  const input = await serviceInput(system, options, output);
-  const plan = servicePlan(input);
+  const { role } = profile;
+  const input = await serviceInput(system, options, output, role);
+  const plan = servicePlan(input, role);
   if (input.launcher?.includes(`${sep}.nvm${sep}versions${sep}`))
     output.stdout(
       'Note: this gyblos belongs to one nvm Node version; removing that version, or updating gyblos under another, leaves the service on the old copy. Reinstall the service after updating.\n',
@@ -254,20 +287,15 @@ async function install(
     output.stdout(
       `No ${input.environmentFile}: put any api_key_env variables there, mode 0600.\n`,
     );
-  const ready = await doctor(
+  const ready = await profile.ready(
     {
-      env: {
-        ...values,
-        GYBLOS_HOME: input.home,
-        GYBLOS_CONFIG: input.config,
-        // Its hints spell commands as the packaged release types them.
-        ...(input.launcher === undefined
-          ? {}
-          : { [NODE_ENVIRONMENT.packaged]: ENVIRONMENT_SWITCH.on }),
-      },
-      cwd: output.cwd,
-      probes: output.doctor,
-      online: false,
+      ...values,
+      GYBLOS_HOME: input.home,
+      GYBLOS_CONFIG: input.config,
+      // Its hints spell commands as the packaged release types them.
+      ...(input.launcher === undefined
+        ? {}
+        : { [NODE_ENVIRONMENT.packaged]: ENVIRONMENT_SWITCH.on }),
     },
     output,
   );
@@ -295,19 +323,20 @@ async function install(
   );
   // The supervisor's pipe secret, kept in the private home.
   if (input.kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await servicePipe(input.home, true);
+    await servicePipe(input.home, true, role);
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
 }
 
 async function uninstall(
+  { role }: ServiceProfile,
   system: ServiceSystem,
   options: ServiceOptions,
   output: ServiceOutput,
 ) {
   const { kind, uid } = account(system);
-  const location = serviceLocation(kind, system.accountHome, uid);
+  const location = serviceLocation(kind, system.accountHome, uid, role);
   if (!(await exists(location.path))) {
     output.stdout(`Not installed: ${location.path}\n`);
     return;
@@ -318,7 +347,7 @@ async function uninstall(
   }
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await system.stopWindowsService(await taskHome(system, output));
+    await system.stopWindowsService(await taskHome(system, output, role), role);
   // Stopping may fail when the service is already stopped; removal proceeds either way.
   for (const command of location.disable) await system.run(command);
   await rm(location.path);
@@ -331,12 +360,13 @@ async function uninstall(
 // setting such as the role's RPC takes effect. Windows stops the seller gracefully over the supervisor's
 // pipe first, as uninstall does.
 async function restart(
+  { role }: ServiceProfile,
   system: ServiceSystem,
   options: ServiceOptions,
   output: ServiceOutput,
 ) {
   const { kind, uid } = account(system);
-  const location = serviceLocation(kind, system.accountHome, uid);
+  const location = serviceLocation(kind, system.accountHome, uid, role);
   await requireCurrentService(system, location.path);
   if (options.dryRun) {
     output.stdout('Commands:\n');
@@ -345,8 +375,8 @@ async function restart(
     return;
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await system.stopWindowsService(await taskHome(system, output));
-    const task = taskName(system.accountHome);
+    await system.stopWindowsService(await taskHome(system, output, role), role);
+    const task = taskName(system.accountHome, role);
     try {
       await waitForTaskStop(system, task);
     } catch {
@@ -360,7 +390,7 @@ async function restart(
     const [stop, ...start] = location.restart;
     await system.run(stop!);
     try {
-      await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
+      await waitForAgentUnload(system, `gui/${uid}/${role.label}`);
       await runAll(start, system, output);
     } catch {
       // Service paths never contain quotes (UNSAFE_PATH), so single quotes keep a home with spaces whole.
@@ -385,15 +415,16 @@ export async function serviceCommand(
   options: ServiceOptions,
   output: ServiceOutput,
   system: ServiceSystem = defaultServiceSystem(),
+  profile: ServiceProfile = SELLER_SERVICE_PROFILE,
 ) {
   if (!isServiceCommand(command)) return undefined;
   try {
-    await COMMANDS[command](system, options, output);
+    await COMMANDS[command](profile, system, options, output);
     return EXIT.ok;
   } catch (error) {
     if (!(error instanceof ServiceError)) throw error;
     output.stderr(
-      `${error.code}: ${commandsFor(runMode(output.env), HINTS[error.code])}\n`,
+      `${error.code}: ${commandsFor(runMode(output.env), profile.hints[error.code])}\n`,
     );
     return EXIT.failure;
   }
