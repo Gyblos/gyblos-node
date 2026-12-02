@@ -31,10 +31,10 @@ export async function recoverBatchPool(
     for (const row of snapshot.entries) {
       let channelId = '';
       try {
-        options.signal?.throwIfAborted();
-        const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-          poolChild(options.paths, row),
-        );
+        const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
+          options.signal?.throwIfAborted();
+          return poolChild(options.paths, row);
+        });
         channelId = child.channelId;
         const result = await recoverBatchBuyer({
           ...options,

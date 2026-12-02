@@ -11,72 +11,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { generateKeyPairSigner } from '@solana/kit';
-
-import { DEVNET, DEVNET_GENESIS, PROTOCOL_FEE } from '@gyblos/config';
+import { DEVNET_GENESIS } from '@gyblos/config';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
-import {
-  batchPoolChannelPaths,
-  batchPoolPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { main } from '@gyblos/node-app/buyer-withdraw-paid';
 import { buyerChainWithdraw } from '@gyblos/node/buyer-withdraw';
 import { loadRole, roleSigner, setupRole } from '@gyblos/node/roles';
-import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
-  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { inHome } from './support/buyer-home';
-
-const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
-
-async function syntheticTerms(overrides: Partial<PaymentSessionTerms> = {}) {
-  const buyer = await generateKeyPairSigner();
-  const seller = await generateKeyPairSigner();
-  const feePayer = await generateKeyPairSigner();
-  const treasury = await generateKeyPairSigner();
-  const authorizer = await generateKeyPairSigner();
-  return {
-    buyer: buyer.address,
-    buyerNodeId: '12'.repeat(32),
-    owner: seller.address,
-    sellerNodeId: 'ab'.repeat(32),
-    network: DEVNET,
-    mint: MINT,
-    payTo: seller.address,
-    feePayer: feePayer.address,
-    authorizer: authorizer.address,
-    treasury: treasury.address,
-    protocolFeeBps: PROTOCOL_FEE.bps,
-    depositAtomic: '1000',
-    expiresAt: 1_900_000_000_000,
-    withdrawDelaySeconds: 900,
-    ...overrides,
-  };
-}
-
-async function poolIn(home: string, terms: PaymentSessionTerms) {
-  const paths = batchPoolPathsIn({ GYBLOS_HOME: home });
-  const pool = await openBatchBuyerPool({
-    paths,
-    totalDepositAtomic: '2000',
-    now: () => 1_800_000_000_000,
-    backend: async () => {
-      throw new Error('no financial construction');
-    },
-  });
-  try {
-    await pool.allocate(terms);
-  } finally {
-    await pool.dispose();
-  }
-  return paths;
-}
+import { MINT, poolIn, syntheticTerms } from './support/buyer-withdraw-pool';
 
 void test('a missing channel journal names the pool boundary, not the generic wrapper', async (t) => {
   t.mock.method(globalThis, 'fetch', async () =>

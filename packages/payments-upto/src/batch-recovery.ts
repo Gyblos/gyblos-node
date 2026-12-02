@@ -1,7 +1,12 @@
 // Buyer-controlled recovery of the existing batch journal; never executes inference or trusts a seller reply.
 import type { createSolanaRpc } from '@solana/kit';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
-import { UPTO_WITHDRAW, type UptoWithdrawResult } from 'x402-upto-metered';
+import {
+  UPTO_ERROR_CODES,
+  UPTO_WITHDRAW,
+  uptoError,
+  type UptoWithdrawResult,
+} from 'x402-upto-metered';
 
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
@@ -31,7 +36,7 @@ import {
   WITHDRAW_STEPS,
   type WithdrawPhase,
 } from './constants';
-import { recoveryBoundary, recoveryFail } from './errors';
+import { recoveryBoundary, recoveryFail, recoveryFailure } from './errors';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -58,10 +63,10 @@ export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
 export async function recoverBatchBuyer(
   input: BatchRecoveryOptions,
 ): Promise<BatchRecoveryResult | undefined> {
-  input.signal?.throwIfAborted();
-  const record = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    readBatchRecord(input.paths),
-  );
+  const record = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
+    input.signal?.throwIfAborted();
+    return readBatchRecord(input.paths);
+  });
   if (!record) return undefined;
   if (input.payer.address !== record.terms.buyer)
     return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.BINDING);
@@ -82,7 +87,9 @@ export async function recoverBatchBuyer(
   try {
     const opened = await resolveRecoveryOpening(input, record, common, store);
     if (opened) return opened;
-    const observer = batchSessionObserver({ ...input, terms: record.terms });
+    const observer = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
+      batchSessionObserver({ ...input, terms: record.terms }),
+    );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
       observer.settlement(channelId),
@@ -171,39 +178,51 @@ async function withdrawBatch(
   const checkpoint = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
     batchRecoveryCheckpoint(store, input.payer, input.signal),
   );
+  const terms = await recoveryBoundary(
+    WITHDRAW_PHASES.POOL,
+    () => store.read().terms,
+  );
   const rpc = input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl);
   const transport = withdrawalRpc(rpc, checkpoint.lifetime);
-  const withdrawal = createUptoWithdrawal(transport, {
-    payer: input.payer,
-    network: store.read().terms.network,
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    ...(input.sleep ? { sleep: input.sleep } : {}),
-  });
-  input.signal?.throwIfAborted();
-  await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    store.update((state) => {
-      state.state = SESSION_STATES.CLOSING;
+  const withdrawal = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>
+    createUptoWithdrawal(transport, {
+      payer: input.payer,
+      network: terms.network,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      ...(input.sleep ? { sleep: input.sleep } : {}),
     }),
   );
+  await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
+    input.signal?.throwIfAborted();
+    return store.update((state) => {
+      state.state = SESSION_STATES.CLOSING;
+    });
+  });
   const outcome = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>
-    withdrawal.withdraw(
-      {
-        channelId,
-        mint: store.read().terms.mint,
-        rentPayer: store.read().terms.feePayer,
-        maxAtomic: store.read().terms.depositAtomic,
-        splits: paymentSplits(store.read().terms),
-      },
-      checkpoint.recovery,
-    ),
+    withdrawal
+      .withdraw(
+        {
+          channelId,
+          mint: terms.mint,
+          rentPayer: terms.feePayer,
+          maxAtomic: terms.depositAtomic,
+          splits: paymentSplits(terms),
+        },
+        checkpoint.recovery,
+      )
+      .catch((error: unknown) => {
+        if (uptoError(error).code === UPTO_ERROR_CODES.JOURNAL_UNAVAILABLE)
+          recoveryFailure(WITHDRAW_PHASES.POOL, error);
+        throw error;
+      }),
   );
   await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
     resumeBatchControl(transport, checkpoint.pending, outcome, input.signal),
   );
-  input.signal?.throwIfAborted();
-  const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-    observer.settlement(channelId),
-  );
+  const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () => {
+    input.signal?.throwIfAborted();
+    return observer.settlement(channelId);
+  });
   return settled
     ? await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
         acceptRecoverySettlement(store, settled),
