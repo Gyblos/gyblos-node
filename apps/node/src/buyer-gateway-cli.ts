@@ -161,7 +161,7 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
   else
     io.out.write(
-      `Buyer gateway: running on port ${current.port} (${current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
+      `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
   return EXIT.ok;
 }

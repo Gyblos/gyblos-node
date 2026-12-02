@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { startBuyerGateway } from '@gyblos/buyer/gateway-startup';
+import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
 
 import { syntheticBuyer } from './support/buyer-gateway-upstream';
 
@@ -92,3 +93,58 @@ void test('two calls per key and three global calls hold their slots until compl
   for (const held of [a, b, c])
     assert.equal(await (await held.result).text(), 'ok');
 });
+
+void test(
+  'private status reports an in-flight dispatch even while the listener drains',
+  { timeout: 15_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-status-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+    });
+    let finish: (() => void) | undefined;
+    upstream.setHandler((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: hello\n\n');
+      finish = () => res.end();
+    });
+    t.after(async () => {
+      finish?.();
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const response = await fetch(gateway.url + '/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': 'gyb_' + 'C'.repeat(43) },
+      body: '{}',
+    });
+    const closing = gateway.close();
+    const deadline = performance.now() + 4_000;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      if (
+        status.running &&
+        'draining' in status &&
+        status.draining &&
+        'inFlight' in status &&
+        status.inFlight === 1
+      )
+        break;
+      assert.ok(
+        performance.now() < deadline,
+        'status did not report the active drain',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(finish);
+    finish();
+    await response.arrayBuffer();
+    await closing;
+    assert.deepEqual(await buyerGatewayStatus(environment), { running: false });
+  },
+);

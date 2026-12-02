@@ -19,6 +19,8 @@ export type BuyerGatewayStatus =
       running: true;
       ready: boolean;
       unidentified?: true;
+      inFlight?: number;
+      draining?: boolean;
       port: number;
       upstreamPort: number;
     };
@@ -40,6 +42,24 @@ function parseState(text: string) {
       isPort(value.upstreamPort)
     )
       return {
+        snapshot:
+          'pid' in value &&
+          isPort(value.pid) &&
+          'draining' in value &&
+          typeof value.draining === 'boolean' &&
+          'inFlight' in value &&
+          typeof value.inFlight === 'number' &&
+          Number.isSafeInteger(value.inFlight) &&
+          value.inFlight >= 0 &&
+          'ready' in value &&
+          typeof value.ready === 'boolean'
+            ? {
+                pid: value.pid,
+                draining: value.draining,
+                inFlight: value.inFlight,
+                ready: value.ready,
+              }
+            : undefined,
         ready:
           'ready' in value && typeof value.ready === 'boolean'
             ? value.ready
@@ -91,14 +111,34 @@ export async function buyerGatewayStatus(
   if (text === undefined) return { running: false };
   const state = parseState(text);
   if (!state) throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+  const { snapshot, ready, ...endpoint } = state;
+  if (snapshot) {
+    try {
+      process.kill(snapshot.pid, 0);
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EPERM'
+      ))
+        return { running: false };
+    }
+    return {
+      running: true,
+      ...endpoint,
+      ready: snapshot.ready,
+      draining: snapshot.draining,
+      inFlight: snapshot.inFlight,
+    };
+  }
   const status = await health(state.port);
   if (status === undefined) return { running: false };
   return {
-    ...state,
+    ...endpoint,
     running: true,
     ready:
       status === HTTP_STATUS.tooManyRequests
-        ? state.ready === true
+        ? ready === true
         : status === HTTP_STATUS.ok,
   };
 }

@@ -116,6 +116,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
               diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.unidentified);
           },
           verified: state.verified,
+          activity: state.activity,
           timing: settings.timing,
           upstreamPort: settings.upstreamPort,
         }),
