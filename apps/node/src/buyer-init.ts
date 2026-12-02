@@ -15,6 +15,7 @@ import {
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
   checkBuyerInit,
+  checkBuyerRpc,
   initializeBuyer,
   validateBuyerInitField,
   type BuyerInitAnswers,
@@ -239,7 +240,11 @@ export function terminalInitialize(
       signal,
       genesis,
       prepareRole: () =>
-        setupRole({ role: P2P_ROLES.BUYER, mint: solanaChain(network).usdc }),
+        setupRole({
+          role: P2P_ROLES.BUYER,
+          mint: solanaChain(network).usdc,
+          checkRpc: (rpcUrl) => checkBuyerRpc(rpcUrl, network, genesis),
+        }),
     });
 }
 function initNetwork(args: readonly string[]) {
