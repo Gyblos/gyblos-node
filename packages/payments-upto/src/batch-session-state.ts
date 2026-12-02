@@ -39,6 +39,7 @@ export interface BatchStoredSession {
   // An empty preparation (released or not): no channel, opening, charge or pending attempt.
   empty?: true;
   priorSpentAtomic?: string;
+  retiredSellerNodeIds?: string[];
 }
 async function readRecord(paths: BatchPaths) {
   try {
@@ -122,6 +123,13 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     (entry) => settledPartial(entry) ?? [],
   );
   if (partial) interruptedQuestions.push(partial);
+  const retiredSellerNodeIds = [
+    ...new Set(
+      (record.history ?? []).flatMap((entry) =>
+        entry.retired ? [entry.terms.sellerNodeId] : [],
+      ),
+    ),
+  ];
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
@@ -147,6 +155,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
+    ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {
       openingPending: true as const,

@@ -68,6 +68,14 @@ export async function renewBatchSession(
       );
       return;
     }
+    if (
+      previous.history?.some(
+        (entry) =>
+          entry.retired && entry.terms.sellerNodeId === terms.sellerNodeId,
+      ) &&
+      !(unsigned && previous.terms.sellerNodeId === terms.sellerNodeId)
+    )
+      return sessionFail(SESSION_CODES.LIMIT);
     const retiring = options.retire === true && retirableGeneration(previous);
     if (
       previous.channelId !== options.expectedChannelId ||

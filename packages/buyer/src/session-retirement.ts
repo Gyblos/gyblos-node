@@ -84,6 +84,7 @@ export function check<
 ) {
   return async (quote: Quote, ...rest: Rest) => {
     const { discovered } = retirementOf(state);
+    discovered.delete(quote.offer.nodeId);
     try {
       await selected(quote, ...rest);
     } catch (error) {
