@@ -7,8 +7,6 @@ export const DISCOVERY_INDEX_URLS = {
   [SOLANA_NETWORKS.MAINNET]: 'https://discovery-mainnet.gyblos.com/v1',
 } as const;
 
-export const DISCOVERY_INDEX_URL = DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET];
-
 // Explicit opt-in: starting a node alone does not publish to a public index.
 export const SELLER_DISCOVERY = {
   enabledEnvironment: 'GYBLOS_DISCOVERY_PUBLISH',

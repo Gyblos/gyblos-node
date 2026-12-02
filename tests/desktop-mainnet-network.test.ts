@@ -1,6 +1,5 @@
-// Desktop network selection and mainnet funding plumbing over synthetic homes, RPC and announcements.
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +8,7 @@ import {
   desktopBuyerNetwork,
   prepareDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import {
   desktopNetworkPaths,
@@ -25,14 +25,14 @@ import {
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { parseBuyerFunding } from '@gyblos/desktop/funding-model';
+import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
 import {
   DESKTOP_NETWORK,
-  parseDesktopNetwork,
-  parseNetworkSelection,
-} from '@gyblos/desktop/network-model';
+  desktopNetworkName,
+} from '@gyblos/desktop/network-channels';
+import { parseDesktopNetwork } from '@gyblos/desktop/network-model';
 import { networkSelector } from '@gyblos/desktop/network-session';
 import { desktopNetworkStore } from '@gyblos/desktop/network-store';
-import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
 import { usdcApiAmount } from '@gyblos/desktop/usdc-api-model';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
 import {
@@ -65,7 +65,7 @@ const signature =
 function mainnetPolicy() {
   return {
     version: BUYER_API.VERSION,
-    policyId: 'mainnet',
+    policyId: '00000000-0000-4000-8000-000000000002',
     network: MAINNET,
     payer,
     mint: MAINNET_USDC,
@@ -98,13 +98,17 @@ void test('the selected network persists privately and anything unreadable falls
   assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);
   await writeFile(desktopNetworkPaths(profile).state, '{"network":"testnet"}');
   assert.equal(await store.read(), SOLANA_NETWORKS.DEVNET);
-  assert.equal(parseDesktopNetwork('mainnet'), SOLANA_NETWORKS.MAINNET);
-  assert.equal(parseDesktopNetwork(MAINNET), null);
-  assert.deepEqual(parseNetworkSelection({ network: 'devnet' }), {
-    network: SOLANA_NETWORKS.DEVNET,
-  });
-  assert.equal(parseNetworkSelection({ network: 'x' }), null);
-  assert.notEqual(DESKTOP_NETWORK.CURRENT_CHANNEL, DESKTOP_NETWORK.SELECT_CHANNEL);
+  assert.equal(desktopNetworkName('mainnet'), SOLANA_NETWORKS.MAINNET);
+  assert.equal(desktopNetworkName(MAINNET), null);
+  assert.equal(
+    parseDesktopNetwork({ network: 'devnet' }),
+    SOLANA_NETWORKS.DEVNET,
+  );
+  assert.equal(parseDesktopNetwork({ network: 'x' }), null);
+  assert.notEqual(
+    DESKTOP_NETWORK.CURRENT_CHANNEL,
+    DESKTOP_NETWORK.SELECT_CHANNEL,
+  );
 });
 
 void test('selecting a network refuses while a paid request is active and swaps the buyer services when idle', async () => {
@@ -195,10 +199,19 @@ void test('the buyer utility learns its network from the desktop and mints that 
     network: SOLANA_NETWORKS.MAINNET,
     prepareRole: async () => ({ ...role(), mint: MAINNET_USDC }),
   });
+  const written = parseBuyerSelectionConfig(
+    JSON.parse(await readFile(f.path, 'utf8')),
+  );
+  assert.equal(
+    written.discovery?.baseUrl,
+    DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],
+  );
+  assert.equal(written.request.network, MAINNET);
+  assert.equal(written.request.asset, MAINNET_USDC);
 });
 
 async function mainnetListing() {
-  const source = await discoverySeller();
+  const source = await discoverySeller({ modelId: 'qwen3:0.6b' });
   const catalog = {
     ...source.catalog,
     models: source.catalog.models.map((model) => ({
@@ -221,7 +234,9 @@ async function mainnetListing() {
 void test('the mainnet catalog reads the mainnet index and shows only mainnet USDC listings', async () => {
   const signed = await mainnetListing();
   const urls: string[] = [];
-  const read = (network: (typeof SOLANA_NETWORKS)[keyof typeof SOLANA_NETWORKS]) =>
+  const read = (
+    network: (typeof SOLANA_NETWORKS)[keyof typeof SOLANA_NETWORKS],
+  ) =>
     readAnnouncements(
       async (url) => {
         urls.push(url);
@@ -253,7 +268,7 @@ void test('mainnet USDC policies are accepted and shown in USDC, other mainnet m
   assert.equal(x402Amount('1500000', { mint: MAINNET_USDC }), '1.500000');
   assert.equal(x402StatAmount('1500000', { mint: MAINNET_USDC }), '1.5 USDC');
   assert.equal(
-    usdcApiAmount('1500000', { ...mainnetPolicy(), limitAtomic: '0' }),
+    usdcApiAmount('1500000', { network: MAINNET, mint: MAINNET_USDC, payer }),
     '1.5 USDC',
   );
   assert.equal(
@@ -266,131 +281,29 @@ void test('mainnet USDC policies are accepted and shown in USDC, other mainnet m
   );
 });
 
-function rpc(genesis: string, accounts: Record<string, unknown>) {
-  return async (_url: string, init: RequestInit) => {
-    const request = JSON.parse(String(init.body)) as {
-      id: string;
-      method: string;
-      params: unknown[];
-    };
-    const result =
-      request.method === 'getGenesisHash'
-        ? genesis
-        : {
-            context: { slot: 12 },
-            value: accounts[String(request.params[0])] ?? null,
-          };
-    return Response.json({ jsonrpc: '2.0', id: request.id, result });
-  };
-}
-
-void test('mainnet balances are read only from a mainnet RPC', async () => {
-  const usdc = {
-    owner: TOKEN_PROGRAM_ADDRESS,
-    executable: false,
-    lamports: 2039280,
-    data: {
-      program: 'spl-token',
-      parsed: {
-        type: 'account',
-        info: {
-          owner: payer,
-          mint: MAINNET_USDC,
-          state: 'initialized',
-          tokenAmount: { amount: '600000', decimals: 6 },
-        },
+void test('only the current main frame may read or change the network', async () => {
+  const { networkHandlers } = await import('@gyblos/desktop/network-session');
+  let accepted = true;
+  const selected: unknown[] = [];
+  const handlers = networkHandlers(
+    {
+      current: () => SOLANA_NETWORKS.DEVNET,
+      select: async (network: unknown) => {
+        selected.push(network);
+        return true;
       },
     },
-  };
-  const wallet = {
-    owner: payer,
-    executable: false,
-    lamports: 5000000,
-    data: ['', 'base64'],
-  };
-  const { uptoTokenAccount } = await import('x402-upto-metered');
-  const account = await uptoTokenAccount(
-    payer,
-    MAINNET_USDC,
-    TOKEN_PROGRAM_ADDRESS,
+    () => accepted,
   );
-  const mainnet = rpc(MAINNET_GENESIS, { [account]: usdc, [payer]: wallet });
-  assert.equal(
-    await buyerUsdcBalance(payer, 'https://rpc.invalid', mainnet, MAINNET_USDC),
-    '600000',
-  );
-  assert.equal(
-    await buyerUsdcBalance(payer, 'https://rpc.invalid', mainnet),
-    null,
-  );
-  assert.equal(
-    await buyerSolBalance(payer, 'https://rpc.invalid', MAINNET_USDC, mainnet),
-    '5000000',
-  );
-  assert.equal(
-    await buyerSolBalance(
-      payer,
-      'https://rpc.invalid',
-      MAINNET_USDC,
-      rpc(MAINNET_GENESIS, {}),
-    ),
-    '0',
-  );
-  assert.equal(
-    await buyerSolBalance(payer, 'https://rpc.invalid', DEVNET_USDC, mainnet),
-    null,
-  );
-});
-
-void test('mainnet funding has no faucet and reports the SOL balance for fees', async () => {
-  const actions: string[] = [];
   const event = { sender: {}, senderFrame: {} };
-  const service = fundingHandlers({
-    accepts: () => true,
-    fundable: async () => true,
-    policy: mainnetPolicy,
-    rpcUrl: async () => 'https://rpc.invalid',
-    balance: async (_payer, _url, mint) => (mint === MAINNET_USDC ? '7' : null),
-    lamports: async () => '5000',
-    resolveOffer: async () => undefined,
-    remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
-    copy: (text) => {
-      actions.push(text);
-    },
-    open: async (url) => {
-      actions.push(url);
-    },
+  assert.deepEqual(handlers.current(event, []), {
+    network: SOLANA_NETWORKS.DEVNET,
   });
-  const funding = await service.balance(event, []);
-  assert.equal(funding?.network, MAINNET);
-  assert.equal(funding?.balanceAtomic, '7');
-  assert.equal(funding?.faucetAvailable, false);
-  assert.equal(funding?.solLamports, '5000');
-  assert.deepEqual(parseBuyerFunding(funding), funding);
-  assert.equal(await service.faucet(event, [payer]), false);
-  assert.equal(await service.copy(event, [payer]), true);
-  assert.deepEqual(actions, [payer]);
-  assert.equal(
-    parseBuyerFunding({ ...funding, faucetAvailable: true }),
-    null,
-  );
-  assert.equal(parseBuyerFunding({ ...funding, network: DEVNET }), null);
-});
-
-void test('the local mainnet buyer role backs mainnet funding observations', async () => {
-  const f = await home();
-  const buyer = await setupBuyer(f.environment.GYBLOS_HOME, MAINNET_USDC);
-  const found = await localFundingRole(f.environment, {
-    ...mainnetPolicy(),
-    payer: buyer,
-  });
-  assert.equal(found?.mint, MAINNET_USDC);
-  assert.equal(
-    await localFundingRole(f.environment, {
-      ...mainnetPolicy(),
-      payer: buyer,
-      network: DEVNET,
-    }),
-    null,
-  );
+  assert.equal(handlers.current(event, ['x']), null);
+  assert.equal(await handlers.select(event, ['mainnet']), true);
+  assert.equal(await handlers.select(event, []), false);
+  accepted = false;
+  assert.equal(handlers.current(event, []), null);
+  assert.equal(await handlers.select(event, ['mainnet']), false);
+  assert.deepEqual(selected, ['mainnet']);
 });

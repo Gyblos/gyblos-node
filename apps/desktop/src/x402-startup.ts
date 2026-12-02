@@ -13,6 +13,7 @@ interface Service {
   ): Promise<{ url: string; token: string }>;
   stop(): Promise<void>;
   stopWhenIdle?(): Promise<boolean>;
+  retireWhenIdle?(): Promise<boolean>;
   setRenewalBudget?(budget: string | null): Promise<void>;
   setPayer?(address: string): Promise<void>;
   connected?(): void;
@@ -273,6 +274,20 @@ export function automaticBuyer(
         await service.stop();
         await reconnect(maxAtomic, autoPrices);
       });
+    },
+    async retire() {
+      if (
+        closed ||
+        change !== null ||
+        !client.idle() ||
+        !service.retireWhenIdle
+      )
+        return false;
+      if (!(await service.retireWhenIdle())) return false;
+      closed = true;
+      client.disconnect();
+      await ready?.catch(() => {});
+      return true;
     },
     async close() {
       closed = true;

@@ -85,7 +85,7 @@ async function referenceAction(
       (item) => item.id === input.id,
     );
     if (!record?.transaction) throw new Error('Confirmed payment not found');
-    await open(x402Explorer(record.transaction));
+    await open(x402Explorer(record.transaction, record.policy.network));
     return true;
   }
   if (

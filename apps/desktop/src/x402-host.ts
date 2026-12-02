@@ -12,6 +12,7 @@ import {
 } from 'electron';
 
 import { desktopX402Paths } from '@gyblos/config/home-desktop';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -38,7 +39,7 @@ interface PayingWallet {
   active(): Promise<string | null>;
   payingKey(address: string): Promise<Uint8Array | null>;
   fundable(payer: string): boolean;
-  onChange(listener: () => Promise<unknown>): void;
+  onChange(listener: () => Promise<unknown>): () => void;
 }
 function managedBuyer(
   profile: string,
@@ -46,6 +47,7 @@ function managedBuyer(
   client: X402Client,
   budget: X402Budget,
   connected: () => void,
+  network: SolanaNetwork,
 ) {
   const environment = buyerEnvironment(
     profile,
@@ -53,6 +55,7 @@ function managedBuyer(
     process.env,
     // Packaged releases upload receipts to the metrics collector; development runs do not.
     app.isPackaged ? app.getVersion() : undefined,
+    network,
   );
   const fork = (args: string[]) =>
     utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
@@ -89,6 +92,10 @@ function managedBuyer(
       stop: () => service.stop(),
       stopWhenIdle: () =>
         service.stopWhenIdle(() => {
+          if (!client.policy()) void managed.start().catch(() => {});
+        }),
+      retireWhenIdle: () =>
+        service.retireWhenIdle(() => {
           if (!client.policy()) void managed.start().catch(() => {});
         }),
       setRenewalBudget: (amount) =>
@@ -145,8 +152,7 @@ function syncPayingWallet(
     },
     rebind: (address) => rebindOutcome(() => rebind(address)),
   });
-  wallet.onChange(() => sync(true));
-  return sync;
+  return { sync, unsubscribe: wallet.onChange(() => sync(true)) };
 }
 function frameOwner(window: BrowserWindow) {
   return {
@@ -194,6 +200,7 @@ export function registerDesktopX402(
     typeof import('./catalog/host').registerNetworkCatalog
   >,
   wallet: PayingWallet,
+  network: SolanaNetwork,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget);
@@ -204,9 +211,13 @@ export function registerDesktopX402(
     client,
     budget,
     () => connected(),
+    network,
   );
-  const sync = syncPayingWallet(wallet, client, post, (address) =>
-    managed.rebindPayer(address),
+  const { sync, unsubscribe } = syncPayingWallet(
+    wallet,
+    client,
+    post,
+    (address) => managed.rebindPayer(address),
   );
   connected = () => void sync();
   const closeFunding = registerFunding(
@@ -253,7 +264,9 @@ export function registerDesktopX402(
     handle(event, args),
   );
   return {
+    retire: () => managed.retire(),
     async close() {
+      unsubscribe();
       closeFunding();
       apiKeys.close();
       ipcMain.removeHandler(USDC_API.CHANNEL);

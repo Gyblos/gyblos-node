@@ -56,6 +56,9 @@ export class X402Client {
   managed() {
     return this.connection?.managed === true;
   }
+  idle() {
+    return !this.busy && !this.closed && this.keyRequests.size === 0;
+  }
   policy() {
     return this.connection ? { ...this.connection.policy } : null;
   }

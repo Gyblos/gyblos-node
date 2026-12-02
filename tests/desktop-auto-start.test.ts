@@ -95,7 +95,10 @@ void test('desktop optional relay token never inherits operator financial variab
     GYBLOS_RPC_URL: 'https://not-used.invalid',
     GYBLOS_SESSION_ENABLED: '1',
   });
-  assert.deepEqual(environment, { GYBLOS_HOME: '/synthetic-profile' });
+  assert.deepEqual(environment, {
+    GYBLOS_HOME: '/synthetic-profile',
+    [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: 'devnet',
+  });
   assert.throws(() => buyerEnvironment('/profile', 'bad\ntoken', {}));
 });
 function runtime(maxAtomic = '0') {
