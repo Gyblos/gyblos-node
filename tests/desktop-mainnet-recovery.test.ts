@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { runBuyerRecovery } from '@gyblos/buyer/desktop-service';
+import { desktopRecoveryPaths } from '@gyblos/config/home-desktop';
+import { recoveryHandlers } from '@gyblos/desktop/recovery-handlers';
+import { recoveryIntentStore } from '@gyblos/desktop/recovery-intents';
+import {
+  parseRecoveryChannels,
+  RECOVERY_STATE,
+} from '@gyblos/desktop/recovery-model';
+import { recoveryRows } from '@gyblos/desktop/recovery-rows';
+import { recoveryRunner } from '@gyblos/desktop/recovery-runner';
+import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
+import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+
+const channelId = 'So11111111111111111111111111111111111111112';
+const other = 'SysvarRent111111111111111111111111111111111';
+const seller = 'Vote111111111111111111111111111111111111111';
+const payer = '11111111111111111111111111111111';
+const signature =
+  '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+const NOW = 1_800_000_000_000;
+
+function source(overrides: Record<string, unknown> = {}) {
+  return {
+    channelId,
+    seller,
+    sellerNodeId: '12'.repeat(32),
+    depositAtomic: '1000000',
+    spentAtomic: '250000',
+    open: true,
+    graceSeconds: 3600,
+    ...overrides,
+  };
+}
+async function profile() {
+  return mkdtemp(join(tmpdir(), 'desktop-recovery-'));
+}
+
+void test('an open channel whose seller left the verified catalog is listed as gone with what returns', () => {
+  const rows = recoveryRows({
+    channels: [
+      source(),
+      source({ channelId: other, sellerNodeId: '34'.repeat(32) }),
+    ],
+    listed: new Set(['34'.repeat(32)]),
+    intents: {},
+    solLamports: '4000',
+  });
+  assert.deepEqual(rows, [
+    {
+      channelId,
+      seller,
+      depositAtomic: '1000000',
+      spentAtomic: '250000',
+      returnAtomic: '750000',
+      state: RECOVERY_STATE.GONE,
+      graceSeconds: 3600,
+      feeLamports: '10000',
+      solLamports: '4000',
+      resumesAfterRestart: false,
+    },
+  ]);
+  assert.deepEqual(parseRecoveryChannels(rows), rows);
+  assert.deepEqual(
+    recoveryRows({
+      channels: [source()],
+      listed: null,
+      intents: {},
+      solLamports: null,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    recoveryRows({
+      channels: [source({ spentAtomic: '1000000' })],
+      listed: new Set(),
+      intents: {},
+      solLamports: null,
+    }),
+    [],
+  );
+});
+
+void test('a started withdraw waits, then is done, and only an unfinished one resumes after restart', () => {
+  const waiting = recoveryRows({
+    channels: [source({ seller })],
+    listed: new Set(['12'.repeat(32)]),
+    intents: { [channelId]: { startedAt: NOW, readyAt: NOW + 60_000 } },
+    solLamports: null,
+  });
+  assert.equal(waiting[0]?.state, RECOVERY_STATE.WAITING);
+  assert.equal(waiting[0]?.readyAt, NOW + 60_000);
+  assert.equal(waiting[0]?.feeLamports, '5000');
+  assert.equal(waiting[0]?.resumesAfterRestart, true);
+  const done = recoveryRows({
+    channels: [source({ open: false })],
+    listed: null,
+    intents: { [channelId]: { startedAt: NOW, signature } },
+    solLamports: null,
+  });
+  assert.equal(done[0]?.state, RECOVERY_STATE.DONE);
+  assert.equal(done[0]?.signature, signature);
+  assert.equal(done[0]?.feeLamports, '0');
+  assert.equal(done[0]?.resumesAfterRestart, false);
+  assert.deepEqual(parseRecoveryChannels([...waiting, ...done]), [
+    ...waiting,
+    ...done,
+  ]);
+});
+
+void test('withdraw intents persist privately and anything malformed is refused', async () => {
+  const home = await profile();
+  const intents = recoveryIntentStore(home);
+  assert.deepEqual(await intents.read(), {});
+  await intents.update(channelId, { startedAt: NOW });
+  await intents.update(channelId, { startedAt: NOW, signature, done: true });
+  assert.deepEqual(await intents.read(), {
+    [channelId]: { startedAt: NOW, signature, done: true },
+  });
+  assert.equal(
+    desktopRecoveryPaths(home).state,
+    join(home, 'desktop-recovery-v1.json'),
+  );
+  await writeFile(
+    desktopRecoveryPaths(home).state,
+    JSON.stringify({ [channelId]: { startedAt: NOW, extra: 1 } }),
+  );
+  await assert.rejects(intents.read());
+});
+
+void test('the runner records the intent before each step and schedules the next one', async () => {
+  const home = await profile();
+  const intents = recoveryIntentStore(home);
+  const scheduled: number[] = [];
+  const seen: unknown[] = [];
+  const results: unknown[] = [
+    {
+      channelId,
+      step: WITHDRAW_STEPS.CLOSE_REQUESTED,
+      transaction: signature,
+      retryAfterSeconds: 3605,
+      settlement: null,
+    },
+    {
+      channelId,
+      step: WITHDRAW_STEPS.DISTRIBUTED,
+      transaction: null,
+      retryAfterSeconds: null,
+      settlement: { transaction: signature },
+    },
+  ];
+  const runner = recoveryRunner({
+    intents,
+    async step(id, key) {
+      seen.push([id, key, await intents.read()]);
+      return results.shift();
+    },
+    now: () => NOW,
+    schedule: (at) => scheduled.push(at),
+  });
+  assert.equal(await runner.run(channelId, payer), true);
+  assert.deepEqual(seen[0], [
+    channelId,
+    payer,
+    { [channelId]: { startedAt: NOW } },
+  ]);
+  assert.deepEqual(scheduled, [NOW + 3605 * 1000]);
+  assert.deepEqual((await intents.read())[channelId], {
+    startedAt: NOW,
+    signature,
+    readyAt: NOW + 3605 * 1000,
+  });
+  assert.equal(await runner.run(channelId, payer), true);
+  assert.deepEqual((await intents.read())[channelId], {
+    startedAt: NOW,
+    signature,
+    done: true,
+  });
+  assert.equal(await runner.run(channelId, payer), true);
+  assert.equal(seen.length, 2);
+});
+
+void test('a refused or unreadable step leaves the intent where it was', async () => {
+  const intents = recoveryIntentStore(await profile());
+  const scheduled: number[] = [];
+  let result: unknown = { step: WITHDRAW_STEPS.REFUSED };
+  const runner = recoveryRunner({
+    intents,
+    step: async () => result,
+    now: () => NOW,
+    schedule: (at) => scheduled.push(at),
+  });
+  await runner.run(channelId, payer);
+  result = { step: 'unknown', retryAfterSeconds: null };
+  await runner.run(channelId, payer);
+  assert.deepEqual(await intents.read(), {
+    [channelId]: { startedAt: NOW },
+  });
+  assert.deepEqual(scheduled, []);
+});
+
+void test('only the main frame with the expected paying wallet may start a withdraw', async () => {
+  let accepted = true;
+  let rows = [
+    {
+      ...recoveryRows({
+        channels: [source()],
+        listed: new Set(),
+        intents: {},
+        solLamports: null,
+      })[0]!,
+    },
+  ];
+  const runs: string[] = [];
+  const opened: string[] = [];
+  const handlers = recoveryHandlers({
+    accepts: () => accepted,
+    payer: () => payer,
+    rows: async () => rows,
+    async run(id) {
+      runs.push(id);
+      rows = [
+        {
+          ...rows[0]!,
+          state: RECOVERY_STATE.DONE,
+          signature,
+          feeLamports: '0',
+        },
+      ];
+      return true;
+    },
+    open: async (value) => {
+      opened.push(value);
+    },
+    now: () => NOW,
+  });
+  const event = { sender: {}, senderFrame: {} };
+  assert.equal(await handlers.start(event, [channelId, other]), null);
+  assert.equal(await handlers.start(event, [channelId]), null);
+  assert.equal(await handlers.openTransaction(event, [channelId]), false);
+  assert.equal(
+    (await handlers.start(event, [channelId, payer]))?.state,
+    RECOVERY_STATE.DONE,
+  );
+  assert.deepEqual(runs, [channelId]);
+  assert.deepEqual(await handlers.list(event, []), rows);
+  assert.equal(await handlers.openTransaction(event, [channelId]), true);
+  assert.deepEqual(opened, [signature]);
+  accepted = false;
+  assert.equal(await handlers.list(event, []), null);
+  assert.equal(await handlers.start(event, [channelId, payer]), null);
+  assert.equal(await handlers.openTransaction(event, [channelId]), false);
+});
+
+void test('the recovery utility waits for the paying key, runs one withdraw step and reports it', async () => {
+  const listeners: ((event: { data: unknown }) => void)[] = [];
+  const posted: unknown[] = [];
+  const accepted: unknown[] = [];
+  let code: number | undefined;
+  const port = {
+    on(_event: 'message', listener: (event: { data: unknown }) => void) {
+      listeners.push(listener);
+    },
+    postMessage: (message: unknown) => posted.push(message),
+  };
+  const done = runBuyerRecovery(
+    port,
+    async (key) => {
+      accepted.push(key);
+    },
+    async () => ({ step: WITHDRAW_STEPS.NOTHING }),
+    (value) => {
+      code = value;
+    },
+  );
+  for (const listener of listeners) listener({ data: 'noise' });
+  for (const listener of listeners)
+    listener({ data: { kind: BUYER_SIDECAR.PAYER, key: [1, 2] } });
+  await done;
+  assert.deepEqual(accepted, [[1, 2]]);
+  assert.deepEqual(posted, [
+    { kind: BUYER_SIDECAR.RECOVERED, result: { step: WITHDRAW_STEPS.NOTHING } },
+  ]);
+  assert.equal(code, 0);
+  const failed: unknown[] = [];
+  let failedCode: number | undefined;
+  const failing = runBuyerRecovery(
+    {
+      on: (_event, listener) =>
+        listener({ data: { kind: BUYER_SIDECAR.PAYER, key: [1] } }),
+      postMessage: (message: unknown) => failed.push(message),
+    },
+    async () => {},
+    async () => {
+      throw new Error('synthetic');
+    },
+    (value) => {
+      failedCode = value;
+    },
+  );
+  await failing;
+  assert.deepEqual(failed, [{ kind: BUYER_SIDECAR.ERROR }]);
+  assert.equal(failedCode, 1);
+});
+
+void test('a buyer home without payment channels has nothing to recover', async () => {
+  assert.deepEqual(
+    await buyerRecoveryChannels({ GYBLOS_HOME: await profile() }),
+    [],
+  );
+});
