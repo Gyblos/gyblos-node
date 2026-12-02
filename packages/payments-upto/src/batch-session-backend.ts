@@ -66,13 +66,7 @@ export function openBatchBuyerBackend(
       await verifyPaymentNetwork(rpc, terms.network);
       return paymentTokenBalance(rpc, terms.buyer, terms.mint, signal);
     },
-    async renew(
-      expectedChannelId,
-      terms,
-      totalBudgetAtomic,
-      switchSeller,
-      retire,
-    ) {
+    async renew(expectedChannelId, terms, budget, switchSeller, retire) {
       if (options.payer.address !== terms.buyer)
         return sessionFail(SESSION_CODES.BINDING);
       const existing = await inspectBatchSession(options.paths);
@@ -85,7 +79,7 @@ export function openBatchBuyerBackend(
         paths: options.paths,
         expectedChannelId,
         terms,
-        totalBudgetAtomic,
+        totalBudgetAtomic: budget,
         switchSeller: switchSeller ?? false,
         retire: retire ?? false,
         now: options.now ?? Date.now,

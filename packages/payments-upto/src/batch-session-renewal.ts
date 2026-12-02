@@ -68,18 +68,7 @@ export async function renewBatchSession(
       );
       return;
     }
-    if (
-      previous.history?.some(
-        (entry) =>
-          entry.retired && entry.terms.sellerNodeId === terms.sellerNodeId,
-      ) &&
-      !(
-        (unsigned || batchOpeningAbsent(previous)) &&
-        previous.terms.sellerNodeId === terms.sellerNodeId
-      )
-    )
-      return sessionFail(SESSION_CODES.LIMIT);
-    const retiring = options.retire === true && retirableGeneration(previous);
+    const retiring = retiringGeneration(previous, terms, unsigned, options);
     if (
       previous.channelId !== options.expectedChannelId ||
       !canRenew(previous, terms, options, retiring)
@@ -87,10 +76,9 @@ export async function renewBatchSession(
       return sessionFail(SESSION_CODES.BINDING);
     const absent =
       options.totalBudgetAtomic !== undefined && !!batchOpeningAbsent(previous);
+    const exempt = unsigned || absent || retiring;
     if (
-      !unsigned &&
-      !absent &&
-      !retiring &&
+      !exempt &&
       (previous.state !== SESSION_STATES.CLOSED || !previous.settlement)
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -101,24 +89,17 @@ export async function renewBatchSession(
         (previous.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory)
     )
       return sessionFail(SESSION_CODES.LIMIT);
-    const observed =
-      unsigned || absent || retiring
-        ? undefined
-        : await options.observe(previous.channelId);
+    const observed = exempt
+      ? undefined
+      : await options.observe(previous.channelId);
     if (
-      !unsigned &&
-      !absent &&
-      !retiring &&
+      !exempt &&
       (!observed ||
         canonicalJson(observed) !== canonicalJson(previous.settlement))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     checkBudget(
-      priorBatchSpent(previous) +
-        BigInt(
-          observed?.chargedAtomic ??
-            (retiring ? previous.cumulativeAtomic : '0'),
-        ),
+      spentBefore(previous, observed, retiring),
       terms.depositAtomic,
       options.totalBudgetAtomic,
     );
@@ -202,6 +183,42 @@ function unsignedPreparation(record: BatchRecord) {
     record.closing === null &&
     record.settlement === null &&
     record.blocks === undefined
+  );
+}
+
+function retiringGeneration(
+  previous: BatchRecord,
+  terms: PaymentSessionTerms,
+  unsigned: boolean,
+  options: BatchRenewalOptions,
+) {
+  if (retiredSeller(previous, terms, unsigned))
+    return sessionFail(SESSION_CODES.LIMIT);
+  return options.retire === true && retirableGeneration(previous);
+}
+
+function spentBefore(
+  previous: BatchRecord,
+  observed: SessionSettlement | undefined,
+  retiring: boolean,
+) {
+  const charged = retiring
+    ? previous.cumulativeAtomic
+    : (observed?.chargedAtomic ?? '0');
+  return priorBatchSpent(previous) + BigInt(charged);
+}
+
+function retiredSeller(
+  previous: BatchRecord,
+  terms: PaymentSessionTerms,
+  unsigned: boolean,
+) {
+  const same = previous.terms.sellerNodeId === terms.sellerNodeId;
+  return (
+    previous.history?.some(
+      (entry) =>
+        entry.retired && entry.terms.sellerNodeId === terms.sellerNodeId,
+    ) === true && !((unsigned || !!batchOpeningAbsent(previous)) && same)
   );
 }
 

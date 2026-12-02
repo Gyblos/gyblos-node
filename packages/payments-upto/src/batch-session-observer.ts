@@ -293,6 +293,21 @@ async function settlement(
     });
   return undefined;
 }
+function openSettlement(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+  key: string,
+) {
+  return settlement(state, current).catch((error: unknown) => {
+    if (
+      state.advanced !== key ||
+      !(error instanceof PaymentSessionError) ||
+      error.code !== SESSION_CODES.UNVERIFIED
+    )
+      throw error;
+    return undefined;
+  });
+}
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state: ObserverState = {
     options,
@@ -314,14 +329,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         if (String(found.settlement.settled) !== '0') state.advanced = key;
         if (
           (cold || state.advanced === key) &&
-          (await settlement(state, current).catch((error: unknown) => {
-            if (
-              state.advanced !== key ||
-              !(error instanceof PaymentSessionError) ||
-              error.code !== SESSION_CODES.UNVERIFIED
-            )
-              throw error;
-          }))
+          (await openSettlement(state, current, key))
         )
           return SESSION_STATES.CLOSED;
         if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
