@@ -265,3 +265,25 @@ export const GATEWAY_DIAGNOSTICS = {
   },
   statusDivisor: 100,
 } as const;
+
+export const GATEWAY_SCOPE = {
+  LOOPBACK: 'loopback',
+  ANY: 'any',
+  PRIVATE: 'private',
+  PUBLIC: 'public',
+  NAME: 'name',
+} as const;
+
+export const GATEWAY_EXPOSURE_MODE = {
+  LOCAL: 'local',
+  LAN: 'lan',
+  PUBLIC: GATEWAY_SCOPE.PUBLIC,
+} as const;
+
+export const PRIVATE_IPV4_RANGES = [
+  [10, 0, 255],
+  [172, 16, 31],
+  [192, 168, 168],
+  [169, 254, 254],
+  [100, 64, 127],
+] as const;

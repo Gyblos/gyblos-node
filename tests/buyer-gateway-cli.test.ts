@@ -81,14 +81,32 @@ void test('help, unknown commands and invalid flags never start anything', async
   assert.deepEqual(await readdir(directory), []);
 });
 
-void test('status prints one JSON document or one human line', async (t) => {
+void test('status includes the configured exposure in JSON and human output', async (t) => {
   const directory = await home(t);
   const json = io(directory);
   assert.equal(await run(['status', '--json'], json.io), 0);
-  assert.deepEqual(oneJson(json.out), { running: false });
+  const report = oneJson(json.out);
+  assert.equal(report.running, false);
+  assert.ok(report.exposure && typeof report.exposure === 'object');
+  assert.deepEqual(report.exposure, {
+    mode: 'local',
+    listenHost: '127.0.0.1',
+    reachableFromInternet: false,
+    personalComputer:
+      'personalComputer' in report.exposure && report.exposure.personalComputer,
+    reasons: ['Only the loopback listener is configured.'],
+  });
+  assert.ok(
+    'personalComputer' in report.exposure &&
+      typeof report.exposure.personalComputer === 'boolean',
+  );
   const human = io(directory);
   assert.equal(await run(['status'], human.io), 0);
-  assert.deepEqual(human.out, ['Buyer gateway: not running\n']);
+  assert.match(human.out.join(''), /Exposure: local.*127\.0\.0\.1/);
+  assert.match(
+    human.out.join(''),
+    /Only the loopback listener is configured\./,
+  );
 });
 
 void test('a start in front of a buyer without a token fails with a code and a static hint', async (t) => {
@@ -154,7 +172,7 @@ void test('start serves until stopped, then status shows it gone', async (t) => 
   assert.equal(started.err.length, 1);
   const after = io(directory);
   assert.equal(await run(['status', '--json'], after.io), 0);
-  assert.deepEqual(oneJson(after.out), { running: false });
+  assert.equal(oneJson(after.out).running, false);
 });
 
 void test('the gyblos executable routes the gateway commands and stops on request', async (t) => {
@@ -178,7 +196,7 @@ void test('the gyblos executable routes the gateway commands and stops on reques
     { cwd: directory, env, encoding: 'utf8' },
   );
   assert.equal(status.status, 0);
-  assert.deepEqual(JSON.parse(status.stdout), { running: false });
+  assert.equal(JSON.parse(status.stdout).running, false);
   const upstream = await syntheticBuyer();
   t.after(() => upstream.close());
   const child = spawn(
