@@ -156,6 +156,7 @@ async function readAllPages(
   options: DiscoverOptions,
   now: () => number,
   signal: AbortSignal,
+  visit: (entries: DiscoveredSeller[]) => Promise<void>,
 ) {
   const read = async (cursor: string | undefined) => {
     signal.throwIfAborted();
@@ -163,7 +164,7 @@ async function readAllPages(
     // through every remembered entry of a trusted seller (within one page the client keeps one entry per
     // NodeId). The persistent store enforces
     // the high-water mark and retains live candidate IDs when the index repeats a held presence.
-    const result = await fetchSellers({
+    return fetchSellers({
       baseUrl: config.discovery.baseUrl,
       model: config.request.selection.modelId,
       fetch: options.fetch,
@@ -173,13 +174,12 @@ async function readAllPages(
       limit: BUYER_DISCOVERY.pageSize,
       cursor,
     });
-    signal.throwIfAborted();
-    return result;
   };
-  return readIndexPages(
+  await readIndexPages(
     read,
     config.discovery.maxPages,
     options.random ?? cryptoRandom,
+    visit,
   );
 }
 
@@ -289,7 +289,6 @@ export async function discoverBuyerSellers(
     lookups: 0,
     now: now(),
   };
-  const entries = await readAllPages(config, options, now, signal);
   const remembered: KnownSeller[] = [];
   const flush = async () => {
     if (!remembered.length) return;
@@ -301,7 +300,7 @@ export async function discoverBuyerSellers(
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const open: DiscoveredSeller[] = [];
-  try {
+  const visit = async (entries: DiscoveredSeller[]) => {
     for (const entry of entries) {
       if (
         config.discovery?.paidAuto &&
@@ -315,6 +314,9 @@ export async function discoverBuyerSellers(
       } else if (trusted.owner === entry.catalog.owner)
         await rememberVerified(remembered, entry, trusted, now());
     }
+  };
+  try {
+    await readAllPages(config, options, now, signal, visit);
     signal.throwIfAborted();
     const drawn =
       config.discovery.open && options.openRelay
@@ -333,7 +335,6 @@ export async function discoverBuyerSellers(
         continue;
       }
       for (const entry of listed) {
-        signal.throwIfAborted();
         if (trusted.owner !== entry.catalog.owner) continue;
         await rememberVerified(remembered, entry, trusted, now());
       }
