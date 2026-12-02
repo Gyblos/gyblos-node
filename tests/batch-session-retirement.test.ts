@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
@@ -96,4 +96,47 @@ void test('a verified no-charge refusal does not keep its open generation from b
   const stored = await inspectBatchSession(options.paths);
   assert.equal(stored?.priorSpentAtomic, '40');
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
+});
+
+async function withRetiredSeller(sellerNodeId?: string) {
+  const { previous, options } = await openGeneration();
+  const record = JSON.parse(previous);
+  const retired = structuredClone(record);
+  const channelId = record.terms.feePayer;
+  retired.channelId = channelId;
+  retired.opening.voucher.channelId = channelId;
+  if (retired.voucher) retired.voucher.channelId = channelId;
+  retired.retired = true;
+  retired.terms = {
+    ...record.terms,
+    ...(sellerNodeId && { sellerNodeId }),
+    expiresAt: record.terms.expiresAt - 1,
+  };
+  await writeFile(
+    options.paths.state,
+    JSON.stringify({ ...record, version: 3, history: [retired] }),
+  );
+  return { ...options, totalBudgetAtomic: '10000' };
+}
+
+void test('a funded generation of a seller that was already retired cannot be retired into another deposit for it', async () => {
+  const options = await withRetiredSeller();
+  const journal = await readFile(options.paths.state, 'utf8');
+  await assert.rejects(renewBatchSession(options), {
+    code: SESSION_CODES.LIMIT,
+  });
+  assert.equal(await readFile(options.paths.state, 'utf8'), journal);
+});
+
+void test('switching back to a retired seller is refused before any new channel', async () => {
+  const other = 'ab'.repeat(32);
+  const options = await withRetiredSeller(other);
+  await assert.rejects(
+    renewBatchSession({
+      ...options,
+      terms: { ...options.terms, sellerNodeId: other },
+      switchSeller: true,
+    }),
+    { code: SESSION_CODES.LIMIT },
+  );
 });
