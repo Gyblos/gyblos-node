@@ -10,6 +10,7 @@ export interface ChainRun {
   rpc: ChainEndpoints;
   now: number;
   feeTreasury: string;
+  channelProgram: string;
   lease: number | null;
   leaseLost: boolean;
   cursor: ChainCursorState;
@@ -23,7 +24,10 @@ export interface ChainRun {
 }
 
 export async function readTransaction(run: ChainRun, signature: string) {
-  const tx = decodeTransaction(await run.rpc.transaction(signature));
+  const tx = decodeTransaction(
+    await run.rpc.transaction(signature),
+    run.channelProgram,
+  );
   run.read += 1;
   run.undecodable += tx.undecodable;
   for (const instruction of tx.instructions)

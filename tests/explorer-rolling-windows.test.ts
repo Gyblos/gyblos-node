@@ -6,6 +6,7 @@ import { queryHref, readQuery } from '@gyblos/explorer/paging';
 import * as range from '@gyblos/explorer/range';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import { insertReceipt } from './support/metrics-collector-aggregates';
 import { createCollectorD1 } from './support/metrics-collector-d1';
 import { windowCollector } from './support/metrics-collector-windows';
@@ -125,7 +126,7 @@ void test('a request received today shows in the last 24 hours', async () => {
   const now = Date.parse('2026-11-28T06:10:00Z');
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: Date.parse('2026-11-28T05:20:00Z') });
-  await runAggregation(database, now);
+  await runAggregation(database, now, DEVNET_CHAIN);
   const ask = windowCollector(database, now);
   globalThis.fetch = (async (input: string | URL) => {
     const url = new URL(input);

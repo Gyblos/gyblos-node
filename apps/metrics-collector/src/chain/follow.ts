@@ -258,7 +258,7 @@ export async function refreshChannels(run: ChainRun) {
       run.orm,
       batch.map((channel, index) => ({
         channel,
-        state: channelState(accounts[index] ?? null),
+        state: channelState(accounts[index] ?? null, run.channelProgram),
       })),
       run.now,
       run.lease,

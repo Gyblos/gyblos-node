@@ -8,7 +8,6 @@ import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import {
   CHAIN_CURSOR_ID,
   CHAIN_INDEX,
-  COLLECTOR_CHAINS,
   type CollectorChain,
 } from '../constants';
 import {
@@ -139,7 +138,7 @@ export async function runChainIndex(
   database: D1Database,
   rpc: ChainEndpoints,
   now: number,
-  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
+  chain: CollectorChain,
 ): Promise<ChainIndexResult> {
   const orm = createD1Orm(database);
   const leaseUntil = await acquireLease(orm, now);
@@ -159,6 +158,7 @@ export async function runChainIndex(
     rpc,
     now,
     feeTreasury: chain.feeTreasury,
+    channelProgram: chain.channelProgram,
     lease: leaseUntil,
     leaseLost: false,
     cursor: leaseUntil === null ? await readCursor(orm) : blank,

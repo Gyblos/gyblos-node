@@ -40,12 +40,7 @@ import {
   receiptTotalsSelect,
   versionFields,
 } from './aggregate-sql';
-import {
-  AGG_STATE_ID,
-  AGGREGATES,
-  COLLECTOR_CHAINS,
-  type CollectorChain,
-} from './constants';
+import { AGG_STATE_ID, AGGREGATES, type CollectorChain } from './constants';
 import {
   createD1Orm,
   type CollectorDatabase,
@@ -346,7 +341,7 @@ export function dayBatch(
 export async function runAggregation(
   database: D1Database,
   now: number,
-  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
+  chain: CollectorChain,
 ): Promise<AggregationResult> {
   const orm = createD1Orm(database);
   const result: Omit<AggregationResult, 'chain'> = {

@@ -23,6 +23,7 @@ import {
   COLLECTOR_DB_BINDING,
   COLLECTOR_LIMITERS,
   COLLECTOR_NETWORK_BINDING,
+  COLLECTOR_NETWORK_INVALID,
   COLLECTOR_ROUTES,
   COLLECTOR_SOLANA_RPC_BINDINGS,
   COLLECTOR_STATUS,
@@ -54,7 +55,9 @@ function isLimiter(value: unknown): value is RateLimiter {
 }
 
 function chainOf(bindings: unknown) {
-  return collectorChain(binding(bindings, COLLECTOR_NETWORK_BINDING));
+  const chain = collectorChain(binding(bindings, COLLECTOR_NETWORK_BINDING));
+  if (!chain) console.warn(COLLECTOR_NETWORK_INVALID);
+  return chain;
 }
 function databaseOf(bindings: unknown, chain: CollectorChain | undefined) {
   const database = binding(bindings, COLLECTOR_DB_BINDING);
@@ -71,6 +74,7 @@ function appFor(bindings: unknown) {
   }
   return createMetricsCollector({
     storage: database && createD1Storage(database),
+    chain,
     stats: database && chain && statsReader(database, chain),
     chainTransactions: database && chain && chainTxReader(database, chain),
     limiters,

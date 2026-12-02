@@ -79,7 +79,7 @@ export type EnvelopeKind = (typeof ENVELOPE_KINDS)[keyof typeof ENVELOPE_KINDS];
 // Static code for unexpected failures; nothing else is reported.
 export const COLLECTOR_INTERNAL_ERROR = 'COLLECTOR_INTERNAL_ERROR';
 export const COLLECTOR_AGGREGATION_FAILED = 'COLLECTOR_AGGREGATION_FAILED';
-
+export const COLLECTOR_NETWORK_INVALID = 'COLLECTOR_NETWORK_INVALID';
 export const COLLECTOR_HEADERS = {
   CACHE_CONTROL: 'Cache-Control',
   CONTENT_TYPE: 'Content-Type',

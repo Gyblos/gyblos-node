@@ -6,6 +6,7 @@ import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
 import { createChainRpc } from '@gyblos/metrics-collector/chain/rpc';
 import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   BLOCK_TIME_S,
   endpoints,
@@ -74,18 +75,24 @@ void test('a transaction decode refuses an out-of-range slot or block time', () 
   const tx = plainTx('b'.repeat(64), []);
   assert.throws(
     () =>
-      decodeTransaction({
-        ...(tx as object),
-        slot: -1,
-      }),
+      decodeTransaction(
+        {
+          ...(tx as object),
+          slot: -1,
+        },
+        DEVNET_CHAIN.channelProgram,
+      ),
     SHAPE,
   );
   assert.throws(
     () =>
-      decodeTransaction({
-        ...(tx as object),
-        blockTime: CHAIN_INDEX.maxBlockTimeSec + 1,
-      }),
+      decodeTransaction(
+        {
+          ...(tx as object),
+          blockTime: CHAIN_INDEX.maxBlockTimeSec + 1,
+        },
+        DEVNET_CHAIN.channelProgram,
+      ),
     SHAPE,
   );
 });
@@ -94,7 +101,7 @@ void test('a forward page entry below the history floor is not counted as a fabr
   const database = createCollectorD1();
   const history = lifecycle();
   const { rpc } = fakeChainRpc(history, { [CHANNEL]: null });
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const before = rows(
     database,
     'SELECT day, transactions FROM collector_chain_program_daily',
@@ -105,7 +112,7 @@ void test('a forward page entry below the history floor is not counted as a fabr
       slot: (history[0]?.listed.slot ?? 0) + 1,
     }),
   );
-  await runChainIndex(database, endpoints(rpc), 2_000);
+  await runChainIndex(database, endpoints(rpc), 2_000, DEVNET_CHAIN);
   const after = rows(
     database,
     'SELECT day, transactions FROM collector_chain_program_daily',

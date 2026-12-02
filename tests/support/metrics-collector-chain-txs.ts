@@ -5,7 +5,7 @@ import { chainTxReader } from '@gyblos/metrics-collector/stats-chain-txs-read';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './metrics-collector';
 import type { SqliteD1 } from './metrics-collector-d1';
 
 export const ORIGIN = 'https://collector.test';
@@ -19,11 +19,12 @@ export function collector(
   const read = fakeLimiter(options.read ?? true);
   const ip = fakeLimiter();
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     ...(options.withReader === false
       ? {}
-      : { chainTransactions: chainTxReader(database) }),
+      : { chainTransactions: chainTxReader(database, DEVNET_CHAIN) }),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: ip,
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),

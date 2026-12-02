@@ -1,5 +1,6 @@
 // Builds a metrics collector app over a given storage with recording fake rate limiters; ephemeral
 // signers only.
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
 import {
   COLLECTOR_CHAINS,
@@ -16,6 +17,7 @@ import {
 import { T0 } from './receipt-upload';
 
 export const COLLECTOR_ORIGIN = 'https://collector.test';
+export const DEVNET_CHAIN = COLLECTOR_CHAINS[SOLANA_NETWORKS.DEVNET];
 export const COLLECTOR_CLIENT_IP = '203.0.113.7';
 
 export function fakeLimiter(allow = true) {
@@ -54,7 +56,7 @@ export function testCollector(
       [COLLECTOR_LIMITERS.READ]: read,
     },
     now: options.now ?? (() => T0),
-    chain: options.chain ?? COLLECTOR_CHAINS.devnet,
+    chain: options.chain ?? DEVNET_CHAIN,
     ...(options.probe ? { probe: options.probe } : {}),
   });
   const post = (

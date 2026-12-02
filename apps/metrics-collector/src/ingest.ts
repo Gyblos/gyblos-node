@@ -8,6 +8,7 @@ import {
   type PublicReceiptEntry,
 } from '@gyblos/core/public-receipts';
 import { canonicalJson } from '@gyblos/protocol';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { verifyReceiptUploadEnvelope } from '@gyblos/protocol/receipt-upload';
 
 import {
@@ -15,6 +16,7 @@ import {
   COLLECTOR_LIMITS,
   ENVELOPE_KINDS,
   HEX_RADIX,
+  type CollectorChain,
 } from './constants';
 import { collectorReject, verificationFailure } from './errors';
 import {
@@ -26,6 +28,7 @@ import {
 
 export interface IngestContext {
   storage: CollectorStorage;
+  chain: CollectorChain;
   now: number;
   // Per-uploader admission, consulted only after the envelope signature verifies.
   admitNode(uploaderNodeId: string): Promise<boolean>;
@@ -92,6 +95,14 @@ export function plausibleReceipt(entry: PublicReceiptEntry, sentAt: number) {
   );
 }
 
+function chainReceipt(entry: PublicReceiptEntry, chain: CollectorChain) {
+  const { pricing } = entry.receipt.seller.record;
+  return (
+    pricing.kind !== OFFER_PRICING_KINDS.PAID ||
+    (pricing.network === chain.caip2 && pricing.asset === chain.usdc)
+  );
+}
+
 // Parses and checks only the envelope signature (one Ed25519 verification), no receipt work yet.
 async function verifiedEnvelope(value: unknown) {
   try {
@@ -124,6 +135,8 @@ export async function ingestUpload(
   }
   if (!entries.every((entry) => plausibleReceipt(entry, upload.sentAt)))
     return collectorReject();
+  if (!entries.every((entry) => chainReceipt(entry, context.chain)))
+    return collectorReject(COLLECTOR_ERRORS.UPLOAD_POLICY);
   if (!(await context.admitWrite()))
     return collectorReject(COLLECTOR_ERRORS.RATE_LIMITED);
   // The pre-read only labels reports; storage decides first versions and conflicts atomically.

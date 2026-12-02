@@ -5,8 +5,6 @@
 // fail-closed check, per-address limit and headers; it answers only while COLLECTOR_ADMIN_TOKEN is set
 // and the request carries it as a bearer token, and the app answers its usual 404 otherwise.
 // Only static facts are returned: never a URL, a key or a raw error text.
-import { CHANNEL_PROGRAM } from '@gyblos/config/network';
-
 import { ChainShapeError } from './chain/json';
 import { ChainRpcError, chainRpcUrl, createChainRpc } from './chain/rpc';
 import { listsGyblosMemo } from './chain/writes';
@@ -52,7 +50,7 @@ async function probeOne(
   const started = Date.now();
   try {
     const page = await createChainRpc(url, fetcher, chain.genesis).signatures(
-      CHANNEL_PROGRAM,
+      chain.channelProgram,
       before ? { before } : {},
     );
     return {
@@ -128,7 +126,7 @@ export async function rpcProbe(
     results.push(await probeOne(name, endpoint, before, fetcher, chain));
   // The app marks it no-store with its other headers.
   return Response.json({
-    program: CHANNEL_PROGRAM,
+    program: chain.channelProgram,
     before: before ?? null,
     results,
   });

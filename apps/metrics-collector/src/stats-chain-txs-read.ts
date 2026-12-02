@@ -24,7 +24,7 @@ import {
   PAYING,
   SETTLING,
 } from './aggregate-chain-sql';
-import { COLLECTOR_CHAINS, type CollectorChain } from './constants';
+import type { CollectorChain } from './constants';
 import {
   createD1Orm,
   type CollectorDatabase,
@@ -290,7 +290,7 @@ function transactionRows(
 
 export function chainTxReader(
   database: D1Database,
-  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
+  chain: CollectorChain,
 ): ChainTxReader {
   const orm = createD1Orm(database);
   const numbered = async (query: ChainTxQuery, page: number) => {

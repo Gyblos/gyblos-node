@@ -4,6 +4,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   insertReceipt,
@@ -47,7 +48,7 @@ function crowded(database: ReturnType<typeof createCollectorD1>) {
 void test('an exact model lookup bypasses the public leaderboard cap', async () => {
   const database = createCollectorD1();
   crowded(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const leaderboard = await get<Answer>(
     `/v1/stats/models?from=${DAY}&to=${DAY}`,

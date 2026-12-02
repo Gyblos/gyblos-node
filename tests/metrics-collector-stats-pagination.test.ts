@@ -4,6 +4,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import { insertReceipt, NOW } from './support/metrics-collector-aggregates';
 import { createCollectorD1 } from './support/metrics-collector-d1';
 import { windowCollector } from './support/metrics-collector-windows';
@@ -23,7 +24,7 @@ interface Answer {
 void test('all-time stats paginate with limit and reassemble to the unpaginated answer', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const end = '2027-04-01';
   const get = windowCollector(database, Date.parse(end));
   const full = await get<Answer>(`/v1/stats/network?range=all&to=${end}`);

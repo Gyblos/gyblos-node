@@ -12,7 +12,6 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   CHAIN_DEVNET_HOSTS,
   CHAIN_INDEX,
-  COLLECTOR_CHAINS,
   LOOPBACK_HOSTS,
   type CollectorChain,
 } from '../constants';
@@ -52,7 +51,7 @@ export class ChainRpcError extends Error {
 // mainnet host is moved to its devnet host (CHAIN_DEVNET_HOSTS), keeping path and key.
 export function chainRpcUrl(
   value: unknown,
-  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
+  chain: CollectorChain,
 ): string | undefined {
   if (typeof value !== 'string') return undefined;
   let url: URL;
