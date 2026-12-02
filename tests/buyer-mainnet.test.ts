@@ -37,7 +37,7 @@ import { setupRole, type RoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import { inHome, setupBuyer } from './support/buyer-home';
-import { answers, home, role } from './support/buyer-init';
+import { answers, home, owner, role } from './support/buyer-init';
 
 const DEVNET_CHAIN = solanaChain(SOLANA_NETWORKS.DEVNET);
 const MAINNET_CHAIN = solanaChain(SOLANA_NETWORKS.MAINNET);
@@ -203,7 +203,7 @@ void test('a mainnet buyer verifies sellers in the mainnet 8004 registry', async
     await mkdtemp(join(tmpdir(), 'gyblos-mainnet-identity-')),
   );
   try {
-    const subject = { nodeId: 'ab'.repeat(32), owner: role().buyer };
+    const subject = { nodeId: 'ab'.repeat(32), owner };
     const mainnet = await openBuyerIdentityVerifier(
       { GYBLOS_HOME: join(directory, 'mainnet') },
       emptyRegistryRpc(MAINNET_CHAIN.genesis),
