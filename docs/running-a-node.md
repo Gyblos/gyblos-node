@@ -1273,14 +1273,22 @@ its inference route. A failed post-install check leaves the definition installed
 for inspection or uninstall.
 
 Linux enables the systemd user unit `gyblos-buyer-gateway.service`. Boot without
-login requires user lingering. The unit makes the filesystem and home read-only
-except for the Gyblos home, with a private temporary directory, an empty
-capability set and restricted socket families. The host must support user
-service namespacing. macOS loads the `com.gyblos.buyer-gateway` launch agent at
-login and throttles failed starts. Windows schedules a least-privilege task at
-login. Its supervisor retries crashes within a bounded start window and stops
-the child over IPC. The service does not start the buyer or the public front.
-Keep both available independently after login or reboot.
+login requires user lingering. The installer creates or validates the private
+`<GYBLOS_HOME>/buyer-gateway/` directory before enabling the unit. Within the
+Gyblos home, the unit can write only to that directory for its lock, status and
+diagnostics. The buyer's API token, keys and journals remain readable to the
+account but are mounted read-only for the gateway. The unit also has a private
+temporary directory, an empty capability set and restricted socket families. The
+host must support user service namespacing.
+
+macOS loads the `com.gyblos.buyer-gateway` launch agent at login and throttles
+failed starts. Windows schedules a least-privilege task at login. Its supervisor
+retries crashes within a bounded start window and stops the child over IPC. Both
+run with the installing user's filesystem permissions. The launch agent and
+scheduled task do not impose a per-process write restriction on the buyer
+directory. Private Unix modes and Windows ACLs protect files from other
+accounts, while processes running as the buyer's account retain its access. Keep
+the buyer and public front available independently after login or reboot.
 
 Linux, macOS and the Windows supervisor allow the full request backstop plus 15
 seconds for shutdown. An OS shutdown may interrupt a drain. Wait for zero
