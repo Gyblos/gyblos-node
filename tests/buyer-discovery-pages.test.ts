@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
-import { readIndexPages } from '@gyblos/buyer/discovery-pages';
+import { readIndexPages, type IndexPage } from '@gyblos/buyer/discovery-pages';
 
 import {
   discoveryHome,
@@ -29,33 +29,45 @@ function pagedIndex(ids: string[], pageSize: number) {
   };
   return { cursors, read };
 }
+type Entry = { catalog: { nodeId: string } };
+async function readAll(
+  read: (cursor: string | undefined) => Promise<IndexPage<Entry>>,
+  maxPages: number,
+  random: () => number,
+) {
+  const seen: Entry[] = [];
+  await readIndexPages(read, maxPages, random, async (entries) => {
+    seen.push(...entries);
+  });
+  return seen;
+}
 const ids = (entries: { catalog: { nodeId: string } }[]) =>
   entries.map((entry) => entry.catalog.nodeId);
 
 void test('an index of one page is read once', async () => {
   const index = pagedIndex(TWELVE, 20);
-  assert.deepEqual(ids(await readIndexPages(index.read, 8, HALF)), TWELVE);
+  assert.deepEqual(ids(await readAll(index.read, 8, HALF)), TWELVE);
   assert.equal(index.cursors.length, 1);
 });
 
 void test('an index within the page ceiling is covered once, without duplicates, in at most one extra read', async () => {
   const index = pagedIndex(TWELVE, 2);
-  const seen = ids(await readIndexPages(index.read, 6, HALF));
+  const seen = ids(await readAll(index.read, 6, HALF));
   assert.deepEqual([...seen].sort(), TWELVE);
   const early = pagedIndex(TWELVE, 2);
-  const fromStart = ids(await readIndexPages(early.read, 6, () => 0));
+  const fromStart = ids(await readAll(early.read, 6, () => 0));
   assert.deepEqual([...fromStart].sort(), TWELVE);
   assert.ok(index.cursors.length <= 7);
 });
 
 void test('past the page ceiling the window starts at a random NodeId and wraps', async () => {
   const index = pagedIndex(TWELVE, 2);
-  const seen = ids(await readIndexPages(index.read, 3, HALF));
+  const seen = ids(await readAll(index.read, 3, HALF));
   assert.deepEqual(seen, [...TWELVE.slice(0, 2), ...TWELVE.slice(6, 12)]);
   assert.equal(index.cursors[1], '80000000'.padEnd(64, '0'));
   assert.ok(index.cursors.length <= 4);
   const late = pagedIndex(TWELVE, 2);
-  const wrapped = ids(await readIndexPages(late.read, 3, () => 0.9));
+  const wrapped = ids(await readAll(late.read, 3, () => 0.9));
   assert.deepEqual(wrapped, [
     ...TWELVE.slice(0, 2),
     ...TWELVE.slice(11),
@@ -65,7 +77,7 @@ void test('past the page ceiling the window starts at a random NodeId and wraps'
 
 void test('reading never asks the index for a page chosen by a seller this buyer used', async () => {
   const index = pagedIndex(TWELVE, 2);
-  await readIndexPages(index.read, 3, HALF);
+  await readAll(index.read, 3, HALF);
   const seeks = index.cursors.filter(
     (cursor) => cursor !== undefined && !TWELVE.includes(cursor),
   );
@@ -74,7 +86,7 @@ void test('reading never asks the index for a page chosen by a seller this buyer
 
 void test('a cursor cycle in any pass fails closed', async () => {
   await assert.rejects(
-    readIndexPages(async () => ({ sellers: [], next: node(10) }), 4, HALF),
+    readAll(async () => ({ sellers: [], next: node(10) }), 4, HALF),
     { code: BUYER_SELECTION_CODES.DISCOVERY_LIMIT },
   );
 });
@@ -109,7 +121,7 @@ void test('an index with opaque cursors is read in order up to the ceiling witho
   const pages = [[node(20)], [node(40)], [node(60)]];
   const cursors: (string | undefined)[] = [];
   const seen = ids(
-    await readIndexPages(
+    await readAll(
       async (cursor) => {
         cursors.push(cursor);
         const index = Number(cursor ?? 0);
@@ -129,7 +141,7 @@ void test('an index with opaque cursors is read in order up to the ceiling witho
 void test('a random pass whose page points back to its start fails closed', async () => {
   const start = '80000000'.padEnd(64, '0');
   await assert.rejects(
-    readIndexPages(
+    readAll(
       async (cursor) => ({
         sellers: [],
         next: cursor === undefined ? node(10) : start,
