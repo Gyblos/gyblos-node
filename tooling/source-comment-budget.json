@@ -55,6 +55,7 @@
   "apps/desktop/src/renderer.css": 1,
   "apps/desktop/src/renderer.tsx": 1,
   "apps/desktop/src/response-metrics.ts": 1,
+  "apps/desktop/src/migrations.ts": 0,
   "apps/desktop/src/session-cleanup.ts": 2,
   "apps/desktop/src/smoke-watchdog.ts": 2,
   "apps/desktop/src/startup-progress-host.ts": 2,

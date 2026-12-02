@@ -99,6 +99,20 @@ function legacyPaypalMessage(value: unknown): boolean {
     value.paymentMethod === LEGACY_PAYPAL_METHOD
   );
 }
+export function hasLegacyPaypalMessages(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('sessions' in value))
+    return false;
+  const sessions: unknown = value.sessions;
+  if (!Array.isArray(sessions)) return false;
+  return sessions.some(
+    (session) =>
+      typeof session === 'object' &&
+      session !== null &&
+      'messages' in session &&
+      Array.isArray(session.messages) &&
+      session.messages.some(legacyPaypalMessage),
+  );
+}
 function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
     value,

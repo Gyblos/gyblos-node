@@ -161,6 +161,13 @@ void test('a mixed archive drops legacy PayPal messages and keeps saving', async
   const store = new ChatArchiveStore(storage);
   const loaded = await store.load();
   assert.equal(loaded.available, true);
+  const persisted = await storage.read();
+  assert.doesNotMatch(persisted ?? '', /paypal-sandbox/);
+  assert.match(persisted ?? '', /Synthetic answer/);
+  assert.equal(
+    parseChatArchive(JSON.parse(persisted ?? ''))?.sessions[0]?.draft,
+    'Unsent draft',
+  );
   assert.equal(
     loaded.archive?.sessions[0]?.messages.length,
     session.messages.length,
@@ -175,5 +182,54 @@ void test('a mixed archive drops legacy PayPal messages and keeps saving', async
   );
   await store.settled();
   assert.equal(store.status().savedSequence, 1);
+  await store.close();
+});
+
+void test('a mixed archive keeps embedded pins when it is sanitized on load', async () => {
+  const chat = conversation();
+  chat.pinChat(chat.getSnapshot().activeId, true);
+  const archive = projectChatArchive(chat.getSnapshot())!;
+  const session = archive.sessions[0]!;
+  const mixed = {
+    ...archive,
+    sessions: [
+      {
+        ...session,
+        messages: [
+          ...session.messages,
+          {
+            ...session.messages[0]!,
+            id: 'legacy-paypal',
+            paymentMethod: 'paypal-sandbox',
+          },
+        ],
+      },
+    ],
+  };
+  const io = files();
+  await io.write(JSON.stringify(mixed));
+  const store = new ChatArchiveStore(io);
+  const loaded = await store.load();
+  assert.equal(loaded.available, true);
+  const persisted = await io.read();
+  assert.doesNotMatch(persisted ?? '', /paypal-sandbox/);
+  const rewritten = parseChatArchive(JSON.parse(persisted ?? ''));
+  assert.equal(rewritten?.sessions[0]?.pinned, true);
+  assert.equal(rewritten?.sessions[0]?.id, session.id);
+  assert.equal(
+    rewritten?.sessions[0]?.messages.length,
+    session.messages.length,
+  );
+  await store.close();
+});
+
+void test('a corrupt archive is left untouched when it cannot be loaded', async () => {
+  const bytes = JSON.stringify({ activeId: 'x', sessions: 'not-an-array' });
+  const io = files();
+  await io.write(bytes);
+  const store = new ChatArchiveStore(io);
+  const loaded = await store.load();
+  assert.equal(loaded.available, false);
+  assert.equal(await io.read(), bytes);
   await store.close();
 });

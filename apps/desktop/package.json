@@ -39,6 +39,7 @@
     "./demo-account": "./src/ui/demo-account.ts",
     "./wallet": "./src/wallet/index.ts",
     "./session-cleanup": "./src/session-cleanup.ts",
+    "./migrations": "./src/migrations.ts",
     "./startup-window": "./src/startup-window.ts",
     "./startup-progress": "./src/startup-progress.ts",
     "./startup-state": "./src/ui/startup-state.ts",

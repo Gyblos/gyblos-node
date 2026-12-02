@@ -16,7 +16,7 @@ until then they are unsigned.
 
 | Screen           | What it does                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------ |
-| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
+| Chat             | Saved conversations and drafts; the composer picks model, thinking and tools                     |
 | Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
@@ -187,6 +187,9 @@ content is not encrypted.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
   file. Reopen it with the newer desktop version to recover the conversations.
+- A readable archive from before a payment method was removed is cleaned on
+  load: messages using the removed method are filtered out and the sanitized
+  archive replaces the file.
 - x402 history holds verified references and amounts, or an explicit free result
   with no hash. Uncertain values never appear as confirmed spending or available
   balance.

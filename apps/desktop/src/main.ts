@@ -7,6 +7,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { removeDesktopActivityArtifacts } from './migrations';
 import { registerDesktopNode } from './node-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
@@ -112,7 +113,7 @@ function createDesktopServices(): DesktopServices {
     x402: null,
   };
 }
-function installDesktopServices(
+async function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
   walletRoot: string,
@@ -131,6 +132,9 @@ function installDesktopServices(
     const resolveOffer = registerNetworkCatalog(window, signal);
     registerDesktopUpdate(window, signal);
     services.chats = registerChatArchive(window, app.getPath('userData'));
+    await removeDesktopActivityArtifacts(
+      process.env.PAYPAL_SANDBOX_STATE_DIRECTORY,
+    );
     services.x402 = registerDesktopX402(
       window,
       app.getPath('userData'),
@@ -140,7 +144,6 @@ function installDesktopServices(
     );
     services.node = registerDesktopNode(window, __dirname, signal);
   }
-  return Promise.resolve();
 }
 
 function registerDesktopQuit(

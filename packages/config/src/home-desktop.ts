@@ -29,6 +29,11 @@ export function desktopWalletLibraryPaths(root: string, address?: string) {
   };
 }
 
+export const DESKTOP_ACTIVITY_FILES = {
+  state: 'desktop-activity-v1.json',
+  lock: 'desktop-activity-v1.lock',
+} as const;
+
 export const DESKTOP_CHAT_FILES = {
   directory: 'conversations',
   state: 'conversations-v1.json',
