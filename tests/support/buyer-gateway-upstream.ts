@@ -118,3 +118,11 @@ export async function unusedPort() {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   return port;
 }
+
+export function gatewayLatch<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}

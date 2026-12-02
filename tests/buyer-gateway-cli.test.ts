@@ -5,6 +5,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { GATEWAY_STARTUP_CODES } from '@gyblos/buyer/gateway-constants';
 import { run, type GatewayCliIo } from '@gyblos/node-app/buyer-gateway-cli';
@@ -16,7 +17,9 @@ import {
 } from './support/buyer-gateway-upstream';
 
 const CANARY = 'gateway-canary-7f3a1c';
-const EXECUTABLE = new URL('../apps/node/src/bin.ts', import.meta.url).pathname;
+const EXECUTABLE = fileURLToPath(
+  new URL('../apps/node/src/bin.ts', import.meta.url),
+);
 
 async function home(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-gateway-cli-'));

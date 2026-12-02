@@ -146,6 +146,8 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     return fail(io, flags.json, startupCode(error));
   }
   if (flags.json) io.out.write(`${JSON.stringify(current)}\n`);
+  else if (current.running === null)
+    io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
   else
     io.out.write(

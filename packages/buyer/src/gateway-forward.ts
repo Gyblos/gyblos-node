@@ -3,7 +3,7 @@ import type { Socket } from 'node:net';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 
-import { PAID_BUYER } from './constants';
+import { FREE_BUYER, PAID_BUYER } from './constants';
 import { GATEWAY_CODES, type GatewayTiming } from './gateway/constants';
 import { replyGatewayError } from './gateway/errors';
 import { loopbackHost } from './gateway/upstream';
@@ -23,8 +23,8 @@ export interface GatewayDispatch {
 const responseHeaders = [
   'content-type',
   'cache-control',
-  'x-should-retry',
-  'retry-after',
+  FREE_BUYER.noRetryHeader,
+  FREE_BUYER.retryAfterHeader,
   'www-authenticate',
   'content-length',
 ] as const;
@@ -57,19 +57,22 @@ export function forwardGateway(options: GatewayDispatch) {
     }, timing.backstopMs);
     function resume() {
       clearTimeout(stall);
+      stall = undefined;
       response.off('drain', resume);
       incoming?.resume();
     }
+    response.once('finish', resume);
     response.once('close', resume);
     upstream.once('error', () =>
       replyGatewayError(response, GATEWAY_CODES.UPSTREAM_FAILED, path),
     );
     upstream.once('close', () => {
       clearTimeout(backstop);
-      clearTimeout(stall);
-      response.off('drain', resume);
-      response.off('close', resume);
-      resolve();
+      if (!stall || response.destroyed || response.writableFinished) resolve();
+      else {
+        response.once('finish', resolve);
+        response.once('close', resolve);
+      }
     });
     upstream.once('response', (received) => {
       incoming = received;

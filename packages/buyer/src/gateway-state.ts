@@ -1,12 +1,20 @@
+import { randomUUID } from 'node:crypto';
+
 import { writePrivateFile } from '@gyblos/runtime/private-file';
 
 import { GATEWAY_LIMITS, GATEWAY_STATE } from './gateway/constants';
 
-export function gatewayStateFile(path: string, upstreamPort: number) {
+export function gatewayStateFile(
+  path: string,
+  upstreamPort: number,
+  failed?: () => void,
+) {
+  const instance = randomUUID();
+  let sequence = 0;
+  let degraded = false;
   let ready = true;
   let draining = false;
   let inFlight = 0;
-  let dirty = false;
   let unidentified = false;
   let port: number | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -16,6 +24,9 @@ export function gatewayStateFile(path: string, upstreamPort: number) {
       path,
       JSON.stringify({
         version: GATEWAY_STATE.version,
+        instance,
+        sequence: ++sequence,
+        writtenAt: Date.now(),
         pid: process.pid,
         port: listenPort,
         upstreamPort,
@@ -28,46 +39,40 @@ export function gatewayStateFile(path: string, upstreamPort: number) {
     );
   }
   function schedule() {
-    dirty = true;
     if (port === undefined || timer || writing) return;
     timer = setTimeout(() => {
       timer = undefined;
       if (port === undefined) return;
-      dirty = false;
       writing = save(port)
-        .catch(() => undefined)
+        .then(() => {
+          degraded = false;
+        })
+        .catch(() => {
+          if (!degraded) failed?.();
+          degraded = true;
+        })
         .finally(() => {
           writing = undefined;
-          if (dirty) schedule();
+          schedule();
         });
     }, GATEWAY_LIMITS.stateWriteMs);
   }
   return {
     async start(listenPort: number) {
+      await save(listenPort);
       port = listenPort;
-      dirty = false;
-      writing = save(listenPort);
-      try {
-        await writing;
-      } finally {
-        writing = undefined;
-      }
-      if (dirty) schedule();
+      schedule();
     },
     activity(value: number, stopping: boolean) {
       inFlight = value;
       draining = stopping;
-      schedule();
     },
     verified(value: boolean) {
-      if (value === ready) return;
       ready = value;
-      schedule();
     },
     unidentified() {
       if (unidentified) return;
       unidentified = true;
-      schedule();
     },
     async stop() {
       port = undefined;

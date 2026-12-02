@@ -4,17 +4,18 @@ import {
   type ServerResponse,
 } from 'node:http';
 
-import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
+import { HTTP_STATUS, LOCALHOST, UNITS } from '@gyblos/config';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
-import { CHAT_ROUTES } from '../constants';
 import { verifiedGatewaySocket } from '../gateway-connect';
 import { forwardGateway } from '../gateway-forward';
 import { gatewayAddress } from '../gateway-identity';
 import { gatewayDigest, gatewayLimits } from '../gateway-limits';
 import {
+  bodyCapacity,
   gatewayBody,
   gatewayCredential,
-  gatewayPath,
+  gatewayRoute,
 } from '../gateway-request';
 import {
   GATEWAY_CODES,
@@ -41,9 +42,18 @@ export interface GatewayListenerOptions {
 
 const asksHealth = (request: IncomingMessage) =>
   request.method === GATEWAY_HEALTH.method &&
-  request.url === GATEWAY_HEALTH.path;
+  request.url?.split('?', 1)[0] === GATEWAY_HEALTH.path;
 
-function replyHealth(response: ServerResponse, ready: boolean) {
+function replyHealth(
+  request: IncomingMessage,
+  response: ServerResponse,
+  ready: boolean,
+) {
+  if (
+    request.headers['transfer-encoding'] ||
+    Number(request.headers['content-length']) > 0
+  )
+    response.shouldKeepAlive = false;
   response
     .writeHead(ready ? HTTP_STATUS.ok : HTTP_STATUS.serviceUnavailable, {
       'cache-control': GATEWAY_HEADERS.cacheControl,
@@ -54,6 +64,7 @@ function replyHealth(response: ServerResponse, ready: boolean) {
 interface GatewayState {
   stopping: boolean;
   ready: boolean;
+  verify: () => Promise<boolean>;
   forceStop: AbortController;
   limits: ReturnType<typeof gatewayLimits>;
 }
@@ -70,13 +81,30 @@ function initialRefusal(
   if (!key && !health) return GATEWAY_CODES.UNAUTHORIZED;
   return undefined;
 }
+function rateDecision(
+  refusal: ReturnType<typeof initialRefusal>,
+  health: boolean,
+  rates: { unverified: () => number; verified: () => number },
+  keyRate?: () => number,
+) {
+  const wait = (
+    !refusal && !health && keyRate ? rates.verified : rates.unverified
+  )();
+  if (wait) return { code: GATEWAY_CODES.RATE_LIMITED, retry: wait };
+  const keyWait = !health && keyRate ? keyRate() : 0;
+  if (refusal) return { code: refusal };
+  if (keyWait) return { code: GATEWAY_CODES.RATE_LIMITED, retry: keyWait };
+  return undefined;
+}
+
 async function handle(
   options: GatewayListenerOptions,
   state: GatewayState,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
-  const path = gatewayPath(request);
+  const route = gatewayRoute(request);
+  const path = route?.path;
   const health = asksHealth(request);
   if (state.stopping)
     return replyGatewayError(response, GATEWAY_CODES.SHUTTING_DOWN, path);
@@ -90,40 +118,34 @@ async function handle(
       path,
       address.retry,
     );
+  let releaseBody: (() => void) | undefined;
   try {
     const key = gatewayCredential(request);
     const digest = key && gatewayDigest(key);
-    const keyRate = digest ? state.limits.keyRate(digest) : undefined;
-    const refusal = initialRefusal(path, health, request, key);
-    const wait = (
-      !refusal && !health && keyRate
-        ? address.rates.verified
-        : address.rates.unverified
-    )();
-    if (wait)
-      return replyGatewayError(
-        response,
-        GATEWAY_CODES.RATE_LIMITED,
-        path,
-        wait,
-      );
-    const keyWait = !health && keyRate ? keyRate() : 0;
-    if (keyWait)
-      return replyGatewayError(
-        response,
-        GATEWAY_CODES.RATE_LIMITED,
-        path,
-        keyWait,
-      );
-    if (refusal) return replyGatewayError(response, refusal, path);
-    if (!path || !key || !digest) return replyHealth(response, state.ready);
-    const body = await gatewayBody(request, options.timing.requestMs);
+    const refusal = rateDecision(
+      initialRefusal(path, health, request, key),
+      health,
+      address.rates,
+      digest ? state.limits.keyRate(digest) : undefined,
+    );
+    if (refusal)
+      return replyGatewayError(response, refusal.code, path, refusal.retry);
+    if (!path || !key || !digest)
+      return replyHealth(request, response, state.ready);
+    const capacity = bodyCapacity(request);
+    if (capacity > FREE_EXECUTION.requestBytes)
+      return replyGatewayError(response, GATEWAY_CODES.REQUEST_TOO_LARGE, path);
+    releaseBody = state.limits.reserveBody(capacity);
+    if (!releaseBody)
+      return replyGatewayError(response, GATEWAY_CODES.BUSY, path);
+    const body = await gatewayBody(request, options.timing.requestMs, () => {
+      if (request.headers.expect?.toLowerCase() === '100-continue')
+        response.writeContinue();
+    });
     if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
-    const inference =
-      path === ROUTES.inference ||
-      path === CHAT_ROUTES.messages ||
-      path === CHAT_ROUTES.responses;
-    const release = inference ? state.limits.admission(digest) : undefined;
+    const release = route?.inference
+      ? state.limits.admission(digest)
+      : undefined;
     if (typeof release === 'string')
       return replyGatewayError(response, release, path);
     try {
@@ -147,6 +169,7 @@ async function handle(
       release?.();
     }
   } finally {
+    releaseBody?.();
     address.release();
   }
 }
@@ -170,17 +193,13 @@ async function dispatch(
       options.upstreamPort,
       options.timing,
       AbortSignal.any([controller.signal, state.forceStop.signal]),
+      state.verify,
     );
   } finally {
     response.off('close', abort);
   }
-  if (typeof socket === 'string') {
-    if (!controller.signal.aborted) {
-      state.ready = false;
-      options.verified(false);
-    }
+  if (typeof socket === 'string')
     return replyGatewayError(response, socket, path);
-  }
   if (response.destroyed || state.stopping || !state.ready) {
     socket.destroy();
     return replyGatewayError(
@@ -204,33 +223,62 @@ async function dispatch(
   });
 }
 
-export async function listenGateway(options: GatewayListenerOptions) {
+function gatewayState(options: GatewayListenerOptions) {
+  let generation = 0;
+  let applied = 0;
   const state: GatewayState = {
     limits: gatewayLimits(),
     stopping: false,
     ready: true,
+    async verify() {
+      const version = ++generation;
+      const outcome = await probeUpstream(
+        options.upstreamPort,
+        options.timing.probeMs,
+      );
+      const verified = outcome === PROBE_OUTCOMES.VERIFIED;
+      if (version >= applied) {
+        applied = version;
+        state.ready = verified;
+        options.verified(verified);
+      }
+      return verified && state.ready;
+    },
     forceStop: new AbortController(),
   };
+  return state;
+}
+
+export async function listenGateway(options: GatewayListenerOptions) {
+  const state = gatewayState(options);
   const pending = new Set<Promise<void>>();
+  const onRequest = (request: IncomingMessage, response: ServerResponse) => {
+    const work = handle(options, state, request, response).catch(() =>
+      replyGatewayError(response, GATEWAY_CODES.INTERNAL),
+    );
+    pending.add(work);
+    options.activity(pending.size, state.stopping);
+    void work.then(() => {
+      pending.delete(work);
+      options.activity(pending.size, state.stopping);
+    });
+  };
   const server = createServer(
     {
       maxHeaderSize: options.timing.maxHeaderBytes,
       headersTimeout: options.timing.headersMs,
-      requestTimeout: options.timing.requestMs,
+      requestTimeout: 0,
+      connectionsCheckingInterval: Math.min(
+        UNITS.millisecondsPerSecond,
+        options.timing.headersMs,
+      ),
       keepAliveTimeout: options.timing.keepAliveMs,
     },
-    (request, response) => {
-      const work = handle(options, state, request, response).catch(() =>
-        replyGatewayError(response, GATEWAY_CODES.INTERNAL),
-      );
-      pending.add(work);
-      options.activity(pending.size, state.stopping);
-      void work.then(() => {
-        pending.delete(work);
-        options.activity(pending.size, state.stopping);
-      });
-    },
+    onRequest,
   );
+  server.maxHeadersCount = 0;
+  server.on('checkContinue', onRequest);
+  server.on('checkExpectation', onRequest);
   server.maxConnections = GATEWAY_LIMITS.connections;
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) =>
@@ -252,17 +300,14 @@ export async function listenGateway(options: GatewayListenerOptions) {
     server.close();
     throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
   }
+  const stopExpiry = state.limits.startExpiry();
   let verifying = false;
   const check = setInterval(() => {
     if (verifying) return;
     verifying = true;
-    void probeUpstream(options.upstreamPort, options.timing.probeMs).then(
-      (outcome) => {
-        state.ready = outcome === PROBE_OUTCOMES.VERIFIED;
-        options.verified(state.ready);
-        verifying = false;
-      },
-    );
+    void state.verify().finally(() => {
+      verifying = false;
+    });
   }, options.timing.verifyMs);
   return {
     port: address.port,
@@ -280,6 +325,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       await Promise.all(pending);
       server.closeAllConnections();
       await closed;
+      stopExpiry();
     },
   };
 }

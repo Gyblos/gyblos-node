@@ -26,13 +26,19 @@ function bucket(rate: Rate) {
   };
 }
 
-function identityTable<T>(capacity: number) {
+function identityTable<T>(
+  capacity: number,
+  protectedUntil: (entry: T) => number = () => 0,
+) {
   const entries = new Map<string, { expires: number; value: T }>();
   function get(id: string) {
     const entry = entries.get(id);
     if (!entry) return undefined;
     entries.delete(id);
-    if (entry.expires <= performance.now()) return undefined;
+    if (
+      Math.max(entry.expires, protectedUntil(entry.value)) <= performance.now()
+    )
+      return undefined;
     entry.expires = performance.now() + limits.idleMs;
     entries.set(id, entry);
     return entry.value;
@@ -41,14 +47,26 @@ function identityTable<T>(capacity: number) {
     const existing = get(id);
     if (existing !== undefined) return existing;
     if (entries.size >= capacity) {
-      const oldest = entries.keys().next();
-      if (!oldest.done) entries.delete(oldest.value);
+      for (const [key, entry] of entries) {
+        if (protectedUntil(entry.value) <= performance.now()) {
+          entries.delete(key);
+          break;
+        }
+      }
+      if (entries.size >= capacity) return undefined;
     }
     const value = create();
     entries.set(id, { value, expires: performance.now() + limits.idleMs });
     return value;
   }
-  return { get, obtain, remove: (id: string) => entries.delete(id) };
+  function expire() {
+    const now = performance.now();
+    for (const [id, entry] of entries) {
+      if (entry.expires > now) break;
+      if (protectedUntil(entry.value) <= now) entries.delete(id);
+    }
+  }
+  return { get, obtain, expire, remove: (id: string) => entries.delete(id) };
 }
 
 function addressRates() {
@@ -69,9 +87,22 @@ function increment(counts: Map<string, number>, id: string) {
   };
 }
 
+function bodyBudget() {
+  let reserved = 0;
+  function reserveBody(bytes: number) {
+    if (reserved + bytes > limits.bodyBytes) return undefined;
+    reserved += bytes;
+    return () => {
+      reserved -= bytes;
+    };
+  }
+  return reserveBody;
+}
+
 export function gatewayLimits() {
   const addresses = identityTable<ReturnType<typeof addressRates>>(
     limits.addressEntries,
+    (entry) => entry.lockedUntil,
   );
   const keys = identityTable<ReturnType<typeof bucket>>(limits.keyEntries);
   const unidentified = addressRates();
@@ -80,6 +111,7 @@ export function gatewayLimits() {
   let admitted = 0;
   function address(id: string | undefined) {
     const rates = id ? addresses.obtain(id, addressRates) : unidentified;
+    if (!rates) return { retry: 1 };
     const identity = id ?? '';
     const locked = rates.lockedUntil - performance.now();
     if (
@@ -111,6 +143,7 @@ export function gatewayLimits() {
     keys.remove(digest);
     if (!id) return;
     const rates = addresses.obtain(id, addressRates);
+    if (!rates) return;
     const now = performance.now();
     rates.failures = rates.failures.filter(
       (time) => time > now - limits.failureWindowMs,
@@ -121,7 +154,24 @@ export function gatewayLimits() {
       rates.failures = [];
     }
   }
-  return { address, admission, authenticate, keyRate: keys.get };
+  function startExpiry() {
+    const timer = setInterval(
+      () => {
+        addresses.expire();
+        keys.expire();
+      },
+      Math.min(limits.idleMs, UNITS.millisecondsPerSecond),
+    );
+    return () => clearInterval(timer);
+  }
+  return {
+    address,
+    admission,
+    authenticate,
+    keyRate: keys.get,
+    startExpiry,
+    reserveBody: bodyBudget(),
+  };
 }
 export const gatewayDigest = (key: string) =>
   createHash('sha256').update(key).digest('hex');
