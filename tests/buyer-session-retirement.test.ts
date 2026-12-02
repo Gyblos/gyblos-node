@@ -260,3 +260,38 @@ void test('a pool retirement never moves to a pricier seller unless higher-price
     assert.equal((await run(routed))?.result, expected);
   }
 });
+
+void test('an unrelated channel check failure is never replaced by an earlier retirement of the same seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { quote } = await batchQuote();
+  const observe = retiring.observe(
+    state,
+    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
+    'http://127.0.0.1:9',
+  );
+  await observe(
+    batchSessionPathsIn({ GYBLOS_HOME: '/nonexistent' }, P2P_ROLES.BUYER),
+    {
+      buyer: 'buyer',
+      buyerNodeId: 'buyer node',
+      owner: 'owner',
+      sellerNodeId: quote.offer.nodeId,
+      network: 'network',
+      mint: 'mint',
+      payTo: 'pay to',
+      feePayer: 'fee payer',
+      authorizer: 'authorizer',
+      treasury: 'treasury',
+      protocolFeeBps: 0,
+      withdrawDelaySeconds: 900,
+      depositAtomic: '1',
+      expiresAt: 1,
+    },
+    'picker channel',
+    new AbortController().signal,
+  );
+  const failing = retiring.check(state, async (_quote: typeof quote) => {
+    throw new Error('synthetic unrelated failure');
+  });
+  await assert.rejects(failing(quote), /synthetic unrelated failure/);
+});

@@ -12,6 +12,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import {
@@ -190,3 +191,68 @@ void test(
     assert.equal((await a!.health()).generations, 1);
   },
 );
+
+for (const pinned of [false, true])
+  void test(
+    `a ${pinned ? 'pinned' : 'single Auto'} seller that settles early twice gets one replacement deposit and no second one`,
+    { skip: NATIVE_CAPABILITY.transportSkip },
+    async (t) => {
+      const request = globalThis.fetch;
+      const host = await sessionProductHost();
+      t.after(host.close);
+      const { ask } = await buyerClient(host, request);
+      const settleEarly = async () => {
+        const stored = await inspectBatchSession(paths());
+        assert.ok(stored?.snapshot.channelId);
+        const { channelId, cumulativeAtomic } = stored.snapshot;
+        advanced.add(channelId);
+        host.finance.settled.set(channelId, {
+          channelId,
+          chargedAtomic: cumulativeAtomic,
+          refundedAtomic: String(
+            BigInt(stored.terms.depositAtomic) - BigInt(cumulativeAtomic),
+          ),
+          transaction: 'syntheticConfirmedClose',
+        });
+        return stored;
+      };
+      const advanced = new Set<string>();
+      const original = host.finance.observeChannel;
+      host.finance.observeChannel = async (...args) =>
+        advanced.has(args[2])
+          ? BATCH_CHANNEL_STATUS.ADVANCED
+          : original(...args);
+      const path = rolePathIn(
+        process.env,
+        P2P_ROLES.BUYER,
+        BUYER_SELECTION.configFile,
+      );
+      const config: BuyerSelectionConfig = JSON.parse(
+        await readFile(path, 'utf8'),
+      );
+      if (pinned) config.pinnedNodeId = config.sellers[0]!.nodeId;
+      await writeFile(path, JSON.stringify(config));
+      await host.restartBuyer();
+      const first = await ask(64);
+      assert.equal(first.status, 200, await first.clone().text());
+      const original1 = await settleEarly();
+      const replaced = await ask(64);
+      assert.equal(replaced.status, 200, await replaced.clone().text());
+      assert.equal(
+        host.finance.calls.filter((call) => call === 'deposit').length,
+        2,
+      );
+      const second = await settleEarly();
+      assert.notEqual(second.snapshot.channelId, original1.snapshot.channelId);
+      const calls = [...host.finance.calls];
+      const attempts = host.engine.attempts();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const refused = await ask(64);
+        const reply = await refused.json();
+        assert.equal(reply.error?.code, SESSION_CODES.CLOSED);
+        assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
+      }
+      assert.deepEqual(host.finance.calls, calls);
+      assert.equal(host.engine.attempts(), attempts);
+    },
+  );
