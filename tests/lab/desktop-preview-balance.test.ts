@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { DEVNET } from '@gyblos/config/network';
+import { DEVNET, MAINNET } from '@gyblos/config/network';
 
 import { previewStyles } from '../support/desktop-preview-styles';
 
@@ -97,6 +97,7 @@ void test('preview funding follows the preview network', async () => {
     '?funding=ready&network=mainnet',
   ]) {
     const mainnet = await observe(search);
+    assert.equal(mainnet?.network, MAINNET);
     assert.equal(mainnet?.faucetAvailable, false);
     assert.equal(mainnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
   }

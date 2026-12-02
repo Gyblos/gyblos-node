@@ -1,4 +1,4 @@
-import { DEVNET } from '@gyblos/config/network';
+import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 
 import { PREVIEW, PREVIEW_FUNDING, PREVIEW_QUERY } from './constants';
@@ -37,7 +37,7 @@ export function previewFunding(payer: string) {
         });
       }
       return {
-        network: DEVNET,
+        network: previewMainnet() ? MAINNET : DEVNET,
         payer,
         balanceAtomic: String(
           window.previewFunds?.atomic ?? previewFundingAtomic(mode),
