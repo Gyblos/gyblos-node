@@ -89,6 +89,8 @@ is [apps/docs](../apps/docs/README.md).
 
 - [Model verifier](model-verifier.md): design and measurements for checking that
   a seller serves the model it declares.
+- [Tunnel providers for the buyer gateway](buyer-gateway-tunnels.md): ngrok
+  licensing, streaming through tunnels, and the options for a public address.
 
 ## Lab
 
