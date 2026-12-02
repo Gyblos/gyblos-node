@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,6 +55,8 @@ for (const platform of ['linux', 'darwin'] as const) {
         repository: '/opt',
         nodePath: '/opt/node',
         run: async (args) => {
+          if (platform === 'linux' && args.includes('enable'))
+            assert.equal((await lstat(join(home,'buyer-gateway'))).mode & 0o777,0o700);
           commands.push([...args]);
           if (
             !listener.listening &&
@@ -101,6 +103,10 @@ for (const platform of ['linux', 'darwin'] as const) {
         output,
       );
       assert.equal(commands.length, 0);
+      if (platform === 'linux') {
+        assert.deepEqual(output.split('\n').filter(line=>line.startsWith('ReadWritePaths=')),[`ReadWritePaths="${join(home,'buyer-gateway')}"`]);
+        await assert.rejects(lstat(join(home,'buyer-gateway')), {code:'ENOENT'});
+      }
       const timeout =
         platform === 'linux'
           ? /TimeoutStopSec=(\d+)/
@@ -132,6 +138,10 @@ for (const platform of ['linux', 'darwin'] as const) {
       );
       assert.equal(await run(['service', 'install'], io), 0, output);
       assert.equal(publicProbes, 1);
+      output = '';
+      assert.equal(await run(['service','install'], io),1);
+      assert.match(output,/SERVICE_ALREADY_INSTALLED/);
+      assert.doesNotMatch(output,/SERVICE_DOCTOR_NOT_READY/);
       if (platform === 'darwin' && process.platform === 'darwin')
         execFileSync('/usr/bin/plutil', [
           '-lint',
