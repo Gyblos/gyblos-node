@@ -17,7 +17,10 @@ import {
   createDiagnostics,
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
-import { PrivateFileError } from '@gyblos/runtime/private-file';
+import {
+  acquireProcessLock,
+  PrivateFileError,
+} from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { openPoolStore, poolChild, poolPaths } from './batch-pool-store';
@@ -36,7 +39,7 @@ export async function recoverBatchPool(
   try {
     return await recoverPoolEntries(options);
   } catch (error) {
-    if (!catalogRefusal(error)) throw error;
+    if (!(await catalogRefusal(options.paths, error))) throw error;
   }
   const discovered = await recoverJournalHints(options);
   try {
@@ -52,15 +55,25 @@ export async function recoverBatchPool(
   }
 }
 
-function catalogRefusal(error: unknown): boolean {
-  if (error instanceof PrivateFileError || error instanceof SyntaxError)
-    return true;
-  return (
-    error instanceof PaymentSessionError &&
-    (error.code === SESSION_CODES.UNVERIFIED ||
+async function catalogRefusal(
+  paths: BatchPoolPaths,
+  error: unknown,
+): Promise<boolean> {
+  if (error instanceof SyntaxError) return true;
+  if (error instanceof PaymentSessionError)
+    return (
+      error.code === SESSION_CODES.UNVERIFIED ||
       error.code === SESSION_CODES.INVALID ||
-      error.code === SESSION_CODES.UNAVAILABLE)
-  );
+      error.code === SESSION_CODES.UNAVAILABLE
+    );
+  if (!(error instanceof PrivateFileError)) return false;
+  try {
+    const lock = await acquireProcessLock(paths.lock);
+    await lock.release();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function journalHints(
