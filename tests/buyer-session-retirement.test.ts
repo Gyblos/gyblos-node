@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import * as retiring from '@gyblos/buyer/session-retirement';
+import { batchSessionPathsIn } from '@gyblos/config';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+
+import { batchQuote } from './support/batch-quote';
+
+const SINGLE = {};
+const POOL = {
+  session: { totalDepositAtomic: '2' },
+  routing: { allowPinnedFallback: true },
+};
+const prices = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
+
+async function market(
+  order: string[],
+  options: { failures?: Set<string>; refused?: string[] } = {},
+) {
+  const { quote } = await batchQuote();
+  const refused = new Set(options.refused ?? ['A']);
+  const paid: string[] = [];
+  const selections: (string | undefined)[] = [];
+  const ports: BuyerRoutePorts<string> = {
+    free: async () => assert.fail('free route'),
+    async select(excluded, _signal, policy) {
+      selections.push(policy.pinnedNodeId);
+      const nodeId = policy.pinnedNodeId
+        ? excluded.has(policy.pinnedNodeId) ||
+          options.failures?.has(policy.pinnedNodeId)
+          ? undefined
+          : policy.pinnedNodeId
+        : order.find((id) => !excluded.has(id) && !options.failures?.has(id));
+      if (!nodeId) throw new Error('No seller');
+      return { nodeId, quote };
+    },
+    async paid(winner) {
+      paid.push(winner.nodeId);
+      if (refused.delete(winner.nodeId))
+        throw new retiring.RetiredSellerChannel(winner.nodeId);
+      return winner.nodeId;
+    },
+  };
+  return { ports, paid, selections };
+}
+
+async function run(
+  ports: BuyerRoutePorts<string>,
+  pinnedNodeId?: string,
+  excluded = new Set<string>(),
+) {
+  const signal = new AbortController().signal;
+  while (true) {
+    const winner = await ports.select(excluded, signal, {
+      pinnedNodeId,
+      priceCeilings: prices,
+    });
+    if (excluded.has(winner.nodeId)) return undefined;
+    excluded.add(winner.nodeId);
+    const result = await ports.paid(winner, signal);
+    if (result !== undefined)
+      return { result, refused: !!ports.takeRefusal?.() };
+    assert.equal(ports.takeRefusal?.(), true);
+  }
+}
+
+void test('a request on a retired channel moves to a seller that already holds a usable channel before any new deposit', async () => {
+  const { ports, paid } = await market(['A', 'B', 'C']);
+  const routed = retiring.refusals({}, POOL, async () => ['C']).route(ports);
+  assert.equal((await run(routed))?.result, 'C');
+  assert.deepEqual(paid, ['A', 'C']);
+});
+
+void test('a hard pin keeps its seller and continues on a new channel', async () => {
+  const { ports, paid } = await market(['A', 'B']);
+  const routed = retiring.refusals({}, SINGLE, async () => ['B']).route(ports);
+  assert.deepEqual(await run(routed, 'A'), { result: 'A', refused: false });
+  assert.deepEqual(paid, ['A', 'A']);
+});
+
+void test('a soft pool pin falls back to another seller after a retirement', async () => {
+  const { ports, paid } = await market(['A', 'B']);
+  const routed = retiring.refusals({}, POOL, async () => []).route(ports);
+  assert.equal((await run(routed, 'A'))?.result, 'B');
+  assert.deepEqual(paid, ['A', 'B']);
+});
+
+void test('with no other seller the request continues with the same seller on a new channel', async () => {
+  const { ports, paid } = await market(['A']);
+  const routed = retiring.refusals({}, SINGLE, async () => []).route(ports);
+  assert.equal((await run(routed))?.result, 'A');
+  assert.deepEqual(paid, ['A', 'A']);
+});
+
+void test('an unrelated failure is never turned into another seller attempt', async () => {
+  const { ports, selections } = await market(['A', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals({}, SINGLE, async () => ['B'])
+    .route({
+      ...ports,
+      paid: async () => {
+        throw new Error('synthetic failure');
+      },
+    });
+  await assert.rejects(run(routed), /synthetic failure/);
+  assert.equal(selections.length, 1);
+});
+
+void test('a seller that settled early is deprioritized but still used when it is the only one left', async () => {
+  const state: retiring.RetirementState = {};
+  const terms: PaymentSessionTerms = {
+    buyer: 'buyer',
+    buyerNodeId: 'buyer node',
+    owner: 'owner',
+    sellerNodeId: 'A',
+    network: 'network',
+    mint: 'mint',
+    payTo: 'pay to',
+    feePayer: 'fee payer',
+    authorizer: 'authorizer',
+    treasury: 'treasury',
+    protocolFeeBps: 0,
+    withdrawDelaySeconds: 900,
+    depositAtomic: '1',
+    expiresAt: 1,
+  };
+  const observe = retiring.observe(
+    state,
+    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
+    'http://127.0.0.1:9',
+  );
+  const signal = new AbortController().signal;
+  const paths = batchSessionPathsIn(
+    { GYBLOS_HOME: '/nonexistent' },
+    P2P_ROLES.BUYER,
+  );
+  assert.equal(
+    await observe(paths, terms, 'channel', signal),
+    BATCH_CHANNEL_STATUS.ADVANCED,
+  );
+  assert.equal(
+    await retiring.observe(
+      state,
+      { observeChannel: async () => assert.fail('cached') },
+      '',
+    )(paths, terms, 'channel', signal),
+    BATCH_CHANNEL_STATUS.ADVANCED,
+  );
+  for (const [config, pinnedNodeId, expected] of [
+    [POOL, 'A', 'B'],
+    [SINGLE, 'A', 'A'],
+  ] as const) {
+    const { ports } = await market(['A', 'B'], { refused: [] });
+    const routed = retiring
+      .refusals(state, config, async () => [])
+      .route(ports);
+    assert.equal((await run(routed, pinnedNodeId))?.result, expected);
+  }
+  for (const [failures, expected] of [
+    [new Set<string>(), 'B'],
+    [new Set(['B']), 'A'],
+  ] as const) {
+    const { ports } = await market(['A', 'B'], { failures, refused: [] });
+    const routed = retiring
+      .refusals(state, SINGLE, async () => [])
+      .route(ports);
+    assert.equal((await run(routed))?.result, expected);
+  }
+});

@@ -50,6 +50,7 @@ export type {
 
 export { batchSdkDiagnosticCode } from './batch-sdk-diagnostics';
 export {
+  BATCH_CHANNEL_STATUS,
   BATCH_SDK_DIAGNOSTIC_CODES,
   OPENING_RELEASE_FAILED,
 } from './constants';
