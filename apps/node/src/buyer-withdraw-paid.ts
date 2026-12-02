@@ -1,6 +1,7 @@
 // Run it again after `retryAfterSeconds` while it exits 2.
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import type { Readable } from 'node:stream';
 
 import {
   PAID_WITHDRAW_CODES,
@@ -24,16 +25,19 @@ const AGAIN: readonly UptoBuyerWithdrawStep[] = [
   WITHDRAW_STEPS.WAITING,
 ];
 
-async function terminalConfirm(question: string) {
-  if (!stdin.isTTY) return false;
-  const input = createInterface({ input: stdin, output: stdout });
+export async function terminalConfirm(
+  question: string,
+  input: Readable & { isTTY?: boolean } = stdin,
+) {
+  if (!input.isTTY) return false;
+  const prompt = createInterface({ input, output: stdout });
   try {
-    const answer = await input.question(question);
+    const answer = await prompt.question(question);
     return ['y', 'yes'].includes(answer.trim().toLowerCase());
   } catch {
     return false;
   } finally {
-    input.close();
+    prompt.close();
   }
 }
 

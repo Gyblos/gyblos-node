@@ -23,6 +23,21 @@ import { readGenesis, type GenesisReader } from './seller-chain';
 export { WITHDRAW_STEPS, type UptoBuyerWithdrawStep };
 type BuyerWithdrawalResult = BatchRecoveryResult;
 
+export async function buyerWithdrawPolicy(
+  role: RoleConfig,
+  genesis: GenesisReader = readGenesis,
+): Promise<{ rpcUrl: string; policy: { network: string; mint: string } }> {
+  if (role.role !== P2P_ROLES.BUYER)
+    throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
+  const chain = chainForMint(role.mint);
+  const served = await genesis(role.rpcUrl).catch(() => undefined);
+  if (served !== chain.genesis)
+    throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
+  return {
+    rpcUrl: role.rpcUrl,
+    policy: { network: chain.caip2, mint: role.mint },
+  };
+}
 export function buyerChainWithdraw(
   genesis: GenesisReader = readGenesis,
   batchRpc?: BatchRecoveryOptions['rpc'],
@@ -44,11 +59,7 @@ export function buyerChainWithdraw(
         throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
       });
     try {
-      const { rpcUrl, mint } = role;
-      const chain = chainForMint(mint);
-      const served = await genesis(rpcUrl).catch(() => undefined);
-      if (served !== chain.genesis)
-        throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
+      const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
       const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
         () => {
           throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
@@ -58,7 +69,7 @@ export function buyerChainWithdraw(
         paths,
         payer,
         rpcUrl,
-        policy: { network: chain.caip2, mint },
+        policy,
         ...(batchRpc ? { rpc: batchRpc } : {}),
       });
       for (const result of batch) await report(result);

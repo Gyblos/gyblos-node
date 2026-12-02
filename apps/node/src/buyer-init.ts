@@ -243,19 +243,18 @@ function initNetwork(args: readonly string[]) {
       (flag) => flag === argument,
     ),
   )
-    ? { network, rest }
+    ? network
     : undefined;
 }
 export async function main(args: string[]) {
-  const parsed = initNetwork(args);
-  if (!parsed) {
+  const network = initNetwork(args);
+  if (!network) {
     console.error(
       'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--help]',
     );
     process.exitCode = 1;
     return;
   }
-  const { network } = parsed;
   const chain = solanaChain(network);
   if (args.includes(BUYER_INIT_FLAGS.HELP)) {
     stdout.write(
