@@ -49,6 +49,7 @@ export interface UptoReceiptQuery {
   payer: string;
   payTo: string;
   treasury: string;
+  required?: boolean;
 }
 
 export interface UptoSettlementShown {
@@ -97,7 +98,11 @@ export function createUptoReceiptReader(
       throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     }
     const meta = found?.meta;
-    if (!found || !meta || meta.err !== null) return none;
+    if (!found || !meta) {
+      if (query.required) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+      return none;
+    }
+    if (meta.err !== null) return none;
     const keys = [
       ...found.transaction.message.accountKeys,
       ...(meta.loadedAddresses?.writable ?? []),

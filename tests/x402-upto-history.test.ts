@@ -73,6 +73,53 @@ void test('a last page of exactly the limit still ends the history; the oldest s
   assert.equal(await history.oldestSlot(), 9n);
 });
 
+void test('a proven checkpoint bounds the next scan without crossing it', async () => {
+  const count = 12;
+  const checkpoint = signatureOf(count - 5);
+  const double = chain(count);
+  const history = createUptoChannelHistory(double.rpc);
+  const found = await history.signatures(CHANNEL, undefined, checkpoint);
+  assert.equal(found.complete, true);
+  assert.equal(found.newest, signatureOf(count - 1));
+  assert.deepEqual(
+    found.signatures,
+    Array.from({ length: 4 }, (_, index) => count - 4 + index)
+      .filter((index) => index % 3 !== 2)
+      .map(signatureOf),
+  );
+  assert.equal(
+    double.reads.filter((read) => read.call === 'signatures').length,
+    1,
+  );
+});
+
+void test('a checkpoint is found across pages, while an unknown checkpoint scans to the end', async () => {
+  const count = UPTO_HISTORY_LIMIT + 3;
+  const paged = chain(count);
+  const found = await createUptoChannelHistory(paged.rpc).signatures(
+    CHANNEL,
+    undefined,
+    signatureOf(1),
+  );
+  assert.equal(found.complete, true);
+  assert.equal(found.signatures.length, 22);
+  assert.equal(
+    paged.reads.filter((read) => read.call === 'signatures').length,
+    2,
+  );
+  const missing = chain(4);
+  const full = await createUptoChannelHistory(missing.rpc).signatures(
+    CHANNEL,
+    undefined,
+    signatureOf(999),
+  );
+  assert.equal(full.complete, true);
+  assert.deepEqual(
+    full.signatures,
+    [0, 1, 3].filter((index) => index < 4).map(signatureOf),
+  );
+});
+
 void test('history past the bound is incomplete', async () => {
   const history = createUptoChannelHistory(
     chain(UPTO_HISTORY_LIMIT * UPTO_HISTORY_PAGES).rpc,

@@ -15,7 +15,6 @@ import {
   inspectBatchSession,
   openBatchBuyerBackend,
   openBatchSellerBackend,
-  BATCH_CHANNEL_STATUS as STATUS,
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
@@ -255,8 +254,10 @@ void test(
       paths: sellerPaths,
     });
     assert.equal(await hidden.opening(JSON.parse(payload)), true);
-    for (const one of [unproven, unproven, hidden, hidden])
-      assert.equal(await one.status(opened.channelId, signal), STATUS.ADVANCED);
+    for (const unsettled of [unproven, unproven, hidden, hidden])
+      await assert.rejects(unsettled.status(opened.channelId, signal), {
+        code: UPTO_ERROR_CODES.UNAVAILABLE,
+      });
     local.hideReceipts(false);
     local.wrongFee(true);
     const uncertain = batchSessionObserver({

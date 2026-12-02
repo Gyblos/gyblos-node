@@ -146,6 +146,10 @@ export const BATCH_RENEWAL_STATE = {
   maxHistory: 16,
   settlementAndPreparationBytes: 4096,
 } as const;
+export const BATCH_SCAN_STATE = {
+  version: 1,
+  maxBytes: 4096,
+} as const;
 export const BATCH_CHANNEL_STATUS = {
   ADVANCED: 'advanced',
 } as const;
