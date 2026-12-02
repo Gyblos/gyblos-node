@@ -216,10 +216,13 @@ continues without an error, a review or another approval.
 - **Several channels:** the retired channel keeps its full deposit committed
   until a verified refund, and its seller can't be used again by this buyer.
 - **A second early settlement:** a seller gets at most one replacement channel.
-  While its retired channel is not proven closed, the buyer opens no further
-  channel with that seller. A request that needs one fails with
-  `PAYMENT_SESSION_CLOSED` and is never sent; with Auto selection the buyer
-  tries another seller first.
+  After that, this buyer opens no further channel with it, also after a restart.
+  Auto selection skips that seller; a pinned request that needs a new channel
+  fails with `PAYMENT_SESSION_CLOSED` and is never sent.
+
+Hiding a retirement is best effort when two requests to the same seller overlap
+at the moment it is detected: one of them can fail unsent with
+`BUYER_ROUTING_BUSY` or `PAYMENT_SESSION_STATUS_UNKNOWN`.
 
 The unspent part of the deposit returns to the wallet only when that seller
 closes the channel. A seller that never closes it keeps it locked until the

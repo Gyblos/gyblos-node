@@ -76,13 +76,13 @@ For seller fees and channel closure, see
   ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A
   pinned seller that refuses a new channel stays refused until it closes the old
   one, and with several channels its seller can't be used again. A seller gets
-  at most one replacement channel while its retired channel is not proven
-  closed. The retired deposit is recovered only by the seller's close: a seller
-  that never closes keeps it locked, and the buyer doesn't credit that refund
-  back to its spending authority yet. Proving partial settlements so the same
-  channel can be reused is not supported. The devnet withdrawal command can't
-  reach a retired channel: as after any renewal, it refuses the single-channel
-  journal that holds it.
+  at most one replacement channel; after that, this buyer no longer uses it. The
+  retired deposit is recovered only by the seller's close: a seller that never
+  closes keeps it locked, and the buyer doesn't credit that refund back to its
+  spending authority yet. Proving partial settlements so the same channel can be
+  reused is not supported. The devnet withdrawal command can't reach a retired
+  channel: as after any renewal, it refuses the single-channel journal that
+  holds it.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop

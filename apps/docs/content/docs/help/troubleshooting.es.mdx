@@ -211,8 +211,8 @@ apruebes. La parte del depósito sin gastar vuelve solo cuando ese vendedor cier
 el canal; un vendedor que nunca lo cierra lo deja bloqueado. Si elegiste ese
 vendedor y rechaza un canal nuevo, la solicitud falla con `BUYER_ROUTING_BUSY`
 sin enviar la pregunta: elige otro vendedor. Un vendedor que liquida antes de
-tiempo por segunda vez no recibe otro canal, y las solicitudes a él fallan con
-`PAYMENT_SESSION_CLOSED` sin enviarse.
+tiempo por segunda vez deja de usarse en este comprador: Auto lo omite y, si lo
+elegiste, las solicitudes fallan con `PAYMENT_SESSION_CLOSED` sin enviarse.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

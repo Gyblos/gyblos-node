@@ -208,8 +208,9 @@ you to approve it. The unspent part of the deposit returns only when that seller
 closes the channel; a seller that never closes it keeps it locked. If you chose
 that seller and it refuses a new channel, the request fails with
 `BUYER_ROUTING_BUSY` without sending the question: choose another seller. A
-seller that settles early a second time gets no further channel, and requests to
-it fail with `PAYMENT_SESSION_CLOSED` without being sent.
+seller that settles early a second time is no longer used by this buyer: Auto
+skips it, and if you chose it, requests fail with `PAYMENT_SESSION_CLOSED`
+without being sent.
 
 ## Ask for help safely [#ask-for-help-safely]
 
