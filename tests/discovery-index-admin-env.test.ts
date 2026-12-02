@@ -105,3 +105,26 @@ void test('pnpm index:invite accepts --env mainnet and refuses another env', () 
   assert.equal(refused.status, 1);
   assert.doesNotMatch(refused.stdout, /discovery_invites/);
 });
+
+void test('the admin scripts never let CLOUDFLARE_ENV pick the wrangler env', (context) => {
+  const previous = process.env.CLOUDFLARE_ENV;
+  process.env.CLOUDFLARE_ENV = 'mainnet';
+  context.after(() => {
+    if (previous === undefined)
+      Reflect.deleteProperty(process.env, 'CLOUDFLARE_ENV');
+    else process.env.CLOUDFLARE_ENV = previous;
+  });
+  const seen: (NodeJS.ProcessEnv | undefined)[] = [];
+  wranglerD1(
+    SQL,
+    { target: '--remote', json: false },
+    (_file, _args, options) => {
+      seen.push(options.env);
+      return '';
+    },
+  );
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0]);
+  assert.equal(seen[0].CLOUDFLARE_ENV, undefined);
+  assert.equal(seen[0].PATH, process.env.PATH);
+});
