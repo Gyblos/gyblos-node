@@ -32,6 +32,11 @@ import {
   DEVNET_RPC_URL,
   DEVNET_TREASURY_OWNER,
   DEVNET_USDC,
+  MAINNET,
+  MAINNET_GENESIS,
+  MAINNET_RPC_URL as MAINNET_RPC_FACT,
+  MAINNET_TREASURY_OWNER,
+  MAINNET_USDC,
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
 
@@ -77,6 +82,21 @@ void test('the Gyblos fee treasury is chosen by network and refused where none i
     UPTO_PROGRAM.treasuryOwners.mainnet,
   );
   assert.equal(DEVNET_TREASURY_OWNER, UPTO_PROGRAM.treasuryOwners.devnet);
+});
+
+void test('the Worker-safe mainnet facts match the SDK and the mainnet chain', () => {
+  const mainnet = solanaChain(SOLANA_NETWORKS.MAINNET);
+  assert.deepEqual(
+    [MAINNET, MAINNET_GENESIS, MAINNET_USDC, MAINNET_RPC_FACT],
+    [
+      SOLANA_MAINNET_CAIP2,
+      mainnet.genesis,
+      USDC_MAINNET_ADDRESS,
+      MAINNET_RPC_URL,
+    ],
+  );
+  assert.equal(MAINNET_GYBLOS_TREASURY, mainnet.feeTreasury);
+  assert.equal(MAINNET_TREASURY_OWNER, UPTO_PROGRAM.treasuryOwners.mainnet);
 });
 
 void test('a CAIP-2 maps back to its chain and an unsupported one to none', () => {
