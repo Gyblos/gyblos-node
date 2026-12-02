@@ -1,11 +1,11 @@
 import {
-  DISCOVERY_INDEX_URL,
   FREE_OUTPUT_TOKENS,
   IROH_RELAYS,
   LOOPBACK_HOST_NAMES,
 } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { solanaChain } from '@gyblos/config/chain';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { SELLER_BADGES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
@@ -120,7 +120,7 @@ export function buyerInitDefaults(
     sellerOwner: '',
     sellerNodeId: '',
     relayUrl: IROH_RELAYS.urls[0]!,
-    discoveryUrl: DISCOVERY_INDEX_URL,
+    discoveryUrl: DISCOVERY_INDEX_URLS[network],
     rpcUrl: solanaChain(network).rpcUrl,
   };
 }

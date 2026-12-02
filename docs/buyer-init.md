@@ -35,19 +35,19 @@ endpoints.
 The default form asks only for a seller's NodeId and, when you give one, that
 seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 
-| Field                                                     | Short setup                  | Default                           |
-| --------------------------------------------------------- | ---------------------------- | --------------------------------- |
-| Seller NodeId (Enter for any registered seller)           | asked                        | none: any seller in the index     |
-| Seller owner wallet                                       | asked when a NodeId is given | none                              |
-| Model ID                                                  | uses the default             | `qwen3-0.6b`                      |
-| Variant                                                   | uses the default             | none                              |
-| Quantization                                              | uses the default             | `Q4_K_M`                          |
-| Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                            |
-| Maximum spend per request in USDC                         | uses the default             | `0`                               |
-| Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                       |
-| Discovery index URL                                       | uses the default             | `https://discovery.gyblos.com/v1` |
-| Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/`   |
-| 8004 registry RPC URL                                     | uses the default             | the network's public RPC          |
+| Field                                                     | Short setup                  | Default                         |
+| --------------------------------------------------------- | ---------------------------- | ------------------------------- |
+| Seller NodeId (Enter for any registered seller)           | asked                        | none: any seller in the index   |
+| Seller owner wallet                                       | asked when a NodeId is given | none                            |
+| Model ID                                                  | uses the default             | `qwen3-0.6b`                    |
+| Variant                                                   | uses the default             | none                            |
+| Quantization                                              | uses the default             | `Q4_K_M`                        |
+| Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
+| Maximum spend per request in USDC                         | uses the default             | `0`                             |
+| Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |
+| Discovery index URL                                       | uses the default             | the network's Gyblos index      |
+| Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
+| 8004 registry RPC URL                                     | uses the default             | the network's public RPC        |
 
 Guided setup and desktop setup both save a payment session with a 1 USDC deposit
 and a one-hour lifetime. The initial request ceiling is zero. Existing paid
@@ -70,7 +70,9 @@ is not identity proof.
 Setup prepares a devnet buyer by default. `pnpm buyer:init --network mainnet`
 prepares a buyer that pays on Solana mainnet. The network sets the request's
 network and asset (mainnet USDC on mainnet), the 8004 registry the buyer checks
-sellers in, and the default RPC: `https://api.devnet.solana.com` on devnet and
+sellers in, the default discovery index (`https://discovery.gyblos.com/v1` on
+devnet, `https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default
+RPC: `https://api.devnet.solana.com` on devnet and
 `https://api.mainnet-beta.solana.com` on mainnet.
 
 A buyer home stays on one network, because its role's mint binds it: mainnet
