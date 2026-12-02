@@ -1,12 +1,16 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchPool,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { observeChannelAt, type ObserveChannel } from './channel-eligibility';
 import { longRefusals } from './long-refusals';
@@ -47,9 +51,22 @@ export function observe(
     return status;
   };
 }
-export function channels<Check>(state: RetirementState, check: Check) {
+export function channels<
+  Quote extends { offer: { nodeId: string } },
+  Rest extends unknown[],
+>(
+  state: RetirementState,
+  selected: (quote: Quote, ...rest: Rest) => Promise<unknown>,
+) {
   return {
-    checkReusableChannel: check,
+    async checkReusableChannel(quote: Quote, ...rest: Rest) {
+      await selected(quote, ...rest);
+      if (retirementOf(state).discovered.delete(quote.offer.nodeId))
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.STATUS_UNKNOWN,
+          quote.offer.nodeId,
+        );
+    },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
   };
 }
