@@ -88,6 +88,7 @@ export type RoleConfig = CommonRole &
 export interface SetupOptions {
   role: P2PRole;
   mint: string;
+  rpcUrl?: string;
 }
 
 function file(
@@ -280,7 +281,7 @@ export async function setupRole(options: SetupOptions) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   const rpcUrl = configurationRpcUrl(
-    process.env.GYBLOS_RPC_URL ?? DEVNET_RPC_URL,
+    process.env.GYBLOS_RPC_URL ?? options.rpcUrl ?? DEVNET_RPC_URL,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
   );
   const parsedRpc = new URL(rpcUrl);

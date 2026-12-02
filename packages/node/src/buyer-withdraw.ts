@@ -1,5 +1,4 @@
-// Recovers reusable devnet channels under the buyer runtime lock.
-import { DEVNET, DEVNET_GENESIS } from '@gyblos/config';
+import { chainForMint } from '@gyblos/config/chain';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   WITHDRAW_STEPS,
@@ -46,9 +45,9 @@ export function buyerChainWithdraw(
       });
     try {
       const { rpcUrl, mint } = role;
-      // Devnet only: this signs and spends fees from the buyer's wallet.
+      const chain = chainForMint(mint);
       const served = await genesis(rpcUrl).catch(() => undefined);
-      if (served !== DEVNET_GENESIS)
+      if (served !== chain.genesis)
         throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
       const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(
         () => {
@@ -59,7 +58,7 @@ export function buyerChainWithdraw(
         paths,
         payer,
         rpcUrl,
-        policy: { network: DEVNET, mint },
+        policy: { network: chain.caip2, mint },
         ...(batchRpc ? { rpc: batchRpc } : {}),
       });
       for (const result of batch) await report(result);

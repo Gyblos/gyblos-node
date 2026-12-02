@@ -1,7 +1,7 @@
 // A buyer home is bound to the network its role mint names: mainnet USDC means Solana mainnet, any
 // other mint means devnet. Synthetic homes and injected RPC reads only; nothing is signed or sent.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -202,21 +202,23 @@ void test('identity checks read the registry of the buyer network', async () => 
 });
 
 void test('a mainnet buyer verifies sellers in the mainnet 8004 registry', async () => {
-  const fixture = await home();
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), 'gyblos-mainnet-identity-')),
+  );
   try {
     const subject = { nodeId: 'ab'.repeat(32), owner: role().buyer };
     const mainnet = await openBuyerIdentityVerifier(
-      fixture.environment,
+      { GYBLOS_HOME: join(directory, 'mainnet') },
       emptyRegistryRpc(MAINNET_CHAIN.genesis),
       undefined,
-      { registry: identityRegistry(MAINNET_CHAIN) },
+      { chain: MAINNET_CHAIN },
     );
     assert.deepEqual(await mainnet.verify(subject), {
       ok: false,
       code: IDENTITY_POLICY_CODES.NOT_FOUND,
     });
     const devnet = await openBuyerIdentityVerifier(
-      { GYBLOS_HOME: join(fixture.directory, 'devnet') },
+      { GYBLOS_HOME: join(directory, 'devnet') },
       emptyRegistryRpc(MAINNET_CHAIN.genesis),
     );
     assert.deepEqual(await devnet.verify(subject), {
@@ -224,7 +226,7 @@ void test('a mainnet buyer verifies sellers in the mainnet 8004 registry', async
       code: IDENTITY_POLICY_CODES.NETWORK,
     });
   } finally {
-    await rm(fixture.directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true });
   }
 });
 

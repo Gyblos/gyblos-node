@@ -1,14 +1,12 @@
-// Builds a devnet buyer's bounded selection settings from form values; no I/O or trust from an index.
 import {
-  DEVNET,
-  DEVNET_RPC_URL,
-  DEVNET_USDC,
   DISCOVERY_INDEX_URL,
   FREE_OUTPUT_TOKENS,
   IROH_RELAYS,
   LOOPBACK_HOST_NAMES,
 } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { SELLER_BADGES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   selectSellers,
@@ -108,7 +106,9 @@ export function validateBuyerInitField(
     throw new BuyerInitError(BUYER_INIT_CODES.INVALID, field);
   }
 }
-export function buyerInitDefaults(): BuyerInitAnswers {
+export function buyerInitDefaults(
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+): BuyerInitAnswers {
   return {
     modelId: MODEL_IDS.QWEN3_0_6B,
     variant: '',
@@ -121,7 +121,7 @@ export function buyerInitDefaults(): BuyerInitAnswers {
     sellerNodeId: '',
     relayUrl: IROH_RELAYS.urls[0]!,
     discoveryUrl: DISCOVERY_INDEX_URL,
-    rpcUrl: DEVNET_RPC_URL,
+    rpcUrl: solanaChain(network).rpcUrl,
   };
 }
 function safeUrl(value: unknown) {
@@ -146,7 +146,10 @@ function atomic(value: unknown) {
   const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
   return controlAtomic(usdcToAtomic(text).toString());
 }
-function request(row: Record<string, unknown>): SellerRequest {
+function request(
+  row: Record<string, unknown>,
+  network: SolanaNetwork,
+): SellerRequest {
   const read = (field: BuyerInitField) =>
     validateBuyerInitField(field, row[field]);
   const variant = read(BUYER_INIT_FIELDS.VARIANT);
@@ -163,8 +166,8 @@ function request(row: Record<string, unknown>): SellerRequest {
     },
     reasoning: REASONING_LEVELS.OFF,
     lowestReasoning: null,
-    network: DEVNET,
-    asset: DEVNET_USDC,
+    network: solanaChain(network).caip2,
+    asset: solanaChain(network).usdc,
     maxTokens,
     maxAtomic,
     priceCeilings: {
@@ -175,10 +178,13 @@ function request(row: Record<string, unknown>): SellerRequest {
     retention: [DATA_RETENTION.NONE],
   };
 }
-export function buildBuyerInit(input: unknown): BuyerInitPlan {
+export function buildBuyerInit(
+  input: unknown,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+): BuyerInitPlan {
   try {
     const row = controlObject(input, Object.values(BUYER_INIT_FIELDS));
-    const policy = request(row);
+    const policy = request(row, network);
     const checked = selectSellers({
       request: policy,
       sellers: [],

@@ -4,8 +4,11 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
 import type { IdentityPolicyDecision } from '@gyblos/core/identity-policy';
+import type { SolanaChain } from '@gyblos/config/chain';
+import { identityRegistry } from '@gyblos/identity/registry';
 import {
   IDENTITY_RESOLUTION_SCOPE,
+  identityResolutionScope,
   readRegistryIdentity,
   type IdentityResolutionRpc,
 } from '@gyblos/identity/resolution';
@@ -34,14 +37,16 @@ export async function openBuyerIdentityVerifier(
   environment: HomeEnvironment,
   rpc: IdentityResolutionRpc | string,
   admission?: BuyerIdentityAdmission,
-  options: IdentityReuseOptions = {},
+  options: IdentityReuseOptions & { chain?: SolanaChain } = {},
 ): Promise<BuyerIdentityVerifier> {
-  const reuse = identityReuse(options);
+  const { chain, ...reuseOptions } = options;
+  const registry = chain ? identityRegistry(chain) : undefined;
+  const reuse = identityReuse(reuseOptions);
   const source =
     typeof rpc === 'string' ? createIdentityResolutionRpc(rpc) : rpc;
   const state = await openBuyerIdentityState(
     environment,
-    IDENTITY_RESOLUTION_SCOPE,
+    registry ? identityResolutionScope(registry) : IDENTITY_RESOLUTION_SCOPE,
     admission,
   );
   const read = async (
@@ -56,6 +61,7 @@ export async function openBuyerIdentityVerifier(
     reuse.drop(subject.nodeId);
     const lookup = await readRegistryIdentity(source, subject.nodeId, {
       signal,
+      ...(registry ? { registry } : {}),
     });
     return { lookup, fresh: true, at: reuse.time() };
   };
