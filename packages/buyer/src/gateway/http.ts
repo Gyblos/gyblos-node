@@ -203,6 +203,30 @@ async function dispatch(
   });
 }
 
+async function bindGateway(server: GatewayServer, port: number) {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      reject(
+        new BuyerGatewayStartupError(
+          error.code === 'EADDRINUSE'
+            ? GATEWAY_STARTUP_CODES.PORT_IN_USE
+            : GATEWAY_STARTUP_CODES.UNKNOWN,
+        ),
+      ),
+    );
+    server.listen(port, LOCALHOST, () => {
+      server.removeAllListeners('error');
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    server.close();
+    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
+  }
+  return address.port;
+}
+
 export async function listenGateway(options: GatewayListenerOptions) {
   const state: GatewayState = {
     limits: gatewayLimits(),
@@ -233,26 +257,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
   );
   server.transportReport = options.diagnostics.transport;
   server.maxConnections = GATEWAY_LIMITS.connections;
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', (error: NodeJS.ErrnoException) =>
-      reject(
-        new BuyerGatewayStartupError(
-          error.code === 'EADDRINUSE'
-            ? GATEWAY_STARTUP_CODES.PORT_IN_USE
-            : GATEWAY_STARTUP_CODES.UNKNOWN,
-        ),
-      ),
-    );
-    server.listen(options.port, LOCALHOST, () => {
-      server.removeAllListeners('error');
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    server.close();
-    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
-  }
+  const port = await bindGateway(server, options.port);
   let verifying = false;
   const check = setInterval(() => {
     if (verifying) return;
@@ -269,7 +274,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
     );
   }, options.timing.verifyMs);
   return {
-    port: address.port,
+    port,
     force() {
       state.forceStop.abort();
       server.closeAllConnections();
