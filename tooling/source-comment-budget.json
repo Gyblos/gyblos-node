@@ -296,7 +296,7 @@
   "apps/discovery-index/src/verify.ts": 5,
   "apps/discovery-index/src/versions.ts": 1,
   "apps/discovery-index/src/worker.ts": 15,
-  "apps/discovery-index/wrangler.jsonc": 23,
+  "apps/discovery-index/wrangler.jsonc": 17,
   "apps/docs/app/[lang]/[[...slug]]/page.tsx": 4,
   "apps/docs/app/[lang]/layout.tsx": 1,
   "apps/docs/app/[lang]/llms-full.txt/route.ts": 1,

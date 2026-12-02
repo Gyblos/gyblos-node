@@ -88,10 +88,4 @@
       ],
     },
   },
-  // /v1/registrations needs the DISCOVERY_SOLANA_RPC_URL secret: a devnet RPC URL with any provider key
-  // in its path (no query string), set with `secret put`, never here; without it that route answers 503.
-  // Registered NodeIds publish without the allowlist once migration 0003 is applied.
-  // Publishing also needs the DISCOVERY_PUBLISH_ALLOWLIST secret (approved NodeIds or `*`), set
-  // with `secret put` after the first deploy, never here; without it publishes answer 503 and
-  // reads keep working.
 }
