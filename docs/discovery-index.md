@@ -70,12 +70,17 @@ database is bound (registrations live there). `/v1/health` reports the mode in
 | ------------ | ------------------------------------------ | ------------------------------------------------------------------ | --------------------------- |
 | `registered` | No usable allowlist secret, database bound | NodeIds admitted through `POST /v1/registrations`                  | `403 PUBLISH_NOT_ALLOWED`   |
 | `allowlist`  | The secret lists NodeIds                   | Listed NodeIds, plus registered NodeIds when the database is bound | `403 PUBLISH_NOT_ALLOWED`   |
-| `open`       | The secret is exactly `*`                  | Any NodeId with a valid self-signature                             | (none)                      |
+| `open`       | The secret is exactly `*` on devnet        | Any NodeId with a valid self-signature                             | (none)                      |
 | `closed`     | No usable allowlist secret and no database | Nobody: `POST /v1/records` answers `503` before the body is read   | `503 DISCOVERY_UNAVAILABLE` |
 
 The deployed Worker always binds the database, so in production the mode is
 `registered` unless an allowlist secret is set. Deleting the allowlist secret
 therefore does not stop publishing: registered NodeIds keep publishing.
+
+Only a devnet Worker (`DISCOVERY_NETWORK` missing or `devnet`) honors `*`. On
+the [mainnet index](#mainnet-index), or with any other `DISCOVERY_NETWORK`
+value, `*` counts as no allowlist and the mode stays `registered`, so a mistyped
+secret cannot open publishing to every NodeId.
 
 The allowlist secret holds comma-separated lowercase 64-hex NodeIds, at most
 1,000 (Cloudflare's 5 KB secret limit allows fewer in practice). Whitespace
@@ -157,7 +162,8 @@ invite code never readmits it. `--dry-run` prints the compiled SQL without
 running anything. These scripts, `pnpm index:models`, `pnpm index:github-claims`
 and `pnpm index:seller-profiles` act on the devnet index; add `--env mainnet` to
 act on the [mainnet index](#mainnet-index) instead. Any other `--env` value is
-refused.
+refused, and the scripts ignore `CLOUDFLARE_ENV`, so only `--env` selects the
+index.
 
 Registration needs two more pieces of configuration:
 
@@ -1109,10 +1115,13 @@ the first deploy. The devnet Worker, its database and its domain are unchanged.
 `pnpm workers:check` bundles both envs.
 
 Each step below needs founder approval. Run them from `apps/discovery-index`
-with Cloudflare credentials for the Gyblos account:
+with Cloudflare credentials for the Gyblos account. Wrangler takes its env from
+`CLOUDFLARE_ENV` when `--env` is absent, so clear it first. Both secrets are set
+with `wrangler secret put`, never in `wrangler.jsonc`:
 
 ```sh
 cd apps/discovery-index
+unset CLOUDFLARE_ENV
 ```
 
 1. Apply the migrations to the mainnet database before the first deploy (the
@@ -1138,10 +1147,13 @@ cd apps/discovery-index
    pnpm exec wrangler secret put DISCOVERY_SOLANA_RPC_URL --env mainnet
    ```
 
-4. Set the publish allowlist ([Publish modes](#publish-modes)). Paste the
-   approved NodeIds that may publish without an invite, comma-separated; never
-   `*`, which opens publishing to everyone. Without it the index stays in
-   `registered` mode, where only sellers admitted with an invite publish:
+4. Optional, and not recommended on mainnet: set the publish allowlist
+   ([Publish modes](#publish-modes)). Leave it unset to keep the index in
+   `registered` mode, where only sellers admitted with an invite, and so bound
+   in the mainnet 8004 registry, publish. An allowlisted NodeId skips that
+   registration check, and `pnpm index:revoke --env mainnet` does not stop it:
+   only removing it from the secret does. If an exception is needed, paste the
+   NodeIds comma-separated; the mainnet index ignores `*`:
 
    ```sh
    pnpm exec wrangler secret put DISCOVERY_PUBLISH_ALLOWLIST --env mainnet
@@ -1157,7 +1169,7 @@ cd apps/discovery-index
    is done and `registered` without it:
 
    ```text
-   {"ok":true,"records":0,"publish":"allowlist"}
+   {"ok":true,"records":0,"publish":"registered"}
    ```
 
 Invite codes for mainnet sellers come from the same script with `--env mainnet`:
