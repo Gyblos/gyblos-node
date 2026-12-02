@@ -6,14 +6,17 @@ import {
   batchPoolPathsIn,
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
+import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
   openBatchSellerBackend,
   recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_STATES,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
@@ -57,6 +60,13 @@ void test('recovering one channel never touches the buyer’s other live channel
   const live = rows.find(
     (row) => row.terms.sellerNodeId === second.sellerNodeId,
   )!.stored!.snapshot.channelId;
+  const home = { GYBLOS_HOME: rig.financial.root };
+  const open = await buyerRecoveryChannels(home);
+  assert.deepEqual(
+    open.map((row) => row.channelId).sort(),
+    [target, live].sort(),
+  );
+  assert.ok(open.every((row) => row.open && row.spentAtomic === '0'));
   const recover = () =>
     recoverBatchPool({ ...rig.options, paths, channelId: target });
   const before = rig.financial.vm.sends();
@@ -75,10 +85,15 @@ void test('recovering one channel never touches the buyer’s other live channel
     [target],
   );
   assert.equal(settled[0]?.settlement?.refundedAtomic, '1000');
+  const after = new Map(
+    (await buyerRecoveryChannels(home)).map((row) => [row.channelId, row.open]),
+  );
+  assert.equal(after.get(target), false);
+  assert.equal(after.get(live), true);
   pool = await openBatchBuyerPool(options);
   t.after(pool.dispose);
-  const after = await pool.list();
-  const untouched = after.find(
+  const listed = await pool.list();
+  const untouched = listed.find(
     (row) => row.stored?.snapshot.channelId === live,
   );
   assert.equal(untouched?.stored?.snapshot.state, SESSION_STATES.OPEN);

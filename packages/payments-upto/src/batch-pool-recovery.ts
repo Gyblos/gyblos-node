@@ -17,7 +17,10 @@ import {
 import { WITHDRAW_STEPS } from './constants';
 
 export async function recoverBatchPool(
-  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+  options: Omit<BatchRecoveryOptions, 'paths'> & {
+    paths: BatchPoolPaths;
+    channelId?: string;
+  },
 ): Promise<BatchRecoveryResult[]> {
   const store = await openPoolStore(options.paths, options.now ?? Date.now);
   const results: BatchRecoveryResult[] = [];
@@ -28,6 +31,8 @@ export async function recoverBatchPool(
         options.signal?.throwIfAborted();
         const child = await poolChild(options.paths, row);
         channelId = child.channelId;
+        if (options.channelId !== undefined && channelId !== options.channelId)
+          continue;
         const result = await recoverBatchBuyer({
           ...options,
           paths: poolPaths(options.paths, row),
@@ -56,6 +61,8 @@ export async function recoverBatchPool(
         }
         results.push(result);
       } catch (error) {
+        if (options.channelId !== undefined && channelId !== options.channelId)
+          continue;
         results.push({
           channelId,
           step: WITHDRAW_STEPS.FAILED,

@@ -116,14 +116,31 @@ function createCatalogView(
     pending = { query: model, controller, result };
     return result;
   }
+  function browse() {
+    const current = now();
+    if (pending?.query === '') return pending.result;
+    if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
+    nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
+    return load('');
+  }
   return {
     summary,
-    browse() {
-      const current = now();
-      if (pending?.query === '') return pending.result;
-      if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
-      nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-      return load('');
+    browse,
+    async sellers() {
+      const catalog = await browse();
+      if (
+        catalog.query !== '' ||
+        catalog.truncated ||
+        (catalog.state !== CATALOG_STATE.READY &&
+          catalog.state !== CATALOG_STATE.EMPTY)
+      )
+        return null;
+      const listed = new Set<string>();
+      for (const model of catalog.models) {
+        const choice = model.offerId ? choices.get(model.offerId) : undefined;
+        if (choice) listed.add(choice.nodeId);
+      }
+      return listed;
     },
     resolve(offerId: string) {
       if (

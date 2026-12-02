@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import { runBuyerRecovery } from '@gyblos/buyer/desktop-service';
 import { desktopRecoveryPaths } from '@gyblos/config/home-desktop';
+import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { recoveryHandlers } from '@gyblos/desktop/recovery-handlers';
 import { recoveryIntentStore } from '@gyblos/desktop/recovery-intents';
 import {
@@ -14,6 +15,9 @@ import {
 } from '@gyblos/desktop/recovery-model';
 import { recoveryRows } from '@gyblos/desktop/recovery-rows';
 import { recoveryRunner } from '@gyblos/desktop/recovery-runner';
+import { X402Budget } from '@gyblos/desktop/x402-budget';
+import { X402Client } from '@gyblos/desktop/x402-client';
+import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -314,4 +318,68 @@ void test('a buyer home without payment channels has nothing to recover', async 
     await buyerRecoveryChannels({ GYBLOS_HOME: await profile() }),
     [],
   );
+});
+
+void test('a withdraw stops the idle buyer, runs alone and always starts the buyer again', async () => {
+  let saved: string | undefined;
+  const budget = new X402Budget({
+    read: async () => saved,
+    write: async (text) => {
+      saved = text;
+    },
+  });
+  const client = new X402Client(budget, async () =>
+    Response.json({
+      version: 1,
+      policyId: '00000000-0000-4000-8000-000000000003',
+      model: 'qwen3-0.6b',
+      maxTokens: 128,
+      maxAtomic: '0',
+      network: DEVNET,
+      mint: DEVNET_USDC,
+      payer,
+    }),
+  );
+  const calls: string[] = [];
+  let idle = true;
+  const buyer = automaticBuyer(
+    {
+      async start() {
+        calls.push('start');
+        return {
+          url: 'http://127.0.0.1:8090/v1/chat/completions',
+          token: 'synthetic-private-token',
+        };
+      },
+      stop: async () => {},
+      async stopWhenIdle() {
+        calls.push('stop-if-idle');
+        return idle;
+      },
+      close: async () => {},
+    },
+    client,
+    budget,
+  );
+  await buyer.start();
+  calls.length = 0;
+  const step = async () => {
+    calls.push('withdraw');
+    return 'step';
+  };
+  assert.equal(await buyer.recover(step), 'step');
+  assert.deepEqual(calls, ['stop-if-idle', 'withdraw', 'start']);
+  calls.length = 0;
+  await assert.rejects(
+    buyer.recover(async () => {
+      calls.push('withdraw');
+      throw new Error('synthetic');
+    }),
+  );
+  assert.deepEqual(calls, ['stop-if-idle', 'withdraw', 'start']);
+  idle = false;
+  calls.length = 0;
+  await assert.rejects(buyer.recover(step));
+  assert.deepEqual(calls, ['stop-if-idle']);
+  await buyer.close();
 });

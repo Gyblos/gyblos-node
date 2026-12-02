@@ -85,3 +85,29 @@ export async function runBuyerSidecar(
     exit(code);
   }
 }
+export async function runBuyerRecovery(
+  port: ParentPort,
+  accept: (key: unknown) => Promise<void>,
+  recover: () => Promise<unknown>,
+  exit: (code: number) => void,
+) {
+  let code = 1;
+  try {
+    const key = await new Promise<unknown>((resolve) => {
+      port.on('message', (event) => {
+        const delivered = payerKey(event.data);
+        if (delivered) resolve(delivered.key);
+      });
+    });
+    await accept(key);
+    port.postMessage({
+      kind: BUYER_SIDECAR.RECOVERED,
+      result: await recover(),
+    });
+    code = 0;
+  } catch {
+    port.postMessage({ kind: BUYER_SIDECAR.ERROR });
+  } finally {
+    exit(code);
+  }
+}

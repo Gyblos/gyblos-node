@@ -75,6 +75,21 @@ buyer request is in flight; otherwise the app stops the idle buyer, saves the
 choice and starts the buyer services of the other network, or restarts itself if
 that swap fails.
 
+The app can withdraw one reusable channel of the current network by itself
+(`window.desktopRecovery`). A channel is listed when it is still open, has
+unspent deposit and its seller is missing from the network's verified catalog;
+nothing is listed while that catalog is incomplete or failed to load. Starting a
+withdraw needs the active paying wallet. The app stops the idle buyer, runs one
+withdraw step for that channel only in a separate utility process that receives
+the paying key over its private port, then starts the buyer again. The first
+step requests closure; once the channel's grace period has passed the app runs
+the second step, which seals the channel and returns the unspent deposit. The
+withdraw is saved in the network's buyer home as `desktop-recovery-v1.json`
+before each step, so it resumes after a restart. Each remaining transaction is
+estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
+Recovery applies the same checks as `pnpm buyer:withdraw:paid` and leaves every
+other channel untouched.
+
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
 taken, startup fails instead of choosing another port. Free the port and use

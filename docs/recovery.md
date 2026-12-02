@@ -10,6 +10,9 @@ either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
 another step is needed. Wait for the reported delay before invoking the command
 again.
 
+The desktop app runs the same recovery for one channel at a time; see
+[The local buyer](desktop.md#the-local-buyer).
+
 ## Reusable batch recovery
 
 `pnpm buyer:withdraw:paid` recovers the batch catalog and each of its channels,
