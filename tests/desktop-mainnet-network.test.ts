@@ -213,7 +213,7 @@ void test('the buyer utility learns its network from the desktop and mints that 
   assert.equal(written.request.asset, MAINNET_USDC);
 });
 
-async function mainnetListing() {
+async function mainnetListing(input = '52000', output = '208000') {
   const source = await discoverySeller({ modelId: 'qwen3:0.6b' });
   const catalog = {
     ...source.catalog,
@@ -223,8 +223,8 @@ async function mainnetListing() {
         ...model.pricing,
         network: MAINNET,
         asset: MAINNET_USDC,
-        inputAtomicPerMtok: '52000',
-        outputAtomicPerMtok: '208000',
+        inputAtomicPerMtok: input,
+        outputAtomicPerMtok: output,
       },
     })),
   };
@@ -331,8 +331,9 @@ void test('the app connects only a buyer on its selected network and keeps the c
   assert.equal(mainnet.policy()?.network, MAINNET);
 });
 
-void test('the catalog names the paid sellers it verified and nothing while it is incomplete', async () => {
+void test('the catalog names every seller it verified, free or paid, and nothing while it is incomplete', async () => {
   const signed = await mainnetListing();
+  const free = await mainnetListing('0', '0');
   const session = (failing: boolean) =>
     createCatalogSession(
       async (url) => {
@@ -342,7 +343,7 @@ void test('the catalog names the paid sellers it verified and nothing while it i
               models: [{ id: 'qwen3:0.6b', sellers: 1 }],
               generatedAt: DISCOVERY_NOW,
             })
-          : jsonResponse(200, sellersBody([signed]));
+          : jsonResponse(200, sellersBody([signed, free]));
       },
       () => DISCOVERY_NOW,
       new AbortController().signal,
@@ -350,8 +351,8 @@ void test('the catalog names the paid sellers it verified and nothing while it i
       SOLANA_NETWORKS.MAINNET,
     );
   assert.deepEqual(
-    [...((await session(false).sellers()) ?? [])],
-    [signed.catalog.record.nodeId],
+    [...((await session(false).sellers()) ?? [])].sort(),
+    [signed.catalog.record.nodeId, free.catalog.record.nodeId].sort(),
   );
   assert.equal(await session(true).sellers(), null);
 });
