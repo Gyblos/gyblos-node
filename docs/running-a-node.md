@@ -1240,6 +1240,54 @@ gyblos buyer gateway start [--port <port>] [--upstream-port <port>] [--json]
 gyblos buyer gateway status [--json]
 ```
 
+#### Running the gateway as a user service
+
+Start the authenticated buyer first. Stop any foreground gateway, then run:
+
+```sh
+gyblos buyer gateway service install --dry-run
+gyblos buyer gateway service install
+gyblos buyer gateway status --json
+gyblos buyer gateway service restart
+gyblos buyer gateway service uninstall
+```
+
+Use a persistent packaged launcher and the account that owns the private Gyblos
+home. The gateway reads the optional `buyer-gateway.env` in that home at each
+managed start. On Unix the file must be owned by you and have mode 0600. On
+Windows keep the home and file private to your account, SYSTEM and
+Administrators. The file accepts only these settings:
+
+| Setting                        | Meaning                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `GYBLOS_GATEWAY_PORT`          | Loopback listener, default 4034                                                             |
+| `GYBLOS_GATEWAY_UPSTREAM_PORT` | Authenticated buyer, default 4031 (4033 for desktop)                                        |
+| `GYBLOS_GATEWAY_ADDRESS_MODE`  | `forwarded` or `cloudflare`, matching the front                                             |
+| `GYBLOS_GATEWAY_PUBLIC_ORIGIN` | Canonical HTTPS origin of the configured front, without credentials, path or trailing slash |
+
+The service needs no API key. Installation verifies the upstream buyer's
+challenge and checks the listener port is free before writing a definition.
+After enabling it, installation waits for a successful local `/healthz`. When a
+public origin is set, installation also requires HTTP 401 from a keyless POST to
+its inference route. A failed post-install check leaves the definition installed
+for inspection or uninstall.
+
+Linux enables the systemd user unit `gyblos-buyer-gateway.service`. Boot without
+login requires user lingering. The unit makes the filesystem and home read-only
+except for the Gyblos home, with a private temporary directory, an empty
+capability set and restricted socket families. The host must support user
+service namespacing. macOS loads the `com.gyblos.buyer-gateway` launch agent at
+login and throttles failed starts. Windows schedules a least-privilege task at
+login. Its supervisor retries crashes within a bounded start window and stops
+the child over IPC. The service does not start the buyer or the public front.
+Keep both available independently after login or reboot.
+
+Linux, macOS and the Windows supervisor allow the full request backstop plus 15
+seconds for shutdown. An OS shutdown may interrupt a drain. Wait for zero
+requests in flight before a planned restart, logout or reboot.
+
+#### Foreground lifecycle and forwarding
+
 - `start` listens on `127.0.0.1` only, port 4034 by default; there is no option
   for a wider address. Exposure and TLS belong to a front (Caddy or a tunnel).
   It runs in the foreground until Ctrl-C, `SIGTERM` or a supervisor's stop
@@ -1263,8 +1311,9 @@ gyblos buyer gateway status [--json]
   `{"running":null}` and omits the count. Wait for a fresh count before
   stopping. State writes are coalesced to one per second, so counts may lag.
   During a drain the process still holds its lock. `/healthz` reveals no version
-  or configuration. Stopping a gateway from another process is not supported:
-  Windows has no signal one process can send another to stop it gracefully.
+  or configuration. For an installed gateway, status also reports the service
+  manager state. On Windows the supervisor accepts graceful stop requests on its
+  private named pipe.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It
