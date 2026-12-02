@@ -179,3 +179,55 @@ void test('mixed configured and open evidence commits one replay batch', async (
     await home.close();
   }
 });
+
+void test('an uninterrupted multi-page mixed refresh commits one replay batch', async () => {
+  const home = await discoveryHome();
+  const configured = await discoveryRun();
+  const open = await discoveryRun();
+  try {
+    const observeMany = home.state.observeMany.bind(home.state);
+    let batches = 0;
+    home.state.observeMany = async (
+      ...args: Parameters<typeof observeMany>
+    ) => {
+      batches += 1;
+      return observeMany(...args);
+    };
+    let page = 0;
+    const result = await discoverBuyerSellers(
+      {
+        ...configured.config,
+        identity: { rpcUrl: 'https://rpc.test' },
+        discovery: { ...configured.config.discovery, open: true },
+      },
+      home.state,
+      {
+        fetch: async () =>
+          ++page === 1
+            ? discoveryResponse([configured.entry], 'second')
+            : discoveryResponse([open.entry]),
+        now: configured.context.now,
+        openRelay: 'iroh://relay.test',
+        verifyIdentity: async () => true,
+      },
+    );
+    assert.equal(page, 2);
+    assert.equal(result.sellers.length, 2);
+    assert.equal(batches, 1);
+    const restarted = await buyerDiscoveryState(home.environment);
+    assert.equal(
+      restarted.eligible(
+        [
+          ...configured.config.sellers,
+          { owner: open.catalog.owner, nodeId: open.catalog.nodeId },
+        ],
+        configured.context.now(),
+      ).length,
+      2,
+    );
+  } finally {
+    await configured.wire.close();
+    await open.wire.close();
+    await home.close();
+  }
+});

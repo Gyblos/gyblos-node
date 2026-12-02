@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
+import { BuyerSelectionError } from '@gyblos/buyer/selection-config';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -32,7 +34,7 @@ async function forkOf(run: Run) {
 }
 
 async function interruptedOnSecondPage(
-  second: (signal: AbortController) => Response,
+  second: (controller: AbortController) => Response,
 ) {
   const home = await discoveryHome();
   const run = await discoveryRun();
@@ -149,54 +151,71 @@ void test('cancellation after an open identity check keeps every verified entry 
   }
 });
 
-void test('an uninterrupted multi-page mixed refresh commits one replay batch', async () => {
+type Page = [unknown[], string | null];
+
+async function refreshPages(
+  pages: (run: Run, fork: unknown) => Page[],
+  abortAfter?: number,
+) {
   const home = await discoveryHome();
-  const configured = await discoveryRun();
-  const open = await discoveryRun();
+  const run = await discoveryRun();
   try {
-    const observeMany = home.state.observeMany.bind(home.state);
-    let batches = 0;
-    home.state.observeMany = async (
-      ...args: Parameters<typeof observeMany>
-    ) => {
-      batches += 1;
-      return observeMany(...args);
-    };
+    assert.equal(await home.state.observe(run.known), true);
+    const listed = pages(run, await forkOf(run));
+    const controller = new AbortController();
     let page = 0;
-    const result = await discoverBuyerSellers(
-      {
-        ...configured.config,
-        identity: { rpcUrl: 'https://rpc.test' },
-        discovery: { ...configured.config.discovery, open: true },
+    const error = await discoverBuyerSellers(run.config, home.state, {
+      fetch: async () => discoveryResponse(...listed[page++]!),
+      now: () => {
+        if (page === abortAfter) controller.abort();
+        return run.context.now();
       },
-      home.state,
-      {
-        fetch: async () =>
-          ++page === 1
-            ? discoveryResponse([configured.entry], 'second')
-            : discoveryResponse([open.entry]),
-        now: configured.context.now,
-        openRelay: 'iroh://relay.test',
-        verifyIdentity: async () => true,
-      },
+      signal: controller.signal,
+    }).then(
+      () => undefined,
+      (failure: unknown) => failure,
     );
-    assert.equal(page, 2);
-    assert.equal(result.sellers.length, 2);
-    assert.equal(batches, 1);
     const restarted = await buyerDiscoveryState(home.environment);
-    assert.equal(
-      restarted.eligible(
-        [
-          ...configured.config.sellers,
-          { owner: open.catalog.owner, nodeId: open.catalog.nodeId },
-        ],
-        configured.context.now(),
-      ).length,
-      2,
-    );
+    return {
+      error,
+      page,
+      conflicted: !(await restarted.observe(run.known)),
+    };
   } finally {
-    await configured.wire.close();
-    await open.wire.close();
+    await run.wire.close();
     await home.close();
   }
+}
+
+const cancelled = (error: unknown) =>
+  error instanceof DOMException && error.name === 'AbortError';
+
+void test('cancellation while an index page is processed fetches no later page', async () => {
+  const result = await refreshPages((_run, fork) => [[[fork], 'second']], 1);
+  assert.equal(cancelled(result.error), true);
+  assert.equal(result.page, 1);
+  assert.equal(result.conflicted, true);
+});
+
+void test('cancellation while a cycling index page is processed reports the cancellation', async () => {
+  const result = await refreshPages(
+    (run, fork) => [
+      [[run.entry], 'repeat'],
+      [[fork], 'repeat'],
+    ],
+    2,
+  );
+  assert.equal(cancelled(result.error), true);
+  assert.equal(result.conflicted, true);
+});
+
+void test('a cursor cycle still persists evidence verified on earlier pages', async () => {
+  const result = await refreshPages((_run, fork) => [
+    [[fork], 'repeat'],
+    [[], 'repeat'],
+  ]);
+  assert.ok(result.error instanceof BuyerSelectionError);
+  assert.equal(result.error.code, BUYER_SELECTION_CODES.DISCOVERY_LIMIT);
+  assert.equal(result.page, 2);
+  assert.equal(result.conflicted, true);
 });
