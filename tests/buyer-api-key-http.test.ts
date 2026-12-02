@@ -224,6 +224,17 @@ void test('conflicting credentials and browser origins cannot authorize delegate
   const f = await fixture();
   try {
     const key = await f.keys.create('Synthetic', '100');
+    const duplicate = await fetch(f.host.url, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + key.secret,
+        'x-api-key': key.secret,
+        'content-type': 'application/json',
+      },
+      body,
+    });
+    assert.equal(duplicate.status, 200);
+    assert.equal(f.calls(), 1);
     for (const headers of [
       { ...f.owner, 'x-api-key': key.secret },
       {
@@ -249,7 +260,7 @@ void test('conflicting credentials and browser origins cannot authorize delegate
       ).status,
       403,
     );
-    assert.equal(f.calls(), 0);
+    assert.equal(f.calls(), 1);
   } finally {
     await f.host.close();
     await f.keys.close();

@@ -78,11 +78,7 @@ export function bearerAuthorizer(token: string) {
     );
   };
 }
-export function buyerBearer(request: IncomingMessage) {
-  const key = request.headers[PAID_BUYER.apiKeyHeader];
-  const header = request.headers.authorization;
-  if (key !== undefined && header !== undefined) return undefined;
-  if (typeof key === 'string') return key || undefined;
+function headerBearer(header: string | undefined) {
   if (typeof header !== 'string') return undefined;
   const space = header.indexOf(' ');
   if (
@@ -91,4 +87,14 @@ export function buyerBearer(request: IncomingMessage) {
   )
     return undefined;
   return header.slice(space + 1) || undefined;
+}
+export function buyerBearer(request: IncomingMessage) {
+  const key = request.headers[PAID_BUYER.apiKeyHeader];
+  const bearer = headerBearer(request.headers.authorization);
+  if (key !== undefined && bearer !== undefined)
+    return typeof key === 'string' && key === bearer ? key : undefined;
+  if (key !== undefined && request.headers.authorization !== undefined)
+    return undefined;
+  if (typeof key === 'string') return key || undefined;
+  return bearer;
 }
