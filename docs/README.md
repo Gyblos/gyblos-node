@@ -91,6 +91,8 @@ is [apps/docs](../apps/docs/README.md).
   a seller serves the model it declares.
 - [Buyer sharing capacity](buyer-sharing-capacity.md): how much sharing one
   buyer can carry, the invariants scaling must keep, and proposed buyer changes.
+- [Buyer key evolution](buyer-key-evolution.md): a least-privilege provisioning
+  credential, expiry, self-service reads, budget periods and rotation.
 
 ## Lab
 
