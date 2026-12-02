@@ -120,8 +120,9 @@ Rules:
   would pass it. A regression test pins this.
 - The edge never reads the buyer's operator token file (`api-token`), the key
   ledger or any other file in the buyer's home.
-- Revocation needs no edge involvement: the next request with a revoked key gets
-  `BUYER_KEY_REVOKED` from the buyer.
+- Revocation needs no edge involvement: the buyer stops authenticating a revoked
+  key, so its next request gets `401 PAID_BUYER_UNAUTHORIZED`
+  (`packages/node/src/buyer-api-keys.ts`).
 - Key creation, revocation and review stay local. They need the operator token
   and an `If-Match` policy binding at `/v1/gyblos/api-keys`, which the edge
   never forwards. Today the desktop app is the supported way to create keys; a
@@ -703,16 +704,16 @@ writes a synthetic stream event, because it does not track event boundaries.
 
 #### Buyer codes clients will see (passed through)
 
-| Code                                | HTTP                                              | Notes                                                                              |
-| ----------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `PAID_BUYER_UNAUTHORIZED`           | 401                                               | A well-formed key the buyer does not know; counts toward the address failure limit |
-| `BUYER_KEY_LIMIT_REACHED`           | 400                                               | Nothing was sent                                                                   |
-| `BUYER_KEY_REVOKED`                 | 403                                               | Nothing was sent                                                                   |
-| `BUYER_KEY_NEEDS_REVIEW`            | 503 (Chat Completions, Messages), 400 (Responses) | `x-should-retry: false`; see below                                                 |
-| `FREE_BUYER_BUSY`                   | 429, `retry-after: 1`                             | The buyer's slots are also used by the owner's own clients                         |
-| `PAID_BUYER_PAYER_LOCKED`           | As the buyer sends it                             | The desktop wallet is locked; the owner must unlock it                             |
-| `PAID_EXECUTION_ENGINE_UNAVAILABLE` | 503                                               | Seller engine failure, released without charge                                     |
-| Every other buyer code              | As the buyer sends it                             | Unchanged                                                                          |
+| Code                                | HTTP                                              | Notes                                                                                             |
+| ----------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `PAID_BUYER_UNAUTHORIZED`           | 401                                               | A well-formed key the buyer does not know or has revoked; counts toward the address failure limit |
+| `BUYER_KEY_LIMIT_REACHED`           | 400                                               | Nothing was sent                                                                                  |
+| `BUYER_KEY_REVOKED`                 | 403                                               | The key was revoked after this request was admitted; nothing was sent                             |
+| `BUYER_KEY_NEEDS_REVIEW`            | 503 (Chat Completions, Messages), 400 (Responses) | `x-should-retry: false`; see below                                                                |
+| `FREE_BUYER_BUSY`                   | 429, `retry-after: 1`                             | The buyer's slots are also used by the owner's own clients                                        |
+| `PAID_BUYER_PAYER_LOCKED`           | As the buyer sends it                             | The desktop wallet is locked; the owner must unlock it                                            |
+| `PAID_EXECUTION_ENGINE_UNAVAILABLE` | 503                                               | Seller engine failure, released without charge                                                    |
+| Every other buyer code              | As the buyer sends it                             | Unchanged                                                                                         |
 
 **Key review.** One uncertain paid request from any remote client puts the key
 ledger under review: every key and the owner's own inference pause until the
