@@ -22,6 +22,17 @@ export const SVM_TRANSACTION_VERSION = 0 as const;
 
 export const DEVNET_RPC_URL = 'https://api.devnet.solana.com';
 
+export const MAINNET = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' as const;
+
+export const MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+
+export const MAINNET_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+export const MAINNET_RPC_URL = 'https://api.mainnet-beta.solana.com';
+
+export const MAINNET_TREASURY_OWNER =
+  'Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP';
+
 export const IROH_RELAYS = {
   urls: ['https://na1.relay.gyblos.com/'],
   quicPort: 7842,
@@ -37,6 +48,9 @@ export const DEVNET_TREASURY_OWNER =
   '4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap';
 
 export const DEVNET_GYBLOS_TREASURY =
+  '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
+
+export const MAINNET_GYBLOS_TREASURY =
   '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
 
 // The surcharge is added to seller net prices. For the devnet beta only, collection uses the
