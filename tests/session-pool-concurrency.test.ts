@@ -303,7 +303,6 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
     fixture.offers[0]!.input,
     t.signal,
   );
-  const a = assert.rejects(aRun);
   assert.equal(
     await Promise.race([aStarted.promise.then(() => 'started'), settled(aRun)]),
     'started',
@@ -314,15 +313,14 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
     fixture.offers[1]!.input,
     t.signal,
   );
-  const b = assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
   assert.equal(
     await Promise.race([paused.promise.then(() => 'paused'), settled(bRun)]),
     'paused',
     'B settled before its first prompt stream',
   );
   failA.resolve();
-  await a;
-  await b;
+  await assert.rejects(aRun);
+  await assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
   assert.equal(fixture.offers[1]!.generations(), 0);
   resume.resolve();
 }
