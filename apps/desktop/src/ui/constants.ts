@@ -49,14 +49,6 @@ export const CONNECTION_TOOLS = [
   AGENT_CLIENT.OTHER,
 ] as const;
 export const CONNECTION_PRESET = { GENERIC: 'Other app / API' } as const;
-export const PAYPAL_AGENT_CARDS = [
-  { client: CONNECTION_PRESET.GENERIC },
-  { client: AGENT_CLIENT.OPENCODE },
-  { client: AGENT_CLIENT.CODEX },
-  { client: AGENT_CLIENT.PI },
-  { client: AGENT_CLIENT.CLAUDE_CODE },
-] as const;
-export type ConnectionPreset = (typeof PAYPAL_AGENT_CARDS)[number]['client'];
 
 export const CHAT_ROLE = { USER: 'user', ASSISTANT: 'assistant' } as const;
 export const BUTTON_VARIANT = {
@@ -106,6 +98,7 @@ export const CHAT_PREVIEW = {
   INPUT_MIN_HEIGHT: 48,
   FOLLOW_THRESHOLD: 72,
   TITLE_LENGTH: 52,
+  SESSION_ID_LENGTH: 6,
   STREAM_CHUNK: 28,
 } as const;
 export const MENU_GEOMETRY = {

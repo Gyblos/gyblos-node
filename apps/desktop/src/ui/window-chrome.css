@@ -106,7 +106,6 @@
     )
   );
 }
-.ui-window-chrome .payment-operation-notice,
 .ui-window-chrome .ui-window-action-label {
   min-width: 0;
   overflow: hidden;

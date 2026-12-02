@@ -1,8 +1,7 @@
-import { ArrowUpRight, ChatCircle, Code, Stack } from '@phosphor-icons/react';
+import { ArrowUpRight, ChatCircle, Stack } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { DESKTOP_ACTIVITY } from '../constants';
-import { PAYMENT_METHOD } from '../paypal-model';
+import { PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
@@ -27,9 +26,7 @@ import {
   usageReport,
   type UsageEvent,
   type UsagePeriod,
-  type UsageSource,
 } from './usage-period';
-import type { ActivityView } from './useActivity';
 import type { X402View } from './useX402';
 
 const numbers = new Intl.NumberFormat();
@@ -41,20 +38,13 @@ const dates = new Intl.DateTimeFormat(undefined, {
 
 export function ActivitySessions({
   conversations,
-  activity,
   x402,
   onOpenChat,
-  onSelect,
 }: {
   conversations: ChatSession[];
-  activity: ActivityView;
   x402?: X402View;
   onOpenChat(id: string): void;
-  onSelect(id: string): void;
 }) {
-  const [source, setSource] = useState<'All sources' | UsageSource>(
-    'All sources',
-  );
   const [period, setPeriod] = useState<UsagePeriod>(USAGE_PERIOD.MONTH);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -91,40 +81,14 @@ export function ActivitySessions({
       ...(match && { open: () => onOpenChat(match.chat.id) }),
     });
   }
-  for (const session of period === USAGE_PERIOD.ALL && activity.state?.available
-    ? activity.state.sessions
-    : []) {
-    const append = (source: UsageSource, count: number) => {
-      if (count)
-        events.push({
-          id: session.id,
-          title:
-            'Session ' +
-            session.id.slice(0, DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS),
-          source,
-          count,
-          at: session.updatedAt,
-          tokens: null,
-          open: () => onSelect(session.id),
-        });
-    };
-    append('Chat', session.chatCount);
-    append('API', session.agentCount);
-  }
   const now = Date.now();
   const { rows, start, totals } = usageReport(events, period, now);
   const previous = previousUsageTotals(events, period, now);
-  const apiAvailable =
-    period === USAGE_PERIOD.ALL && activity.state?.available === true;
-  const chatAvailable =
-    (period !== USAGE_PERIOD.ALL || apiAvailable) &&
-    x402?.state.summary.available === true;
-  const count = totals.Chat + totals.API;
+  const chatAvailable = x402?.state.summary.available === true;
+  const count = totals.Chat;
   const needle = query.trim().toLowerCase();
-  const filtered = rows.filter(
-    (row) =>
-      (source === 'All sources' || row.source === source) &&
-      row.title.toLowerCase().includes(needle),
+  const filtered = rows.filter((row) =>
+    row.title.toLowerCase().includes(needle),
   );
   const current = Math.min(
     page,
@@ -164,28 +128,18 @@ export function ActivitySessions({
             {...measuredMetric(
               chatAvailable,
               count && !totals.measured ? null : totals.tokens,
-              previous &&
-                previous.measured === previous.Chat + previous.API &&
-                totals.measured === count
-                ? previous.tokens
-                : null,
+              previous && totals.measured === count ? previous.tokens : null,
             )}
           />
           <StatCard
             label="Chat requests"
-            help="Dated USDC records in this period. All time also includes PayPal session totals."
+            help="Dated USDC records in this period."
             icon={ChatCircle}
             {...measuredMetric(
               chatAvailable,
               totals.Chat,
               previous?.Chat ?? null,
             )}
-          />
-          <StatCard
-            label="Recorded API requests"
-            help="PayPal reports lifetime session counts. Select All time to see recorded API requests."
-            icon={Code}
-            {...measuredMetric(apiAvailable, totals.API, previous?.API ?? null)}
           />
         </StatGrid>
         {totals.measured < count && (
@@ -198,20 +152,10 @@ export function ActivitySessions({
       <div className="ui-toolbar">
         <SearchField
           label="Search activity"
-          placeholder="Search chats or sessions"
+          placeholder="Search chats"
           value={query}
           onValueChange={(value) => {
             setQuery(value);
-            setPage(1);
-          }}
-        />
-        <ChoiceMenu
-          label="Usage source"
-          options={['All sources', 'Chat', 'API']}
-          value={source}
-          onChange={(value) => {
-            if (value === 'Chat' || value === 'API' || value === 'All sources')
-              setSource(value);
             setPage(1);
           }}
         />
@@ -219,27 +163,26 @@ export function ActivitySessions({
           disabled={x402?.busy}
           onClick={() => {
             void x402?.run({ action: X402_ACTION.STATUS });
-            void activity.refresh();
           }}
         >
           Refresh
         </Button>
       </div>
-      {activity.state && !activity.state.available && (
-        <p role="status">Session usage is unavailable.</p>
+      {x402 && !x402.state.summary.available && (
+        <p role="status">Usage is unavailable.</p>
       )}
       <ScrollTable
         regionLabel="Usage history table"
-        caption="Recorded chat replies and API requests"
+        caption="Recorded chat replies"
         headings={[
-          'Chat or session',
+          'Chat',
           'Source',
           'Requests',
           'Tokens',
           'Last activity',
           'Details',
         ]}
-        resetKey={[query, source, period, current, size].join('|')}
+        resetKey={[query, period, current, size].join('|')}
       >
         {filtered.slice((current - 1) * size, current * size).map((row) => (
           <TableRow key={row.source + row.id}>
@@ -273,11 +216,7 @@ export function ActivitySessions({
         ))}
         {!filtered.length && (
           <TableRow>
-            <td colSpan={6}>
-              {activity.state === null
-                ? 'Loading activity…'
-                : 'No matching activity.'}
-            </td>
+            <td colSpan={6}>No matching activity.</td>
           </TableRow>
         )}
       </ScrollTable>

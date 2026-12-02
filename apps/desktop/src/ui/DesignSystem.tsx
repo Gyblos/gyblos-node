@@ -1,16 +1,11 @@
 // Demonstrates the shared buyer UI primitives without accessing account or payment state.
-import { useState } from 'react';
-
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
 import { AssistantHeading, AssistantProgress } from './ChatMessageParts';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, MODELS } from './constants';
 import { FormField, FormInput } from './Form';
-import { PaymentMethodSelector } from './PaymentMethodSelector';
 import { Badge, Button } from './UI';
 
 export function DesignSystem() {
-  const [selected, setSelected] = useState<PaymentMethod>(PAYMENT_METHOD.USDC);
   return (
     <div className="ui-design-preview">
       <section className="ui-section" aria-label="Colors">
@@ -43,15 +38,6 @@ export function DesignSystem() {
         <FormField htmlFor="design-example" label="Example label">
           <FormInput id="design-example" placeholder="Type here" />
         </FormField>
-      </section>
-      <section className="ui-section" aria-label="Selection cards">
-        <h3 className="ui-subheading">Selection cards</h3>
-        <PaymentMethodSelector
-          name="design-example-payment"
-          label="Example payment method"
-          value={selected}
-          onChange={setSelected}
-        />
       </section>
       <section className="ui-section" aria-label="Conversation">
         <h3 className="ui-subheading">Conversation</h3>

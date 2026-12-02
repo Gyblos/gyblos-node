@@ -69,10 +69,6 @@ void test('one preview code block shows the language, colors tokens and copies',
 });
 
 void test('every mockup code sample uses the shared code block', async () => {
-  const generic = await transformed('apps/desktop/src/ui/PaypalAgentSetup.tsx');
-  assert.match(generic, /<CodeBlock\s+language="shell"/);
-  assert.doesNotMatch(generic, /<pre className="ui-code-block">/);
-  assert.doesNotMatch(generic, /Copy example request/);
   const message = await transformed('apps/desktop/src/ui/MessageText.tsx');
   assert.match(message, /<CodeBlock/);
   assert.doesNotMatch(message, /<pre key=\{index\}>/);
@@ -89,7 +85,7 @@ void test('every mockup code sample uses the shared code block', async () => {
 void test('detail dialogs share one summary component with room between rows', async () => {
   const kit = await readFile(new URL('PreviewKit.tsx.preview', views), 'utf8');
   assert.match(kit, /export function DetailSummary\(/);
-  for (const file of ['ActivitySessionDetails', 'UsdcApiKeys']) {
+  for (const file of ['UsdcApiKeys']) {
     const view = await readFile(new URL(`${file}.tsx.preview`, views), 'utf8');
     assert.match(view, /<DetailSummary/, file);
     assert.doesNotMatch(view, /className="preview-detail-totals"/, file);
@@ -100,32 +96,14 @@ void test('detail dialogs share one summary component with room between rows', a
     css,
     /grid-template-columns: repeat\(auto-fit, minmax\(96px, 1fr\)\);/,
   );
-  const connection = await transformed(
-    'apps/desktop/src/ui/PaypalAgentConnection.tsx',
-  );
-  assert.match(
-    connection,
-    /<Tag tone=\{TONE\.SUCCESS\} dot>Connection ready<\/Tag>/,
-  );
 });
 
 void test('code block copy reports success only when the copy action confirms it', async () => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
   const kit = await readFile(
     'lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
     'utf8',
   );
   assert.match(kit, /setCopied\(onCopy \? result === true : true\)/);
-  const hookFile = 'apps/desktop/src/ui/paypal-agent-connection-hook.ts';
-  const hook =
-    transformBrand(
-      await readFile(hookFile, 'utf8'),
-      hookFile,
-      'apps/desktop',
-    ) ?? (await readFile(hookFile, 'utf8'));
-  assert.match(hook, /if \(!connection\) return false;/);
-  assert.match(hook, /return copied === true;/);
 });
 
 void test('code token kinds and coding-tool languages use canonical closed values', async () => {
@@ -149,16 +127,6 @@ void test('code token kinds and coding-tool languages use canonical closed value
   assert.match(kit, /export function agentCodeLanguage\(tool: AgentTool\)/);
   assert.match(kit, /tool === AGENT_TOOLS\.CODEX/);
   assert.match(kit, /tool === AGENT_TOOLS\.CLAUDE_CODE/);
-});
-
-void test('preview PayPal setup keeps the shipped spending warnings for every connection type', async () => {
-  const setup = await transformed('apps/desktop/src/ui/PaypalAgentSetup.tsx');
-  assert.match(setup, /Set GYBLOS_API_KEY privately in your terminal/);
-  assert.match(
-    setup,
-    /<p className="ui-help-text">\s*Each completed inference counts toward the shared limit, even if\s*delivery fails\. One instruction can need several inferences\.\s*<\/p>/,
-  );
-  assert.doesNotMatch(setup, /preset !== CONNECTION_PRESET\.GENERIC && \(/);
 });
 
 void test('preview tool guide takes configuration file names from AGENT_SETUP', async () => {

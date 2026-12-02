@@ -26,7 +26,6 @@ void test('every preview dialog opens and closes with one shared motion and an o
   assert.match(css, /@keyframes pk-modal-in/);
   assert.match(css, /@keyframes pk-modal-out/);
   for (const name of [
-    'Activity',
     'ModelDropdown',
     'ModelRow',
     'Payments',

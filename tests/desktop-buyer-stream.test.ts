@@ -9,8 +9,7 @@ import {
   restoreChatArchive,
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
-import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
+import { MESSAGE_STATE, PAYMENT_METHOD } from '@gyblos/desktop/chat-state';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -140,7 +139,7 @@ void test('desktop controller retains stopped partials and rejects late or cross
     image: { src: 'synthetic.svg' },
     free: true,
   };
-  chat.startPaypal(
+  chat.startBuyer(
     'Synthetic question',
     model,
     'turn-one',
@@ -152,7 +151,7 @@ void test('desktop controller retains stopped partials and rejects late or cross
   chat.stopBuyer('first', 'turn-one');
   assert.equal(chat.getSnapshot().sessions[0]?.draft, 'Synthetic question');
   chat.newChat('second');
-  chat.startPaypal(
+  chat.startBuyer(
     'Another question',
     model,
     'turn-two',
@@ -160,7 +159,7 @@ void test('desktop controller retains stopped partials and rejects late or cross
     PAYMENT_METHOD.USDC,
   );
   chat.appendBuyer('first', 'turn-one', ' late');
-  chat.completePaypal('first', 'turn-one', 'Late terminal', model);
+  chat.completeBuyer('first', 'turn-one', 'Late terminal', model);
   assert.equal(chat.getSnapshot().sessions[0]?.messages.at(-1)?.text, 'Hello');
   assert.equal(
     chat.getSnapshot().sessions[0]?.messages.at(-1)?.state,
@@ -176,7 +175,7 @@ void test('desktop pending partial survives archive restoration without resuming
     image: { src: 'synthetic.svg' },
     free: true,
   };
-  chat.startPaypal(
+  chat.startBuyer(
     'Synthetic question',
     model,
     'archive-one',
@@ -192,7 +191,7 @@ void test('desktop pending partial survives archive restoration without resuming
     restored.sessions[0]?.messages.at(-1)?.state,
     MESSAGE_STATE.STOPPED,
   );
-  assert.equal(restored.sessions[0]?.paypalRun, null);
+  assert.equal(restored.sessions[0]?.buyerRun, null);
   assert.equal(restored.sessions[0]?.run, null);
 });
 void test('desktop zero-authority release refuses paid permissions and mismatched requests', async () => {
@@ -233,7 +232,7 @@ void test('live activity follows the first nonempty delta and terminal for its o
     free: true,
   };
   const answer = () => chat.getSnapshot().sessions[0]?.messages.at(-1);
-  chat.startPaypal('Question', model, 'one', undefined, PAYMENT_METHOD.USDC);
+  chat.startBuyer('Question', model, 'one', undefined, PAYMENT_METHOD.USDC);
   assert.deepEqual(answer()?.activity, { started: 10 });
   clock = 15;
   chat.appendBuyer('first', 'one', '');
@@ -247,18 +246,18 @@ void test('live activity follows the first nonempty delta and terminal for its o
   chat.stopBuyer('first', 'one');
   assert.equal(chat.getSnapshot().sessions[0]?.draft, 'Newer draft');
   clock = 99;
-  chat.failPaypal('first', 'one', 'late');
+  chat.failBuyer('first', 'one', 'late');
   assert.deepEqual(answer()?.activity, { started: 10, first: 20, ended: 24 });
   const archive = projectChatArchive(chat.getSnapshot());
   assert.ok(archive);
   assert.equal(archive.sessions[0]?.messages.at(-1)?.text, 'Hello world');
   assert.ok(!JSON.stringify(archive).includes('activity'));
-  chat.startPaypal('Question', model, 'two');
-  chat.completePaypal('first', 'two', 'Answer', model);
+  chat.startBuyer('Question', model, 'two');
+  chat.completeBuyer('first', 'two', 'Answer', model);
   assert.deepEqual(answer()?.activity, { started: 99, ended: 99 });
-  chat.startPaypal('Queued', model, 'queue', undefined, PAYMENT_METHOD.USDC);
+  chat.startBuyer('Queued', model, 'queue', undefined, PAYMENT_METHOD.USDC);
   chat.stopBuyer('first', 'queue');
-  chat.failPaypal(
+  chat.failBuyer(
     'first',
     'queue',
     'Confirmed before dispatch',
@@ -266,9 +265,9 @@ void test('live activity follows the first nonempty delta and terminal for its o
   );
   assert.equal(answer()?.failureReason, CHAT_FAILURE.NOT_SENT);
   assert.equal(chat.getSnapshot().sessions[0]?.draft, 'Queued');
-  chat.startPaypal('Question', model, 'three');
+  chat.startBuyer('Question', model, 'three');
   clock = 101;
-  chat.failPaypal('first', 'three', 'Unavailable');
+  chat.failBuyer('first', 'three', 'Unavailable');
   assert.deepEqual(answer()?.activity, { started: 99, ended: 101 });
 });
 
