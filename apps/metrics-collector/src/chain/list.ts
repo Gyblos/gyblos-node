@@ -52,7 +52,13 @@ async function storeListPage(
       [
         cursorUpdate(run.orm, cursor, run.now, run.lease),
         ...programCounts(run.orm, stored, run.now, run.lease),
-        ...transactionWrites(run.orm, read, run.now, run.lease),
+        ...transactionWrites(
+          run.orm,
+          read,
+          run.now,
+          run.lease,
+          run.feeTreasury,
+        ),
       ],
       run.lease,
     );

@@ -5,7 +5,12 @@
 // run stops reading when its call budget is spent.
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
 
-import { CHAIN_CURSOR_ID, CHAIN_INDEX } from '../constants';
+import {
+  CHAIN_CURSOR_ID,
+  CHAIN_INDEX,
+  COLLECTOR_CHAINS,
+  type CollectorChain,
+} from '../constants';
 import {
   createD1Orm,
   type CollectorDatabase,
@@ -134,6 +139,7 @@ export async function runChainIndex(
   database: D1Database,
   rpc: ChainEndpoints,
   now: number,
+  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
 ): Promise<ChainIndexResult> {
   const orm = createD1Orm(database);
   const leaseUntil = await acquireLease(orm, now);
@@ -152,6 +158,7 @@ export async function runChainIndex(
     orm,
     rpc,
     now,
+    feeTreasury: chain.feeTreasury,
     lease: leaseUntil,
     leaseLost: false,
     cursor: leaseUntil === null ? await readCursor(orm) : blank,

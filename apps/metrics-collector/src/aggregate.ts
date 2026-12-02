@@ -40,7 +40,12 @@ import {
   receiptTotalsSelect,
   versionFields,
 } from './aggregate-sql';
-import { AGG_STATE_ID, AGGREGATES } from './constants';
+import {
+  AGG_STATE_ID,
+  AGGREGATES,
+  COLLECTOR_CHAINS,
+  type CollectorChain,
+} from './constants';
 import {
   createD1Orm,
   type CollectorDatabase,
@@ -341,6 +346,7 @@ export function dayBatch(
 export async function runAggregation(
   database: D1Database,
   now: number,
+  chain: CollectorChain = COLLECTOR_CHAINS.devnet,
 ): Promise<AggregationResult> {
   const orm = createD1Orm(database);
   const result: Omit<AggregationResult, 'chain'> = {
@@ -376,5 +382,5 @@ export async function runAggregation(
       result.failed.push(day);
     }
   }
-  return { ...result, chain: await runChainAggregation(orm, now) };
+  return { ...result, chain: await runChainAggregation(orm, now, chain) };
 }

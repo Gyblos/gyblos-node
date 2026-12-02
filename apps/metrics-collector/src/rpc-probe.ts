@@ -5,19 +5,18 @@
 // fail-closed check, per-address limit and headers; it answers only while COLLECTOR_ADMIN_TOKEN is set
 // and the request carries it as a bearer token, and the app answers its usual 404 otherwise.
 // Only static facts are returned: never a URL, a key or a raw error text.
-import {
-  CHANNEL_PROGRAM,
-  DEVNET_GENESIS,
-  DEVNET_RPC_URL,
-} from '@gyblos/config/network';
+import { CHANNEL_PROGRAM } from '@gyblos/config/network';
 
 import { ChainShapeError } from './chain/json';
 import { ChainRpcError, chainRpcUrl, createChainRpc } from './chain/rpc';
 import { listsGyblosMemo } from './chain/writes';
 import {
   COLLECTOR_ADMIN_TOKEN_BINDING,
+  COLLECTOR_NETWORK_BINDING,
   COLLECTOR_SOLANA_RPC_BINDINGS,
+  type CollectorChain,
 } from './constants';
+import { collectorChain } from './network';
 
 const BEARER = 'Bearer ';
 // Shortest admin token accepted: a shorter secret leaves the route closed.
@@ -47,11 +46,12 @@ async function probeOne(
   url: string | undefined,
   before: string | undefined,
   fetcher: typeof fetch,
+  chain: CollectorChain,
 ) {
   if (!url) return { endpoint: name, configured: false };
   const started = Date.now();
   try {
-    const page = await createChainRpc(url, fetcher, DEVNET_GENESIS).signatures(
+    const page = await createChainRpc(url, fetcher, chain.genesis).signatures(
       CHANNEL_PROGRAM,
       before ? { before } : {},
     );
@@ -102,8 +102,10 @@ export async function rpcProbe(
       ? Reflect.get(bindings, name)
       : undefined;
   const token = read(COLLECTOR_ADMIN_TOKEN_BINDING);
+  const chain = collectorChain(read(COLLECTOR_NETWORK_BINDING));
   const given = request.headers.get('authorization') ?? '';
   if (
+    !chain ||
     request.method !== 'GET' ||
     typeof token !== 'string' ||
     token.length < MIN_TOKEN_LENGTH ||
@@ -115,14 +117,15 @@ export async function rpcProbe(
   const before =
     beforeParam && SIGNATURE.test(beforeParam) ? beforeParam : undefined;
   const endpoints: [string, string | undefined][] = [
-    ['public', DEVNET_RPC_URL],
+    ['public', chain.rpcUrl],
     ...COLLECTOR_SOLANA_RPC_BINDINGS.map(
-      (name) => [name, chainRpcUrl(read(name))] as [string, string | undefined],
+      (name) =>
+        [name, chainRpcUrl(read(name), chain)] as [string, string | undefined],
     ),
   ];
   const results = [];
   for (const [name, endpoint] of endpoints)
-    results.push(await probeOne(name, endpoint, before, fetcher));
+    results.push(await probeOne(name, endpoint, before, fetcher, chain));
   // The app marks it no-store with its other headers.
   return Response.json({
     program: CHANNEL_PROGRAM,

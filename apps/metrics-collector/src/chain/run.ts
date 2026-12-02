@@ -9,6 +9,7 @@ export interface ChainRun {
   orm: CollectorDatabase;
   rpc: ChainEndpoints;
   now: number;
+  feeTreasury: string;
   lease: number | null;
   leaseLost: boolean;
   cursor: ChainCursorState;

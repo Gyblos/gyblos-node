@@ -1,15 +1,9 @@
-import {
-  CHANNEL_PROGRAM,
-  DEVNET,
-  DEVNET_GYBLOS_TREASURY,
-  DEVNET_USDC,
-} from '@gyblos/config/network';
-
 import { base58Decode, base58Encode } from './chain/base58';
 import {
   CHAIN_LAYOUT,
   CHAIN_TX_PAGE,
   type ChainInstructionKind,
+  type CollectorChain,
 } from './constants';
 
 export interface ChainTxCursor {
@@ -54,6 +48,7 @@ export interface NumberedChainTxPage {
 }
 
 export interface ChainTxReader {
+  solana: CollectorChain;
   numberedTransactions(
     query: ChainTxQuery,
     page: number,
@@ -225,10 +220,10 @@ export async function chainTransactions(
   const page = rows.slice(0, query.limit);
   const last = page.at(-1);
   return {
-    network: DEVNET,
-    programId: CHANNEL_PROGRAM,
-    mint: DEVNET_USDC,
-    treasury: DEVNET_GYBLOS_TREASURY,
+    network: reader.solana.caip2,
+    programId: reader.solana.channelProgram,
+    mint: reader.solana.usdc,
+    treasury: reader.solana.feeTreasury,
     ...(numbered && { total: numbered.total, page: numbered.page }),
     transactions: page.map(chainTx),
     next: rows.length > query.limit && last ? cursorOf(last) : null,

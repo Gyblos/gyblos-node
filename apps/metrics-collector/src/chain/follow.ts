@@ -205,7 +205,13 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
           run.now,
           run.lease,
         ),
-        ...transactionWrites(run.orm, read, run.now, run.lease),
+        ...transactionWrites(
+          run.orm,
+          read,
+          run.now,
+          run.lease,
+          run.feeTreasury,
+        ),
       ],
       run.lease,
     );

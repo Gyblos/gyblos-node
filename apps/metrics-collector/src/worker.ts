@@ -1,7 +1,5 @@
 // Owns the Cloudflare Worker entry: maps the D1 binding and rate limiters to the app and fails closed.
 // Development relaxations are never enabled here; nothing runs on import.
-import { DEVNET_GENESIS, DEVNET_RPC_URL } from '@gyblos/config/network';
-
 import { runAggregation } from './aggregate';
 import {
   createMetricsCollector,
@@ -24,10 +22,13 @@ import {
   COLLECTOR_CHAIN_INDEX_RUN,
   COLLECTOR_DB_BINDING,
   COLLECTOR_LIMITERS,
+  COLLECTOR_NETWORK_BINDING,
   COLLECTOR_ROUTES,
   COLLECTOR_SOLANA_RPC_BINDINGS,
   COLLECTOR_STATUS,
+  type CollectorChain,
 } from './constants';
+import { collectorChain } from './network';
 import { rpcProbe } from './rpc-probe';
 import { chainTxReader } from './stats-chain-txs-read';
 import { statsReader } from './stats-reader';
@@ -52,19 +53,26 @@ function isLimiter(value: unknown): value is RateLimiter {
   return hasMethod(value, 'limit');
 }
 
-function appFor(bindings: unknown) {
+function chainOf(bindings: unknown) {
+  return collectorChain(binding(bindings, COLLECTOR_NETWORK_BINDING));
+}
+function databaseOf(bindings: unknown, chain: CollectorChain | undefined) {
   const database = binding(bindings, COLLECTOR_DB_BINDING);
+  return chain && isDatabase(database) ? database : undefined;
+}
+
+function appFor(bindings: unknown) {
+  const chain = chainOf(bindings);
+  const database = databaseOf(bindings, chain);
   const limiters: CollectorLimiters = {};
   for (const name of Object.values(COLLECTOR_LIMITERS)) {
     const value = binding(bindings, name);
     if (isLimiter(value)) limiters[name] = value;
   }
   return createMetricsCollector({
-    storage: isDatabase(database) ? createD1Storage(database) : undefined,
-    stats: isDatabase(database) ? statsReader(database) : undefined,
-    chainTransactions: isDatabase(database)
-      ? chainTxReader(database)
-      : undefined,
+    storage: database && createD1Storage(database),
+    stats: database && chain && statsReader(database, chain),
+    chainTransactions: database && chain && chainTxReader(database, chain),
     limiters,
     development: false,
     probe: (request) => rpcProbe(request, bindings),
@@ -123,9 +131,10 @@ export async function cachedFetch(
 // The scheduled run recomputes the days whose raw rows changed. Without a database it does nothing;
 // a failed day stays dirty for the next run.
 export async function scheduledAggregation(bindings: unknown, now: number) {
-  const database = binding(bindings, COLLECTOR_DB_BINDING);
-  if (!isDatabase(database)) return undefined;
-  const result = await runAggregation(database, now);
+  const chain = chainOf(bindings);
+  const database = databaseOf(bindings, chain);
+  if (!database || !chain) return undefined;
+  const result = await runAggregation(database, now, chain);
   // Day names only (no request data): a day that keeps failing must be visible in the Worker logs.
   if (result.scanFailed) console.warn(COLLECTOR_AGGREGATION_FAILED, 'scan');
   if (result.failed.length)
@@ -177,11 +186,12 @@ export async function scheduledChainIndex(
   fetcher: typeof fetch = fetch,
   wait?: (milliseconds: number) => Promise<void>,
 ) {
-  const database = binding(bindings, COLLECTOR_DB_BINDING);
-  if (!isDatabase(database)) return undefined;
+  const chain = chainOf(bindings);
+  const database = databaseOf(bindings, chain);
+  if (!database || !chain) return undefined;
   const keyed = COLLECTOR_SOLANA_RPC_BINDINGS.flatMap((name) => {
     const configured = binding(bindings, name);
-    const url = chainRpcUrl(configured);
+    const url = chainRpcUrl(configured, chain);
     // A secret that is set but not usable (http, credentials, a fragment) must be visible.
     if (configured !== undefined && configured !== '' && !url)
       console.warn(
@@ -193,7 +203,7 @@ export async function scheduledChainIndex(
     return url
       ? [
           {
-            rpc: createChainRpc(url, fetcher, DEVNET_GENESIS),
+            rpc: createChainRpc(url, fetcher, chain.genesis),
             limits: {
               budget: CHAIN_INDEX.paidCallsPerRun,
               minIntervalMs: CHAIN_INDEX.paidIntervalMs,
@@ -204,7 +214,7 @@ export async function scheduledChainIndex(
   });
   const rpc = chainEndpoints(
     {
-      rpc: createChainRpc(DEVNET_RPC_URL, fetcher, DEVNET_GENESIS),
+      rpc: createChainRpc(chain.rpcUrl, fetcher, chain.genesis),
       limits: {
         budget: CHAIN_INDEX.publicCallsPerRun,
         minIntervalMs: CHAIN_INDEX.publicIntervalMs,
@@ -214,7 +224,7 @@ export async function scheduledChainIndex(
     wait ? { wait } : {},
   );
   try {
-    const result = await runChainIndex(database, rpc, now);
+    const result = await runChainIndex(database, rpc, now, chain);
     console.log(COLLECTOR_CHAIN_INDEX_RUN, usageLine(result));
     return result;
   } catch (error) {
