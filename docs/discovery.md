@@ -142,7 +142,9 @@ owner, NodeId, shared high-water sequence, catalog and presence digests and
 expiries, and withdrawal and conflict sequence barriers. It caches no signed
 proof or offer. Equal-sequence conflicts block a NodeId until a higher catalog
 arrives. Withdrawals learned from configured signed records survive restarts and
-configuration changes.
+configuration changes. A refresh writes what it verified in one update; when a
+later index page fails, the deadline passes or the request is cancelled, it
+still writes the records it had already verified before it stops.
 
 The file uses mode 0600 in a 0700 buyer directory, staged replacement and file
 and directory synchronization. Windows reports no such modes, so there the buyer
