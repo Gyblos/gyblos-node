@@ -1,8 +1,11 @@
 // Stores one seller-funded 8004 registration under a private, role-scoped process lock.
 // Never sends transactions or prints the retained asset key or signed bytes.
+import { isDeepStrictEqual } from 'node:util';
+
 import { createKeyPairSignerFromBytes, signature } from '@solana/kit';
 
 import { KEY_LIMITS } from '@gyblos/config';
+import { chainForCaip2 } from '@gyblos/config/chain';
 import {
   ROLE_FILES,
   rolePathIn,
@@ -13,7 +16,7 @@ import {
   type PreparedOwnerRegistration,
 } from '@gyblos/identity';
 import {
-  DEVNET_IDENTITY_REGISTRY,
+  identityRegistry,
   type IdentityRegistry,
 } from '@gyblos/identity/registry';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -147,7 +150,9 @@ export async function openSellerRegistrationState(
   identity: { owner: string; nodeId: string },
   registry: IdentityRegistry,
 ) {
-  if (registry.network !== DEVNET_IDENTITY_REGISTRY.network) fail();
+  const chain = chainForCaip2(registry.network);
+  if (!chain || !isDeepStrictEqual({ ...registry }, identityRegistry(chain)))
+    fail();
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
   const path = rolePathIn(
     environment,
