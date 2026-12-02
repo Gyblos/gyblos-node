@@ -13,6 +13,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import {
   EXIT,
+  SELLER_SERVICE,
   SERVICE,
   SERVICE_ERRORS,
   SERVICE_KINDS,
@@ -21,7 +22,7 @@ import {
   type ServiceKind,
   type ServiceState,
 } from './constants';
-import { ServiceError, serviceLocation } from './service';
+import { ServiceError, serviceLocation, type ServiceRole } from './service';
 import { windowsServiceRunning } from './service-run';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
@@ -41,7 +42,10 @@ export interface StatusSystem {
   fetch: DiscoveryFetch;
   now: () => number;
   // Windows: whether the home's service supervisor answers on its pipe.
-  windowsServiceRunning?: (home: string) => Promise<boolean>;
+  windowsServiceRunning?: (
+    home: string,
+    role?: ServiceRole,
+  ) => Promise<boolean>;
 }
 
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
@@ -181,6 +185,7 @@ export async function legacyService(
 export async function requireCurrentService(
   system: Pick<StatusSystem, 'platform' | 'uid' | 'accountHome'>,
   path: string,
+  role: ServiceRole = SELLER_SERVICE,
 ) {
   try {
     await lstat(path);
@@ -193,7 +198,10 @@ export async function requireCurrentService(
   if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
     return;
   const definition = await readFile(path, 'utf8').catch(() => undefined);
-  if (definition === undefined || startsBareDaemon(definition, kind))
+  if (
+    definition === undefined ||
+    (role.name === SELLER_SERVICE.name && startsBareDaemon(definition, kind))
+  )
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
@@ -202,6 +210,7 @@ export async function requireCurrentService(
 export async function serviceState(
   system: StatusSystem,
   environment: Readonly<Record<string, string | undefined>>,
+  role: ServiceRole = SELLER_SERVICE,
 ): Promise<ServiceState> {
   if (inContainer(environment)) {
     try {
@@ -217,7 +226,8 @@ export async function serviceState(
   try {
     if (
       !(await installed(
-        serviceLocation(kind, system.accountHome, system.uid ?? NO_UID).path,
+        serviceLocation(kind, system.accountHome, system.uid ?? NO_UID, role)
+          .path,
       ))
     )
       return SERVICE_STATES.NOT_INSTALLED;
@@ -226,7 +236,10 @@ export async function serviceState(
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
     if (!system.windowsServiceRunning) return SERVICE_STATES.UNKNOWN;
-    return (await system.windowsServiceRunning(homeLayout(environment).root))
+    return (await system.windowsServiceRunning(
+      homeLayout(environment).root,
+      role,
+    ))
       ? SERVICE_STATES.ACTIVE
       : SERVICE_STATES.INACTIVE;
   }
@@ -234,7 +247,7 @@ export async function serviceState(
     const { code, output } = await system.probe([
       'launchctl',
       'print',
-      `gui/${system.uid}/${SERVICE.label}`,
+      `gui/${system.uid}/${role.label}`,
     ]);
     return code === EXIT.ok && LAUNCHD_RUNNING.test(output)
       ? SERVICE_STATES.ACTIVE
@@ -246,7 +259,7 @@ export async function serviceState(
     '--user',
     'is-active',
     '--quiet',
-    SERVICE.unit,
+    role.unit,
   ]);
   return code === EXIT.ok ? SERVICE_STATES.ACTIVE : SERVICE_STATES.INACTIVE;
 }

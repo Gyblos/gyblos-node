@@ -20,7 +20,8 @@ import { parseArgs } from 'node:util';
 import { homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 
-import { EXIT, SERVICE } from './constants';
+import { EXIT, SELLER_SERVICE, SERVICE } from './constants';
+import type { ServiceRole } from './service';
 import { readEnvironmentFile } from './service-environment';
 import { pipeName, taskName } from './service-windows';
 
@@ -29,12 +30,13 @@ export function requestStop(
   pipe: string,
   timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
     SERVICE.secondMs,
+  role: ServiceRole = SELLER_SERVICE,
 ) {
   return new Promise<boolean>((done, fail) => {
     const socket = connect(pipe);
     const timer = setTimeout(() => {
       socket.destroy();
-      fail(new Error('the seller did not stop in time'));
+      fail(new Error(`the ${role.name} did not stop in time`));
     }, timeoutMs);
     socket.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
@@ -57,28 +59,38 @@ const STOP_RESEND_MS = 2000;
 
 // The supervisor's pipe for this home, from <home>/service-pipe; with `create`, the secret is made when
 // missing (by `gyblos seller service install`). Undefined when there is none.
-export async function servicePipe(home: string, create = false) {
-  const file = join(home, SERVICE.pipeFile);
+export async function servicePipe(
+  home: string,
+  create = false,
+  role: ServiceRole = SELLER_SERVICE,
+) {
+  const file = join(home, role.pipeFile);
   try {
     const secret = (await readFile(file, 'utf8')).trim();
-    return SECRET.test(secret) ? pipeName(secret) : undefined;
+    return SECRET.test(secret) ? pipeName(secret, role) : undefined;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     if (!create) return undefined;
   }
   const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
   await writeFile(file, `${secret}\n`, { flag: 'wx', mode: SERVICE.logMode });
-  return pipeName(secret);
+  return pipeName(secret, role);
 }
 
-export async function stopWindowsService(home: string) {
-  const pipe = await servicePipe(home);
-  return pipe ? requestStop(pipe) : false;
+export async function stopWindowsService(
+  home: string,
+  role: ServiceRole = SELLER_SERVICE,
+) {
+  const pipe = await servicePipe(home, false, role);
+  return pipe ? requestStop(pipe, undefined, role) : false;
 }
 
 // Whether a supervisor answers on this home's pipe.
-export async function windowsServiceRunning(home: string) {
-  const pipe = await servicePipe(home).catch(() => undefined);
+export async function windowsServiceRunning(
+  home: string,
+  role: ServiceRole = SELLER_SERVICE,
+) {
+  const pipe = await servicePipe(home, false, role).catch(() => undefined);
   if (!pipe) return false;
   return new Promise<boolean>((done) => {
     const socket = connect(pipe);
@@ -108,6 +120,7 @@ class Supervisor {
   constructor(
     private readonly log: (text: string) => void,
     private readonly start: () => ChildProcess,
+    private readonly role: ServiceRole,
   ) {}
 
   stop(socket: Socket) {
@@ -154,12 +167,12 @@ class Supervisor {
         failures.shift();
       if (failures.length >= SERVICE.startLimitBurst) {
         this.log(
-          `the seller failed ${failures.length} times; not restarting it until the next logon or \`schtasks /Run /TN ${taskName(homedir())}\``,
+          `the ${this.role.name} failed ${failures.length} times; not restarting it until the next logon or \`schtasks /Run /TN ${taskName(homedir(), this.role)}\``,
         );
         return EXIT.failure;
       }
       this.log(
-        `the seller exited with ${code}; restarting in ${SERVICE.restartSeconds}s`,
+        `the ${this.role.name} exited with ${code}; restarting in ${SERVICE.restartSeconds}s`,
       );
       await delay(SERVICE.restartSeconds * SERVICE.secondMs, undefined, {
         signal: this.wake.signal,
@@ -187,6 +200,7 @@ export interface ServiceRunOptions {
   // The entry the child runs with `start`, and the pipe stop requests arrive on; tests replace both.
   program?: string;
   pipe?: string;
+  role?: ServiceRole;
 }
 
 function stopServer(server: Server, supervisor: Supervisor) {
@@ -210,7 +224,11 @@ function stopServer(server: Server, supervisor: Supervisor) {
 
 export async function serviceRun(
   args: readonly string[],
-  { program = process.argv[1]!, pipe }: ServiceRunOptions = {},
+  {
+    program = process.argv[1]!,
+    pipe,
+    role = SELLER_SERVICE,
+  }: ServiceRunOptions = {},
 ) {
   const { values } = parseArgs({
     args: [...args],
@@ -219,35 +237,40 @@ export async function serviceRun(
   if (!values.home || !values.config)
     throw new Error('service-run needs --home and --config');
   const layout = homeLayout({ GYBLOS_HOME: values.home });
-  const log = openSync(layout.files.serviceLog, 'a', SERVICE.logMode);
+  const log = openSync(layout.files[role.logFile], 'a', SERVICE.logMode);
   let open = true;
   const note = (text: string) => {
     if (open)
       writeSync(log, `${new Date().toISOString()} gyblos service: ${text}\n`);
   };
   try {
-    const path = pipe ?? (await servicePipe(values.home));
+    const path = pipe ?? (await servicePipe(values.home, false, role));
     if (!path) {
-      note('no service pipe in the home; run `gyblos seller service install`');
+      note(
+        `no service pipe in the home; run \`gyblos ${role.name} service install\``,
+      );
       return EXIT.failure;
     }
     const environment = await readEnvironmentFile(
-      layout.files.sellerEnvironment,
+      layout.files[role.environmentFile],
     );
-    const supervisor = new Supervisor(note, () =>
-      fork(program, [...SERVICE.start], {
-        cwd: values.home,
-        env: {
-          ...process.env,
-          ...environment,
-          GYBLOS_HOME: values.home,
-          GYBLOS_CONFIG: values.config,
-        },
-        // The packaged bundle needs no loader; the service never runs from a checkout.
-        execArgv: [],
-        stdio: ['ignore', log, log, 'ipc'],
-        windowsHide: true,
-      }),
+    const supervisor = new Supervisor(
+      note,
+      () =>
+        fork(program, [...role.start], {
+          cwd: values.home,
+          env: {
+            ...process.env,
+            ...environment,
+            GYBLOS_HOME: values.home,
+            GYBLOS_CONFIG: values.config,
+          },
+          // The packaged bundle needs no loader; the service never runs from a checkout.
+          execArgv: [],
+          stdio: ['ignore', log, log, 'ipc'],
+          windowsHide: true,
+        }),
+      role,
     );
     const server = createServer();
     const close = stopServer(server, supervisor);
@@ -262,7 +285,7 @@ export async function serviceRun(
     close();
     return code;
   } catch (error) {
-    note(`could not run the seller: ${(error as Error).message}`);
+    note(`could not run the ${role.name}: ${(error as Error).message}`);
     return EXIT.failure;
   } finally {
     open = false;
