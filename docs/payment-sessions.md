@@ -192,6 +192,34 @@ available yet.
 pnpm gyblos buyer existing-channel on
 ```
 
+### A seller that settles a channel early
+
+A Gyblos seller settles a channel only when it closes it. A modified seller can
+settle part of an open channel on chain. The buyer detects this from finalized
+chain data and retires that channel: it never uses it again, and the request
+continues without an error, a review or another approval.
+
+- **Auto selection:** the request moves to another seller, preferring one with a
+  usable channel so no new deposit is needed. Otherwise it opens a new channel.
+  The seller that settled early is chosen last for as long as the buyer runs.
+  When no other seller answers, the buyer tries a new channel with the same
+  seller, as for a pinned seller.
+- **Pinned seller:** the buyer keeps the seller and opens a new channel with it.
+  A Gyblos seller refuses a new channel while it still holds the old one open;
+  the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
+  another seller, or wait until the seller closes the old channel.
+- **Single-channel mode:** the retired channel blocks no other seller, and
+  switching away from it needs no replacement approval. Its signed usage counts
+  as spent, so the next deposit is the remaining spending authority, up to
+  `depositAtomic`. The wallet must fund it, because the old deposit stays locked
+  until the seller closes that channel.
+- **Several channels:** the retired channel keeps its full deposit committed
+  until a verified refund, and its seller can't be used again by this buyer.
+
+The unspent deposit returns to the wallet when the seller closes the channel, at
+the latest when its terms expire. An uncertain payment on that channel still
+blocks every request until it is reconciled; it is never retired.
+
 ### Multiple sellers and shared authority
 
 Add `totalDepositAtomic` to the `session` policy to let the buyer keep channels
@@ -599,6 +627,9 @@ downgrade.
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.
+- A retired channel stays in the journal history with a `retired` marker.
+  Binaries without retirement refuse to read that journal: don't downgrade a
+  buyer after it retired a channel.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.

@@ -202,6 +202,12 @@ under review pauses Desktop and connected coding tools. In **Connect agents**,
 seller engine failure before any output is released automatically and does not
 pause your keys. A status check never sends the question or creates a deposit.
 
+If a seller settles part of a channel before closing it, the buyer stops using
+that channel and continues with another seller or a new channel. Nothing needs
+your review, and the unspent deposit returns when the seller closes the channel.
+If you chose that seller and it refuses a new channel, the request fails with
+`BUYER_ROUTING_BUSY` without sending the question: choose another seller.
+
 ## Ask for help safely [#ask-for-help-safely]
 
 Write in the [Gyblos Telegram](https://t.me/gyblos) with the error code and these outputs. The group is

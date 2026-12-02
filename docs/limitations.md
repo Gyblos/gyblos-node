@@ -72,6 +72,13 @@ For seller fees and channel closure, see
   uncertain authorization stops it. See
   [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
+- A channel that its seller settled early is retired, not reused
+  ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A
+  pinned seller that refuses a new channel stays refused until it closes the old
+  one, and with several channels its seller can't be used again. The retired
+  deposit is recovered only by the seller's close; the buyer doesn't credit that
+  refund back to its spending authority yet. Proving partial settlements so the
+  same channel can be reused is not supported.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop
