@@ -6,7 +6,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKERS = ['apps/metrics-collector', 'apps/discovery-index'] as const;
+const WORKERS = [
+  { dir: 'apps/metrics-collector', env: [] },
+  { dir: 'apps/discovery-index', env: [] },
+  { dir: 'apps/discovery-index', env: ['--env', 'mainnet'] },
+] as const;
 
 const CLOUDFLARE_CREDENTIALS = [
   'CLOUDFLARE_ACCOUNT_ID',
@@ -29,7 +33,8 @@ const out = mkdtempSync(join(tmpdir(), 'gyblos-workers-'));
 const noEnv = join(out, 'none.env');
 try {
   writeFileSync(noEnv, '');
-  for (const worker of WORKERS) {
+  for (const { dir, env } of WORKERS) {
+    const worker = [dir, ...env].join(' ');
     const run = spawnSync(
       process.execPath,
       [
@@ -37,12 +42,13 @@ try {
         'deploy',
         '--dry-run',
         '--outdir',
-        join(out, worker),
+        join(out, dir, ...env),
         '--env-file',
         noEnv,
+        ...env,
       ],
       {
-        cwd: join(ROOT, worker),
+        cwd: join(ROOT, dir),
         stdio: 'inherit',
         env: {
           ...withoutCloudflareCredentials(process.env),
