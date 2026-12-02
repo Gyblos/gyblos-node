@@ -63,9 +63,11 @@ void test('the gateway answers /healthz and 404s every other path on loopback', 
   const health = await fetch(`${gateway.url}/healthz`);
   assert.equal(health.status, 200);
   assert.equal(await health.text(), '');
+  const query = await fetch(gateway.url + '/healthz?x=1');
+  assert.equal(query.status, 200);
+  assert.equal(await query.text(), '');
   for (const [method, path] of [
     ['GET', '/'],
-    ['GET', '/healthz?x=1'],
     ['POST', '/healthz'],
     ['GET', '/v1/gyblos/status'],
   ] as const) {
@@ -255,6 +257,7 @@ void test('the gateway refuses ambiguous authority and forwards only the delegat
   const key = 'gyb_' + 'A'.repeat(43);
   for (const [path, headers, status] of [
     ['/healthz', { origin: 'null' }, 403],
+    ['/healthz?x=1', { origin: 'null' }, 403],
     ['/v1/models', {}, 401],
     ['/v1/models', { authorization: 'Bearer ' + key.slice(0, 43) }, 401],
     ['/v1/models', { authorization: 'Bearer ' + key, 'x-api-key': key }, 401],

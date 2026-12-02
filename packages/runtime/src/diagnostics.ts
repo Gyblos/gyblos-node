@@ -34,6 +34,8 @@ export interface DiagnosticRecord {
   outcome: DiagnosticOutcome;
   cause: DiagnosticCause;
   durationMs: number;
+  statusClass?: number;
+  keyDigestPrefix?: string;
   scenario?: string;
   exitCode?: number | null;
   signal?: NodeJS.Signals | null;
@@ -47,6 +49,8 @@ export interface DiagnosticEvent<P, C> {
   level?: DiagnosticLevel;
   outcome?: DiagnosticOutcome;
   cause?: DiagnosticCause;
+  statusClass?: number;
+  keyDigestPrefix?: string;
   scenario?: string;
   exitCode?: number | null;
   signal?: NodeJS.Signals | null;

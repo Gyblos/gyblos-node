@@ -12,7 +12,7 @@ import {
 
 import { CHAT_ROUTES } from './constants';
 import { gatewayDigest } from './gateway-limits';
-import { gatewayCredential, gatewayPath } from './gateway-request';
+import { gatewayCredential, gatewayRoute } from './gateway-request';
 import {
   GATEWAY_DIAGNOSTICS as catalog,
   GATEWAY_CODES,
@@ -37,7 +37,7 @@ export interface GatewayDiagnosticOptions {
   operatorLine?: (line: string) => void;
 }
 function route(request: IncomingMessage) {
-  switch (gatewayPath(request)) {
+  switch (gatewayRoute(request)?.path) {
     case ROUTES.inference:
       return catalog.operations.chat;
     case CHAT_ROUTES.responses:
@@ -50,7 +50,7 @@ function route(request: IncomingMessage) {
       return catalog.operations.models;
     default:
       return request.method === GATEWAY_HEALTH.method &&
-        request.url === GATEWAY_HEALTH.path
+        request.url?.split('?', 1)[0] === GATEWAY_HEALTH.path
         ? catalog.operations.health
         : catalog.operations.unknown;
   }
@@ -82,6 +82,11 @@ export function gatewayDiagnostics(options: GatewayDiagnosticOptions) {
           code === catalog.codes.stopped ||
           code === catalog.codes.forwarded;
         diagnostic.report({
+          keyDigestPrefix: prefix,
+          statusClass:
+            status === undefined
+              ? undefined
+              : Math.floor(status / catalog.statusDivisor),
           phase,
           code,
           level: success ? DIAGNOSTIC_LEVELS.INFO : DIAGNOSTIC_LEVELS.WARN,

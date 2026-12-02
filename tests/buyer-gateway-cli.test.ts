@@ -4,19 +4,24 @@ import { once } from 'node:events';
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { GATEWAY_STARTUP_CODES } from '@gyblos/buyer/gateway-constants';
 import { run, type GatewayCliIo } from '@gyblos/node-app/buyer-gateway-cli';
 import { STOP_MESSAGE } from '@gyblos/runtime/process';
 
 import {
+  gatewayLatch,
   syntheticBuyer,
   UPSTREAM_MODES,
 } from './support/buyer-gateway-upstream';
 
 const CANARY = 'gateway-canary-7f3a1c';
-const EXECUTABLE = new URL('../apps/node/src/bin.ts', import.meta.url).pathname;
+const EXECUTABLE = fileURLToPath(
+  new URL('../apps/node/src/bin.ts', import.meta.url),
+);
 
 async function home(t: test.TestContext) {
   const directory = await mkdtemp(
@@ -216,4 +221,69 @@ void test('the gyblos executable routes the gateway commands and stops on reques
   assert.deepEqual(await readdir(join(directory, 'buyer-gateway')), [
     'diagnostics',
   ]);
+});
+
+void test('an async stderr failure disables that output while an upstream request finishes', async (t) => {
+  const directory = await home(t);
+  const lines: string[] = [];
+  const pipeWrite = gatewayLatch<(error: Error) => void>();
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString());
+      pipeWrite.resolve(callback);
+    },
+  });
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const stopping = controlledShutdown();
+  const ready = gatewayLatch<string>();
+  const active = gatewayLatch<void>();
+  const finish = gatewayLatch<void>();
+  upstream.setHandler(async (_req, res) => {
+    active.resolve();
+    await finish.promise;
+    res.end('done');
+  });
+  const completion = run(
+    [
+      'start',
+      '--json',
+      '--port',
+      '0',
+      '--upstream-port',
+      String(upstream.port),
+    ],
+    {
+      environment: { GYBLOS_HOME: directory },
+      out: { write: (line) => ready.resolve(line) },
+      err: stream,
+    },
+    stopping.shutdown,
+  );
+  const parsed: unknown = JSON.parse(await ready.promise);
+  assert.ok(
+    parsed &&
+      typeof parsed === 'object' &&
+      'url' in parsed &&
+      typeof parsed.url === 'string',
+  );
+  const call = fetch(parsed.url + '/v1/models', {
+    headers: { 'x-api-key': 'gyb_' + 'K'.repeat(43) },
+  });
+  await active.promise;
+  const before = lines.length;
+  try {
+    assert.ok(stream.listenerCount('error') > 0);
+    const errored = new Promise<void>((resolve) =>
+      stream.once('close', resolve),
+    );
+    (await pipeWrite.promise)(new Error('synthetic pipe failure'));
+    await errored;
+  } finally {
+    finish.resolve();
+    stopping.stop();
+    await completion;
+  }
+  assert.equal(await (await call).text(), 'done');
+  assert.equal(lines.length, before);
 });

@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { GATEWAY_LIMITS } from '@gyblos/buyer/gateway-constants';
 import { startBuyerGateway } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from '@gyblos/runtime/private-file';
 
-import { syntheticBuyer } from './support/buyer-gateway-upstream';
+import {
+  gatewayLatch,
+  syntheticBuyer,
+  unusedPort,
+} from './support/buyer-gateway-upstream';
 
 void test('unverified keys share an address bucket and verified keys keep their own rate', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'gateway-limits-'));
@@ -148,3 +159,212 @@ void test(
     assert.deepEqual(await buyerGatewayStatus(environment), { running: false });
   },
 );
+
+async function limitedGateway(t: test.TestContext) {
+  const directory = await mkdtemp(join(tmpdir(), 'gateway-bounds-'));
+  const upstream = await syntheticBuyer();
+  const gateway = await startBuyerGateway({
+    environment: { GYBLOS_HOME: directory },
+    port: 0,
+    upstreamPort: upstream.port,
+  });
+  t.after(async () => {
+    gateway.force();
+    await gateway.close();
+    await upstream.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  return { upstream, gateway };
+}
+
+void test('idle address expiry removes an unused identity while the gateway is quiet', async (t) => {
+  const original = GATEWAY_LIMITS.idleMs;
+  Object.assign(GATEWAY_LIMITS, { idleMs: 30 });
+  t.after(() => {
+    Object.assign(GATEWAY_LIMITS, { idleMs: original });
+  });
+  const { gateway } = await limitedGateway(t);
+  const address = '192.0.2.15';
+  const deleted: number[] = [];
+  const remove = Map.prototype.delete;
+  t.mock.method(
+    Map.prototype,
+    'delete',
+    function (this: Map<unknown, unknown>, id: unknown) {
+      if (id === address) deleted.push(1);
+      return remove.call(this, id);
+    },
+  );
+  const result = await fetch(gateway.url + '/healthz', {
+    headers: { 'x-forwarded-for': address },
+  });
+  await result.text();
+  deleted.length = 0;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.ok(deleted.length);
+});
+
+void test('a saved snapshot with a reused live PID cannot prove gateway activity', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gateway-stale-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: directory };
+  const layout = buyerGatewayLayout(environment);
+  await ensurePrivateDirectory(layout.root);
+  const port = await unusedPort();
+  await writePrivateFile(
+    layout.state,
+    JSON.stringify({
+      version: 1,
+      pid: process.pid,
+      ready: true,
+      draining: false,
+      inFlight: 0,
+      port,
+      upstreamPort: port,
+    }),
+    4096,
+  );
+  const result = await buyerGatewayStatus(environment);
+  assert.equal(result.running, false);
+  assert.ok(!('inFlight' in result));
+});
+
+void test('a valid key accounts for route and Origin refusals without replacing their codes', async (t) => {
+  const { gateway } = await limitedGateway(t);
+  const burst = GATEWAY_LIMITS.key.burst;
+  Object.assign(GATEWAY_LIMITS.key, { burst: 0 });
+  t.after(() => {
+    Object.assign(GATEWAY_LIMITS.key, { burst });
+  });
+  const headers = { 'x-api-key': 'gyb_' + 'R'.repeat(43) };
+  assert.equal(
+    (await fetch(gateway.url + '/v1/models', { headers })).status,
+    200,
+  );
+  assert.equal(
+    (await fetch(gateway.url + '/unknown', { headers })).status,
+    404,
+  );
+  assert.equal(
+    (
+      await fetch(gateway.url + '/v1/models', {
+        headers: { ...headers, origin: 'null' },
+      })
+    ).status,
+    403,
+  );
+});
+
+void test('the body budget stays reserved through forwarding and releases after completion', async (t) => {
+  const previous = GATEWAY_LIMITS.bodyBytes;
+  Object.assign(GATEWAY_LIMITS, { bodyBytes: 8 });
+  t.after(() => {
+    Object.assign(GATEWAY_LIMITS, { bodyBytes: previous });
+  });
+  const { gateway, upstream } = await limitedGateway(t);
+  const arrival = gatewayLatch<void>();
+  const release = gatewayLatch<void>();
+  upstream.setHandler(async (_req, res) => {
+    arrival.resolve();
+    await release.promise;
+    res.end('ok');
+  });
+  const send = () =>
+    fetch(gateway.url + '/v1/messages/count_tokens', {
+      method: 'POST',
+      headers: { 'x-api-key': 'gyb_' + 'B'.repeat(43) },
+      body: '12345678',
+    });
+  const first = send();
+  await arrival.promise;
+  const second = send();
+  const timeout = setTimeout(release.resolve, 300);
+  try {
+    assert.equal((await second).status, 429);
+  } finally {
+    clearTimeout(timeout);
+    release.resolve();
+    await (await first).text();
+  }
+  assert.equal((await send()).status, 200);
+});
+
+void test('activity stays unknown when a gateway instance has stopped updating its state', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gateway-unknown-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: directory };
+  const layout = buyerGatewayLayout(environment);
+  await ensurePrivateDirectory(layout.root);
+  const port = await unusedPort();
+  await writePrivateFile(
+    layout.state,
+    JSON.stringify({
+      version: 1,
+      instance: 'a9849a90-83d6-4506-80d6-f998aa0998ee',
+      sequence: 1,
+      writtenAt: 0,
+      pid: process.pid,
+      ready: true,
+      draining: false,
+      inFlight: 0,
+      port,
+      upstreamPort: port,
+    }),
+    4096,
+  );
+  const result = await buyerGatewayStatus(environment);
+  assert.deepEqual(result, { running: null });
+});
+
+void test('fragmented input is forwarded once with its exact bytes', async (t) => {
+  const { gateway, upstream } = await limitedGateway(t);
+  await new Promise<void>((resolve, reject) => {
+    const outgoing = request(
+      gateway.url + '/v1/messages/count_tokens',
+      { method: 'POST', headers: { 'x-api-key': 'gyb_' + 'F'.repeat(43) } },
+      (incoming) => {
+        incoming.on('error', reject);
+        incoming.on('end', resolve);
+        incoming.resume();
+      },
+    );
+    outgoing.on('error', reject);
+    outgoing.write('first', () => outgoing.end(' last'));
+  });
+  assert.deepEqual(
+    upstream.forwarded().map((item) => item.body.toString()),
+    ['first last'],
+  );
+});
+
+void test('expiry and LRU capacity preserve an active address lockout', async (t) => {
+  const saved = { ...GATEWAY_LIMITS };
+  Object.assign(GATEWAY_LIMITS, {
+    addressEntries: 1,
+    idleMs: 15,
+    failures: 1,
+    lockMs: 3000,
+  });
+  t.after(() => {
+    Object.assign(GATEWAY_LIMITS, saved);
+  });
+  const { gateway, upstream } = await limitedGateway(t);
+  upstream.setHandler((_req, res) => {
+    res.writeHead(401).end();
+  });
+  const send = async (address: string) => {
+    const res = await fetch(gateway.url + '/v1/models', {
+      headers: {
+        'x-api-key': 'gyb_' + 'F'.repeat(43),
+        'x-forwarded-for': address,
+      },
+    });
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await send('192.0.2.1'), 401);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(await send('192.0.2.2'), 429);
+  assert.equal(await send('192.0.2.1'), 429);
+  assert.equal(upstream.forwarded().length, 1);
+});

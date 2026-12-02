@@ -14,7 +14,7 @@
     "./session-errors": "./src/session-errors.ts",
     "./session-free": "./src/session-free.ts",
     "./session-requirements": "./src/session-requirements.ts",
-    "./constants": "./src/constants.ts",
+    "./constants": "./src/gateway-catalog.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",
     "./slow-seller": "./src/slow-seller.ts",

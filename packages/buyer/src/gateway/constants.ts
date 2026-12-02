@@ -1,5 +1,7 @@
-import { HTTP_STATUS, PORTS } from '@gyblos/config';
+import { HTTP_STATUS, PORTS, ROUTES } from '@gyblos/config';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { GATEWAY_DIAGNOSTIC_FORMAT } from '@gyblos/runtime/constants';
 
 import {
   CHAT_ROUTES,
@@ -23,6 +25,14 @@ export const GATEWAY_DEFAULTS = {
   desktopUpstreamPort: PORTS.desktopBuyer,
   maxPort: 65_535,
 } as const;
+
+export const GATEWAY_ROUTES = [
+  { method: 'GET', path: CHAT_ROUTES.models, inference: false },
+  { method: 'POST', path: ROUTES.inference, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.messages, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.responses, inference: true },
+  { method: 'POST', path: CHAT_ROUTES.countTokens, inference: false },
+] as const;
 
 export const GATEWAY_HEALTH = {
   path: '/healthz',
@@ -61,6 +71,7 @@ export const GATEWAY_STATE = {
   version: 1,
   maxBytes: 4096,
   statusMs: 2_000,
+  pollMs: 250,
 } as const;
 
 export const GATEWAY_STARTUP_CODES = {
@@ -82,11 +93,13 @@ export const GATEWAY_ADDRESS_MODES = {
 } as const;
 export type GatewayAddressMode =
   (typeof GATEWAY_ADDRESS_MODES)[keyof typeof GATEWAY_ADDRESS_MODES];
+const maxConnections = 256;
 export const GATEWAY_LIMITS = {
   secondsPerMinute: 60,
   ipv6Groups: 8,
   prefixGroups: 4,
-  connections: 256,
+  connections: maxConnections,
+  bodyBytes: maxConnections * FREE_EXECUTION.requestBytes,
   addressInflight: 8,
   keyInflight: 2,
   edgeInflight: FREE_BUYER.maxHttpRequests - 1,
@@ -218,7 +231,7 @@ export const GATEWAY_SHARING_NOTICE =
   'Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.';
 
 export const GATEWAY_DIAGNOSTICS = {
-  component: 'buyer-gateway',
+  ...GATEWAY_DIAGNOSTIC_FORMAT,
   phases: {
     lifecycle: 'lifecycle',
     admission: 'admission',
@@ -237,6 +250,9 @@ export const GATEWAY_DIAGNOSTICS = {
   },
   codes: {
     started: 'GATEWAY_STARTED',
+    writeFailed: 'GATEWAY_STATE_WRITE_FAILED',
+    closeFailed: 'GATEWAY_LISTENER_CLOSE_FAILED',
+    releaseFailed: 'GATEWAY_LOCK_RELEASE_FAILED',
     headersTooLarge: 'GATEWAY_HEADERS_TOO_LARGE',
     headerTimeout: 'GATEWAY_HEADER_TIMEOUT',
     connectionLimit: 'GATEWAY_CONNECTION_LIMITED',
@@ -247,7 +263,5 @@ export const GATEWAY_DIAGNOSTICS = {
     unidentified: 'GATEWAY_ADDRESS_UNIDENTIFIED',
     forced: 'GATEWAY_FORCED_STOP',
   },
-  prefixChars: 12,
   statusDivisor: 100,
-  timingBucketMs: 1000,
 } as const;
