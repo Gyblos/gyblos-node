@@ -4,7 +4,7 @@
 // created and never touches payments beyond what the key's limit authorizes.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +12,12 @@ import { HTTP_STATUS, PORTS } from '@gyblos/config';
 import { AGENT_TOOLS, type AgentEndpoint } from '@gyblos/node/agent-setup';
 import { writeAgentFile } from '@gyblos/node/agent-setup-host';
 import { isMain } from '@gyblos/runtime';
+
+import {
+  provisionTestHome,
+  readOperatorToken,
+  TEST_HOME,
+} from './real-e2e-home';
 
 const ORIGIN = `http://127.0.0.1:${PORTS.buyerProxy}`;
 const MARKER = 'GYBLOS_REAL_E2E_OK';
@@ -35,7 +41,7 @@ function usage(): never {
     'Usage: pnpm lab:real-opencode -- [--limit <atomic>] [--spawn] [--model <id>]\n' +
       'Runs the real OpenCode E2E against the buyer at ' +
       ORIGIN +
-      '. Requires GYBLOS_HOME pointing at a real buyer home and OPENCODE_BIN or ~/.opencode/bin/opencode.',
+      '. With GYBLOS_HOME set, uses that real buyer home. Without it, provisions and reuses the dedicated devnet test home at ~/.gyblos-opencode-e2e from the committed test wallet fixture. Uses OPENCODE_BIN or ~/.opencode/bin/opencode.',
   );
   process.exit(1);
 }
@@ -280,15 +286,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
   const binary =
     process.env.OPENCODE_BIN ??
     join(process.env.HOME ?? '', '.opencode/bin/opencode');
-  const homeEnv = process.env.GYBLOS_HOME;
-  if (!homeEnv)
-    throw new Error(
-      'Set GYBLOS_HOME to the real buyer home (its buyer/ directory must exist)',
-    );
-  const token = (
-    await readFile(join(homeEnv, 'buyer', 'api-token'), 'utf8')
-  ).trim();
+  let homeEnv = process.env.GYBLOS_HOME;
+  if (!homeEnv) {
+    homeEnv = TEST_HOME;
+    process.env.GYBLOS_HOME = homeEnv;
+    await provisionTestHome(homeEnv);
+  }
   const buyer = await spawnBuyer();
+  const token = await readOperatorToken(homeEnv);
   const work = await mkdtemp(join(tmpdir(), 'gyblos-real-e2e-'));
   let created: KeyCreated | undefined;
   try {
