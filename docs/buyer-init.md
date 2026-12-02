@@ -78,7 +78,10 @@ RPC: `https://api.devnet.solana.com` on devnet and
 A buyer home stays on one network, because its role's mint binds it: mainnet
 USDC means mainnet, any other mint means devnet. Setup refuses a role of the
 other network (`BUYER_INIT_UNAVAILABLE`). Use a separate `GYBLOS_HOME` for each
-network.
+network. Before it saves, the terminal setup also reads the genesis hash from
+the role's RPC (`rpcUrl` in `role.json`, taken from `GYBLOS_RPC_URL` when the
+role is created) and refuses an RPC that does not answer or serves another
+network (`BUYER_INIT_NETWORK_MISMATCH`).
 
 On mainnet, paid answers spend real USDC from the buyer wallet, and the wallet
 also needs SOL for fees. During the pilot each payment channel holds at most 1
@@ -174,6 +177,9 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.
+- `BUYER_INIT_NETWORK_MISMATCH`: the role's RPC did not answer or serves another
+  network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
+  an RPC of that network, or use a separate `GYBLOS_HOME`.
 
 A separate `GYBLOS_HOME` creates a separate buyer identity. It does not move
 balances, payment history or replay state, so keep the old home for any pending
