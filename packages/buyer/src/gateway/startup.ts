@@ -81,12 +81,13 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
     () => ensurePrivateDirectory(layout.root),
     GATEWAY_STARTUP_CODES.STATE,
   );
+  const state = gatewayStateFile(layout.state, settings.upstreamPort);
   const lock: ProcessLock = await guardedStep(
     () => acquireProcessLock(layout.lock),
     GATEWAY_STARTUP_CODES.RUNNING,
   );
   let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
-  const state = gatewayStateFile(layout.state, settings.upstreamPort);
+
   try {
     const probe = await probeWhileRefused(
       settings.upstreamPort,
