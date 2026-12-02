@@ -658,7 +658,7 @@
   "packages/buyer/src/model-routes.ts": 17,
   "packages/buyer/src/offer-race.ts": 11,
   "packages/buyer/src/paid-chain.ts": 3,
-  "packages/buyer/src/paid-token.ts": 10,
+  "packages/buyer/src/paid-token.ts": 8,
   "packages/buyer/src/quote-startup.ts": 1,
   "packages/buyer/src/responses-chat.ts": 22,
   "packages/buyer/src/responses-output.ts": 15,

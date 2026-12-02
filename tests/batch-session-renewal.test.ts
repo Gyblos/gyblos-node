@@ -191,7 +191,7 @@ void test('new block checkpoints retain closed history and join the pool with th
     assert.equal(pool.length, 1);
     assert.equal(pool[0]!.legacy, true);
     assert.equal(pool[0]!.priorSpentAtomic, '40');
-    const buyer_pool = await openBatchBuyerPool({
+    const buyerPool = await openBatchBuyerPool({
       paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
       totalDepositAtomic: '1000',
       now: rig.now,
@@ -200,12 +200,12 @@ void test('new block checkpoints retain closed history and join the pool with th
       },
     });
     try {
-      assert.deepEqual(await buyer_pool.budget(), {
+      assert.deepEqual(await buyerPool.budget(), {
         committedAtomic: '1000',
         availableAtomic: '0',
       });
     } finally {
-      await buyer_pool.dispose();
+      await buyerPool.dispose();
     }
   } finally {
     await buyer.dispose();

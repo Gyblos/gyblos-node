@@ -4,31 +4,45 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEVNET_USDC } from '@gyblos/config';
+import { PAID_BUYER } from '@gyblos/buyer/constants';
+import {
+  DEVNET,
+  DEVNET_RPC_URL,
+  DEVNET_USDC,
+  DISCOVERY_INDEX_URL,
+  FILE_MODES,
+  ROLE_DIRECTORIES,
+  ROLE_FILES,
+  ROLE_KEY_FILES,
+} from '@gyblos/config';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import { SELLER_BADGES } from '@gyblos/core/constants';
+import {
+  DATA_RETENTION,
+  MODEL_IDS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 
 import { devnetTestWalletBytes } from './devnet-test-wallet';
 
 export const TEST_HOME = join(homedir(), '.gyblos-opencode-e2e');
-const PRIVATE_FILE = 0o600;
-const PRIVATE_DIRECTORY = 0o700;
 const SETUP_TIMEOUT_MS = 120_000;
 const TOKEN_WAIT_MS = 60_000;
 const TOKEN_POLL_MS = 500;
 const MAX_OUTPUT_TOKENS = 4096;
-const SESSION_LIFETIME_MS = 3_600_000;
 const JSON_INDENT = 2;
 
 function selectionDocument() {
   return {
     request: {
       selection: {
-        modelId: 'qwen3-0.6b',
+        modelId: MODEL_IDS.QWEN3_0_6B,
         variant: null,
         quantization: 'Q4_K_M',
       },
-      reasoning: 'off',
+      reasoning: REASONING_LEVELS.OFF,
       lowestReasoning: null,
-      network: 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
+      network: DEVNET,
       asset: DEVNET_USDC,
       maxTokens: MAX_OUTPUT_TOKENS,
       maxAtomic: '10000',
@@ -36,22 +50,19 @@ function selectionDocument() {
         inputAtomicPerMtok: '52000',
         outputAtomicPerMtok: '208000',
       },
-      minimumBadge: 'declared-usage',
-      retention: ['none'],
+      minimumBadge: SELLER_BADGES.DECLARED_USAGE,
+      retention: [DATA_RETENTION.NONE],
     },
     sellers: [],
     discovery: {
-      baseUrl: 'https://discovery.gyblos.com/v1',
+      baseUrl: DISCOVERY_INDEX_URL,
       open: true,
       paidAuto: true,
     },
     identity: {
-      rpcUrl: 'https://api.devnet.solana.com',
+      rpcUrl: DEVNET_RPC_URL,
     },
-    session: {
-      depositAtomic: '1000000',
-      lifetimeMs: SESSION_LIFETIME_MS,
-    },
+    session: BUYER_SESSION_DEFAULT_POLICY,
   };
 }
 
@@ -76,19 +87,25 @@ async function runStep(arguments_: readonly string[], home: string) {
 }
 
 export async function provisionTestHome(home: string) {
-  const buyerDirectory = join(home, 'buyer');
-  const ready = await readFile(join(buyerDirectory, 'role.json'), 'utf8')
+  const buyerDirectory = join(home, ROLE_DIRECTORIES.buyer);
+  const ready = await readFile(
+    join(buyerDirectory, ROLE_FILES.roleConfig),
+    'utf8',
+  )
     .then(() => true)
     .catch(() => false);
   if (ready) return;
-  await mkdir(buyerDirectory, { recursive: true, mode: PRIVATE_DIRECTORY });
+  await mkdir(buyerDirectory, {
+    recursive: true,
+    mode: FILE_MODES.privateDirectory,
+  });
   await writeOnce(
-    join(buyerDirectory, 'buyer.json'),
+    join(buyerDirectory, ROLE_KEY_FILES.buyer),
     JSON.stringify([...devnetTestWalletBytes()]),
-    PRIVATE_FILE,
+    FILE_MODES.privateFile,
   );
   await writeOnce(
-    join(buyerDirectory, 'selection.json'),
+    join(buyerDirectory, ROLE_FILES.buyerSelection),
     JSON.stringify(selectionDocument(), null, JSON_INDENT),
   );
   const bin = ['--import', 'tsx', 'apps/node/src/bin.ts'];
@@ -101,7 +118,7 @@ export async function provisionTestHome(home: string) {
 }
 
 export async function readOperatorToken(home: string) {
-  const path = join(home, 'buyer', 'api-token');
+  const path = join(home, ROLE_DIRECTORIES.buyer, PAID_BUYER.tokenFile);
   const deadline = Date.now() + TOKEN_WAIT_MS;
   for (;;) {
     try {

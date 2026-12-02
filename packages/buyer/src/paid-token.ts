@@ -67,8 +67,6 @@ export async function paidToken(path: string): Promise<string> {
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
-// True only for `Authorization: Bearer <token>` or, as Anthropic SDKs send their key, `x-api-key: <token>`
-// alone; digests compare in constant time whatever the length.
 export function bearerAuthorizer(token: string) {
   const expected = digest(token);
   return (request: IncomingMessage) => {
