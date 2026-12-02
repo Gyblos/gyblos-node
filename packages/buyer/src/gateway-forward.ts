@@ -67,11 +67,7 @@ export function forwardGateway(options: GatewayDispatch) {
     );
     upstream.once('close', () => {
       clearTimeout(backstop);
-      if (!stall || response.destroyed || response.writableFinished) resolve();
-      else {
-        response.once('finish', resolve);
-        response.once('close', resolve);
-      }
+      resolve();
     });
     upstream.once('response', (received) => {
       incoming = received;
