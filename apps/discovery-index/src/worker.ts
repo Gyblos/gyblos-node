@@ -25,6 +25,7 @@ import {
   GITHUB_RECHECK_FAILED,
   HEARTBEAT_FAILED,
   NETWORK_ROLLUP_FAILED,
+  PUBLISH_MODES,
 } from './constants';
 import { createD1GithubClaimStore } from './github-claim-store-d1';
 import { recheckGithubClaims } from './github-claims';
@@ -96,12 +97,27 @@ export function edgeFetch(
     });
 }
 
-function networkRegistry(bindings: unknown) {
+function networkOf(bindings: unknown) {
   const network =
     binding(bindings, DISCOVERY_NETWORK_BINDING) ?? SOLANA_NETWORKS.DEVNET;
+  return Object.values(SOLANA_NETWORKS).find((known) => known === network);
+}
+
+function networkRegistry(bindings: unknown) {
+  const network = networkOf(bindings);
   if (network === SOLANA_NETWORKS.DEVNET) return DEVNET_IDENTITY_REGISTRY;
   if (network === SOLANA_NETWORKS.MAINNET) return MAINNET_IDENTITY_REGISTRY;
   return undefined;
+}
+
+function publishersOf(bindings: unknown) {
+  const publishers = parsePublishAllowlist(
+    binding(bindings, DISCOVERY_PUBLISH_ALLOWLIST_BINDING),
+  );
+  return publishers?.mode === PUBLISH_MODES.OPEN &&
+    networkOf(bindings) !== SOLANA_NETWORKS.DEVNET
+    ? undefined
+    : publishers;
 }
 
 // The 8004 registry through the RPC secret; a missing or refused URL leaves registrations at 503.
@@ -143,9 +159,7 @@ function appFor(bindings: unknown, cache: WeakMap<object, DiscoveryIndex>) {
         ? createD1ModelRegistry(database)
         : undefined,
       limiters: limitersOf(bindings),
-      publishers: parsePublishAllowlist(
-        binding(bindings, DISCOVERY_PUBLISH_ALLOWLIST_BINDING),
-      ),
+      publishers: publishersOf(bindings),
       cache: defaultCache(),
       development: false,
     });
