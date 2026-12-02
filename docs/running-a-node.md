@@ -1258,12 +1258,13 @@ gyblos buyer gateway status [--json]
   review.
 - `status` checks for a fresh update from the gateway instance in its private
   state file. It reports the port, upstream port, readiness, draining state and
-  requests in flight. If updates stop, JSON status returns `{"running":null}`
-  and omits the count. Wait for a fresh count before stopping. State writes are
-  coalesced to one per second, so counts may lag. During a drain the process
-  still holds its lock. `/healthz` reveals no version or configuration. Stopping
-  a gateway from another process is not supported: Windows has no signal one
-  process can send another to stop it gracefully.
+  requests in flight. A legacy snapshot or a missing snapshot with a gateway
+  lock also indicates unknown activity. If updates stop, JSON status returns
+  `{"running":null}` and omits the count. Wait for a fresh count before
+  stopping. State writes are coalesced to one per second, so counts may lag.
+  During a drain the process still holds its lock. `/healthz` reveals no version
+  or configuration. Stopping a gateway from another process is not supported:
+  Windows has no signal one process can send another to stop it gracefully.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It

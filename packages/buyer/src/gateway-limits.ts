@@ -47,13 +47,8 @@ function identityTable<T>(
     const existing = get(id);
     if (existing !== undefined) return existing;
     if (entries.size >= capacity) {
-      for (const [key, entry] of entries) {
-        if (protectedUntil(entry.value) <= performance.now()) {
-          entries.delete(key);
-          break;
-        }
-      }
-      if (entries.size >= capacity) return undefined;
+      const oldest = entries.keys().next();
+      if (!oldest.done) entries.delete(oldest.value);
     }
     const value = create();
     entries.set(id, { value, expires: performance.now() + limits.idleMs });
@@ -111,7 +106,6 @@ export function gatewayLimits() {
   let admitted = 0;
   function address(id: string | undefined) {
     const rates = id ? addresses.obtain(id, addressRates) : unidentified;
-    if (!rates) return { retry: 1 };
     const identity = id ?? '';
     const locked = rates.lockedUntil - performance.now();
     if (
@@ -143,7 +137,6 @@ export function gatewayLimits() {
     keys.remove(digest);
     if (!id) return;
     const rates = addresses.obtain(id, addressRates);
-    if (!rates) return;
     const now = performance.now();
     rates.failures = rates.failures.filter(
       (time) => time > now - limits.failureWindowMs,
