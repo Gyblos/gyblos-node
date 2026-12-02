@@ -4,6 +4,7 @@ import {
   type ModelStat,
   type SellerDay,
 } from './collector-shape';
+import { NETWORKS, type ExplorerNetwork } from './config';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
@@ -21,12 +22,14 @@ export async function getSellerStats(
   window: StatsWindow,
   days: readonly { day: string; note?: string }[],
   withCuts = true,
+  network: ExplorerNetwork = NETWORKS.devnet,
 ): Promise<SellerStats> {
   try {
     const body = await readWindow(
       `sellers/${encodeURIComponent(nodeId)}`,
       window,
       withCuts,
+      network,
     );
     const stats = parseSellerWindow(
       body,
@@ -44,12 +47,18 @@ export async function getSellerStats(
   }
 }
 
-export async function getSellerUtcDays(nodeId: string, days: RangeDays) {
+export async function getSellerUtcDays(
+  nodeId: string,
+  days: RangeDays,
+  network: ExplorerNetwork = NETWORKS.devnet,
+) {
   try {
     const body = await readCompleteDays(
       `sellers/${encodeURIComponent(nodeId)}`,
       days,
       requestNow(),
+      false,
+      network,
     );
     return { days: parseSellerDays(body), error: null };
   } catch (error) {

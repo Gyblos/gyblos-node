@@ -274,6 +274,13 @@ export const TIME_ZONE = {
 export type TimeZoneMode =
   (typeof TIME_ZONE.modes)[keyof typeof TIME_ZONE.modes];
 
+export const NETWORK = {
+  cookie: 'gyblos_network',
+  maxAgeSeconds: 31_536_000,
+  mainnetVariable: 'EXPLORER_MAINNET',
+  mainnetOn: 'on',
+} as const;
+
 // The open page refreshes its data in place: the discovery index changes within seconds, the
 // collector's aggregates every 10 minutes (its cron), so once a minute is fresh enough. Only a visible
 // tab refreshes; a tab coming back after longer than this refreshes at once.

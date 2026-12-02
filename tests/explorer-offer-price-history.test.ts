@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
-import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { zoneFormat } from '@gyblos/explorer/format';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
 import { offerPricePoints } from '@gyblos/explorer/offer-price-points';
@@ -80,7 +80,7 @@ void test('offer history clips explicit valid periods, keeps gaps and exact matc
   });
   const result = await getOfferPriceHistory({ model, days: 7 });
   assert.deepEqual(requests, [
-    `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=7`,
+    `${NETWORKS.devnet.discoveryUrl}/offers/history?model=lab%2Fmodel&days=7`,
   ]);
   assert.deepEqual(
     [result.error, result.truncated, result.from, result.to],
@@ -123,7 +123,7 @@ void test('offer history ends now for every range and stops an open offer at the
     });
     const result = await getOfferPriceHistory({ model, days });
     assert.deepEqual(requests, [
-      `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=${count}`,
+      `${NETWORKS.devnet.discoveryUrl}/offers/history?model=lab%2Fmodel&days=${count}`,
     ]);
     assert.deepEqual(
       [
@@ -151,7 +151,7 @@ void test('seller history requests the longest supported window once and stops a
   const result = await getOfferPriceHistory({ nodeId, days: 'all' });
   assert.equal(result.error, false);
   assert.deepEqual(requests, [
-    `${DISCOVERY_URL}/offers/history?node=${nodeId}&days=92`,
+    `${NETWORKS.devnet.discoveryUrl}/offers/history?node=${nodeId}&days=92`,
   ]);
   assert.equal(result.series[0]?.points[0]?.end, to);
 });

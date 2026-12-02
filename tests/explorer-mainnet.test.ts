@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test, { afterEach, mock } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
 
 import { COLLECTOR_URLS } from '@gyblos/config/collector';
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
@@ -94,6 +98,17 @@ void test('mainnet is offered only when EXPLORER_MAINNET is on, and is then the 
     NETWORKS.devnet,
     NETWORKS.mainnet,
   ]);
+  const path = fileURLToPath(
+    new URL('../apps/explorer/wrangler.jsonc', import.meta.url),
+  );
+  const { config } = ts.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8'),
+  ) as { config: { vars: Record<string, string> } };
+  assert.deepEqual(Object.keys(config.vars), [NETWORK.mainnetVariable]);
+  assert.ok(
+    [NETWORK.mainnetOn, 'off'].includes(config.vars[NETWORK.mainnetVariable]!),
+  );
 });
 
 void test('Solana Explorer links name the devnet cluster only on devnet', () => {
@@ -120,10 +135,7 @@ void test('a mainnet discovery run reads the mainnet index into its own snapshot
   fakeIndex({ models: { a: ['n1'] } });
   const hosts = recordHosts();
   await refreshDiscovery(kv, () => 1000, NETWORKS.mainnet);
-  assert.deepEqual(
-    [...new Set(hosts)],
-    [host(NETWORKS.mainnet.discoveryUrl)],
-  );
+  assert.deepEqual([...new Set(hosts)], [host(NETWORKS.mainnet.discoveryUrl)]);
   assert.deepEqual([...stored.keys()], [NETWORKS.mainnet.storedKey]);
   assert.equal(
     (await loadSnapshot(kv, 1000, NETWORKS.mainnet)).sellers.length,

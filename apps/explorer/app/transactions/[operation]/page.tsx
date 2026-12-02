@@ -19,6 +19,7 @@ import { explorerTxUrl } from '../../../lib/config';
 import { PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, type ZoneFormat } from '../../../lib/format';
+import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
 import {
   githubByNode,
@@ -80,8 +81,9 @@ export default async function OperationPage({
   const id = (await params).operation;
   const before = operationBefore(id);
   if (!before) notFound();
+  const { network } = await requestNetwork();
   const [page, snapshot, { format }] = await Promise.all([
-    getChainTxs(before),
+    getChainTxs(before, null, undefined, network),
     getDiscovery(),
     requestTimeZone(),
   ]);
@@ -142,7 +144,7 @@ export default async function OperationPage({
         ))}
         <a
           className="text-sm underline decoration-line underline-offset-2"
-          href={explorerTxUrl(tx.signature)}
+          href={explorerTxUrl(tx.signature, network)}
         >
           View transaction on Solana Explorer ↗
         </a>

@@ -10,7 +10,7 @@
 // as all of it.
 // Uptimes change slowly and are read in turns, with a share of each run kept for them.
 
-import { DISCOVERY_URL } from './config';
+import { NETWORKS, type ExplorerNetwork } from './config';
 import { DISCOVERY } from './constants';
 import {
   listedSeller,
@@ -98,15 +98,18 @@ export const unavailable = (error: string): DiscoverySnapshot => ({
   error,
 });
 
-const readJson = (path: string) =>
-  fetchJson(`${DISCOVERY_URL}${path}`, `discovery ${path}`);
+const readJson = (source: string, path: string) =>
+  fetchJson(`${source}${path}`, `discovery ${path}`);
 
 // A run's requests: at most DISCOVERY.maxRequestsPerRun, none begun after DISCOVERY.runDeadlineMs.
 class Run {
   private used = 0;
   readonly problems = new Set<RunProblem>();
   private readonly deadline: number;
-  constructor(private readonly now: () => number) {
+  constructor(
+    private readonly now: () => number,
+    private readonly source: string,
+  ) {
     this.deadline = now() + DISCOVERY.runDeadlineMs;
   }
   get left() {
@@ -116,7 +119,7 @@ class Run {
   }
   read(path: string) {
     this.used += 1;
-    return readJson(path);
+    return readJson(this.source, path);
   }
 }
 
@@ -273,6 +276,7 @@ async function tryUptimes(
 export async function readIndex(
   previous: StoredDiscovery | null,
   now: () => number,
+  network: ExplorerNetwork = NETWORKS.devnet,
 ): Promise<{ stored: StoredDiscovery; problems: RunProblem[] }> {
   const stored: StoredDiscovery = previous ?? {
     progressAt: now(),
@@ -280,7 +284,7 @@ export async function readIndex(
     pending: null,
     uptimes: {},
   };
-  const run = new Run(now);
+  const run = new Run(now, network.discoveryUrl);
   await tryUptimes(
     run,
     stored,

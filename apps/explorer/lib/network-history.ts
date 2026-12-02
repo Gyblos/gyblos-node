@@ -1,4 +1,4 @@
-import { DISCOVERY_URL } from './config';
+import { NETWORKS, type ExplorerNetwork } from './config';
 import {
   COVERAGE_STATES,
   SELLERS_ONLINE,
@@ -67,11 +67,12 @@ function parseDay(raw: unknown, slot: Slot): SellersOnlineDay {
 export async function getSellersOnlineHistory(
   now: number,
   zone: string,
+  network: ExplorerNetwork = NETWORKS.devnet,
 ): Promise<SellersOnlineHistory> {
   try {
     const window = calendarDays(SELLERS_ONLINE.fetchDays, now, zone);
     const slots = windowSlots(window, zone, now);
-    const url = `${DISCOVERY_URL}${SELLERS_ONLINE.path}${windowQuery(window)}`;
+    const url = `${network.discoveryUrl}${SELLERS_ONLINE.path}${windowQuery(window)}`;
     const source = record(await fetchJson(url, HISTORY), HISTORY);
     if (source.start !== window.start || source.end !== window.end)
       throw new SourceShapeError(`${HISTORY} window`);

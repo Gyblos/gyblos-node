@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
 import {
   sellersOnlinePoints,
@@ -99,7 +99,7 @@ void test('asks the discovery index for the last 90 days cut at local midnight',
   const url = new URL(urls[0]!);
   assert.equal(
     `${url.origin}${url.pathname}`,
-    `${DISCOVERY_URL}/network/history`,
+    `${NETWORKS.devnet.discoveryUrl}/network/history`,
   );
   assert.deepEqual([...url.searchParams.keys()], ['start', 'end', 'cuts']);
   const buckets = bucketsOf(urls[0]!);

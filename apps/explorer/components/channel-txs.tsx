@@ -30,6 +30,7 @@ import { getDiscovery } from '../lib/discovery-render';
 import { type ZoneFormat } from '../lib/format';
 import type { GithubAccount } from '../lib/network-status';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
 import { Chip, type ChipColor } from './board/chip';
@@ -212,8 +213,9 @@ export async function ChannelTxs({
   preview?: boolean;
 }) {
   const { before } = query;
+  const { network } = await requestNetwork();
   const [page, discovery, { format }] = await Promise.all([
-    getTransactionTable(query),
+    getTransactionTable(query, null, network),
     getDiscovery(),
     requestTimeZone(),
   ]);

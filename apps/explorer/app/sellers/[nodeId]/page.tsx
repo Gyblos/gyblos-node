@@ -21,6 +21,7 @@ import { short } from '../../../lib/format';
 import { getOfferPriceHistory } from '../../../lib/offer-price-history';
 import { directoryHref, rangeOf, readQuery } from '../../../lib/paging';
 import { lifetimeWindow, windowSlots } from '../../../lib/range';
+import { requestNetwork } from '../../../lib/request-network';
 import { requestNow } from '../../../lib/request-now';
 import { sellerHref } from '../../../lib/seller-identity';
 import { missingSellerHistory, sellerNodeId } from '../../../lib/seller-page';
@@ -62,6 +63,7 @@ export default async function SellerPage({ params, searchParams }: Props) {
   const days = rangeOf(query, 'activity');
   const now = requestNow();
   const lifetime = lifetimeWindow(now);
+  const { network } = await requestNetwork();
   const [snapshot, stats, history] = await Promise.all([
     getDiscovery(),
     getSellerStats(
@@ -69,13 +71,14 @@ export default async function SellerPage({ params, searchParams }: Props) {
       lifetime,
       windowSlots(lifetime, TIME_ZONE.utc, now),
       false,
+      network,
     ),
-    getOfferPriceHistory({ nodeId, days }),
+    getOfferPriceHistory({ nodeId, days }, network),
   ]);
   if (
     unknownSeller(nodeId, snapshot, stats) &&
     (await missingSellerHistory(history, days, () =>
-      getOfferPriceHistory({ nodeId, days: ALL_TIME }),
+      getOfferPriceHistory({ nodeId, days: ALL_TIME }, network),
     ))
   )
     notFound();

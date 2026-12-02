@@ -1,4 +1,4 @@
-import { COLLECTOR_URL } from './config';
+import { NETWORKS, type ExplorerNetwork } from './config';
 import { ALL_TIME, FETCH, RANGE, UNITS } from './constants';
 import { fetchJson } from './fetch-json';
 import { windowQuery, type RangeDays, type StatsWindow } from './range';
@@ -11,10 +11,11 @@ export async function readWindow(
   resource: string,
   window: StatsWindow,
   withCuts = true,
+  network: ExplorerNetwork = NETWORKS.devnet,
 ) {
   const body = record(
     await fetchJson(
-      `${COLLECTOR_URL}/stats/${resource}${windowQuery(window, withCuts)}`,
+      `${network.collectorUrl}/stats/${resource}${windowQuery(window, withCuts)}`,
       resource,
       FETCH.maxStatsBytes,
     ),
@@ -70,12 +71,13 @@ export async function readCompleteDays(
   days: RangeDays,
   now: number,
   before = false,
+  network: ExplorerNetwork = NETWORKS.devnet,
 ) {
   const { query, last } = completeDaysQuery(days, now, before);
   const readPage = async (extra: string) => {
     const body = record(
       await fetchJson(
-        `${COLLECTOR_URL}/stats/${resource}${query}${extra}`,
+        `${network.collectorUrl}/stats/${resource}${query}${extra}`,
         resource,
         FETCH.maxStatsBytes,
       ),
