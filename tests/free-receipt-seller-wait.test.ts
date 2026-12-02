@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { RECEIPT_WORK } from '@gyblos/node/constants';
 import { RECEIPT_CHANNEL_METHODS } from '@gyblos/protocol/constants';
 import { parseReceiptChannelRequest } from '@gyblos/protocol/receipt-channel';
@@ -10,8 +11,36 @@ import { nativeFreeReceiptFixture } from './support/free-receipts';
 import { within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 
+type Fixture = Awaited<ReturnType<typeof nativeFreeReceiptFixture>>;
+
+function storeOnLookup(f: Fixture, onLookup: () => void = () => {}) {
+  const publish = f.sellerReceipts.publisher.publish.bind(
+    f.sellerReceipts.publisher,
+  );
+  let pending: Parameters<typeof publish>[0] | undefined;
+  f.sellerReceipts.publisher.publish = (record) => {
+    pending = record;
+  };
+  const respond = f.sellerReceipts.service.respond.bind(
+    f.sellerReceipts.service,
+  );
+  f.sellerReceipts.service.respond = async (value, ...args) => {
+    if (
+      parseReceiptChannelRequest(value).method === RECEIPT_CHANNEL_METHODS.GET
+    ) {
+      onLookup();
+      if (pending) publish(pending);
+      pending = undefined;
+    }
+    return respond(value, ...args);
+  };
+}
+
 async function lookupDuringStore(holdMs: number) {
-  const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
+  const f = await nativeFreeReceiptFixture(true, {
+    awaitPublication: false,
+    queryMs: CONTROL_CAPACITY.queryMs,
+  });
   let arrived = () => {};
   const lookup = new Promise<void>((resolve) => {
     arrived = resolve;
@@ -23,18 +52,10 @@ async function lookupDuringStore(holdMs: number) {
     await delay(holdMs);
     await put(...args);
   };
-  const respond = f.sellerReceipts.service.respond.bind(
-    f.sellerReceipts.service,
-  );
-  f.sellerReceipts.service.respond = async (value, ...args) => {
-    if (
-      parseReceiptChannelRequest(value).method === RECEIPT_CHANNEL_METHODS.GET
-    ) {
-      gets++;
-      arrived();
-    }
-    return respond(value, ...args);
-  };
+  storeOnLookup(f, () => {
+    gets++;
+    arrived();
+  });
   try {
     assert.equal((await within(f.execute(true))).text, 'é😀');
     await within(f.buyerReceipts.settled());
@@ -66,7 +87,11 @@ void test(
   'native seller lookup waiting for a store does not read the store after the seller receipt runtime closes',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async () => {
-    const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
+    const f = await nativeFreeReceiptFixture(true, {
+      awaitPublication: false,
+      queryMs: CONTROL_CAPACITY.queryMs,
+    });
+    storeOnLookup(f);
     let missed = () => {};
     const waiting = new Promise<void>((resolve) => {
       missed = resolve;
@@ -75,8 +100,10 @@ void test(
     const storing = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let budget: AbortSignal | undefined;
     const put = f.sellerStore.put.bind(f.sellerStore);
     f.sellerStore.put = async (...args) => {
+      budget = args[1];
       await storing;
       await put(...args);
     };
@@ -93,6 +120,7 @@ void test(
       assert.equal((await within(f.execute(true))).text, 'é😀');
       await within(waiting);
       await delay(RECEIPT_WORK.retryMs);
+      assert.equal(budget?.aborted, false);
       closed = true;
       await f.sellerReceipts.close();
       await delay(RECEIPT_WORK.retryMs);
@@ -108,7 +136,11 @@ void test(
   'native seller receipt runtime settles only after a lookup that waited for a store has read it',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async () => {
-    const f = await nativeFreeReceiptFixture(true, { awaitPublication: false });
+    const f = await nativeFreeReceiptFixture(true, {
+      awaitPublication: false,
+      queryMs: CONTROL_CAPACITY.queryMs,
+    });
+    storeOnLookup(f);
     let missed = () => {};
     const waiting = new Promise<void>((resolve) => {
       missed = resolve;

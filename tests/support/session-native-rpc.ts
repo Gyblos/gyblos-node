@@ -18,8 +18,17 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let missingTransactions = false;
   const missingTransactionIds = new Set<string>();
   let incomplete = false;
+  let failReceipts = false;
+  let hideReceipts = false;
+  let beforeReceipt: () => Promise<void> = async () => {};
   let loseSendReply = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
+  const snapshots = new Map<
+    string,
+    Awaited<ReturnType<typeof vm.accountInfo>>
+  >();
+  const frozen = new Set<string>();
+  let beforeAccount: () => Promise<void> = async () => {};
   const calls: string[] = [];
   const rpc = {
     isBlockhashValid: (value: string) => ({
@@ -81,8 +90,12 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       return {
         send: async () => {
           assert.equal(config.commitment, 'finalized');
+          await beforeAccount();
           return {
-            value: await vm.accountInfo(address(id), vm.network),
+            value:
+              frozen.has(id) && snapshots.has(id)
+                ? snapshots.get(id)
+                : await vm.accountInfo(address(id), vm.network),
             context: { slot: vm.slot() },
           };
         },
@@ -126,6 +139,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
               ? null
               : { ...found, transaction: [wire, 'base64'] };
           }
+          await beforeReceipt();
+          if (failReceipts) throw new Error('Synthetic receipt read failed');
+          if (hideReceipts) return null;
           if (!wrongFee) return found;
           return {
             ...found,
@@ -145,6 +161,26 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   return {
     rpc,
     calls,
+    beforeAccountRead: (handler: () => Promise<void>) => {
+      beforeAccount = handler;
+    },
+    snapshotAccount: async (id: string) => {
+      snapshots.set(id, await vm.accountInfo(address(id), vm.network));
+    },
+    patchAccountData: (id: string, patch: (data: Buffer) => void) => {
+      const found = snapshots.get(id);
+      assert.ok(found);
+      const data = Buffer.from(found.data[0], 'base64');
+      patch(data);
+      snapshots.set(id, {
+        ...found,
+        data: [data.toString('base64'), 'base64'],
+      });
+    },
+    freezeAccount: (id: string) => {
+      assert.ok(snapshots.has(id));
+      frozen.add(id);
+    },
     beforeSend: (handler: (wire: string) => Promise<void>) => {
       outgoing = handler;
     },
@@ -169,6 +205,15 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     },
     incomplete: (value: boolean) => {
       incomplete = value;
+    },
+    failReceipts: (value: boolean) => {
+      failReceipts = value;
+    },
+    hideReceipts: (value: boolean) => {
+      hideReceipts = value;
+    },
+    beforeReceiptRead: (handler: () => Promise<void>) => {
+      beforeReceipt = handler;
     },
   };
 }

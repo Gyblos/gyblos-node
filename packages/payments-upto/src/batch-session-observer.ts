@@ -54,6 +54,9 @@ interface ObserverState {
   terms: PaymentSessionTerms;
   provenOpening?: string;
   provenOpeningTransaction?: string;
+  provenOpeningEvidence?: string;
+  provenSettlement?: string;
+  advanced?: string;
 }
 
 function openingProofKey(record: BatchRecord) {
@@ -116,7 +119,7 @@ async function context(state: ObserverState, external?: AbortSignal) {
       )
     ) {
       checkpointOpening = true;
-      state.provenOpening = key;
+      state.provenOpeningEvidence = key;
       state.provenOpeningTransaction = checkpoint.openingTransaction;
       return true;
     }
@@ -158,7 +161,10 @@ async function originalLanded(
   const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
   const transactions = await current.signatures();
-  if (current.checkpointOpening()) return true;
+  if (current.checkpointOpening()) {
+    if (!cached) state.provenOpening = key;
+    return true;
+  }
   const expected = expectedOpening(current.record);
   for (const transaction of transactions) {
     if (
@@ -169,7 +175,8 @@ async function originalLanded(
         current.signal,
       )
     ) {
-      state.provenOpening = key;
+      if (!cached) state.provenOpening = key;
+      state.provenOpeningEvidence = key;
       state.provenOpeningTransaction = transaction;
       return true;
     }
@@ -259,8 +266,11 @@ async function settlement(
         BigInt(terms.depositAtomic) ||
       settled.sellerAtomic !== shares.sellerAtomic ||
       settled.feeAtomic !== shares.feeAtomic
-    )
+    ) {
+      state.advanced = openingProofKey(current.record);
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    }
+    state.provenSettlement = openingProofKey(current.record);
     return {
       channelId,
       chargedAtomic: settled.chargedAtomic,
@@ -272,7 +282,7 @@ async function settlement(
   if (
     scannedThrough &&
     current.scanAdvanced() &&
-    state.provenOpening === openingProofKey(current.record) &&
+    state.provenOpeningEvidence === openingProofKey(current.record) &&
     state.provenOpeningTransaction
   )
     await writeBatchScanCheckpoint(state.options.paths, terms, channelId, {
@@ -292,12 +302,25 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
+      const key = openingProofKey(current.record);
+      if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
-        if (await originalLanded(state, current, true))
-          return SESSION_STATES.OPEN;
+        const cold = state.provenOpening !== key;
+        if (!(await originalLanded(state, current, true)))
+          return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (String(found.settlement.settled) !== '0') state.advanced = key;
+        if (
+          (cold || state.advanced === key) &&
+          (await settlement(state, current))
+        )
+          return SESSION_STATES.CLOSED;
+        if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
+        if (cold) state.provenOpening = key;
+        if (state.advanced !== key) return SESSION_STATES.OPEN;
         return sessionFail(SESSION_CODES.UNVERIFIED);
       }
+      if (found) state.advanced = key;
       if (
         (await originalLanded(state, current)) &&
         (await settlement(state, current))

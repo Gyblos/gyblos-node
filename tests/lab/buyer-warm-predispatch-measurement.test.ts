@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -96,6 +96,7 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     );
   };
   await checkReusableChannel();
+  await rm(buyerPaths.scan, { force: true });
   local.calls.length = 0;
   const measure = async (label: string, work: () => Promise<void>) => {
     local.calls.length = 0;
