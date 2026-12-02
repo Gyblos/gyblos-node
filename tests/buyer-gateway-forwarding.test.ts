@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
-import { ClientRequest, request, Server, ServerResponse } from 'node:http';
+import { execFile } from 'node:child_process';
+import { request, Server } from 'node:http';
 import { createConnection } from 'node:net';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import * as buyerCatalog from '@gyblos/buyer/constants';
 import { ROUTES } from '@gyblos/config';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
-import { gatewayListenerFixture as fixture } from './support/buyer-gateway-listener';
+import {
+  gatewayListenerFixture as fixture,
+  stallFinalWrite,
+} from './support/buyer-gateway-listener';
 import {
   gatewayLatch,
   syntheticBuyer,
@@ -269,30 +275,6 @@ void test('a held request recovers on its own verification after periodic failur
   assert.equal(restored.forwarded().length, 1);
 });
 
-function stallFinalWrite(t: test.TestContext, port: number) {
-  let stalled: ServerResponse | undefined;
-  const originalWrite = ServerResponse.prototype.write;
-  t.mock.method(
-    ServerResponse.prototype,
-    'write',
-    function (this: ServerResponse, ...args: unknown[]) {
-      const value = Reflect.apply(originalWrite, this, args);
-      if (stalled || this.socket?.localPort !== port) return value;
-      stalled = this;
-      return false;
-    },
-  );
-  const originalEnd = ServerResponse.prototype.end;
-  t.mock.method(
-    ServerResponse.prototype,
-    'end',
-    function (this: ServerResponse, ...args: unknown[]) {
-      return this === stalled ? this : Reflect.apply(originalEnd, this, args);
-    },
-  );
-  return () => stalled;
-}
-
 void test('a final buffered write retains its downstream stall deadline after buyer completion', async (t) => {
   const { gateway } = await fixture(t);
   const stalled = stallFinalWrite(t, gateway.port);
@@ -304,47 +286,27 @@ void test('a final buffered write retains its downstream stall deadline after bu
   assert.ok(stalled()?.destroyed);
 });
 
-void test('buyer completion releases dispatch capacity and permits drain with a pending final client write', async (t) => {
-  const { gateway, upstream } = await fixture(t, 30000, {
-    writeStallMs: 10000,
-  });
-  const stalled = stallFinalWrite(t, gateway.port);
-  const closed = gatewayLatch<void>();
-  const emit = ClientRequest.prototype.emit;
-  t.mock.method(
-    ClientRequest.prototype,
-    'emit',
-    function (this: ClientRequest, event: string | symbol, ...args: unknown[]) {
-      const result = Reflect.apply(emit, this, [event, ...args]);
-      if (event === 'close' && this.path === '/v1/messages') closed.resolve();
-      return result;
+void test('a completed dispatch releases its payload and admits another request during a final write stall', async () => {
+  await promisify(execFile)(
+    process.execPath,
+    [
+      '--expose-gc',
+      '--import',
+      import.meta.resolve('tsx'),
+      '--test',
+      fileURLToPath(
+        new URL('./support/buyer-gateway-payload.ts', import.meta.url),
+      ),
+    ],
+    {
+      timeout: 60000,
+      env: {
+        PATH: process.env.PATH,
+        TMPDIR: process.env.TMPDIR,
+        SystemRoot: process.env.SystemRoot,
+      },
     },
   );
-  const post = () =>
-    fetch(gateway.url + '/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': key },
-      body: 'a',
-    });
-  const first = await post();
-  assert.equal(first.status, 200);
-  await closed.promise;
-  assert.equal(stalled()?.destroyed, false);
-  const second = await post();
-  assert.equal(second.status, 200);
-  await second.text();
-  assert.equal(upstream.forwarded().length, 2);
-  let forced = false;
-  const watchdog = setTimeout(() => {
-    forced = true;
-    gateway.force();
-  }, 1000);
-  try {
-    await gateway.close();
-  } finally {
-    clearTimeout(watchdog);
-  }
-  assert.equal(forced, false);
 });
 
 void test('header expiry is native and a body timeout after complete headers is coded', async (t) => {
