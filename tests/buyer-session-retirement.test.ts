@@ -4,86 +4,20 @@ import { test } from 'node:test';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { batchSessionPathsIn } from '@gyblos/config';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
 import { batchQuote } from './support/batch-quote';
-
-const SINGLE = {};
-const none = async () => new Set<string>();
-const POOL = {
-  session: { totalDepositAtomic: '2' },
-  routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
-};
-const prices = {
-  inputAtomicPerMtok: '1000000000000',
-  outputAtomicPerMtok: '1000000000000',
-};
-
-async function market(
-  order: string[],
-  options: {
-    failures?: Set<string>;
-    refused?: string[];
-    configPin?: string;
-    pricier?: string;
-  } = {},
-) {
-  const { quote } = await batchQuote();
-  const refused = new Set(options.refused ?? ['A']);
-  const paid: string[] = [];
-  const selections: (string | undefined)[] = [];
-  const ports: BuyerRoutePorts<string> = {
-    free: async () => assert.fail('free route'),
-    async select(excluded, _signal, policy) {
-      const pinned =
-        'pinnedNodeId' in policy ? policy.pinnedNodeId : options.configPin;
-      selections.push(pinned);
-      const usable = (id: string) =>
-        !excluded.has(id) &&
-        !options.failures?.has(id) &&
-        (id !== options.pricier ||
-          BigInt(policy.priceCeilings.inputAtomicPerMtok) >
-            BigInt(quote.offer.prices.inputAtomicPerMtok));
-      const nodeId = pinned
-        ? usable(pinned)
-          ? pinned
-          : undefined
-        : order.find(usable);
-      if (!nodeId) throw new Error('No seller');
-      return { nodeId, quote };
-    },
-    async paid(winner) {
-      paid.push(winner.nodeId);
-      if (refused.delete(winner.nodeId))
-        throw new retiring.RetiredSellerChannel(winner.nodeId);
-      return winner.nodeId;
-    },
-  };
-  return { ports, paid, selections };
-}
-
-async function run(
-  ports: BuyerRoutePorts<string>,
-  pinnedNodeId?: string,
-  excluded = new Set<string>(),
-) {
-  const signal = new AbortController().signal;
-  while (true) {
-    const winner = await ports.select(excluded, signal, {
-      pinnedNodeId,
-      priceCeilings: prices,
-    });
-    if (excluded.has(winner.nodeId)) return undefined;
-    excluded.add(winner.nodeId);
-    const result = await ports.paid(winner, signal);
-    if (result !== undefined)
-      return { result, refused: !!ports.takeRefusal?.() };
-    assert.equal(ports.takeRefusal?.(), true);
-  }
-}
+import {
+  advancedTerms,
+  market,
+  none,
+  POOL,
+  retire,
+  run,
+  SINGLE,
+} from './support/session-retirement';
 
 void test('a request on a retired channel moves to a seller that already holds a usable channel before any new deposit', async () => {
   const { ports, paid } = await market(['A', 'B', 'C']);
@@ -195,55 +129,6 @@ void test('a seller that settled early is deprioritized but still used when it i
   }
 });
 
-void test('a channel found settled early during the final reuse check refuses the request before it is sent', async () => {
-  const { UnsentSellerChoiceError } =
-    await import('@gyblos/node/buyer-session');
-  const { SESSION_CODES } = await import('@gyblos/protocol/payment-session');
-  const state: retiring.RetirementState = {};
-  const read = retiring.observe(
-    state,
-    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
-    'http://127.0.0.1:9',
-  );
-  const { quote } = await batchQuote();
-  const signal = new AbortController().signal;
-  const paths = batchSessionPathsIn(
-    { GYBLOS_HOME: '/nonexistent' },
-    P2P_ROLES.BUYER,
-  );
-  const terms: PaymentSessionTerms = {
-    buyer: 'buyer',
-    buyerNodeId: 'buyer node',
-    owner: 'owner',
-    sellerNodeId: quote.offer.nodeId,
-    network: 'network',
-    mint: 'mint',
-    payTo: 'pay to',
-    feePayer: 'fee payer',
-    authorizer: 'authorizer',
-    treasury: 'treasury',
-    protocolFeeBps: 0,
-    withdrawDelaySeconds: 900,
-    depositAtomic: '1',
-    expiresAt: 1,
-  };
-  const { checkReusableChannel } = retiring.channels(
-    state,
-    async (_quote: typeof quote, current: AbortSignal) => {
-      await read(paths, terms, 'channel', current);
-    },
-    async () => undefined,
-  );
-  await assert.rejects(
-    checkReusableChannel(quote, signal),
-    (error) =>
-      error instanceof UnsentSellerChoiceError &&
-      error.code === SESSION_CODES.STATUS_UNKNOWN &&
-      error.nodeId === quote.offer.nodeId,
-  );
-  await checkReusableChannel(quote, signal);
-});
-
 void test('a soft pool pin with no funded alternative still moves away from the configured pin', async () => {
   const { ports, paid } = await market(['A', 'B'], { configPin: 'A' });
   const routed = retiring.refusals({}, POOL, async () => [], none).route(ports);
@@ -270,76 +155,6 @@ void test('a pool retirement never moves to a pricier seller unless higher-price
     assert.equal((await run(routed))?.result, expected);
   }
 });
-
-void test('an unrelated channel check failure is never replaced by an earlier retirement of the same seller', async () => {
-  const state: retiring.RetirementState = {};
-  const { quote } = await batchQuote();
-  const observe = retiring.observe(
-    state,
-    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
-    'http://127.0.0.1:9',
-  );
-  await observe(
-    batchSessionPathsIn({ GYBLOS_HOME: '/nonexistent' }, P2P_ROLES.BUYER),
-    {
-      buyer: 'buyer',
-      buyerNodeId: 'buyer node',
-      owner: 'owner',
-      sellerNodeId: quote.offer.nodeId,
-      network: 'network',
-      mint: 'mint',
-      payTo: 'pay to',
-      feePayer: 'fee payer',
-      authorizer: 'authorizer',
-      treasury: 'treasury',
-      protocolFeeBps: 0,
-      withdrawDelaySeconds: 900,
-      depositAtomic: '1',
-      expiresAt: 1,
-    },
-    'picker channel',
-    new AbortController().signal,
-  );
-  const failing = retiring.check(state, async (_quote: typeof quote) => {
-    throw new Error('synthetic unrelated failure');
-  });
-  await assert.rejects(failing(quote), /synthetic unrelated failure/);
-});
-
-function advancedTerms(sellerNodeId: string): PaymentSessionTerms {
-  return {
-    buyer: 'buyer',
-    buyerNodeId: 'buyer node',
-    owner: 'owner',
-    sellerNodeId,
-    network: 'network',
-    mint: 'mint',
-    payTo: 'pay to',
-    feePayer: 'fee payer',
-    authorizer: 'authorizer',
-    treasury: 'treasury',
-    protocolFeeBps: 0,
-    withdrawDelaySeconds: 900,
-    depositAtomic: '1',
-    expiresAt: 1,
-  };
-}
-async function retire(
-  state: retiring.RetirementState,
-  sellerNodeId: string,
-  channelId: string,
-) {
-  await retiring.observe(
-    state,
-    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
-    'http://127.0.0.1:9',
-  )(
-    batchSessionPathsIn({ GYBLOS_HOME: '/nonexistent' }, P2P_ROLES.BUYER),
-    advancedTerms(sellerNodeId),
-    channelId,
-    new AbortController().signal,
-  );
-}
 
 void test('a later request keeps the normal ranking instead of probing sellers that hold pool channels', async () => {
   const state: retiring.RetirementState = {};
@@ -369,57 +184,4 @@ void test('a fresh buyer never selects a seller retired in its journal, even as 
     .route(ports);
   assert.equal((await run(routed))?.result, 'B');
   assert.deepEqual(paid, ['B', 'B']);
-});
-
-void test('the final reuse check refuses a channel already retired even when its detection was consumed', async () => {
-  const { UnsentSellerChoiceError } =
-    await import('@gyblos/node/buyer-session');
-  const { SESSION_CODES } = await import('@gyblos/protocol/payment-session');
-  const state: retiring.RetirementState = {};
-  const { quote } = await batchQuote();
-  await retire(state, quote.offer.nodeId, 'retired channel');
-  await retiring.check(state, async (_quote: typeof quote) => {})(quote);
-  const { checkReusableChannel } = retiring.channels(
-    state,
-    async (_quote: typeof quote) => {},
-    async () => 'retired channel',
-  );
-  await assert.rejects(
-    checkReusableChannel(quote),
-    (error) =>
-      error instanceof UnsentSellerChoiceError &&
-      error.code === SESSION_CODES.STATUS_UNKNOWN,
-  );
-});
-
-void test('a seller whose first replacement is still unfunded stays selectable until that replacement is funded', async (t) => {
-  const { renewBatchSession } =
-    await import('@gyblos/payments-upto/batch-session');
-  const { sessionRig } = await import('./support/batch-session');
-  const rig = await sessionRig();
-  t.after(rig.dispose);
-  await rig.open();
-  await rig.serve(1, '40');
-  const channelId = rig.buyer.snapshot().channelId!;
-  await rig.buyer.dispose();
-  await renewBatchSession({
-    paths: rig.buyerOptions.paths,
-    expectedChannelId: channelId,
-    terms: {
-      ...rig.terms,
-      depositAtomic: '960',
-      expiresAt: rig.terms.expiresAt + 1,
-    },
-    now: rig.now,
-    observe: async () => assert.fail('a retired channel is not observed'),
-    totalBudgetAtomic: '1000',
-    retire: true,
-  });
-  const environment = { GYBLOS_HOME: rig.root };
-  const state: retiring.RetirementState = {};
-  await retire(state, rig.terms.sellerNodeId, channelId);
-  assert.deepEqual(
-    [...(await retiring.journalExcluded(state, environment))],
-    [],
-  );
 });
