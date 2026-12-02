@@ -910,9 +910,9 @@ pnpm buyer:chat
 ```
 
 1. `buyer:init` creates the buyer identity with the devnet USDC mint (mainnet
-   USDC with `--network mainnet`) and saves
-   `selection.json`. By default it accepts free quotes from any seller
-   registered in the index. See [buyer-init.md](buyer-init.md).
+   USDC with `--network mainnet`) and saves `selection.json`. By default it
+   accepts free quotes from any seller registered in the index. See
+   [buyer-init.md](buyer-init.md).
 2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
@@ -1161,9 +1161,9 @@ price opens a payment channel, within the `selection.json` ceilings. A positive
 `maxAtomic` is a ceiling, not a mode: the buyer still takes free quotes. Payment
 preparation starts only when a positive quote wins.
 
-Paid execution runs on the network of the buyer role's mint: mainnet for a
-buyer set up with mainnet USDC (`buyer:init --network mainnet`), devnet
-otherwise. It needs:
+Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
+set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
+needs:
 
 - a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
   and whose wallet holds its SOL and USDC. On devnet, get them from the
@@ -1215,20 +1215,20 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
 > up to `maxAtomic` of the buyer wallet's USDC per request, and an on-chain
 > payment cannot be undone. Run the paid buyer only on a machine you control,
-> with a wallet that holds only what you mean to spend. To rotate the token, stop the buyer, delete
-> `api-token` and start it again; `pnpm buyer:free` needs no token.
+> with a wallet that holds only what you mean to spend. To rotate the token,
+> stop the buyer, delete `api-token` and start it again; `pnpm buyer:free` needs
+> no token.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
-`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted
-quote for a model outside the Qwen3 family, or a declared quote for one;
-declared quotes buy any other model), `BUYER_PAID_MODELS_UNSUPPORTED` (the
-explicit paid entry `startPaidBuyer` serves only `request.selection`; the
-automatic buyer serves the `models` list), `BUYER_WALLET_KEY_INVALID`,
-`BUYER_TOKENIZER_UNAVAILABLE`, `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and
-`BUYER_API_TOKEN_INVALID` (`api-token` is not a private 0600 regular file with
-one link, owned by you and holding a token; it is never repaired, since its
-token may already have been read).
+`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
+family, or a declared quote for one; declared quotes buy any other model),
+`BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
+only `request.selection`; the automatic buyer serves the `models` list),
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and `BUYER_API_TOKEN_INVALID` (`api-token`
+is not a private 0600 regular file with one link, owned by you and holding a
+token; it is never repaired, since its token may already have been read).
 
 ## Control queries
 

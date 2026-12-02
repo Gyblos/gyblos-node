@@ -79,8 +79,8 @@ other network (`BUYER_INIT_UNAVAILABLE`). Use a separate `GYBLOS_HOME` for each
 network.
 
 On mainnet, paid answers spend real USDC from the buyer wallet, and the wallet
-also needs SOL for fees. During the pilot each payment channel holds at most
-1 USDC, which is also the default deposit. Setup prints this before the first
+also needs SOL for fees. During the pilot each payment channel holds at most 1
+USDC, which is also the default deposit. Setup prints this before the first
 question.
 
 ## Answering the questions
@@ -104,8 +104,8 @@ accepts free quotes only, and `buyer:chat` shows the mode
 The ceiling applies per request and includes the protocol fee. A positive
 ceiling does not force payment: the buyer still chooses free or paid execution
 from each verified signed quote. Paid execution needs SOL and USDC of the
-buyer's network in the buyer wallet. In the CLI, only recounted quotes need the pinned
-tokenizer. `pnpm buyer:init` neither funds the wallet nor downloads the
+buyer's network in the buyer wallet. In the CLI, only recounted quotes need the
+pinned tokenizer. `pnpm buyer:init` neither funds the wallet nor downloads the
 tokenizer; run `pnpm buyer:setup` to prepare the tokenizer for the CLI. Before
 sending any paid chat through the buyer it manages, the desktop app waits for
 that buyer to verify its local tokenizer, downloading both pinned files
@@ -146,8 +146,8 @@ public RPC of its network (see [Network](#network)).
 
 Setup saves `selection.json` in the buyer home: `.local/gyblos/buyer/` from a
 checkout, or `$GYBLOS_HOME/buyer/` when `GYBLOS_HOME` is set. It creates or
-reuses the buyer identity with the USDC mint of its network; existing identities,
-journals and other state are kept. The
+reuses the buyer identity with the USDC mint of its network; existing
+identities, journals and other state are kept. The
 [`selection.json` reference](running-a-node.md#optional-buyer-selection-and-discovery)
 lists every field.
 
