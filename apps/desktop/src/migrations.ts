@@ -5,7 +5,7 @@ import { DESKTOP_ACTIVITY_FILES } from '@gyblos/config/home-desktop';
 import { PROCESS_LOCK } from '@gyblos/runtime/constants';
 
 const LEFTOVER_ARTIFACT =
-  /^desktop-activity-v1\.(?:json|lock)\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:tmp|stale)$/;
+  /^desktop-activity-v1\.(?:json\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp|lock\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.stale)$/;
 
 export async function removeDesktopActivityArtifacts(
   directory: string | undefined,
