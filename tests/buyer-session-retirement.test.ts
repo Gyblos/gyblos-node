@@ -295,3 +295,89 @@ void test('an unrelated channel check failure is never replaced by an earlier re
   });
   await assert.rejects(failing(quote), /synthetic unrelated failure/);
 });
+
+function advancedTerms(sellerNodeId: string): PaymentSessionTerms {
+  return {
+    buyer: 'buyer',
+    buyerNodeId: 'buyer node',
+    owner: 'owner',
+    sellerNodeId,
+    network: 'network',
+    mint: 'mint',
+    payTo: 'pay to',
+    feePayer: 'fee payer',
+    authorizer: 'authorizer',
+    treasury: 'treasury',
+    protocolFeeBps: 0,
+    withdrawDelaySeconds: 900,
+    depositAtomic: '1',
+    expiresAt: 1,
+  };
+}
+async function retire(
+  state: retiring.RetirementState,
+  sellerNodeId: string,
+  channelId: string,
+) {
+  await retiring.observe(
+    state,
+    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
+    'http://127.0.0.1:9',
+  )(
+    batchSessionPathsIn({ GYBLOS_HOME: '/nonexistent' }, P2P_ROLES.BUYER),
+    advancedTerms(sellerNodeId),
+    channelId,
+    new AbortController().signal,
+  );
+}
+
+void test('a later request keeps the normal ranking instead of probing sellers that hold pool channels', async () => {
+  const state: retiring.RetirementState = {};
+  await retire(state, 'A', 'retired A');
+  const { ports, paid } = await market(['A', 'C', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals(
+      state,
+      POOL,
+      async () => ['B'],
+      async () => new Set(),
+    )
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'C');
+  assert.deepEqual(paid, ['C']);
+});
+
+void test('a fresh buyer never selects a seller retired in its journal, even as the fallback for another retirement', async () => {
+  const { ports, paid } = await market(['A', 'B'], { refused: ['B'] });
+  const routed = retiring
+    .refusals(
+      {},
+      SINGLE,
+      async () => [],
+      async () => new Set(['A']),
+    )
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'B');
+  assert.deepEqual(paid, ['B', 'B']);
+});
+
+void test('the final reuse check refuses a channel already retired even when its detection was consumed', async () => {
+  const { UnsentSellerChoiceError } =
+    await import('@gyblos/node/buyer-session');
+  const { SESSION_CODES } = await import('@gyblos/protocol/payment-session');
+  const state: retiring.RetirementState = {};
+  const { quote } = await batchQuote();
+  await retire(state, quote.offer.nodeId, 'retired channel');
+  await retiring.check(state, async (_quote: typeof quote) => {})(quote);
+  const { checkReusableChannel } = retiring.channels(
+    state,
+    async (_quote: typeof quote) => {},
+    async () => 'retired channel',
+  );
+  await assert.rejects(
+    checkReusableChannel(quote),
+    (error) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.STATUS_UNKNOWN,
+  );
+});
