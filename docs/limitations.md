@@ -17,7 +17,8 @@ Each bullet states one limit and its effect. The linked page owns the details.
   and a direct-to-relay switch during a session are untested.
 - Mainnet buyers, a mainnet discovery index, MPP, mobile apps, reputation,
   penalties and decentralized seller discovery are not implemented. A mainnet
-  seller cannot register yet (`REGISTER_MAINNET_NOT_OPEN`).
+  seller registers in the mainnet 8004 registry only with a `discovery.url` that
+  is not the devnet index (`REGISTER_NETWORK_MISMATCH`).
 
 ## Payments and recovery
 

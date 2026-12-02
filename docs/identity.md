@@ -73,8 +73,9 @@ prompts and error codes are in
 
 What happens on chain:
 
-- The owner wallet funds the registration with devnet SOL. The command simulates
-  the transaction, shows the estimated cost and asks for `yes` before it signs.
+- The owner wallet funds the registration with SOL of the configured network
+  (devnet or mainnet; about 0.01 SOL on either). The command simulates the
+  transaction, shows the estimated cost and asks for `yes` before it signs.
   Nothing is signed or sent on any other answer.
 - One transaction creates the registry asset and writes an owner-signed
   `gyblos.nodeId` metadata entry. The entry carries the node key's signature
@@ -82,16 +83,16 @@ What happens on chain:
   registration time in milliseconds.
 - The asset key and the signed attempt are stored in
   `<home>/seller/registration-8004-v1.json` under a private lock
-  (`@gyblos/node/seller-registration`), devnet only until mainnet registration
-  opens. Running the command again checks that attempt first. It resends the
-  same signed bytes when the outcome is unknown, and builds a new attempt with
-  the same asset, after fresh consent, only when the old one has expired and the
-  asset is absent.
+  (`@gyblos/node/seller-registration`), which accepts only the 8004 registry of
+  a configured network. Running the command again checks that attempt first. It
+  resends the same signed bytes when the outcome is unknown, and builds a new
+  attempt with the same asset, after fresh consent, only when the old one has
+  expired and the asset is absent.
 
-> **Warning:** Registration spends the owner's devnet SOL and can't be undone;
-> most of the cost is rent. Keep the registration file while an attempt is
-> unresolved: deleting it can lead to a second, separately paid asset. To stop
-> without spending, answer anything other than `yes`.
+> **Warning:** Registration spends the owner's SOL and can't be undone; most of
+> the cost is rent. Keep the registration file while an attempt is unresolved:
+> deleting it can lead to a second, separately paid asset. To stop without
+> spending, answer anything other than `yes`.
 
 ## Require identity as a buyer
 

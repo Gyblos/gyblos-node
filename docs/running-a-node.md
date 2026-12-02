@@ -361,16 +361,19 @@ Solana enrollment and funding, are in
 What the command does:
 
 1. It checks this home's seller role and that `node:start` would accept the
-   configuration and `discovery.url`.
+   configuration and `discovery.url`. On `network = "mainnet"` the role must
+   sell mainnet USDC and `discovery.url` must not be the devnet index; otherwise
+   it stops with `REGISTER_NETWORK_MISMATCH`.
 2. It prints the index origin, then sends only the invite code and this home's
    NodeId.
 3. If the index accepts the code but the NodeId has no 8004 agent registry
-   entry, a terminal offers to register it on Solana devnet. The owner wallet
-   pays. The command shows the estimated SOL cost and asks before it signs and
-   submits. Simulation always runs before signing, and the final estimate is
-   never lower than the first one. On a terminal it waits for missing SOL: it
-   reads the owner's balance periodically, never signs while it waits, and gives
-   up after three waits. Without a terminal it stops with the funding hint.
+   entry, a terminal offers to register it in the 8004 registry of the
+   configured network. The owner wallet pays. The command shows the estimated
+   SOL cost and asks before it signs and submits. Simulation always runs before
+   signing, and the final estimate is never lower than the first one. On a
+   terminal it waits for missing SOL: it reads the owner's balance periodically,
+   never signs while it waits, and gives up after three waits. Without a
+   terminal it stops with the funding hint.
 4. `Registered` or `Already registered` (a retry with the same code) means the
    seller may publish. Set `publish = true` under `[discovery]` in `config.toml`
    and restart, or run `sh install.sh publish` for an installed seller.
@@ -387,11 +390,11 @@ another asset of the same owner and NodeId is accepted.
 
 Codes before the index is contacted: `SELLER_ROLE_MISSING`,
 `SELLER_ROLE_UNREADABLE`, `SELLER_ROLE_NOT_SELLER`, `REGISTER_CONFIG_INVALID`,
-`REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no terminal) and
-`REGISTER_INVITE_FORMAT`. Refusals from the index are static codes with a hint:
-`DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask Gyblos for a new
-one), `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`,
-`DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
+`REGISTER_NETWORK_MISMATCH`, `REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no
+terminal) and `REGISTER_INVITE_FORMAT`. Refusals from the index are static codes
+with a hint: `DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask
+Gyblos for a new one), `DISCOVERY_IDENTITY_NOT_REGISTERED`,
+`DISCOVERY_NODE_REVOKED`, `DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
 `DISCOVERY_REGISTRATION_REJECTED`, or a 404 `DISCOVERY_HTTP_STATUS` when that
 index does not take registrations. The invite code is never printed, although a
 terminal shows it as you type.
