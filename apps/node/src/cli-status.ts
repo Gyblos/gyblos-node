@@ -12,7 +12,13 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
-import { commandsFor, LISTING, nextStep, sellerCommand } from './cli-next';
+import {
+  commandsFor,
+  LISTING,
+  nextStep,
+  sellerCommand,
+  type Listing,
+} from './cli-next';
 import { githubLine } from './cli-status-github';
 import { uptimeLine } from './cli-status-uptime';
 import { updateNotice } from './cli-update';
@@ -286,6 +292,14 @@ function result(
   return STATUS_RESULTS.NOT_CONFIRMED;
 }
 
+const nextFor = (
+  listing: Listing,
+  owner: string,
+  output: Pick<StatusOutput, 'env'>,
+  discovery: Awaited<ReturnType<typeof discoverySettings>>,
+) =>
+  discovery && nextStep(listing, owner, runMode(output.env), discovery.network);
+
 export async function statusCommand(
   options: { online: boolean },
   output: StatusOutput,
@@ -352,14 +366,7 @@ export async function statusCommand(
     );
   }
   if (verdict === STATUS_RESULTS.RUNNING) {
-    const next =
-      discovery &&
-      nextStep(
-        listing.listing,
-        identity.owner,
-        runMode(output.env),
-        discovery.network,
-      );
+    const next = nextFor(listing.listing, identity.owner, output, discovery);
     if (listing.listing === LISTING.LISTED)
       output.stdout('Selling: buyers can find this seller in the index.\n');
     else if (next) output.stdout(`Next: ${next}\n`);

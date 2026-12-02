@@ -145,14 +145,17 @@ async function readState(
 async function ensureSellerDirectory(environment: HomeEnvironment) {
   await ensurePrivateDirectory(rolePathIn(environment, P2P_ROLES.SELLER, '.'));
 }
+function assertConfiguredRegistry(registry: IdentityRegistry) {
+  const chain = chainForCaip2(registry.network);
+  if (!chain || !isDeepStrictEqual({ ...registry }, identityRegistry(chain)))
+    fail();
+}
 export async function openSellerRegistrationState(
   environment: HomeEnvironment,
   identity: { owner: string; nodeId: string },
   registry: IdentityRegistry,
 ) {
-  const chain = chainForCaip2(registry.network);
-  if (!chain || !isDeepStrictEqual({ ...registry }, identityRegistry(chain)))
-    fail();
+  assertConfiguredRegistry(registry);
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
   const path = rolePathIn(
     environment,
