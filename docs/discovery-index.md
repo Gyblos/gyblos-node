@@ -154,14 +154,23 @@ default, 1 to 90), revoke NodeIds and readmit them with
 `pnpm index:revoke`, `pnpm index:restore`), which write to the remote database
 through Wrangler. A revoked NodeId's publishes and registrations are refused; an
 invite code never readmits it. `--dry-run` prints the compiled SQL without
-running anything.
+running anything. These scripts, `pnpm index:models`, `pnpm index:github-claims`
+and `pnpm index:seller-profiles` act on the devnet index; add `--env mainnet` to
+act on the [mainnet index](#mainnet-index) instead. Any other `--env` value is
+refused.
 
 Registration needs two more pieces of configuration:
 
-- **RPC secret:** `DISCOVERY_SOLANA_RPC_URL`, a devnet RPC URL. The reader
-  refuses query strings, so a provider key must be in the URL path; a
-  `?api-key=` URL is refused. Without the secret, `/v1/registrations` answers
-  `503`. The public `api.devnet.solana.com` answers `403` to Workers.
+- **RPC secret:** `DISCOVERY_SOLANA_RPC_URL`, an RPC URL for the Worker's
+  network: devnet for `discovery.gyblos.com`, mainnet for the
+  [mainnet index](#mainnet-index). The reader refuses query strings, so a
+  provider key must be in the URL path; a `?api-key=` URL is refused. Without
+  the secret, `/v1/registrations` answers `503`. The public
+  `api.devnet.solana.com` answers `403` to Workers.
+- **Network:** the `DISCOVERY_NETWORK` variable picks the 8004 registry the
+  reader checks, `devnet` or `mainnet`. Without it the Worker reads devnet; any
+  other value leaves `/v1/registrations` at `503`. The RPC URL must serve the
+  same network: a genesis mismatch is also `503`.
 - **Workers runtime:** the reader comes from `@gyblos/identity`, which pulls
   `@gyblos/config`. The Worker sets `nodejs_compat` for its Node path helpers,
   and maps the reader's `redirect: 'error'` (unsupported on Workers) to
@@ -1075,7 +1084,8 @@ fails until the cap is raised on purpose.
 
 Deploying, applying remote migrations, changing secrets, rolling back and
 issuing invite codes for this service is a maintainer procedure kept outside the
-repository. The resource names and bindings are in
+repository; the first deployment of the [mainnet index](#mainnet-index) is
+listed below. The resource names and bindings are in
 `apps/discovery-index/wrangler.jsonc`. To check the deployed index:
 
 ```sh
@@ -1086,6 +1096,74 @@ The output is similar to the following:
 
 ```text
 {"ok":true,"records":4,"publish":"registered"}
+```
+
+### Mainnet index
+
+The mainnet index is the `mainnet` env of the same Worker in
+`apps/discovery-index/wrangler.jsonc`: Worker `gyblos-discovery-mainnet`, D1
+database `gyblos-discovery-mainnet`, its own rate-limit namespaces,
+`DISCOVERY_NETWORK` set to `mainnet` (the mainnet 8004 registry) and the custom
+domain `discovery-mainnet.gyblos.com`, whose DNS record Cloudflare creates on
+the first deploy. The devnet Worker, its database and its domain are unchanged.
+`pnpm workers:check` bundles both envs.
+
+Each step below needs founder approval. Run them from `apps/discovery-index`
+with Cloudflare credentials for the Gyblos account:
+
+```sh
+cd apps/discovery-index
+```
+
+1. Apply the migrations to the mainnet database before the first deploy (the
+   scheduled recheck needs migration `0007`):
+
+   ```sh
+   pnpm exec wrangler d1 migrations apply gyblos-discovery-mainnet --env mainnet --remote
+   ```
+
+2. Deploy the mainnet Worker. Reads work at once. Until the RPC secret is set,
+   `/v1/registrations` answers `503`, so no NodeId is registered and nobody can
+   publish yet:
+
+   ```sh
+   pnpm exec wrangler deploy --env mainnet
+   ```
+
+3. Set the mainnet RPC URL. Paste a mainnet RPC URL with the provider key in its
+   path (the provider key used for devnet works on the provider's mainnet
+   endpoint), never a `?api-key=` URL:
+
+   ```sh
+   pnpm exec wrangler secret put DISCOVERY_SOLANA_RPC_URL --env mainnet
+   ```
+
+4. Set the publish allowlist ([Publish modes](#publish-modes)). Paste the
+   approved NodeIds that may publish without an invite, comma-separated; never
+   `*`, which opens publishing to everyone. Without it the index stays in
+   `registered` mode, where only sellers admitted with an invite publish:
+
+   ```sh
+   pnpm exec wrangler secret put DISCOVERY_PUBLISH_ALLOWLIST --env mainnet
+   ```
+
+5. Check the mainnet index:
+
+   ```sh
+   curl -s https://discovery-mainnet.gyblos.com/v1/health
+   ```
+
+   The output is similar to the following; `publish` is `allowlist` once step 4
+   is done and `registered` without it:
+
+   ```text
+   {"ok":true,"records":0,"publish":"allowlist"}
+   ```
+
+Invite codes for mainnet sellers come from the same script with `--env mainnet`:
+
+```sh
+pnpm index:invite --contact <email or telegram handle> --env mainnet
 ```
 
 ## Seller release declarations
