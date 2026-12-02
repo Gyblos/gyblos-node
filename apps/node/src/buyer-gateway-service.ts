@@ -104,6 +104,8 @@ export const GATEWAY_SERVICE_PROFILE: ServiceProfile = {
     [SERVICE_ERRORS.OUTDATED]: 'reinstall the gateway service',
     [SERVICE_ERRORS.DOCTOR_NOT_READY]:
       'start a buyer that requires an API key, stop any foreground gateway and check the configured ports',
+    [SERVICE_ERRORS.ENVIRONMENT_UNREADABLE]:
+      'check that the gateway directory and private files in the Gyblos home belong to your account, have private permissions and are not symlinks',
     [SERVICE_ERRORS.ENVIRONMENT_RESERVED]:
       'the gateway environment file accepts only gateway port, upstream port, address mode and public origin',
   },

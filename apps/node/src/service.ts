@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { DIAGNOSTICS } from '@gyblos/config';
 import type { homeLayout } from '@gyblos/config/home';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 
 import {
   SELLER_SERVICE,
@@ -181,7 +182,7 @@ function systemdUnit(input: ServiceInput, role: ServiceRole) {
           'PrivateTmp=true',
           'ProtectSystem=strict',
           'ProtectHome=read-only',
-          `ReadWritePaths="${input.home}"`,
+          `ReadWritePaths="${buyerGatewayLayout({ GYBLOS_HOME: input.home }).root}"`,
           'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
           'LockPersonality=true',
           'CapabilityBoundingSet=',

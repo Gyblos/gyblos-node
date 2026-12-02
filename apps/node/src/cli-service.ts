@@ -49,7 +49,11 @@ import {
 } from './service-restart';
 import { stopWindowsService } from './service-run';
 import { SELLER_SERVICE_PROFILE } from './service-seller';
-import { installedTaskHome, taskName } from './service-windows';
+import {
+  installedTaskHome,
+  stopGatewayTask,
+  taskName,
+} from './service-windows';
 import { requireCurrentService } from './status-system';
 
 // Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service
@@ -167,13 +171,8 @@ async function stopInstalledTask(
 ) {
   const home =
     (await installedTaskHome(system.accountHome, role)) ?? sellerHome(output);
-  const stopped = await system.stopWindowsService(home, role);
-  if (
-    !stopped &&
-    role.privateSettings &&
-    (await system.windowsTaskRunning(taskName(system.accountHome, role)))
-  )
-    throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+  if (role.privateSettings) await stopGatewayTask(system, home, role);
+  else await system.stopWindowsService(home, role);
 }
 
 async function serviceInput(
@@ -233,6 +232,8 @@ async function install(
   const { role } = profile;
   const input = await serviceInput(system, options, output, role);
   const plan = servicePlan(input, role);
+  if (role.privateSettings && !options.dryRun && (await exists(plan.path)))
+    throw new ServiceError(SERVICE_ERRORS.ALREADY_INSTALLED);
   if (input.launcher?.includes(`${sep}.nvm${sep}versions${sep}`))
     output.stdout(
       'Note: this gyblos belongs to one nvm Node version; removing that version, or updating gyblos under another, leaves the service on the old copy. Reinstall the service after updating.\n',

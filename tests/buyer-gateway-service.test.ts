@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,7 +66,10 @@ for (const platform of ['linux', 'darwin'] as const) {
         nodePath: '/opt/node',
         run: async (args) => {
           if (platform === 'linux' && args.includes('enable'))
-            assert.equal((await lstat(join(home,'buyer-gateway'))).mode & 0o777,0o700);
+            assert.equal(
+              (await lstat(join(home, 'buyer-gateway'))).mode & 0o777,
+              0o700,
+            );
           commands.push([...args]);
           if (
             !listener.listening &&
@@ -104,8 +117,15 @@ for (const platform of ['linux', 'darwin'] as const) {
       );
       assert.equal(commands.length, 0);
       if (platform === 'linux') {
-        assert.deepEqual(output.split('\n').filter(line=>line.startsWith('ReadWritePaths=')),[`ReadWritePaths="${join(home,'buyer-gateway')}"`]);
-        await assert.rejects(lstat(join(home,'buyer-gateway')), {code:'ENOENT'});
+        assert.deepEqual(
+          output
+            .split('\n')
+            .filter((line) => line.startsWith('ReadWritePaths=')),
+          [`ReadWritePaths="${join(home, 'buyer-gateway')}"`],
+        );
+        await assert.rejects(lstat(join(home, 'buyer-gateway')), {
+          code: 'ENOENT',
+        });
       }
       const timeout =
         platform === 'linux'
@@ -120,6 +140,18 @@ for (const platform of ['linux', 'darwin'] as const) {
       );
       assert.match(output, /buyer gateway start|<string>gateway<\/string>/);
       assert.equal(await readFile(envFile, 'utf8'), settings);
+      if (platform === 'linux') {
+        const buyer = join(home, 'buyer');
+        const gateway = join(home, 'buyer-gateway');
+        await mkdir(buyer, { mode: 0o700 });
+        await symlink(buyer, gateway);
+        output = '';
+        assert.equal(await run(['service', 'install'], io), 1);
+        assert.match(output, /SERVICE_ENVIRONMENT_UNREADABLE/);
+        assert.equal(commands.length, 0);
+        assert.deepEqual(await readdir(buyer), []);
+        await rm(gateway);
+      }
       const realFetch = globalThis.fetch;
       let publicProbes = 0;
       t.mock.method(
@@ -139,9 +171,9 @@ for (const platform of ['linux', 'darwin'] as const) {
       assert.equal(await run(['service', 'install'], io), 0, output);
       assert.equal(publicProbes, 1);
       output = '';
-      assert.equal(await run(['service','install'], io),1);
-      assert.match(output,/SERVICE_ALREADY_INSTALLED/);
-      assert.doesNotMatch(output,/SERVICE_DOCTOR_NOT_READY/);
+      assert.equal(await run(['service', 'install'], io), 1);
+      assert.match(output, /SERVICE_ALREADY_INSTALLED/);
+      assert.doesNotMatch(output, /SERVICE_DOCTOR_NOT_READY/);
       if (platform === 'darwin' && process.platform === 'darwin')
         execFileSync('/usr/bin/plutil', [
           '-lint',

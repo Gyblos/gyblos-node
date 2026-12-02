@@ -78,16 +78,25 @@ const PORT_TEXT = /^\d{1,5}$/;
 const isGatewayCommand = (value: string | undefined): value is GatewayCommand =>
   Object.values<string | undefined>(GATEWAY_COMMANDS).includes(value);
 
-function startupCode(error: unknown): GatewayStartupCode {
-  if (error instanceof ServiceError) return GATEWAY_STARTUP_CODES.OPTIONS;
+function startupCode(error: unknown) {
+  if (error instanceof ServiceError) return error;
   return error instanceof BuyerGatewayStartupError
     ? error.code
     : GATEWAY_STARTUP_CODES.UNKNOWN;
 }
 
-function fail(io: GatewayCliIo, json: boolean, code: GatewayStartupCode) {
+function fail(
+  io: GatewayCliIo,
+  json: boolean,
+  failure: GatewayStartupCode | ServiceError,
+) {
+  const code = failure instanceof ServiceError ? failure.code : failure;
+  const hint =
+    failure instanceof ServiceError
+      ? 'check the contents, ownership and permissions of buyer-gateway.env in the Gyblos home'
+      : HINTS[failure];
   if (json) io.out.write(`${JSON.stringify({ ok: false, code })}\n`);
-  io.err.write(`${code}: ${HINTS[code]}\n`);
+  io.err.write(`${code}: ${hint}\n`);
   return EXIT.failure;
 }
 
@@ -306,16 +315,16 @@ async function commandLine(
   } catch {
     return fail(io, rest.includes('--json'), GATEWAY_STARTUP_CODES.OPTIONS);
   }
-  if (command === GATEWAY_COMMANDS.STATUS) {
-    if (
-      flags.managed ||
-      flags.port !== undefined ||
-      flags.upstreamPort !== undefined ||
-      flags.addressMode !== undefined
-    )
-      return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
-    return status(flags, io);
-  }
+  const settingFlags =
+    flags.port !== undefined ||
+    flags.upstreamPort !== undefined ||
+    flags.addressMode !== undefined;
+  if (
+    (flags.managed && settingFlags) ||
+    (command === GATEWAY_COMMANDS.STATUS && (flags.managed || settingFlags))
+  )
+    return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
+  if (command === GATEWAY_COMMANDS.STATUS) return status(flags, io);
   return start(flags, io, shutdown);
 }
 

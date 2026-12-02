@@ -1,6 +1,9 @@
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
+import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
+
 import { SERVICE, SERVICE_ERRORS, SERVICE_KINDS } from './constants';
 import {
   ServiceError,
@@ -27,6 +30,15 @@ export async function writeServiceDefinition(
   plan: ServicePlan,
   role: ServiceRole,
 ) {
+  if (role.privateSettings && input.kind === SERVICE_KINDS.SYSTEMD_USER) {
+    try {
+      await ensurePrivateDirectory(
+        buyerGatewayLayout({ GYBLOS_HOME: input.home }).root,
+      );
+    } catch {
+      throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_UNREADABLE);
+    }
+  }
   await mkdir(dirname(plan.path), { recursive: true });
   const contents = plan.encoding
     ? Buffer.concat([UTF16_BOM, Buffer.from(plan.contents, plan.encoding)])
