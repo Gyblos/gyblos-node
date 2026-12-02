@@ -5,6 +5,7 @@ import {
   NODE_ENVIRONMENT,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import {
   BUYER_SIDECAR,
   isBuyerSessionConfigFailure,
@@ -21,6 +22,7 @@ export function buyerEnvironment(
   environment: Readonly<NodeJS.ProcessEnv>,
   // The packaged app's version: it turns on receipt uploads in the buyer, like a release CLI build.
   releaseVersion?: string,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
 ) {
   if (
     relayToken !== undefined &&
@@ -67,6 +69,7 @@ export function buyerEnvironment(
     ...(relayOnly !== undefined ? { [BUYER_RELAY_ONLY_ENV]: relayOnly } : {}),
     ...addresses,
     GYBLOS_HOME: home,
+    [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: network,
     ...uploadEnvironment(environment, releaseVersion),
     ...(relayToken !== undefined ? { GYBLOS_RELAY_TOKEN: relayToken } : {}),
   };
@@ -259,6 +262,13 @@ export class ManagedBuyer {
   }
   async stopWhenIdle(recover?: () => void) {
     return (await this.running?.stopWhenIdle(recover)) ?? false;
+  }
+  async retireWhenIdle(recover?: () => void) {
+    if (this.closed) return true;
+    this.closed = true;
+    const idle = this.running ? await this.running.stopWhenIdle(recover) : true;
+    if (!idle) this.closed = false;
+    return idle;
   }
   post(message: unknown) {
     return this.running?.post(message) ?? false;

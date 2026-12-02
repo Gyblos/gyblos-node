@@ -6,9 +6,15 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
+import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { registerDesktopNetwork } from './network/host';
+import { networkSelector } from './network/session';
+import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
 import { createDesktopQuitCoordinator } from './paypal-close-guard';
 import { registerDesktopPaypal } from './paypal-host';
@@ -120,6 +126,7 @@ function installDesktopServices(
   walletRoot: string,
   smoke: boolean,
   signal: AbortSignal,
+  network: SolanaNetwork,
 ) {
   const wallet = registerDesktopWallet(
     window,
@@ -130,16 +137,46 @@ function installDesktopServices(
   );
   services.wallet = wallet;
   if (!smoke) {
-    const resolveOffer = registerNetworkCatalog(window, signal);
+    const profile = app.getPath('userData');
+    const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
     services.paypal = registerDesktopPaypal(window);
-    services.chats = registerChatArchive(window, app.getPath('userData'));
-    services.x402 = registerDesktopX402(
+    services.chats = registerChatArchive(window, profile);
+    const openBuyer = (selected: SolanaNetwork) => {
+      const home = desktopNetworkProfile(profile, selected);
+      prepareWalletProfile(home);
+      services.x402 = registerDesktopX402(
+        window,
+        home,
+        __dirname,
+        resolveOffer,
+        wallet,
+        selected,
+      );
+    };
+    openBuyer(network);
+    const store = desktopNetworkStore(profile);
+    registerDesktopNetwork(
       window,
-      app.getPath('userData'),
-      __dirname,
-      resolveOffer,
-      wallet,
+      networkSelector({
+        initial: network,
+        async retire() {
+          const current = services.x402;
+          if (!current || !(await current.retire())) return false;
+          services.x402 = null;
+          await current.close().catch(() => {});
+          return true;
+        },
+        persist: (selected) => store.write(selected),
+        async open(selected) {
+          resolveOffer.select(selected);
+          openBuyer(selected);
+        },
+        relaunch() {
+          app.relaunch();
+          app.quit();
+        },
+      }),
     );
     services.node = registerDesktopNode(window, __dirname, signal);
   }
@@ -172,12 +209,14 @@ function registerDesktopQuit(
 
 async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
+  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
   const walletRoot = join(app.getPath('appData'), WALLET.ROOT);
   if (!smoke) {
     const profile = join(app.getPath('appData'), WALLET.PROFILE);
     prepareWalletProfile(profile);
     app.setPath('userData', profile);
+    network = await desktopNetworkStore(profile).read();
     if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
@@ -213,6 +252,7 @@ async function main() {
     walletRoot,
     smoke,
     controller.signal,
+    network,
   );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);

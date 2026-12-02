@@ -191,6 +191,7 @@ function readers(
         payer: options.payer,
         payTo: entry.payTo,
         treasury,
+        required: true,
       });
       if (found.settled)
         return requireComplete && !complete

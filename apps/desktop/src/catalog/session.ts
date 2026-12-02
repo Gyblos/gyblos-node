@@ -1,4 +1,5 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
@@ -51,16 +52,18 @@ function readCatalog(
   now: () => number,
   signal: AbortSignal,
   offers: Map<string, CatalogSellerChoice>,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   return model
-    ? readAnnouncements(fetch, model, now, signal, offers, true, sink)
-    : browseAnnouncements(fetch, now, signal, offers);
+    ? readAnnouncements(fetch, model, now, signal, offers, true, sink, network)
+    : browseAnnouncements(fetch, now, signal, offers, network);
 }
 function createCatalogView(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
@@ -95,6 +98,7 @@ function createCatalogView(
           now,
           controller.signal,
           offers,
+          network,
           sink,
         );
         if (!closed && sequence === current) {
@@ -174,9 +178,10 @@ export function createCatalogSession(
   now: () => number,
   signal: AbortSignal,
   sink?: DiagnosticSink,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
 ) {
-  const visible = createCatalogView(fetch, now, signal, sink);
-  const renewal = createCatalogView(fetch, now, signal, sink);
+  const visible = createCatalogView(fetch, now, signal, network, sink);
+  const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
     visible: new Map<string, string>(),
@@ -199,7 +204,7 @@ export function createCatalogSession(
           .then((found) =>
             found.query === model ? remember(listed.visible, found) : found,
           );
-      auto ??= createCatalogView(fetch, now, signal, sink);
+      auto ??= createCatalogView(fetch, now, signal, network, sink);
       return auto
         .lookup(model)
         .then((found) =>

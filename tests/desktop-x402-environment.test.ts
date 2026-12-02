@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { BUYER_RELAY_ONLY_ENV } from '@gyblos/config';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 void test('managed buyer preserves custom relays without inheriting unrelated secrets', () => {
   const environment = buyerEnvironment(
@@ -25,6 +26,7 @@ void test('managed buyer preserves custom relays without inheriting unrelated se
     HOME: '/synthetic-user',
     TMPDIR: '/synthetic-tmp',
     GYBLOS_HOME: '/synthetic-home',
+    [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: 'devnet',
     GYBLOS_RELAY_TOKEN: 'synthetic-selected-token',
     GYBLOS_RELAYS: 'https://relay.example.com/',
     [BUYER_RELAY_ONLY_ENV]: '0',

@@ -29,3 +29,20 @@ void test('the default RPC follows the configured network, and an explicit RPC s
     'https://mainnet.example-rpc.com/',
   );
 });
+
+void test('the default discovery index follows the configured network, and an explicit URL still wins', () => {
+  assert.equal(
+    settingsFor('devnet').discoveryUrl,
+    'https://discovery.gyblos.com/v1',
+  );
+  assert.equal(
+    settingsFor('mainnet').discoveryUrl,
+    'https://discovery-mainnet.gyblos.com/v1',
+  );
+  assert.equal(
+    settingsFor('mainnet', {
+      GYBLOS_DISCOVERY_URL: 'https://index.example.com/v1',
+    }).discoveryUrl,
+    'https://index.example.com/v1',
+  );
+});

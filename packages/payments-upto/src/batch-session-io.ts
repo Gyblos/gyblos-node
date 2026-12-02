@@ -15,7 +15,7 @@ interface Access {
 let accesses: Map<string, Access> | undefined;
 
 export async function withBatchState<T>(
-  paths: BatchPaths,
+  paths: Pick<BatchPaths, 'state'>,
   run: () => Promise<T>,
 ): Promise<T> {
   let key: string;

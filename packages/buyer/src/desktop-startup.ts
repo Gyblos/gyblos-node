@@ -5,12 +5,14 @@ import {
   BATCH_SESSION_DEFAULTS,
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import {
   buyerInitDefaults,
   checkBuyerInit,
   initializeBuyer,
   type BuyerInitOptions,
 } from '@gyblos/node/buyer-init';
+import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
@@ -24,6 +26,15 @@ import { withAutoPrices } from './auto-settings';
 import { BUYER_SELECTION } from './constants';
 import { parseBuyerSelectionConfig } from './selection-config';
 
+export function desktopBuyerNetwork(
+  environment: Readonly<Record<string, string | undefined>>,
+): SolanaNetwork {
+  const value = environment[BUYER_SIDECAR.NETWORK_ENVIRONMENT];
+  if (value === undefined || value === SOLANA_NETWORKS.DEVNET)
+    return SOLANA_NETWORKS.DEVNET;
+  if (value === SOLANA_NETWORKS.MAINNET) return SOLANA_NETWORKS.MAINNET;
+  throw new Error('Invalid buyer network');
+}
 function desktopSession(raw: object) {
   if (!('session' in raw)) return BUYER_SESSION_DEFAULT_POLICY;
   const session = raw.session;
@@ -98,7 +109,8 @@ export async function prepareDesktopBuyer(
   if (maximum !== undefined && controlAtomic(maximum) === '0')
     throw new Error('A positive maximum is required');
   const current = await checkBuyerInit(options.environment);
-  if (!current.exists) await initializeBuyer(buyerInitDefaults(), options);
+  if (!current.exists)
+    await initializeBuyer(buyerInitDefaults(options.network), options);
   if (maximum !== undefined)
     await configureDesktopPolicy(options, current.path, maximum, autoPrices);
 }

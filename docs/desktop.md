@@ -66,6 +66,15 @@ configuration uses free models only. The buyer runs the same buyer package the
 CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
 staged as `buyer-service.cjs`); the renderer never imports another app.
 
+Each Solana network has its own buyer home. Devnet keeps the profile directory
+itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
+the mainnet discovery index and its own chat budget, channel journals and API
+keys. Conversations are shared. The selected network is saved in the profile as
+`desktop-network-v1.json` and defaults to devnet. Changing it is refused while a
+buyer request is in flight; otherwise the app stops the idle buyer, saves the
+choice and starts the buyer services of the other network, or restarts itself if
+that swap fails.
+
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
 taken, startup fails instead of choosing another port. Free the port and use

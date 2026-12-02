@@ -2,9 +2,12 @@
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
-import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import {
+  desktopBuyerNetwork,
+  startDesktopBuyer,
+} from '@gyblos/buyer/desktop-startup';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
-import { DEVNET_USDC } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
 import {
   bindBuyerPayer,
   keylessBuyerRole,
@@ -46,14 +49,19 @@ export async function startBuyerWorker() {
     }
   }
   const payer = memoryBuyerPayer(process.env);
+  const network = desktopBuyerNetwork(process.env);
   await runBuyerSidecar(
     port,
     () =>
       startDesktopBuyer(
         {
           environment: process.env,
+          network,
           prepareRole: keylessBuyerRole(process.env, () =>
-            setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+            setupRole({
+              role: P2P_ROLES.BUYER,
+              mint: solanaChain(network).usdc,
+            }),
           ),
         },
         (options) =>

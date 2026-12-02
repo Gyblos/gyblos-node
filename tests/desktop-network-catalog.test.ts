@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DISCOVERY_INDEX_URL } from '@gyblos/config';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   CATALOG_STATE,
   emptyCatalog,
@@ -23,6 +24,8 @@ import {
   sellersBody,
 } from './support/discovery-fixture';
 import { PUBLIC_TEST_OWNER } from './support/public-records';
+
+const DISCOVERY_INDEX_URL = DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET];
 
 const OTHER_ASSET = PUBLIC_TEST_OWNER;
 async function entry(free = true, modelId = 'qwen3:0.6b') {

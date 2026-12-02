@@ -2,12 +2,9 @@
 // Existing settings and role state are never replaced; no network, inference or payment is started.
 import { lstat } from 'node:fs/promises';
 
-import {
-  DEVNET_USDC,
-  ROLE_FILES,
-  rolePathIn,
-  type HomeEnvironment,
-} from '@gyblos/config';
+import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,
@@ -49,6 +46,7 @@ export async function checkBuyerInit(environment: HomeEnvironment) {
 
 export interface BuyerInitOptions {
   environment: HomeEnvironment;
+  network?: SolanaNetwork;
   signal?: AbortSignal;
   prepareRole(): Promise<RoleConfig>;
 }
@@ -69,8 +67,8 @@ export async function initializeBuyer(
   input: unknown,
   options: BuyerInitOptions,
 ): Promise<{ path: string; buyer: string; nodeId: string }> {
-  const plan = buildBuyerInit(input);
-  const { environment } = options;
+  const { environment, network = SOLANA_NETWORKS.DEVNET } = options;
+  const plan = buildBuyerInit(input, network);
   try {
     options.signal?.throwIfAborted();
     await assertRoleHome(P2P_ROLES.BUYER, environment);
@@ -88,7 +86,10 @@ export async function initializeBuyer(
       options.signal?.throwIfAborted();
       const role = parseRoleConfig(await options.prepareRole());
       options.signal?.throwIfAborted();
-      if (role.role !== P2P_ROLES.BUYER || role.mint !== DEVNET_USDC)
+      if (
+        role.role !== P2P_ROLES.BUYER ||
+        role.mint !== solanaChain(network).usdc
+      )
         throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
       await lock.verify();
       options.signal?.throwIfAborted();

@@ -1,16 +1,21 @@
-// `pnpm buyer:withdraw:paid`: takes each stuck paid channel one step toward a refund on devnet, signed
-// and paid by the buyer's wallet; prints one JSON line per channel and a summary, never keys or URLs.
 // Run it again after `retryAfterSeconds` while it exits 2.
+import { stdin, stdout } from 'node:process';
+import { createInterface } from 'node:readline/promises';
+
 import {
   PAID_WITHDRAW_CODES,
   PAID_WITHDRAW_EXIT,
+  PAID_WITHDRAW_FLAGS,
 } from '@gyblos/buyer/constants';
 import { buyerRole, paidChainFailure } from '@gyblos/buyer/paid-chain';
+import { chainForMint } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buyerChainWithdraw,
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
 } from '@gyblos/node/buyer-withdraw';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // Steps after which the channel still needs another run.
 const AGAIN: readonly UptoBuyerWithdrawStep[] = [
@@ -19,12 +24,41 @@ const AGAIN: readonly UptoBuyerWithdrawStep[] = [
   WITHDRAW_STEPS.WAITING,
 ];
 
+async function terminalConfirm(question: string) {
+  if (!stdin.isTTY) return false;
+  const input = createInterface({ input: stdin, output: stdout });
+  try {
+    const answer = await input.question(question);
+    return ['y', 'yes'].includes(answer.trim().toLowerCase());
+  } catch {
+    return false;
+  } finally {
+    input.close();
+  }
+}
+
 export async function main(
   withdraw: ReturnType<typeof buyerChainWithdraw> = buyerChainWithdraw(),
   print: (line: string) => void = console.log,
+  options: {
+    yes?: boolean;
+    confirm?: (question: string) => Promise<boolean>;
+  } = {},
 ) {
   try {
     const role = await buyerRole();
+    if (
+      role.role === P2P_ROLES.BUYER &&
+      chainForMint(role.mint).network === SOLANA_NETWORKS.MAINNET &&
+      !options.yes &&
+      !(await (options.confirm ?? terminalConfirm)(
+        `This signs Solana mainnet transactions with the buyer wallet ${role.buyer} and pays their fees in SOL; unspent deposits return to that wallet. Continue? [y/N]: `,
+      ))
+    ) {
+      console.error(PAID_WITHDRAW_CODES.NOT_CONFIRMED);
+      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+      return undefined;
+    }
     const results = await withdraw(role, async (result) => {
       print(JSON.stringify(result));
     });
@@ -55,4 +89,15 @@ export async function main(
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
   }
+}
+
+export async function withdrawCommand(args: readonly string[]) {
+  if (args.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
+    console.error('Usage: gyblos buyer withdraw [--yes]');
+    process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+    return undefined;
+  }
+  return main(undefined, undefined, {
+    yes: args.includes(PAID_WITHDRAW_FLAGS.YES),
+  });
 }

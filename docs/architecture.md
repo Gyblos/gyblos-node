@@ -60,7 +60,7 @@ entrypoint; the exception is not an import license.
 | `apps/node`              | `pnpm gyblos <command>`, `pnpm node:start`, `pnpm buyer` | The seller daemon and the `gyblos` CLI (`seller start`, `doctor`, `logs`, `config validate`, `seller init/status/register/service`). Installs a systemd, launchd or Windows service. Its `buyer-*.ts` modules are the buyer command line over `packages/buyer`, which owns the buyer endpoint ([buyer-init.md](buyer-init.md)).                                                                                                                 |
 | `apps/buyer`             | `pnpm desktop:build`                                     | The desktop app's buyer utility process over `packages/buyer` ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                       |
 | `apps/desktop`           | `pnpm desktop:start`, `pnpm desktop:package`             | The desktop app (Electron): Chat, wallet, buyer API keys, activity and payments over a separately bundled local buyer ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                               |
-| `apps/discovery-index`   | Cloudflare Worker                                        | The discovery index at `discovery.gyblos.com` (Hono, D1). Verifies records only through protocol ([discovery-index.md](discovery-index.md)).                                                                                                                                                                                                                                                                                                    |
+| `apps/discovery-index`   | Cloudflare Worker                                        | The discovery index, one per network: `discovery.gyblos.com` (devnet) and `discovery-mainnet.gyblos.com` (mainnet) (Hono, D1). Verifies records only through protocol ([discovery-index.md](discovery-index.md)).                                                                                                                                                                                                                               |
 | `apps/metrics-collector` | Cloudflare Worker                                        | The metrics collector at `collector.gyblos.com` (Hono, D1): receives signed receipts and observations, builds aggregates and serves public stats ([metrics-collector.md](metrics-collector.md)).                                                                                                                                                                                                                                                |
 | `apps/receipt-collector` | `pnpm --filter @gyblos/receipt-collector start`          | The local receipt receiver: a private loopback receiver for testing, with bounded retention ([receipts.md](receipts.md)).                                                                                                                                                                                                                                                                                                                       |
 | `apps/model-verifier`    | `pnpm model-verifier verify`                             | Checks that a seller's free offer serves the model it declares, as an external buyer, and signs a `pass`, `fail` or `inconclusive` result ([model-verifier.md](model-verifier.md)).                                                                                                                                                                                                                                                             |
@@ -165,7 +165,7 @@ packages/buyer (endpoint, loopback)   ── Iroh ──▶ apps/node → packag
                                          or relay   ├─ paid execution via payment sessions (whole response or blocks)
                                                     └─ the seller's own engine (from config.toml)
 
-                both sides ──HTTPS──▶ discovery.gyblos.com (signed public records)
+                both sides ──HTTPS──▶ discovery.gyblos.com or discovery-mainnet.gyblos.com (signed public records)
                 both sides ──HTTPS──▶ collector.gyblos.com (signed receipts and observations, release builds)
 ```
 
@@ -299,10 +299,12 @@ file names and the lab home; the other files hold one area each:
   The seller's durable upto payment ledger and the buyer's journal of the
   channels it authorized stay in the private per-role payments directory. Each
   role has one bounded reusable channel journal with no prompts, answers or
-  signing keys. The buyer keeps a buyer-wide budget catalog with a deterministic
-  private slot per seller, and its legacy root files stay in place. The seller
-  keeps a bounded financial directory, and its legacy journals remain at their
-  original private path.
+  signing keys. A bounded scan cursor beside that journal holds only finalized
+  channel-history checkpoints whose deltas were fully evaluated; it is auxiliary
+  evidence, not a financial journal. The buyer keeps a buyer-wide budget catalog
+  with a deterministic private slot per seller, and its legacy root files stay
+  in place. The seller keeps a bounded financial directory, and its legacy
+  journals remain at their original private path.
 - `home-desktop.ts`: the wallet library is isolated from the node role homes and
   names identities by public base58 address. Desktop activity is private,
   descriptive history, separate from payment journals. Conversations live in the

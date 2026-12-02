@@ -37,6 +37,9 @@ For seller fees and channel closure, see
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.
+- When a seller is gone, nothing recovers its channels automatically. The buyer
+  runs `gyblos buyer withdraw` (on devnet or mainnet), which signs with the
+  buyer wallet and pays the fees; see [recovery.md](recovery.md).
 
 **Local state**
 
