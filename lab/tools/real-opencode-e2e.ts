@@ -1,7 +1,3 @@
-// Authorized-only real-network end-to-end check: spawns or reuses the real buyer, creates a delegated
-// key through the operator API, writes OpenCode's configuration with the shared generator, runs the real
-// OpenCode binary sandboxed to loopback and reports timings. Never prints secrets. Revokes the key it
-// created and never touches payments beyond what the key's limit authorizes.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
