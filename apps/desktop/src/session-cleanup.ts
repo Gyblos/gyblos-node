@@ -6,7 +6,7 @@ import { DESKTOP } from './constants';
 
 type Remove = (
   directory: string,
-  options: { recursive: true; force: true },
+  options: { recursive: true; force: true; retryDelay: 0 },
 ) => void;
 
 const lockCode = (error: unknown) =>
@@ -32,7 +32,7 @@ export function cleanupDesktopSession(
   for (let attempt = 1; ; attempt++) {
     try {
       if (attempt > 1) pause(DESKTOP.SESSION_CLEANUP_RETRY_MS);
-      remove(directory, { recursive: true, force: true });
+      remove(directory, { recursive: true, force: true, retryDelay: 0 });
       return true;
     } catch (error) {
       if (attempt >= DESKTOP.SESSION_CLEANUP_ATTEMPTS || !lockCode(error)) {
