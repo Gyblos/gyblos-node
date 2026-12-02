@@ -169,6 +169,9 @@ export const STATS_QUERY = {
   cutSeparator: ',',
   limit: 'limit',
   before: 'before',
+  model: 'model',
+  variant: 'variant',
+  quantization: 'quantization',
 } as const;
 export const WINDOWS = { maxBuckets: 100 } as const;
 export const ATOMIC_ZERO = '0';

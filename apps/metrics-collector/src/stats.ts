@@ -23,6 +23,7 @@ import {
   type Speed,
 } from './stats-shape';
 import type {
+  ModelIdentity,
   ModelObservedRow,
   ModelRow,
   SellerModelRow,
@@ -252,8 +253,9 @@ export function modelEntries<
 export async function modelStats(
   reader: StatsReader,
   range: DayRange,
+  exact?: ModelIdentity,
 ): Promise<ModelStats> {
-  const { models: rows, observed } = await reader.models(range);
+  const { models: rows, observed } = await reader.models(range, exact);
   const key = (row: ModelRow | ModelObservedRow) =>
     JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
   const seen = new Map(observed.map((row) => [key(row), row]));

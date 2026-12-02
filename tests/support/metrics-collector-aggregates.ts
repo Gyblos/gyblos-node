@@ -22,6 +22,7 @@ export interface ReceiptFixture {
   payer?: string | null;
   model?: string;
   variant?: string | null;
+  quantization?: string | null;
   outcome?: 'completed' | 'failed' | 'cancelled';
   receivedAt?: number;
   updatedAt?: number;
@@ -49,7 +50,7 @@ export function insertReceipt(
         reasoning_tokens, amount_atomic, fee_atomic, network, asset, channel_id, payer,
         seller_received_at, first_token_ms, total_ms, receipt_json, seller_reported_at,
         buyer_reported_at, inserted_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'owner', ?, ?, NULL, 'off', 'ollama', 1, ?, ?, ?, ?, ?, ?,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'owner', ?, ?, ?, 'off', 'ollama', 1, ?, ?, ?, ?, ?, ?,
         NULL, NULL, NULL, ?, ?, ?, ?, '{}', ?, NULL, ?, ?)`,
     )
     .run(
@@ -64,6 +65,7 @@ export function insertReceipt(
       fixture.paid ? 1 : 0,
       fixture.model ?? 'synthetic/model',
       fixture.variant ?? null,
+      fixture.quantization ?? null,
       fixture.outcome ?? 'completed',
       fixture.inputTokens ?? 10,
       fixture.outputTokens ?? 20,
