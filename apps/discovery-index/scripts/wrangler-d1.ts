@@ -31,14 +31,14 @@ export function wranglerNetwork(
 ): { network: SolanaNetwork; args: string[] } | undefined {
   const args: string[] = [];
   let network: SolanaNetwork | undefined;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  const rest = argv.values();
+  for (const arg of rest) {
     if (arg !== ENV_OPTION && !arg.startsWith(ENV_PREFIX)) {
       args.push(arg);
       continue;
     }
     const value =
-      arg === ENV_OPTION ? argv[(index += 1)] : arg.slice(ENV_PREFIX.length);
+      arg === ENV_OPTION ? rest.next().value : arg.slice(ENV_PREFIX.length);
     if (network || value !== SOLANA_NETWORKS.MAINNET) return undefined;
     network = SOLANA_NETWORKS.MAINNET;
   }
