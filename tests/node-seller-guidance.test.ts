@@ -86,6 +86,16 @@ void test('seller status on mainnet names the registration SOL without devnet or
     );
   }));
 
+void test('seller status with a config.toml that does not parse prints no next step', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    await installUnit(home);
+    await writeFile(join(home.root, 'config.toml'), 'version = [\n');
+    const result = await status(home, system(home));
+    assert.match(result.stdout, /configuration invalid/);
+    assert.doesNotMatch(result.stdout, /^(Next|Selling):/m);
+  }));
+
 void test('seller status --online says the seller is selling when listed, and how to fix an absent one', async () => {
   const listed = await discoverySeller({ modelId: 'qwen3-0.6b' });
   const other = await discoverySeller({ modelId: 'qwen3-0.6b' });
