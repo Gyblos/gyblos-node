@@ -117,6 +117,7 @@ export async function ensurePrivatePaymentPaths(paths: {
   paymentRoot?: string;
   state?: string;
   lock: string;
+  scan?: string;
 }) {
   if (!WINDOWS) return ensurePrivateDirectory(paths.directory);
   const ancestors: string[] = [];
@@ -136,7 +137,7 @@ export async function ensurePrivatePaymentPaths(paths: {
   }
   // Restored directories and their existing journal and lock share one ACL read.
   const existing = [...ancestors, paths.directory];
-  for (const path of [paths.state, paths.lock]) {
+  for (const path of [paths.state, paths.lock, paths.scan]) {
     if (!path) continue;
     try {
       const info = await lstat(path);

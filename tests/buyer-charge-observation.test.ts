@@ -5,7 +5,12 @@ import test from 'node:test';
 
 import { generateKeyPairSigner } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
-import { UPTO_HISTORY_LIMIT, UPTO_HISTORY_PAGES } from 'x402-upto-metered';
+import {
+  UPTO_ERROR_CODES,
+  UPTO_HISTORY_LIMIT,
+  UPTO_HISTORY_PAGES,
+  UptoError,
+} from 'x402-upto-metered';
 
 import { buyerJournalPathsIn, DEVNET, DEVNET_GENESIS } from '@gyblos/config';
 import { observeUptoBuyer } from '@gyblos/payments-upto';
@@ -229,6 +234,46 @@ void test('a settlement is not reported when bounded channel history is incomple
       undefined,
     );
     assert.deepEqual(await readFile(path), before);
+  });
+});
+
+void test('a history transaction missing from transaction reads is incomplete evidence', async () => {
+  await withJournal(async (journal) => {
+    const { value, payer, mint, treasury } = await distinctEntry(DEVNET);
+    await journal.put(value);
+    const open = {
+      signature: signatureOf(1),
+      flows: [
+        { owner: payer, before: 1000n, after: 0n },
+        { owner: ADDRESS, before: 0n, after: 1000n },
+      ],
+    };
+    const chain = chainDouble({
+      mint,
+      history: new Map([[ADDRESS, [open]]]),
+      blockHeight: 100n,
+      oldestSlot: 0n,
+      accounts: new Set(),
+    });
+    const read = chain.rpc.getTransaction;
+    chain.rpc.getTransaction = (found, config) =>
+      String(found) === open.signature
+        ? { send: async () => null }
+        : read(found, config);
+    await assert.rejects(
+      observeUptoBuyer({
+        journal,
+        network: DEVNET,
+        requestDigest: DIGEST,
+        rpc: chain.rpc,
+        payer,
+        mint,
+        treasury,
+      }),
+      (error) =>
+        error instanceof UptoError &&
+        error.code === UPTO_ERROR_CODES.UNAVAILABLE,
+    );
   });
 });
 

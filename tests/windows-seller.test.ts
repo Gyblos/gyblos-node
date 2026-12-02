@@ -115,6 +115,7 @@ void test(
         directory,
         state: join(directory, 'journal'),
         lock: join(directory, 'lock'),
+        scan: join(directory, 'scan'),
       };
       await ensurePrivatePaymentPaths(paths);
       const container = join(directory, 'channels');
@@ -128,7 +129,11 @@ void test(
       await run(ICACLS, [container, '/grant', '*S-1-1-0:R']);
       await assert.rejects(ensurePrivatePaymentPaths(child));
       await writePrivateFile(paths.state, 'fixture', 100);
+      await writePrivateFile(paths.scan, 'fixture', 100);
       await ensurePrivatePaymentPaths(paths);
+      await run(ICACLS, [paths.scan, '/grant', '*S-1-1-0:R']);
+      await assert.rejects(ensurePrivatePaymentPaths(paths));
+      await run(ICACLS, [paths.scan, '/reset']);
       await run(ICACLS, [paths.state, '/grant', '*S-1-1-0:R']);
       await assert.rejects(ensurePrivatePaymentPaths(paths));
       await run(ICACLS, [paths.state, '/reset']);
