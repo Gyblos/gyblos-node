@@ -5,7 +5,10 @@ import { test } from 'node:test';
 import { BUYER_SELECTION, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
-import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchSession,
@@ -246,10 +249,13 @@ for (const pinned of [false, true])
       assert.notEqual(second.snapshot.channelId, original1.snapshot.channelId);
       const calls = [...host.finance.calls];
       const attempts = host.engine.attempts();
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (const code of [
+        SESSION_CODES.CLOSED,
+        pinned ? SESSION_CODES.CLOSED : SELLER_SELECTION_CODES.NO_CANDIDATES,
+      ]) {
         const refused = await ask(64);
         const reply = await refused.json();
-        assert.equal(reply.error?.code, SESSION_CODES.CLOSED);
+        assert.equal(reply.error?.code, code);
         assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
       }
       assert.deepEqual(host.finance.calls, calls);

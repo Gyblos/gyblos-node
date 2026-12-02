@@ -205,6 +205,19 @@ async function deprioritized<T>(
     }
   return attempt(hardAvoid);
 }
+function fallbackCeilings<T>(
+  config: RetirementConfig,
+  winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
+  policy: Parameters<BuyerRoutePorts<T>['select']>[2],
+) {
+  if (config.session?.totalDepositAtomic === undefined)
+    return policy.priceCeilings;
+  return fallbackPriceCeilings(
+    parseBuyerRoutingPolicy(config.routing),
+    winner.quote.offer.prices,
+    policy.priceCeilings,
+  );
+}
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -228,14 +241,7 @@ export function refusals(
       ) => {
         if (!policy || (policy.pinnedNodeId === winner.nodeId && !softPin))
           return undefined;
-        const priceCeilings =
-          config.session?.totalDepositAtomic === undefined
-            ? policy.priceCeilings
-            : fallbackPriceCeilings(
-                parseBuyerRoutingPolicy(config.routing),
-                winner.quote.offer.prices,
-                policy.priceCeilings,
-              );
+        const priceCeilings = fallbackCeilings(config, winner, policy);
         if (!priceCeilings) return undefined;
         const avoid = new Set([...tried, ...(await excluded())]);
         return preferred(ports.select, usable, avoid, signal, {
