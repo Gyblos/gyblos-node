@@ -1,5 +1,12 @@
 // Holds buyer-wide authority while recovering existing child sessions; credit requires verified transfers.
-import type { BatchPoolPaths } from '@gyblos/config/home-payments';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import {
+  BATCH_POOL_FILES,
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -14,9 +21,77 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
+import type { BatchPaths } from './batch-session-types';
 import { WITHDRAW_STEPS } from './constants';
 
 export async function recoverBatchPool(
+  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+): Promise<BatchRecoveryResult[]> {
+  try {
+    return await recoverPoolEntries(options);
+  } catch (error) {
+    if (
+      !(error instanceof PaymentSessionError) ||
+      (error.code !== SESSION_CODES.UNVERIFIED &&
+        error.code !== SESSION_CODES.INVALID)
+    )
+      throw error;
+  }
+  const discovered = await recoverJournalHints(options);
+  try {
+    return await recoverPoolEntries(options);
+  } catch {
+    return discovered;
+  }
+}
+
+async function journalHints(paths: BatchPoolPaths): Promise<BatchPaths[]> {
+  const entries = await readdir(
+    join(paths.directory, BATCH_POOL_FILES.channels),
+    { withFileTypes: true },
+  ).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return [];
+    throw error;
+  });
+  const children = entries
+    .filter((entry) => entry.isDirectory() && /^[a-f0-9]+$/.test(entry.name))
+    .map((entry) => batchPoolChannelPaths(paths, entry.name));
+  return [paths.legacy, ...children];
+}
+
+async function recoverJournalHints(
+  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+): Promise<BatchRecoveryResult[]> {
+  const results: BatchRecoveryResult[] = [];
+  for (const hint of await journalHints(options.paths)) {
+    try {
+      options.signal?.throwIfAborted();
+      const result = await recoverBatchBuyer({ ...options, paths: hint });
+      if (result) results.push(result);
+    } catch (error) {
+      results.push(failureFor(error));
+    }
+  }
+  return results;
+}
+
+function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
+  return {
+    channelId,
+    step: WITHDRAW_STEPS.FAILED,
+    transaction: null,
+    confirmed: false,
+    retryAfterSeconds: null,
+    settlement: null,
+    failure:
+      error instanceof PaymentSessionError
+        ? error.code
+        : SESSION_CODES.UNAVAILABLE,
+  };
+}
+
+async function recoverPoolEntries(
   options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
 ): Promise<BatchRecoveryResult[]> {
   const store = await openPoolStore(options.paths, options.now ?? Date.now);
@@ -56,18 +131,7 @@ export async function recoverBatchPool(
         }
         results.push(result);
       } catch (error) {
-        results.push({
-          channelId,
-          step: WITHDRAW_STEPS.FAILED,
-          transaction: null,
-          confirmed: false,
-          retryAfterSeconds: null,
-          settlement: null,
-          failure:
-            error instanceof PaymentSessionError
-              ? error.code
-              : SESSION_CODES.UNAVAILABLE,
-        });
+        results.push(failureFor(error, channelId));
       }
     }
     return results;
