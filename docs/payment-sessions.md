@@ -209,9 +209,10 @@ authority from the candidate list.
 - There are at most 16 channels, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.
-- Committed authority is each allocated deposit minus its verified refund. An
-  idle, expired, opening or uncertain channel still holds its full deposit.
-  Refunds are credited once and survive restarts.
+- Committed authority is each allocated deposit minus its verified refund, plus
+  the verified charges of that channel's closed earlier generations. An idle,
+  expired, opening or uncertain channel still holds its full deposit. Refunds
+  are credited once and survive restarts.
 - Lowering the total below what is committed blocks new use; recovery and
   closure under the original terms still work.
 - `/settle` tries every seller and reports an aggregate only when every proof
@@ -220,8 +221,10 @@ authority from the candidate list.
 An uncertain request on any channel blocks new free and paid requests across all
 sellers until recovery resolves it. A single-seller journal from before
 `totalDepositAtomic` was set is adopted in place and counted first; it is never
-moved or overwritten. A renewed single-seller journal can't join a multi-seller
-catalog; that import fails closed to protect spending authority.
+moved or overwritten. A renewed single-seller journal joins with its closed
+generations' verified charges carried as committed authority, so the shared
+total never spends that authority twice; every read cross-checks the catalog
+against the journal and fails closed on any mismatch.
 
 ## Conversations and streaming
 
