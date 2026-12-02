@@ -96,7 +96,6 @@ export function edgeFetch(
     });
 }
 
-// The 8004 registry through the RPC secret; a missing or refused URL leaves registrations at 503.
 function networkRegistry(bindings: unknown) {
   const network =
     binding(bindings, DISCOVERY_NETWORK_BINDING) ?? SOLANA_NETWORKS.DEVNET;
@@ -105,6 +104,7 @@ function networkRegistry(bindings: unknown) {
   return undefined;
 }
 
+// The 8004 registry through the RPC secret; a missing or refused URL leaves registrations at 503.
 function registryOf(bindings: unknown): RegistryReader | undefined {
   const url = binding(bindings, DISCOVERY_SOLANA_RPC_BINDING);
   const registry = networkRegistry(bindings);
