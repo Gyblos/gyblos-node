@@ -11,8 +11,9 @@ import {
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import { issueLine, urlOrigin } from './cli-format';
-import { codeHint } from './cli-hints';
+import { codeHint, feePayerSol } from './cli-hints';
 import { commandsFor } from './cli-next';
+import { discoverySettings } from './seller-home';
 
 const STATUS_COLUMN = 4;
 const CHECK_COLUMN = 10;
@@ -42,6 +43,7 @@ export async function doctor(
     online: options.online,
   });
   const { stdout } = output;
+  const network = (await discoverySettings(options))?.network;
   stdout('Seller doctor (read-only)\n');
   for (const check of report.checks) {
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
@@ -57,7 +59,7 @@ export async function doctor(
     const help =
       check.code === DOCTOR_CODES.READY
         ? ''
-        : where + codeHint(check.code, options.env);
+        : where + codeHint(check.code, options.env, network);
     stdout(
       `  ${check.status.padEnd(STATUS_COLUMN)}  ${name.padEnd(CHECK_COLUMN)} ${shown.padEnd(CODE_COLUMN)}${help}`.trimEnd() +
         '\n',
@@ -71,7 +73,7 @@ export async function doctor(
     stdout(`  owner   ${report.seller.owner}\n`);
     if (report.seller.feePayer)
       stdout(
-        `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} devnet SOL first)\n`,
+        `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${feePayerSol(network).sol} first)\n`,
       );
   }
   if (report.offers) {

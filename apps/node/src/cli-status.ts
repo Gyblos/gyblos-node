@@ -360,7 +360,9 @@ export async function statusCommand(
   if (verdict === STATUS_RESULTS.FAILING && failure) {
     const where = failure.phase ? ` at ${failure.phase}` : '';
     const code = failure.code ?? 'no static code; see the daemon log';
-    const help = failure.code ? codeHint(failure.code, output.env) : '';
+    const help = failure.code
+      ? codeHint(failure.code, output.env, discovery?.network)
+      : '';
     output.stdout(
       `  The last start failed${where}: ${code}${help ? ` (${help})` : ''}\n`,
     );
