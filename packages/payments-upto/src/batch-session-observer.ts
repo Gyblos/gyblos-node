@@ -50,6 +50,7 @@ interface ObserverState {
   terms: PaymentSessionTerms;
   provenOpening?: string;
   provenSettlement?: string;
+  advanced?: string;
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -193,8 +194,10 @@ async function settlement(
         BigInt(terms.depositAtomic) ||
       settled.sellerAtomic !== shares.sellerAtomic ||
       settled.feeAtomic !== shares.feeAtomic
-    )
+    ) {
+      state.advanced = openingProofKey(current.record);
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    }
     state.provenSettlement = openingProofKey(current.record);
     return {
       channelId,
@@ -204,6 +207,18 @@ async function settlement(
     };
   }
   return undefined;
+}
+async function terminal(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+  cold: boolean,
+) {
+  try {
+    return await settlement(state, current);
+  } catch (error) {
+    if (cold) delete state.provenOpening;
+    throw error;
+  }
 }
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state: ObserverState = {
@@ -216,20 +231,25 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
-      if (state.provenSettlement === openingProofKey(current.record))
-        return SESSION_STATES.CLOSED;
+      const key = openingProofKey(current.record);
+      if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
+        const cold = state.provenOpening !== key;
         if (!(await originalLanded(state, current, true)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
-        if (String(found.settlement.settled) !== '0') {
-          if (await settlement(state, current)) return SESSION_STATES.CLOSED;
-          return sessionFail(SESSION_CODES.UNVERIFIED);
-        }
-        if (state.provenSettlement === openingProofKey(current.record))
+        if (String(found.settlement.settled) !== '0') state.advanced = key;
+        if (
+          (cold || state.advanced === key) &&
+          (await terminal(state, current, cold))
+        )
           return SESSION_STATES.CLOSED;
+        if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
+        if (state.advanced === key)
+          return sessionFail(SESSION_CODES.UNVERIFIED);
         return SESSION_STATES.OPEN;
       }
+      if (found) state.advanced = key;
       if (
         (await originalLanded(state, current)) &&
         (await settlement(state, current))
