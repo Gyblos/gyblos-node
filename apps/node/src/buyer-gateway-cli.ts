@@ -188,8 +188,11 @@ export async function run(
   };
   if (stream instanceof EventEmitter) stream.on('error', disable);
   const err: Output = {
+    get writableNeedDrain() {
+      return stream.writableNeedDrain;
+    },
     write(text) {
-      if (failed || stream.writableNeedDrain) return;
+      if (failed) return;
       try {
         if (stream instanceof Writable) {
           pending++;

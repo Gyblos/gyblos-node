@@ -1,18 +1,11 @@
-import { get } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { readPrivateFile } from '@gyblos/runtime/private-file';
 
-import {
-  GATEWAY_HEALTH,
-  GATEWAY_STARTUP_CODES,
-  GATEWAY_STATE,
-} from './constants';
+import { GATEWAY_STARTUP_CODES, GATEWAY_STATE } from './constants';
 import { BuyerGatewayStartupError } from './startup-error';
-import { loopbackHost } from './upstream';
 
 export type BuyerGatewayStatus =
   | { running: null }
@@ -71,10 +64,6 @@ function parseState(text: string) {
                 ready: value.ready,
               }
             : undefined,
-        ready:
-          'ready' in value && typeof value.ready === 'boolean'
-            ? value.ready
-            : undefined,
         port: value.port,
         upstreamPort: value.upstreamPort,
         ...('unidentified' in value && value.unidentified === true
@@ -87,83 +76,55 @@ function parseState(text: string) {
   return undefined;
 }
 
-function health(port: number) {
-  return new Promise<number | undefined>((resolve) => {
-    const outgoing = get({
-      host: LOCALHOST,
-      port,
-      path: GATEWAY_HEALTH.path,
-      agent: false,
-      headers: { host: loopbackHost(port) },
-      timeout: GATEWAY_STATE.statusMs,
-    });
-    outgoing.once('timeout', () => outgoing.destroy());
-    outgoing.once('error', () => resolve(undefined));
-    outgoing.once('response', (incoming) => {
-      incoming.resume();
-      incoming.once('end', () => resolve(incoming.statusCode));
-      incoming.once('error', () => resolve(undefined));
-    });
-  });
+async function missingSnapshot(lock: string): Promise<BuyerGatewayStatus> {
+  const owner = await readPrivateFile(lock, GATEWAY_STATE.maxBytes).catch(
+    () => null,
+  );
+  return owner === undefined ? { running: false } : { running: null };
 }
 
 export async function buyerGatewayStatus(
   environment: HomeEnvironment,
 ): Promise<BuyerGatewayStatus> {
-  let text: string | undefined;
-  try {
-    text = await readPrivateFile(
-      buyerGatewayLayout(environment).state,
+  const layout = buyerGatewayLayout(environment);
+  const deadline = performance.now() + GATEWAY_STATE.statusMs;
+  let initial: { instance: string; sequence: number } | undefined;
+  for (;;) {
+    const text = await readPrivateFile(
+      layout.state,
       GATEWAY_STATE.maxBytes,
-    );
-  } catch {
-    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
-  }
-  if (text === undefined) return { running: false };
-  const state = parseState(text);
-  if (!state) throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
-  const { snapshot, ready, ...endpoint } = state;
-  if (snapshot) {
-    const deadline = performance.now() + GATEWAY_STATE.statusMs;
-    while (
-      performance.now() < deadline &&
-      Date.now() - snapshot.writtenAt <= GATEWAY_STATE.statusMs * 2
-    ) {
-      await delay(GATEWAY_STATE.pollMs);
-      const next = await readPrivateFile(
-        buyerGatewayLayout(environment).state,
-        GATEWAY_STATE.maxBytes,
-      ).catch(() => null);
-      if (next === null) continue;
-      if (next === undefined) return { running: false };
-      const current = parseState(next);
-      const live = current?.snapshot;
+    ).catch(() => null);
+    if (text === undefined) return missingSnapshot(layout.lock);
+    if (text !== null) {
+      const state = parseState(text);
+      if (!state)
+        throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+      const { snapshot, ...endpoint } = state;
       if (
-        live &&
-        live.instance === snapshot.instance &&
-        live.sequence > snapshot.sequence &&
-        Math.abs(Date.now() - live.writtenAt) <= GATEWAY_STATE.statusMs
+        !snapshot ||
+        Math.abs(Date.now() - snapshot.writtenAt) > GATEWAY_STATE.statusMs
+      )
+        return { running: null };
+      if (
+        initial?.instance === snapshot.instance &&
+        snapshot.sequence > initial.sequence
       ) {
         return {
           running: true,
           ...endpoint,
-          ...(current?.unidentified ? { unidentified: true as const } : {}),
-          ready: live.ready,
-          draining: live.draining,
-          inFlight: live.inFlight,
+          ready: snapshot.ready,
+          draining: snapshot.draining,
+          inFlight: snapshot.inFlight,
         };
       }
+      initial = snapshot;
     }
-    return { running: null };
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      if (text === null)
+        throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+      return { running: null };
+    }
+    await delay(Math.min(GATEWAY_STATE.pollMs, remaining));
   }
-  const status = await health(state.port);
-  if (status === undefined) return { running: false };
-  return {
-    ...endpoint,
-    running: true,
-    ready:
-      status === HTTP_STATUS.tooManyRequests
-        ? ready === true
-        : status === HTTP_STATUS.ok,
-  };
 }

@@ -288,25 +288,36 @@ void test('an async stderr failure disables that output while an upstream reques
   assert.equal(lines.length, before);
 });
 
-void test('a healthy backpressured stderr queues the sharing disclosure exactly once',async(t)=>{
-  const directory=await home(t);
-  const upstream=await syntheticBuyer();
-  t.after(()=>upstream.close());
-  const control=controlledShutdown();
-  const ready=gatewayLatch<void>();
-  const unblock=gatewayLatch<void>();
-  const lines:string[]=[];
-  const stream=new Writable({highWaterMark:1,write(chunk:Buffer,_enc,callback){
-    lines.push(chunk.toString());
-    void unblock.promise.then(()=>callback());
-  }});
+void test('a healthy backpressured stderr queues the sharing disclosure exactly once', async (t) => {
+  const directory = await home(t);
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const control = controlledShutdown();
+  const ready = gatewayLatch<void>();
+  const unblock = gatewayLatch<void>();
+  const lines: string[] = [];
+  const stream = new Writable({
+    highWaterMark: 1,
+    write(chunk: Buffer, _enc, callback) {
+      lines.push(chunk.toString());
+      void unblock.promise.then(() => callback());
+    },
+  });
   stream.write('prior output');
-  assert.equal(stream.writableNeedDrain,true);
-  const completion=run(['start','--port','0','--upstream-port',String(upstream.port)],{environment:{GYBLOS_HOME:directory},out:{write:()=>ready.resolve()},err:stream},control.shutdown);
+  assert.equal(stream.writableNeedDrain, true);
+  const completion = run(
+    ['start', '--port', '0', '--upstream-port', String(upstream.port)],
+    {
+      environment: { GYBLOS_HOME: directory },
+      out: { write: () => ready.resolve() },
+      err: stream,
+    },
+    control.shutdown,
+  );
   await ready.promise;
   unblock.resolve();
-  await new Promise<void>(resolve=>stream.end(resolve));
+  await new Promise<void>((resolve) => stream.end(resolve));
   control.stop();
-  assert.equal(await completion,0);
-  assert.equal(lines.filter(line=>line.startsWith('Sharing:')).length,1);
+  assert.equal(await completion, 0);
+  assert.equal(lines.filter((line) => line.startsWith('Sharing:')).length, 1);
 });

@@ -122,11 +122,12 @@ async function start(
 ) {
   const settings = gatewaySettings(options);
   const layout = buyerGatewayLayout(options.environment);
-  const lock = await lockHome(layout);
-  let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
   const state = gatewayStateFile(layout.state, settings.upstreamPort, () =>
     diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
   );
+  const lock = await lockHome(layout);
+  let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
+
   try {
     await requireBuyer(settings);
     listener = await guardedStep(
