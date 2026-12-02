@@ -2,9 +2,9 @@
 // the index only the invite and this home's public NodeId; the index checks the NodeId's 8004 registration
 // on chain itself. The invite comes from GYBLOS_INVITE or a terminal question, never from the command line,
 // and is never printed; the index's origin is printed before anything is sent to it.
-import { DISCOVERY_INDEX_URL, HTTP_STATUS, runMode } from '@gyblos/config';
-import { solanaChain } from '@gyblos/config/chain';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { HTTP_STATUS, runMode } from '@gyblos/config';
+import { SOLANA_CHAINS, solanaChain } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -133,13 +133,15 @@ async function registerSettings(
         `a ${chain.network} seller needs its own home set up with ${chain.network} USDC (\`gyblos setup --role seller --mint ${chain.usdc}\`); nothing was sent or signed`,
       ),
     };
-  if (
-    discovery.network !== SOLANA_NETWORKS.DEVNET &&
-    indexBase(discovery.url) === indexBase(DISCOVERY_INDEX_URL)
-  )
+  const other = Object.values(SOLANA_CHAINS).find(
+    (entry) =>
+      entry.network !== chain.network &&
+      indexBase(entry.discoveryUrl) === indexBase(discovery.url),
+  );
+  if (other)
     return {
       code: REGISTER_ERRORS.NETWORK_MISMATCH,
-      hint: `discovery.url is the devnet index; set it to the ${chain.network} discovery index; nothing was sent or signed`,
+      hint: `discovery.url is the ${other.network} index; set it to the ${chain.network} discovery index (${chain.discoveryUrl}); nothing was sent or signed`,
     };
   return discovery;
 }
