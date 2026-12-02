@@ -32,6 +32,11 @@ export const PREVIEW_RECOVERY = {
   DONE: 'done',
   SPENT_ATOMIC: 380_000,
   WAITED_SECONDS: 180,
+  SOL_QUERY: 'sol',
+  SOL_LOW: 'low',
+  FEE_LAMPORTS: 1_000_000,
+  SOL_READY_LAMPORTS: 20_000_000,
+  LAMPORTS_PER_SOL: 1_000_000_000,
 } as const;
 export const CHAT_FILTER = {
   ALL: 'All chats',

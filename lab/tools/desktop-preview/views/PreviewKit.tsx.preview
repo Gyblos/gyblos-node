@@ -1,7 +1,7 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, ArrowCounterClockwise, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, ArrowCounterClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -392,6 +392,9 @@ export function openPreviewFunds(host: FundsHost = FUNDS_HOST.CHAT) {
 export function usePreviewBalance() {
   return useSyncExternalStore(subscribeFunds, () => fundsState().atomic);
 }
+export function previewSol(lamports: number) {
+  return (lamports / PREVIEW_RECOVERY.LAMPORTS_PER_SOL).toLocaleString(undefined, { maximumFractionDigits: 9 }) + ' SOL';
+}
 export function previewUsdc(atomic: number) {
   return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2) + ' USDC';
 }
@@ -742,13 +745,6 @@ function PreviewMainnetFunds() {
             <span className="ui-help-text">Choose PayPal in Usage &amp; payments.</span>
           </div>
         </li>
-        <li className="preview-method-row" aria-label="Card">
-          <span className="ui-icon-tile" aria-hidden="true"><CreditCard size={18} /></span>
-          <div className="preview-method-copy">
-            <span className="preview-method-name"><h3>Card</h3><Tag>Soon</Tag></span>
-            <span className="ui-help-text">Card top-ups are planned; nothing is connected yet.</span>
-          </div>
-        </li>
       </ul>
     </div>
   );
@@ -833,6 +829,11 @@ export function PreviewRecoveryRow({ example }: { example?: RecoveryState }) {
 function PreviewRecoveryDialog() {
   const { open } = usePreviewRecovery();
   const state = usePreviewRecovery().state ?? PREVIEW_RECOVERY.GONE;
+  const address = useDesktopWallet().address;
+  const [solLamports, setSolLamports] = useState(() =>
+    new URLSearchParams(location.search).get(PREVIEW_RECOVERY.SOL_QUERY) === PREVIEW_RECOVERY.SOL_LOW ? 0 : PREVIEW_RECOVERY.SOL_READY_LAMPORTS,
+  );
+  const needsSol = state === PREVIEW_RECOVERY.GONE && solLamports < PREVIEW_RECOVERY.FEE_LAMPORTS;
   const close = () => updateRecovery({ open: false });
   const spent = previewUsdc(PREVIEW_RECOVERY.SPENT_ATOMIC);
   const back = previewUsdc(RECOVERY_RETURN_ATOMIC);
@@ -856,21 +857,35 @@ function PreviewRecoveryDialog() {
                   : state === PREVIEW_RECOVERY.WAITING
                     ? [{ label: 'Time left', value: 'About ' + RECOVERY_LEFT_MINUTES + ' min' }]
                     : []),
-                ...(state === PREVIEW_RECOVERY.DONE ? [] : [{ label: 'Network fee', value: 'Paid in SOL by this wallet' }]),
+                ...(state === PREVIEW_RECOVERY.DONE ? [] : [{ label: 'Network fee', value: 'About ' + previewSol(PREVIEW_RECOVERY.FEE_LAMPORTS) + ' from this wallet' }]),
               ]}
             />
-            <Notice tone={state === PREVIEW_RECOVERY.GONE ? TONE.WARNING : state === PREVIEW_RECOVERY.WAITING ? TONE.INFO : TONE.SUCCESS}>
-              {state === PREVIEW_RECOVERY.GONE
-                ? 'This closes the channel for good. The seller has ' + RECOVERY_GRACE_MINUTES + ' min to claim the ' + spent + ' it earned; the rest returns to your wallet.'
-                : state === PREVIEW_RECOVERY.WAITING
-                  ? 'The seller can still claim what it earned. Keep Gyblos open; recovery resumes if you restart it.'
-                  : back + ' is back in your wallet. The seller kept ' + spent + ' for the answers it gave.'}
-            </Notice>
+            {needsSol ? (
+              <>
+                <Notice>
+                  {'Add a little SOL first: recovery needs about ' + previewSol(PREVIEW_RECOVERY.FEE_LAMPORTS) + ' for Solana network fees, and this wallet has ' + previewSol(solLamports) + '.'}
+                </Notice>
+                {address && (
+                  <CopyField id="preview-recovery-address" label="Wallet address" value={address} actionLabel="Copy address" onCopy={() => void navigator.clipboard.writeText(address)} />
+                )}
+              </>
+            ) : (
+              <Notice tone={state === PREVIEW_RECOVERY.GONE ? TONE.WARNING : state === PREVIEW_RECOVERY.WAITING ? TONE.INFO : TONE.SUCCESS}>
+                {state === PREVIEW_RECOVERY.GONE
+                  ? 'This closes the channel for good. The seller has ' + RECOVERY_GRACE_MINUTES + ' min to claim the ' + spent + ' it earned; the rest returns to your wallet.'
+                  : state === PREVIEW_RECOVERY.WAITING
+                    ? 'The seller can still claim what it earned. Keep Gyblos open until recovery finishes.'
+                    : back + ' is back in your wallet. The seller kept ' + spent + ' for the answers it gave.'}
+              </Notice>
+            )}
             <FormActions>
               {state === PREVIEW_RECOVERY.GONE && (
                 <>
                   <Button onClick={close}>Cancel</Button>
-                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => updateRecovery({ state: PREVIEW_RECOVERY.WAITING })}>
+                  {needsSol && (
+                    <Button onClick={() => setSolLamports(PREVIEW_RECOVERY.SOL_READY_LAMPORTS)}>Preview: simulate SOL arriving</Button>
+                  )}
+                  <Button variant={BUTTON_VARIANT.PRIMARY} disabled={needsSol} onClick={() => updateRecovery({ state: PREVIEW_RECOVERY.WAITING })}>
                     {'Recover ' + back}
                   </Button>
                 </>

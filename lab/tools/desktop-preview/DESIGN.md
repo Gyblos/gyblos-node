@@ -189,6 +189,10 @@ Interface / supporting text 14 / 12 px; tables 13 px with 12 px headers.
 - Every disclosure animates height and opacity (`preview-reveal`) and is instant
   with reduced motion.
 - Radio groups (pills, chips) are one Tab stop with arrow-key selection.
-- Dialogs return focus to the element that opened them.
+- Dialogs open with focus on their title and return focus to the element that
+  opened them; a tooltip appears only on hover or keyboard focus.
+- Without native window controls on the left (Windows, Linux, macOS full
+  screen), the sidebar toggle sits in the rail and Back and Forward start at the
+  sidebar content edge.
 - Single-row actions in tables are 28 px icon buttons with an accessible name that
   includes the row.

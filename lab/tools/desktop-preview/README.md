@@ -22,12 +22,14 @@ review the balance while its synthetic check is still in progress. On Mainnet,
 seller channel) show the amounts in Add funds; `review=funds` opens that dialog
 on Usage & payments. `recovery=gone`, `recovery=waiting` or `recovery=done` adds
 a seller channel whose seller is gone to the Usage & payments overview;
-`review=recovery` opens its Recover deposit dialog. Account-wide settings start
-off: use `fallback=on` for the free-model fallback and `testnet=hidden` for the
-post-launch network menu without Testnet. The Testnet switch stays in the URL
-across reloads; other example changes last only until the page reloads. A copied
-API key is deliberately invalid. Connection examples can be copied from the
-setup guide on the Connections screen.
+`review=recovery` opens its Recover deposit dialog; add `sol=low` for a wallet
+without the SOL that recovery fees need. `fullscreen=1` hides the macOS window
+controls, as in full screen. Account-wide settings start off: use `fallback=on`
+for the free-model fallback and `testnet=hidden` for the post-launch network
+menu without Testnet. The Testnet switch stays in the URL across reloads; other
+example changes last only until the page reloads. A copied API key is
+deliberately invalid. Connection examples can be copied from the setup guide on
+the Connections screen.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
