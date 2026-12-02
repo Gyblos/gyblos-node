@@ -11,6 +11,11 @@ import {
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
 } from '@gyblos/node/buyer-withdraw';
+import {
+  createLocalDiagnostics,
+  loadLocalDiagnostics,
+} from '@gyblos/node/diagnostics-startup';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // Steps after which the channel still needs another run.
 const AGAIN: readonly UptoBuyerWithdrawStep[] = [
@@ -20,12 +25,19 @@ const AGAIN: readonly UptoBuyerWithdrawStep[] = [
 ];
 
 export async function main(
-  withdraw: ReturnType<typeof buyerChainWithdraw> = buyerChainWithdraw(),
+  withdraw?: ReturnType<typeof buyerChainWithdraw>,
   print: (line: string) => void = console.log,
 ) {
+  const diagnostics = createLocalDiagnostics(
+    process.env,
+    P2P_ROLES.BUYER,
+    await loadLocalDiagnostics(process.env).catch(() => ({})),
+  );
   try {
     const role = await buyerRole();
-    const results = await withdraw(role, async (result) => {
+    const results = await (
+      withdraw ?? buyerChainWithdraw(undefined, undefined, diagnostics.write)
+    )(role, async (result) => {
       print(JSON.stringify(result));
     });
     const summary = Object.fromEntries(
@@ -54,5 +66,7 @@ export async function main(
     console.error(paidChainFailure(error, PAID_WITHDRAW_CODES));
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
+  } finally {
+    await diagnostics.close().catch(() => {});
   }
 }

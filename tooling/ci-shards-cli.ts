@@ -2,6 +2,7 @@
 import { globSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { run } from 'node:test';
+
 import { spec } from 'node:test/reporters';
 
 import history from './ci-shard-durations.json' with { type: 'json' };

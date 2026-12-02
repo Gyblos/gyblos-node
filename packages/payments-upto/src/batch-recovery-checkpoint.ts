@@ -27,8 +27,10 @@ import { beforeAbort } from './buyer-observation-rpc';
 import {
   BATCH_BUYER_CHECKPOINTS,
   BATCH_OPENING_LIMITS,
+  WITHDRAW_PHASES,
   WITHDRAW_STEPS,
 } from './constants';
+import { recoveryBoundary } from './errors';
 import type { UptoWithdrawRpc } from './withdrawal';
 
 function parseIntent(raw: string): BatchControlIntent {
@@ -58,17 +60,29 @@ export async function retireCompletedControlIntent(
   payer: BatchBuyerOptions['payer'],
   external?: AbortSignal,
 ) {
-  const saved = store.read().pending[BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT];
-  if (!saved) return;
-  const intent = parseIntent(saved);
-  await validateControlIntent(store.read(), payer, intent);
+  const intent = await recoveryBoundary(WITHDRAW_PHASES.POOL, async () => {
+    const saved =
+      store.read().pending[BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT];
+    if (!saved) return undefined;
+    const parsed = parseIntent(saved);
+    await validateControlIntent(store.read(), payer, parsed);
+    return parsed;
+  });
+  if (!intent) return;
   const completed =
     intent.step === WITHDRAW_STEPS.CLOSE_REQUESTED &&
     (status === UPTO_CHANNEL_ACCOUNT.statuses.CLOSING ||
       status === UPTO_CHANNEL_ACCOUNT.statuses.SEALED ||
       status === UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED);
-  if (completed || (await expiredIntent(rpc, intent, external)))
-    await store.pending.delete(BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT);
+  const retired =
+    completed ||
+    (await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
+      expiredIntent(rpc, intent, external),
+    ));
+  if (retired)
+    await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+      store.pending.delete(BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT),
+    );
 }
 
 async function expiredIntent(
@@ -170,19 +184,21 @@ function controlCallbacks(
       );
     },
     async prepare(next) {
-      signal?.throwIfAborted();
-      await validateControlIntent(store.read(), payer, next);
-      if (
-        intent &&
-        !Buffer.from(decodeControlWire(intent.wire).messageBytes).equals(
-          Buffer.from(decodeControlWire(next.wire).messageBytes),
+      await recoveryBoundary(WITHDRAW_PHASES.POOL, async () => {
+        signal?.throwIfAborted();
+        await validateControlIntent(store.read(), payer, next);
+        if (
+          intent &&
+          !Buffer.from(decodeControlWire(intent.wire).messageBytes).equals(
+            Buffer.from(decodeControlWire(next.wire).messageBytes),
+          )
         )
-      )
-        return sessionFail(SESSION_CODES.BINDING);
-      await store.pending.set(
-        BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
-        JSON.stringify(next),
-      );
+          return sessionFail(SESSION_CODES.BINDING);
+        await store.pending.set(
+          BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
+          JSON.stringify(next),
+        );
+      });
     },
     async signed(attempt, wire) {
       signal?.throwIfAborted();

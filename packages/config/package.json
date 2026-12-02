@@ -7,6 +7,7 @@
     "./payment-fees": "./src/payment-fees.ts",
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
+    "./discovery": "./src/discovery.ts",
     "./home": "./src/home.ts",
     "./home-desktop": "./src/home-desktop.ts",
     "./home-model-verifier": "./src/home-model-verifier.ts",

@@ -59,7 +59,9 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
 Replace `BASE_URL` with the Base URL shown in **Connections**, and set
-`GYBLOS_API_KEY` to the copied key.
+`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
+`Authorization: Bearer` and `x-api-key`; sending two different credentials in
+one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -85,6 +87,13 @@ stops setup; no model is invented.
 What the generated configuration does:
 
 - It references `GYBLOS_API_KEY` and never contains the key itself.
+- OpenCode's automatic conversation titles are disabled in the generated
+  configuration; otherwise every new session would make an extra charged
+  request. Other OpenCode agent settings are preserved.
+- Claude Code's copied environment unsets `ANTHROPIC_API_KEY` in that shell, so
+  an Anthropic credential already present cannot conflict with the Gyblos bearer
+  token, and uses the smallest served context size so compaction starts in time
+  for every configured model.
 - Preview and copy use the same generators as `pnpm buyer:agent`. Codex uses the
   Responses interface with HTTP and stream retries off.
 - **Write configuration** uses the CLI's atomic writer. It preserves other

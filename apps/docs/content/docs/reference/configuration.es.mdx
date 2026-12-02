@@ -61,7 +61,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                 |
 | `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado         |
-| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto `https://discovery.gyblos.com/v1`                                     |
+| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                  |
 | `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/"]`; sin ruta, query, credenciales ni duplicados |
 | `relays.relay_token_env`  | Nombre de la variable con un token de relay; por defecto `"GYBLOS_RELAY_TOKEN"`. Solo para un relay que exija token   |
 | `transport.relay_only`    | Booleano; por defecto `false`. Llega a los compradores solo mediante un relay; no lo combines con `external_addr`     |
@@ -71,6 +71,9 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canal del vendedor                      |
 | `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                 |
 | `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                         |
+
+El índice de descubrimiento por defecto depende de `node.network`: `https://discovery.gyblos.com/v1` en
+devnet y `https://discovery-mainnet.gyblos.com/v1` en mainnet.
 
 El esquema también acepta `node.data_dir`, `node.rpc_url` y `node.payout_wallet`, pero el vendedor se niega a
 arrancar si alguna está en el archivo (`SELLER_SETTING_UNSUPPORTED`). El home del vendedor sale de
