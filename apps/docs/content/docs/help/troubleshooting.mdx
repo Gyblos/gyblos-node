@@ -203,10 +203,13 @@ seller engine failure before any output is released automatically and does not
 pause your keys. A status check never sends the question or creates a deposit.
 
 If a seller settles part of a channel before closing it, the buyer stops using
-that channel and continues with another seller or a new channel. Nothing needs
-your review, and the unspent deposit returns when the seller closes the channel.
-If you chose that seller and it refuses a new channel, the request fails with
-`BUYER_ROUTING_BUSY` without sending the question: choose another seller.
+that channel and continues with another seller or a new channel, without asking
+you to approve it. The unspent part of the deposit returns only when that seller
+closes the channel; a seller that never closes it keeps it locked. If you chose
+that seller and it refuses a new channel, the request fails with
+`BUYER_ROUTING_BUSY` without sending the question: choose another seller. A
+seller that settles early a second time gets no further channel, and requests to
+it fail with `PAYMENT_SESSION_CLOSED` without being sent.
 
 ## Ask for help safely [#ask-for-help-safely]
 

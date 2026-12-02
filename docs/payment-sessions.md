@@ -215,10 +215,16 @@ continues without an error, a review or another approval.
   until the seller closes that channel.
 - **Several channels:** the retired channel keeps its full deposit committed
   until a verified refund, and its seller can't be used again by this buyer.
+- **A second early settlement:** a seller gets at most one replacement channel.
+  While its retired channel is not proven closed, the buyer opens no further
+  channel with that seller. A request that needs one fails with
+  `PAYMENT_SESSION_CLOSED` and is never sent; with Auto selection the buyer
+  tries another seller first.
 
-The unspent deposit returns to the wallet when the seller closes the channel, at
-the latest when its terms expire. An uncertain payment on that channel still
-blocks every request until it is reconciled; it is never retired.
+The unspent part of the deposit returns to the wallet only when that seller
+closes the channel. A seller that never closes it keeps it locked until the
+buyer can recover retired channels itself. An uncertain payment on that channel
+still blocks every request until it is reconciled; it is never retired.
 
 ### Multiple sellers and shared authority
 

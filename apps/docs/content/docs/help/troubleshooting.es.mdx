@@ -206,10 +206,13 @@ cualquier respuesta se libera solo y no pausa tus claves. Comprobar el estado
 nunca envía la pregunta ni abre un depósito.
 
 Si un vendedor liquida parte de un canal antes de cerrarlo, el comprador deja de
-usar ese canal y sigue con otro vendedor o con un canal nuevo. No tienes que
-revisar nada, y el depósito sin gastar vuelve cuando el vendedor cierra el canal.
-Si elegiste ese vendedor y rechaza un canal nuevo, la solicitud falla con
-`BUYER_ROUTING_BUSY` sin enviar la pregunta: elige otro vendedor.
+usar ese canal y sigue con otro vendedor o con un canal nuevo, sin pedirte que lo
+apruebes. La parte del depósito sin gastar vuelve solo cuando ese vendedor cierra
+el canal; un vendedor que nunca lo cierra lo deja bloqueado. Si elegiste ese
+vendedor y rechaza un canal nuevo, la solicitud falla con `BUYER_ROUTING_BUSY`
+sin enviar la pregunta: elige otro vendedor. Un vendedor que liquida antes de
+tiempo por segunda vez no recibe otro canal, y las solicitudes a él fallan con
+`PAYMENT_SESSION_CLOSED` sin enviarse.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 
