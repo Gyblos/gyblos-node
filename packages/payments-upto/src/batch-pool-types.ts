@@ -12,6 +12,7 @@ export interface BatchPoolEntry {
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;
+  priorSpentAtomic?: string;
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {
@@ -38,6 +39,7 @@ export interface PoolRow {
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;
+  priorSpentAtomic?: string;
 }
 export interface PoolRecord {
   version: number;

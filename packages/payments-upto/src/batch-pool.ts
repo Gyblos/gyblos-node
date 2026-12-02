@@ -41,7 +41,8 @@ function budget(
       BigInt(entry.terms.depositAtomic) -
       (unfunded.has(entry.terms.sellerNodeId)
         ? BigInt(entry.terms.depositAtomic)
-        : BigInt(entry.refundedAtomic)),
+        : BigInt(entry.refundedAtomic)) +
+      BigInt(entry.priorSpentAtomic ?? '0'),
     0n,
   );
   return {
