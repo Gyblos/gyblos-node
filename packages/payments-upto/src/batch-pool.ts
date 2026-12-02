@@ -143,7 +143,7 @@ async function replacePoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, checked.depositAtomic);
+    await backend.renew(old.channelId, checked, total);
   } finally {
     await store.prepare(row);
     if (
