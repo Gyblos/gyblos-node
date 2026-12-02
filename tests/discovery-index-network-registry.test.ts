@@ -3,8 +3,10 @@ import test, { type TestContext } from 'node:test';
 
 import { DEVNET_GENESIS, MAINNET_GENESIS } from '@gyblos/config/network';
 import {
+  DISCOVERY_PUBLISH_ALLOWLIST_BINDING,
   INDEX_ERRORS,
   INDEX_STATUS,
+  PUBLISH_MODES,
   REGISTRATION,
 } from '@gyblos/discovery-index/constants';
 import { createD1RegistrationStore } from '@gyblos/discovery-index/registration-store-d1';
@@ -18,6 +20,8 @@ import {
 import { createSqliteD1 } from './support/d1-sqlite';
 import {
   allLimiters,
+  allow,
+  CLIENT_IP,
   expectError,
   INDEX_ORIGIN,
   indexNode,
@@ -118,3 +122,97 @@ for (const network of ['testnet', 'Mainnet', ''])
     );
     assert.deepEqual(programs, []);
   });
+
+void test('a mainnet Worker on a devnet RPC leaves registrations at 503', async (context) => {
+  const programs = stubRpc(context, DEVNET_GENESIS);
+  const response = await register(context, 'mainnet');
+  if (!response) return;
+  await expectError(
+    response,
+    INDEX_STATUS.SERVICE_UNAVAILABLE,
+    INDEX_ERRORS.UNAVAILABLE,
+  );
+  assert.deepEqual(programs, []);
+});
+
+async function publishBindings(
+  context: TestContext,
+  network: string | undefined,
+  allowlist: string,
+) {
+  const db = await createSqliteD1();
+  if (!db) {
+    context.skip('node:sqlite unavailable');
+    return undefined;
+  }
+  return {
+    DISCOVERY_DB: db,
+    ...allLimiters(allow),
+    [DISCOVERY_PUBLISH_ALLOWLIST_BINDING]: allowlist,
+    ...(network === undefined ? {} : { DISCOVERY_NETWORK: network }),
+  };
+}
+
+const publish = (record: unknown) =>
+  new Request(`${INDEX_ORIGIN}/v1/records`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': CLIENT_IP,
+    },
+    body: JSON.stringify({ record }),
+  });
+
+const publishMode = async (
+  worker: ReturnType<typeof createWorker>,
+  bindings: object,
+) => {
+  const health: unknown = await (
+    await worker.fetch(new Request(`${INDEX_ORIGIN}/v1/health`), bindings)
+  ).json();
+  assert.ok(health && typeof health === 'object');
+  return Reflect.get(health, 'publish');
+};
+
+for (const network of ['mainnet', 'Mainnet', 'testnet'])
+  void test(`DISCOVERY_NETWORK=${network} never opens publishing with *`, async (context) => {
+    const bindings = await publishBindings(context, network, '*');
+    if (!bindings) return;
+    const worker = createWorker();
+    assert.equal(await publishMode(worker, bindings), PUBLISH_MODES.REGISTERED);
+    await expectError(
+      await worker.fetch(
+        publish(indexNode().catalog(1, { issuedAt: Date.now() })),
+        bindings,
+      ),
+      INDEX_STATUS.FORBIDDEN,
+      INDEX_ERRORS.PUBLISH_NOT_ALLOWED,
+    );
+  });
+
+for (const network of [undefined, 'devnet'])
+  void test(`DISCOVERY_NETWORK=${String(network)} keeps * as open publishing`, async (context) => {
+    const bindings = await publishBindings(context, network, '*');
+    if (!bindings) return;
+    assert.equal(
+      await publishMode(createWorker(), bindings),
+      PUBLISH_MODES.OPEN,
+    );
+  });
+
+void test('a mainnet Worker keeps a listed allowlist', async (context) => {
+  const listed = indexNode();
+  const bindings = await publishBindings(context, 'mainnet', listed.nodeId);
+  if (!bindings) return;
+  const worker = createWorker();
+  assert.equal(await publishMode(worker, bindings), PUBLISH_MODES.ALLOWLIST);
+  assert.equal(
+    (
+      await worker.fetch(
+        publish(listed.catalog(1, { issuedAt: Date.now() })),
+        bindings,
+      )
+    ).status,
+    201,
+  );
+});
