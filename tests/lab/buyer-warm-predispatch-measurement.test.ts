@@ -191,6 +191,16 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     'getSignaturesForAddress',
     'getTransaction',
   ]);
+  const checkpointText = await readFile(buyerPaths.scan, 'utf8');
+  const checkpoint = JSON.parse(checkpointText);
+  checkpoint.openingTransaction = '1'.repeat(80);
+  await writeFile(buyerPaths.scan, JSON.stringify(checkpoint));
+  const invalidSignature = batchSessionObserver({
+    ...common,
+    terms,
+    paths: buyerPaths,
+  });
+  assert.deepEqual(await invalidSignature.settlement(opened.channelId), settled);
   await writeFile(buyerPaths.scan, '{');
   const corrupt = batchSessionObserver({
     ...common,
