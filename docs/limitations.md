@@ -83,8 +83,7 @@ For seller fees and channel closure, see
   close: a seller that never closes keeps it locked, and the buyer doesn't
   credit that refund back to its spending authority yet. Proving partial
   settlements so the same channel can be reused is not supported. The devnet
-  withdrawal command can't reach a retired channel: as after any renewal, it
-  refuses the single-channel journal that holds it.
+  withdrawal command recovers only the current channel, never a retired one.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop
