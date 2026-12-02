@@ -121,6 +121,27 @@ app never resends a failed message on its own. **Usage & payments → Usage** sh
 
 Conversation history keeps partial answers, the payment method, and any newer draft. Opening a conversation never sends its question again.
 
+### Mainnet and Testnet [#networks]
+
+The title bar shows the payment network. **Testnet** pays with test USDC from the Circle faucet;
+**Mainnet** pays with real USDC on Solana. Choosing the other network restarts the app's screens on that
+network. If the switch fails, finish open payments and try again.
+
+On Mainnet, **Add funds** shows your buyer wallet address, its balance, and how much is still needed to
+pay a seller. During the pilot each seller channel holds up to 1 USDC. Send only USDC on Solana to that
+address: other tokens or networks can't be recovered. Mainnet has no faucet.
+
+### Recover a deposit from a seller that's gone [#recover-deposit]
+
+If a seller stops answering while its channel still holds part of your deposit, **Usage & payments →
+Overview** lists the channel under **Seller channels**. Choose **Recover deposit** to close it yourself.
+The seller keeps what it earned for the answers it gave and can claim it during a short window, shown as
+**Wait before payout**. After that window, the rest returns to your wallet.
+
+Recovery sends Solana transactions from your wallet, so the wallet needs a little SOL for network fees.
+When it has too little, the dialog shows the SOL needed and the wallet address, and **Recover** stays off
+until the SOL arrives. Keep Gyblos open until recovery finishes.
+
 ## Protected wallet [#protected-wallet]
 
 The wallet starts locked, and free chat never needs it. To use it:

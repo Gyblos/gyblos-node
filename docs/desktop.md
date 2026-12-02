@@ -136,6 +136,17 @@ other eligible models, it checks the provider's declared usage against
 byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
+The title bar's **Payment network** switch reads and changes the network through
+the `window.desktopNetwork` bridge (`network-model.ts`) and reloads the renderer
+after a successful switch; without the bridge only the current network is shown.
+On Mainnet, **Add funds** shows the balance against the pilot channel maximum
+(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
+lists channels whose seller is gone under **Seller channels** from the
+`window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
+every row, keeps **Recover** disabled until the wallet holds the SOL the
+transactions need, and polls only while a recovery waits for the seller's claim
+window. The main process owns signing, fees and the withdraw itself.
+
 The paying account is the protected wallet the local buyer is bound to, normally
 the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC
 mint is labelled USDC; other assets show atomic units.
