@@ -10,6 +10,7 @@ import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { checkPaidSellerRequest } from '@gyblos/buyer/session-requirements';
 import { DEVNET_GENESIS } from '@gyblos/config';
 import { chainForMint, solanaChain } from '@gyblos/config/chain';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   IDENTITY_LOOKUP_KINDS,
@@ -54,6 +55,14 @@ void test('a mint binds the buyer to one chain: mainnet USDC to mainnet, anythin
 void test('a mainnet buyer plan asks for mainnet USDC on the mainnet chain and its RPC', () => {
   const defaults = buyerInitDefaults(SOLANA_NETWORKS.MAINNET);
   assert.equal(defaults.rpcUrl, MAINNET_CHAIN.rpcUrl);
+  assert.equal(
+    defaults.discoveryUrl,
+    DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],
+  );
+  assert.equal(
+    buyerInitDefaults().discoveryUrl,
+    DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
+  );
   const parsed = parseBuyerSelectionConfig(
     buildBuyerInit({ ...answers(), rpcUrl: defaults.rpcUrl }, 'mainnet'),
   );
