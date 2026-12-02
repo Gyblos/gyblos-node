@@ -146,6 +146,10 @@ export const BATCH_RENEWAL_STATE = {
   maxHistory: 16,
   settlementAndPreparationBytes: 4096,
 } as const;
+export const BATCH_SCAN_STATE = {
+  version: 1,
+  maxBytes: 4096,
+} as const;
 // Financial admission is active-channel bounded; a separate finite index retains closed-buyer proof.
 export const BATCH_SELLER_REGISTRY = {
   version: 1,

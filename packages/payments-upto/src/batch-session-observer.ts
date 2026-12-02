@@ -31,8 +31,12 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import {
+  readBatchScanCheckpoint,
+  writeBatchScanCheckpoint,
+} from './batch-session-scan';
 import { readBatchRecord } from './batch-session-state';
-import type { BatchPaths } from './batch-session-types';
+import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
@@ -49,6 +53,37 @@ interface ObserverState {
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
   provenOpening?: string;
+  provenOpeningTransaction?: string;
+}
+
+function openingProofKey(record: BatchRecord) {
+  return record.channelId + '\0' + canonicalJson(record.opening);
+}
+function expectedOpening(record: BatchRecord) {
+  return getTransactionDecoder().decode(
+    Buffer.from(record.opening!.deposit.transaction, 'base64'),
+  ).messageBytes;
+}
+async function openingTransactionMatches(
+  rpc: ObserverState['rpc'],
+  transaction: string,
+  expected: ReturnType<typeof expectedOpening>,
+  signal: AbortSignal,
+) {
+  const found = await beforeAbort(signal, () =>
+    rpc
+      .getTransaction(signature(transaction), {
+        encoding: 'base64',
+        commitment: UPTO_FINAL_COMMITMENT,
+        maxSupportedTransactionVersion: 0,
+      })
+      .send({ abortSignal: signal }),
+  );
+  if (!found || found.meta?.err !== null) return false;
+  const decoded = getTransactionDecoder().decode(
+    Buffer.from(found.transaction[0], 'base64'),
+  );
+  return Buffer.from(decoded.messageBytes).equals(Buffer.from(expected));
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -62,16 +97,57 @@ async function context(state: ObserverState, external?: AbortSignal) {
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
+  const key = openingProofKey(record);
+  let checkpoint = await readBatchScanCheckpoint(
+    options.paths,
+    terms,
+    record.channelId,
+  );
+  let checkpointOpening = false;
+  const validateCheckpoint = async () => {
+    if (!checkpoint) return false;
+    if (checkpointOpening) return true;
+    if (
+      await openingTransactionMatches(
+        rpc,
+        checkpoint.openingTransaction,
+        expectedOpening(record),
+        signal,
+      )
+    ) {
+      checkpointOpening = true;
+      state.provenOpening = key;
+      state.provenOpeningTransaction = checkpoint.openingTransaction;
+      return true;
+    }
+    checkpoint = undefined;
+    return false;
+  };
+  let scanCursor: string | undefined;
+  let scannedThrough = checkpoint?.scannedThrough;
   const scan = async () => {
+    scanCursor =
+      checkpoint && (await validateCheckpoint())
+        ? checkpoint.scannedThrough
+        : undefined;
     const found = await beforeAbort(signal, () =>
-      history.signatures(record.channelId, tip.slot),
+      history.signatures(record.channelId, tip.slot, scanCursor),
     );
     if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
+    scannedThrough = found.newest ?? scannedThrough;
     return found.signatures;
   };
   let scanned: ReturnType<typeof scan> | undefined;
   const signatures = () => (scanned ??= scan());
-  return { signal, record, tip, signatures };
+  return {
+    signal,
+    record,
+    tip,
+    signatures,
+    scannedThrough: () => scannedThrough,
+    scanAdvanced: () => scannedThrough !== scanCursor,
+    checkpointOpening: () => checkpointOpening,
+  };
 }
 async function originalLanded(
   state: ObserverState,
@@ -79,28 +155,22 @@ async function originalLanded(
   cached = false,
 ) {
   const { rpc } = state;
-  const key =
-    current.record.channelId + '\0' + canonicalJson(current.record.opening);
+  const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
-  const expected = getTransactionDecoder().decode(
-    Buffer.from(current.record.opening!.deposit.transaction, 'base64'),
-  ).messageBytes;
-  for (const transaction of await current.signatures()) {
-    const found = await beforeAbort(current.signal, () =>
-      rpc
-        .getTransaction(signature(transaction), {
-          encoding: 'base64',
-          commitment: UPTO_FINAL_COMMITMENT,
-          maxSupportedTransactionVersion: 0,
-        })
-        .send({ abortSignal: current.signal }),
-    );
-    if (!found || found.meta?.err !== null) continue;
-    const decoded = getTransactionDecoder().decode(
-      Buffer.from(found.transaction[0], 'base64'),
-    );
-    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected))) {
+  const transactions = await current.signatures();
+  if (!cached && current.checkpointOpening()) return true;
+  const expected = expectedOpening(current.record);
+  for (const transaction of transactions) {
+    if (
+      await openingTransactionMatches(
+        rpc,
+        transaction,
+        expected,
+        current.signal,
+      )
+    ) {
       state.provenOpening = key;
+      state.provenOpeningTransaction = transaction;
       return true;
     }
   }
@@ -175,6 +245,7 @@ async function settlement(
         payer: terms.buyer,
         payTo: terms.payTo,
         treasury: terms.treasury,
+        required: true,
       }),
     );
     const settled = found.settled;
@@ -197,6 +268,17 @@ async function settlement(
       transaction,
     };
   }
+  const scannedThrough = current.scannedThrough();
+  if (
+    scannedThrough &&
+    current.scanAdvanced() &&
+    state.provenOpening === openingProofKey(current.record) &&
+    state.provenOpeningTransaction
+  )
+    await writeBatchScanCheckpoint(state.options.paths, terms, channelId, {
+      scannedThrough,
+      openingTransaction: state.provenOpeningTransaction,
+    });
   return undefined;
 }
 export function batchSessionObserver(options: BatchObserverOptions) {

@@ -177,6 +177,12 @@ void test(
     );
     local.hideOriginal(true);
     assert.equal(await observer.settlement(opened.channelId), undefined);
+    const hiddenOriginal = batchSessionObserver({
+      ...base,
+      terms,
+      paths: sellerPaths,
+    });
+    assert.equal(await hiddenOriginal.settlement(opened.channelId), undefined);
     local.hideOriginal(false);
     local.wrongFee(true);
     await assert.rejects(observer.settlement(opened.channelId), {

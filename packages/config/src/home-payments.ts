@@ -48,6 +48,7 @@ export function paymentPathsIn(environment: HomeEnvironment, role: HomeRole) {
 export const BATCH_SESSION_FILES = {
   state: 'batch-session-v1.json',
   lock: 'batch-session.lock',
+  scan: 'batch-scan-v1.json',
 } as const;
 export function batchSessionPathsIn(
   environment: HomeEnvironment,
@@ -58,6 +59,7 @@ export function batchSessionPathsIn(
     directory,
     state: join(directory, BATCH_SESSION_FILES.state),
     lock: join(directory, BATCH_SESSION_FILES.lock),
+    scan: join(directory, BATCH_SESSION_FILES.scan),
   };
 }
 
@@ -86,6 +88,7 @@ export function batchPoolChannelPaths(paths: BatchPoolPaths, nodeId: string) {
     directory,
     state: join(directory, BATCH_SESSION_FILES.state),
     lock: join(directory, BATCH_SESSION_FILES.lock),
+    scan: join(directory, BATCH_SESSION_FILES.scan),
   };
 }
 
@@ -117,5 +120,6 @@ export function batchSellerBuyerPaths(
     directory,
     state: join(directory, BATCH_SESSION_FILES.state),
     lock: join(directory, BATCH_SESSION_FILES.lock),
+    scan: join(directory, BATCH_SESSION_FILES.scan),
   };
 }

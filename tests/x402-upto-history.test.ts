@@ -93,6 +93,33 @@ void test('a proven checkpoint bounds the next scan without crossing it', async 
   );
 });
 
+void test('a checkpoint is found across pages, while an unknown checkpoint scans to the end', async () => {
+  const count = UPTO_HISTORY_LIMIT + 3;
+  const paged = chain(count);
+  const found = await createUptoChannelHistory(paged.rpc).signatures(
+    CHANNEL,
+    undefined,
+    signatureOf(1),
+  );
+  assert.equal(found.complete, true);
+  assert.equal(found.signatures.length, 22);
+  assert.equal(
+    paged.reads.filter((read) => read.call === 'signatures').length,
+    2,
+  );
+  const missing = chain(4);
+  const full = await createUptoChannelHistory(missing.rpc).signatures(
+    CHANNEL,
+    undefined,
+    signatureOf(999),
+  );
+  assert.equal(full.complete, true);
+  assert.deepEqual(
+    full.signatures,
+    [0, 1, 3].filter((index) => index < 4).map(signatureOf),
+  );
+});
+
 void test('history past the bound is incomplete', async () => {
   const history = createUptoChannelHistory(
     chain(UPTO_HISTORY_LIMIT * UPTO_HISTORY_PAGES).rpc,

@@ -15,6 +15,8 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongGenesis = false;
   let hideOriginal = false;
   let wrongFee = false;
+  let missingTransactions = false;
+  const missingTransactionIds = new Set<string>();
   let incomplete = false;
   let loseSendReply = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
@@ -113,7 +115,10 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       return {
         send: async () => {
           assert.equal(config.commitment, 'finalized');
-          const found = vm.history.transaction(id);
+          const found =
+            missingTransactions || missingTransactionIds.has(String(id))
+              ? undefined
+              : vm.history.transaction(id);
           if (!found) return null;
           if (config.encoding === 'base64') {
             const wire = vm.history.encodedTransaction(id);
@@ -154,6 +159,13 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     },
     wrongFee: (value: boolean) => {
       wrongFee = value;
+    },
+    missingTransactions: (value: boolean) => {
+      missingTransactions = value;
+    },
+    missingTransaction: (id: string, value: boolean) => {
+      if (value) missingTransactionIds.add(id);
+      else missingTransactionIds.delete(id);
     },
     incomplete: (value: boolean) => {
       incomplete = value;

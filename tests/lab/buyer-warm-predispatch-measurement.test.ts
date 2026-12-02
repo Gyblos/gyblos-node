@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -79,8 +79,6 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     if (sellerOpen) await seller.dispose();
   });
   const opened = await seller.open(payload);
-  await seller.dispose();
-  sellerOpen = false;
   const signal = () => new AbortController().signal;
   assert.equal(
     await buyer.openingRecovery?.status(signal()),
@@ -133,11 +131,66 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     'getAccountInfo',
     'getGenesisHash',
     'getEpochInfo',
+    'getTransaction',
     'getSignaturesForAddress',
-    'getTransaction',
-    'getTransaction',
     'getGenesisHash',
     'getEpochInfo',
     'getAccountInfo',
   ]);
+  const warmed = await measure('warmed-reconcile-only', async () => {
+    assert.equal(await buyerBackend.observe(opened.channelId), undefined);
+  });
+  assert.deepEqual(warmed.calls, [
+    'getGenesisHash',
+    'getEpochInfo',
+    'getTransaction',
+    'getSignaturesForAddress',
+  ]);
+  const freshObserver = batchSessionObserver({
+    ...common,
+    terms,
+    paths: buyerPaths,
+  });
+  const persisted = await measure('persisted-scan-fresh-observer', async () => {
+    assert.equal(await freshObserver.settlement(opened.channelId), undefined);
+  });
+  assert.deepEqual(persisted.calls, [
+    'getGenesisHash',
+    'getEpochInfo',
+    'getTransaction',
+    'getSignaturesForAddress',
+  ]);
+  const settled = await seller.close();
+  await seller.dispose();
+  sellerOpen = false;
+  local.missingTransaction(settled.transaction, true);
+  await assert.rejects(freshObserver.settlement(opened.channelId));
+  const restarted = batchSessionObserver({
+    ...common,
+    terms,
+    paths: buyerPaths,
+  });
+  await assert.rejects(restarted.settlement(opened.channelId));
+  local.missingTransaction(settled.transaction, false);
+  const detected = await measure('settlement-after-checkpoint', async () => {
+    assert.deepEqual(await freshObserver.settlement(opened.channelId), settled);
+  });
+  assert.deepEqual(detected.calls, [
+    'getGenesisHash',
+    'getEpochInfo',
+    'getTransaction',
+    'getSignaturesForAddress',
+    'getTransaction',
+  ]);
+  await writeFile(buyerPaths.scan, '{');
+  const corrupt = batchSessionObserver({
+    ...common,
+    terms,
+    paths: buyerPaths,
+  });
+  assert.deepEqual(await corrupt.settlement(opened.channelId), settled);
+  assert.equal(
+    (await readFile(buyerPaths.scan, 'utf8')).startsWith('{"version":1'),
+    false,
+  );
 });
