@@ -41,6 +41,7 @@ export async function gatewayProcess(t: TestContext, port: number) {
   );
   const exited = once(child, 'exit');
   let stderr = '';
+  assert.ok(child.stderr && child.stdout);
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
     stderr += chunk;
   });
@@ -53,7 +54,7 @@ export async function gatewayProcess(t: TestContext, port: number) {
   const lines = createInterface({ input: child.stdout });
   const first = await lines[Symbol.asyncIterator]().next();
   lines.close();
-  assert.equal(typeof first.value, 'string');
+  assert.ok(typeof first.value === 'string');
   const ready: unknown = JSON.parse(first.value);
   assert.ok(ready && typeof ready === 'object' && 'ok' in ready);
   return {
