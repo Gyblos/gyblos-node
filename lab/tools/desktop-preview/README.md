@@ -24,6 +24,13 @@ switch stays in the URL across reloads; other example changes last only until
 the page reloads. A copied API key is deliberately invalid. Connection examples
 can be copied from the setup guide on the Connections screen.
 
+Open `?screen=connections&remote=online` to review the Remote access proposal at
+the end of Connections. The fixture also accepts `off` (default), `starting`,
+`error` and `binary-missing`. Opening the screen never starts sharing: the
+switch asks for confirmation, then the synthetic tunnel goes from starting to
+online after a short delay. The public URL `https://example-tunnel.invalid/v1`
+is deliberately unroutable, and nothing is exposed.
+
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
 unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or

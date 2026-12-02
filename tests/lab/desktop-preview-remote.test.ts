@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { afterEach, beforeEach, test } from 'node:test';
+
+import {
+  PREVIEW,
+  PREVIEW_REMOTE,
+  PREVIEW_REMOTE_ACTION,
+} from '../../lab/tools/desktop-preview/constants';
+import { previewRemoteAccess } from '../../lab/tools/desktop-preview/remote-access';
+
+const writes: string[] = [];
+const clipboard = {
+  writeText: async (text: string) => {
+    writes.push(text);
+  },
+};
+const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+beforeEach(() => {
+  writes.length = 0;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { clipboard },
+  });
+});
+afterEach(() => {
+  if (original) Object.defineProperty(globalThis, 'navigator', original);
+});
+
+void test('remote access fixtures parse every documented state and default to off', async () => {
+  for (const state of Object.values(PREVIEW_REMOTE)) {
+    const status = await previewRemoteAccess(state).run({
+      action: PREVIEW_REMOTE_ACTION.STATUS,
+    });
+    assert.equal(status.state, state);
+    assert.equal(
+      status.url,
+      state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteUrl : null,
+    );
+  }
+  for (const requested of [null, 'on', 'ONLINE']) {
+    const status = await previewRemoteAccess(requested).run({});
+    assert.equal(status.state, PREVIEW_REMOTE.OFF);
+  }
+});
+
+void test('reading remote access status never starts sharing', async () => {
+  const bridge = previewRemoteAccess(null);
+  for (let index = 0; index < 3; index += 1)
+    assert.equal(
+      (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).state,
+      PREVIEW_REMOTE.OFF,
+    );
+  assert.deepEqual(writes, []);
+});
+
+void test('enabling starts the tunnel, goes online after the delay and stops on disable', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const bridge = previewRemoteAccess(null);
+  const starting = await bridge.run({ action: PREVIEW_REMOTE_ACTION.ENABLE });
+  assert.equal(starting.state, PREVIEW_REMOTE.STARTING);
+  assert.equal(starting.url, null);
+  context.mock.timers.tick(PREVIEW.remoteStartMs);
+  const online = await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS });
+  assert.equal(online.state, PREVIEW_REMOTE.ONLINE);
+  assert.equal(online.url, PREVIEW.remoteUrl);
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.COPY_URL });
+  assert.deepEqual(writes, [PREVIEW.remoteUrl]);
+  const off = await bridge.run({ action: PREVIEW_REMOTE_ACTION.DISABLE });
+  assert.equal(off.state, PREVIEW_REMOTE.OFF);
+  assert.equal(off.url, null);
+});
+
+void test('the starting fixture holds, errors retry and a missing helper never starts', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const starting = previewRemoteAccess(PREVIEW_REMOTE.STARTING);
+  context.mock.timers.tick(PREVIEW.remoteStartMs * 10);
+  assert.equal((await starting.run({})).state, PREVIEW_REMOTE.STARTING);
+  const failed = previewRemoteAccess(PREVIEW_REMOTE.ERROR);
+  assert.equal(
+    (await failed.run({ action: PREVIEW_REMOTE_ACTION.RETRY })).state,
+    PREVIEW_REMOTE.STARTING,
+  );
+  const missing = previewRemoteAccess(PREVIEW_REMOTE.BINARY_MISSING);
+  for (const action of Object.values(PREVIEW_REMOTE_ACTION))
+    assert.equal(
+      (await missing.run({ action })).state,
+      PREVIEW_REMOTE.BINARY_MISSING,
+    );
+  await previewRemoteAccess(PREVIEW_REMOTE.OFF).run({
+    action: PREVIEW_REMOTE_ACTION.COPY_URL,
+  });
+  assert.deepEqual(writes, []);
+});
+
+void test('the synthetic public URL is unroutable', () => {
+  assert.equal(new URL(PREVIEW.remoteUrl).protocol, 'https:');
+  assert.match(new URL(PREVIEW.remoteUrl).hostname, /\.invalid$/);
+});
+
+void test('the remote access section discloses availability, spending and privacy', async () => {
+  const keys = await readFile(
+    'lab/tools/desktop-preview/views/UsdcApiKeys.tsx.preview',
+    'utf8',
+  );
+  assert.match(keys, /window\.desktopRemoteAccess/);
+  assert.match(keys, /stops when Gyblos closes or this computer sleeps/);
+  assert.match(keys, /Anyone with this URL and an API key can spend up to/);
+  assert.match(keys, /sees the prompts/);
+  assert.match(keys, /<Switch\b/);
+  assert.doesNotMatch(
+    keys,
+    /useEffect\([^;]*PREVIEW_REMOTE_ACTION\.(ENABLE|RETRY)/,
+  );
+});

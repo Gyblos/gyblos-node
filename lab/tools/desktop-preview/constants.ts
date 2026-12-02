@@ -58,6 +58,24 @@ export const PREVIEW = {
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
+  remoteStartMs: 2500,
+  remotePollMs: 500,
+  remoteUrl: 'https://example-tunnel.invalid/v1',
+} as const;
+
+export const PREVIEW_REMOTE = {
+  OFF: 'off',
+  STARTING: 'starting',
+  ONLINE: 'online',
+  ERROR: 'error',
+  BINARY_MISSING: 'binary-missing',
+} as const;
+export const PREVIEW_REMOTE_ACTION = {
+  STATUS: 'status',
+  ENABLE: 'enable',
+  DISABLE: 'disable',
+  RETRY: 'retry',
+  COPY_URL: 'copy-url',
 } as const;
 
 export const PREVIEW_FAILURE = {

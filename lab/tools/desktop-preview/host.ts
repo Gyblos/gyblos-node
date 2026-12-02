@@ -49,6 +49,7 @@ import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
 import { createPaypalPreview } from './paypal';
+import { previewRemoteAccess } from './remote-access';
 import { previewDesktopCatalog } from './seller-listings';
 
 export function createPreviewHost(
@@ -392,6 +393,7 @@ export function createPreviewHost(
     desktopX402,
     previewAccountBudget: { current: accountBudget, baseline: accountBudget() },
     desktopUsdcApiKeys,
+    desktopRemoteAccess: previewRemoteAccess(query.get('remote')),
     ...createPaypalPreview(ready, answer, now, agentExamples.paypal),
   };
 }
