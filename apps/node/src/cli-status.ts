@@ -352,7 +352,14 @@ export async function statusCommand(
     );
   }
   if (verdict === STATUS_RESULTS.RUNNING) {
-    const next = nextStep(listing.listing, identity.owner, runMode(output.env));
+    const next =
+      discovery &&
+      nextStep(
+        listing.listing,
+        identity.owner,
+        runMode(output.env),
+        discovery.network,
+      );
     if (listing.listing === LISTING.LISTED)
       output.stdout('Selling: buyers can find this seller in the index.\n');
     else if (next) output.stdout(`Next: ${next}\n`);

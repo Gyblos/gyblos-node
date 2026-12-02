@@ -1,8 +1,14 @@
 // The seller's next onboarding step (register, publish, confirm the listing), shared by `gyblos seller
 // register` and `gyblos seller status` so an operator always sees what to do next.
 import { RUN_MODES, type RunMode } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
 export const FAUCET = 'https://faucet.solana.com, choose devnet';
+
+export const solFunding = (network: SolanaNetwork) =>
+  network === SOLANA_NETWORKS.DEVNET
+    ? { sol: 'devnet SOL', faucet: FAUCET }
+    : { sol: 'SOL', faucet: undefined };
 
 // config.toml is read-only inside the installer's container, so publishing is a step on the host.
 export const PUBLISH_STEP =
@@ -36,11 +42,13 @@ export function nextStep(
   listing: Listing,
   owner: string,
   mode: RunMode,
+  network: SolanaNetwork,
 ): string | undefined {
   const register = `\`${sellerCommand(mode, 'seller register')}\``;
+  const { sol, faucet } = solFunding(network);
   switch (listing) {
     case LISTING.OFF:
-      return `publish: ${PUBLISH_STEP}. If this seller is not registered yet, first run ${register} with your gyb_ invite code (the owner ${owner} pays about 0.01 devnet SOL once; ${FAUCET}).`;
+      return `publish: ${PUBLISH_STEP}. If this seller is not registered yet, first run ${register} with your gyb_ invite code (the owner ${owner} pays about 0.01 ${sol} once${faucet ? `; ${faucet}` : ''}).`;
     case LISTING.UNCHECKED:
       return `\`${sellerCommand(mode, 'seller status --online')}\` checks that the index lists this seller.`;
     case LISTING.ABSENT:

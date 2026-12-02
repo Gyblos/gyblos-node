@@ -68,7 +68,6 @@ void test('seller status names the next onboarding step only while the seller ru
     );
   }));
 
-
 void test('seller status on mainnet names the registration SOL without devnet or its faucet', () =>
   withHome(async (home) => {
     await daemonReady(home);
