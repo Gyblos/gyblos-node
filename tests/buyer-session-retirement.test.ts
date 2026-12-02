@@ -12,6 +12,7 @@ import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 import { batchQuote } from './support/batch-quote';
 
 const SINGLE = {};
+const none = async () => new Set<string>();
 const POOL = {
   session: { totalDepositAtomic: '2' },
   routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
@@ -86,28 +87,34 @@ async function run(
 
 void test('a request on a retired channel moves to a seller that already holds a usable channel before any new deposit', async () => {
   const { ports, paid } = await market(['A', 'B', 'C']);
-  const routed = retiring.refusals({}, POOL, async () => ['C']).route(ports);
+  const routed = retiring
+    .refusals({}, POOL, async () => ['C'], none)
+    .route(ports);
   assert.equal((await run(routed))?.result, 'C');
   assert.deepEqual(paid, ['A', 'C']);
 });
 
 void test('a hard pin keeps its seller and continues on a new channel', async () => {
   const { ports, paid } = await market(['A', 'B']);
-  const routed = retiring.refusals({}, SINGLE, async () => ['B']).route(ports);
+  const routed = retiring
+    .refusals({}, SINGLE, async () => ['B'], none)
+    .route(ports);
   assert.deepEqual(await run(routed, 'A'), { result: 'A', refused: false });
   assert.deepEqual(paid, ['A', 'A']);
 });
 
 void test('a soft pool pin falls back to another seller after a retirement', async () => {
   const { ports, paid } = await market(['A', 'B']);
-  const routed = retiring.refusals({}, POOL, async () => []).route(ports);
+  const routed = retiring.refusals({}, POOL, async () => [], none).route(ports);
   assert.equal((await run(routed, 'A'))?.result, 'B');
   assert.deepEqual(paid, ['A', 'B']);
 });
 
 void test('with no other seller the request continues with the same seller on a new channel', async () => {
   const { ports, paid } = await market(['A']);
-  const routed = retiring.refusals({}, SINGLE, async () => []).route(ports);
+  const routed = retiring
+    .refusals({}, SINGLE, async () => [], none)
+    .route(ports);
   assert.equal((await run(routed))?.result, 'A');
   assert.deepEqual(paid, ['A', 'A']);
 });
@@ -115,7 +122,7 @@ void test('with no other seller the request continues with the same seller on a 
 void test('an unrelated failure is never turned into another seller attempt', async () => {
   const { ports, selections } = await market(['A', 'B'], { refused: [] });
   const routed = retiring
-    .refusals({}, SINGLE, async () => ['B'])
+    .refusals({}, SINGLE, async () => ['B'], none)
     .route({
       ...ports,
       paid: async () => {
@@ -172,7 +179,7 @@ void test('a seller that settled early is deprioritized but still used when it i
   ] as const) {
     const { ports } = await market(['A', 'B'], { refused: [] });
     const routed = retiring
-      .refusals(state, config, async () => [])
+      .refusals(state, config, async () => [], none)
       .route(ports);
     assert.equal((await run(routed, pinnedNodeId))?.result, expected);
   }
@@ -182,7 +189,7 @@ void test('a seller that settled early is deprioritized but still used when it i
   ] as const) {
     const { ports } = await market(['A', 'B'], { failures, refused: [] });
     const routed = retiring
-      .refusals(state, SINGLE, async () => [])
+      .refusals(state, SINGLE, async () => [], none)
       .route(ports);
     assert.equal((await run(routed))?.result, expected);
   }
@@ -225,6 +232,7 @@ void test('a channel found settled early during the final reuse check refuses th
     async (_quote: typeof quote, current: AbortSignal) => {
       await read(paths, terms, 'channel', current);
     },
+    async () => undefined,
   );
   await assert.rejects(
     checkReusableChannel(quote, signal),
@@ -238,7 +246,7 @@ void test('a channel found settled early during the final reuse check refuses th
 
 void test('a soft pool pin with no funded alternative still moves away from the configured pin', async () => {
   const { ports, paid } = await market(['A', 'B'], { configPin: 'A' });
-  const routed = retiring.refusals({}, POOL, async () => []).route(ports);
+  const routed = retiring.refusals({}, POOL, async () => [], none).route(ports);
   assert.equal((await run(routed, 'A'))?.result, 'B');
   assert.deepEqual(paid, ['A', 'B']);
 });
@@ -256,7 +264,9 @@ void test('a pool retirement never moves to a pricier seller unless higher-price
         allowHigherPriceFallback,
       }),
     };
-    const routed = retiring.refusals({}, config, async () => []).route(ports);
+    const routed = retiring
+      .refusals({}, config, async () => [], none)
+      .route(ports);
     assert.equal((await run(routed))?.result, expected);
   }
 });
@@ -379,5 +389,37 @@ void test('the final reuse check refuses a channel already retired even when its
     (error) =>
       error instanceof UnsentSellerChoiceError &&
       error.code === SESSION_CODES.STATUS_UNKNOWN,
+  );
+});
+
+void test('a seller whose first replacement is still unfunded stays selectable until that replacement is funded', async (t) => {
+  const { renewBatchSession } =
+    await import('@gyblos/payments-upto/batch-session');
+  const { sessionRig } = await import('./support/batch-session');
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  await rig.open();
+  await rig.serve(1, '40');
+  const channelId = rig.buyer.snapshot().channelId!;
+  await rig.buyer.dispose();
+  await renewBatchSession({
+    paths: rig.buyerOptions.paths,
+    expectedChannelId: channelId,
+    terms: {
+      ...rig.terms,
+      depositAtomic: '960',
+      expiresAt: rig.terms.expiresAt + 1,
+    },
+    now: rig.now,
+    observe: async () => assert.fail('a retired channel is not observed'),
+    totalBudgetAtomic: '1000',
+    retire: true,
+  });
+  const environment = { GYBLOS_HOME: rig.root };
+  const state: retiring.RetirementState = {};
+  await retire(state, rig.terms.sellerNodeId, channelId);
+  assert.deepEqual(
+    [...(await retiring.journalExcluded(state, environment))],
+    [],
   );
 });

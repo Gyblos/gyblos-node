@@ -1,4 +1,5 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   batchPoolPathsIn,
   batchSessionPathsIn,
@@ -107,9 +108,9 @@ export function check<
       throw new RetiredSellerChannel(quote.offer.nodeId);
   };
 }
-function singleJournal() {
+function singleJournal(environment: HomeEnvironment = process.env) {
   return inspectBatchSession(
-    batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
+    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
   ).catch(() => undefined);
 }
 async function storedChannel(nodeId: string) {
@@ -123,8 +124,11 @@ async function storedChannel(nodeId: string) {
     ? stored.snapshot.channelId
     : undefined;
 }
-async function journalExcluded(state: RetirementState) {
-  const stored = await singleJournal();
+export async function journalExcluded(
+  state: RetirementState,
+  environment: HomeEnvironment = process.env,
+) {
+  const stored = await singleJournal(environment);
   const channelId = stored?.snapshot.channelId;
   return new Set(
     (stored?.retiredSellerNodeIds ?? []).filter(
