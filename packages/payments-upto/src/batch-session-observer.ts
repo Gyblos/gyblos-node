@@ -24,6 +24,7 @@ import {
   settlementShares,
 } from '@gyblos/protocol/payment-binding';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
@@ -313,7 +314,14 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         if (String(found.settlement.settled) !== '0') state.advanced = key;
         if (
           (cold || state.advanced === key) &&
-          (await settlement(state, current))
+          (await settlement(state, current).catch((error: unknown) => {
+            if (
+              state.advanced !== key ||
+              !(error instanceof PaymentSessionError) ||
+              error.code !== SESSION_CODES.UNVERIFIED
+            )
+              throw error;
+          }))
         )
           return SESSION_STATES.CLOSED;
         if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
