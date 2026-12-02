@@ -442,10 +442,8 @@ of that exact identity, capped or not. `variant` or `quantization` without
 value that is not a protocol identifier (at most 128 characters of ASCII
 alphanumerics and `.`, `_`, `:`, `-` in slash-separated segments). The lookup is
 a day-route exception: window queries (`start`/`end`) reject the extra
-parameters. Reads spend their own per-address budget (`COLLECTOR_READ_LIMITER`,
-120 per minute). A successful answer is `Cache-Control: public, max-age=300` and
-the Worker keeps it in the edge cache, keyed by URL, so repeated reads cost no
-database query; errors are never cached.
+parameters. Exact reads share the leaderboard's per-address budget and edge
+caching.
 
 Every daily aggregate answer has `from`, `to`, `formulaVersion` (the version
 every row in the answer was computed with, or `null` when there is no data or a

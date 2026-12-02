@@ -83,7 +83,11 @@ descartan. La subida nunca retrasa ni bloquea una respuesta.
 
 **Qué es público.** El recolector guarda los recibos en privado y solo publica agregados: totales diarios
 de la red, por modelo y por vendedor, identificados por NodeId. Usa tu dirección IP para limitar la tasa
-de solicitudes y no la guarda.
+de solicitudes y no la guarda. Los totales por modelo se publican como una tabla de los 100 modelos más
+usados del período pedido, y para una identidad exacta (modelo, variante y cuantización) a pedido: una
+consulta exacta devuelve las filas de esa identidad aunque nunca hayan entrado en la tabla, así que los
+totales de cualquier modelo reportado alguna vez en un recibo válido son públicos, por pocas que sean
+sus solicitudes.
 
 Esos mismos totales de la red, por modelo y por vendedor (solicitudes, resultados, tokens, latencia del
 vendedor, y los montos autorizados y comisiones de las solicitudes de pago) se publican también por hora
