@@ -120,7 +120,7 @@ None of these needs a funded wallet, engine or Docker. `gate:*`, funding, identi
 
 - Windows, macOS and Linux get the same features. Close a platform gap (for example payment-folder permissions on Windows) instead of shipping less on one platform.
 - Payment sessions default to a 1 USDC deposit (`1000000` atomic) and a 1-hour lifetime (`3600000` ms).
-- Keep `telemetry-file`, `telemetry-otel` and PayPal unless the founder approves removing them.
+- Keep `telemetry-file` and `telemetry-otel` unless the founder approves removing them.
 
 ## Public decisions and internal vault
 
