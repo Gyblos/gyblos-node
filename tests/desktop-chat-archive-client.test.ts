@@ -6,6 +6,7 @@ import { ChatArchiveClient } from '@gyblos/desktop/chat-archive-client';
 import {
   CHAT_STORAGE,
   CHAT_STORAGE_STATE,
+  parseChatArchive,
   projectChatArchive,
   type ChatArchiveState,
 } from '@gyblos/desktop/chat-archive-model';
@@ -126,4 +127,53 @@ void test('a reader preserves history with unsupported turn metadata', async () 
   );
   await store.close();
   assert.equal(await storage.read(), bytes);
+});
+
+void test('a mixed archive drops legacy PayPal messages and keeps saving', async () => {
+  const archive = projectChatArchive(conversation().getSnapshot())!;
+  const session = archive.sessions[0]!;
+  const mixed = {
+    ...archive,
+    sessions: [
+      {
+        ...session,
+        messages: [
+          ...session.messages,
+          {
+            ...session.messages[0]!,
+            id: 'legacy-user',
+            paymentMethod: 'paypal-sandbox',
+          },
+          {
+            ...session.messages[1]!,
+            id: 'legacy-assistant',
+            paymentMethod: 'paypal-sandbox',
+          },
+        ],
+      },
+    ],
+  };
+  const parsed = parseChatArchive(mixed);
+  assert.equal(parsed?.sessions[0]?.messages.length, session.messages.length);
+  assert.equal(parsed?.sessions[0]?.draft, 'Unsent draft');
+  const storage = files();
+  await storage.write(JSON.stringify(mixed));
+  const store = new ChatArchiveStore(storage);
+  const loaded = await store.load();
+  assert.equal(loaded.available, true);
+  assert.equal(
+    loaded.archive?.sessions[0]?.messages.length,
+    session.messages.length,
+  );
+  assert.equal(
+    store.save({
+      generation: loaded.generation,
+      sequence: 1,
+      archive: projectChatArchive(conversation().getSnapshot()),
+    }).available,
+    true,
+  );
+  await store.settled();
+  assert.equal(store.status().savedSequence, 1);
+  await store.close();
 });

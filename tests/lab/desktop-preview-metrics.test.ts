@@ -123,6 +123,18 @@ void test('Payments presents three spending metrics and shows the wallet address
   assert.equal(view.match(/<StatCard\b/g)?.length, 3);
 });
 
+void test('token changes require a fully measured previous period', async () => {
+  const { transformBrand } =
+    await import('../../lab/tools/desktop-preview/brand-build');
+  const file = 'apps/desktop/src/ui/ActivitySessions.tsx';
+  const source = await readFile(file, 'utf8');
+  const guard =
+    /previous\.measured === previous\.Chat &&\s*totals\.measured === count\s*\?\s*previous\.tokens/;
+  assert.match(source, guard);
+  const view = transformBrand(source, file, 'apps/desktop') ?? source;
+  assert.match(view, guard);
+});
+
 void test('metric changes distinguish unchanged readings from missing comparisons', async () => {
   const { usageChange } = await import('../../lab/tools/desktop-preview/usage');
   assert.equal(usageChange(0, 0), 0);

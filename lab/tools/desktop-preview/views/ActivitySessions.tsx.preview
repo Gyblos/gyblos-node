@@ -59,7 +59,7 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
       <StatGrid>
         <StatCard label="Tokens used" help="Input and output tokens across chats in the selected period." icon={Stack} {...measuredMetric(chatAvailable,
           count && !totals.measured ? null : totals.tokens,
-          previous && totals.measured === count
+          previous && previous.measured === previous.Chat && totals.measured === count
             ? previous.tokens : null)} />
         <StatCard label="Chat requests" help="Replies requested from the desktop chat in the selected period." icon={ChatCircle}
           {...measuredMetric(chatAvailable, totals.Chat, previous?.Chat ?? null)} />

@@ -90,6 +90,15 @@ function parseModel(value: unknown): Omit<ChatModel, 'image'> | null {
     ? { id: item.id, name: item.name, free: item.free }
     : null;
 }
+const LEGACY_PAYPAL_METHOD = 'paypal-sandbox';
+function legacyPaypalMessage(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'paymentMethod' in value &&
+    value.paymentMethod === LEGACY_PAYPAL_METHOD
+  );
+}
 function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
     value,
@@ -177,6 +186,7 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     return null;
   const messages: ArchivedMessage[] = [];
   for (const value of item.messages) {
+    if (legacyPaypalMessage(value)) continue;
     const message = parseMessage(value);
     if (!message || messages.some((entry) => entry.id === message.id))
       return null;

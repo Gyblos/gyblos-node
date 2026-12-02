@@ -128,7 +128,11 @@ export function ActivitySessions({
             {...measuredMetric(
               chatAvailable,
               count && !totals.measured ? null : totals.tokens,
-              previous && totals.measured === count ? previous.tokens : null,
+              previous &&
+                previous.measured === previous.Chat &&
+                totals.measured === count
+                ? previous.tokens
+                : null,
             )}
           />
           <StatCard
