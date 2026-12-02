@@ -9,8 +9,9 @@ import test from 'node:test';
 
 import { GATEWAY_REQUEST_BACKSTOP_MS } from '@gyblos/buyer/gateway-constants';
 import { run } from '@gyblos/node-app/buyer-gateway-cli';
+import { BUYER_GATEWAY_SERVICE } from '@gyblos/node-app/buyer-gateway-service-constants';
 import type { ServiceSystem } from '@gyblos/node-app/cli-service';
-import * as constants from '@gyblos/node-app/constants';
+import { SERVICE_KINDS } from '@gyblos/node-app/constants';
 import { servicePlan } from '@gyblos/node-app/service';
 import { defaultStatusSystem } from '@gyblos/node-app/status-system';
 
@@ -188,7 +189,7 @@ void test('gateway scheduled task runs its own supervisor at user logon', () => 
   const home = 'C:\\Users\\ana';
   const plan = servicePlan(
     {
-      kind: constants.SERVICE_KINDS.SCHEDULED_TASK,
+      kind: SERVICE_KINDS.SCHEDULED_TASK,
       accountHome: home,
       home,
       uid: -1,
@@ -202,7 +203,7 @@ void test('gateway scheduled task runs its own supervisor at user logon', () => 
       memoryMax: '3G',
       cpuQuota: '100%',
     },
-    constants.BUYER_GATEWAY_SERVICE,
+    BUYER_GATEWAY_SERVICE,
   );
   const task = plan.enable[0]?.[3];
   assert.match(task ?? '', /^Gyblos\\BuyerGateway-[a-f0-9]{16}$/);

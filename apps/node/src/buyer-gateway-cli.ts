@@ -21,12 +21,9 @@ import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
+import { BUYER_GATEWAY_SERVICE } from './buyer-gateway-service-constants';
 import type { ServiceSystem } from './cli-service';
-import {
-  BUYER_GATEWAY_SERVICE,
-  SERVICE_COMMANDS,
-  SERVICE_STATES,
-} from './constants';
+import { SERVICE_COMMANDS, SERVICE_STATES } from './constants';
 import { ServiceError } from './service';
 import {
   defaultStatusSystem,
@@ -141,7 +138,7 @@ async function start(
   try {
     const settings = flags.managed
       ? await (
-          await import('./service-gateway')
+          await import('./buyer-gateway-service')
         ).managedGatewaySettings(
           homeLayout(io.environment).files.gatewayEnvironment,
         )
@@ -283,7 +280,7 @@ async function commandLine(
     }
     const { defaultServiceSystem, serviceCommand } =
       await import('./cli-service');
-    const { GATEWAY_SERVICE_PROFILE } = await import('./service-gateway');
+    const { GATEWAY_SERVICE_PROFILE } = await import('./buyer-gateway-service');
     return (
       (await serviceCommand(
         action,

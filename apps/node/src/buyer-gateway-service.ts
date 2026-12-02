@@ -11,12 +11,9 @@ import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
 import { PROBE_OUTCOMES, probeUpstream } from '@gyblos/buyer/gateway-upstream';
 import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
 
+import { BUYER_GATEWAY_SERVICE } from './buyer-gateway-service-constants';
 import type { ServiceProfile } from './cli-service';
-import {
-  BUYER_GATEWAY_SERVICE,
-  GATEWAY_SERVICE_ENV,
-  SERVICE_ERRORS,
-} from './constants';
+import { GATEWAY_SERVICE_ENV, SERVICE_ERRORS } from './constants';
 import { defaultMemoryMax, ServiceError } from './service';
 import { readEnvironmentFile } from './service-environment';
 import { SELLER_SERVICE_PROFILE } from './service-seller';
