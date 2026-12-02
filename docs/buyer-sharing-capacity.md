@@ -53,7 +53,8 @@ one or two are actively running an agent at the same time. Operators who share
 should run the multi-seller pool (`totalDepositAtomic`) so that two requests can
 run at once and Desktop Chat stops competing with keys for one channel (#659).
 The gateway documentation states this envelope, and the edge's limits (two
-in-flight requests per key, four for the edge) are sized to it
+in-flight requests per key, three for the edge, which keeps the buyer's fourth
+slot for the owner) are sized to it
 ([buyer gateway](buyer-gateway.md#control-table)).
 
 Anything beyond that envelope (teams, many agents, public service) is not a
