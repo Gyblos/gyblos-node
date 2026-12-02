@@ -128,6 +128,14 @@ export const BUYER_WITHDRAW = {
   // When a failed channel is worth trying again.
   failedRetrySeconds: 30,
 } as const;
+export const WITHDRAW_PHASES = {
+  POOL: 'pool',
+  OPENING: 'opening',
+  OBSERVATION: 'observation',
+  WITHDRAWAL: 'withdrawal',
+} as const;
+export type WithdrawPhase =
+  (typeof WITHDRAW_PHASES)[keyof typeof WITHDRAW_PHASES];
 
 // Bound the SDK opening far below the journal capacity; use the SDK's Solana packet limit.
 export const BATCH_OPENING_LIMITS = {
