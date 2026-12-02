@@ -625,8 +625,11 @@ It has the ordinary rate limits but is never locked out, so one client in it
 cannot lock out the others. Keys the buyer has not accepted draw on its
 unauthenticated bucket, so guessing keys cannot drain the authenticated address
 rate that verified keys use. Verified keys inside it are separated by their
-per-key limits but share that address rate; this residual is accepted, and an
-operator whose front sends the identity header avoids it.
+per-key limits but share that address rate. Its unauthenticated bucket is shared
+too, so a client sending random keys can use up those tokens and delay the first
+requests of a legitimate key that is new or whose state expired, until the key
+is verified again. Both residuals are accepted, and an operator whose front
+sends the identity header avoids them.
 
 Forwarding headers are read for identity only and never forwarded upstream.
 
@@ -726,11 +729,18 @@ the buyer's own constants:
 
 That is about 1,751 s. The implementation defines it as one named constant
 composed from those constants, never a literal, with a test that it stays above
-their sum. The backstop exists only for a buyer that stops responding: for a
-paid request the buyer always ends the request first, with its coded answer and
-exact accounting. A free stream that keeps producing text refreshes the buyer's
-idle timers indefinitely and can reach the backstop; cutting it creates no
-payment obligation, so that is accepted.
+their sum. The backstop exists for a buyer that stops responding: for a paid
+request served by a single dispatch to a seller that behaves honestly, the buyer
+ends the request first, with its coded answer and exact accounting. This is not
+an absolute guarantee. When a seller refuses as busy after the buyer started
+sending, and the buyer proves the request was never sent, the buyer waits or
+fails over to another seller (`packages/node/src/buyer-routing.ts`, `attempt`),
+which starts the pre-dispatch window again. Repeated busy refusals can therefore
+take a request past the backstop, which then cuts it and can put the ledger
+under review. That case is accepted as rare: it needs several sellers refusing
+in turn near the end of their limits. A free stream that keeps producing text
+refreshes the buyer's idle timers indefinitely and can reach the backstop;
+cutting it creates no payment obligation, so that is accepted.
 
 ## Part 3: Verification, control plane and responses
 
@@ -1057,12 +1067,14 @@ PR that adds this page:
    `gyblos_payment.transaction`): whether the buyer-side minimization must land
    before the merge to `develop` (recommended) or the disclosure is accepted.
 4. **Control defaults** in the [control table](#control-table), which are
-   conservative and adjustable only by release. Two carry a cost the founder
+   conservative and adjustable only by release. Three carry a cost the founder
    accepts with them: the edge admits three inference requests at once, one
-   fewer than the buyer, so the owner always keeps a slot; and a remote client
+   fewer than the buyer, so the owner always keeps a slot; a remote client
    cannot cancel a dispatched request, because the edge reads it to its end and
    discards it ([T10](#threats-and-decisions)), so a key pays for output nobody
-   receives.
+   receives; and the shutdown drain is bounded only by the request backstop
+   (about 1,751 s), so a graceful stop can take about 29 minutes in the worst
+   case, during which the gateway cannot serve again.
 
 ## Consistency with the implementation issues
 
@@ -1095,7 +1107,9 @@ this page decides:
 - **#846, timeouts:** no edge idle timer on streams. A single total request
   backstop (`PAID_BUYER_HTTP_MS` plus `CHAT_TURN_TIMEOUT_MS` plus 60 seconds,
   about 1,751 s) sits above the buyer's bounds for a queued and dispatched paid
-  request, so the edge never cuts a paid request the buyer is still serving.
+  request, so in a single dispatch the edge does not cut a paid request the
+  buyer is still serving; busy failover that restarts the pre-dispatch window
+  can exceed it.
 - **#846, request bodies:** buffered and size-checked but not parsed or
   validated as JSON; the buyer validates bodies and answers in each route's
   error shape.
