@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import test, { afterEach, mock } from 'node:test';
+
+import { COLLECTOR_URLS } from '@gyblos/config/collector';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import {
+  DEVNET,
+  DEVNET_USDC,
+  MAINNET,
+  MAINNET_USDC,
+} from '@gyblos/config/network';
+import { getTransactionTable } from '@gyblos/explorer/chain-txs';
+import { getCompleteDays } from '@gyblos/explorer/collector';
+import {
+  explorerAddressUrl,
+  explorerTxUrl,
+  mainnetOpen,
+  NETWORKS,
+  refreshedNetworks,
+  requestedNetwork,
+} from '@gyblos/explorer/config';
+import { DISCOVERY, NETWORK } from '@gyblos/explorer/constants';
+import {
+  loadSnapshot,
+  refreshDiscovery,
+} from '@gyblos/explorer/discovery-snapshot';
+import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
+import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
+import { readQuery } from '@gyblos/explorer/paging';
+import { V2_PRICING } from '@gyblos/protocol/constants';
+
+import { fakeIndex, fakeKv } from './support/explorer-discovery';
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  mock.restoreAll();
+});
+
+function recordHosts() {
+  const hosts: string[] = [];
+  const answer = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    hosts.push(new URL(String(input)).host);
+    return answer(input, init);
+  }) as typeof fetch;
+  return hosts;
+}
+
+const host = (url: string) => new URL(url).host;
+
+void test('each network reads its own discovery index and collector, and devnet keeps its snapshot key', () => {
+  assert.deepEqual(
+    Object.values(NETWORKS).map((network) => [
+      network.id,
+      network.discoveryUrl,
+      network.collectorUrl,
+      network.caip2,
+      network.usdc,
+    ]),
+    [
+      [
+        'devnet',
+        DISCOVERY_INDEX_URLS.devnet,
+        COLLECTOR_URLS.devnet,
+        DEVNET,
+        DEVNET_USDC,
+      ],
+      [
+        'mainnet',
+        DISCOVERY_INDEX_URLS.mainnet,
+        COLLECTOR_URLS.mainnet,
+        MAINNET,
+        MAINNET_USDC,
+      ],
+    ],
+  );
+  assert.equal(NETWORKS.devnet.storedKey, DISCOVERY.storedKey);
+  assert.notEqual(NETWORKS.mainnet.storedKey, NETWORKS.devnet.storedKey);
+});
+
+void test('mainnet is offered only when EXPLORER_MAINNET is on, and is then the default', () => {
+  assert.equal(NETWORK.mainnetVariable, 'EXPLORER_MAINNET');
+  for (const value of [undefined, '', 'off', 'true', '1', 'ON'])
+    assert.equal(mainnetOpen(value), false, String(value));
+  assert.equal(mainnetOpen('on'), true);
+  for (const cookie of [undefined, 'devnet', 'mainnet'])
+    assert.equal(requestedNetwork(cookie, false), NETWORKS.devnet);
+  for (const cookie of [undefined, 'mainnet', 'testnet', 'DEVNET'])
+    assert.equal(requestedNetwork(cookie, true), NETWORKS.mainnet);
+  assert.equal(requestedNetwork('devnet', true), NETWORKS.devnet);
+  assert.deepEqual(refreshedNetworks(false), [NETWORKS.devnet]);
+  assert.deepEqual(refreshedNetworks(true), [
+    NETWORKS.devnet,
+    NETWORKS.mainnet,
+  ]);
+});
+
+void test('Solana Explorer links name the devnet cluster only on devnet', () => {
+  assert.equal(
+    explorerTxUrl('sig', NETWORKS.devnet),
+    'https://explorer.solana.com/tx/sig?cluster=devnet',
+  );
+  assert.equal(
+    explorerTxUrl('sig', NETWORKS.mainnet),
+    'https://explorer.solana.com/tx/sig',
+  );
+  assert.equal(
+    explorerAddressUrl('addr', NETWORKS.devnet),
+    'https://explorer.solana.com/address/addr?cluster=devnet',
+  );
+  assert.equal(
+    explorerAddressUrl('addr', NETWORKS.mainnet),
+    'https://explorer.solana.com/address/addr',
+  );
+});
+
+void test('a mainnet discovery run reads the mainnet index into its own snapshot, apart from devnet', async () => {
+  const { kv, stored } = fakeKv();
+  fakeIndex({ models: { a: ['n1'] } });
+  const hosts = recordHosts();
+  await refreshDiscovery(kv, () => 1000, NETWORKS.mainnet);
+  assert.deepEqual(
+    [...new Set(hosts)],
+    [host(NETWORKS.mainnet.discoveryUrl)],
+  );
+  assert.deepEqual([...stored.keys()], [NETWORKS.mainnet.storedKey]);
+  assert.equal(
+    (await loadSnapshot(kv, 1000, NETWORKS.mainnet)).sellers.length,
+    1,
+  );
+  assert.equal(
+    (await loadSnapshot(kv, 1001, NETWORKS.devnet)).sellers.length,
+    0,
+  );
+  assert.equal(
+    (await loadSnapshot(kv, 1002, NETWORKS.mainnet)).sellers.length,
+    1,
+  );
+});
+
+void test('mainnet reads go to the mainnet collector and index, and keep only mainnet USDC prices', async () => {
+  const now = Date.UTC(2026, 11, 10);
+  mock.method(Date, 'now', () => now);
+  const hosts: string[] = [];
+  let answer: unknown = {};
+  globalThis.fetch = ((input: string | URL | Request) => {
+    hosts.push(new URL(String(input)).host);
+    return Promise.resolve(Response.json(answer));
+  }) as typeof fetch;
+
+  await getCompleteDays(7, false, NETWORKS.mainnet);
+  await getTransactionTable(readQuery({}), null, NETWORKS.mainnet);
+  await getSellersOnlineHistory(now, 'UTC', NETWORKS.mainnet);
+  assert.deepEqual(
+    [...new Set(hosts)],
+    [host(NETWORKS.mainnet.collectorUrl), host(NETWORKS.mainnet.discoveryUrl)],
+  );
+
+  const model = { modelId: 'lab/model', variant: null, quantization: null };
+  const priced = (network: string, asset: string, contextTokens: number) => ({
+    ...model,
+    contextTokens,
+    pricing: {
+      network,
+      asset,
+      unit: V2_PRICING.unit,
+      inputAtomicPerMtok: '1',
+      outputAtomicPerMtok: '2',
+    },
+  });
+  const day = 86_400_000;
+  answer = {
+    model: model.modelId,
+    generatedAt: now,
+    from: now - 7 * day,
+    days: 7,
+    truncated: false,
+    periods: [
+      {
+        nodeId: 'a'.repeat(64),
+        startedAt: now - day,
+        expiresAt: now + day,
+        endedAt: null,
+        offers: [
+          priced(MAINNET, MAINNET_USDC, 1024),
+          priced(DEVNET, DEVNET_USDC, 2048),
+          priced(MAINNET, DEVNET_USDC, 4096),
+        ],
+      },
+    ],
+  };
+  hosts.length = 0;
+  const history = await getOfferPriceHistory(
+    { model, days: 7 },
+    NETWORKS.mainnet,
+  );
+  assert.deepEqual(hosts, [host(NETWORKS.mainnet.discoveryUrl)]);
+  assert.equal(history.error, false);
+  assert.deepEqual(
+    history.series.map((series) => series.contextTokens),
+    [1024],
+  );
+});
