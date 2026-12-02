@@ -31,7 +31,7 @@ import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import { newSessionTerms, replacementTerms } from './session-policy';
 
-export function retiredChannel<Remote extends BatchDestination>(
+function retiredChannel<Remote extends BatchDestination>(
   options: State<Remote>['options'],
   opened: Current<Remote>,
 ) {
