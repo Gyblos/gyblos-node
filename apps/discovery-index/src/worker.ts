@@ -3,6 +3,11 @@
 // the scheduled GitHub claim recheck. Development relaxations are never enabled here; nothing runs on import.
 import type { ExecutionContext } from 'hono';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  MAINNET_IDENTITY_REGISTRY,
+} from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
 
@@ -14,6 +19,7 @@ import {
 import {
   DISCOVERY_DB_BINDING,
   DISCOVERY_LIMITERS,
+  DISCOVERY_NETWORK_BINDING,
   DISCOVERY_PUBLISH_ALLOWLIST_BINDING,
   DISCOVERY_SOLANA_RPC_BINDING,
   GITHUB_RECHECK_FAILED,
@@ -91,12 +97,23 @@ export function edgeFetch(
 }
 
 // The 8004 registry through the RPC secret; a missing or refused URL leaves registrations at 503.
+function networkRegistry(bindings: unknown) {
+  const network =
+    binding(bindings, DISCOVERY_NETWORK_BINDING) ?? SOLANA_NETWORKS.DEVNET;
+  if (network === SOLANA_NETWORKS.DEVNET) return DEVNET_IDENTITY_REGISTRY;
+  if (network === SOLANA_NETWORKS.MAINNET) return MAINNET_IDENTITY_REGISTRY;
+  return undefined;
+}
+
 function registryOf(bindings: unknown): RegistryReader | undefined {
   const url = binding(bindings, DISCOVERY_SOLANA_RPC_BINDING);
-  if (typeof url !== 'string') return undefined;
+  const registry = networkRegistry(bindings);
+  if (typeof url !== 'string' || !registry) return undefined;
   try {
     const rpc = createIdentityResolutionRpc(url, { fetch: edgeFetch() });
-    return { lookup: (nodeId) => readRegistryIdentity(rpc, nodeId) };
+    return {
+      lookup: (nodeId) => readRegistryIdentity(rpc, nodeId, { registry }),
+    };
   } catch {
     return undefined;
   }

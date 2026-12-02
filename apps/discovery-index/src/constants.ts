@@ -183,6 +183,8 @@ export const PUBLISH_MODES = {
 // belongs in the URL path (query strings are refused). Missing, /v1/registrations answers 503.
 export const DISCOVERY_SOLANA_RPC_BINDING = 'DISCOVERY_SOLANA_RPC_URL';
 
+export const DISCOVERY_NETWORK_BINDING = 'DISCOVERY_NETWORK';
+
 // Beta invites (vault: 20 Decisions/Alta de vendedores.md §2). The code is the prefix and 26 base32
 // characters (128 random bits); only its SHA-256 is stored.
 const INVITE_PREFIX = 'gyb_';
