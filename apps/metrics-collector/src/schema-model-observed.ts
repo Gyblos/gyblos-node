@@ -1,6 +1,7 @@
 // Owns the typed per-model observations table, matching migrations/0007 exactly (the schema test
 // compares them). These declarations perform no I/O.
 import {
+  index,
   integer,
   primaryKey,
   sqliteTable,
@@ -30,5 +31,12 @@ export const aggModelObservedDaily = sqliteTable(
         table.paid,
       ],
     }),
+    index('collector_agg_model_observed_daily_by_model').on(
+      table.modelId,
+      table.variant,
+      table.quantization,
+      table.day,
+      table.paid,
+    ),
   ],
 );

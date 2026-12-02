@@ -82,7 +82,10 @@ pending wait on disk for the next start; observations not sent by then are dropp
 
 **What is public.** The collector keeps the raw receipts private and publishes aggregates only: network,
 model and per-seller daily totals, keyed by NodeId. It uses your IP address for rate limiting and does
-not store it.
+not store it. Model totals are published as a leaderboard of the 100 most used models in the requested
+range, and for one exact identity (model, variant and quantization) on demand: an exact query answers
+that identity's rows even when they never made the leaderboard, so the totals of any model ever reported
+in a valid receipt are public, however few its requests.
 
 The same network, model and per-seller totals (requests, outcomes, tokens, seller latency, and the
 authorized amounts and fees of paid requests) are also published per UTC hour, including the hour in
