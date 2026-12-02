@@ -1,9 +1,10 @@
 # Known limitations
 
-Gyblos Node is experimental and not audited. It runs on devnet; mainnet is
-accepted in configuration for a seller pilot that is not open yet. This page
-lists what it does **not** do or has not proven. Use isolated, generated devnet
-keys only; never import mainnet keys.
+Gyblos Node is experimental and not audited. It runs on devnet. A mainnet pilot
+opens on 2026-12-09 for approved sellers, with at most 1 USDC per payment
+channel, and `gyblos buyer` can be set up for mainnet. This page lists what it
+does **not** do or has not proven. Use isolated, generated devnet keys only;
+never import mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 
@@ -15,9 +16,9 @@ Each bullet states one limit and its effect. The linked page owns the details.
 - Docker NAT-direct connections did not pass the lab check. A relay session with
   inbound UDP blocked did complete paid calls. Hotspot/CGNAT, wider NAT coverage
   and a direct-to-relay switch during a session are untested.
-- Mainnet buyers, MPP, mobile apps, reputation, penalties and decentralized
-  seller discovery are not implemented. The mainnet discovery index is
-  implemented but not deployed until the mainnet pilot opens.
+- Mainnet buyers in the desktop app, MPP, mobile apps, reputation, penalties and
+  decentralized seller discovery are not implemented. The mainnet discovery
+  index is implemented but not deployed until the mainnet pilot opens.
 
 ## Payments and recovery
 
