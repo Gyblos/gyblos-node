@@ -7,7 +7,6 @@
   "exports": {
     "./funding-model": "./src/funding/model.ts",
     "./pilot-funding": "./src/pilot-funding.ts",
-    "./recovery-model": "./src/recovery-model.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./usdc-api-model": "./src/usdc-api-model.ts",
