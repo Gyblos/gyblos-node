@@ -40,9 +40,10 @@ NodeId.
 
 <Callout type="warn" title="Check where your invite goes">
   The command sends your invite to `discovery.url` in `config.toml`, or to
-  `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default is
-  `https://discovery.gyblos.com/v1`. If you changed either, make sure you trust
-  that destination before you register.
+  `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default follows
+  `node.network`: `https://discovery.gyblos.com/v1` on devnet and
+  `https://discovery-mainnet.gyblos.com/v1` on mainnet. If you changed either,
+  make sure you trust that destination before you register.
 </Callout>
 
 ### Enrollment on Solana [#complete-solana-enrollment-if-requested]

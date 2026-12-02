@@ -239,7 +239,7 @@ export function parseBuyerSelectionConfig(
     const discovery =
       row.discovery === undefined
         ? undefined
-        : parseBuyerDiscoveryConfig(row.discovery);
+        : parseBuyerDiscoveryConfig(row.discovery, request.network);
     // Open discovery trusts no index claim: every seller it adds must prove a registered identity, so it
     // needs `identity`, and it may then start with no configured seller at all.
     validateDiscovery(row, sellers, discovery, request);

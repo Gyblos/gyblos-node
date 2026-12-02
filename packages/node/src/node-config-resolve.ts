@@ -4,7 +4,6 @@
 import {
   BUYER_RELAY_ONLY_ENV,
   DEFAULT_HOMES,
-  DISCOVERY_INDEX_URL,
   HOME_ENVIRONMENT,
   IROH_RELAYS,
   NODE_ENVIRONMENT,
@@ -12,7 +11,7 @@ import {
   type HomeEnvironment,
 } from '@gyblos/config';
 import { solanaChain } from '@gyblos/config/chain';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { relayOrigins } from '@gyblos/transport-iroh/relay-origins';
 
 import {
@@ -155,6 +154,7 @@ function resolveRelays(resolution: Resolution, file: NodeConfig | undefined) {
 function resolveDiscovery(
   resolution: Resolution,
   file: NodeConfig | undefined,
+  network: SolanaNetwork,
 ) {
   const { issues } = resolution;
   const buyerRelayOnly = resolution.choose(
@@ -187,7 +187,7 @@ function resolveDiscovery(
       resolution.env(SELLER_DISCOVERY.urlEnvironment, (value) => value),
       fileCandidate('discovery.url', file?.discovery?.url),
     ],
-    DISCOVERY_INDEX_URL,
+    solanaChain(network).discoveryUrl,
   );
   const urlOrigin = resolution.origins.find(
     (entry) => entry.setting === NODE_SETTINGS.DISCOVERY_URL,
@@ -227,7 +227,7 @@ export function resolveNodeConfig(
   const resolution = new Resolution(environment, input.flags ?? {});
   const location = resolveLocation(resolution, file);
   const relays = resolveRelays(resolution, file);
-  const discovery = resolveDiscovery(resolution, file);
+  const discovery = resolveDiscovery(resolution, file, location.network);
   const telemetryFile = resolution.choose(
     NODE_SETTINGS.TELEMETRY_FILE,
     [fileCandidate('telemetry.file', file?.telemetry?.file)],
