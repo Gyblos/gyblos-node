@@ -66,7 +66,10 @@ async function nativeReceiptSeller(seller: Endpoint, buyer: Endpoint) {
 }
 export async function nativeFreeReceiptFixture(
   receiptEnabled = true,
-  { awaitPublication = true }: { awaitPublication?: boolean } = {},
+  {
+    awaitPublication = true,
+    queryMs = 500,
+  }: { awaitPublication?: boolean; queryMs?: number } = {},
 ) {
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), 'gyblos-free-receipts-native-')),
@@ -101,7 +104,7 @@ export async function nativeFreeReceiptFixture(
     endpoint: buyer,
     store: buyerStore,
     signer: nodeSigner(buyer),
-    transport: { queryMs: 500 },
+    transport: { queryMs },
   });
   const service = createSellerFreeExecution({
     ...f.options,
