@@ -61,3 +61,11 @@ export function chainForCaip2(caip2: string): SolanaChain | undefined {
 export function gyblosFeeTreasury(caip2: string): string | undefined {
   return chainForCaip2(caip2)?.feeTreasury;
 }
+
+export function chainForMint(mint: string): SolanaChain {
+  return (
+    Object.values(SOLANA_CHAINS).find(
+      (chain) => !chain.anyMint && chain.usdc === mint,
+    ) ?? SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET]
+  );
+}

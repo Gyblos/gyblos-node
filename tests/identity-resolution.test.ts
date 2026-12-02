@@ -217,14 +217,14 @@ void test('invalid NodeIds are rejected before any RPC call', async () => {
 void test('malformed RPC account batches are unavailable and cannot create a revocation tombstone', async () => {
   const state = await fixture();
   try {
-    const { readRegistryIdentity, IDENTITY_RESOLUTION_SCOPE } =
+    const { readRegistryIdentity, identityResolutionScope } =
       await import('@gyblos/identity/resolution');
     const { evaluateIdentityPolicy, IDENTITY_POLICY_CODES: C } =
       await import('@gyblos/core/identity-policy');
     const input = {
       nodeId: state.nodeId,
       owner: state.owner,
-      scope: IDENTITY_RESOLUTION_SCOPE,
+      scope: identityResolutionScope(DEVNET_IDENTITY_REGISTRY),
     };
     const accepted = evaluateIdentityPolicy({
       ...input,

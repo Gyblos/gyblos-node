@@ -1,5 +1,6 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
-import { DEVNET, INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
+import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
+import { chainForMint } from '@gyblos/config/chain';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
@@ -54,7 +55,10 @@ export function checkPaidSellerRequest(
     request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);
-  if (request.network !== DEVNET || request.asset !== role.mint)
+  if (
+    request.network !== chainForMint(role.mint).caip2 ||
+    request.asset !== role.mint
+  )
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.

@@ -4,6 +4,7 @@ export const BUYER_INIT_CODES = {
   INVALID: 'BUYER_INIT_INVALID',
   EXISTS: 'BUYER_INIT_EXISTS',
   UNAVAILABLE: 'BUYER_INIT_UNAVAILABLE',
+  NETWORK: 'BUYER_INIT_NETWORK_MISMATCH',
 } as const;
 export const BUYER_INIT_LIMITS = { inputCharacters: 2048 } as const;
 export const BUYER_INIT_FIELDS = {

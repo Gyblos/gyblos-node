@@ -389,7 +389,8 @@ switch: a positive ceiling also accepts a free offer. The chosen executor
 receives the same verified winner and signed quote and never selects again.
 Routing adds no free-first preference and no reasoning downgrade.
 
-A paid request also needs a devnet payment RPC (`BUYER_PAYMENT_NETWORK_MISMATCH`
+A paid request also needs a quote on the network of the buyer role's mint:
+mainnet for mainnet USDC, devnet otherwise (`BUYER_PAYMENT_NETWORK_MISMATCH`
 otherwise). A declared offer (no pinned tokenizer) bills the provider's usage:
 the buyer approves it only within the request's byte bounds
 (`declared-usage.ts`) and runs it without blocks. On a channel that already
