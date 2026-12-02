@@ -228,3 +228,34 @@ void test(
     assert.equal((await edge.exited)[0], 0);
   },
 );
+
+void test(
+  'the second supervisor stop cuts a pending upstream while the first drains',
+  { timeout: 30_000 },
+  async (t) => {
+    const buyer = await syntheticBuyer();
+    t.after(() => buyer.close());
+    let ended = false;
+    buyer.setHandler((request, res) => {
+      request.socket.once('close', () => {
+        ended = true;
+      });
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: started\n\n');
+    });
+    const edge = await gatewayProcess(t, buyer.port);
+    const result = await fetch(edge.url() + '/v1/messages', post());
+    const reader = result.body?.getReader();
+    assert.ok(reader);
+    await reader.read();
+    edge.stop();
+    await delay(50);
+    assert.equal(edge.running(), true);
+    assert.equal(ended, false);
+    edge.stop();
+    await assert.rejects(reader.read());
+    assert.equal((await edge.exited)[0], 0);
+    assert.equal(ended, true);
+    assert.equal(buyer.forwarded().length, 1);
+  },
+);
