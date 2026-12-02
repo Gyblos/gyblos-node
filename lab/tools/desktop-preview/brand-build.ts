@@ -125,6 +125,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/x402-model.ts`)
     return replaceEach(source, [
       ["'USDC · devnet'", "'USDC'"],
+      ["'USDC · mainnet'", "'USDC'"],
       [
         'Only Solana devnet and mainnet USDC are supported',
         'Unsupported payment network',

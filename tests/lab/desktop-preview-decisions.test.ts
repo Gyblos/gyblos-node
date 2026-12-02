@@ -385,3 +385,13 @@ void test('account spending limit form uses the shared number field', async () =
   assert.match(x402, /<CompactAmount id="account-budget"/);
   assert.doesNotMatch(x402, /<FormInput id="account-budget"/);
 });
+
+void test('preview payment labels hide the network for both devnet and mainnet USDC', async () => {
+  const { transformBrand } =
+    await import('../../lab/tools/desktop-preview/brand-build');
+  const file = 'apps/desktop/src/x402-model.ts';
+  const model =
+    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ?? '';
+  assert.match(model, /Unsupported payment network/);
+  assert.doesNotMatch(model, /USDC · (devnet|mainnet)/);
+});
