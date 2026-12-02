@@ -200,7 +200,10 @@ void test('warm paid predispatch records chain reads', {}, async (t) => {
     terms,
     paths: buyerPaths,
   });
-  assert.deepEqual(await invalidSignature.settlement(opened.channelId), settled);
+  assert.deepEqual(
+    await invalidSignature.settlement(opened.channelId),
+    settled,
+  );
   await writeFile(buyerPaths.scan, '{');
   const corrupt = batchSessionObserver({
     ...common,
