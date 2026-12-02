@@ -57,3 +57,20 @@ void test('gateway diagnostics discard private input and throwing sinks preserve
     assert.equal(report.includes(value), false);
   assert.equal(upstream.forwarded().length, 0);
 });
+
+void test('header-size refusals preserve the native response and record only a catalog code', async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'gateway-parser-'));
+  const upstream=await syntheticBuyer();
+  const records:DiagnosticRecord[]=[];
+  const gateway=await startBuyerGateway({
+    environment:{GYBLOS_HOME:directory}, port:0,upstreamPort:upstream.port,timing:{maxHeaderBytes:512},
+    diagnosticSink: record=>{records.push(record);},
+  });
+  t.after(async()=>{await gateway.close();await upstream.close();await rm(directory,{recursive:true,force:true});});
+  const result=await fetch(gateway.url+'/healthz',{headers:{'x-test':'synthetic-header-canary'.repeat(80)}});
+  assert.equal(result.status,431);
+  assert.equal(await result.text(),'');
+  assert.ok(records.some(r=>r.phase==='transport' && r.code==='GATEWAY_HEADERS_TOO_LARGE'));
+  assert.equal(JSON.stringify(records).includes('synthetic-header-canary'),false);
+  assert.equal(upstream.forwarded().length,0);
+});
