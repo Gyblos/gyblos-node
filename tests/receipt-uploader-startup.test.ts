@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { COLLECTOR_URL } from '@gyblos/config';
+import { COLLECTOR_URLS } from '@gyblos/config/collector';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   collectorUrl,
   uploadClient,
@@ -19,7 +20,7 @@ void test('release builds upload to the collector; development builds only with 
   assert.equal(collectorUrl({}), undefined);
   assert.equal(
     collectorUrl({ GYBLOS_VERSION: '0.1.0-beta.12' }),
-    COLLECTOR_URL,
+    COLLECTOR_URLS.devnet,
   );
   assert.equal(
     collectorUrl({ GYBLOS_COLLECTOR_URL: 'http://localhost:8787/v1/' }),
@@ -30,6 +31,30 @@ void test('release builds upload to the collector; development builds only with 
       GYBLOS_VERSION: '0.1.0-beta.12',
       GYBLOS_COLLECTOR_URL: 'https://staging.example/v1',
     }),
+    'https://staging.example/v1',
+  );
+});
+
+void test("release builds upload to their Solana network's collector, devnet by default", () => {
+  const release = { GYBLOS_VERSION: '0.1.0-beta.12' };
+  assert.deepEqual(COLLECTOR_URLS, {
+    [SOLANA_NETWORKS.DEVNET]: 'https://collector.gyblos.com/v1',
+    [SOLANA_NETWORKS.MAINNET]: 'https://collector-mainnet.gyblos.com/v1',
+  });
+  assert.equal(
+    collectorUrl(release, SOLANA_NETWORKS.DEVNET),
+    COLLECTOR_URLS.devnet,
+  );
+  assert.equal(
+    collectorUrl(release, SOLANA_NETWORKS.MAINNET),
+    COLLECTOR_URLS.mainnet,
+  );
+  assert.equal(collectorUrl({}, SOLANA_NETWORKS.MAINNET), undefined);
+  assert.equal(
+    collectorUrl(
+      { ...release, GYBLOS_COLLECTOR_URL: 'https://staging.example/v1' },
+      SOLANA_NETWORKS.MAINNET,
+    ),
     'https://staging.example/v1',
   );
 });
