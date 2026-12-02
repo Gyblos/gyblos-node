@@ -1,10 +1,11 @@
 // Composes the receipt uploader for a role's startup: release builds always upload to the collector;
 // builds without GYBLOS_VERSION upload only when GYBLOS_COLLECTOR_URL is set (tests and development).
 import {
-  COLLECTOR_URL,
+  COLLECTOR_URLS,
   LOOPBACK_HOST_NAMES,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 import {
   isReceiptUploadAppVersion,
@@ -58,11 +59,12 @@ function validCollectorUrl(value: string): string | undefined {
 // or a configured URL that is not https or loopback http).
 export function collectorUrl(
   environment: NodeJS.ProcessEnv,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
 ): string | undefined {
   const configured = environment[RECEIPT_UPLOADER.urlEnvironment];
   if (configured) return validCollectorUrl(configured);
   return environment[RECEIPT_UPLOADER.releaseEnvironment]
-    ? COLLECTOR_URL
+    ? COLLECTOR_URLS[network]
     : undefined;
 }
 
@@ -100,12 +102,13 @@ export interface RoleUploaderOptions {
   role: P2PRole;
   signer: Signer;
   observations?: ObservationBuffer;
+  network?: SolanaNetwork;
 }
 // Started uploader for this role, or undefined when uploading is off. The caller closes it on stop.
 export function startRoleUploader(
   options: RoleUploaderOptions,
 ): ReceiptUploader | undefined {
-  const url = collectorUrl(options.environment);
+  const url = collectorUrl(options.environment, options.network);
   if (!url) return undefined;
   const uploader = createReceiptUploader({
     store: options.store,

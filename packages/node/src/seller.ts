@@ -310,6 +310,7 @@ export async function startSeller(
       role: P2P_ROLES.SELLER,
       signer: nodeSigner,
       observations,
+      network: settings.chain.network,
     });
     if (uploader) disposers.push(uploader.close);
     const control = await prepareSellerControl({
