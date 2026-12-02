@@ -86,7 +86,10 @@ export async function initializeBuyer(
       options.signal?.throwIfAborted();
       const role = parseRoleConfig(await options.prepareRole());
       options.signal?.throwIfAborted();
-      if (role.role !== P2P_ROLES.BUYER || role.mint !== solanaChain(network).usdc)
+      if (
+        role.role !== P2P_ROLES.BUYER ||
+        role.mint !== solanaChain(network).usdc
+      )
         throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
       await lock.verify();
       options.signal?.throwIfAborted();

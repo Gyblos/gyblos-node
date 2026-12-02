@@ -180,9 +180,13 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
-  NETWORK: 'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve devnet',
+  NETWORK:
+    'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve the network of the role mint: mainnet for mainnet USDC, devnet otherwise',
+  NOT_CONFIRMED:
+    'PAID_WITHDRAW_NOT_CONFIRMED: nothing was signed; on mainnet, answer y in an interactive terminal or pass --yes',
   ROLE: 'PAID_WITHDRAW_ROLE_INVALID: the buyer role or its wallet key is missing or does not match; in a new home, run `gyblos buyer init` first',
   INCOMPLETE:
     'PAID_WITHDRAW_INCOMPLETE: stop the paid buyer, check the RPC, the wallet SOL and the buyer home, then run again',
@@ -287,6 +291,7 @@ export const BUYER_INIT_INPUT = { CLEAR: '-', EMPTY_LABEL: 'none' } as const;
 export const BUYER_INIT_FLAGS = {
   ADVANCED: '--advanced',
   HELP: '--help',
+  NETWORK: '--network',
 } as const;
 export const BUYER_HELP_FLAGS: readonly string[] = [
   BUYER_INIT_FLAGS.HELP,

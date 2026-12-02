@@ -1,5 +1,3 @@
-// The buyer commands on mainnet: init names the network and its pilot cap, and withdraw asks before it
-// signs with the buyer wallet. Injected terminals and withdrawals only; nothing is signed or sent.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,14 +5,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
-import { runBuyerInit } from '@gyblos/node-app/buyer-init';
-import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import {
-  buildBuyerInit,
-  type BuyerInitAnswers,
-} from '@gyblos/node/buyer-init';
+import { runBuyerInit } from '@gyblos/node-app/buyer-init';
+import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
+import { buildBuyerInit, type BuyerInitAnswers } from '@gyblos/node/buyer-init';
 
 import { inHome, setupBuyer } from './support/buyer-home';
 import { owner, sellerNodeId } from './support/buyer-init';

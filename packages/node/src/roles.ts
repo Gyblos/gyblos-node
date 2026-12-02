@@ -14,7 +14,6 @@ import {
 } from '@solana/kit';
 
 import {
-  DEVNET_RPC_URL,
   FILE_MODES,
   homeLayout,
   KEY_LIMITS,
@@ -25,6 +24,7 @@ import {
   type HomeEnvironment,
   type RoleKey,
 } from '@gyblos/config';
+import { chainForMint } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { detachedSignerFromNodeSecret } from '@gyblos/identity';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
@@ -88,7 +88,6 @@ export type RoleConfig = CommonRole &
 export interface SetupOptions {
   role: P2PRole;
   mint: string;
-  rpcUrl?: string;
 }
 
 function file(
@@ -281,7 +280,7 @@ export async function setupRole(options: SetupOptions) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   const rpcUrl = configurationRpcUrl(
-    process.env.GYBLOS_RPC_URL ?? options.rpcUrl ?? DEVNET_RPC_URL,
+    process.env.GYBLOS_RPC_URL ?? chainForMint(options.mint).rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
   );
   const parsedRpc = new URL(rpcUrl);

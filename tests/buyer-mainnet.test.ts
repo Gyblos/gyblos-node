@@ -1,5 +1,3 @@
-// A buyer home is bound to the network its role mint names: mainnet USDC means Solana mainnet, any
-// other mint means devnet. Synthetic homes and injected RPC reads only; nothing is signed or sent.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -105,7 +103,7 @@ void test('initialization keeps a home on the chosen network and refuses a role 
   }
 });
 
-void test('a new mainnet role defaults to the mainnet RPC unless GYBLOS_RPC_URL names one', async () => {
+void test('a new mainnet USDC role defaults to the mainnet RPC unless GYBLOS_RPC_URL names one', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-mainnet-role-'));
   const saved = {
     home: process.env.GYBLOS_HOME,
@@ -117,7 +115,6 @@ void test('a new mainnet role defaults to the mainnet RPC unless GYBLOS_RPC_URL 
     const created = await setupRole({
       role: P2P_ROLES.BUYER,
       mint: MAINNET_CHAIN.usdc,
-      rpcUrl: MAINNET_CHAIN.rpcUrl,
     });
     assert.equal(created.rpcUrl, MAINNET_CHAIN.rpcUrl);
     assert.equal(created.mint, MAINNET_CHAIN.usdc);
