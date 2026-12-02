@@ -23,6 +23,7 @@ const DATABASES = {
   [SOLANA_NETWORKS.MAINNET]: 'gyblos-discovery-mainnet',
 } as const satisfies Record<SolanaNetwork, string>;
 const ENV_OPTION = '--env';
+const CLOUDFLARE_ENV = 'CLOUDFLARE_ENV';
 const ENV_PREFIX = `${ENV_OPTION}=`;
 const ENV_USAGE = `${ENV_OPTION} takes only ${SOLANA_NETWORKS.MAINNET}; leave it out for the devnet index.\n`;
 
@@ -155,6 +156,11 @@ export function wranglerD1(
     return (
       run(launch.file, launch.args, {
         cwd: resolve(dirname(fileURLToPath(import.meta.url)), '..'),
+        env: Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([name]) => name !== CLOUDFLARE_ENV,
+          ),
+        ),
         stdio: ['ignore', json ? 'pipe' : 'ignore', 'inherit'],
         encoding: 'utf8',
       }) ?? ''
