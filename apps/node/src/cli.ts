@@ -33,11 +33,7 @@ import { logsCommand } from './cli-logs';
 import { registerCommand, type FundsWait } from './cli-register';
 import { rpcCommand } from './cli-rpc';
 import { nameCommand } from './cli-seller-name';
-import {
-  SELLER_SERVICE_PROFILE,
-  serviceCommand,
-  type ServiceSystem,
-} from './cli-service';
+import { serviceCommand, type ServiceSystem } from './cli-service';
 import { statusCommand } from './cli-status';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import { EXIT } from './constants';
@@ -246,7 +242,6 @@ function runService(
       doctor: context.doctor,
     },
     context.service,
-    SELLER_SERVICE_PROFILE,
   );
 }
 
