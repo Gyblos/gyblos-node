@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -9,16 +9,21 @@ import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
-import { runBuyerInit } from '@gyblos/node-app/buyer-init';
+import { runBuyerInit, terminalInitialize } from '@gyblos/node-app/buyer-init';
 import {
   terminalConfirm,
   withdrawCommand,
   main as withdrawMain,
 } from '@gyblos/node-app/buyer-withdraw-paid';
-import { buildBuyerInit, type BuyerInitAnswers } from '@gyblos/node/buyer-init';
+import {
+  buildBuyerInit,
+  BuyerInitError,
+  type BuyerInitAnswers,
+} from '@gyblos/node/buyer-init';
+import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
 
 import { inHome, setupBuyer } from './support/buyer-home';
-import { owner, sellerNodeId } from './support/buyer-init';
+import { answers, owner, sellerNodeId } from './support/buyer-init';
 
 const MAINNET_CHAIN = solanaChain(SOLANA_NETWORKS.MAINNET);
 const DEVNET_CHAIN = solanaChain(SOLANA_NETWORKS.DEVNET);
@@ -213,5 +218,44 @@ void test('the chat names the network a paid buyer pays on, and real USDC on mai
       },
     });
     assert.ok(output.includes(`Mode: ${mode}\n`), output);
+  }
+});
+
+void test('a terminal init with a wrong-network RPC saves no role, so a corrected GYBLOS_RPC_URL succeeds next time', async () => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), 'gyblos-init-rpc-')),
+  );
+  const saved = process.env.GYBLOS_RPC_URL;
+  const mainnetRpc = 'https://mainnet.invalid/';
+  try {
+    await inHome(directory, async () => {
+      const initialize = terminalInitialize(
+        SOLANA_NETWORKS.MAINNET,
+        undefined,
+        async (url) =>
+          url === mainnetRpc ? MAINNET_CHAIN.genesis : DEVNET_CHAIN.genesis,
+      );
+      process.env.GYBLOS_RPC_URL = DEVNET_CHAIN.rpcUrl;
+      await assert.rejects(
+        initialize(answers()),
+        (error) =>
+          error instanceof BuyerInitError &&
+          error.code === BUYER_INIT_CODES.NETWORK,
+      );
+      await assert.rejects(readFile(join(directory, 'buyer', 'role.json')), {
+        code: 'ENOENT',
+      });
+      process.env.GYBLOS_RPC_URL = mainnetRpc;
+      await initialize(answers());
+      const role = JSON.parse(
+        await readFile(join(directory, 'buyer', 'role.json'), 'utf8'),
+      ) as { rpcUrl: string; mint: string };
+      assert.equal(role.rpcUrl, mainnetRpc);
+      assert.equal(role.mint, MAINNET_CHAIN.usdc);
+    });
+  } finally {
+    if (saved === undefined) delete process.env.GYBLOS_RPC_URL;
+    else process.env.GYBLOS_RPC_URL = saved;
+    await rm(directory, { recursive: true, force: true });
   }
 });
