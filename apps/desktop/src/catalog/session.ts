@@ -52,12 +52,23 @@ function readCatalog(
   now: () => number,
   signal: AbortSignal,
   offers: Map<string, CatalogSellerChoice>,
+  listed: Set<string>,
   network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   return model
-    ? readAnnouncements(fetch, model, now, signal, offers, true, sink, network)
-    : browseAnnouncements(fetch, now, signal, offers, network);
+    ? readAnnouncements(
+        fetch,
+        model,
+        now,
+        signal,
+        offers,
+        true,
+        sink,
+        network,
+        listed,
+      )
+    : browseAnnouncements(fetch, now, signal, offers, network, listed);
 }
 function createCatalogView(
   fetch: DiscoveryFetch,
@@ -68,6 +79,7 @@ function createCatalogView(
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
+  let sellers = new Set<string>();
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -92,17 +104,20 @@ function createCatalogView(
     const result = (async () => {
       try {
         const offers = new Map<string, CatalogSellerChoice>();
+        const listed = new Set<string>();
         const loaded = await readCatalog(
           fetch,
           model,
           now,
           controller.signal,
           offers,
+          listed,
           network,
           sink,
         );
         if (!closed && sequence === current) {
           choices = offers;
+          sellers = listed;
           snapshot = loaded;
         }
       } catch {
@@ -135,12 +150,7 @@ function createCatalogView(
           catalog.state !== CATALOG_STATE.EMPTY)
       )
         return null;
-      const listed = new Set<string>();
-      for (const model of catalog.models) {
-        const choice = model.offerId ? choices.get(model.offerId) : undefined;
-        if (choice) listed.add(choice.nodeId);
-      }
-      return listed;
+      return new Set(sellers);
     },
     resolve(offerId: string) {
       if (

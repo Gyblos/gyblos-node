@@ -42,28 +42,39 @@ const isShown = (pricing: Pricing, network: SolanaNetwork) =>
 export { CATALOG_DIAGNOSTICS } from './constants';
 export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
 
+function shownUntil(
+  seller: DiscoveredSeller,
+  model: DiscoveredSeller['catalog']['models'][number],
+  modelId: string,
+  checkedAt: number,
+  network: SolanaNetwork,
+) {
+  const expiresAt = Math.min(
+    seller.catalog.expiresAt,
+    seller.presence.expiresAt,
+  );
+  return model.modelId !== modelId ||
+    expiresAt <= checkedAt ||
+    !isShown(model.pricing, network)
+    ? null
+    : expiresAt;
+}
 function project(
   sellers: DiscoveredSeller[],
   modelId: string,
   checkedAt: number,
   network: SolanaNetwork,
   choices?: Map<string, CatalogSellerChoice>,
+  listed?: Set<string>,
 ) {
   const models = new Map<string, AnnouncedModel>();
   let truncated = false;
   for (const seller of sellers) {
     const seen = new Set<string>();
     for (const model of seller.catalog.models) {
-      const expiresAt = Math.min(
-        seller.catalog.expiresAt,
-        seller.presence.expiresAt,
-      );
-      if (
-        model.modelId !== modelId ||
-        expiresAt <= checkedAt ||
-        !isShown(model.pricing, network)
-      )
-        continue;
+      const expiresAt = shownUntil(seller, model, modelId, checkedAt, network);
+      if (expiresAt === null) continue;
+      listed?.add(seller.catalog.nodeId);
       const key = JSON.stringify([
         model.modelId,
         model.variant,
@@ -132,6 +143,7 @@ export async function readAnnouncements(
   followPages = false,
   sink?: DiagnosticSink,
   network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -188,6 +200,7 @@ export async function readAnnouncements(
     checkedAt,
     network,
     choices,
+    listed,
   );
   return {
     state: result.models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
@@ -204,6 +217,7 @@ export async function browseAnnouncements(
   signal: AbortSignal,
   choices: Map<string, CatalogSellerChoice>,
   network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const names = await fetchModels({
     baseUrl: DISCOVERY_INDEX_URLS[network],
@@ -234,6 +248,7 @@ export async function browseAnnouncements(
           false,
           undefined,
           network,
+          listed,
         ),
       ),
     );
