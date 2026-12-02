@@ -66,10 +66,10 @@ discovery index operator scripts run that version through npx. Use the installed
 one with `pnpm exec wrangler` from a Worker's directory, for example
 `pnpm exec wrangler deploy` (deploys need founder approval; the explorer runs
 `pnpm build:cloudflare` first). `pnpm workers:check` runs
-`wrangler deploy --dry-run` for the metrics collector and the discovery index,
-without Cloudflare credentials or API calls (Wrangler may still check npm for an
-update), and the CI `static` job runs it on code changes. `pnpm check` runs it
-too.
+`wrangler deploy --dry-run` for the metrics collector (its default and its
+`mainnet` environment) and the discovery index, without Cloudflare credentials
+or API calls (Wrangler may still check npm for an update), and the CI `static`
+job runs it on code changes. `pnpm check` runs it too.
 
 ## When to use Rust
 

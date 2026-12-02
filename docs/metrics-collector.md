@@ -26,11 +26,15 @@ rules. The local receipt receiver for private testing is a different app
 
 Each deployment serves one Solana network, named by the `COLLECTOR_NETWORK`
 Worker variable: `devnet` or `mainnet` (`SOLANA_NETWORKS` in `@gyblos/config`).
-Without the variable the deployment serves devnet. The network picks the chain
-facts of `SOLANA_CHAINS` in `@gyblos/config`: the genesis hash every RPC
-endpoint must answer, the public RPC, the USDC mint amounts count, the Gyblos
-fee treasury and the program's own treasury. Any other value fails closed: every
-route answers `503 COLLECTOR_UNAVAILABLE` and the scheduled run does nothing.
+Without the variable the deployment serves devnet. The network picks its entry
+of `COLLECTOR_CHAINS` in `apps/metrics-collector/src/constants.ts` (selected by
+`src/network.ts`): the network's chain facts from `SOLANA_CHAINS` in
+`@gyblos/config` (a test keeps them equal), namely the CAIP-2 id, the genesis
+hash every RPC endpoint must answer, the public RPC, the USDC mint amounts
+count, the channel program and the Gyblos fee treasury, plus the program's own
+treasury. Any other value fails closed: every route answers
+`503 COLLECTOR_UNAVAILABLE`, and each scheduled run logs
+`COLLECTOR_NETWORK_INVALID` (never the value) and does nothing else.
 
 | Deployment | Worker                     | D1 database                | Host                           |
 | ---------- | -------------------------- | -------------------------- | ------------------------------ |
@@ -42,7 +46,9 @@ The mainnet deployment is the `mainnet` environment of
 deployments run the same code and the same migrations, each in its own database,
 with their own rate limiters, secrets and Cron Trigger. Raw rows and aggregates
 of one network are never in the other's database, so the stats API of each host
-answers for its network only.
+answers for its network only: an upload with a paid receipt priced in another
+network or asset than the deployment's CAIP-2 id and USDC mint is refused with
+`UPLOAD_POLICY`, and the chain index reads the deployment's network only.
 
 ## Endpoints
 
@@ -123,7 +129,7 @@ Errors are `{ "error": "<CODE>" }` with a static code; input is never echoed.
 | 400    | `INVALID_UPLOAD`           | Not JSON content, invalid UTF-8 or JSON, nesting deeper than 32, a malformed envelope, or an implausible receipt (see [Order of checks](#order-of-checks)). |
 | 400    | `UNSUPPORTED_VERSION`      | An unknown envelope or receipt version.                                                                                                                     |
 | 400    | `INVALID_SIGNATURE`        | The envelope signature or a receipt's node signature does not verify.                                                                                       |
-| 400    | `UPLOAD_POLICY`            | The uploader is not party to a receipt, or an offer is below the signed amount.                                                                             |
+| 400    | `UPLOAD_POLICY`            | The uploader is not party to a receipt, an offer is below the signed amount, or a paid receipt is priced in another network or asset than the deployment's. |
 | 400    | `INCONSISTENT_DISPUTE`     | A buyer's disputed fields contradict its own observations.                                                                                                  |
 | 404    | `NOT_FOUND`                | Unknown route.                                                                                                                                              |
 | 409    | `STALE_UPLOAD`             | `sentAt` is more than 10 minutes from the collector's clock. The body adds `serverTime`.                                                                    |
@@ -822,7 +828,7 @@ skipped.
 transactions a day, bursts of tens of thousands), so the index reads in full
 only what concerns Gyblos and spends as few RPC calls as possible:
 
-- It runs on the network's free public RPC (`rpcUrl` in `SOLANA_CHAINS`; on
+- It runs on the network's free public RPC (`rpcUrl` in `COLLECTOR_CHAINS`; on
   devnet `DEVNET_RPC_URL`), one call at a time (no JSON-RPC batches, which are
   billed and limited per call anyway), at least 500 ms apart, at most 80 calls
   per run.
@@ -840,12 +846,12 @@ only what concerns Gyblos and spends as few RPC calls as possible:
   path and key (`CHAIN_DEVNET_HOSTS`: Helius and Alchemy); on mainnet keys are
   used as set. Before an endpoint's first call each run asks its genesis hash
   (`getGenesisHash`); an endpoint of another network (its genesis differs from
-  the network's `genesis` in `SOLANA_CHAINS`) is refused as a wrong network for
-  the rest of the run, never counted as a rate limit, and the run moves to the
-  next endpoint (on the last one it fails), so another network's signatures are
-  never stored. The check is one more request per endpoint and run, not counted
-  in the call budgets or the logged calls. A check that fails otherwise moves
-  the run on or stops it like any call, and is asked again next run.
+  the network's `genesis` in `COLLECTOR_CHAINS`) is refused as a wrong network
+  for the rest of the run, never counted as a rate limit, and the run moves to
+  the next endpoint (on the last one it fails), so another network's signatures
+  are never stored. The check is one more request per endpoint and run, not
+  counted in the call budgets or the logged calls. A check that fails otherwise
+  moves the run on or stops it like any call, and is asked again next run.
 - The public devnet RPC answers Cloudflare Workers with HTTP 403 (measured
   2026-11-18), so in production each run spends one public call and moves to the
   first key. The public mainnet RPC is not measured from Workers yet; the
@@ -1201,6 +1207,7 @@ Cloudflare counts it per location, so it is approximate.
 | Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                                                                |
 | Stats reads | `src/stats-store.ts` (port), `src/stats-read*.ts`, `src/stats-window*-read.ts`, `src/stats-reader.ts` (both combined) and `src/stats-coverage.ts` (D1); `src/windows.ts` (hour-grid windows); `src/stats-chain-txs-read.ts` |
 | Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts`                                             |
+| Network     | `src/network.ts`: the `COLLECTOR_NETWORK` value to its `COLLECTOR_CHAINS` entry, or none (fail closed)                                                                                                                      |
 | Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                                                                         |
 
 ## Cost
