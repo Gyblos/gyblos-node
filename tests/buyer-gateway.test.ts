@@ -62,7 +62,7 @@ void test('the gateway answers /healthz and 404s every other path on loopback', 
   assert.match(gateway.url, /^http:\/\/127\.0\.0\.1:\d+$/);
   const health = await fetch(`${gateway.url}/healthz`);
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { status: 'ok' });
+  assert.equal(await health.text(), '');
   for (const [method, path] of [
     ['GET', '/'],
     ['GET', '/healthz?x=1'],
@@ -238,4 +238,50 @@ void test('an idle gateway closes at once and stops listening', async (t) => {
   await gateway.close();
   assert.ok(performance.now() - started < 5_000);
   await assert.rejects(fetch(`${gateway.url}/healthz`));
+});
+
+void test('the gateway refuses ambiguous authority and forwards only the delegated data plane', async (t) => {
+  const environment = await home(t);
+  const upstream = await syntheticBuyer();
+  defer(t, () => upstream.close());
+  const gateway = await startBuyerGateway({ environment, upstreamPort: upstream.port, port: 0 });
+  defer(t, () => gateway.close());
+  const key = 'gyb_' + 'A'.repeat(43);
+  for (const [path, headers, status] of [
+    ['/healthz', { origin: 'null' }, 403],
+    ['/v1/models', {}, 401],
+    ['/v1/models', { authorization: 'Bearer ' + key.slice(0, 43) }, 401],
+    ['/v1/models', { authorization: 'Bearer ' + key, 'x-api-key': key }, 401],
+    ['/v1/gyblos/api-keys', { 'x-api-key': key }, 404],
+  ] as const) {
+    const response = await fetch(gateway.url + path, { headers });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('connection'), 'close');
+    await response.arrayBuffer();
+  }
+  assert.equal(upstream.received.length, 1);
+  upstream.setHandler((_request, response, bytes) => {
+    response.writeHead(201, { 'content-type': 'text/event-stream', 'x-private': 'private' }).end(bytes);
+  });
+  const body = Buffer.from([0, 10, 255, 13]);
+  const response = await fetch(gateway.url + '/v1/messages?discard=true', {
+    method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json', 'x-gyblos-private': 'private' }, body,
+  });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('x-private'), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), body);
+  assert.equal(upstream.received.length, 3);
+  const [forwarded] = upstream.forwarded();
+  assert.equal(forwarded?.url, '/v1/messages');
+  assert.deepEqual(forwarded?.body, body);
+  assert.equal(forwarded?.headers.host, '127.0.0.1:' + upstream.port);
+  assert.equal(forwarded?.headers.authorization, 'Bearer ' + key);
+  assert.equal(forwarded?.headers['x-api-key'], undefined);
+  assert.equal(forwarded?.headers['x-gyblos-private'], undefined);
+  upstream.setMode(UPSTREAM_MODES.FREE);
+  const unavailable = await fetch(gateway.url + '/v1/models', { headers: { 'x-api-key': key } });
+  assert.equal(unavailable.status, 503);
+  assert.equal(upstream.forwarded().length, 1);
+  const health = await fetch(gateway.url + '/healthz');
+  assert.equal(health.status, 503);
 });
