@@ -171,3 +171,48 @@ void test('a seller that settled early is deprioritized but still used when it i
     assert.equal((await run(routed))?.result, expected);
   }
 });
+
+void test('a channel found settled early during the final reuse check refuses the request before it is sent', async () => {
+  const { UnsentSellerChoiceError } =
+    await import('@gyblos/node/buyer-session');
+  const { SESSION_CODES } = await import('@gyblos/protocol/payment-session');
+  const state: retiring.RetirementState = {};
+  const read = retiring.observe(
+    state,
+    { observeChannel: async () => BATCH_CHANNEL_STATUS.ADVANCED },
+    'http://127.0.0.1:9',
+  );
+  const { quote } = await batchQuote();
+  const signal = new AbortController().signal;
+  const paths = batchSessionPathsIn(
+    { GYBLOS_HOME: '/nonexistent' },
+    P2P_ROLES.BUYER,
+  );
+  const terms: PaymentSessionTerms = {
+    buyer: 'buyer',
+    buyerNodeId: 'buyer node',
+    owner: 'owner',
+    sellerNodeId: quote.offer.nodeId,
+    network: 'network',
+    mint: 'mint',
+    payTo: 'pay to',
+    feePayer: 'fee payer',
+    authorizer: 'authorizer',
+    treasury: 'treasury',
+    protocolFeeBps: 0,
+    withdrawDelaySeconds: 900,
+    depositAtomic: '1',
+    expiresAt: 1,
+  };
+  const { checkReusableChannel } = retiring.channels(state, async () => {
+    await read(paths, terms, 'channel', signal);
+  });
+  await assert.rejects(
+    checkReusableChannel(quote, signal),
+    (error) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.STATUS_UNKNOWN &&
+      error.nodeId === quote.offer.nodeId,
+  );
+  await checkReusableChannel(quote, signal);
+});
