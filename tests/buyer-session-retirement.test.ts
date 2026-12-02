@@ -204,9 +204,12 @@ void test('a channel found settled early during the final reuse check refuses th
     depositAtomic: '1',
     expiresAt: 1,
   };
-  const { checkReusableChannel } = retiring.channels(state, async () => {
-    await read(paths, terms, 'channel', signal);
-  });
+  const { checkReusableChannel } = retiring.channels(
+    state,
+    async (_quote: typeof quote, current: AbortSignal) => {
+      await read(paths, terms, 'channel', current);
+    },
+  );
   await assert.rejects(
     checkReusableChannel(quote, signal),
     (error) =>
