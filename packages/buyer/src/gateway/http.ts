@@ -36,6 +36,7 @@ export interface GatewayListenerOptions {
   addressMode: GatewayAddressMode;
   unidentified: () => void;
   verified: (ready: boolean) => void;
+  activity: (inFlight: number, stopping: boolean) => void;
 }
 
 const asksHealth = (request: IncomingMessage) =>
@@ -223,7 +224,11 @@ export async function listenGateway(options: GatewayListenerOptions) {
         replyGatewayError(response, GATEWAY_CODES.INTERNAL),
       );
       pending.add(work);
-      void work.then(() => pending.delete(work));
+      options.activity(pending.size, state.stopping);
+      void work.then(() => {
+        pending.delete(work);
+        options.activity(pending.size, state.stopping);
+      });
     },
   );
   server.maxConnections = GATEWAY_LIMITS.connections;
@@ -267,6 +272,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
     },
     async close() {
       state.stopping = true;
+      options.activity(pending.size, true);
       clearInterval(check);
       const closed = new Promise<void>((resolve) =>
         server.close(() => resolve()),

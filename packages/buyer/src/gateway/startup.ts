@@ -105,6 +105,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
           addressMode: options.addressMode ?? GATEWAY_ADDRESS_MODES.FORWARDED,
           unidentified: state.unidentified,
           verified: state.verified,
+          activity: state.activity,
           timing: settings.timing,
           upstreamPort: settings.upstreamPort,
         }),

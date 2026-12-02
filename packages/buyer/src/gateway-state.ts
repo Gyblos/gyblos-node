@@ -4,10 +4,13 @@ import { GATEWAY_LIMITS, GATEWAY_STATE } from './gateway/constants';
 
 export function gatewayStateFile(path: string, upstreamPort: number) {
   let ready = true;
+  let draining = false;
+  let inFlight = 0;
+  let dirty = false;
   let unidentified = false;
   let port: number | undefined;
   let timer: NodeJS.Timeout | undefined;
-  let writing: Promise<void> = Promise.resolve();
+  let writing: Promise<void> | undefined;
   function save(listenPort: number) {
     return writePrivateFile(
       path,
@@ -16,26 +19,45 @@ export function gatewayStateFile(path: string, upstreamPort: number) {
         pid: process.pid,
         port: listenPort,
         upstreamPort,
-        ready,
+        ready: ready && !draining,
+        inFlight,
+        draining,
         unidentified,
       }),
       GATEWAY_STATE.maxBytes,
     );
   }
   function schedule() {
-    if (port === undefined || timer) return;
+    dirty = true;
+    if (port === undefined || timer || writing) return;
     timer = setTimeout(() => {
       timer = undefined;
-      const listenPort = port;
-      if (listenPort !== undefined)
-        writing = writing.then(() => save(listenPort)).catch(() => undefined);
+      if (port === undefined) return;
+      dirty = false;
+      writing = save(port)
+        .catch(() => undefined)
+        .finally(() => {
+          writing = undefined;
+          if (dirty) schedule();
+        });
     }, GATEWAY_LIMITS.stateWriteMs);
   }
   return {
     async start(listenPort: number) {
       port = listenPort;
+      dirty = false;
       writing = save(listenPort);
-      await writing;
+      try {
+        await writing;
+      } finally {
+        writing = undefined;
+      }
+      if (dirty) schedule();
+    },
+    activity(value: number, stopping: boolean) {
+      inFlight = value;
+      draining = stopping;
+      schedule();
     },
     verified(value: boolean) {
       if (value === ready) return;
@@ -50,7 +72,7 @@ export function gatewayStateFile(path: string, upstreamPort: number) {
     async stop() {
       port = undefined;
       clearTimeout(timer);
-      await writing.catch(() => undefined);
+      await writing?.catch(() => undefined);
     },
   };
 }
