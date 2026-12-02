@@ -31,6 +31,23 @@ import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import { newSessionTerms, replacementTerms } from './session-policy';
 
+export function retiredChannel<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  opened: Current<Remote>,
+) {
+  const { channelId } = opened.financial.snapshot();
+  return !!channelId && options.retired?.(channelId) === true;
+}
+export async function switchingPermitted<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  opened: Current<Remote>,
+  quote: SignedOfferV2,
+) {
+  return (
+    retiredChannel(options, opened) ||
+    (await options.switchingAllowed?.(quote.offer.requestId)) === true
+  );
+}
 export async function verifyPreparationRefusal(
   error: unknown,
   inspect: State<BatchDestination>['options']['inspect'],
@@ -88,7 +105,9 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   start: StartChannelWork,
 ) {
   const options = state.options;
+  const known = retiredChannel(options, opened);
   if (
+    !known &&
     (await checkPreviousOpening(state, opened, signal)) &&
     !switching &&
     options.now() < opened.terms.expiresAt
@@ -98,15 +117,18 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     if (switching) throw new UnsentSellerBusyError(quote.offer.nodeId);
     return undefined;
   }
-  if (opened.financial.snapshot().channelId)
+  if (!known && opened.financial.snapshot().channelId)
     await opened.host.reconcile(signal);
   const snapshot = opened.financial.snapshot();
   if (
+    !known &&
     !switching &&
     canUseCurrent(opened.terms, snapshot, quote.offer.maxAtomic, options.now())
   )
     return undefined;
-  if (snapshot.channelId) await options.checkReusableChannel?.(quote, signal);
+  if (!known && snapshot.channelId)
+    await options.checkReusableChannel?.(quote, signal);
+  const retired = known || retiredChannel(options, opened);
   if (options.policy.fundedChannelId)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
@@ -123,6 +145,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       switching,
       canRenew,
       stored?.settledPartial === true,
+      retired,
     );
   const verify = (terms: PaymentSessionTerms) =>
     verifyReplacementQuote(state, quote, terms);
@@ -139,7 +162,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
     const expected = replacement(snapshot.cumulativeAtomic);
     if (options.policy.renewalBudgetAtomic !== undefined)
-      await checkWallet(state, opened, expected, signal);
+      await checkWallet(state, opened, expected, signal, retired);
   }
   if (extended)
     await start(() =>
@@ -148,13 +171,16 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
-  const settlement = await settlePrevious(snapshot, opened, signal, start);
+  const settlement = retired
+    ? { chargedAtomic: snapshot.cumulativeAtomic }
+    : await settlePrevious(snapshot, opened, signal, start);
   const terms = replacement(settlement?.chargedAtomic ?? '0');
   signal.throwIfAborted();
   await disconnectChannel(opened);
   return {
     channelId: snapshot.channelId,
     terms,
+    retired,
     verify: () => verify(terms),
   };
 }
@@ -227,10 +253,11 @@ function checkRenewalTerms(
   switching: boolean,
   canRenew: boolean,
   settledPartial: boolean,
+  retired: boolean,
 ) {
   if (
     !canRenew ||
-    switching ||
+    (switching && !retired) ||
     (snapshot.state !== SESSION_STATES.OPEN &&
       !(settledPartial && snapshot.state === SESSION_STATES.CLOSED)) ||
     snapshot.reservedAtomic !== '0'
@@ -239,11 +266,12 @@ function checkRenewalTerms(
       SESSION_CODES.STATUS_UNKNOWN,
       proposed.sellerNodeId,
     );
-  if (!settledPartial && now >= previous.expiresAt)
+  if (!settledPartial && !retired && now >= previous.expiresAt)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.EXPIRED,
       proposed.sellerNodeId,
     );
+  if (switching) return;
   try {
     matchBatchTerms(proposed, {
       ...previous,
@@ -263,6 +291,7 @@ async function checkWallet<Remote extends BatchDestination>(
   opened: Current<Remote>,
   next: PaymentSessionTerms,
   signal: AbortSignal,
+  retired: boolean,
 ) {
   const previous = opened.terms;
   const snapshot = opened.financial.snapshot();
@@ -278,7 +307,7 @@ async function checkWallet<Remote extends BatchDestination>(
       next.sellerNodeId,
     );
   const refundable =
-    snapshot.state === SESSION_STATES.CLOSED
+    snapshot.state === SESSION_STATES.CLOSED || retired
       ? 0n
       : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))

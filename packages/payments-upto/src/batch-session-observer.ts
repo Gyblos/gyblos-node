@@ -36,6 +36,7 @@ import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { BATCH_CHANNEL_STATUS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
 
 export interface BatchObserverOptions {
@@ -235,7 +236,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
         if (cold) state.provenOpening = key;
         if (state.advanced !== key) return SESSION_STATES.OPEN;
-        return sessionFail(SESSION_CODES.UNVERIFIED);
+        return BATCH_CHANNEL_STATUS.ADVANCED;
       }
       if (found) state.advanced = key;
       if (

@@ -12,6 +12,7 @@ import {
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import {
+  BATCH_CHANNEL_STATUS,
   batchSessionObserver,
   inspectBatchPool,
   inspectBatchSession,
@@ -35,7 +36,11 @@ export type ObserveChannel = (
   terms: PaymentSessionTerms,
   channelId: string,
   signal: AbortSignal,
-) => Promise<typeof SESSION_STATES.OPEN | typeof SESSION_STATES.CLOSED>;
+) => Promise<
+  | typeof SESSION_STATES.OPEN
+  | typeof SESSION_STATES.CLOSED
+  | typeof BATCH_CHANNEL_STATUS.ADVANCED
+>;
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
   return (paths, terms, channelId, signal) => {
@@ -187,6 +192,25 @@ function settledReplacement(
     renewalDepositAtomic: String(deposit),
   };
 }
+function unopened(
+  current: Exclude<
+    Awaited<ReturnType<ObserveChannel>>,
+    typeof SESSION_STATES.OPEN
+  >,
+  stored: BatchStoredSession,
+  selection: Selection,
+  switching: boolean,
+  entries: readonly unknown[],
+): PaidChannelEligibility {
+  if (current === SESSION_STATES.CLOSED || entries.length)
+    return unavailable(SESSION_CODES.CLOSED);
+  if (selection.renewalPolicy?.fundedChannelId)
+    return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  if (switching) return unavailable(null);
+  return selection.renewalPolicy
+    ? settledReplacement(stored, selection.renewalPolicy)
+    : unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+}
 export async function paidChannelEligibility(
   environment: HomeEnvironment,
   selection: Selection,
@@ -252,8 +276,8 @@ export async function paidChannelEligibility(
       observe(paths, terms, snapshot.channelId, signal),
       signal,
     );
-    if (current === SESSION_STATES.CLOSED)
-      return unavailable(SESSION_CODES.CLOSED);
+    if (current !== SESSION_STATES.OPEN)
+      return unopened(current, stored, selection, switching, entries);
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (switching)
       return unavailable(
