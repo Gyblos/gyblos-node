@@ -517,8 +517,8 @@ founder announces it. On mainnet:
 - `gyblos seller register` registers in the mainnet 8004 registry, paid by the
   owner in real SOL (about 0.01 SOL, once). It refuses with
   `REGISTER_NETWORK_MISMATCH`, before it contacts the index or signs anything, a
-  role that does not sell mainnet USDC or a `discovery.url` that is still the
-  devnet index.
+  role that does not sell mainnet USDC or a `discovery.url` that is the devnet
+  index.
 - Free offers need no payment keys and work as on devnet. A paid offer needs a
   price above zero (`PRICE_ZERO`); a free offer is the zero-price listing.
 - The fee payer holds real SOL.

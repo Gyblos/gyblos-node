@@ -16,9 +16,7 @@ Each bullet states one limit and its effect. The linked page owns the details.
   inbound UDP blocked did complete paid calls. Hotspot/CGNAT, wider NAT coverage
   and a direct-to-relay switch during a session are untested.
 - Mainnet buyers, a mainnet discovery index, MPP, mobile apps, reputation,
-  penalties and decentralized seller discovery are not implemented. A mainnet
-  seller registers in the mainnet 8004 registry only with a `discovery.url` that
-  is not the devnet index (`REGISTER_NETWORK_MISMATCH`).
+  penalties and decentralized seller discovery are not implemented.
 
 ## Payments and recovery
 

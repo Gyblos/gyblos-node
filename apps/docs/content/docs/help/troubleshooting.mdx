@@ -147,7 +147,7 @@ same index where you registered and that at least one offer is ready.
 | `DISCOVERY_IDENTITY_NOT_REGISTERED` | Run `gyblos seller register` again in an interactive terminal. The owner needs devnet SOL; read the cost and approval steps first |
 | `REGISTER_IDENTITY_UNAVAILABLE`     | The registration didn't complete: read the hint about missing SOL, the simulation or an uncertain result before you retry         |
 | `REGISTER_CANCELLED`                | You answered something other than `yes` or `y`: nothing was signed or sent. Run `gyblos seller register` again                    |
-| `REGISTER_NETWORK_MISMATCH`         | Mainnet needs mainnet USDC keys and the mainnet index in `discovery.url`. Nothing was sent or signed                              |
+| `REGISTER_NETWORK_MISMATCH`         | `discovery.url` is another network's index, or mainnet keys aren't for mainnet USDC. Nothing was sent                             |
 | `DISCOVERY_INVITE_INVALID`          | The code is wrong, used or expired. Ask for a new one in the [Gyblos Telegram](https://t.me/gyblos); don't post the old code      |
 | `DISCOVERY_NODE_REVOKED`            | Ask in the [Gyblos Telegram](https://t.me/gyblos). Don't create another identity to get around the removal                        |
 | `DISCOVERY_RATE_LIMITED`            | Wait a minute before you retry                                                                                                    |

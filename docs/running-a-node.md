@@ -362,8 +362,8 @@ What the command does:
 
 1. It checks this home's seller role and that `node:start` would accept the
    configuration and `discovery.url`. On `network = "mainnet"` the role must
-   sell mainnet USDC and `discovery.url` must not be the devnet index; otherwise
-   it stops with `REGISTER_NETWORK_MISMATCH`.
+   sell mainnet USDC, and on any network `discovery.url` must not be another
+   network's default index; otherwise it stops with `REGISTER_NETWORK_MISMATCH`.
 2. It prints the index origin, then sends only the invite code and this home's
    NodeId.
 3. If the index accepts the code but the NodeId has no 8004 agent registry
