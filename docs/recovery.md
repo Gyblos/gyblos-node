@@ -35,6 +35,18 @@ cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
 in the catalog. Missing evidence keeps the channel blocked.
 
+Local journals and the catalog are hints, not prerequisites. When the catalog or
+a channel journal refuses to open on local validation, recovery falls back to
+every readable journal hint — the original single-channel journal and each
+pooled `batch-channels/<nodeId>` journal — and reconciles each against finalized
+chain state exactly as above. A channel already settled on-chain is reconciled
+from the independently observed settlement, never from a catalog row's claim.
+The catalog open is then retried once so verified refunds are credited and stale
+rows cleared. A journal that stays unreadable reports a per-channel failure
+without blocking the rest, and a catalog that still refuses still returns each
+channel's own result. Channel discovery from the wallet alone (a home that lost
+every journal) is not part of recovery.
+
 ### An expired opening that never created a channel
 
 The command can also resolve an original opening that never reached the chain.
