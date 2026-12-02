@@ -160,6 +160,8 @@ export async function batchNativeFinancial(
     terms,
     before,
     buyer,
+    buyerOptions,
+    sellerOptions,
     owner: vm.seller,
     observe,
     seller: () => seller,
