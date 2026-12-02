@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { STOP_MESSAGE } from '@gyblos/runtime/process';
 
+import { gatewayLatch } from './buyer-gateway-upstream';
+
 export async function gatewayProcess(t: TestContext, port: number) {
   const directory = await mkdtemp(
     join(await realpath(tmpdir()), 'gyblos-gateway-process-'),
@@ -19,6 +21,15 @@ export async function gatewayProcess(t: TestContext, port: number) {
     [
       '--import',
       import.meta.resolve('tsx'),
+      '--import',
+      'data:text/javascript,' +
+        encodeURIComponent(
+          'import {observeConnectionRefusal} from ' +
+            JSON.stringify(
+              new URL('./buyer-gateway-connection.ts', import.meta.url).href,
+            ) +
+            ';observeConnectionRefusal();',
+        ),
       fileURLToPath(new URL('../../apps/node/src/bin.ts', import.meta.url)),
       'buyer',
       'gateway',
@@ -40,6 +51,10 @@ export async function gatewayProcess(t: TestContext, port: number) {
     },
   );
   const exited = once(child, 'exit');
+  const refused = gatewayLatch<void>();
+  child.on('message', (value) => {
+    if (value === 'buyer-connection-refused') refused.resolve();
+  });
   let stderr = '';
   assert.ok(child.stderr && child.stdout);
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
@@ -59,6 +74,7 @@ export async function gatewayProcess(t: TestContext, port: number) {
   assert.ok(ready && typeof ready === 'object' && 'ok' in ready);
   return {
     ready,
+    refused: refused.promise,
     url() {
       assert.ok('url' in ready && typeof ready.url === 'string');
       assert.match(ready.url, /^http:\/\/127\.0\.0\.1:\d+$/);

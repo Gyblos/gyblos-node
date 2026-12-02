@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -59,18 +61,39 @@ void test(
     assert.equal(ambiguous.status, 401);
     await ambiguous.arrayBuffer();
     assert.equal(buyer.received.length, 1);
-    const good = await fetch(url + '/v1/messages?' + secret, {
-      ...post(),
-      headers: {
-        'x-api-key': key,
-        'content-type': 'application/json',
-        cookie: secret,
-        'x-gyblos-payment-observation': secret,
-        'x-forwarded-for': '192.0.2.4',
+    const good = await new Promise<{ body: string; privateHeader: unknown }>(
+      (resolve, reject) => {
+        const outgoing = request(
+          url + '/v1/messages?' + secret,
+          {
+            method: 'POST',
+            headers: {
+              'x-api-key': key,
+              'content-type': 'application/json',
+              connection: 'keep-alive, x-fixture-option',
+              'x-fixture-option': 'fixture',
+              cookie: secret,
+              'x-gyblos-payment-observation': secret,
+              'x-forwarded-for': '192.0.2.4',
+            },
+          },
+          (incoming) => {
+            const chunks: Buffer[] = [];
+            incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+            incoming.on('error', reject);
+            incoming.on('end', () =>
+              resolve({
+                body: Buffer.concat(chunks).toString(),
+                privateHeader: incoming.headers['x-private'],
+              }),
+            );
+          },
+        );
+        outgoing.on('error', reject).end(secret);
       },
-    });
-    assert.equal(await good.text(), secret);
-    assert.equal(good.headers.get('x-private'), null);
+    );
+    assert.equal(good.body, secret);
+    assert.equal(good.privateHeader, undefined);
     const sent = buyer.forwarded();
     assert.equal(sent.length, 1);
     assert.equal(sent[0]?.url, '/v1/messages');
@@ -81,6 +104,7 @@ void test(
       'content-type',
       'host',
     ]);
+    assert.equal(sent[0]?.headers.connection, 'close');
     assert.equal(sent[0]?.headers.authorization, 'Bearer ' + key);
     assert.equal(sent[0]?.headers.host, '127.0.0.1:' + buyer.port);
     const large = await fetch(
@@ -92,10 +116,22 @@ void test(
     assert.equal(buyer.forwarded().length, 1);
     edge.stop();
     assert.equal((await edge.exited)[0], 0);
+    assert.equal(buyer.started, 1);
     const records = await readDiagnostics(
       join(edge.directory, 'buyer-gateway', 'diagnostics'),
     );
-    assert.ok(records.some((r) => r.code === 'GATEWAY_FORWARDED'));
+    const forwarded = records.find((r) => r.code === 'GATEWAY_FORWARDED');
+    assert.equal(
+      forwarded?.keyDigestPrefix,
+      createHash('sha256').update(key).digest('hex').slice(0, 12),
+    );
+    assert.equal(forwarded?.statusClass, 2);
+    assert.equal((forwarded?.durationMs ?? -1) % 1000, 0);
+    assert.ok(
+      records
+        .filter((r) => r.code === 'GATEWAY_UNAUTHORIZED')
+        .every((r) => r.keyDigestPrefix === undefined),
+    );
     const output = edge.stderr() + JSON.stringify(records);
     for (const canary of [secret, key, '192.0.2.4'])
       assert.equal(output.includes(canary), false);
@@ -160,7 +196,7 @@ void test(
     await original.close();
     const url = edge.url() + '/v1/responses';
     const held = fetch(url, post());
-    await delay(250);
+    await edge.refused;
     const replacement = await syntheticBuyer({ port: original.port });
     t.after(() => replacement.close());
     const result = await held;
@@ -180,6 +216,7 @@ void test(
     assert.equal(replacement.forwarded().length, 2);
     edge.stop();
     assert.equal((await edge.exited)[0], 0);
+    assert.equal(replacement.started, 2);
   },
 );
 
@@ -226,6 +263,7 @@ void test(
     assert.equal(buyer.forwarded().length, 1);
     edge.stop();
     assert.equal((await edge.exited)[0], 0);
+    assert.equal(buyer.started, 1);
   },
 );
 
@@ -259,3 +297,26 @@ void test(
     assert.equal(buyer.forwarded().length, 1);
   },
 );
+
+void test('the fixture counts a credentialed start before body completion', async (t) => {
+  const buyer = await syntheticBuyer();
+  t.after(() => buyer.close());
+  const outgoing = request({
+    host: '127.0.0.1',
+    port: buyer.port,
+    method: 'POST',
+    path: '/v1/messages',
+    headers: { authorization: 'Bearer ' + key, 'content-length': 1 },
+  });
+  outgoing.on('error', () => {});
+  t.after(() => outgoing.destroy());
+  outgoing.flushHeaders();
+  const deadline = performance.now() + 5000;
+  while (!buyer.started) {
+    assert.ok(performance.now() < deadline);
+    await delay(5);
+  }
+  outgoing.destroy();
+  assert.equal(buyer.started, 1);
+  assert.equal(buyer.forwarded().length, 0);
+});
