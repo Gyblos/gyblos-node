@@ -179,8 +179,6 @@ export const PUBLISH_MODES = {
   OPEN: 'open',
 } as const;
 
-// Worker secret: a devnet Solana RPC URL the index reads the 8004 registry through. A provider key
-// belongs in the URL path (query strings are refused). Missing, /v1/registrations answers 503.
 export const DISCOVERY_SOLANA_RPC_BINDING = 'DISCOVERY_SOLANA_RPC_URL';
 
 export const DISCOVERY_NETWORK_BINDING = 'DISCOVERY_NETWORK';
