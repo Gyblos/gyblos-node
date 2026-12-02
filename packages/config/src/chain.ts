@@ -22,8 +22,6 @@ import {
   type SolanaNetwork,
 } from './network';
 
-export { MAINNET_GYBLOS_TREASURY };
-
 export const SOLANA_CHAINS = {
   [SOLANA_NETWORKS.DEVNET]: {
     network: SOLANA_NETWORKS.DEVNET,
