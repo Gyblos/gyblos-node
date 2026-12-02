@@ -34,10 +34,10 @@ const LOOPBACK_SANDBOX = [
 
 function usage(): never {
   console.error(
-    'Usage: pnpm lab:real-opencode -- [--limit <atomic>] [--spawn] [--model <id>]\n' +
+    'Usage: pnpm lab:real-opencode -- [--limit <atomic>] [--model <id>]\n' +
       'Runs the real OpenCode E2E against the buyer at ' +
       ORIGIN +
-      '. With GYBLOS_HOME set, uses that real buyer home. Without it, provisions and reuses the dedicated devnet test home at ~/.gyblos-opencode-e2e from the committed test wallet fixture. Uses OPENCODE_BIN or ~/.opencode/bin/opencode.',
+      '. With GYBLOS_HOME set, uses that real buyer home. Without it, provisions and reuses the dedicated devnet test home at ~/.gyblos-opencode-e2e from the committed test wallet fixture. Uses OPENCODE_BIN or ~/.opencode/bin/opencode. macOS only: OpenCode runs under sandbox-exec, confined to loopback.',
   );
   process.exit(1);
 }
@@ -45,12 +45,10 @@ function usage(): never {
 function args(argv: readonly string[]) {
   const out = {
     limit: '10000',
-    spawn: false,
     model: undefined as string | undefined,
   };
   for (let at = 0; at < argv.length; at += 1) {
     if (argv[at] === '--limit') out.limit = argv[++at] ?? usage();
-    else if (argv[at] === '--spawn') out.spawn = true;
     else if (argv[at] === '--model') out.model = argv[++at] ?? usage();
     else usage();
   }

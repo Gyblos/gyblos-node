@@ -31,7 +31,8 @@ never a CI suite. Without `GYBLOS_HOME` it provisions and reuses a dedicated
 test buyer home at `~/.gyblos-opencode-e2e` from the committed devnet test
 wallet fixture (see below); with `GYBLOS_HOME` set it uses that real buyer home
 instead. It also needs the real OpenCode binary (`OPENCODE_BIN` or
-`~/.opencode/bin/opencode`). It reuses a buyer already listening on the buyer
+`~/.opencode/bin/opencode`) and runs on macOS only: `sandbox-exec` is what
+confines OpenCode to loopback. It reuses a buyer already listening on the buyer
 port or spawns `buyer start` itself, creates a delegated key through the
 operator API (`--limit <atomic>`, default `10000`), writes the OpenCode
 configuration with the shared generator into a temporary home, runs OpenCode
