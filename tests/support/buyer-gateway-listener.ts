@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -27,4 +28,28 @@ export async function gatewayListenerFixture(
     await rm(directory, { recursive: true, force: true });
   });
   return { gateway, upstream };
+}
+
+export function stallFinalWrite(t: TestContext, port: number) {
+  let stalled: ServerResponse | undefined;
+  const originalWrite = ServerResponse.prototype.write;
+  t.mock.method(
+    ServerResponse.prototype,
+    'write',
+    function (this: ServerResponse, ...args: unknown[]) {
+      const value = Reflect.apply(originalWrite, this, args);
+      if (stalled || this.socket?.localPort !== port) return value;
+      stalled = this;
+      return false;
+    },
+  );
+  const originalEnd = ServerResponse.prototype.end;
+  t.mock.method(
+    ServerResponse.prototype,
+    'end',
+    function (this: ServerResponse, ...args: unknown[]) {
+      return this === stalled ? this : Reflect.apply(originalEnd, this, args);
+    },
+  );
+  return () => stalled;
 }
