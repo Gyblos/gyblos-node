@@ -67,7 +67,9 @@ reports request decisions with a route name, status class and elapsed whole
 seconds. A full-pattern delegated credential is represented by the first 12 hex
 characters of its SHA-256 digest. Other values have no key identifier. Client
 addresses, query strings, raw errors, credentials and body bytes are excluded.
-Busy or failing diagnostic output may drop records.
+Header overflow, header timeout and the connection cap produce transport codes.
+Node keeps ownership of the bare parser response. Busy or failing diagnostic
+output may drop records.
 
 ## Coverage
 

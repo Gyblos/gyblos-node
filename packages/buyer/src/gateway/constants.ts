@@ -237,6 +237,9 @@ export const GATEWAY_DIAGNOSTICS = {
   },
   codes: {
     started: 'GATEWAY_STARTED',
+    headersTooLarge: 'GATEWAY_HEADERS_TOO_LARGE',
+    headerTimeout: 'GATEWAY_HEADER_TIMEOUT',
+    connectionLimit: 'GATEWAY_CONNECTION_LIMITED',
     stopped: 'GATEWAY_STOPPED',
     forwarded: 'GATEWAY_FORWARDED',
     stall: 'GATEWAY_CLIENT_WRITE_STALL',

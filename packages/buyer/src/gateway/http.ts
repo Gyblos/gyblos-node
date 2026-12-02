@@ -1,8 +1,4 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http';
+import { type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
 
@@ -17,6 +13,7 @@ import {
   gatewayCredential,
   gatewayPath,
 } from '../gateway-request';
+import { GatewayServer } from '../gateway-server';
 import {
   GATEWAY_CODES,
   GATEWAY_HEADERS,
@@ -213,7 +210,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
     forceStop: new AbortController(),
   };
   const pending = new Set<Promise<void>>();
-  const server = createServer(
+  const server = new GatewayServer(
     {
       maxHeaderSize: options.timing.maxHeaderBytes,
       headersTimeout: options.timing.headersMs,
@@ -229,6 +226,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       void work.then(() => pending.delete(work));
     },
   );
+  server.transportReport = options.diagnostics.transport;
   server.maxConnections = GATEWAY_LIMITS.connections;
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) =>

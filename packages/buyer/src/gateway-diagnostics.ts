@@ -104,6 +104,7 @@ export function gatewayDiagnostics(options: GatewayDiagnosticOptions) {
   }
   const lifecycle = reporter(catalog.operations.lifecycle);
   return {
+    transport: (code: Code) => lifecycle(catalog.phases.transport, code),
     lifecycle: (code: Code) => lifecycle(catalog.phases.lifecycle, code),
     observe(request: IncomingMessage, response: ObservedResponse) {
       if (!options.diagnosticSink && !options.operatorLine) return;
