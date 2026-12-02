@@ -34,6 +34,8 @@ export const BUYER_API = {
 } as const;
 export const BUYER_SIDECAR = {
   SET_RENEWAL: 'set-renewal',
+  SET_PAYER: 'set-payer',
+  PAYER: 'buyer-payer',
   STOP_IF_IDLE: 'stop-if-idle',
   IDLE: 'buyer-idle',
   BUSY: 'buyer-busy',

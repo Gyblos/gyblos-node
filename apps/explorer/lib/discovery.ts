@@ -22,7 +22,7 @@ import {
 import { fetchJson } from './fetch-json';
 import { parseCatalog, type CatalogModels } from './model-catalog';
 import { parseNetworkStatus, type NetworkStatus } from './network-status';
-import { list, nullable, num, record, text } from './validate';
+import { list, nullable, num, record, text, timestamp } from './validate';
 
 export type { OfferedModel, Seller } from './discovery-shape';
 
@@ -142,7 +142,7 @@ async function begin(
       : null;
   return {
     startedAt: now,
-    generatedAt: num(listed.generatedAt, 'models.generatedAt'),
+    generatedAt: timestamp(listed.generatedAt, 'models.generatedAt'),
     network: network ?? last?.network ?? null,
     networkReadAt: network ? now : (last?.networkReadAt ?? null),
     modelIds,

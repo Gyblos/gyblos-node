@@ -3,22 +3,13 @@
 import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
 import { address } from '@solana/kit';
 
-import { IDENTITY_REGISTRY_DEVNET } from '@gyblos/config';
 import { IDENTITY_POLICY_LIMITS } from '@gyblos/core/constants';
 
 export const PROGRAMS = {
-  registry: address(IDENTITY_REGISTRY_DEVNET.program),
   mplCore: address('CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'),
   system: SYSTEM_PROGRAM_ADDRESS,
   ed25519: address('Ed25519SigVerify111111111111111111111111111'),
   instructionsSysvar: address('Sysvar1nstructions1111111111111111111111111'),
-} as const;
-
-// Devnet registry accounts read once from root_config.
-export const DEVNET_REGISTRY = {
-  rootConfig: address(IDENTITY_REGISTRY_DEVNET.rootConfig),
-  registryConfig: address(IDENTITY_REGISTRY_DEVNET.registryConfig),
-  collection: address(IDENTITY_REGISTRY_DEVNET.collection),
 } as const;
 
 export const SEEDS = {

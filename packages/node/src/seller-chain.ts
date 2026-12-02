@@ -1,11 +1,7 @@
-// Binds the seller’s devnet payment identity to its reusable channel registry.
-import {
-  DEVNET,
-  DEVNET_GENESIS,
-  PROTOCOL_FEE,
-  UPTO_CHANNEL_SETTINGS,
-} from '@gyblos/config';
+import { PROTOCOL_FEE, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   createUptoRecipientAccounts,
   type UptoRecipientAccountsRpc,
@@ -29,6 +25,21 @@ export const readGenesis: GenesisReader = async (rpcUrl) =>
       .send({ abortSignal: AbortSignal.timeout(GENESIS_READ_MS) }),
   );
 
+export function assertSellerPaymentTerms(
+  terms: PaymentDescription,
+  mint: string,
+  chain: SolanaChain,
+) {
+  if (
+    terms.network !== chain.caip2 ||
+    terms.mint !== mint ||
+    terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
+    terms.treasury !== chain.feeTreasury ||
+    [terms.feePayer, terms.authorizer].includes(terms.payTo)
+  )
+    throw new NodeError(NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID);
+}
+
 export interface SellerPayments {
   sessions: SellerSessionComposition;
   description: PaymentDescription;
@@ -40,10 +51,11 @@ export function sellerChainPayments(
   rpc?: UptoRecipientAccountsRpc,
 ): (
   role: RoleConfig,
-  limits?: { maxSessions: number },
+  context: { network: SolanaNetwork; maxSessions?: number },
 ) => Promise<SellerPayments> {
-  return async (inputRole, limits) => {
+  return async (inputRole, context) => {
     const role = { ...inputRole };
+    const chain = solanaChain(context.network);
     if (
       role.role !== P2P_ROLES.SELLER ||
       !role.payTo ||
@@ -52,9 +64,11 @@ export function sellerChainPayments(
       [role.facilitator, role.authorizer].includes(role.payTo)
     )
       throw new NodeError(NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING);
-    // Devnet only: a role set up with another RPC must never spend its fee payer's real SOL.
     const served = await genesis(role.rpcUrl).catch(() => undefined);
-    if (served !== DEVNET_GENESIS)
+    if (
+      served !== chain.genesis ||
+      (!chain.anyMint && role.mint !== chain.usdc)
+    )
       throw new NodeError(NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH);
     const feePayer = await roleSigner(P2P_ROLES.SELLER, 'facilitator');
     const authorizer = await roleSigner(P2P_ROLES.SELLER, 'authorizer');
@@ -69,7 +83,7 @@ export function sellerChainPayments(
         feePayer,
         mint: role.mint,
         tokenProgram: UPTO_CHANNEL_SETTINGS.tokenProgram,
-        owners: [role.payTo, PROTOCOL_FEE.treasury, feePayer.address],
+        owners: [role.payTo, chain.feeTreasury, feePayer.address],
       },
     );
     await recipients.ensure().catch(() => {
@@ -80,18 +94,18 @@ export function sellerChainPayments(
       rpcUrl: role.rpcUrl,
       feePayer,
       authorizer,
-      maxSessions: limits?.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
+      maxSessions: context.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
     });
     return {
       sessions,
       description: {
-        network: DEVNET,
+        network: chain.caip2,
         mint: role.mint,
         payTo: role.payTo,
         feePayer: role.facilitator,
         authorizer: role.authorizer,
         protocolFeeBps: PROTOCOL_FEE.bps,
-        treasury: PROTOCOL_FEE.treasury,
+        treasury: chain.feeTreasury,
       },
       close: () => sessions.registry.dispose(),
     };

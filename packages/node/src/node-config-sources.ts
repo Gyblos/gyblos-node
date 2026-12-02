@@ -6,6 +6,7 @@ import {
   NODE_ENVIRONMENT,
   type HomeEnvironment,
 } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { relayOrigins } from '@gyblos/transport-iroh/relay-origins';
 
 import { configurationRpcUrl } from './configuration';
@@ -15,7 +16,6 @@ import {
   NODE_CONFIG_SOURCES,
   NODE_CONFIG_WARNING_CODES,
   NODE_ERROR_CODES,
-  NODE_NETWORKS,
   type NodeConfigSource,
   type NodeSettingKey,
 } from './constants';
@@ -44,7 +44,7 @@ export interface NodeConfigFlags {
 }
 
 export interface NodeSettings {
-  network: typeof NODE_NETWORKS.DEVNET;
+  network: SolanaNetwork;
   home: string;
   rpcUrl: string;
   payoutWallet: string | undefined;

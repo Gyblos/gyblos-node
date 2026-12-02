@@ -17,6 +17,7 @@
     "./package-signing": "./scripts/package-signing.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./status-tone": "./src/ui/status-tone.ts",
+    "./context-filters": "./src/ui/context-filters.ts",
     "./usage-period": "./src/ui/usage-period.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
@@ -88,6 +89,7 @@
     "./history-presentation": "./src/ui/history-presentation.ts",
     "./paypal-limit": "./src/ui/paypal-limit.ts",
     "./x402-startup": "./src/x402-startup.ts",
+    "./payer-sync": "./src/payer-sync.ts",
     "./update-check": "./src/update-check.ts",
     "./update-session": "./src/update-session.ts"
   },

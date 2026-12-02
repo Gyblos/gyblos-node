@@ -227,6 +227,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Desktop seller selection and channel chat
         run: node --import tsx --test tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts
+      - name: Desktop paying wallet
+        run: node --import tsx --test tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts
       - name: Wait for the Windows package
         id: package
         if: needs.changes.outputs.windows_full == 'true'

@@ -76,10 +76,11 @@ void test('pinned Chat and paid Auto use the verified wallet and refundable escr
   let balance: string | null = '40';
   const ports = fundingHandlers({
     accepts: () => true,
+    fundable: async () => true,
     policy: () => policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => target,
+    resolveOffer: async () => target,
     remaining: async () =>
       parsePaidChannelEligibility({
         blocker: null,

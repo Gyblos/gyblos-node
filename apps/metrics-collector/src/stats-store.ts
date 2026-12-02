@@ -129,6 +129,12 @@ export interface StatsWindowReader {
     index: ChainIndexState | null;
   }>;
 }
+export interface ModelIdentity {
+  modelId: string;
+  variant: string | null;
+  quantization: string | null;
+}
+
 export interface StatsDayReader {
   firstDay(
     resource: StatsResource,
@@ -154,6 +160,7 @@ export interface StatsDayReader {
   // observation rows per model and paid flag.
   models(
     range: DayRange,
+    exact?: ModelIdentity,
   ): Promise<{ models: ModelRow[]; observed: ModelObservedRow[] }>;
   seller(
     nodeId: string,

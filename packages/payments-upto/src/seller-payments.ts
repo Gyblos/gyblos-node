@@ -25,7 +25,6 @@ import {
 import { LEDGER_FILE, UPTO_SELLER } from './constants';
 import { sellerUptoFeePolicy } from './fee-payer';
 import { openUptoFileLedger, type UptoLedgerPaths } from './file-ledger';
-import { assertPaymentNetworkEnabled } from './mainnet';
 import { rateLimitedSolanaRpc } from './rpc-rate-limit';
 import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
 import { createUptoPaymentServer } from './server';
@@ -66,7 +65,6 @@ export async function openUptoSellerPayments(
   const description = { ...options.description };
   const settings = { ...options.settings };
   const { feePayer, authorizer, rpcUrl } = options;
-  assertPaymentNetworkEnabled(description.network);
   const now = options.now ?? Date.now;
   const own = uptoSellerTerms(description, settings);
   if (

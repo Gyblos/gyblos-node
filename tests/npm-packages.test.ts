@@ -23,12 +23,12 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { RUN_MODES } from '@gyblos/config';
+import { updateNotice } from '@gyblos/node-app/cli-update';
 
 import {
   defaultServiceSystem,
   serviceCommand,
 } from '../apps/node/src/cli-service';
-import { updateNotice } from '../apps/node/src/cli-update';
 import { buildNative, hostTarget, NATIVE } from '../tooling/native-build';
 import {
   buildNpmPackages,

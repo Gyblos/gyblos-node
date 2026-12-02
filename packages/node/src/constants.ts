@@ -53,7 +53,6 @@ export const NODE_ERROR_CODES = {
   SELLER_PAYMENT_DESCRIPTION_INVALID: 'SELLER_PAYMENT_DESCRIPTION_INVALID',
   // A paid offer on a seller role set up without a payout and payment keys.
   SELLER_PAYMENT_ROLE_MISSING: 'SELLER_PAYMENT_ROLE_MISSING',
-  // The role's RPC is not devnet (or cannot say which chain it is): paid selling stays off.
   SELLER_PAYMENT_NETWORK_MISMATCH: 'SELLER_PAYMENT_NETWORK_MISMATCH',
   // The payout, fee treasury or fee payer token account is missing and could not be created, so a
   // claim would pay that share to the payment program: paid selling stays off.
@@ -195,8 +194,6 @@ export const SELLER_DAEMON_STATES = {
   FAILED: 'failed',
 } as const;
 
-// Mainnet is recognized only so the validator can refuse it with a specific code.
-export const NODE_NETWORKS = { DEVNET: 'devnet', MAINNET: 'mainnet' } as const;
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =
   (typeof OFFER_CURRENCIES)[keyof typeof OFFER_CURRENCIES];
@@ -261,7 +258,6 @@ export const NODE_CONFIG_ISSUE_CODES = {
   WRONG_TYPE: 'WRONG_TYPE',
   INVALID_VALUE: 'INVALID_VALUE',
   UNSUPPORTED_VERSION: 'UNSUPPORTED_VERSION',
-  MAINNET_UNSUPPORTED: 'MAINNET_UNSUPPORTED',
   INVALID_ADDRESS: 'INVALID_ADDRESS',
   INVALID_URL: 'INVALID_URL',
   INSECURE_URL: 'INSECURE_URL',
@@ -441,6 +437,7 @@ export const PAID_BUYER_CODES = {
   BUSY: 'PAID_BUYER_BUSY',
   // The request did not carry the endpoint's bearer token.
   UNAUTHORIZED: 'PAID_BUYER_UNAUTHORIZED',
+  PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];

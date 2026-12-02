@@ -1,0 +1,1 @@
+CREATE INDEX `collector_agg_model_observed_daily_by_model` ON `collector_agg_model_observed_daily` (`model_id`,`variant`,`quantization`,`day`,`paid`);

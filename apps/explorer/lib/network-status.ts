@@ -11,6 +11,7 @@ import {
   record,
   SourceShapeError,
   text,
+  timestamp,
 } from './validate';
 
 export const NODE_STATES = [
@@ -60,7 +61,7 @@ function github(value: unknown): GithubAccount | null {
   };
 }
 const time = (value: unknown, where: string) =>
-  nullable(value, (present) => num(present, where));
+  nullable(value, (present) => timestamp(present, where));
 
 function node(value: unknown): NetworkNode {
   const source = record(value, 'node');
@@ -90,7 +91,7 @@ export function parseNetworkStatus(value: unknown): NetworkStatus {
     },
     nodes: list(source.nodes, 'network.nodes').map(node),
     truncated: flag(source.truncated, 'network.truncated'),
-    generatedAt: num(source.generatedAt, 'network.generatedAt'),
+    generatedAt: timestamp(source.generatedAt, 'network.generatedAt'),
   };
 }
 

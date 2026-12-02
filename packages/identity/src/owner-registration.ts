@@ -8,7 +8,7 @@ import {
   type SolanaRpcApi,
 } from '@solana/kit';
 
-import { DEVNET_GENESIS, FINALIZED_COMMITMENT } from '@gyblos/config';
+import { FINALIZED_COMMITMENT } from '@gyblos/config';
 
 import {
   IDENTITY_ERROR_CODES,
@@ -26,6 +26,7 @@ import {
   simulateOwnerAfter,
   type SponsoredMessage,
 } from './registration';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import { detachedSignerFromKeyPair, type DetachedSigner } from './signers';
 
 export interface OwnerRegistrationInput {
@@ -37,6 +38,7 @@ export interface OwnerRegistrationInput {
   bindingSequence: bigint;
   timeoutMs?: number;
   onEstimate?: (lamports: bigint) => void;
+  registry?: IdentityRegistry;
 }
 export interface OwnerRegistration {
   message: SponsoredMessage;
@@ -114,13 +116,14 @@ async function buildWithinDeadline(
   };
   const agentUri = input.agentUri;
   const bindingSequence = input.bindingSequence;
+  const registry = input.registry ?? DEVNET_IDENTITY_REGISTRY;
   if (
     (await rpc.getGenesisHash().send({ abortSignal: signal })) !==
-    DEVNET_GENESIS
+    registry.genesis
   )
     throw new IdentityError(
       IDENTITY_ERROR_CODES.NETWORK_MISMATCH,
-      'Registration requires devnet.',
+      'Registration RPC serves another network.',
     );
   signal.throwIfAborted();
   const deadline = await chainDeadline(rpc, FINALIZED_COMMITMENT, signal);
@@ -141,7 +144,7 @@ async function buildWithinDeadline(
     );
   signal.throwIfAborted();
   const { nodeId, instructions } = await registrationInstructions(
-    { owner, asset, node, agentUri, bindingSequence, payoutWallet },
+    { owner, asset, node, agentUri, bindingSequence, payoutWallet, registry },
     deadline,
   );
   assertInstructionCount(instructions.length);

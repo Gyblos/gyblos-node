@@ -39,22 +39,22 @@ the parts fit together, see [How Gyblos works](/en/getting-started/how-it-works)
 
 ## Offers and payments [#offers-and-payments]
 
-| Term                   | Meaning                                                                                       | Spanish                   |
-| ---------------------- | --------------------------------------------------------------------------------------------- | ------------------------- |
-| Offer                  | What a seller publishes: a model, its engine and its terms, either free or priced.            | oferta                    |
-| Quote                  | The seller's signed terms for one request. A zero-price quote needs no payment.               | cotización                |
-| Ceiling                | The most a buyer authorizes for a request. It is a protocol term.                             | tope                      |
-| Spending limit         | The total an API key from the desktop app may spend over its lifetime.                        | límite de gasto           |
-| Payment channel        | An on-chain account that holds a buyer's deposit until the seller settles it.                 | canal de pago             |
-| Payment session        | A reusable arrangement where one deposit pays for many answers.                               | sesión de pago            |
-| Receipt                | A signed record of one request: model, token counts and timing, never the prompt or answer.   | recibo                    |
-| Metrics collector      | The Gyblos service at `collector.gyblos.com` that receives receipts and publishes aggregates. | recolector de métricas    |
-| Local receipt receiver | An optional private receiver for receipts that runs on your own machine.                      | receptor local de recibos |
-| Wallet                 | A Solana key pair and its address.                                                            | billetera                 |
-| Devnet                 | Solana's public test network. Its tokens have no market value.                                | devnet                    |
-| Devnet SOL             | Test SOL that pays transaction fees on devnet. Get it from the devnet faucet.                 | SOL de devnet             |
-| Devnet USDC            | Test USDC that buyers pay sellers with during the beta.                                       | USDC de devnet            |
-| Mainnet                | Solana's network with real money. Gyblos refuses it during the beta.                          | mainnet                   |
+| Term                   | Meaning                                                                                             | Spanish                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------- | ------------------------- |
+| Offer                  | What a seller publishes: a model, its engine and its terms, either free or priced.                  | oferta                    |
+| Quote                  | The seller's signed terms for one request. A zero-price quote needs no payment.                     | cotización                |
+| Ceiling                | The most a buyer authorizes for a request. It is a protocol term.                                   | tope                      |
+| Spending limit         | The total an API key from the desktop app may spend over its lifetime.                              | límite de gasto           |
+| Payment channel        | An on-chain account that holds a buyer's deposit until the seller settles it.                       | canal de pago             |
+| Payment session        | A reusable arrangement where one deposit pays for many answers.                                     | sesión de pago            |
+| Receipt                | A signed record of one request: model, token counts and timing, never the prompt or answer.         | recibo                    |
+| Metrics collector      | The Gyblos service at `collector.gyblos.com` that receives receipts and publishes aggregates.       | recolector de métricas    |
+| Local receipt receiver | An optional private receiver for receipts that runs on your own machine.                            | receptor local de recibos |
+| Wallet                 | A Solana key pair and its address.                                                                  | billetera                 |
+| Devnet                 | Solana's public test network. Its tokens have no market value.                                      | devnet                    |
+| Devnet SOL             | Test SOL that pays transaction fees on devnet. Get it from the devnet faucet.                       | SOL de devnet             |
+| Devnet USDC            | Test USDC that buyers pay sellers with during the beta.                                             | USDC de devnet            |
+| Mainnet                | Solana's network with real money. Not open during the beta; a pilot opens when Gyblos announces it. | mainnet                   |
 
 ## Words that are never translated [#never-translated]
 
@@ -64,7 +64,7 @@ The Spanish pages keep these exactly as written here:
 - Identifiers: NodeId, the `gyb_` prefix and addresses.
 - Commands, flags, `config.toml` keys, environment variables and file paths, such as `gyblos doctor`,
   `--online`, `daily_token_cap`, `GYBLOS_HOME` and `~/gyblos-seller`.
-- Error codes and status values, such as `MAINNET_UNSUPPORTED` and `RUNNING`.
+- Error codes and status values, such as `SELLER_OFFERS_MISSING` and `RUNNING`.
 - Program output quoted from the terminal, such as `listed in the index`.
 - Labels in the desktop app, such as **Payments** and **Stop response**.
 

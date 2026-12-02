@@ -8,6 +8,8 @@ overrides:
   '@x402/svm@2.28.0>@x402/core': 2.29.0
   '@node-minify/core>glob': 10.5.0
   drizzle-orm>@opentelemetry/api: 1.10.0
+  miniflare>ws: 8.23.0
+  viem>ws: 8.23.0
 
 packageExtensionsChecksum: sha256-kBsaE0bhIzDIv7kpUrZzYSdGDXBQFYhTtLsGQJ2TKJo=
 
@@ -613,13 +615,13 @@ importers:
         version: 1.2.0
       '@solana-program/system':
         specifier: 0.10.0
-        version: 0.10.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))
+        version: 0.10.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))
       '@solana-program/token':
         specifier: 0.9.0
-        version: 0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))
+        version: 0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))
       '@solana/kit':
         specifier: 5.1.0
-        version: 5.1.0(typescript@6.0.3)(ws@8.21.0)
+        version: 5.1.0(typescript@6.0.3)(ws@8.23.0)
       '@x402/core':
         specifier: 2.29.0
         version: 2.29.0
@@ -631,7 +633,7 @@ importers:
         version: 2.29.0
       '@x402/svm':
         specifier: 2.28.0
-        version: 2.28.0(patch_hash=91371c4d0e50a73d104a61dcf23a89824a9b0c4e27771dea3bfa12e2a963c3eb)(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))(typescript@6.0.3)
+        version: 2.28.0(patch_hash=91371c4d0e50a73d104a61dcf23a89824a9b0c4e27771dea3bfa12e2a963c3eb)(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))(typescript@6.0.3)
       express:
         specifier: 4.22.3
         version: 4.22.3
@@ -676,13 +678,19 @@ importers:
         version: 0.2.0
       '@solana-program/system':
         specifier: 0.10.0
-        version: 0.10.0(@solana/kit@8.6.0(typescript@6.0.3))
+        version: 0.10.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))
       '@solana-program/token':
         specifier: 0.9.0
-        version: 0.9.0(@solana/kit@8.6.0(typescript@6.0.3))
+        version: 0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))
+      '@solana/kit':
+        specifier: 5.1.0
+        version: 5.1.0(typescript@6.0.3)(ws@8.23.0)
       '@x402/core':
         specifier: 2.29.0
         version: 2.29.0
+      '@x402/svm':
+        specifier: 2.28.0
+        version: 2.28.0(patch_hash=91371c4d0e50a73d104a61dcf23a89824a9b0c4e27771dea3bfa12e2a963c3eb)(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))(typescript@6.0.3)
 
   packages/core:
     dependencies:
@@ -6870,18 +6878,6 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.0:
     resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
@@ -8939,34 +8935,17 @@ snapshots:
       '@smithy/core': 3.41.0
       tslib: 2.9.1
 
-  '@solana-program/compute-budget@0.11.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))':
-    dependencies:
-      '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-
   '@solana-program/compute-budget@0.11.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))':
     dependencies:
       '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.23.0)
-
-  '@solana-program/system@0.10.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))':
-    dependencies:
-      '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.21.0)
 
   '@solana-program/system@0.10.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))':
     dependencies:
       '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.23.0)
 
-  '@solana-program/system@0.10.0(@solana/kit@8.6.0(typescript@6.0.3))':
-    dependencies:
-      '@solana/kit': 8.6.0(typescript@6.0.3)
-
   '@solana-program/system@0.14.1(@solana/kit@8.6.0(typescript@6.0.3))':
     dependencies:
       '@solana/kit': 8.6.0(typescript@6.0.3)
-
-  '@solana-program/token-2022@0.6.1(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))(@solana/sysvars@5.1.0(typescript@6.0.3))':
-    dependencies:
-      '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/sysvars': 5.1.0(typescript@6.0.3)
 
   '@solana-program/token-2022@0.6.1(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))(@solana/sysvars@5.1.0(typescript@6.0.3))':
     dependencies:
@@ -8978,17 +8957,9 @@ snapshots:
       '@solana-program/system': 0.14.1(@solana/kit@8.6.0(typescript@6.0.3))
       '@solana/kit': 8.6.0(typescript@6.0.3)
 
-  '@solana-program/token@0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))':
-    dependencies:
-      '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-
   '@solana-program/token@0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))':
     dependencies:
       '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.23.0)
-
-  '@solana-program/token@0.9.0(@solana/kit@8.6.0(typescript@6.0.3))':
-    dependencies:
-      '@solana/kit': 8.6.0(typescript@6.0.3)
 
   '@solana/accounts@5.1.0(typescript@6.0.3)':
     dependencies:
@@ -9335,33 +9306,6 @@ snapshots:
       typescript: 6.0.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-
-  '@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0)':
-    dependencies:
-      '@solana/accounts': 5.1.0(typescript@6.0.3)
-      '@solana/addresses': 5.1.0(typescript@6.0.3)
-      '@solana/codecs': 5.1.0(typescript@6.0.3)
-      '@solana/errors': 5.1.0(typescript@6.0.3)
-      '@solana/functional': 5.1.0(typescript@6.0.3)
-      '@solana/instruction-plans': 5.1.0(typescript@6.0.3)
-      '@solana/instructions': 5.1.0(typescript@6.0.3)
-      '@solana/keys': 5.1.0(typescript@6.0.3)
-      '@solana/offchain-messages': 5.1.0(typescript@6.0.3)
-      '@solana/programs': 5.1.0(typescript@6.0.3)
-      '@solana/rpc': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-parsed-types': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-spec-types': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-subscriptions': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/rpc-types': 5.1.0(typescript@6.0.3)
-      '@solana/signers': 5.1.0(typescript@6.0.3)
-      '@solana/sysvars': 5.1.0(typescript@6.0.3)
-      '@solana/transaction-confirmation': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/transaction-messages': 5.1.0(typescript@6.0.3)
-      '@solana/transactions': 5.1.0(typescript@6.0.3)
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - fastestsmallesttextencoderdecoder
-      - ws
 
   '@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0)':
     dependencies:
@@ -9728,16 +9672,6 @@ snapshots:
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
 
-  '@solana/rpc-subscriptions-channel-websocket@5.1.0(typescript@6.0.3)(ws@8.21.0)':
-    dependencies:
-      '@solana/errors': 5.1.0(typescript@6.0.3)
-      '@solana/functional': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-subscriptions-spec': 5.1.0(typescript@6.0.3)
-      '@solana/subscribable': 5.1.0(typescript@6.0.3)
-      typescript: 6.0.3
-    optionalDependencies:
-      ws: 8.21.0
-
   '@solana/rpc-subscriptions-channel-websocket@5.1.0(typescript@6.0.3)(ws@8.23.0)':
     dependencies:
       '@solana/errors': 5.1.0(typescript@6.0.3)
@@ -9786,24 +9720,6 @@ snapshots:
       '@solana/subscribable': 8.6.0(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
-
-  '@solana/rpc-subscriptions@5.1.0(typescript@6.0.3)(ws@8.21.0)':
-    dependencies:
-      '@solana/errors': 5.1.0(typescript@6.0.3)
-      '@solana/fast-stable-stringify': 5.1.0(typescript@6.0.3)
-      '@solana/functional': 5.1.0(typescript@6.0.3)
-      '@solana/promises': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-spec-types': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-subscriptions-api': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-subscriptions-channel-websocket': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/rpc-subscriptions-spec': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-transformers': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-types': 5.1.0(typescript@6.0.3)
-      '@solana/subscribable': 5.1.0(typescript@6.0.3)
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - fastestsmallesttextencoderdecoder
-      - ws
 
   '@solana/rpc-subscriptions@5.1.0(typescript@6.0.3)(ws@8.23.0)':
     dependencies:
@@ -10055,23 +9971,6 @@ snapshots:
       typescript: 6.0.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-
-  '@solana/transaction-confirmation@5.1.0(typescript@6.0.3)(ws@8.21.0)':
-    dependencies:
-      '@solana/addresses': 5.1.0(typescript@6.0.3)
-      '@solana/codecs-strings': 5.1.0(typescript@6.0.3)
-      '@solana/errors': 5.1.0(typescript@6.0.3)
-      '@solana/keys': 5.1.0(typescript@6.0.3)
-      '@solana/promises': 5.1.0(typescript@6.0.3)
-      '@solana/rpc': 5.1.0(typescript@6.0.3)
-      '@solana/rpc-subscriptions': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/rpc-types': 5.1.0(typescript@6.0.3)
-      '@solana/transaction-messages': 5.1.0(typescript@6.0.3)
-      '@solana/transactions': 5.1.0(typescript@6.0.3)
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - fastestsmallesttextencoderdecoder
-      - ws
 
   '@solana/transaction-confirmation@5.1.0(typescript@6.0.3)(ws@8.23.0)':
     dependencies:
@@ -10579,20 +10478,6 @@ snapshots:
   '@x402/fetch@2.29.0':
     dependencies:
       '@x402/core': 2.29.0
-
-  '@x402/svm@2.28.0(patch_hash=91371c4d0e50a73d104a61dcf23a89824a9b0c4e27771dea3bfa12e2a963c3eb)(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))(typescript@6.0.3)':
-    dependencies:
-      '@noble/hashes': 1.8.0
-      '@solana-program/compute-budget': 0.11.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))
-      '@solana-program/token': 0.9.0(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))
-      '@solana-program/token-2022': 0.6.1(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.21.0))(@solana/sysvars@5.1.0(typescript@6.0.3))
-      '@solana/kit': 5.1.0(typescript@6.0.3)(ws@8.21.0)
-      '@solana/program-client-core': 6.10.0(typescript@6.0.3)
-      '@solana/sysvars': 5.1.0(typescript@6.0.3)
-      '@x402/core': 2.29.0
-    transitivePeerDependencies:
-      - fastestsmallesttextencoderdecoder
-      - typescript
 
   '@x402/svm@2.28.0(patch_hash=91371c4d0e50a73d104a61dcf23a89824a9b0c4e27771dea3bfa12e2a963c3eb)(@solana/kit@5.1.0(typescript@6.0.3)(ws@8.23.0))(typescript@6.0.3)':
     dependencies:
@@ -11906,9 +11791,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.21.0):
+  isows@1.0.7(ws@8.23.0):
     dependencies:
-      ws: 8.21.0
+      ws: 8.23.0
 
   jiti@2.7.0: {}
 
@@ -12541,7 +12426,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.11)
       undici: 7.30.2
       workerd: 1.20261123.1
-      ws: 8.21.0
+      ws: 8.23.0
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -13620,9 +13505,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0)
+      isows: 1.0.7(ws@8.23.0)
       ox: 0.14.67(typescript@6.0.3)(zod@4.6.7)
-      ws: 8.21.0
+      ws: 8.23.0
     optionalDependencies:
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -13711,8 +13596,6 @@ snapshots:
     dependencies:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
-
-  ws@8.21.0: {}
 
   ws@8.23.0: {}
 

@@ -121,7 +121,13 @@ function installDesktopServices(
   smoke: boolean,
   signal: AbortSignal,
 ) {
-  const wallet = registerDesktopWallet(window, walletRoot, smoke, signal);
+  const wallet = registerDesktopWallet(
+    window,
+    walletRoot,
+    smoke,
+    signal,
+    smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
+  );
   services.wallet = wallet;
   if (!smoke) {
     const resolveOffer = registerNetworkCatalog(window, signal);
@@ -133,6 +139,7 @@ function installDesktopServices(
       app.getPath('userData'),
       __dirname,
       resolveOffer,
+      wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
   }
