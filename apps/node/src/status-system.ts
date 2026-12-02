@@ -38,7 +38,7 @@ export interface StatusSystem {
   // Runs a command without a shell and resolves its exit code and the start of its standard output.
   probe: (argv: readonly string[]) => Promise<ProbeResult>;
   // Inside the seller image: whether the daemon runs in this container.
-  daemonInContainer: () => Promise<boolean>;
+  daemonInContainer: (start?: readonly string[]) => Promise<boolean>;
   fetch: DiscoveryFetch;
   now: () => number;
   // Windows: whether the home's service supervisor answers on its pipe.
@@ -78,6 +78,7 @@ const PROCESS_ID = /^[0-9]+$/;
 export async function daemonProcess(
   procRoot = '/proc',
   ownPid = process.pid,
+  start: readonly string[] = SELLER_SERVICE.start,
 ): Promise<boolean> {
   const entries = await readdir(procRoot);
   for (const entry of entries) {
@@ -93,7 +94,8 @@ export async function daemonProcess(
     // The daemon is the entry's `start`; other `gyblos` commands run through the same entry.
     if (
       at !== -1 &&
-      SERVICE.start.every((part, index) => argv[at + 1 + index] === part)
+      start.length > 0 &&
+      start.every((part, index) => argv[at + 1 + index] === part)
     )
       return true;
   }
@@ -106,7 +108,7 @@ export function defaultStatusSystem(): StatusSystem {
     uid: process.getuid?.(),
     accountHome: homedir(),
     probe: probeCommand,
-    daemonInContainer: () => daemonProcess(),
+    daemonInContainer: (start) => daemonProcess(undefined, undefined, start),
     fetch: (input, init) => fetch(input, init),
     now: Date.now,
     windowsServiceRunning,
@@ -214,7 +216,7 @@ export async function serviceState(
 ): Promise<ServiceState> {
   if (inContainer(environment)) {
     try {
-      return (await system.daemonInContainer())
+      return (await system.daemonInContainer(role.start))
         ? SERVICE_STATES.ACTIVE
         : SERVICE_STATES.INACTIVE;
     } catch {

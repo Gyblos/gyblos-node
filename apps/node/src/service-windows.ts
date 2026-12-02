@@ -7,6 +7,7 @@ import { win32 } from 'node:path';
 
 import { SELLER_SERVICE, SERVICE, SERVICE_ERRORS } from './constants';
 import {
+  checkServiceRole,
   ServiceError,
   type ServiceInput,
   type ServicePlan,
@@ -44,6 +45,7 @@ export function taskLocation(
   accountHome: string,
   role: ServiceRole = SELLER_SERVICE,
 ) {
+  checkServiceRole(role);
   return {
     path: taskFile(accountHome, role.taskFile),
     files: [taskFile(accountHome, role.taskScript)],

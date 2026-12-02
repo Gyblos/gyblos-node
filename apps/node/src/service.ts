@@ -26,11 +26,13 @@ const MEBIBYTE = DIAGNOSTICS.kibibyte * DIAGNOSTICS.kibibyte;
 const MEMORY_UNITS = 'KMGT';
 // Startup refuses to warm an engine with less cgroup headroom than this above the seller itself, so a
 // smaller MemoryMax makes the unit fail at every start. It is also the default.
-const minimumMemoryBytes = (role: ServiceRole) =>
-  DIAGNOSTICS.minimumCgroupHeadroomBytes + role.baselineBytes;
 export const defaultMemoryMax = (role: ServiceRole) =>
-  `${minimumMemoryBytes(role) / MEBIBYTE}M`;
+  role.minimumMemoryBytes % MEBIBYTE === 0
+    ? `${role.minimumMemoryBytes / MEBIBYTE}M`
+    : String(role.minimumMemoryBytes);
 export const DEFAULT_MEMORY_MAX = defaultMemoryMax(SELLER_SERVICE);
+
+type HomeFile = keyof ReturnType<typeof homeLayout>['files'];
 
 export interface ServiceRole {
   name: string;
@@ -40,15 +42,36 @@ export interface ServiceRole {
   start: readonly string[];
   stopTimeoutSeconds: number;
   repeatStop: boolean;
-  baselineBytes: number;
-  environmentFile: keyof ReturnType<typeof homeLayout>['files'];
-  logFile: keyof ReturnType<typeof homeLayout>['files'];
+  minimumMemoryBytes: number;
+  environmentFile: Extract<HomeFile, `${string}Environment`>;
+  logFile: Extract<HomeFile, `${string}Log`>;
   taskName: string;
   taskFile: string;
   taskScript: string;
   supervisorCommand: string;
   pipePrefix: string;
   pipeFile: string;
+}
+
+const SERVICE_IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
+export function checkServiceRole(role: ServiceRole) {
+  const identifiers = [
+    role.unit,
+    role.label,
+    role.taskFile,
+    role.taskScript,
+    role.pipeFile,
+    role.supervisorCommand,
+    ...role.taskName.split('\\'),
+  ];
+  if (
+    !identifiers.every((value) => SERVICE_IDENTIFIER.test(value)) ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/.test(role.description) ||
+    role.start.length === 0 ||
+    !role.start.every((arg) => /^[a-zA-Z0-9._-]+$/.test(arg))
+  )
+    throw new ServiceError(SERVICE_ERRORS.UNSAFE_PATH);
 }
 
 export interface ServiceInput {
@@ -119,7 +142,7 @@ function checkInput(input: ServiceInput, role: ServiceRole) {
     input.accountHome,
   ])
     checkPath(path);
-  if (memoryBytes(input.memoryMax) < minimumMemoryBytes(role))
+  if (memoryBytes(input.memoryMax) < role.minimumMemoryBytes)
     throw new ServiceError(SERVICE_ERRORS.MEMORY_TOO_LOW);
   if (!/^[1-9]\d{0,4}%$/.test(input.cpuQuota))
     throw new ServiceError(SERVICE_ERRORS.CPU_INVALID);
@@ -256,6 +279,7 @@ export function serviceLocation(
 ): ServiceLocation {
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
     return taskLocation(accountHome, role);
+  checkServiceRole(role);
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const path = join(
       checkPath(accountHome),
