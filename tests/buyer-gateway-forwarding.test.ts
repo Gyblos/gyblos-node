@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { request, Server, ServerResponse } from 'node:http';
+import { ClientRequest, request, Server, ServerResponse } from 'node:http';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ import {
 async function fixture(
   t: test.TestContext,
   verifyMs = 30_000,
-  deadlines?: { headersMs: number; requestMs: number },
+  deadlines?: { headersMs?: number; requestMs?: number; writeStallMs?: number },
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-gateway-forward-'));
   const upstream = await syntheticBuyer();
@@ -257,6 +257,13 @@ void test('the gateway route catalog stays in sync with buyer data routes', () =
 });
 
 void test('a held request recovers on its own verification after periodic failure', async (t) => {
+  let periodic: NodeJS.Timeout | undefined;
+  const interval = globalThis.setInterval;
+  t.mock.method(globalThis,'setInterval',(callback: () => void, ms: number) => {
+    const timer = interval(callback,ms);
+    if(ms === 800) periodic = timer;
+    return timer;
+  });
   const { gateway, upstream } = await fixture(t, 800);
   await upstream.close();
   const response = fetch(gateway.url + '/v1/models', {
@@ -270,6 +277,8 @@ void test('a held request recovers on its own verification after periodic failur
     assert.ok(performance.now() < deadline);
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
+  assert.ok(periodic);
+  clearInterval(periodic);
   const restored = await syntheticBuyer({ port: upstream.port });
   t.after(() => restored.close());
   const result = await response;
@@ -278,8 +287,7 @@ void test('a held request recovers on its own verification after periodic failur
   assert.equal(restored.forwarded().length, 1);
 });
 
-void test('a final buffered write retains its downstream stall deadline after buyer completion', async (t) => {
-  const { gateway } = await fixture(t);
+function stallFinalWrite(t:test.TestContext, port:number) {
   let stalled: ServerResponse | undefined;
   const originalWrite = ServerResponse.prototype.write;
   t.mock.method(
@@ -287,7 +295,7 @@ void test('a final buffered write retains its downstream stall deadline after bu
     'write',
     function (this: ServerResponse, ...args: unknown[]) {
       const value = Reflect.apply(originalWrite, this, args);
-      if (this.socket?.localPort !== gateway.port) return value;
+      if (stalled || this.socket?.localPort !== port) return value;
       stalled = this;
       return false;
     },
@@ -300,12 +308,46 @@ void test('a final buffered write retains its downstream stall deadline after bu
       return this === stalled ? this : Reflect.apply(originalEnd, this, args);
     },
   );
+  return () => stalled;
+}
+
+void test('a final buffered write retains its downstream stall deadline after buyer completion', async (t) => {
+  const { gateway } = await fixture(t);
+  const stalled = stallFinalWrite(t,gateway.port);
   const result = await fetch(gateway.url + '/v1/models', {
     headers: { 'x-api-key': key },
   });
   assert.equal(result.status, 200);
   await new Promise((resolve) => setTimeout(resolve, 160));
-  assert.ok(stalled?.destroyed);
+  assert.ok(stalled()?.destroyed);
+});
+
+void test('buyer completion releases dispatch capacity and permits drain with a pending final client write', async (t) => {
+  const prior = buyerCatalog.GATEWAY_LIMITS.keyInflight;
+  Object.assign(buyerCatalog.GATEWAY_LIMITS,{keyInflight:1});
+  t.after(()=>{Object.assign(buyerCatalog.GATEWAY_LIMITS,{keyInflight:prior});});
+  const {gateway,upstream} = await fixture(t,30000,{writeStallMs:10000});
+  const stalled = stallFinalWrite(t,gateway.port);
+  const closed = gatewayLatch<void>();
+  const emit = ClientRequest.prototype.emit;
+  t.mock.method(ClientRequest.prototype,'emit',function(this:ClientRequest, event:string | symbol, ...args:unknown[]) {
+    const result = Reflect.apply(emit,this,[event,...args]);
+    if(event === 'close' && this.path === '/v1/messages') closed.resolve();
+    return result;
+  });
+  const post = () => fetch(gateway.url+'/v1/messages',{method:'POST',headers:{'x-api-key':key},body:'a'});
+  const first = await post();
+  assert.equal(first.status,200);
+  await closed.promise;
+  assert.equal(stalled()?.destroyed,false);
+  const second = await post();
+  assert.equal(second.status,200);
+  await second.text();
+  assert.equal(upstream.forwarded().length,2);
+  let forced = false;
+  const watchdog = setTimeout(()=>{forced = true;gateway.force();},1000);
+  try {await gateway.close();} finally {clearTimeout(watchdog);}
+  assert.equal(forced,false);
 });
 
 void test('header expiry is native and a body timeout after complete headers is coded', async (t) => {
