@@ -1140,8 +1140,9 @@ unset CLOUDFLARE_ENV
    ```
 
 3. Set the mainnet RPC URL. Paste a mainnet RPC URL with the provider key in its
-   path (the provider key used for devnet works on the provider's mainnet
-   endpoint), never a `?api-key=` URL:
+   path, never a `?api-key=` URL. With Alchemy, the devnet app key also serves
+   the mainnet endpoint once Solana mainnet is enabled on that app; check that
+   first:
 
    ```sh
    pnpm exec wrangler secret put DISCOVERY_SOLANA_RPC_URL --env mainnet
@@ -1172,9 +1173,11 @@ unset CLOUDFLARE_ENV
    {"ok":true,"records":0,"publish":"registered"}
    ```
 
-Invite codes for mainnet sellers come from the same script with `--env mainnet`:
+Invite codes for mainnet sellers come from the same script with `--env mainnet`,
+run from the repository root:
 
 ```sh
+cd ../..
 pnpm index:invite --contact <email or telegram handle> --env mainnet
 ```
 
