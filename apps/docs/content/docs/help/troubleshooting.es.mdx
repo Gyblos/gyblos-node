@@ -210,9 +210,11 @@ usar ese canal y sigue con otro vendedor o con un canal nuevo, sin pedirte que l
 apruebes. La parte del depósito sin gastar vuelve solo cuando ese vendedor cierra
 el canal; un vendedor que nunca lo cierra lo deja bloqueado. Si elegiste ese
 vendedor y rechaza un canal nuevo, la solicitud falla con `BUYER_ROUTING_BUSY`
-sin enviar la pregunta: elige otro vendedor. Un vendedor que liquida antes de
-tiempo por segunda vez deja de usarse en este comprador: Auto lo omite y, si lo
-elegiste, las solicitudes fallan con `PAYMENT_SESSION_CLOSED` sin enviarse.
+sin enviar la pregunta: elige otro vendedor. Cuando el
+comprador ya pasó a otro vendedor, no vuelve a usar al que liquidó antes de
+tiempo, tampoco después de reiniciar. Si elegiste ese vendedor, recibe un canal
+de reemplazo; si vuelve a liquidar antes de tiempo, las solicitudes a él fallan
+con `PAYMENT_SESSION_CLOSED` sin enviarse.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

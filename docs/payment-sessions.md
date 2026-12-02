@@ -200,10 +200,11 @@ chain data and retires that channel: it never uses it again, and the request
 continues without an error, a review or another approval.
 
 - **Auto selection:** the request moves to another seller, preferring one with a
-  usable channel so no new deposit is needed. Otherwise it opens a new channel.
-  The seller that settled early is chosen last for as long as the buyer runs.
-  When no other seller answers, the buyer tries a new channel with the same
-  seller, as for a pinned seller.
+  usable channel so no new deposit is needed. Otherwise it opens a new channel
+  with another seller. Once the buyer has moved on, it doesn't use the seller
+  that settled early again, also after a restart. Only when no other seller
+  answers does the buyer try one replacement channel with the same seller, as
+  for a pinned seller.
 - **Pinned seller:** the buyer keeps the seller and opens a new channel with it.
   A Gyblos seller refuses a new channel while it still holds the old one open;
   the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
@@ -216,9 +217,14 @@ continues without an error, a review or another approval.
 - **Several channels:** the retired channel keeps its full deposit committed
   until a verified refund, and its seller can't be used again by this buyer.
 - **A second early settlement:** a seller gets at most one replacement channel.
-  After that, this buyer opens no further channel with it, also after a restart.
-  Auto selection skips that seller; a pinned request that needs a new channel
-  fails with `PAYMENT_SESSION_CLOSED` and is never sent.
+  If that channel is also settled early, this buyer no longer uses the seller,
+  also after a restart. Auto selection skips it, and with no other seller the
+  request fails with `NO_SELLER_CANDIDATES`; a pinned request fails with
+  `PAYMENT_SESSION_CLOSED`. Neither is sent.
+
+Each seller that settles early can lock at most two deposits: the retired
+channel and its one replacement. The journal's limit of 16 generations and the
+wallet balance cap the total.
 
 Hiding a retirement is best effort when two requests to the same seller overlap
 at the moment it is detected: one of them can fail unsent with
