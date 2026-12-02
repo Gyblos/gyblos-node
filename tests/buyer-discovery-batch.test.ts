@@ -75,3 +75,72 @@ void test('a poisoned configured entry does not discard fork evidence verified i
     await home.close();
   }
 });
+
+void test('cancellation during configured verification still persists later verified conflicts', async () => {
+  const home = await discoveryHome();
+  const victim = await discoveryRun();
+  const poisoned = await discoveryRun();
+  try {
+    assert.equal(await home.state.observe(victim.known), true);
+    const altered = {
+      ...victim.catalog,
+      dataPolicy: { ...victim.catalog.dataPolicy },
+      models: victim.catalog.models.map((model) => ({
+        ...model,
+        contextTokens: model.contextTokens + 1,
+      })),
+    };
+    const forkCatalog = await signPublicV2(altered, victim.nodeSigner);
+    const forkPresence = await signPublicV2(
+      {
+        ...victim.known.presence!,
+        catalogDigest: await catalogDigestV2(altered),
+      },
+      victim.nodeSigner,
+    );
+    poisoned.config.sellers[0]!.withdrawal = await signPublicV2(
+      {
+        schemaVersion: poisoned.catalog.schemaVersion,
+        kind: PUBLIC_RECORD_KINDS.WITHDRAWAL,
+        owner: poisoned.catalog.owner,
+        nodeId: poisoned.catalog.nodeId,
+        sequence: poisoned.catalog.sequence + 1,
+        issuedAt: poisoned.context.now(),
+        expiresAt: poisoned.context.now() + 10000,
+        catalogDigest: await catalogDigestV2(poisoned.catalog),
+      },
+      poisoned.nodeSigner,
+    );
+    const controller = new AbortController();
+    let clockCalls = 0;
+    const now = () => {
+      clockCalls += 1;
+      if (clockCalls === 3) controller.abort();
+      return victim.context.now();
+    };
+    await assert.rejects(
+      discoverBuyerSellers(
+        {
+          ...victim.config,
+          sellers: [...poisoned.config.sellers, ...victim.config.sellers],
+        },
+        home.state,
+        {
+          fetch: async () =>
+            discoveryResponse([
+              poisoned.entry,
+              { catalog: forkCatalog, presence: forkPresence },
+            ]),
+          now,
+          signal: controller.signal,
+        },
+      ),
+    );
+    const restarted = await buyerDiscoveryState(home.environment);
+    assert.equal(await restarted.observe(victim.known), false);
+  } finally {
+    await victim.wire.close();
+    await poisoned.wire.close();
+    await home.close();
+  }
+});
