@@ -49,6 +49,8 @@ interface ObserverState {
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
   provenOpening?: string;
+  provenSettlement?: string;
+  advanced?: string;
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -73,14 +75,18 @@ async function context(state: ObserverState, external?: AbortSignal) {
   const signatures = () => (scanned ??= scan());
   return { signal, record, tip, signatures };
 }
+function openingProofKey(
+  record: NonNullable<Awaited<ReturnType<typeof readBatchRecord>>>,
+) {
+  return record.channelId + '\0' + canonicalJson(record.opening);
+}
 async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
   cached = false,
 ) {
   const { rpc } = state;
-  const key =
-    current.record.channelId + '\0' + canonicalJson(current.record.opening);
+  const key = openingProofKey(current.record);
   if (cached && state.provenOpening === key) return true;
   const expected = getTransactionDecoder().decode(
     Buffer.from(current.record.opening!.deposit.transaction, 'base64'),
@@ -100,7 +106,7 @@ async function originalLanded(
       Buffer.from(found.transaction[0], 'base64'),
     );
     if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected))) {
-      state.provenOpening = key;
+      if (!cached) state.provenOpening = key;
       return true;
     }
   }
@@ -188,8 +194,11 @@ async function settlement(
         BigInt(terms.depositAtomic) ||
       settled.sellerAtomic !== shares.sellerAtomic ||
       settled.feeAtomic !== shares.feeAtomic
-    )
+    ) {
+      state.advanced = openingProofKey(current.record);
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    }
+    state.provenSettlement = openingProofKey(current.record);
     return {
       channelId,
       chargedAtomic: settled.chargedAtomic,
@@ -210,12 +219,25 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
+      const key = openingProofKey(current.record);
+      if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
       if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
-        if (await originalLanded(state, current, true))
-          return SESSION_STATES.OPEN;
+        const cold = state.provenOpening !== key;
+        if (!(await originalLanded(state, current, true)))
+          return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (String(found.settlement.settled) !== '0') state.advanced = key;
+        if (
+          (cold || state.advanced === key) &&
+          (await settlement(state, current))
+        )
+          return SESSION_STATES.CLOSED;
+        if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
+        if (cold) state.provenOpening = key;
+        if (state.advanced !== key) return SESSION_STATES.OPEN;
         return sessionFail(SESSION_CODES.UNVERIFIED);
       }
+      if (found) state.advanced = key;
       if (
         (await originalLanded(state, current)) &&
         (await settlement(state, current))
