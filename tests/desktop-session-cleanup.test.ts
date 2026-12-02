@@ -72,6 +72,7 @@ void test('a session still locked after every attempt is reported after a bounde
     Array.from({ length: DESKTOP.SESSION_CLEANUP_ATTEMPTS }, () => ({
       recursive: true,
       force: true,
+      retryDelay: 0,
     })),
   );
   assert.deepEqual(
