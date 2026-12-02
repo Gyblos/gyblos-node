@@ -24,8 +24,9 @@ Cada nodo tiene un **NodeId**, su identidad pública en la red. Un vendedor tien
 **dueño** (owner). El vendedor registra su NodeId y su dueño en el **registro de agentes 8004** de Solana devnet,
 para que los compradores puedan comprobar con quién hablan.
 
-El **índice de descubrimiento**, en `discovery.gyblos.com`, lista a los vendedores y sus ofertas. Un
-vendedor pasa por tres estados:
+El **índice de descubrimiento** lista a los vendedores y sus ofertas. Cada red tiene el suyo:
+`discovery.gyblos.com` en devnet y `discovery-mainnet.gyblos.com` en mainnet. Un vendedor pasa por tres
+estados:
 
 1. **En marcha**: el nodo vendedor funciona. Todavía nadie puede encontrarlo.
 2. **Registrado**: un código de invitación admitió esta identidad en el índice. Ya puede publicar.

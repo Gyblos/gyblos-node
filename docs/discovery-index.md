@@ -17,7 +17,9 @@ approval.
 ## Endpoints
 
 Routes sit at the root of the index host. The client base URL is
-`https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL` in `@gyblos/config`).
+`https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet (`DISCOVERY_INDEX_URLS` in
+`@gyblos/config/discovery`).
 
 | Route                              | Purpose                                                                                                       |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |

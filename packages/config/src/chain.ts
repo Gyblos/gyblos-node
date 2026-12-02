@@ -7,6 +7,7 @@ import {
   USDC_MAINNET_ADDRESS,
 } from '@x402/svm';
 
+import { DISCOVERY_INDEX_URLS } from './discovery';
 import {
   IDENTITY_REGISTRY_DEVNET,
   IDENTITY_REGISTRY_MAINNET,
@@ -33,6 +34,7 @@ export const SOLANA_CHAINS = {
     channelProgram: CHANNEL_PROGRAM,
     identityRegistry: IDENTITY_REGISTRY_DEVNET,
     feeTreasury: DEVNET_GYBLOS_TREASURY,
+    discoveryUrl: DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
   },
   [SOLANA_NETWORKS.MAINNET]: {
     network: SOLANA_NETWORKS.MAINNET,
@@ -44,6 +46,7 @@ export const SOLANA_CHAINS = {
     channelProgram: CHANNEL_PROGRAM,
     identityRegistry: IDENTITY_REGISTRY_MAINNET,
     feeTreasury: MAINNET_GYBLOS_TREASURY,
+    discoveryUrl: DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],
   },
 } as const;
 export type SolanaChain = (typeof SOLANA_CHAINS)[SolanaNetwork];

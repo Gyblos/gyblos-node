@@ -966,12 +966,13 @@ are refused. It contains:
   signed `withdrawal`. These identity bindings must come from an independent
   source, never the seller's own declaration. Relay origins must be configured
   ([Relays](#relays)).
-- `discovery` (optional): `{}` uses the default index
-  (`https://discovery.gyblos.com/v1`); `baseUrl`, `maxPages` and `open` adjust
-  it. `"open": true` admits any listed seller whose 8004 agent registry entry
-  matches, for free answers only ([discovery.md](discovery.md#open-discovery)).
-  Unknown identities are never enrolled otherwise. The index supplies
-  availability hints only; see
+- `discovery` (optional): `{}` uses the default index of `request.network`
+  (`https://discovery.gyblos.com/v1` on devnet,
+  `https://discovery-mainnet.gyblos.com/v1` on mainnet); `baseUrl`, `maxPages`
+  and `open` adjust it. `"open": true` admits any listed seller whose 8004 agent
+  registry entry matches, for free answers only
+  ([discovery.md](discovery.md#open-discovery)). Unknown identities are never
+  enrolled otherwise. The index supplies availability hints only; see
   [discovery.md](discovery.md#buyer-runtime-integration) for replay state,
   pagination, cache lifetime and failures.
 - `identity` (optional): `{ rpcUrl, reuseMs? }`, the devnet RPC used to check

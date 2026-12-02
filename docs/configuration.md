@@ -109,11 +109,15 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                               |
 | buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                 |
 | discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                 |
-| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | `https://discovery.gyblos.com/v1`   |
+| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)    |
 | file telemetry        |                             | `telemetry.file`          | off                                 |
 | diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`               |
 | seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits) |
 | offers                |                             | `[[offers]]`              | none                                |
+
+The default discovery index follows `node.network`: devnet uses
+`https://discovery.gyblos.com/v1` and mainnet uses
+`https://discovery-mainnet.gyblos.com/v1`.
 
 How the environment is read:
 
