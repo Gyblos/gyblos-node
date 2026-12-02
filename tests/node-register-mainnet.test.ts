@@ -10,6 +10,7 @@ import { NodeError } from '@gyblos/node/errors';
 import { FUNDS_WAIT } from '@gyblos/node/seller-funds';
 
 import { runCli } from '../apps/node/src/cli';
+import { registrationConfirmation } from '../apps/node/src/cli-register-identity';
 import { REGISTER_ERRORS } from '../apps/node/src/constants';
 import { withHome, type Home } from './support/status-fixture';
 
@@ -199,3 +200,32 @@ void test('seller register: devnet SOL hints still point at the devnet faucet', 
     assert.match(result.stdout, /Send devnet SOL to it \(https:\/\/faucet/);
     assert.match(result.stderr, /send devnet SOL to the owner .*faucet/);
   }));
+
+void test('seller register: the mainnet cost prompt says the registration pays real SOL on Solana mainnet; devnet is unchanged', async () => {
+  const ask = async (network: 'devnet' | 'mainnet') => {
+    let stdout = '';
+    const questions: string[] = [];
+    const approved = await registrationConfirmation(
+      {
+        stdout: (text) => {
+          stdout += text;
+        },
+      },
+      async (question) => {
+        questions.push(question);
+        return 'yes';
+      },
+      network,
+    )(12_000_000n);
+    assert.equal(approved, true);
+    return { stdout, questions };
+  };
+  const mainnet = await ask('mainnet');
+  assert.match(mainnet.stdout, /0\.012000000 SOL.*real SOL on Solana mainnet/);
+  assert.deepEqual(mainnet.questions.length, 1);
+  assert.match(mainnet.questions[0] ?? '', /mainnet.*real SOL.*\(yes\/no\): $/);
+  assert.deepEqual(await ask('devnet'), {
+    stdout: 'Estimated registration cost: 0.012000000 SOL.\n',
+    questions: ['Sign and submit this registration? (yes/no): '],
+  });
+});
