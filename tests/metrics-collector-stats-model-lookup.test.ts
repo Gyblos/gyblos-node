@@ -38,6 +38,10 @@ function crowded(database: ReturnType<typeof createCollectorD1>) {
     variant: 'fp16',
     quantization: 'q4',
   });
+  insertReceipt(database, {
+    model: 'rare-model',
+    quantization: 'q4_k_m',
+  });
 }
 
 void test('an exact model lookup bypasses the public leaderboard cap', async () => {
@@ -80,6 +84,16 @@ void test('an exact model lookup bypasses the public leaderboard cap', async () 
   assert.ok(
     quantized.body.models.every(
       (row) => row.variant === 'fp16' && row.quantization === 'q4',
+    ),
+  );
+  const quantizationOnly = await get<Answer>(
+    `/v1/stats/models?from=${DAY}&to=${DAY}&model=rare-model&quantization=q4_k_m`,
+  );
+  assert.equal(quantizationOnly.status, 200);
+  assert.ok(quantizationOnly.body.models.length > 0);
+  assert.ok(
+    quantizationOnly.body.models.every(
+      (row) => row.variant === null && row.quantization === 'q4_k_m',
     ),
   );
   const wrongQuantization = await get<Answer>(
