@@ -2,8 +2,10 @@
 // signers only.
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
 import {
+  COLLECTOR_CHAINS,
   COLLECTOR_LIMITERS,
   COLLECTOR_ROUTES,
+  type CollectorChain,
 } from '@gyblos/metrics-collector/constants';
 import type { CollectorStorage } from '@gyblos/metrics-collector/storage';
 import {
@@ -35,6 +37,7 @@ export function testCollector(
     global?: boolean;
     read?: boolean;
     now?: () => number;
+    chain?: CollectorChain;
     probe?: (request: Request) => Promise<Response | undefined>;
   } = {},
 ) {
@@ -51,6 +54,7 @@ export function testCollector(
       [COLLECTOR_LIMITERS.READ]: read,
     },
     now: options.now ?? (() => T0),
+    chain: options.chain ?? COLLECTOR_CHAINS.devnet,
     ...(options.probe ? { probe: options.probe } : {}),
   });
   const post = (
