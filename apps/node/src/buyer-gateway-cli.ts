@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 
 import {
+  GATEWAY_ADDRESS_MODES,
   GATEWAY_COMMANDS,
   GATEWAY_DEFAULTS,
   GATEWAY_SHARING_NOTICE,
@@ -28,7 +29,7 @@ type Shutdown = (force: () => void) => {
   dispose(): void;
 };
 
-const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--json]
+const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
        gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
 `;
 
@@ -72,6 +73,7 @@ function parseFlags(args: readonly string[]) {
     args: [...args],
     options: {
       port: { type: 'string' },
+      'client-address-mode': { type: 'string' },
       'upstream-port': { type: 'string' },
       json: { type: 'boolean' },
     },
@@ -84,7 +86,15 @@ function parseFlags(args: readonly string[]) {
       throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
     return Number(text);
   };
+  const mode = values['client-address-mode'];
+  if (
+    mode !== undefined &&
+    mode !== GATEWAY_ADDRESS_MODES.FORWARDED &&
+    mode !== GATEWAY_ADDRESS_MODES.CLOUDFLARE
+  )
+    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
   return {
+    addressMode: mode,
     json: values.json === true,
     port: port(values.port),
     upstreamPort: port(values['upstream-port']),
@@ -101,6 +111,7 @@ async function start(
     gateway = await startBuyerGateway({
       environment: io.environment,
       port: flags.port,
+      addressMode: flags.addressMode,
       upstreamPort: flags.upstreamPort,
     });
   } catch (error) {
@@ -138,7 +149,7 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
   else
     io.out.write(
-      `Buyer gateway: running on port ${current.port} (${current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}\n`,
+      `Buyer gateway: running on port ${current.port} (${current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
   return EXIT.ok;
 }
@@ -164,7 +175,11 @@ export async function run(
     return fail(io, rest.includes('--json'), GATEWAY_STARTUP_CODES.OPTIONS);
   }
   if (command === GATEWAY_COMMANDS.STATUS) {
-    if (flags.port !== undefined || flags.upstreamPort !== undefined)
+    if (
+      flags.port !== undefined ||
+      flags.upstreamPort !== undefined ||
+      flags.addressMode !== undefined
+    )
       return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
     return status(flags, io);
   }

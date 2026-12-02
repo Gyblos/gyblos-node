@@ -4,10 +4,13 @@ import {
   type ServerResponse,
 } from 'node:http';
 
-import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
+import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
 
+import { CHAT_ROUTES } from '../constants';
 import { verifiedGatewaySocket } from '../gateway-connect';
 import { forwardGateway } from '../gateway-forward';
+import { gatewayAddress } from '../gateway-identity';
+import { gatewayDigest, gatewayLimits } from '../gateway-limits';
 import {
   gatewayBody,
   gatewayCredential,
@@ -17,7 +20,9 @@ import {
   GATEWAY_CODES,
   GATEWAY_HEADERS,
   GATEWAY_HEALTH,
+  GATEWAY_LIMITS,
   GATEWAY_STARTUP_CODES,
+  type GatewayAddressMode,
   type GatewayTiming,
 } from './constants';
 import { replyGatewayError } from './errors';
@@ -28,6 +33,9 @@ export interface GatewayListenerOptions {
   port: number;
   timing: GatewayTiming;
   upstreamPort: number;
+  addressMode: GatewayAddressMode;
+  unidentified: () => void;
+  verified: (ready: boolean) => void;
 }
 
 const asksHealth = (request: IncomingMessage) =>
@@ -46,8 +54,21 @@ interface GatewayState {
   stopping: boolean;
   ready: boolean;
   forceStop: AbortController;
+  limits: ReturnType<typeof gatewayLimits>;
 }
 
+function initialRefusal(
+  path: string | undefined,
+  health: boolean,
+  request: IncomingMessage,
+  key: string | undefined,
+) {
+  if (!path && !health) return GATEWAY_CODES.NOT_FOUND;
+  if (request.headers.origin !== undefined)
+    return GATEWAY_CODES.BROWSER_REFUSED;
+  if (!key && !health) return GATEWAY_CODES.UNAUTHORIZED;
+  return undefined;
+}
 async function handle(
   options: GatewayListenerOptions,
   state: GatewayState,
@@ -58,18 +79,87 @@ async function handle(
   const health = asksHealth(request);
   if (state.stopping)
     return replyGatewayError(response, GATEWAY_CODES.SHUTTING_DOWN, path);
-  if (!path && !health)
-    return replyGatewayError(response, GATEWAY_CODES.NOT_FOUND);
-  if (request.headers.origin !== undefined)
-    return replyGatewayError(response, GATEWAY_CODES.BROWSER_REFUSED, path);
-  if (!path) return replyHealth(response, state.ready);
-  const key = gatewayCredential(request);
-  if (!key)
-    return replyGatewayError(response, GATEWAY_CODES.UNAUTHORIZED, path);
-  const body = await gatewayBody(request, options.timing.requestMs);
-  if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
-  if (!state.ready)
-    return replyGatewayError(response, GATEWAY_CODES.UPSTREAM_UNVERIFIED, path);
+  const identity = gatewayAddress(request.headers, options.addressMode);
+  if (!identity && !health) options.unidentified();
+  const address = state.limits.address(identity);
+  if (address.retry !== undefined)
+    return replyGatewayError(
+      response,
+      GATEWAY_CODES.RATE_LIMITED,
+      path,
+      address.retry,
+    );
+  try {
+    const key = gatewayCredential(request);
+    const digest = key && gatewayDigest(key);
+    const keyRate = digest ? state.limits.keyRate(digest) : undefined;
+    const refusal = initialRefusal(path, health, request, key);
+    const wait = (
+      !refusal && !health && keyRate
+        ? address.rates.verified
+        : address.rates.unverified
+    )();
+    if (wait)
+      return replyGatewayError(
+        response,
+        GATEWAY_CODES.RATE_LIMITED,
+        path,
+        wait,
+      );
+    const keyWait = !health && keyRate ? keyRate() : 0;
+    if (keyWait)
+      return replyGatewayError(
+        response,
+        GATEWAY_CODES.RATE_LIMITED,
+        path,
+        keyWait,
+      );
+    if (refusal) return replyGatewayError(response, refusal, path);
+    if (!path || !key || !digest) return replyHealth(response, state.ready);
+    const body = await gatewayBody(request, options.timing.requestMs);
+    if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
+    const inference =
+      path === ROUTES.inference ||
+      path === CHAT_ROUTES.messages ||
+      path === CHAT_ROUTES.responses;
+    const release = inference ? state.limits.admission(digest) : undefined;
+    if (typeof release === 'string')
+      return replyGatewayError(response, release, path);
+    try {
+      if (!state.ready)
+        return replyGatewayError(
+          response,
+          GATEWAY_CODES.UPSTREAM_UNVERIFIED,
+          path,
+        );
+      await dispatch(
+        options,
+        state,
+        request,
+        response,
+        path,
+        key,
+        body,
+        (status) => state.limits.authenticate(address.identity, digest, status),
+      );
+    } finally {
+      release?.();
+    }
+  } finally {
+    address.release();
+  }
+}
+
+async function dispatch(
+  options: GatewayListenerOptions,
+  state: GatewayState,
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+  key: string,
+  body: Buffer,
+  onStatus: (status: number) => void,
+) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   response.once('close', abort);
@@ -84,7 +174,10 @@ async function handle(
     response.off('close', abort);
   }
   if (typeof socket === 'string') {
-    if (!controller.signal.aborted) state.ready = false;
+    if (!controller.signal.aborted) {
+      state.ready = false;
+      options.verified(false);
+    }
     return replyGatewayError(response, socket, path);
   }
   if (response.destroyed || state.stopping || !state.ready) {
@@ -99,6 +192,7 @@ async function handle(
   }
   await forwardGateway({
     socket,
+    onStatus,
     port: options.upstreamPort,
     request,
     response,
@@ -111,6 +205,7 @@ async function handle(
 
 export async function listenGateway(options: GatewayListenerOptions) {
   const state: GatewayState = {
+    limits: gatewayLimits(),
     stopping: false,
     ready: true,
     forceStop: new AbortController(),
@@ -131,6 +226,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       void work.then(() => pending.delete(work));
     },
   );
+  server.maxConnections = GATEWAY_LIMITS.connections;
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) =>
       reject(
@@ -158,6 +254,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
     void probeUpstream(options.upstreamPort, options.timing.probeMs).then(
       (outcome) => {
         state.ready = outcome === PROBE_OUTCOMES.VERIFIED;
+        options.verified(state.ready);
         verifying = false;
       },
     );

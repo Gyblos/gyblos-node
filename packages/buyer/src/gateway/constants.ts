@@ -1,4 +1,5 @@
 import { HTTP_STATUS, PORTS } from '@gyblos/config';
+import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import {
   CHAT_ROUTES,
@@ -75,6 +76,32 @@ export const GATEWAY_STARTUP_CODES = {
 export type GatewayStartupCode =
   (typeof GATEWAY_STARTUP_CODES)[keyof typeof GATEWAY_STARTUP_CODES];
 
+export const GATEWAY_ADDRESS_MODES = {
+  FORWARDED: 'forwarded',
+  CLOUDFLARE: 'cloudflare',
+} as const;
+export type GatewayAddressMode =
+  (typeof GATEWAY_ADDRESS_MODES)[keyof typeof GATEWAY_ADDRESS_MODES];
+export const GATEWAY_LIMITS = {
+  secondsPerMinute: 60,
+  ipv6Groups: 8,
+  prefixGroups: 4,
+  connections: 256,
+  addressInflight: 8,
+  keyInflight: 2,
+  edgeInflight: FREE_BUYER.maxHttpRequests - 1,
+  unauthenticated: { burst: 10, perMinute: 30 },
+  authenticated: { burst: 60, perMinute: 300 },
+  key: { burst: 30, perMinute: 120 },
+  addressEntries: 10_000,
+  keyEntries: 2 * BUYER_API_KEYS.MAX_KEYS,
+  idleMs: 900_000,
+  failureWindowMs: 600_000,
+  failures: 10,
+  lockMs: 900_000,
+  stateWriteMs: 1_000,
+} as const;
+
 export const GATEWAY_CODES = {
   UNAUTHORIZED: 'GATEWAY_UNAUTHORIZED',
   BROWSER_REFUSED: 'GATEWAY_BROWSER_REFUSED',
@@ -84,6 +111,9 @@ export const GATEWAY_CODES = {
   UPSTREAM_UNAVAILABLE: 'GATEWAY_UPSTREAM_UNAVAILABLE',
   UPSTREAM_FAILED: 'GATEWAY_UPSTREAM_FAILED',
   UPSTREAM_TIMEOUT: 'GATEWAY_UPSTREAM_TIMEOUT',
+  RATE_LIMITED: 'GATEWAY_RATE_LIMITED',
+  CONCURRENCY_LIMITED: 'GATEWAY_CONCURRENCY_LIMITED',
+  BUSY: 'GATEWAY_BUSY',
   NOT_FOUND: 'GATEWAY_NOT_FOUND',
   SHUTTING_DOWN: 'GATEWAY_SHUTTING_DOWN',
   INTERNAL: 'GATEWAY_INTERNAL',
@@ -140,6 +170,24 @@ export const GATEWAY_REPLIES: Readonly<
     status: HTTP_STATUS.gatewayTimeout,
     noRetry: true,
     neverSent: false,
+  },
+  [GATEWAY_CODES.RATE_LIMITED]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
+  },
+  [GATEWAY_CODES.CONCURRENCY_LIMITED]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
+  },
+  [GATEWAY_CODES.BUSY]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
   },
   [GATEWAY_CODES.NOT_FOUND]: {
     status: HTTP_STATUS.notFound,

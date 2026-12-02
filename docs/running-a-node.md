@@ -1274,6 +1274,13 @@ gyblos buyer gateway status [--json]
   One home runs one gateway; the lock does not stop a second gateway with
   another home in front of the same buyer.
 
+Use `--client-address-mode forwarded` (default) when the front sets or appends
+the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
+sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6
+clients share limits within a /64. Status reports when the gateway has seen a
+request without a usable address. The gateway admits three concurrent inference
+calls, at most two per key. Each gateway maintains its limits in memory.
+
 Startup codes, each printed as `CODE: hint` on standard error:
 `GATEWAY_OPTIONS_INVALID`, `GATEWAY_STATE_UNAVAILABLE`,
 `GATEWAY_ALREADY_RUNNING`, `GATEWAY_UPSTREAM_ABSENT` (nothing accepted the

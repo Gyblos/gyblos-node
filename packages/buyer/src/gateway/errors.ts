@@ -15,6 +15,7 @@ export function replyGatewayError(
   response: ServerResponse,
   code: GatewayCode,
   path?: string,
+  retrySeconds?: number,
 ) {
   if (response.destroyed || response.writableEnded) return;
   if (response.headersSent) {
@@ -33,7 +34,9 @@ export function replyGatewayError(
   };
   if (policy.noRetry) headers[GATEWAY_HEADERS.noRetry] = 'false';
   if (policy.retryAfterSeconds !== undefined)
-    headers[GATEWAY_HEADERS.retryAfter] = String(policy.retryAfterSeconds);
+    headers[GATEWAY_HEADERS.retryAfter] = String(
+      retrySeconds ?? policy.retryAfterSeconds,
+    );
   if (code === GATEWAY_CODES.UNAUTHORIZED)
     headers['www-authenticate'] = PAID_BUYER.authScheme;
   response.shouldKeepAlive = false;

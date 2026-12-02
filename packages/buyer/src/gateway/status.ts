@@ -15,7 +15,13 @@ import { loopbackHost } from './upstream';
 
 export type BuyerGatewayStatus =
   | { running: false }
-  | { running: true; ready: boolean; port: number; upstreamPort: number };
+  | {
+      running: true;
+      ready: boolean;
+      unidentified?: true;
+      port: number;
+      upstreamPort: number;
+    };
 
 const isPort = (value: unknown): value is number =>
   Number.isSafeInteger(value) && typeof value === 'number' && value > 0;
@@ -33,7 +39,17 @@ function parseState(text: string) {
       'upstreamPort' in value &&
       isPort(value.upstreamPort)
     )
-      return { port: value.port, upstreamPort: value.upstreamPort };
+      return {
+        ready:
+          'ready' in value && typeof value.ready === 'boolean'
+            ? value.ready
+            : undefined,
+        port: value.port,
+        upstreamPort: value.upstreamPort,
+        ...('unidentified' in value && value.unidentified === true
+          ? { unidentified: true as const }
+          : {}),
+      };
   } catch {
     return undefined;
   }
@@ -77,5 +93,12 @@ export async function buyerGatewayStatus(
   if (!state) throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
   const status = await health(state.port);
   if (status === undefined) return { running: false };
-  return { running: true, ready: status === HTTP_STATUS.ok, ...state };
+  return {
+    ...state,
+    running: true,
+    ready:
+      status === HTTP_STATUS.tooManyRequests
+        ? state.ready === true
+        : status === HTTP_STATUS.ok,
+  };
 }

@@ -6,15 +6,16 @@ import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import {
   acquireProcessLock,
   ensurePrivateDirectory,
-  writePrivateFile,
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
+import { gatewayStateFile } from '../gateway-state';
 import {
+  GATEWAY_ADDRESS_MODES,
   GATEWAY_DEFAULTS,
   GATEWAY_STARTUP_CODES,
-  GATEWAY_STATE,
   GATEWAY_TIMING,
+  type GatewayAddressMode,
   type GatewayTiming,
 } from './constants';
 import { listenGateway } from './http';
@@ -28,6 +29,7 @@ export interface BuyerGatewayOptions {
   port?: number;
   upstreamPort?: number;
   timing?: Partial<GatewayTiming>;
+  addressMode?: GatewayAddressMode;
 }
 
 const validPort = (value: unknown, allowEphemeral: boolean) =>
@@ -41,6 +43,8 @@ function gatewaySettings(options: BuyerGatewayOptions) {
   const upstreamPort = options.upstreamPort ?? GATEWAY_DEFAULTS.upstreamPort;
   const timing: GatewayTiming = { ...GATEWAY_TIMING, ...options.timing };
   if (
+    (options.addressMode !== undefined &&
+      !Object.values(GATEWAY_ADDRESS_MODES).includes(options.addressMode)) ||
     !validPort(port, true) ||
     !validPort(upstreamPort, false) ||
     !Object.values(timing).every(
@@ -82,6 +86,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
     GATEWAY_STARTUP_CODES.RUNNING,
   );
   let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
+  const state = gatewayStateFile(layout.state, settings.upstreamPort);
   try {
     const probe = await probeWhileRefused(
       settings.upstreamPort,
@@ -97,27 +102,18 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
       () =>
         listenGateway({
           port: settings.port,
+          addressMode: options.addressMode ?? GATEWAY_ADDRESS_MODES.FORWARDED,
+          unidentified: state.unidentified,
+          verified: state.verified,
           timing: settings.timing,
           upstreamPort: settings.upstreamPort,
         }),
       GATEWAY_STARTUP_CODES.UNKNOWN,
     );
     const port = listener.port;
-    await guardedStep(
-      () =>
-        writePrivateFile(
-          layout.state,
-          JSON.stringify({
-            version: GATEWAY_STATE.version,
-            pid: process.pid,
-            port,
-            upstreamPort: settings.upstreamPort,
-          }),
-          GATEWAY_STATE.maxBytes,
-        ),
-      GATEWAY_STARTUP_CODES.STATE,
-    );
+    await guardedStep(() => state.start(port), GATEWAY_STARTUP_CODES.STATE);
   } catch (error) {
+    await state.stop();
     await listener?.close().catch(() => undefined);
     await lock.release().catch(() => undefined);
     throw error;
@@ -133,6 +129,7 @@ export async function startBuyerGateway(options: BuyerGatewayOptions) {
       closing ??= (async () => {
         let failed = false;
         await running.close();
+        await state.stop();
         await unlink(layout.state).catch(() => {
           failed = true;
         });

@@ -9,6 +9,7 @@ import { replyGatewayError } from './gateway/errors';
 import { loopbackHost } from './gateway/upstream';
 
 export interface GatewayDispatch {
+  onStatus: (status: number) => void;
   socket: Socket;
   port: number;
   timing: GatewayTiming;
@@ -72,6 +73,8 @@ export function forwardGateway(options: GatewayDispatch) {
     });
     upstream.once('response', (received) => {
       incoming = received;
+      if (received.statusCode !== undefined)
+        options.onStatus(received.statusCode);
       if (!response.destroyed) {
         for (const name of responseHeaders) {
           const value = received.headers[name];
