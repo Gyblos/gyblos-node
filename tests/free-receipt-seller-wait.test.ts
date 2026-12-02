@@ -100,8 +100,10 @@ void test(
     const storing = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let budget: AbortSignal | undefined;
     const put = f.sellerStore.put.bind(f.sellerStore);
     f.sellerStore.put = async (...args) => {
+      budget = args[1];
       await storing;
       await put(...args);
     };
@@ -118,6 +120,7 @@ void test(
       assert.equal((await within(f.execute(true))).text, 'é😀');
       await within(waiting);
       await delay(RECEIPT_WORK.retryMs);
+      assert.equal(budget?.aborted, false);
       closed = true;
       await f.sellerReceipts.close();
       await delay(RECEIPT_WORK.retryMs);
