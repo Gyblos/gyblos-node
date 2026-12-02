@@ -5,14 +5,12 @@ import { useState } from 'react';
 import { ActionButton } from './ActionButton';
 import { matchesCatalog, type ModelFilter } from './catalog-state';
 import { CatalogOffers } from './CatalogOffers';
-import { MODEL_FILTER, MODELS } from './constants';
+import { MODEL_FILTER } from './constants';
 import { ChoiceMenu } from './Management';
 import { Modal } from './Modal';
-import { priceRange } from './model-price';
 import type { CatalogModel } from './model-types';
-import { ModelImage } from './ModelImage';
 import { NetworkCatalogPanel, useNetworkCatalog } from './NetworkCatalog';
-import { Badge, List, ListRow, PagePanel, RowCopy, SearchField } from './UI';
+import { PagePanel, SearchField } from './UI';
 
 type ModelsProps = {
   networkModels: readonly CatalogModel[];

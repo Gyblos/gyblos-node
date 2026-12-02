@@ -163,7 +163,7 @@ void test('preview Models screen keeps one selectable row per model', async () =
     transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
     (await readFile(file, 'utf8'));
   assert.doesNotMatch(models, /<NetworkSellerMenu/);
-  assert.match(models, /<PreviewCatalog[^>]*canSelect=\{canSelect\}/);
+  assert.match(models, /<PreviewCatalog[^>]*\bcanSelect onSelect=/);
   assert.doesNotMatch(models, /canSelect=\{false\}/);
 });
 
