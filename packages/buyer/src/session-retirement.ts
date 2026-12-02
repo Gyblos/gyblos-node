@@ -1,5 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  fallbackPriceCeilings,
+  parseBuyerRoutingPolicy,
+  type BuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
@@ -92,7 +97,7 @@ export function check<
 }
 interface RetirementConfig {
   session?: { totalDepositAtomic?: string };
-  routing?: { allowPinnedFallback?: boolean };
+  routing?: BuyerRoutingPolicy;
 }
 async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -125,8 +130,11 @@ async function preferred<T>(
     const found = await pick({ ...policy, pinnedNodeId: nodeId });
     if (found?.nodeId === nodeId) return found;
   }
-  const { pinnedNodeId, ...open } = policy;
-  return pick(pinnedNodeId && excluded.has(pinnedNodeId) ? open : policy);
+  return pick(
+    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
+      ? { ...policy, pinnedNodeId: undefined }
+      : policy,
+  );
 }
 async function deprioritized<T>(
   state: RetirementState,
@@ -166,10 +174,25 @@ export function refusals(
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
-      const another = async (nodeId: string, signal: AbortSignal) => {
-        if (!policy || (policy.pinnedNodeId === nodeId && !softPin))
+      const another = async (
+        winner: Parameters<typeof ports.paid>[0],
+        signal: AbortSignal,
+      ) => {
+        if (!policy || (policy.pinnedNodeId === winner.nodeId && !softPin))
           return undefined;
-        return preferred(ports.select, usable, new Set(tried), signal, policy);
+        const priceCeilings =
+          config.session?.totalDepositAtomic === undefined
+            ? policy.priceCeilings
+            : fallbackPriceCeilings(
+                parseBuyerRoutingPolicy(config.routing),
+                winner.quote.offer.prices,
+                policy.priceCeilings,
+              );
+        if (!priceCeilings) return undefined;
+        return preferred(ports.select, usable, new Set(tried), signal, {
+          ...policy,
+          priceCeilings,
+        });
       };
       return {
         ...ports,
@@ -205,7 +228,7 @@ export function refusals(
             )
               throw error;
           }
-          next = await another(winner.nodeId, signal);
+          next = await another(winner, signal);
           if (!next) return ports.paid(winner, signal, sending, progress);
           refused = true;
           return undefined;

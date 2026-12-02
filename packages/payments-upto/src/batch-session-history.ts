@@ -10,7 +10,11 @@ import {
 
 import { batchOpeningAbsent } from './batch-opening-proof';
 import type { BatchGeneration, BatchRecord } from './batch-session-types';
-import { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
+import {
+  BATCH_BLOCK_STATE,
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_RENEWAL_STATE,
+} from './constants';
 
 export function sameBatchParties(
   previous: PaymentSessionTerms,
@@ -48,7 +52,11 @@ export function retirableGeneration(record: BatchRecord) {
     record.opening !== null &&
     record.closing === null &&
     record.settlement === null &&
-    Object.keys(record.pending).length === 0 &&
+    Object.entries(record.pending).every(
+      ([key, requestId]) =>
+        key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
+        !Object.hasOwn(record.requests, requestId),
+    ) &&
     Object.values(record.requests).every((request) => request.accepted) &&
     Object.values(record.blocks ?? {}).every((progress) => !progress.pending)
   );
