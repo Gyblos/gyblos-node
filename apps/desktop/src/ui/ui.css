@@ -1513,62 +1513,10 @@
   font-weight: 450;
 }
 
-/* Buyer payment choice and planned application catalog use shared tokens. */
 .desktop-frame .content[data-layout='chat'] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.desktop-frame .chat-payment-options {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-.desktop-frame .chat-payment-options legend {
-  float: left;
-  padding: 0;
-  margin: 0 var(--space-2) 0 0;
-  color: var(--ink);
-  font-weight: 600;
-  line-height: var(--control-size);
-}
-.desktop-frame .chat-payment-option {
-  position: relative;
-  cursor: pointer;
-}
-.desktop-frame .chat-payment-option input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-.desktop-frame .chat-payment-option span {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-size);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  color: var(--muted);
-}
-.desktop-frame .chat-payment-option input:checked + span {
-  border-color: var(--blue);
-  background: var(--selected-surface);
-  color: var(--selected-ink);
-}
-.desktop-frame .chat-payment-option input:disabled + span {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.desktop-frame .chat-payment-option input:focus-visible + span {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .desktop-frame .ui-choice:has(.ui-choice-input:disabled) {

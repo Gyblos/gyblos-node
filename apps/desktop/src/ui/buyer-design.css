@@ -947,16 +947,6 @@
   display: none;
 }
 
-/* Contextual payment setup reuses the shared Button, outside the composer. */
-.ui-chat-payment-next {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--space-2);
-}
-.ui-chat-payment-next:empty {
-  display: none;
-}
-
 /* Quiet composer controls share one treatment; send/stop keeps its filled action. */
 .desktop-frame .composer {
   --control-quiet-hover: color-mix(in srgb, var(--ink) 7%, transparent);

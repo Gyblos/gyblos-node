@@ -103,16 +103,16 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
 
-Chat has one transcript and draft across payment methods. Only user messages
+Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
 use the page background without a model/payment heading. Preserve the Gyblos
 progress signal. Each live turn has a keyboard-accessible Activity disclosure. Waiting dots
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking, tools and payment choices;
+app session. The composer owns model, thinking and tools choices;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
-prefills the draft. Navigation and method selection never send a request.
+prefills the draft. Navigation never sends a request.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
@@ -145,8 +145,8 @@ the release page and never installs anything.
 Payments prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content. Spending filters are independent from Chat's selected payment method.
-Preserve all existing checkout, capture and uncertain-payment guards. Visiting
+never a key, path or file content.
+Preserve all existing uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
 Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements. Payment records retain their transaction references.

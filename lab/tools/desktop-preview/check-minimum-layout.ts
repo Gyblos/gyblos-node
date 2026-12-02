@@ -174,7 +174,7 @@ export async function checkMinimumLayout() {
   document.documentElement.dataset.inertPaymentRows = String(
     rows.length - copies.length,
   );
-  if (copies.length < 2) throw new Error('Missing payment methods');
+  if (copies.length !== 1) throw new Error('Expected one payment method');
   if (new Set(copies).size > 1) throw new Error('Misaligned payment methods');
   (await visible('#preview-tab-history')).click();
   await visible('.ui-table-region tbody tr');

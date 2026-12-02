@@ -631,7 +631,7 @@ export function Chat({
                 }
               />
               <h2>Start a conversation</h2>
-              <p>Choose how to pay. Keep the conversation.</p>
+              <p>Pay with USDC. Keep the conversation.</p>
               <ConnectEntry open={onConnections} />
             </div>
           ) : (
