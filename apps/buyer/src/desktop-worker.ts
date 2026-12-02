@@ -1,7 +1,10 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
-import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
+import {
+  runBuyerRecovery,
+  runBuyerSidecar,
+} from '@gyblos/buyer/desktop-service';
 import {
   desktopBuyerNetwork,
   startDesktopBuyer,
@@ -13,6 +16,7 @@ import {
   keylessBuyerRole,
   memoryBuyerPayer,
 } from '@gyblos/node/buyer-payer';
+import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -49,6 +53,17 @@ export async function startBuyerWorker() {
     }
   }
   const payer = memoryBuyerPayer(process.env);
+  if (process.argv[2] === BUYER_SIDECAR.RECOVER) {
+    const channelId = process.argv[3] ?? '';
+    await runBuyerRecovery(
+      port,
+      payer.accept,
+      async () =>
+        buyerChannelWithdraw()(process.env, await payer.payer(), channelId),
+      (code) => process.exit(code),
+    );
+    return;
+  }
   const network = desktopBuyerNetwork(process.env);
   await runBuyerSidecar(
     port,

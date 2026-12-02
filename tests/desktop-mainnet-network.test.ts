@@ -26,6 +26,7 @@ import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { parseBuyerFunding } from '@gyblos/desktop/funding-model';
 import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
+import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import {
   DESKTOP_NETWORK,
   desktopNetworkName,
@@ -34,6 +35,7 @@ import { parseDesktopNetwork } from '@gyblos/desktop/network-model';
 import { networkSelector } from '@gyblos/desktop/network-session';
 import { desktopNetworkStore } from '@gyblos/desktop/network-store';
 import { usdcApiAmount } from '@gyblos/desktop/usdc-api-model';
+import { X402Client } from '@gyblos/desktop/x402-client';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
 import {
   x402Amount,
@@ -51,6 +53,7 @@ import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { setupBuyer } from './support/buyer-home';
 import { home, role } from './support/buyer-init';
+import { budget, policy, token } from './support/desktop-paid-chat';
 import {
   DISCOVERY_NOW,
   discoverySeller,
@@ -306,4 +309,49 @@ void test('only the current main frame may read or change the network', async ()
   assert.equal(handlers.current(event, []), null);
   assert.equal(await handlers.select(event, ['mainnet']), false);
   assert.deepEqual(selected, ['mainnet']);
+});
+
+void test('the app connects only a buyer on its selected network and keeps the current connection otherwise', async () => {
+  const endpoint = 'http://127.0.0.1:8090/v1/chat/completions';
+  let served: unknown = mainnetPolicy();
+  const request = async () => Response.json(served);
+  const devnet = new X402Client(budget(), request);
+  await assert.rejects(devnet.connect(endpoint, token));
+  assert.equal(devnet.policy(), null);
+  served = policy;
+  await devnet.connect(endpoint, token);
+  served = mainnetPolicy();
+  await assert.rejects(devnet.connect(endpoint, token));
+  assert.equal(devnet.policy()?.network, DEVNET);
+  const mainnet = new X402Client(budget(), request, MAINNET);
+  await mainnet.connect(endpoint, token);
+  assert.equal(mainnet.policy()?.network, MAINNET);
+  served = policy;
+  await assert.rejects(mainnet.connect(endpoint, token));
+  assert.equal(mainnet.policy()?.network, MAINNET);
+});
+
+void test('the catalog names the paid sellers it verified and nothing while it is incomplete', async () => {
+  const signed = await mainnetListing();
+  const session = (failing: boolean) =>
+    createCatalogSession(
+      async (url) => {
+        if (failing) return jsonResponse(503, {});
+        return new URL(url).pathname.endsWith('/models')
+          ? jsonResponse(200, {
+              models: [{ id: 'qwen3:0.6b', sellers: 1 }],
+              generatedAt: DISCOVERY_NOW,
+            })
+          : jsonResponse(200, sellersBody([signed]));
+      },
+      () => DISCOVERY_NOW,
+      new AbortController().signal,
+      undefined,
+      SOLANA_NETWORKS.MAINNET,
+    );
+  assert.deepEqual(
+    [...((await session(false).sellers()) ?? [])],
+    [signed.catalog.record.nodeId],
+  );
+  assert.equal(await session(true).sellers(), null);
 });

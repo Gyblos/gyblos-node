@@ -76,6 +76,7 @@ export function registerNetworkCatalog(
   );
   return {
     current: (offerId: string) => current.resolve(offerId),
+    listedSellers: () => current.catalog.sellers(),
     select(network: SolanaNetwork) {
       current.controller.abort();
       endpoint = indexEndpoint(network);

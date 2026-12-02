@@ -70,6 +70,8 @@
     "./buyer-chain": "./src/buyer-chain.ts",
     "./buyer-paid-error": "./src/buyer-paid-error.ts",
     "./buyer-withdraw": "./src/buyer-withdraw.ts",
+    "./buyer-withdraw-channel": "./src/buyer-withdraw-channel.ts",
+    "./buyer-recovery-channels": "./src/buyer-recovery-channels.ts",
     "./seller-chain": "./src/seller-chain.ts",
     "./paypal-payment-reference": "./src/paypal-payment-reference.ts",
     "./seller-registration-state": "./src/seller-registration-state.ts",

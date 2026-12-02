@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
+import { solanaChain } from '@gyblos/config/chain';
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
@@ -20,6 +21,7 @@ import { createDesktopQuitCoordinator } from './paypal-close-guard';
 import { registerDesktopPaypal } from './paypal-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
+import { registerDesktopRecovery } from './recovery/host';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
@@ -110,6 +112,7 @@ type DesktopServices = {
   paypal: ReturnType<typeof registerDesktopPaypal> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
+  recovery: (() => void) | null;
 };
 function createDesktopServices(): DesktopServices {
   return {
@@ -118,6 +121,7 @@ function createDesktopServices(): DesktopServices {
     paypal: null,
     chats: null,
     x402: null,
+    recovery: null,
   };
 }
 function installDesktopServices(
@@ -145,7 +149,7 @@ function installDesktopServices(
     const openBuyer = (selected: SolanaNetwork) => {
       const home = desktopNetworkProfile(profile, selected);
       prepareWalletProfile(home);
-      services.x402 = registerDesktopX402(
+      const x402 = registerDesktopX402(
         window,
         home,
         __dirname,
@@ -153,6 +157,16 @@ function installDesktopServices(
         wallet,
         selected,
       );
+      services.x402 = x402;
+      services.recovery = registerDesktopRecovery({
+        window,
+        profile: home,
+        environment: { GYBLOS_HOME: home },
+        network: solanaChain(selected).caip2,
+        policy: () => x402.policy(),
+        listed: () => resolveOffer.listedSellers(),
+        step: (channelId, payer) => x402.recover(channelId, payer),
+      });
     };
     openBuyer(network);
     const store = desktopNetworkStore(profile);
@@ -164,6 +178,8 @@ function installDesktopServices(
           const current = services.x402;
           if (!current || !(await current.retire())) return false;
           services.x402 = null;
+          services.recovery?.();
+          services.recovery = null;
           await current.close().catch(() => {});
           return true;
         },
@@ -193,7 +209,8 @@ function registerDesktopQuit(
       (event) => services().paypal?.guard(event) ?? false,
       async () => {
         controller.abort();
-        const { wallet, node, paypal, chats, x402 } = services();
+        const { wallet, node, paypal, chats, x402, recovery } = services();
+        recovery?.();
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),

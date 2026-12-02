@@ -25,6 +25,8 @@ import {
 } from './paypal-agent-model';
 import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
+import { parseRecoveryChannels } from './recovery-model';
+import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
@@ -109,6 +111,23 @@ contextBridge.exposeInMainWorld('desktopNetwork', {
   },
   select: async (network: unknown) =>
     (await ipcRenderer.invoke(DESKTOP_NETWORK.SELECT_CHANNEL, network)) ===
+    true,
+});
+contextBridge.exposeInMainWorld('desktopRecovery', {
+  list: async () =>
+    parseRecoveryChannels(
+      await ipcRenderer.invoke(DESKTOP_RECOVERY.LIST_CHANNEL),
+    ),
+  start: async (channelId: unknown, expectedPayer: unknown) =>
+    parseRecoveryChannels([
+      await ipcRenderer.invoke(
+        DESKTOP_RECOVERY.START_CHANNEL,
+        channelId,
+        expectedPayer,
+      ),
+    ])?.[0] ?? null,
+  openTransaction: async (channelId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
     true,
 });
 contextBridge.exposeInMainWorld('desktopX402', {
