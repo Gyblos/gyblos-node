@@ -1,0 +1,181 @@
+import { parseArgs } from 'node:util';
+
+import {
+  GATEWAY_COMMANDS,
+  GATEWAY_DEFAULTS,
+  GATEWAY_SHARING_NOTICE,
+  GATEWAY_STARTUP_CODES,
+  type GatewayCommand,
+  type GatewayStartupCode,
+} from '@gyblos/buyer/gateway-constants';
+import {
+  BuyerGatewayStartupError,
+  startBuyerGateway,
+} from '@gyblos/buyer/gateway-startup';
+import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { shutdownSignal } from '@gyblos/runtime';
+
+interface Output {
+  write(text: string): unknown;
+}
+export interface GatewayCliIo {
+  out: Output;
+  err: Output;
+  environment: Readonly<Record<string, string | undefined>>;
+}
+type Shutdown = (force: () => void) => {
+  signalled: Promise<void>;
+  dispose(): void;
+};
+
+const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--json]
+       gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
+`;
+
+const HINTS: Readonly<Record<GatewayStartupCode, string>> = {
+  [GATEWAY_STARTUP_CODES.OPTIONS]:
+    'check the command and its flags; ports are numbers from 1 to 65535 (gyblos buyer gateway --help)',
+  [GATEWAY_STARTUP_CODES.STATE]:
+    'the gateway state in the Gyblos home (buyer-gateway/) is unreadable or not private to this user',
+  [GATEWAY_STARTUP_CODES.RUNNING]:
+    'another gateway is running for this Gyblos home; stop it first',
+  [GATEWAY_STARTUP_CODES.UPSTREAM_ABSENT]: `no buyer answers on the upstream port; start \`gyblos buyer start\` first, or pass --upstream-port ${GATEWAY_DEFAULTS.desktopUpstreamPort} for the desktop app's buyer`,
+  [GATEWAY_STARTUP_CODES.UPSTREAM_UNVERIFIED]:
+    'the upstream did not demand an API key; the gateway only fronts a buyer that requires one (`gyblos buyer start` or the desktop app), never `gyblos buyer free`',
+  [GATEWAY_STARTUP_CODES.PORT_IN_USE]:
+    'the gateway port is in use; stop the process using it or pass --port',
+  [GATEWAY_STARTUP_CODES.UNKNOWN]: 'unexpected startup failure',
+  [GATEWAY_STARTUP_CODES.STOP]:
+    'the gateway stopped but could not remove its state or lock in the Gyblos home (buyer-gateway/)',
+};
+
+const EXIT = { ok: 0, failure: 1 } as const;
+const PORT_TEXT = /^\d{1,5}$/;
+
+const isGatewayCommand = (value: string | undefined): value is GatewayCommand =>
+  Object.values<string | undefined>(GATEWAY_COMMANDS).includes(value);
+
+function startupCode(error: unknown): GatewayStartupCode {
+  return error instanceof BuyerGatewayStartupError
+    ? error.code
+    : GATEWAY_STARTUP_CODES.UNKNOWN;
+}
+
+function fail(io: GatewayCliIo, json: boolean, code: GatewayStartupCode) {
+  if (json) io.out.write(`${JSON.stringify({ ok: false, code })}\n`);
+  io.err.write(`${code}: ${HINTS[code]}\n`);
+  return EXIT.failure;
+}
+
+function parseFlags(args: readonly string[]) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      port: { type: 'string' },
+      'upstream-port': { type: 'string' },
+      json: { type: 'boolean' },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  const port = (text: string | undefined) => {
+    if (text === undefined) return undefined;
+    if (!PORT_TEXT.test(text))
+      throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
+    return Number(text);
+  };
+  return {
+    json: values.json === true,
+    port: port(values.port),
+    upstreamPort: port(values['upstream-port']),
+  };
+}
+
+async function start(
+  flags: ReturnType<typeof parseFlags>,
+  io: GatewayCliIo,
+  shutdown: Shutdown,
+) {
+  let gateway: Awaited<ReturnType<typeof startBuyerGateway>>;
+  try {
+    gateway = await startBuyerGateway({
+      environment: io.environment,
+      port: flags.port,
+      upstreamPort: flags.upstreamPort,
+    });
+  } catch (error) {
+    return fail(io, flags.json, startupCode(error));
+  }
+  const stopping = shutdown(gateway.force);
+  io.err.write(`${GATEWAY_SHARING_NOTICE}\n`);
+  io.out.write(
+    flags.json
+      ? `${JSON.stringify({ ok: true, url: gateway.url, upstreamPort: gateway.upstreamPort, sharing: GATEWAY_SHARING_NOTICE })}\n`
+      : `Buyer gateway listening on ${gateway.url} (upstream buyer port ${gateway.upstreamPort}); Ctrl-C stops it\n`,
+  );
+  try {
+    await stopping.signalled;
+    await gateway.close();
+    return EXIT.ok;
+  } catch {
+    io.err.write(
+      `${GATEWAY_STARTUP_CODES.STOP}: ${HINTS[GATEWAY_STARTUP_CODES.STOP]}\n`,
+    );
+    return EXIT.failure;
+  } finally {
+    stopping.dispose();
+  }
+}
+
+async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
+  let current: Awaited<ReturnType<typeof buyerGatewayStatus>>;
+  try {
+    current = await buyerGatewayStatus(io.environment);
+  } catch (error) {
+    return fail(io, flags.json, startupCode(error));
+  }
+  if (flags.json) io.out.write(`${JSON.stringify(current)}\n`);
+  else if (!current.running) io.out.write('Buyer gateway: not running\n');
+  else
+    io.out.write(
+      `Buyer gateway: running on port ${current.port} (${current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}\n`,
+    );
+  return EXIT.ok;
+}
+
+export async function run(
+  args: readonly string[],
+  io: GatewayCliIo,
+  shutdown: Shutdown = shutdownSignal,
+): Promise<number> {
+  const [command, ...rest] = args;
+  if (command === '--help' || command === '-h') {
+    io.out.write(USAGE);
+    return EXIT.ok;
+  }
+  if (!isGatewayCommand(command)) {
+    io.err.write(USAGE);
+    return EXIT.failure;
+  }
+  let flags: ReturnType<typeof parseFlags>;
+  try {
+    flags = parseFlags(rest);
+  } catch {
+    return fail(io, rest.includes('--json'), GATEWAY_STARTUP_CODES.OPTIONS);
+  }
+  if (command === GATEWAY_COMMANDS.STATUS) {
+    if (flags.port !== undefined || flags.upstreamPort !== undefined)
+      return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
+    return status(flags, io);
+  }
+  return start(flags, io, shutdown);
+}
+
+export async function main(args: readonly string[]) {
+  const code = await run(args, {
+    out: process.stdout,
+    err: process.stderr,
+    environment: process.env,
+  });
+  if (code !== EXIT.ok) process.exitCode = code;
+}

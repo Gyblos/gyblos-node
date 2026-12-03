@@ -1225,6 +1225,63 @@ automatic buyer serves the `models` list), `BUYER_WALLET_KEY_INVALID`,
 one link, owned by you and holding a token; it is never repaired, since its
 token may already have been read).
 
+### Buyer gateway
+
+> Post-launch work on the gateway integration branch; not in a release. The
+> design is `docs/buyer-gateway.md`.
+
+`gyblos buyer gateway` runs a public edge in front of a buyer that demands a
+key: the automatic buyer (`gyblos buyer start`, port 4031) or the desktop app's
+buyer (port 4033). The edge holds no credential and keeps no state beyond its
+lock and status file; the buyer stays the only financial authority.
+
+```sh
+gyblos buyer gateway start [--port <port>] [--upstream-port <port>] [--json]
+gyblos buyer gateway status [--json]
+```
+
+- `start` listens on `127.0.0.1` only, port 4034 by default; there is no option
+  for a wider address. Exposure and TLS belong to a front (Caddy or a tunnel).
+  It runs in the foreground until Ctrl-C, `SIGTERM` or a supervisor's stop
+  message, prints the sharing notice once to standard error, and with `--json`
+  prints one document: `{"ok":true,"url":...,"upstreamPort":...,"sharing":...}`
+  or `{"ok":false,"code":...}`.
+- Before listening, `start` sends `GET /v1/models` to
+  `127.0.0.1:<upstream port>` with no credential and requires
+  `401 PAID_BUYER_UNAUTHORIZED` with `www-authenticate: Bearer`. A refused
+  connection is retried every 500 ms for up to 30 seconds. A buyer started with
+  `gyblos buyer free` treats every caller as its owner and is refused.
+- On stop, the edge refuses new requests with 503 `GATEWAY_SHUTTING_DOWN`, waits
+  for dispatched buyer responses to end, then removes its status file and
+  releases its lock. Each dispatch has one total backstop of about 29 minutes. A
+  second stop signal forces the connections closed and can leave payments under
+  review.
+- `status` reads the status file and asks the running edge's `/healthz`; it
+  prints `{"running":false}` or the port, the upstream port and whether the edge
+  is ready. `/healthz` answers without a key and reveals no version or
+  configuration. Stopping a gateway from another process is not supported:
+  Windows has no signal one process can send another to stop it gracefully.
+- With a delegated key, the gateway forwards GET `/v1/models` and POST
+  `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
+  `/v1/responses`. It drops query strings and refuses browser origins. It
+  verifies the upstream every 30 seconds and on each new connection.
+  Disconnecting after dispatch does not cancel the buyer or its charge. Resolve
+  uncertain payments locally in **Connect agents → Review payments** before
+  further calls.
+- Every other path answers 404 `GATEWAY_NOT_FOUND` without contacting the buyer.
+- The lock (`buyer-gateway/gateway.lock`) and status file
+  (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.
+  One home runs one gateway; the lock does not stop a second gateway with
+  another home in front of the same buyer.
+
+Startup codes, each printed as `CODE: hint` on standard error:
+`GATEWAY_OPTIONS_INVALID`, `GATEWAY_STATE_UNAVAILABLE`,
+`GATEWAY_ALREADY_RUNNING`, `GATEWAY_UPSTREAM_ABSENT` (nothing accepted the
+connection within the wait), `GATEWAY_UPSTREAM_UNVERIFIED` (the upstream did not
+demand a key), `GATEWAY_PORT_IN_USE` and `GATEWAY_STARTUP_FAILED`. A stop that
+could not remove the status file or lock prints `GATEWAY_STOP_INCOMPLETE` and
+exits 1.
+
 ## Control queries
 
 The seller exposes `catalog.get`, `presence.get` and `offer.request` on the

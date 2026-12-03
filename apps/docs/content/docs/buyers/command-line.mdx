@@ -91,3 +91,9 @@ Run it with the buyer stopped, after your first paid answer has funded a channel
 channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
 or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
 `gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
+
+## Buyer gateway preview
+
+The gateway is under development. On the gateway integration branch, `gyblos buyer gateway start` listens on loopback port 4034. It expects an authenticated buyer on port 4031. For a desktop buyer, pass `--upstream-port 4033`. Check readiness with `gyblos buyer gateway status`.
+
+Before sharing a delegated key, tell its holder that disconnecting after dispatch allows the buyer to finish and charge for the output. An uncertain payment pauses inference until the owner reconciles it locally in **Connect agents → Review payments**.
