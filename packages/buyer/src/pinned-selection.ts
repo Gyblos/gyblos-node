@@ -1,39 +1,33 @@
+import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import {
-  SESSION_CODES,
-  SESSION_STATES,
-} from '@gyblos/protocol/payment-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import {
-  paidChannelEligibility,
-  type ObserveChannel,
-} from './channel-eligibility';
+import { paidChannelEligibility } from './channel-eligibility';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
-import type { SessionState } from './session-manager';
 import type { BuyerStartupOptions } from './session-requirements';
 import * as retiring from './session-retirement';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
-export type PinnedEligibility = (
+interface PinnedState extends retiring.RetirementState {
+  activeRequest?(id: string, sellerNodeId: string): boolean;
+}
+export type PinnedConfirmation = (
   signal: AbortSignal,
 ) => Promise<PaidChannelEligibility>;
-export interface PinnedProbes {
-  inspect: PinnedEligibility;
-  confirm: PinnedEligibility;
-}
-function pinnedChannel(
+export function pinnedConfirmation(
   context: Context,
   options: BuyerStartupOptions,
-  state: SessionState,
-  observe: ObserveChannel,
-): PinnedEligibility {
+  state: PinnedState,
+): PinnedConfirmation {
   const { config } = context.prepared;
-  return (signal) => {
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
+  return (signal): Promise<PaidChannelEligibility> => {
     const seller = config.sellers.find(
       (entry) => entry.nodeId === config.pinnedNodeId,
     );
@@ -63,56 +57,41 @@ function pinnedChannel(
     );
   };
 }
-export function pinnedChannels(
-  context: Context,
-  options: BuyerStartupOptions,
-  state: SessionState,
-): PinnedProbes {
-  return {
-    inspect: pinnedChannel(
-      context,
-      options,
-      state,
-      async () => SESSION_STATES.OPEN,
-    ),
-    confirm: pinnedChannel(
-      context,
-      options,
-      state,
-      retiring.observe(state, options, context.role.rpcUrl),
-    ),
-  };
-}
 export function pinnedSelection<T>(
-  pinned: PinnedProbes,
+  confirm: PinnedConfirmation,
   pinnedNodeId: string | undefined,
-  select: (excluded: ReadonlySet<string>, signal: AbortSignal) => Promise<T>,
+  select: (
+    excluded: ReadonlySet<string>,
+    signal: AbortSignal,
+    policy: BuyerRouteSelection,
+  ) => Promise<T>,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
 ) {
-  const refusal = async (
-    error: unknown,
-    signal: AbortSignal,
-  ): Promise<never> => {
-    if (
-      pinnedNodeId &&
-      error instanceof FreeSelectionFailure &&
-      error.decision.code === BUYER_SELECTION_CODES.NO_OFFER &&
-      (await pinned.confirm(signal)).blocker === SESSION_CODES.CLOSED
-    )
-      throw new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pinnedNodeId);
-    return refuse(signal)(error);
-  };
   return async (
     excluded: ReadonlySet<string>,
     current: AbortSignal,
+    policy: BuyerRouteSelection,
   ): Promise<T> => {
-    if (
-      pinnedNodeId &&
-      (await pinned.inspect(current)).blocker === SESSION_CODES.CLOSED
-    )
-      throw new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pinnedNodeId);
-    return select(excluded, current).catch((error: unknown) =>
-      refusal(error, current),
-    );
+    try {
+      return await select(excluded, current, policy);
+    } catch (error) {
+      if (
+        pinnedNodeId &&
+        error instanceof FreeSelectionFailure &&
+        error.decision.code === BUYER_SELECTION_CODES.NO_OFFER &&
+        (
+          await confirm(
+            AbortSignal.any([
+              current,
+              AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
+            ]),
+          )
+        ).blocker === SESSION_CODES.CLOSED
+      )
+        return refuse(current)(
+          new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pinnedNodeId),
+        );
+      return refuse(current)(error);
+    }
   };
 }

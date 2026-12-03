@@ -27,7 +27,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
 import { routedRequest } from './model-routes';
-import { pinnedSelection, type PinnedProbes } from './pinned-selection';
+import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
   delegatedFreeResends,
@@ -190,9 +190,6 @@ function executeSingleRoute(
   unresolved: ReturnType<typeof makeManager>['unresolved'],
   request: Context['prepared']['config']['request'],
   pinnedNodeId: string | undefined,
-  pinned: PinnedProbes,
-  streaming: boolean,
-  selection: typeof request.selection | undefined,
   signal: AbortSignal,
 ) {
   return executeBuyerQuote(
@@ -203,17 +200,11 @@ function executeSingleRoute(
         ports.paid(winner, current, progress, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
-      select: pinnedSelection(
-        pinned,
-        pinnedNodeId,
-        (excluded, current) =>
-          ports.select(excluded, current, {
-            pinnedNodeId,
-            priceCeilings: request.priceCeilings,
-          }),
-        (current) =>
-          onBuyerSelectionFailure(current, dependencies, streaming, selection),
-      ),
+      select: (excluded, current) =>
+        ports.select(excluded, current, {
+          pinnedNodeId,
+          priceCeilings: request.priceCeilings,
+        }),
     },
     signal,
   );
@@ -255,19 +246,30 @@ function sessionExecutor(
       sellerWait: model?.sellerWait,
       takeFreeResend: retries.takeFreeResend,
       takeRefusal: long.takeRefusal,
-      select: fittingSelect(
-        config.discovery?.paidAuto && !model?.sellerChoice
-          ? (excluded, current, route) =>
-              selectAffordableAutoQuote(
-                excluded,
-                current,
-                (skip) => select(skip, current, route),
-                (quote) => manager.preflight(quote, paidInput, current),
-              )
-          : select,
-        input,
-        onUnfit,
-        parseBuyerRoutingPolicy(config.routing),
+      select: pinnedSelection(
+        manager.pinned,
+        request.maxAtomic === '0' ? undefined : config.pinnedNodeId,
+        fittingSelect(
+          config.discovery?.paidAuto && !model?.sellerChoice
+            ? (excluded, current, route) =>
+                selectAffordableAutoQuote(
+                  excluded,
+                  current,
+                  (skip) => select(skip, current, route),
+                  (quote) => manager.preflight(quote, paidInput, current),
+                )
+            : select,
+          input,
+          onUnfit,
+          parseBuyerRoutingPolicy(config.routing),
+        ),
+        (current) =>
+          onBuyerSelectionFailure(
+            current,
+            context.dependencies,
+            Boolean(onDelta),
+            model?.selection,
+          ),
       ),
       free: freeSessionExecution(
         context,
@@ -319,9 +321,6 @@ function sessionExecutor(
             manager.unresolved,
             request,
             config.pinnedNodeId,
-            manager.pinned,
-            Boolean(onDelta),
-            model?.selection,
             signal,
           )
     ).catch(long.fail((error) => retries.selectionError(error, unfit)));
