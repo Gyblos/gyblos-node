@@ -11,7 +11,7 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { prepareAgentSetup, type AgentSetupFiles } from './agent-setup-host';
-import { paypalAgentExample } from './paypal-agent-example';
+import { apiExample } from './api-example';
 import {
   emptyUsdcApi,
   USDC_API_ACTION,
@@ -148,9 +148,7 @@ class UsdcApiHost {
         );
       this.copy(secret);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)
-      this.copy(
-        paypalAgentExample({ url: this.state.url, model: this.state.model }),
-      );
+      this.copy(apiExample({ url: this.state.url, model: this.state.model }));
     else throw new Error('Unsupported key action');
     return structuredClone(this.state);
   }

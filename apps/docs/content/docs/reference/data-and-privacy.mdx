@@ -288,6 +288,11 @@ check each seller's identity: by default `https://api.devnet.solana.com` on devn
 `https://api.mainnet-beta.solana.com` for a mainnet buyer, which reads the mainnet registry. The RPC
 provider sees those requests and your IP address.
 
+Each network has its own metrics collector, which reads only that network's chain: `collector.gyblos.com`
+for devnet and `collector-mainnet.gyblos.com` for mainnet. The mainnet collector indexes and lists the
+real-value mainnet transactions of Gyblos channels the same way as below, including the lookup of the
+channels of any recipient address. Each collector refuses receipts paid on the other network.
+
 The Gyblos explorer (`explorer.gyblos.com`) lists the latest on-chain transactions of Gyblos channels
 (those whose open carries a Gyblos memo, or whose distribute pays the Gyblos treasury), newest first:
 time, instruction type, USDC amount (for a payout, how it split between the seller, the Gyblos fee, the

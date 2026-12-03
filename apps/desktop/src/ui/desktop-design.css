@@ -683,13 +683,7 @@ html body .desktop-frame dialog.modal[data-origin='right'] {
   flex: 1 1 100%;
   margin-inline: 0;
 }
-.desktop-frame .modal[data-size] .payment-session > .payment-session-state {
-  padding-inline: 0;
-}
-.desktop-frame
-  .modal[data-size]
-  .payment-session
-  > :is(.paypal-session-actions, .ui-inline-actions) {
+.desktop-frame .modal[data-size] .payment-session > .ui-inline-actions {
   flex: 0 0 auto;
   padding: 0;
 }
@@ -1239,39 +1233,6 @@ html .app.desktop-frame .content .ui-table-region td .ui-inline-actions {
 .desktop-frame .preview-detail-list dd small {
   color: var(--muted);
   font-size: 12px;
-  white-space: nowrap;
-}
-.desktop-frame .preview-detail-links {
-  display: grid;
-  gap: 4px;
-}
-.desktop-frame .preview-detail-links h3 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-}
-.desktop-frame .preview-detail-links button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.desktop-frame .preview-detail-links button:hover {
-  background: var(--raised);
-}
-.desktop-frame .preview-detail-links button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .desktop-frame

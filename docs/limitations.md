@@ -204,8 +204,3 @@ one saved public finalized payment pair. It doesn't establish a fresh chain
 audit, public relay compatibility, exactly-once settlement or physical recovery
 of a signed offer. Unsigned modified payment variants in the fixture never ran
 on chain. See [tests/README.md](../tests/README.md).
-
-## Prototypes
-
-- The [PayPal Sandbox prototype](paypal-sandbox.md) uses simulated money only.
-  It is not exactly-once and not safe for live money.

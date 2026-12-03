@@ -1,6 +1,6 @@
 import { and, asc, between, eq, type SQL } from 'drizzle-orm';
 
-import { AGG_STATE_ID } from './constants';
+import { AGG_STATE_ID, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import { dayOfTime } from './days';
 import { aggDays, aggDirtyDays, aggSellerHourly, aggState } from './schema';
@@ -82,7 +82,10 @@ const coverageOf = (
   eventStart,
 });
 
-export function windowReader(orm: CollectorDatabase): StatsWindowReader {
+export function windowReader(
+  orm: CollectorDatabase,
+  chain: CollectorChain,
+): StatsWindowReader {
   return {
     async networkWindow(window) {
       const [rows, ...coverage] = await orm.batch([
@@ -102,6 +105,6 @@ export function windowReader(orm: CollectorDatabase): StatsWindowReader {
       ]);
       return { totals: rows, models, coverage: coverageOf(...coverage) };
     },
-    chainWindow: (window) => chainWindow(orm, window),
+    chainWindow: (window) => chainWindow(orm, window, chain),
   };
 }

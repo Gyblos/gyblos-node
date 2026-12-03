@@ -6,6 +6,7 @@ import {
 import { AGGREGATES, WINDOWS } from '@gyblos/metrics-collector/constants';
 
 import { D1_LOAD_LABELS, measureD1Step, type D1LoadRow } from './d1-load-log';
+import { DEVNET_CHAIN } from './metrics-collector';
 import {
   DAY_START,
   HOUR,
@@ -52,7 +53,10 @@ function seeded(days: number) {
 function aggregation(label: D1LoadRow['label'], days: number) {
   const database = seeded(days);
   return measureD1Step(label, database, async () =>
-    completedAggregation(await runAggregation(database, NOW), days),
+    completedAggregation(
+      await runAggregation(database, NOW, DEVNET_CHAIN),
+      days,
+    ),
   );
 }
 
@@ -85,7 +89,7 @@ async function windowRead(
   all = false,
 ) {
   const database = seeded(AGGREGATES.maxDaysPerRun);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   seedChain(database, AGGREGATES.maxDaysPerRun);
   const start = NOW - buckets * AGGREGATES.dayMs;
   const cuts = Array.from(

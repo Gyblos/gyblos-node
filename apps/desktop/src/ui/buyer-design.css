@@ -97,41 +97,11 @@
   padding-block: var(--space-4);
 }
 .desktop-frame .ui-connection-entry h3,
-.desktop-frame .ui-separated-section h3,
 .desktop-frame .ui-context-heading h2 {
   font-size: var(--section-title-size);
 }
 .desktop-frame .ui-entry-art {
   flex-basis: 80px;
-}
-.desktop-frame .ui-separated-section {
-  padding-top: var(--space-4);
-}
-.desktop-frame .ui-choice-grid--compact .ui-choice {
-  min-height: 96px;
-  padding: var(--space-2);
-}
-.desktop-frame .ui-choice-grid--four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-@container (max-width: 600px) {
-  .desktop-frame .ui-choice-grid--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width: 300px) {
-  .desktop-frame .ui-choice-grid--four {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.desktop-frame .ui-choice-grid--compact .ui-icon-tile {
-  width: 32px;
-  height: 32px;
-  flex-basis: 32px;
-}
-.desktop-frame .ui-choice-grid--compact .ui-icon-tile :is(.model-artwork, svg) {
-  width: 24px;
-  height: 24px;
 }
 .desktop-frame .ui-copy-field {
   padding: var(--space-1);
@@ -728,29 +698,6 @@
   color: var(--muted);
   font-weight: 450;
 }
-.desktop-frame .ui-paypal-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-}
-.desktop-frame .ui-paypal-summary-copy {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.desktop-frame .ui-paypal-summary-copy h2 {
-  margin: 0;
-  font-size: var(--ui-font);
-  font-weight: 550;
-}
-.desktop-frame .ui-paypal-summary-copy .ui-status-line {
-  font-size: var(--ui-detail);
-  font-weight: 450;
-}
 .desktop-frame .ui-spending-filters {
   align-items: flex-end;
   gap: var(--space-3);
@@ -768,19 +715,6 @@
   width: 100%;
   justify-content: space-between;
 }
-.desktop-frame .ui-money-summaries {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-4);
-}
-.desktop-frame .ui-money-summary {
-  min-width: 0;
-}
-.desktop-frame .ui-money-summary h3 {
-  font-size: var(--ui-font);
-  font-weight: 500;
-  margin: var(--space-3) 0 0;
-}
 .desktop-frame .ui-facts--compact {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -796,13 +730,6 @@
 @container (max-width:520px) {
   .desktop-frame .ui-wallet-overview {
     padding: var(--space-4);
-  }
-  .desktop-frame .ui-paypal-summary {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .desktop-frame .ui-paypal-summary > .ui-button {
-    grid-column: 2;
-    justify-self: start;
   }
 }
 /* Shared table region: keep tabular structure at every width, scroll it internally. */
@@ -1062,11 +989,6 @@
 }
 
 /* Financial columns keep dates compact and amounts aligned for comparison. */
-.desktop-frame .ui-transaction-reference {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--ui-detail);
-  white-space: nowrap;
-}
 .desktop-frame .ui-receipt-reference {
   display: inline-block;
   white-space: nowrap;
@@ -1092,7 +1014,6 @@
    Payment outflows and completed/released authorizations remain neutral. */
 .desktop-frame {
   --financial-incoming: var(--connected);
-  --financial-pending: var(--warm);
   --financial-failed: var(--error);
 }
 .desktop-frame.light {
@@ -1104,9 +1025,6 @@
 }
 .desktop-frame .ui-financial-value[data-tone='incoming'] {
   color: var(--financial-incoming);
-}
-.desktop-frame .ui-financial-value[data-tone='pending'] {
-  color: var(--financial-pending);
 }
 .desktop-frame .ui-financial-value[data-tone='failed'] {
   color: var(--financial-failed);

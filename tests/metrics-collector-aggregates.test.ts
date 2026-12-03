@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -70,7 +71,7 @@ void test('network and seller totals follow the metric definitions', async () =>
     feeAtomic: '20',
   });
 
-  const result = await runAggregation(database, NOW);
+  const result = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(result, {
     days: [DAY],
     failed: [],
@@ -155,10 +156,12 @@ void test('network and seller totals follow the metric definitions', async () =>
 void test('items fall on their source day, and late data recomputes that day only', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  assert.deepEqual((await runAggregation(database, NOW)).days, [DAY]);
+  assert.deepEqual((await runAggregation(database, NOW, DEVNET_CHAIN)).days, [
+    DAY,
+  ]);
   // Nothing changed: nothing is recomputed.
   assert.deepEqual(
-    (await runAggregation(database, NOW + 15 * 60_000 + 1)).days,
+    (await runAggregation(database, NOW + 15 * 60_000 + 1, DEVNET_CHAIN)).days,
     [],
   );
 
@@ -168,7 +171,10 @@ void test('items fall on their source day, and late data recomputes that day onl
     receivedAt: DAY_START + 2 * HOUR,
     updatedAt: later,
   });
-  assert.deepEqual((await runAggregation(database, later + 1)).days, [DAY]);
+  assert.deepEqual(
+    (await runAggregation(database, later + 1, DEVNET_CHAIN)).days,
+    [DAY],
+  );
   const [row] = rowsOf(
     database,
     'SELECT bilateral, aggregated_at FROM collector_agg_network_daily',
@@ -232,7 +238,7 @@ void test('observations give buyer latency, seller routes and disjoint unserved 
     refusal: 'buyer_cap',
   });
 
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const [observed] = rowsOf(
     database,
     'SELECT * FROM collector_agg_observed_daily',
@@ -262,10 +268,10 @@ void test('observations give buyer latency, seller routes and disjoint unserved 
 void test('first-seen keeps the earliest time when an earlier day is recomputed', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + 5 * HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const earlier = DAY_START - 20 * HOUR;
   insertReceipt(database, { receivedAt: earlier, updatedAt: NOW + HOUR });
-  await runAggregation(database, NOW + HOUR + 1);
+  await runAggregation(database, NOW + HOUR + 1, DEVNET_CHAIN);
   const seller = rowsOf(
     database,
     "SELECT first_day, first_at FROM collector_first_seen WHERE kind = 'seller'",
@@ -285,7 +291,7 @@ void test('a day costs a fixed set of statements whatever its rows, under the pa
     for (let index = 0; index < receipts; index++)
       insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
     database.log.length = 0;
-    await runAggregation(database, NOW);
+    await runAggregation(database, NOW, DEVNET_CHAIN);
     for (const entry of database.log) assert.ok(entry.params.length <= 100);
     return database.log.length;
   };
@@ -296,7 +302,7 @@ void test('a run recomputes at most maxDaysPerRun days, newest first, and leaves
   const database = createCollectorD1();
   for (let day = 0; day <= AGGREGATES.maxDaysPerRun; day++)
     insertReceipt(database, { receivedAt: DAY_START - day * AGGREGATES.dayMs });
-  const first = await runAggregation(database, NOW);
+  const first = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.equal(first.days.length, AGGREGATES.maxDaysPerRun);
   assert.equal(first.days[0], DAY);
   assert.equal(first.more, true);
@@ -305,7 +311,7 @@ void test('a run recomputes at most maxDaysPerRun days, newest first, and leaves
   )
     .toISOString()
     .split('T')[0]!;
-  assert.deepEqual(await runAggregation(database, NOW + 1), {
+  assert.deepEqual(await runAggregation(database, NOW + 1, DEVNET_CHAIN), {
     days: [oldest],
     failed: [],
     more: false,

@@ -1,56 +1,10 @@
 /* The Gyblos conversation: calm reading surface, compact controls, a small ASCII signal. */
-.paypal-session {
-  margin: var(--space-3) auto 0;
-  width: min(100% - var(--space-8), 720px);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--muted);
-  font-size: 12px;
-}
-.paypal-session p {
-  margin: var(--space-2) 0;
-  line-height: 1.5;
-}
-.paypal-session-heading,
-.paypal-session-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.paypal-session-heading strong {
-  color: var(--ink);
-}
-.paypal-session-actions {
-  margin-left: auto;
-}
-/* Keep payment context visible without covering the conversation. */
-.desktop-frame .paypal-chat .paypal-session {
-  flex: 0 0 auto;
-  max-height: 38%;
-  overflow-y: auto;
-  padding: var(--space-2) var(--space-3);
-}
-.paypal-chat .paypal-session-usage {
-  font-size: 11px;
-}
-.paypal-chat .paypal-session-actions {
-  margin-top: 0;
-}
 .chat-message-role {
   display: block;
   margin-bottom: var(--space-1);
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
-}
-.paypal-answer {
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--line);
-}
-.paypal-answer .reply-text > :first-child {
-  margin-top: 0;
 }
 .chat-progress {
   display: flex;

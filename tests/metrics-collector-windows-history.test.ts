@@ -5,6 +5,7 @@ import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import type { NetworkStats } from '@gyblos/metrics-collector/stats';
 import type { NetworkWindowStats } from '@gyblos/metrics-collector/stats-window';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -24,7 +25,7 @@ const NOW = DAY_START + 30 * HOUR + 20 * MINUTE;
 void test('a window names the capture start, so a baseline that begins before it is never read as complete', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + 5 * HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
 
   const straddling = await get<NetworkWindowStats>(
@@ -46,7 +47,7 @@ void test('receipts disputed before the first headline receipt leave the same da
     receivedAt: DAY_START - 20 * HOUR,
   });
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const previousDay = new Date(DAY_START - 24 * HOUR)
     .toISOString()

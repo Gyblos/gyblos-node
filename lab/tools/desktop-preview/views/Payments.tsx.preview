@@ -1,17 +1,11 @@
-// Composes wallet metadata and the guarded shared PayPal session. Navigation never starts a payment.
-import { ArrowUpRight, Gauge, Key, PaypalLogo, Receipt, Wallet } from '@phosphor-icons/react';
+import { ArrowUpRight, Gauge, Key, Receipt, Wallet } from '@phosphor-icons/react';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
 import { ActivitySessions } from './ActivitySessions';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { usdcApiAmount } from '../usdc-api-model';
-import { ActivitySessionDetails } from './ActivitySessionDetails';
 
-import {
-  managePaypal,
-  paypalPaymentSummary,
-  type PaymentMethod,
-} from '../paypal-model';
+import { type PaymentMethod } from '../constants';
 import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
@@ -20,11 +14,8 @@ import { CompactAmount, FUNDS_HOST, openPreviewFunds, PreviewFundsDialog, Segmen
 import { FormActions, FormField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
-import { PaypalSessionPanel } from './PaypalSessionPanel';
 import { SpendingHistory } from './SpendingHistory';
 import { Badge, Button, IconButton, PagePanel, StatCard, StatGrid } from './UI';
-import type { ActivityView } from './useActivity';
-import type { PaypalSessionView } from './usePaypalSession';
 import type { X402View } from './useX402';
 import { useBuyerFunding } from './useBuyerFunding';
 import { WalletDetails } from './WalletDetails';
@@ -46,15 +37,9 @@ const isTab = (value: string | null | undefined): value is Tab => TABS.some(tab 
 type Props = {
   chat: import('./chat-controller').ChatController;
   x402?: X402View;
-  session: PaypalSessionView;
-  activity: ActivityView;
-  managePaypal: boolean;
   initialTab?: Tab;
-  selectedSession?: string | null;
-  onManagePaypal(open: boolean): void;
   onChat(): void;
   onConnections(): void;
-  onActivity(id?: string): void;
   onBackup(): void;
   onAddFunds(): void;
   onPaymentMethod(method: PaymentMethod): boolean;
@@ -90,11 +75,6 @@ export function Payments(props: Props) {
   const [walletOpen, setWalletOpen] = useState(
     () => new URLSearchParams(location.search).get('review') === 'wallet-backup',
   );
-  const [receiptId, setReceiptId] = useState<string | null>(props.selectedSession ?? null);
-  const entry = props.activity.state?.sessions.find(item => item.id === receiptId);
-  const openPaypal = () => managePaypal(props.onPaymentMethod, () => props.onManagePaypal(true));
-  const { status, statusFresh, busy } = props.session.state;
-  const paypal = paypalPaymentSummary(status, statusFresh, busy);
   const openChat = (id: string) => { props.chat.openChat(id); props.onChat(); };
   return (
     <PagePanel>
@@ -106,24 +86,13 @@ export function Payments(props: Props) {
             <div className="ui-section-title"><h2>Payment methods</h2></div>
             <ul className="preview-method-list">
               <WalletOverview buyer={props.x402} onAddFunds={() => openPreviewFunds(FUNDS_HOST.PAYMENTS)} onDetails={() => setWalletOpen(true)} />
-              <li className="preview-method-row" aria-label="PayPal">
-                <span className="ui-icon-tile" aria-hidden="true"><PaypalLogo size={18} /></span>
-                <div className="preview-method-copy">
-                  <span className="preview-method-name"><h3>PayPal</h3><Tag tone={TONE.WARNING}>Demo</Tag></span>
-                  <span className="ui-help-text">{statusFresh || busy ? paypal.label : 'Approve a session limit once and use it until the session ends.'}</span>
-                </div>
-                <div className="preview-method-actions">
-                  <Button disabled={busy} onClick={openPaypal}>{statusFresh ? 'Manage session' : 'Select PayPal'}</Button>
-                </div>
-              </li>
             </ul>
           </section>
         </>}
-        {tab === 'activity' && <ActivitySessions conversations={props.chat.getSnapshot().sessions} activity={props.activity}
-          x402={props.x402} onOpenChat={openChat} onSelect={setReceiptId} />}
+        {tab === 'activity' && <ActivitySessions conversations={props.chat.getSnapshot().sessions}
+          x402={props.x402} onOpenChat={openChat} />}
         {tab === 'history' && <SpendingHistory
-          activity={props.activity} buyer={props.x402} chat={props.chat}
-          onActivity={setReceiptId} onChat={openChat}
+          buyer={props.x402} chat={props.chat} onChat={openChat}
         />}
         {tab === 'limits' && <Limits buyer={props.x402}
           onBudget={() => setBudgetOpen(true)} onConnections={props.onConnections} />}
@@ -131,24 +100,6 @@ export function Payments(props: Props) {
       <MotionPresence>{budgetOpen && props.x402 && <Modal title="Spending limit" close={() => setBudgetOpen(false)}>
         <X402Payments buyer={props.x402} onSaved={() => setBudgetOpen(false)} />
       </Modal>}</MotionPresence>
-      <MotionPresence>{entry && <ActivitySessionDetails entry={entry}
-        reference={props.activity.references.references.find(item => item.sessionId === entry.id)}
-        onCopyReference={() => props.activity.copyReference(entry.id)}
-        conversations={props.chat.getSnapshot().sessions} close={() => setReceiptId(null)}
-        onOpenChat={openChat}
-        onPayments={openPaypal} canReview={false}
-      />}</MotionPresence>
-      <MotionPresence>{props.managePaypal && (
-        <Modal title="PayPal session" close={() => props.onManagePaypal(false)}>
-          <PaypalSessionPanel
-            session={props.session}
-            onChat={() => {
-              props.onManagePaypal(false);
-              props.onChat();
-            }}
-          />
-        </Modal>
-      )}</MotionPresence>
       <PreviewFundsDialog host={FUNDS_HOST.PAYMENTS} />
       <MotionPresence>{walletOpen && (
         <Modal title="Wallet details" size="lg" close={() => setWalletOpen(false)}>

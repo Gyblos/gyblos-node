@@ -14,6 +14,8 @@ import {
 } from '@gyblos/metrics-collector/chain/rpc';
 import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './metrics-collector';
+
 export const PROGRAM = 'CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX';
 // Inside the history the index reads (after CHAIN_INDEX.historyFloorMs).
 export const BLOCK_TIME_S = 1_794_800_000;
@@ -70,7 +72,7 @@ export function withSignature(
   if (overrides.slot !== undefined)
     (copy as unknown as { slot: number }).slot = overrides.slot;
   if (overrides.failed) copy.meta.err = { InstructionError: [0, 'Custom'] };
-  const decoded = decodeTransaction(copy);
+  const decoded = decodeTransaction(copy, DEVNET_CHAIN.channelProgram);
   const memos = decoded.failed
     ? []
     : decoded.memos.map((memo) => `[${memo.length}] ${memo}`);
