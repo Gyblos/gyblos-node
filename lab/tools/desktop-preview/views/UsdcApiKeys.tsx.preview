@@ -1,4 +1,4 @@
-import { CaretDown, Check, Copy, Info, Key, LinkSimple, PlugsConnected, Plus, ShareNetwork } from '@phosphor-icons/react';
+import { CaretDown, Check, Copy, Info, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -10,7 +10,6 @@ import {
 } from '@gyblos/node/agent-setup-constants';
 import {
   BUYER_API_KEYS,
-  type BuyerApiKeySummary,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
@@ -30,195 +29,10 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { agentCodeLanguage, AmountEditor, CodeBlock, DetailSummary, Notice, PreviewInlineSpinner, showPreviewToast, Switch, Tag, TONE, type Tone } from './PreviewKit';
+import { agentCodeLanguage, AmountEditor, CodeBlock, DetailSummary, Tag, TONE, type Tone } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
-import { PREVIEW, PREVIEW_REMOTE, PREVIEW_REMOTE_ACTION } from '../../../../lab/tools/desktop-preview/constants';
-import type { PreviewRemoteAccess, PreviewRemoteState, PreviewRemoteStatus } from '../../../../lab/tools/desktop-preview/remote-access';
-
-declare global { interface Window { desktopRemoteAccess?: PreviewRemoteAccess } }
-type RemoteAction = (typeof PREVIEW_REMOTE_ACTION)[keyof typeof PREVIEW_REMOTE_ACTION];
-const REMOTE_COPY = {
-  availability: 'Sharing stops when Gyblos closes or this computer sleeps.',
-  spending: "Anyone with this URL and an API key can spend up to that key's limit.",
-  privacy: 'Whoever runs this computer sees the prompts sent through this URL. Tell the people you share it with.',
-};
-const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
-  [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
-  [PREVIEW_REMOTE.STARTING]: { label: 'Starting', tone: TONE.INFO },
-  [PREVIEW_REMOTE.ONLINE]: { label: 'Online', tone: TONE.SUCCESS },
-  [PREVIEW_REMOTE.ERROR]: { label: 'Stopped', tone: TONE.DANGER },
-  [PREVIEW_REMOTE.BINARY_MISSING]: { label: 'Unavailable', tone: TONE.WARNING },
-};
-function useRemoteAccess() {
-  const [status, setStatus] = useState<PreviewRemoteStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = async (action: RemoteAction) => {
-    const bridge = window.desktopRemoteAccess;
-    if (!bridge) return null;
-    setBusy(true);
-    try {
-      const next = await bridge.run({ action });
-      setStatus(next);
-      return next;
-    } finally {
-      setBusy(false);
-    }
-  };
-  useEffect(() => {
-    void run(PREVIEW_REMOTE_ACTION.STATUS);
-  }, []);
-  const starting = status?.state === PREVIEW_REMOTE.STARTING;
-  useEffect(() => {
-    if (!starting) return;
-    const timer = window.setInterval(() => {
-      void window.desktopRemoteAccess?.run({ action: PREVIEW_REMOTE_ACTION.STATUS }).then(setStatus);
-    }, PREVIEW.remotePollMs);
-    return () => window.clearInterval(timer);
-  }, [starting]);
-  return { status, busy, run };
-}
-type RemoteController = ReturnType<typeof useRemoteAccess>;
-function RemoteUrlField({ remote }: { remote: RemoteController }) {
-  return (
-    <CopyField
-      label="Public Base URL"
-      id="preview-remote-url"
-      value={remote.status?.url ?? ''}
-      actionLabel="Copy public Base URL"
-      disabled={!remote.status?.url}
-      onCopy={() =>
-        void remote.run(PREVIEW_REMOTE_ACTION.COPY_URL).then((next) => {
-          if (next?.url) showPreviewToast('Public URL copied');
-        })
-      }
-    />
-  );
-}
-function RemoteAccess({
-  remote,
-  keys,
-  scope,
-  locked,
-  onEnable,
-  onDisable,
-  onShare,
-  onCreate,
-}: {
-  remote: RemoteController;
-  keys: readonly BuyerApiKeySummary[];
-  scope: BuyerKeyScope;
-  locked: boolean;
-  onEnable: () => void;
-  onDisable: () => void;
-  onShare: (id: string) => void;
-  onCreate: () => void;
-}) {
-  const state = remote.status?.state;
-  if (!state) return null;
-  const tag = REMOTE_TAG[state];
-  const stop = () =>
-    void remote.run(PREVIEW_REMOTE_ACTION.DISABLE).then(() => showPreviewToast('Sharing stopped'));
-  return (
-    <section className="ui-section" aria-labelledby="preview-remote-heading">
-      <div className="ui-section-title">
-        <h2 id="preview-remote-heading">Remote access</h2>
-        <div className="ui-inline-actions">
-          <Tag tone={tag.tone} dot={state !== PREVIEW_REMOTE.OFF}>{tag.label}</Tag>
-          {state !== PREVIEW_REMOTE.BINARY_MISSING && (
-            <Switch
-              label="Share through a public URL"
-              checked={state !== PREVIEW_REMOTE.OFF}
-              onChange={(on) => {
-                if (remote.busy) return;
-                if (on) onEnable();
-                else if (state === PREVIEW_REMOTE.ONLINE) onDisable();
-                else stop();
-              }}
-            />
-          )}
-        </div>
-      </div>
-      <p className="ui-help-text">
-        {state === PREVIEW_REMOTE.ONLINE
-          ? 'Tools on other computers can use your API keys through this public HTTPS address. Requests still run and pay from this computer.'
-          : 'Let tools on other computers use your API keys through a public HTTPS address. Requests still run and pay from this computer.'}
-      </p>
-      {state === PREVIEW_REMOTE.BINARY_MISSING && (
-        <StatePanel
-          title="Tunnel helper missing"
-          description="This installation lacks the component that opens the public address. Reinstall Gyblos to use remote access."
-          action={
-            <Button disabled={remote.busy} onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.STATUS)}>
-              Check again
-            </Button>
-          }
-        />
-      )}
-      {state === PREVIEW_REMOTE.STARTING && (
-        <p className="ui-help-text" role="status">
-          <PreviewInlineSpinner /> Opening a public address…
-        </p>
-      )}
-      {state === PREVIEW_REMOTE.ERROR && (
-        <>
-          <Notice tone={TONE.DANGER}>
-            The public address stopped responding. Your API keys still work on this computer.
-          </Notice>
-          <FormActions align="start">
-            <Button disabled={remote.busy} onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}>
-              Try again
-            </Button>
-          </FormActions>
-        </>
-      )}
-      {state === PREVIEW_REMOTE.ONLINE && (
-        <>
-          <RemoteUrlField remote={remote} />
-          <Notice>{REMOTE_COPY.availability}</Notice>
-          <Notice>{REMOTE_COPY.spending}</Notice>
-          <div className="ui-section-title">
-            <h3>Keys that work through this URL</h3>
-            <Button disabled={locked} onClick={onCreate}>
-              <Plus size={16} />
-              New key to share
-            </Button>
-          </div>
-          {keys.length > 0 && (
-            <ScrollTable
-              regionLabel="Keys that work remotely"
-              resetKey="remote-keys"
-              caption="Keys that work through the public URL"
-              headings={['Name', 'Available', 'Actions']}
-            >
-              {keys.map((item) => (
-                <TableRow role="row" key={item.id}>
-                  <DataCell label="Name">
-                    <div className="preview-table-identity">
-                      <strong>{item.name}</strong>
-                    </div>
-                  </DataCell>
-                  <DataCell label="Available">
-                    {amount(String(BigInt(item.limitAtomic) - BigInt(item.spentAtomic) - BigInt(item.reservedAtomic)), scope)}
-                  </DataCell>
-                  <DataCell label="Actions">
-                    <div className="ui-inline-actions">
-                      <IconButton label={'Share ' + item.name} disabled={locked} onClick={() => onShare(item.id)}>
-                        <ShareNetwork size={14} aria-hidden="true" />
-                      </IconButton>
-                    </div>
-                  </DataCell>
-                </TableRow>
-              ))}
-            </ScrollTable>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 type Controller = ReturnType<typeof useUsdcApiKeys>;
 function keyLimit(value: string, scope: BuyerKeyScope) {
   try {
@@ -234,7 +48,7 @@ const KEY_PRESETS = [
   { value: '0.1', label: '0.1' },
   { value: '1', label: '1' },
 ];
-function NewKey({
+export function NewKey({
   create,
   disabled,
   scope,
@@ -297,11 +111,9 @@ function NewKey({
 function UsdcKeyContext({
   onPayments,
   scope,
-  remote,
 }: {
   onPayments: () => void;
   scope: BuyerKeyScope | undefined;
-  remote: PreviewRemoteState | undefined;
 }) {
   return (
     <>
@@ -316,9 +128,7 @@ function UsdcKeyContext({
       <section className="ui-context-section">
         <h3>Access</h3>
         <p className="ui-help-text">
-          {remote === PREVIEW_REMOTE.ONLINE
-            ? 'This computer and a public URL · ' + REMOTE_COPY.availability
-            : 'This computer · Keep Gyblos open. The key permission and consumption survive a restart.'}
+          This computer · Keep Gyblos open. The key permission and consumption survive a restart.
         </p>
       </section>
     </>
@@ -345,7 +155,7 @@ const TOOL_CHOICES = [
   AGENT_TOOLS.PI,
   'other',
 ] as const;
-type KeyView = 'list' | 'detail' | 'revoke' | 'new' | 'share' | 'remote-on' | 'remote-off';
+type KeyView = 'list' | 'detail' | 'revoke' | 'new';
 // Synthetic setup state: a tool counts as configured once its configuration was copied in this preview.
 export function UsdcApiKeys({
   onPayments,
@@ -357,8 +167,6 @@ export function UsdcApiKeys({
   onCloseContext: () => void;
 }) {
   const { state, run, busy } = useUsdcApiKeys();
-  const remote = useRemoteAccess();
-  const [shareNew, setShareNew] = useState(false);
   const snapshot = state.snapshot;
   const [view, setView] = useState<KeyView>('list');
   const [id, setId] = useState('');
@@ -419,10 +227,7 @@ export function UsdcApiKeys({
     <IconButton
       label="New API key"
       disabled={newDisabled}
-      onClick={() => {
-        setShareNew(false);
-        setView('new');
-      }}
+      onClick={() => setView('new')}
     >
       <Plus size={18} />
     </IconButton>
@@ -444,7 +249,7 @@ export function UsdcApiKeys({
   return (
     <WorkspaceLayout
       context={
-        <UsdcKeyContext onPayments={onPayments} scope={snapshot?.scope} remote={remote.status?.state} />
+        <UsdcKeyContext onPayments={onPayments} scope={snapshot?.scope} />
       }
       contextOpen={contextOpen}
       onCloseContext={onCloseContext}
@@ -698,19 +503,6 @@ export function UsdcApiKeys({
                   </ScrollTable>
               )}
             </section>
-            <RemoteAccess
-              remote={remote}
-              keys={active}
-              scope={snapshot.scope}
-              locked={locked}
-              onEnable={() => setView('remote-on')}
-              onDisable={() => setView('remote-off')}
-              onShare={(keyId) => go('share', keyId)}
-              onCreate={() => {
-                setShareNew(true);
-                setView('new');
-              }}
-            />
             <MotionPresence>{view === 'new' && (
               <Modal title="Create an API key" close={close}>
                 <NewKey
@@ -725,8 +517,7 @@ export function UsdcApiKeys({
                       const created = result?.snapshot?.keys.find(
                         (k) => !snapshot.keys.some((old) => old.id === k.id),
                       );
-                      if (created && !result?.error)
-                        go(shareNew && remote.status?.url ? 'share' : 'detail', created.id);
+                      if (created && !result?.error) go('detail', created.id);
                     });
                   }}
                 />
@@ -781,71 +572,6 @@ export function UsdcApiKeys({
                     </FormActions>
                   </>
                 )}
-              </Modal>
-            )}</MotionPresence>
-            <MotionPresence>{view === 'remote-on' && (
-              <Modal title="Share through a public URL?" size="sm" close={close}>
-                <p>
-                  Gyblos opens a public HTTPS address to this computer. Tools
-                  elsewhere can use it with one of your API keys.
-                </p>
-                <Notice>{REMOTE_COPY.availability}</Notice>
-                <Notice>{REMOTE_COPY.spending}</Notice>
-                <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
-                <FormActions>
-                  <Button onClick={close}>Cancel</Button>
-                  <Button
-                    variant={BUTTON_VARIANT.PRIMARY}
-                    disabled={remote.busy}
-                    onClick={() => {
-                      close();
-                      void remote.run(PREVIEW_REMOTE_ACTION.ENABLE);
-                    }}
-                  >
-                    Start sharing
-                  </Button>
-                </FormActions>
-              </Modal>
-            )}</MotionPresence>
-            <MotionPresence>{view === 'remote-off' && (
-              <Modal title="Stop sharing?" size="sm" close={close}>
-                <p>
-                  The public URL stops working right away. A request already
-                  sent can still count. Your API keys keep working on this
-                  computer.
-                </p>
-                <FormActions>
-                  <Button onClick={close}>Keep sharing</Button>
-                  <Button
-                    className="preview-destructive"
-                    disabled={remote.busy}
-                    onClick={() => {
-                      close();
-                      void remote.run(PREVIEW_REMOTE_ACTION.DISABLE).then(() => showPreviewToast('Sharing stopped'));
-                    }}
-                  >
-                    Stop sharing
-                  </Button>
-                </FormActions>
-              </Modal>
-            )}</MotionPresence>
-            <MotionPresence>{key && view === 'share' && !key.revoked && (
-              <Modal title={'Share ' + key.name} close={close}>
-                <p className="ui-help-text">
-                  Send both values privately. They work as the Base URL and API
-                  key in any coding tool.
-                </p>
-                <RemoteUrlField remote={remote} />
-                {secretField(key, 'preview-share-secret', () => showPreviewToast('API key copied'))}
-                <Notice>
-                  {'Anyone with both can spend up to ' +
-                    amount(String(BigInt(key.limitAtomic) - BigInt(key.spentAtomic) - BigInt(key.reservedAtomic)), snapshot.scope) +
-                    ' more with this key. ' + REMOTE_COPY.availability}
-                </Notice>
-                <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
-                <FormActions>
-                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>Done</Button>
-                </FormActions>
               </Modal>
             )}</MotionPresence>
             <MotionPresence>{key && view === 'revoke' && (
