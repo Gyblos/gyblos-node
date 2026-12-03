@@ -38,9 +38,6 @@ export interface RetirementState {
 function retirementOf(state: RetirementState) {
   return (state.retirement ??= { channels: new Map(), discovered: new Set() });
 }
-function retiredChannel(state: RetirementState, channelId: string) {
-  return retirementOf(state).channels.has(channelId);
-}
 function bounded<T>(values: Set<T> | Map<T, unknown>) {
   if (values.size < BATCH_SESSION_DEFAULTS.maxSessions) return;
   const oldest = values.keys().next();
@@ -54,7 +51,8 @@ export function observe(
   const read = options.observeChannel ?? observeChannelAt(rpcUrl);
   return async (paths, terms, channelId, signal) => {
     const retirement = retirementOf(state);
-    if (retiredChannel(state, channelId)) return BATCH_CHANNEL_STATUS.ADVANCED;
+    if (retirement.channels.has(channelId))
+      return BATCH_CHANNEL_STATUS.ADVANCED;
     const status = await read(paths, terms, channelId, signal);
     if (status === BATCH_CHANNEL_STATUS.ADVANCED) {
       bounded(retirement.channels);

@@ -36,6 +36,7 @@ export function pinnedConfirmation(
   state: PinnedState,
 ): PinnedConfirmation {
   const { config } = context.prepared;
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return (signal): Promise<PaidChannelEligibility> => {
     const seller = config.sellers.find(
       (entry) => entry.nodeId === config.pinnedNodeId,
@@ -46,11 +47,6 @@ export function pinnedConfirmation(
       pinnedFallback(config)
     )
       return Promise.resolve({ blocker: null, channelRemainingAtomic: null });
-    const observe = retiring.closedWhenRetired(
-      state,
-      retiring.observe(state, options, context.role.rpcUrl),
-      seller.nodeId,
-    );
     return paidChannelEligibility(
       process.env,
       {
@@ -65,12 +61,12 @@ export function pinnedConfirmation(
         owner: seller.owner,
       },
       options.channelClock ?? Date.now,
-      observe,
+      retiring.closedWhenRetired(state, observe, seller.nodeId),
       signal,
     );
   };
 }
-function couldBeRetired(code: string) {
+function couldBeRetired(code: FreeSelectionFailure['decision']['code']) {
   return (
     code === BUYER_SELECTION_CODES.NO_OFFER ||
     code === SELLER_SELECTION_CODES.PINNED_REJECTED ||
