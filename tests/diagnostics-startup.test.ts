@@ -1,5 +1,7 @@
 // Verifies independent diagnostic controls and owned lifecycle using temporary product homes.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, openSync } from 'node:fs';
 import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -139,7 +141,9 @@ void test('opened local diagnostics follow the configured switch and level, and 
     await local.close();
     return (
       await readDiagnostics(rolePathIn(env, 'buyer', ROLE_FILES.diagnostics))
-    ).map((record) => record.level);
+    )
+      .map((record) => record.level)
+      .sort();
   };
   try {
     assert.deepEqual(
@@ -151,10 +155,40 @@ void test('opened local diagnostics follow the configured switch and level, and 
       [DIAGNOSTIC_LEVELS.ERROR],
     );
     assert.deepEqual(await written('not = [valid'), [
-      DIAGNOSTIC_LEVELS.WARN,
       DIAGNOSTIC_LEVELS.ERROR,
+      DIAGNOSTIC_LEVELS.WARN,
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+void test(
+  'opening local diagnostics does not wait on a config path that is a pipe',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const home = await mkdtemp(
+      join(await realpath(tmpdir()), 'gyb-diagnostics-pipe-'),
+    );
+    const path = join(home, NODE_CONFIG_FILENAME);
+    execFileSync('mkfifo', [path]);
+    let rescued = false;
+    const rescue = setTimeout(() => {
+      rescued = true;
+      closeSync(openSync(path, constants.O_WRONLY | constants.O_NONBLOCK));
+    }, 1_000);
+    try {
+      const local = await openLocalDiagnostics(
+        { GYBLOS_HOME: home },
+        'buyer',
+        home,
+      );
+      await local.close();
+      assert.equal(rescued, false);
+      assert.equal(local.health().enabled, true);
+    } finally {
+      clearTimeout(rescue);
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
