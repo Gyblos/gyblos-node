@@ -30,7 +30,8 @@ Dependency direction is protocol → core → inference/adapters → node → bu
 
 ## Commands
 
-Node 24.22.1+ and the pnpm version pinned in `package.json`.
+Node 24.22.1, the version the checks and the packaged seller require, and the
+pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
