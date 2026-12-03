@@ -1,6 +1,7 @@
 // Run it again after `retryAfterSeconds` while it exits 2.
-import { stdin, stdout } from 'node:process';
+import { stderr, stdin } from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import type { Readable } from 'node:stream';
 
 import {
   PAID_WITHDRAW_CODES,
@@ -15,6 +16,10 @@ import {
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
 } from '@gyblos/node/buyer-withdraw';
+import {
+  createLocalDiagnostics,
+  loadLocalDiagnostics,
+} from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // Steps after which the channel still needs another run.
@@ -24,27 +29,35 @@ const AGAIN: readonly UptoBuyerWithdrawStep[] = [
   WITHDRAW_STEPS.WAITING,
 ];
 
-async function terminalConfirm(question: string) {
-  if (!stdin.isTTY) return false;
-  const input = createInterface({ input: stdin, output: stdout });
+export async function terminalConfirm(
+  question: string,
+  input: Readable & { isTTY?: boolean } = stdin,
+) {
+  if (!input.isTTY) return false;
+  const prompt = createInterface({ input, output: stderr });
   try {
-    const answer = await input.question(question);
+    const answer = await prompt.question(question);
     return ['y', 'yes'].includes(answer.trim().toLowerCase());
   } catch {
     return false;
   } finally {
-    input.close();
+    prompt.close();
   }
 }
 
 export async function main(
-  withdraw: ReturnType<typeof buyerChainWithdraw> = buyerChainWithdraw(),
+  withdraw?: ReturnType<typeof buyerChainWithdraw>,
   print: (line: string) => void = console.log,
   options: {
     yes?: boolean;
     confirm?: (question: string) => Promise<boolean>;
   } = {},
 ) {
+  const diagnostics = createLocalDiagnostics(
+    process.env,
+    P2P_ROLES.BUYER,
+    await loadLocalDiagnostics(process.env).catch(() => ({})),
+  );
   try {
     const role = await buyerRole();
     if (
@@ -59,7 +72,9 @@ export async function main(
       process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
       return undefined;
     }
-    const results = await withdraw(role, async (result) => {
+    const results = await (
+      withdraw ?? buyerChainWithdraw(undefined, undefined, diagnostics.write)
+    )(role, async (result) => {
       print(JSON.stringify(result));
     });
     const summary = Object.fromEntries(
@@ -88,12 +103,20 @@ export async function main(
     console.error(paidChainFailure(error, PAID_WITHDRAW_CODES));
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
+  } finally {
+    await diagnostics.close().catch(() => {});
   }
 }
 
+const USAGE =
+  'Usage: gyblos buyer withdraw [--yes]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.';
 export async function withdrawCommand(args: readonly string[]) {
+  if (args.includes(PAID_WITHDRAW_FLAGS.HELP)) {
+    console.log(USAGE);
+    return undefined;
+  }
   if (args.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
-    console.error('Usage: gyblos buyer withdraw [--yes]');
+    console.error(USAGE);
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
   }

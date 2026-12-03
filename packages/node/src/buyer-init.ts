@@ -17,6 +17,7 @@ import { BUYER_INIT_CODES, BUYER_SELECTION_FILE } from './buyer-init-constants';
 import { buildBuyerInit, BuyerInitError } from './buyer-init-plan';
 import { assertRoleHome } from './home';
 import { parseRoleConfig, type RoleConfig } from './roles';
+import type { GenesisReader } from './seller-chain';
 
 export {
   buildBuyerInit,
@@ -48,6 +49,7 @@ export interface BuyerInitOptions {
   environment: HomeEnvironment;
   network?: SolanaNetwork;
   signal?: AbortSignal;
+  genesis?: GenesisReader;
   prepareRole(): Promise<RoleConfig>;
 }
 async function selectionExists(path: string) {
@@ -62,6 +64,17 @@ async function selectionExists(path: string) {
 async function requireNewFile(path: string) {
   if (await selectionExists(path))
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
+}
+export async function checkBuyerRpc(
+  rpcUrl: string,
+  network: SolanaNetwork,
+  genesis: GenesisReader,
+) {
+  if (
+    (await genesis(rpcUrl).catch(() => undefined)) !==
+    solanaChain(network).genesis
+  )
+    throw new BuyerInitError(BUYER_INIT_CODES.NETWORK);
 }
 export async function initializeBuyer(
   input: unknown,
@@ -91,6 +104,9 @@ export async function initializeBuyer(
         role.mint !== solanaChain(network).usdc
       )
         throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
+      if (options.genesis)
+        await checkBuyerRpc(role.rpcUrl, network, options.genesis);
+      options.signal?.throwIfAborted();
       await lock.verify();
       options.signal?.throwIfAborted();
       await writePrivateFile(

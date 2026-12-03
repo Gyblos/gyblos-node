@@ -24,7 +24,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { ownedChat } from './chat-owned';
+import { ownedChat, type OwnedChat } from './chat-owned';
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_STARTUP,
@@ -71,7 +71,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   requestMs?: number;
   classify?: ChatErrorClassifier;
-  chat(url: string): ReturnType<typeof ownedChat> & { automatic?: boolean };
+  chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
   close(): Promise<void>;
   inspect?(

@@ -88,6 +88,7 @@ export type RoleConfig = CommonRole &
 export interface SetupOptions {
   role: P2PRole;
   mint: string;
+  checkRpc?: (rpcUrl: string) => Promise<void>;
 }
 
 function file(
@@ -289,6 +290,7 @@ export async function setupRole(options: SetupOptions) {
     !LOOPBACK_HOST_NAMES.some((host) => host === parsedRpc.hostname)
   )
     throw new NodeError(NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
+  await options.checkRpc?.(rpcUrl);
   await mkdir(roleDirectory(role), {
     recursive: true,
     mode: FILE_MODES.privateDirectory,

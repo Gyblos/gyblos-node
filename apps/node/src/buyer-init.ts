@@ -15,6 +15,7 @@ import {
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
   checkBuyerInit,
+  checkBuyerRpc,
   initializeBuyer,
   validateBuyerInitField,
   type BuyerInitAnswers,
@@ -28,6 +29,7 @@ import {
 } from '@gyblos/node/buyer-init-constants';
 import { atomicToUsdc } from '@gyblos/node/node-config';
 import { setupRole } from '@gyblos/node/roles';
+import type { GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export interface BuyerInitTerminal {
@@ -213,6 +215,8 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
     'Existing settings were preserved. Edit selection.json to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+  [BUYER_INIT_CODES.NETWORK]:
+    'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
 };
 export function buyerInitMessage(error: unknown) {
   if (!(error instanceof BuyerInitError))
@@ -222,6 +226,26 @@ export function buyerInitMessage(error: unknown) {
     ? `${field.label}: ${field.hint}`
     : INITIALIZATION_HINTS[error.code];
   return `${error.code}: ${hint}`;
+}
+export function terminalInitialize(
+  network: SolanaNetwork,
+  signal?: AbortSignal,
+  genesis: GenesisReader = async (url) =>
+    (await import('@gyblos/node/seller-chain')).readGenesis(url),
+) {
+  return (answers: BuyerInitAnswers) =>
+    initializeBuyer(answers, {
+      environment: process.env,
+      network,
+      signal,
+      genesis,
+      prepareRole: () =>
+        setupRole({
+          role: P2P_ROLES.BUYER,
+          mint: solanaChain(network).usdc,
+          checkRpc: (rpcUrl) => checkBuyerRpc(rpcUrl, network, genesis),
+        }),
+    });
 }
 function initNetwork(args: readonly string[]) {
   const rest: string[] = [];
@@ -243,20 +267,18 @@ function initNetwork(args: readonly string[]) {
       (flag) => flag === argument,
     ),
   )
-    ? { network, rest }
+    ? network
     : undefined;
 }
 export async function main(args: string[]) {
-  const parsed = initNetwork(args);
-  if (!parsed) {
+  const network = initNetwork(args);
+  if (!network) {
     console.error(
       'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--help]',
     );
     process.exitCode = 1;
     return;
   }
-  const { network } = parsed;
-  const chain = solanaChain(network);
   if (args.includes(BUYER_INIT_FLAGS.HELP)) {
     stdout.write(
       'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\nInteractive setup. Existing buyer settings are never overwritten.\n',
@@ -289,14 +311,7 @@ export async function main(args: string[]) {
         write: (text) => {
           stdout.write(text);
         },
-        initialize: (answers) =>
-          initializeBuyer(answers, {
-            environment: process.env,
-            network,
-            signal: controller.signal,
-            prepareRole: () =>
-              setupRole({ role: P2P_ROLES.BUYER, mint: chain.usdc }),
-          }),
+        initialize: terminalInitialize(network, controller.signal),
       },
       args.includes(BUYER_INIT_FLAGS.ADVANCED)
         ? BUYER_INIT_MODES.ADVANCED

@@ -2,6 +2,7 @@
 // one-line startup failure, written as `gyblos <command>` (from a checkout, `pnpm gyblos <command>`).
 // Kept apart from the doctor command so the daemon entry does not load it.
 import { runMode } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CODES,
   FEE_PAYER_FUNDING,
@@ -11,7 +12,7 @@ import type { DoctorResultCode } from '@gyblos/node/seller-doctor';
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { RELAY_CONFIGURATION_CODES } from '@gyblos/transport-iroh/constants';
 
-import { commandsFor, FAUCET } from './cli-next';
+import { commandsFor, solFunding } from './cli-next';
 
 const SEE_STARTUP = 'see docs/configuration.md#seller-startup';
 // Short operator hints by code; codes without one are explained in the docs.
@@ -48,15 +49,8 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'add a free [[offers]] entry to config.toml (examples/seller-daemon.toml)',
   [NODE_ERROR_CODES.SELLER_PAID_EXECUTION_UNAVAILABLE]:
     'paid offers need the payment chain; list the offer as free',
-  [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]:
-    'this seller has no payment keys yet: run `gyblos setup --role seller --mint <mint>` again (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with devnet SOL',
   [NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH]:
     'the role RPC must serve the network config.toml names (`gyblos seller rpc set`), and a mainnet seller needs its own home set up with mainnet USDC',
-  [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]:
-    'fund the fee payer with devnet SOL and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one',
-  [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]:
-    'startup creates the missing payout, fee or fee payer token account, about 0.002 devnet SOL each from the fee payer',
-  [DOCTOR_CODES.FEE_PAYER_UNFUNDED]: `the fee payer has under ${FEE_PAYER_FUNDING.minimumSol} devnet SOL: send it about ${FEE_PAYER_FUNDING.suggestedSol} devnet SOL (${FAUCET}); it pays the payment token accounts and channel transactions`,
   [DOCTOR_CODES.PAYMENT_ACCOUNTS_UNCHECKED]:
     'the RPC did not answer; startup checks the token accounts again',
   [DOCTOR_CODES.PAYMENT_ACCOUNTS_UNUSABLE]:
@@ -80,17 +74,33 @@ const HINTS: Readonly<Partial<Record<DoctorResultCode, string>>> = {
     'the discovery index did not report its time quickly; check the connection and run doctor again',
 };
 
+function feePayerHints(network: SolanaNetwork | undefined) {
+  const { sol, faucet } = solFunding(network);
+  return {
+    [NODE_ERROR_CODES.SELLER_PAYMENT_ROLE_MISSING]: `this seller has no payment keys yet: run \`gyblos setup --role seller --mint <mint>\` again (installed with install.sh: rerun it); it keeps the NodeId and owner. Then fund the fee payer with ${sol}`,
+    [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]: `fund the fee payer with ${sol} and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one`,
+    [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]: `startup creates the missing payout, fee or fee payer token account, about 0.002 ${sol} each from the fee payer`,
+    [DOCTOR_CODES.FEE_PAYER_UNFUNDED]: `the fee payer has under ${FEE_PAYER_FUNDING.minimumSol} ${sol}: send it about ${FEE_PAYER_FUNDING.suggestedSol} ${sol}${faucet ? ` (${faucet})` : ''}; it pays the payment token accounts and channel transactions`,
+  } satisfies Partial<Record<DoctorResultCode, string>>;
+}
+
 // Own keys only, so a crafted code such as "constructor" read from status.json gets no hint. Commands are
 // spelled for how this seller was installed.
 export const codeHint = (
   code: string,
   environment: Readonly<Record<string, string | undefined>> = process.env,
-) =>
-  commandsFor(
+  network?: SolanaNetwork,
+) => {
+  const hints: Readonly<Partial<Record<DoctorResultCode, string>>> = {
+    ...HINTS,
+    ...feePayerHints(network),
+  };
+  return commandsFor(
     runMode(environment),
-    Object.hasOwn(HINTS, code)
-      ? (HINTS[code as DoctorResultCode] ?? '')
+    Object.hasOwn(hints, code)
+      ? (hints[code as DoctorResultCode] ?? '')
       : code.startsWith('SELLER_')
         ? SEE_STARTUP
         : '',
   );
+};

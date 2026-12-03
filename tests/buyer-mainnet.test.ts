@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
 import { FreeBuyerStartupError } from '@gyblos/buyer/free-startup';
+import { prepareBuyerIdentity } from '@gyblos/buyer/identity';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { checkPaidSellerRequest } from '@gyblos/buyer/session-requirements';
 import { DEVNET_GENESIS } from '@gyblos/config';
@@ -31,14 +32,18 @@ import {
   initializeBuyer,
 } from '@gyblos/node/buyer-init';
 import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
-import { buyerChainWithdraw } from '@gyblos/node/buyer-withdraw';
+import {
+  buyerChainWithdraw,
+  buyerWithdrawPolicy,
+} from '@gyblos/node/buyer-withdraw';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openBuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
 import { setupRole, type RoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import { inHome, setupBuyer } from './support/buyer-home';
-import { answers, home, owner, role } from './support/buyer-init';
+import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
+import { startFakeRpc } from './support/identity-rpc-fake';
 
 const DEVNET_CHAIN = solanaChain(SOLANA_NETWORKS.DEVNET);
 const MAINNET_CHAIN = solanaChain(SOLANA_NETWORKS.MAINNET);
@@ -106,6 +111,45 @@ void test('initialization keeps a home on the chosen network and refuses a role 
       );
       assert.equal(saved.request.network, MAINNET_CHAIN.caip2);
       assert.equal(saved.request.asset, MAINNET_CHAIN.usdc);
+    } finally {
+      await rm(fixture.directory, { recursive: true, force: true });
+    }
+  }
+});
+
+void test('initialization refuses a role whose RPC serves another network than the chosen one', async () => {
+  const mainnetRole: RoleConfig = {
+    ...role(),
+    mint: MAINNET_CHAIN.usdc,
+    rpcUrl: 'https://rpc.invalid/',
+  };
+  for (const [served, accepted] of [
+    [DEVNET_GENESIS, false],
+    [MAINNET_CHAIN.genesis, true],
+  ] as const) {
+    const fixture = await home();
+    try {
+      const asked: string[] = [];
+      const run = initializeBuyer(answers(), {
+        environment: fixture.environment,
+        network: SOLANA_NETWORKS.MAINNET,
+        prepareRole: async () => mainnetRole,
+        genesis: async (url) => {
+          asked.push(url);
+          return served;
+        },
+      });
+      if (accepted) await run;
+      else {
+        await assert.rejects(
+          run,
+          (error) =>
+            error instanceof BuyerInitError &&
+            error.code === BUYER_INIT_CODES.NETWORK,
+        );
+        await assert.rejects(readFile(fixture.path), { code: 'ENOENT' });
+      }
+      assert.deepEqual(asked, [mainnetRole.rpcUrl]);
     } finally {
       await rm(fixture.directory, { recursive: true, force: true });
     }
@@ -234,6 +278,52 @@ void test('a mainnet buyer verifies sellers in the mainnet 8004 registry', async
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+void test('a mainnet buyer selection checks seller identities in the mainnet registry', async () => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), 'gyblos-mainnet-selection-')),
+  );
+  const rpc = await startFakeRpc(new Map());
+  rpc.state.genesisHash = MAINNET_CHAIN.genesis;
+  try {
+    const verifier = await prepareBuyerIdentity(
+      { GYBLOS_HOME: directory },
+      {
+        ...parseBuyerSelectionConfig(
+          buildBuyerInit(answers(), SOLANA_NETWORKS.MAINNET),
+        ),
+        identity: { rpcUrl: rpc.url },
+      },
+    );
+    assert.ok(verifier);
+    assert.deepEqual(await verifier.verify({ nodeId: sellerNodeId, owner }), {
+      ok: false,
+      code: IDENTITY_POLICY_CODES.NOT_FOUND,
+    });
+  } finally {
+    await rpc.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+void test('the withdraw policy of a buyer role is the network of its mint, served by its RPC', async () => {
+  const mainnetRole: RoleConfig = {
+    ...role(),
+    mint: MAINNET_CHAIN.usdc,
+    rpcUrl: 'https://rpc.invalid/',
+  };
+  assert.deepEqual(
+    await buyerWithdrawPolicy(mainnetRole, async () => MAINNET_CHAIN.genesis),
+    {
+      rpcUrl: mainnetRole.rpcUrl,
+      policy: { network: MAINNET_CHAIN.caip2, mint: MAINNET_CHAIN.usdc },
+    },
+  );
+  await assert.rejects(
+    buyerWithdrawPolicy(mainnetRole, async () => DEVNET_GENESIS),
+    { code: NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH },
+  );
 });
 
 void test('buyer withdraw on a mainnet role needs a mainnet RPC and recovers with mainnet terms', async () => {

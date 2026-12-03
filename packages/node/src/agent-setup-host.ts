@@ -45,7 +45,10 @@ import { withAgentSetupLock } from './agent-setup-lock';
 export function agentText(tool: AgentTool, endpoint: AgentEndpoint) {
   if (tool === AGENT_TOOLS.OPENCODE)
     return JSON.stringify(
-      { provider: { [AGENT_SETUP.provider]: opencodeProvider(endpoint) } },
+      {
+        agent: { title: { disable: true } },
+        provider: { [AGENT_SETUP.provider]: opencodeProvider(endpoint) },
+      },
       null,
       2,
     );

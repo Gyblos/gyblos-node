@@ -11,8 +11,17 @@ import {
   type PaymentErrorCode,
 } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+  type SessionCode,
+} from '@gyblos/protocol/payment-session';
 
-import { PAYMENT_PHASES, type PaymentPhase } from './constants';
+import {
+  PAYMENT_PHASES,
+  type PaymentPhase,
+  type WithdrawPhase,
+} from './constants';
 
 const SHARED = {
   [UPTO_ERROR_CODES.INVALID_TERMS]: PAYMENT_ERROR_CODES.AUTHORIZATION_MISMATCH,
@@ -45,4 +54,38 @@ export function paymentFailure(error: unknown, phase: PaymentPhase): never {
     (phase === PAYMENT_PHASES.SETTLE ? SETTLEMENT[error.code] : undefined) ??
       SHARED[error.code],
   );
+}
+
+export class BatchRecoveryError extends PaymentSessionError {
+  constructor(
+    readonly phase: WithdrawPhase,
+    code: SessionCode = SESSION_CODES.UNVERIFIED,
+    options?: { cause?: unknown },
+  ) {
+    super(code, options);
+    this.name = 'BatchRecoveryError';
+  }
+}
+export function recoveryFail(phase: WithdrawPhase, code: SessionCode): never {
+  throw new BatchRecoveryError(phase, code);
+}
+export function recoveryFailure(phase: WithdrawPhase, error: unknown): never {
+  if (error instanceof BatchRecoveryError) throw error;
+  throw new BatchRecoveryError(
+    phase,
+    error instanceof PaymentSessionError
+      ? error.code
+      : SESSION_CODES.UNAVAILABLE,
+    { cause: error },
+  );
+}
+export async function recoveryBoundary<T>(
+  phase: WithdrawPhase,
+  work: () => Promise<T> | T,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    recoveryFailure(phase, error);
+  }
 }
