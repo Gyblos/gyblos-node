@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { win32 } from 'node:path';
 
+import type { ServiceSystem } from './cli-service';
 import { SELLER_SERVICE, SERVICE, SERVICE_ERRORS } from './constants';
 import {
-  checkServiceRole,
   ServiceError,
   type ServiceInput,
   type ServicePlan,
@@ -34,6 +34,21 @@ export const taskName = (
 ) =>
   `${role.taskName}-${createHash('sha256').update(accountHome.toLowerCase()).digest('hex').slice(0, SERVICE.taskHashCharacters)}`;
 
+export async function stopGatewayTask(
+  system: ServiceSystem,
+  home: string,
+  role: ServiceRole,
+) {
+  try {
+    if (await system.stopWindowsService(home, role)) return;
+    if (!(await system.windowsTaskRunning(taskName(system.accountHome, role))))
+      return;
+  } catch {
+    throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+  }
+  throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+}
+
 const taskFile = (accountHome: string, file: string) =>
   win32.join(
     checkWindowsPath(accountHome),
@@ -45,7 +60,6 @@ export function taskLocation(
   accountHome: string,
   role: ServiceRole = SELLER_SERVICE,
 ) {
-  checkServiceRole(role);
   return {
     path: taskFile(accountHome, role.taskFile),
     files: [taskFile(accountHome, role.taskScript)],

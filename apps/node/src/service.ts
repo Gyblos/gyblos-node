@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { DIAGNOSTICS } from '@gyblos/config';
 import type { homeLayout } from '@gyblos/config/home';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 
 import {
   SELLER_SERVICE,
@@ -26,52 +27,29 @@ const MEBIBYTE = DIAGNOSTICS.kibibyte * DIAGNOSTICS.kibibyte;
 const MEMORY_UNITS = 'KMGT';
 // Startup refuses to warm an engine with less cgroup headroom than this above the seller itself, so a
 // smaller MemoryMax makes the unit fail at every start. It is also the default.
+const minimumMemoryBytes = (role: ServiceRole) =>
+  DIAGNOSTICS.minimumCgroupHeadroomBytes + role.baselineBytes;
 export const defaultMemoryMax = (role: ServiceRole) =>
-  role.minimumMemoryBytes % MEBIBYTE === 0
-    ? `${role.minimumMemoryBytes / MEBIBYTE}M`
-    : String(role.minimumMemoryBytes);
+  `${minimumMemoryBytes(role) / MEBIBYTE}M`;
 export const DEFAULT_MEMORY_MAX = defaultMemoryMax(SELLER_SERVICE);
 
-type HomeFile = keyof ReturnType<typeof homeLayout>['files'];
-
 export interface ServiceRole {
+  stopTimeoutSeconds?: number;
+  privateSettings?: boolean;
   name: string;
   unit: string;
   label: string;
   description: string;
   start: readonly string[];
-  stopTimeoutSeconds: number;
-  repeatStop: boolean;
-  minimumMemoryBytes: number;
-  environmentFile: Extract<HomeFile, `${string}Environment`>;
-  logFile: Extract<HomeFile, `${string}Log`>;
+  baselineBytes: number;
+  environmentFile: keyof ReturnType<typeof homeLayout>['files'];
+  logFile: keyof ReturnType<typeof homeLayout>['files'];
   taskName: string;
   taskFile: string;
   taskScript: string;
   supervisorCommand: string;
   pipePrefix: string;
   pipeFile: string;
-}
-
-const SERVICE_IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
-
-export function checkServiceRole(role: ServiceRole) {
-  const identifiers = [
-    role.unit,
-    role.label,
-    role.taskFile,
-    role.taskScript,
-    role.pipeFile,
-    role.supervisorCommand,
-    ...role.taskName.split('\\'),
-  ];
-  if (
-    !identifiers.every((value) => SERVICE_IDENTIFIER.test(value)) ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/.test(role.description) ||
-    role.start.length === 0 ||
-    !role.start.every((arg) => /^[a-zA-Z0-9._-]+$/.test(arg))
-  )
-    throw new ServiceError(SERVICE_ERRORS.UNSAFE_PATH);
 }
 
 export interface ServiceInput {
@@ -142,7 +120,7 @@ function checkInput(input: ServiceInput, role: ServiceRole) {
     input.accountHome,
   ])
     checkPath(path);
-  if (memoryBytes(input.memoryMax) < role.minimumMemoryBytes)
+  if (memoryBytes(input.memoryMax) < minimumMemoryBytes(role))
     throw new ServiceError(SERVICE_ERRORS.MEMORY_TOO_LOW);
   if (!/^[1-9]\d{0,4}%$/.test(input.cpuQuota))
     throw new ServiceError(SERVICE_ERRORS.CPU_INVALID);
@@ -184,19 +162,32 @@ function systemdUnit(input: ServiceInput, role: ServiceRole) {
     `WorkingDirectory=${run.workingDirectory}`,
     // Optional: the relay token and API keys live here, never in the unit. systemd lets it override the
     // Environment= lines below, so install refuses those names in the file.
-    `EnvironmentFile=-${input.environmentFile}`,
+    ...(role.privateSettings
+      ? []
+      : [`EnvironmentFile=-${input.environmentFile}`]),
     `Environment=${quoted(`GYBLOS_HOME=${input.home}`)}`,
     `Environment=${quoted(`GYBLOS_CONFIG=${input.config}`)}`,
     `Environment=${quoted(`PATH=${run.path}`)}`,
     `ExecStart=${quoted(executable!)} ${args.join(' ')}`,
     'KillSignal=SIGINT',
-    `TimeoutStopSec=${role.stopTimeoutSeconds}`,
+    `TimeoutStopSec=${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}`,
     'Restart=on-failure',
     `RestartSec=${SERVICE.restartSeconds}`,
     `CPUQuota=${input.cpuQuota}`,
     `MemoryMax=${input.memoryMax}`,
     `UMask=${SERVICE.umaskOctal}`,
     'NoNewPrivileges=true',
+    ...(role.privateSettings
+      ? [
+          'PrivateTmp=true',
+          'ProtectSystem=strict',
+          'ProtectHome=read-only',
+          `ReadWritePaths="${buyerGatewayLayout({ GYBLOS_HOME: input.home }).root}"`,
+          'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+          'LockPersonality=true',
+          'CapabilityBoundingSet=',
+        ]
+      : []),
     '',
     '[Install]',
     'WantedBy=default.target',
@@ -233,9 +224,10 @@ function launchAgent(input: ServiceInput, role: ServiceRole) {
     `  ${plistString(role.label)}`,
     '  <key>ProgramArguments</key>',
     '  <array>',
-    ...['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv].map(
-      (argument) => `    ${plistString(argument)}`,
-    ),
+    ...(role.privateSettings
+      ? run.argv
+      : ['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv]
+    ).map((argument) => `    ${plistString(argument)}`),
     '  </array>',
     '  <key>WorkingDirectory</key>',
     `  ${plistString(run.workingDirectory)}`,
@@ -258,7 +250,7 @@ function launchAgent(input: ServiceInput, role: ServiceRole) {
     '  <key>ThrottleInterval</key>',
     `  <integer>${SERVICE.restartSeconds}</integer>`,
     '  <key>ExitTimeOut</key>',
-    `  <integer>${role.stopTimeoutSeconds}</integer>`,
+    `  <integer>${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}</integer>`,
     '  <key>StandardOutPath</key>',
     `  ${plistString(input.logFile)}`,
     '  <key>StandardErrorPath</key>',
@@ -279,7 +271,6 @@ export function serviceLocation(
 ): ServiceLocation {
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
     return taskLocation(accountHome, role);
-  checkServiceRole(role);
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const path = join(
       checkPath(accountHome),

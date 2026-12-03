@@ -25,6 +25,7 @@
     "./buyer-chat-cli": "./src/buyer-chat-cli.ts",
     "./buyer-entry": "./src/buyer-entry.ts",
     "./buyer-free-main": "./src/buyer-free-main.ts",
+    "./buyer-gateway-service-constants": "./src/buyer-gateway-service-constants.ts",
     "./buyer-gateway-cli": "./src/buyer-gateway-cli.ts",
     "./buyer-init": "./src/buyer-init.ts",
     "./buyer-setup": "./src/buyer-setup.ts",

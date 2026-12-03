@@ -15,6 +15,8 @@ import {
 export const GATEWAY_COMMANDS = {
   START: 'start',
   STATUS: 'status',
+  SERVICE: 'service',
+  SERVICE_RUN: 'service-run',
 } as const;
 export type GatewayCommand =
   (typeof GATEWAY_COMMANDS)[keyof typeof GATEWAY_COMMANDS];

@@ -5,6 +5,7 @@ import { homeLayout, ROLE_FILES, type HomeEnvironment } from './home';
 export const BUYER_GATEWAY_PATHS = {
   directory: 'buyer-gateway',
   lock: 'gateway.lock',
+  servicePipe: 'buyer-gateway-service-pipe',
   state: 'gateway.json',
 } as const;
 

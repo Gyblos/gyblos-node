@@ -99,6 +99,10 @@ API no pueden cambiarlo. Para permitir un depósito nuevo, detén el comprador y
 
 La pasarela está en desarrollo. En la rama de integración de la pasarela, `gyblos buyer gateway start` escucha en el puerto local 4034 y espera un comprador autenticado en el puerto 4031. Para usar el comprador de escritorio, añade `--upstream-port 4033`. Consulta el estado con `gyblos buyer gateway status`.
 
+Para ejecutar la pasarela en segundo plano, inicia el comprador autenticado y ejecuta `gyblos buyer gateway service install`. Añade `--dry-run` para ver qué se instalará. Consulta `gyblos buyer gateway status` antes de ejecutar `gyblos buyer gateway service restart` o `gyblos buyer gateway service uninstall`. Linux usa un servicio de usuario. En macOS y Windows, la pasarela se inicia al entrar en tu cuenta.
+
+En Linux, dentro del directorio de Gyblos, el servicio solo puede escribir en la carpeta de la pasarela. En macOS y Windows, hereda los permisos de tu cuenta sobre los archivos del comprador.
+
 El estado también describe la exposición configurada. Usa `gyblos buyer gateway status --json` para obtener el mismo informe en el campo `exposure`. La pasarela actual solo configura una escucha local. Un proxy o túnel administrado por separado puede exponerla. La consulta de estado nunca contacta con internet para comprobarlo.
 
 Antes de compartir una clave delegada, explica que, si el cliente se desconecta después del envío, el comprador termina la solicitud y puede cobrar por la respuesta. Un pago incierto pausa la inferencia hasta que el propietario lo concilie localmente en **Conectar agentes → Revisar pagos**.

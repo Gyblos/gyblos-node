@@ -96,6 +96,10 @@ or answer, even for the same seller. API keys can't change this. To allow a new 
 
 The gateway is under development. On the gateway integration branch, `gyblos buyer gateway start` listens on loopback port 4034. It expects an authenticated buyer on port 4031. For a desktop buyer, pass `--upstream-port 4033`. Check readiness with `gyblos buyer gateway status`.
 
+To run the gateway in the background, start the authenticated buyer and run `gyblos buyer gateway service install`. Use `--dry-run` to preview the installation. Check `gyblos buyer gateway status` before using `gyblos buyer gateway service restart` or `gyblos buyer gateway service uninstall`. Linux uses a user service. macOS and Windows start the gateway when you log in.
+
+On Linux, the service can write only to the gateway directory within the Gyblos home. On macOS and Windows, it inherits your account’s access to buyer files.
+
 Status also describes the configured exposure. Use `gyblos buyer gateway status --json` for the same report in the `exposure` field. The current gateway configures only a loopback listener. A separately managed proxy or tunnel can still expose it. Status never contacts the internet to check.
 
 Before sharing a delegated key, tell its holder that disconnecting after dispatch allows the buyer to finish and charge for the output. An uncertain payment pauses inference until the owner reconciles it locally in **Connect agents → Review payments**.

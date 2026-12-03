@@ -20,26 +20,43 @@ import {
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
 import { LOCALHOST } from '@gyblos/config';
+import { homeLayout } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
+
+import { BUYER_GATEWAY_SERVICE } from './buyer-gateway-service-constants';
+import type { ServiceSystem } from './cli-service';
+import { SERVICE_COMMANDS, SERVICE_STATES } from './constants';
+import { ServiceError } from './service';
+import {
+  defaultStatusSystem,
+  serviceState,
+  type StatusSystem,
+} from './status-system';
 
 interface Output {
   writableNeedDrain?: boolean;
   write(text: string): unknown;
 }
 export interface GatewayCliIo {
+  service?: ServiceSystem;
+  status?: StatusSystem;
   out: Output;
   err: Output;
   environment: Readonly<Record<string, string | undefined>>;
 }
-type Shutdown = (force: () => void) => {
+type Shutdown = (
+  force: () => void,
+  repeatIpc?: boolean,
+) => {
   signalled: Promise<void>;
   dispose(): void;
 };
 
 const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
        gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
+       gyblos buyer gateway service install|restart|uninstall [--dry-run]
 `;
 
 const HINTS: Readonly<Record<GatewayStartupCode, string>> = {
@@ -65,15 +82,25 @@ const PORT_TEXT = /^\d{1,5}$/;
 const isGatewayCommand = (value: string | undefined): value is GatewayCommand =>
   Object.values<string | undefined>(GATEWAY_COMMANDS).includes(value);
 
-function startupCode(error: unknown): GatewayStartupCode {
+function startupCode(error: unknown) {
+  if (error instanceof ServiceError) return error;
   return error instanceof BuyerGatewayStartupError
     ? error.code
     : GATEWAY_STARTUP_CODES.UNKNOWN;
 }
 
-function fail(io: GatewayCliIo, json: boolean, code: GatewayStartupCode) {
+function fail(
+  io: GatewayCliIo,
+  json: boolean,
+  failure: GatewayStartupCode | ServiceError,
+) {
+  const code = failure instanceof ServiceError ? failure.code : failure;
+  const hint =
+    failure instanceof ServiceError
+      ? 'check the contents, ownership and permissions of buyer-gateway.env in the Gyblos home'
+      : HINTS[failure];
   if (json) io.out.write(`${JSON.stringify({ ok: false, code })}\n`);
-  io.err.write(`${code}: ${HINTS[code]}\n`);
+  io.err.write(`${code}: ${hint}\n`);
   return EXIT.failure;
 }
 
@@ -81,6 +108,7 @@ function parseFlags(args: readonly string[]) {
   const { values } = parseArgs({
     args: [...args],
     options: {
+      'service-environment': { type: 'boolean' },
       port: { type: 'string' },
       'client-address-mode': { type: 'string' },
       'upstream-port': { type: 'string' },
@@ -103,6 +131,7 @@ function parseFlags(args: readonly string[]) {
   )
     throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
   return {
+    managed: values['service-environment'] === true,
     addressMode: mode,
     json: values.json === true,
     port: port(values.port),
@@ -138,21 +167,28 @@ async function start(
   );
   let gateway: Awaited<ReturnType<typeof startBuyerGateway>>;
   try {
+    const settings = flags.managed
+      ? await (
+          await import('./buyer-gateway-service')
+        ).managedGatewaySettings(
+          homeLayout(io.environment).files.gatewayEnvironment,
+        )
+      : flags;
     gateway = await startBuyerGateway({
       environment: io.environment,
-      port: flags.port,
-      addressMode: flags.addressMode,
+      port: settings.port,
+      addressMode: settings.addressMode,
       diagnosticSink: log.write,
       operatorLine: (line) => {
         if (!io.err.writableNeedDrain) io.err.write(line + '\n');
       },
-      upstreamPort: flags.upstreamPort,
+      upstreamPort: settings.upstreamPort,
     });
   } catch (error) {
     await log.close();
     return fail(io, flags.json, startupCode(error));
   }
-  const stopping = shutdown(gateway.force);
+  const stopping = shutdown(gateway.force, !flags.managed);
   const exposure = configuredExposure(io.environment);
   if (exposure.mode !== GATEWAY_EXPOSURE_MODE.LOCAL)
     for (const reason of exposure.reasons) io.err.write(reason + '\n');
@@ -184,8 +220,16 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   } catch (error) {
     return fail(io, flags.json, startupCode(error));
   }
+  const manager = await serviceState(
+    io.status ?? defaultStatusSystem(),
+    io.environment,
+    BUYER_GATEWAY_SERVICE,
+  );
+  const service =
+    manager === SERVICE_STATES.NOT_INSTALLED ? undefined : manager;
   const exposure = configuredExposure(io.environment);
-  if (flags.json) io.out.write(`${JSON.stringify({ ...current, exposure })}\n`);
+  if (flags.json)
+    io.out.write(`${JSON.stringify({ ...current, service, exposure })}\n`);
   else if (current.running === null)
     io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
@@ -193,6 +237,7 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     io.out.write(
       `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
+  if (!flags.json && service) io.out.write(`Gateway service: ${service}\n`);
   if (!flags.json) {
     const reachable =
       exposure.reachableFromInternet === null
@@ -269,6 +314,37 @@ async function commandLine(
     io.out.write(USAGE);
     return EXIT.ok;
   }
+  if (command === GATEWAY_COMMANDS.SERVICE_RUN)
+    return (await import('./service-run')).serviceRun(rest, {
+      role: BUYER_GATEWAY_SERVICE,
+    });
+  if (command === GATEWAY_COMMANDS.SERVICE) {
+    const [action, ...flags] = rest;
+    if (
+      !Object.values<string | undefined>(SERVICE_COMMANDS).includes(action) ||
+      flags.some((flag) => flag !== '--dry-run')
+    ) {
+      io.err.write(USAGE);
+      return EXIT.failure;
+    }
+    const { defaultServiceSystem, serviceCommand } =
+      await import('./cli-service');
+    const { GATEWAY_SERVICE_PROFILE } = await import('./buyer-gateway-service');
+    return (
+      (await serviceCommand(
+        action,
+        { dryRun: flags.includes('--dry-run') },
+        {
+          cwd: process.cwd(),
+          env: io.environment,
+          stdout: (line) => io.out.write(line),
+          stderr: (line) => io.err.write(line),
+        },
+        io.service ?? defaultServiceSystem(io.environment),
+        GATEWAY_SERVICE_PROFILE,
+      )) ?? EXIT.failure
+    );
+  }
   if (!isGatewayCommand(command)) {
     io.err.write(USAGE);
     return EXIT.failure;
@@ -279,15 +355,16 @@ async function commandLine(
   } catch {
     return fail(io, rest.includes('--json'), GATEWAY_STARTUP_CODES.OPTIONS);
   }
-  if (command === GATEWAY_COMMANDS.STATUS) {
-    if (
-      flags.port !== undefined ||
-      flags.upstreamPort !== undefined ||
-      flags.addressMode !== undefined
-    )
-      return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
-    return status(flags, io);
-  }
+  const settingFlags =
+    flags.port !== undefined ||
+    flags.upstreamPort !== undefined ||
+    flags.addressMode !== undefined;
+  if (
+    (flags.managed && settingFlags) ||
+    (command === GATEWAY_COMMANDS.STATUS && (flags.managed || settingFlags))
+  )
+    return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
+  if (command === GATEWAY_COMMANDS.STATUS) return status(flags, io);
   return start(flags, io, shutdown);
 }
 

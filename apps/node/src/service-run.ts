@@ -19,6 +19,11 @@ import { parseArgs } from 'node:util';
 
 import { homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
+import {
+  readPrivateFile,
+  writePrivateFileOnce,
+} from '@gyblos/runtime/private-file';
+import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { EXIT, SELLER_SERVICE, SERVICE } from './constants';
 import type { ServiceRole } from './service';
@@ -28,19 +33,16 @@ import { pipeName, taskName } from './service-windows';
 // Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
 export function requestStop(
   pipe: string,
-  timeoutMs?: number,
+  timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
+    SERVICE.secondMs,
   role: ServiceRole = SELLER_SERVICE,
 ) {
   return new Promise<boolean>((done, fail) => {
     const socket = connect(pipe);
-    const timer = setTimeout(
-      () => {
-        socket.destroy();
-        fail(new Error(`the ${role.name} did not stop in time`));
-      },
-      timeoutMs ??
-        (role.stopTimeoutSeconds + SERVICE.restartSeconds) * SERVICE.secondMs,
-    );
+    const timer = setTimeout(() => {
+      socket.destroy();
+      fail(new Error(`the ${role.name} did not stop in time`));
+    }, timeoutMs);
     socket.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       if (error.code === 'ENOENT') done(false);
@@ -68,6 +70,24 @@ export async function servicePipe(
   role: ServiceRole = SELLER_SERVICE,
 ) {
   const file = join(home, role.pipeFile);
+  if (role.privateSettings) {
+    const existing = await readPrivateFile(file, SERVICE.environmentMaxBytes);
+    if (
+      process.platform === 'win32' &&
+      (await pathsArePrivate(
+        existing === undefined ? [home] : [home, file],
+      )) !== ACL_VERDICTS.PRIVATE
+    )
+      return undefined;
+    if (existing !== undefined)
+      return SECRET.test(existing.trim())
+        ? pipeName(existing.trim(), role)
+        : undefined;
+    if (!create) return undefined;
+    const value = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+    await writePrivateFileOnce(file, value, SERVICE.environmentMaxBytes);
+    return pipeName(value, role);
+  }
   try {
     const secret = (await readFile(file, 'utf8')).trim();
     return SECRET.test(secret) ? pipeName(secret, role) : undefined;
@@ -85,7 +105,15 @@ export async function stopWindowsService(
   role: ServiceRole = SELLER_SERVICE,
 ) {
   const pipe = await servicePipe(home, false, role);
-  return pipe ? requestStop(pipe, undefined, role) : false;
+  return pipe
+    ? requestStop(
+        pipe,
+        ((role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds) +
+          SERVICE.restartSeconds) *
+          SERVICE.secondMs,
+        role,
+      )
+    : false;
 }
 
 // Whether a supervisor answers on this home's pipe.
@@ -141,12 +169,11 @@ class Supervisor {
     if (!child || child.exitCode !== null) return;
     const send = () => child.send(STOP_MESSAGE, () => undefined);
     send();
-    const resend = this.role.repeatStop
-      ? setInterval(send, STOP_RESEND_MS)
-      : undefined;
+    const resend = setInterval(send, STOP_RESEND_MS);
     const kill = setTimeout(
       () => child.kill(),
-      this.role.stopTimeoutSeconds * SERVICE.secondMs,
+      (this.role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds) *
+        SERVICE.secondMs,
     );
     child.once('exit', () => {
       clearInterval(resend);
@@ -256,9 +283,9 @@ export async function serviceRun(
       );
       return EXIT.failure;
     }
-    const environment = await readEnvironmentFile(
-      layout.files[role.environmentFile],
-    );
+    const environment = role.privateSettings
+      ? undefined
+      : await readEnvironmentFile(layout.files[role.environmentFile]);
     const supervisor = new Supervisor(
       note,
       () =>
@@ -290,7 +317,11 @@ export async function serviceRun(
     close();
     return code;
   } catch (error) {
-    note(`could not run the ${role.name}: ${(error as Error).message}`);
+    note(
+      role.privateSettings
+        ? `could not run the ${role.name}`
+        : `could not run the ${role.name}: ${(error as Error).message}`,
+    );
     return EXIT.failure;
   } finally {
     open = false;

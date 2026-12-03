@@ -24,6 +24,7 @@ import {
 } from './constants';
 import { ServiceError, serviceLocation, type ServiceRole } from './service';
 import { windowsServiceRunning } from './service-run';
+import { installedTaskHome } from './service-windows';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
 export interface ProbeResult {
@@ -38,7 +39,7 @@ export interface StatusSystem {
   // Runs a command without a shell and resolves its exit code and the start of its standard output.
   probe: (argv: readonly string[]) => Promise<ProbeResult>;
   // Inside the seller image: whether the daemon runs in this container.
-  daemonInContainer: (start?: readonly string[]) => Promise<boolean>;
+  daemonInContainer: () => Promise<boolean>;
   fetch: DiscoveryFetch;
   now: () => number;
   // Windows: whether the home's service supervisor answers on its pipe.
@@ -78,7 +79,6 @@ const PROCESS_ID = /^[0-9]+$/;
 export async function daemonProcess(
   procRoot = '/proc',
   ownPid = process.pid,
-  start: readonly string[] = SELLER_SERVICE.start,
 ): Promise<boolean> {
   const entries = await readdir(procRoot);
   for (const entry of entries) {
@@ -94,8 +94,7 @@ export async function daemonProcess(
     // The daemon is the entry's `start`; other `gyblos` commands run through the same entry.
     if (
       at !== -1 &&
-      start.length > 0 &&
-      start.every((part, index) => argv[at + 1 + index] === part)
+      SERVICE.start.every((part, index) => argv[at + 1 + index] === part)
     )
       return true;
   }
@@ -108,7 +107,7 @@ export function defaultStatusSystem(): StatusSystem {
     uid: process.getuid?.(),
     accountHome: homedir(),
     probe: probeCommand,
-    daemonInContainer: (start) => daemonProcess(undefined, undefined, start),
+    daemonInContainer: () => daemonProcess(),
     fetch: (input, init) => fetch(input, init),
     now: Date.now,
     windowsServiceRunning,
@@ -214,9 +213,9 @@ export async function serviceState(
   environment: Readonly<Record<string, string | undefined>>,
   role: ServiceRole = SELLER_SERVICE,
 ): Promise<ServiceState> {
-  if (inContainer(environment)) {
+  if (role.name === SELLER_SERVICE.name && inContainer(environment)) {
     try {
-      return (await system.daemonInContainer(role.start))
+      return (await system.daemonInContainer())
         ? SERVICE_STATES.ACTIVE
         : SERVICE_STATES.INACTIVE;
     } catch {
@@ -239,7 +238,9 @@ export async function serviceState(
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
     if (!system.windowsServiceRunning) return SERVICE_STATES.UNKNOWN;
     return (await system.windowsServiceRunning(
-      homeLayout(environment).root,
+      (role.privateSettings
+        ? await installedTaskHome(system.accountHome, role)
+        : undefined) ?? homeLayout(environment).root,
       role,
     ))
       ? SERVICE_STATES.ACTIVE

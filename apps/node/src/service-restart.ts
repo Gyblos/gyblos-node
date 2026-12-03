@@ -6,8 +6,8 @@ import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-import { SELLER_SERVICE, SERVICE, SERVICE_ERRORS } from './constants';
-import { ServiceError, type ServiceRole } from './service';
+import { SERVICE, SERVICE_ERRORS } from './constants';
+import { ServiceError } from './service';
 
 const execFileAsync = promisify(execFile);
 
@@ -48,12 +48,12 @@ const TASK_STOP_LIMITS: StopLimits = {
 };
 // launchd gives the daemon ExitTimeOut (stopTimeoutSeconds) to finish its shutdown before killing it, so
 // restart waits that long plus room for teardown and the last status probe.
-const agentStopLimits = (role: ServiceRole): StopLimits => ({
+const AGENT_STOP_LIMITS: StopLimits = {
   waitMs:
-    (role.stopTimeoutSeconds + SERVICE.agentStopMarginSeconds) *
+    (SERVICE.stopTimeoutSeconds + SERVICE.agentStopMarginSeconds) *
     SERVICE.secondMs,
   pollMs: SERVICE.taskStopPollMs,
-});
+};
 
 // Waits, within a bound, until the service no longer reports running.
 export async function waitUntilStopped(
@@ -80,11 +80,17 @@ export const waitForAgentUnload = (
   system: { launchAgentLoaded: (target: string) => Promise<boolean> },
   target: string,
   clock: Clock = REAL_CLOCK,
-  role: ServiceRole = SELLER_SERVICE,
+  stopSeconds?: number,
 ) =>
   waitUntilStopped(
     () => system.launchAgentLoaded(target),
-    agentStopLimits(role),
+    stopSeconds === undefined
+      ? AGENT_STOP_LIMITS
+      : {
+          ...AGENT_STOP_LIMITS,
+          waitMs:
+            (stopSeconds + SERVICE.agentStopMarginSeconds) * SERVICE.secondMs,
+        },
     clock,
   );
 
