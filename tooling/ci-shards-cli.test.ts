@@ -15,16 +15,17 @@ import { test } from 'node:test';
 import ts from 'typescript';
 
 function sharedConcurrencyImport(source: ts.SourceFile): string[] {
-  return source.statements
-    .filter(ts.isImportDeclaration)
-    .filter((node) => ts.isStringLiteral(node.moduleSpecifier))
-    .filter((node) => node.moduleSpecifier.text === './test-suites')
-    .flatMap((node) => {
-      const bindings = node.importClause?.namedBindings;
-      return bindings && ts.isNamedImports(bindings)
-        ? bindings.elements.map((element) => element.name.text)
-        : [];
-    });
+  const names: string[] = [];
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (statement.moduleSpecifier.text !== './test-suites') continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings && ts.isNamedImports(bindings)) {
+      names.push(...bindings.elements.map((element) => element.name.text));
+    }
+  }
+  return names;
 }
 
 function runOptionsText(source: ts.SourceFile): string | undefined {
