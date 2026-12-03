@@ -41,6 +41,7 @@ export interface BuyerApiKeySummary {
   approvedAtomic: string;
   reservedAtomic: string;
   revoked: boolean;
+  digestPrefix: string;
 }
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -80,6 +81,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'approvedAtomic',
     'reservedAtomic',
     'revoked',
+    'digestPrefix',
   ]);
   if (
     typeof row.id !== 'string' ||
@@ -93,6 +95,9 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     !buyerAtomic(row.settledAtomic) ||
     !buyerAtomic(row.approvedAtomic) ||
     !buyerAtomic(row.reservedAtomic) ||
+    typeof row.digestPrefix !== 'string' ||
+    row.digestPrefix.length !== BUYER_API_KEYS.DIGEST_PREFIX_CHARS ||
+    !/^[0-9a-f]+$/.test(row.digestPrefix) ||
     BigInt(row.spentAtomic) !==
       BigInt(row.settledAtomic) + BigInt(row.approvedAtomic) ||
     BigInt(row.spentAtomic) + BigInt(row.reservedAtomic) >
@@ -108,6 +113,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     approvedAtomic: row.approvedAtomic,
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
+    digestPrefix: row.digestPrefix,
   };
 }
 export function parseBuyerApiKeysSnapshot(

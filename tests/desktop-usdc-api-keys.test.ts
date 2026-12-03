@@ -123,7 +123,8 @@ void test('the owner copies a newly created delegated secret without exposing it
     );
     const id = state.snapshot?.keys[0]?.id;
     assert.ok(id);
-    assert.doesNotMatch(JSON.stringify(state), /gyb_|digest|secret/);
+    assert.doesNotMatch(JSON.stringify(state), /gyb_|secret/);
+    assert.equal(Object.hasOwn(state.snapshot?.keys[0] ?? {}, 'digest'), false);
     assert.equal(state.copyable[0], id);
     await host.run(event, [
       { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },

@@ -161,7 +161,11 @@ context, leaves the key usable; it is not an uncertain payment.
 
 Only the operator may create or revoke keys, through `/v1/gyblos/api-keys`. Each
 change must send the currently displayed buyer policy in `If-Match`. Delegated
-keys and browser-origin requests cannot reach key management.
+keys and browser-origin requests cannot reach key management. Owner snapshots
+carry each key's `digestPrefix`: the first twelve lowercase hexadecimal
+characters of the key's SHA-256 digest. The prefix lets the owner correlate a
+named key with content-free gateway evidence; the snapshot never carries the
+secret or full digest.
 
 The limit is in atomic units, bound to the buyer wallet, network and asset.
 Revocation stops new work and keeps all recorded consumption and unresolved
