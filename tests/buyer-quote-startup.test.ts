@@ -17,6 +17,7 @@ import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { FILE_MODES, ROLE_FILES } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
@@ -234,6 +235,7 @@ function quoteStartup(desktop: boolean) {
         },
       });
       assert.equal(host.chat.automatic, true);
+      assert.equal(host.chat.network, SOLANA_NETWORKS.DEVNET);
       const body = JSON.stringify({
         model: request.selection.modelId,
         messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],

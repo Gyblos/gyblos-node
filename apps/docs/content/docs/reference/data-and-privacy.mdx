@@ -276,12 +276,17 @@ again. Copies that others made while it was public are outside Gyblos's control.
 someone, and keep it from being set again until the operator allows it; the command then ends with
 `DISCOVERY_PROFILE_HELD`. The index also stops showing a name once it no longer knows your seller.
 
-## Solana devnet [#solana]
+## Solana [#solana]
 
-Registration and payments are public devnet transactions: anyone can see the addresses and amounts on
-a Solana explorer. Buyers and the desktop app also read the 8004 agent registry through a Solana RPC
-(by default `https://api.devnet.solana.com`) to check each seller's identity. The RPC provider sees
-those requests and your IP address.
+Registration and payments are public Solana transactions: anyone can see the addresses and amounts on
+a Solana explorer. On devnet they move tokens with no market value. A buyer set up for mainnet
+([`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet)) makes public mainnet
+transactions that move real USDC.
+
+Buyers and the desktop app also read the 8004 agent registry of their network through a Solana RPC to
+check each seller's identity: by default `https://api.devnet.solana.com` on devnet, and
+`https://api.mainnet-beta.solana.com` for a mainnet buyer, which reads the mainnet registry. The RPC
+provider sees those requests and your IP address.
 
 The Gyblos explorer (`explorer.gyblos.com`) lists the latest on-chain transactions of Gyblos channels
 (those whose open carries a Gyblos memo, or whose distribute pays the Gyblos treasury), newest first:

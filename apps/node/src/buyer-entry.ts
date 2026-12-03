@@ -12,13 +12,13 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
        gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
        gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
-       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--help]
+       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--network devnet|mainnet] [--help]
        gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
        gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
        gyblos buyer ${BUYER_COMMANDS.BUDGET} <total USDC> | off
        gyblos buyer ${BUYER_COMMANDS.EXISTING_CHANNEL} on | off
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
-       gyblos buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
+       gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
 `;
 
 export const BUYER_ROUTES: BuyerRoutes = {
@@ -42,8 +42,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
     ),
   [BUYER_COMMANDS.AGENT]: async (args) =>
     (await import('./buyer-agent-cli')).main([...args]),
-  [BUYER_COMMANDS.WITHDRAW]: async () =>
-    (await import('./buyer-withdraw-paid')).main(),
+  [BUYER_COMMANDS.WITHDRAW]: async (args) =>
+    (await import('./buyer-withdraw-paid')).withdrawCommand([...args]),
 };
 
 export async function run(
