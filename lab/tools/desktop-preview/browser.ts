@@ -40,13 +40,12 @@ export function startPreview(examples: AgentExamples) {
       ? UI_VIEW.TOOLS
       : undefined);
   if (!target || target === UI_VIEW.CHAT) return;
-  const observer = new MutationObserver(() => {
+  let calls = 0;
+  const poll = window.setInterval(() => {
     if (!window.previewNavigate) return;
-    observer.disconnect();
+    calls += 1;
     window.previewNavigate(target);
-  });
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  });
+    if (calls >= PREVIEW.routePollCalls) window.clearInterval(poll);
+  }, PREVIEW.routePollMs);
+  window.setTimeout(() => window.clearInterval(poll), PREVIEW.routePollTimeoutMs);
 }

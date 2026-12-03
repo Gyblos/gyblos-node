@@ -18,6 +18,7 @@ export function exampleKeys(kind: string | null) {
         name: 'Ana · laptop',
         spentAtomic: '3200',
         settledAtomic: '3000',
+        approvedAtomic: '200',
         reservedAtomic: '200',
       },
       {
@@ -27,6 +28,7 @@ export function exampleKeys(kind: string | null) {
         limitAtomic: '5000',
         spentAtomic: '800',
         settledAtomic: '700',
+        approvedAtomic: '100',
         reservedAtomic: '100',
       },
       {

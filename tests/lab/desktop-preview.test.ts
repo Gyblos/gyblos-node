@@ -123,6 +123,23 @@ void test('preview exposes bounded synthetic API key metadata without a credenti
     /PREVIEW_ONLY_NOT_A_VALID_API_KEY/,
   );
 });
+void test('preview crew mode names keys after their holders within the same contract', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const result = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', { action: 'status' }),
+  );
+  assert.equal(result.error, null);
+  assert.equal(result.snapshot?.keys.length, 3);
+  assert.match(result.snapshot?.keys[0]?.name ?? '', /Ana/);
+  assert.equal(
+    result.snapshot?.keys.every(
+      (key) =>
+        BigInt(key.spentAtomic) ===
+        BigInt(key.settledAtomic) + BigInt(key.approvedAtomic),
+    ),
+    true,
+  );
+});
 void test('the optional chat budget excludes API keys and preserves individual limits', async () => {
   const call = await fixture('?screen=payments&review=ten-chats');
   const readAccount = async () =>

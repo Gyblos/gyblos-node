@@ -1,7 +1,11 @@
 export const TITLEBAR_REWRITES: [string, string][] = [
   [
+    '      : screenLabel(props.route.current);\n',
+    '      : previewScreenLabel;\n',
+  ],
+  [
     '  const title =\n',
-    '  const previewTitle = usePreviewConversationTitle(conversation);\n  const title =\n',
+    '  const previewTitle = usePreviewConversationTitle(conversation);\n  const previewMode = usePreviewMode();\n  const previewScreenLabel =\n    props.route.current === UI_VIEW.TOOLS && previewMode === PREVIEW_MODE.CREW\n      ? \'Sharing\'\n      : screenLabel(props.route.current);\n  const title =\n',
   ],
   ['        ? conversation.title\n', '        ? previewTitle\n'],
   [

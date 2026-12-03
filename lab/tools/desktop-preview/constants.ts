@@ -68,6 +68,9 @@ export const PREVIEW = {
   remotePollMs: 500,
   remoteUrl: 'https://example-tunnel.invalid/v1',
   remoteInFlight: 2,
+  routePollMs: 200,
+  routePollTimeoutMs: 10000,
+  routePollCalls: 5,
 } as const;
 
 export const PREVIEW_REMOTE = {
