@@ -1037,6 +1037,7 @@ data-plane route reads it.
 | `POST` | `/v1/responses`             | Inference                                           |
 | `POST` | `/v1/messages`              | Inference                                           |
 | `GET`  | `/v1/models`                | Free; still needs a valid key at the buyer          |
+| `GET`  | `/v1/key`                   | Self-service usage read; still needs a valid key    |
 | `POST` | `/v1/messages/count_tokens` | Free estimate; still needs a valid key at the buyer |
 
 Everything else is `GATEWAY_NOT_FOUND`, without contacting the buyer: every

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { ROUTES } from '@gyblos/config';
+import { BUYER_KEY_SELF } from '@gyblos/protocol/buyer-key-self';
 import {
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
@@ -48,6 +49,8 @@ function route(request: IncomingMessage) {
       return catalog.operations.tokens;
     case CHAT_ROUTES.models:
       return catalog.operations.models;
+    case BUYER_KEY_SELF.PATH:
+      return catalog.operations.key;
     default:
       return request.method === GATEWAY_HEALTH.method &&
         request.url?.split('?', 1)[0] === GATEWAY_HEALTH.path
