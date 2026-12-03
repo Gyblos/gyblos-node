@@ -80,6 +80,7 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     handle({ sender: frame, senderFrame: frame }, [input]);
   for (const input of [
     { action: X402_ACTION.START_BUYER },
+    { action: X402_ACTION.STATUS },
     { action: X402_ACTION.CONFIGURE_PAID, maxAtomic: '1000000' },
     {
       action: X402_ACTION.CONFIGURE_RENEWAL,
@@ -94,4 +95,47 @@ void test('buyer startup actions report the buyer startup failure instead of a g
       `${String(input.action)} must not fall through to the generic error`,
     );
   }
+});
+
+void test('a blocked status still reports the spending review instead of the startup message', async () => {
+  let saved = JSON.stringify({
+    version: 1,
+    pending: 'blocked-review',
+    summary: {
+      available: false,
+      active: false,
+      blocked: true,
+      sessionId: null,
+      policy: null,
+      limitAtomic: '0',
+      spentAtomic: '0',
+      records: [],
+    },
+  });
+  const budget = new X402Budget({
+    read: async () => saved,
+    write: async (value) => {
+      saved = value;
+    },
+  });
+  const client = devnetClient(budget);
+  const frame = {};
+  let started = 0;
+  const handle = createX402Handlers(
+    client,
+    budget,
+    { contents: frame, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    {
+      start: async () => {
+        started++;
+        throw new Error('synthetic startup failure');
+      },
+    },
+  );
+  const result = await handle({ sender: frame, senderFrame: frame }, [
+    { action: X402_ACTION.STATUS },
+  ]);
+  assert.match(result.error ?? '', /Spending status needs review/);
+  assert.equal(started, 0);
 });

@@ -352,16 +352,17 @@ void test('USDC is the only desktop payment method and payment row', async () =>
   );
 });
 
-void test('wallet details add funds opens the funding flow without waiting for a balance snapshot', async () => {
-  const details = await readFile(
+void test('both add funds buttons are not gated on the balance snapshot', async () => {
+  for (const screen of [
     'apps/desktop/src/ui/WalletDetails.tsx',
-    'utf8',
-  );
-  const buyer = details.slice(details.indexOf('function BuyerWallet'));
-  const addFunds = buyer.slice(
-    buyer.indexOf('function BuyerWallet'),
-    buyer.indexOf('Add funds'),
-  );
-  assert.doesNotMatch(addFunds, /disabled=\{!funding/);
-  assert.match(addFunds, /disabled=\{busy\}/);
+    'apps/desktop/src/ui/PaymentMethods.tsx',
+  ]) {
+    const source = await readFile(screen, 'utf8');
+    const button = source.match(
+      /<Button\b[^>]*>\s*(?:<Plus\b[^>]*\/>\s*)?Add funds/,
+    );
+    assert.ok(button, `${screen} renders an Add funds button`);
+    assert.match(button[0], /onClick=\{onAddFunds\}/);
+    assert.doesNotMatch(button[0], /!funding/);
+  }
 });
