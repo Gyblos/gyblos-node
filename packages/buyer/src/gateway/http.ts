@@ -181,36 +181,36 @@ async function dispatch(
   body: Buffer,
   onStatus: (status: number) => void,
 ) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  response.once('close', abort);
-  let socket;
-  try {
-    socket = await verifiedGatewaySocket(
-      options.upstreamPort,
-      options.timing,
-      AbortSignal.any([controller.signal, state.forceStop.signal]),
-      state.verify,
-    );
-  } finally {
-    response.off('close', abort);
-  }
-  const refuse = (code: Parameters<typeof replyGatewayError>[1]) => {
-    options.evidence.refused(gatewayDigest(key), code);
-    return replyGatewayError(response, code, path);
-  };
-  if (typeof socket === 'string') return refuse(socket);
-  if (response.destroyed || state.stopping || !state.ready) {
-    socket.destroy();
-    return refuse(
-      state.stopping
-        ? GATEWAY_CODES.SHUTTING_DOWN
-        : GATEWAY_CODES.UPSTREAM_UNVERIFIED,
-    );
-  }
   const digest = gatewayDigest(key);
   options.evidence.forwarded(digest);
   try {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    response.once('close', abort);
+    let socket;
+    try {
+      socket = await verifiedGatewaySocket(
+        options.upstreamPort,
+        options.timing,
+        AbortSignal.any([controller.signal, state.forceStop.signal]),
+        state.verify,
+      );
+    } finally {
+      response.off('close', abort);
+    }
+    const refuse = (code: Parameters<typeof replyGatewayError>[1]) => {
+      options.evidence.refused(gatewayDigest(key), code);
+      return replyGatewayError(response, code, path);
+    };
+    if (typeof socket === 'string') return refuse(socket);
+    if (response.destroyed || state.stopping || !state.ready) {
+      socket.destroy();
+      return refuse(
+        state.stopping
+          ? GATEWAY_CODES.SHUTTING_DOWN
+          : GATEWAY_CODES.UPSTREAM_UNVERIFIED,
+      );
+    }
     await forwardGateway({
       socket,
       onStatus,
