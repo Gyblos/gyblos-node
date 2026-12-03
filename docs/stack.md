@@ -69,7 +69,9 @@ one with `pnpm exec wrangler` from a Worker's directory, for example
 `wrangler deploy --dry-run` for the metrics collector (its default and its
 `mainnet` environment) and the discovery index, without Cloudflare credentials
 or API calls (Wrangler may still check npm for an update), and the CI `static`
-job runs it on code changes. `pnpm check` runs it too.
+job runs it on code changes. `pnpm check` runs it too. Uptime and problem-code
+alerting for the public Workers is in
+[public-service-alerts.md](public-service-alerts.md).
 
 ### Mainnet in the explorer
 
