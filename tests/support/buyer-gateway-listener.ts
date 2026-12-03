@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -27,4 +28,36 @@ export async function gatewayListenerFixture(
     await rm(directory, { recursive: true, force: true });
   });
   return { gateway, upstream };
+}
+
+export function stallFinalWrite(t: TestContext, port: number) {
+  let stalled: ServerResponse | undefined;
+  const originalWrite = ServerResponse.prototype.write;
+  const originalEnd = ServerResponse.prototype.end;
+  const prototype = ServerResponse.prototype;
+  const writeDescriptor = Object.getOwnPropertyDescriptor(prototype, 'write');
+  const endDescriptor = Object.getOwnPropertyDescriptor(prototype, 'end');
+  prototype.write = new Proxy(originalWrite, {
+    apply(target, response: ServerResponse, args: unknown[]) {
+      const value = Reflect.apply(target, response, args);
+      if (stalled || response.socket?.localPort !== port) return value;
+      stalled = response;
+      return false;
+    },
+  });
+  prototype.end = new Proxy(originalEnd, {
+    apply(target, response: ServerResponse, args: unknown[]) {
+      return response === stalled
+        ? response
+        : Reflect.apply(target, response, args);
+    },
+  });
+  t.after(() => {
+    if (writeDescriptor)
+      Object.defineProperty(prototype, 'write', writeDescriptor);
+    else Reflect.deleteProperty(prototype, 'write');
+    if (endDescriptor) Object.defineProperty(prototype, 'end', endDescriptor);
+    else Reflect.deleteProperty(prototype, 'end');
+  });
+  return () => stalled;
 }

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
@@ -6,16 +7,19 @@ import {
   GATEWAY_ADDRESS_MODES,
   GATEWAY_COMMANDS,
   GATEWAY_DEFAULTS,
+  GATEWAY_EXPOSURE_MODE,
   GATEWAY_SHARING_NOTICE,
   GATEWAY_STARTUP_CODES,
   type GatewayCommand,
   type GatewayStartupCode,
 } from '@gyblos/buyer/gateway-constants';
+import { gatewayExposure } from '@gyblos/buyer/gateway-exposure';
 import {
   BuyerGatewayStartupError,
   startBuyerGateway,
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { LOCALHOST } from '@gyblos/config';
 import { homeLayout } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
@@ -135,6 +139,24 @@ function parseFlags(args: readonly string[]) {
   };
 }
 
+function configuredExposure(environment: GatewayCliIo['environment']) {
+  const linux = process.platform === 'linux';
+  return gatewayExposure({
+    listenHost: LOCALHOST,
+    facts: {
+      platform: process.platform,
+      systemd:
+        linux &&
+        (Boolean(environment.INVOCATION_ID) ||
+          existsSync('/run/systemd/system')),
+      container:
+        linux &&
+        (Boolean(environment.KUBERNETES_SERVICE_HOST) ||
+          existsSync('/.dockerenv')),
+    },
+  });
+}
+
 async function start(
   flags: ReturnType<typeof parseFlags>,
   io: GatewayCliIo,
@@ -167,6 +189,9 @@ async function start(
     return fail(io, flags.json, startupCode(error));
   }
   const stopping = shutdown(gateway.force, !flags.managed);
+  const exposure = configuredExposure(io.environment);
+  if (exposure.mode !== GATEWAY_EXPOSURE_MODE.LOCAL)
+    for (const reason of exposure.reasons) io.err.write(reason + '\n');
   io.err.write(`${GATEWAY_SHARING_NOTICE}\n`);
   io.out.write(
     flags.json
@@ -202,7 +227,9 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   );
   const service =
     manager === SERVICE_STATES.NOT_INSTALLED ? undefined : manager;
-  if (flags.json) io.out.write(`${JSON.stringify({ ...current, service })}\n`);
+  const exposure = configuredExposure(io.environment);
+  if (flags.json)
+    io.out.write(`${JSON.stringify({ ...current, service, exposure })}\n`);
   else if (current.running === null)
     io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
@@ -211,6 +238,19 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
       `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
   if (!flags.json && service) io.out.write(`Gateway service: ${service}\n`);
+  if (!flags.json) {
+    const reachable =
+      exposure.reachableFromInternet === null
+        ? 'unknown'
+        : exposure.reachableFromInternet
+          ? 'yes'
+          : 'no';
+    io.out.write(
+      `Exposure: ${exposure.mode} (listen host ${exposure.listenHost}); internet reachable by configuration: ${reachable}; personal computer: ${exposure.personalComputer ? 'yes' : 'no'}\n`,
+    );
+    if (exposure.publicUrl) io.out.write(`Public URL: ${exposure.publicUrl}\n`);
+    for (const reason of exposure.reasons) io.out.write(reason + '\n');
+  }
   return EXIT.ok;
 }
 

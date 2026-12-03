@@ -103,6 +103,8 @@ Para ejecutar la pasarela en segundo plano, inicia el comprador autenticado y ej
 
 En Linux, dentro del directorio de Gyblos, el servicio solo puede escribir en la carpeta de la pasarela. En macOS y Windows, hereda los permisos de tu cuenta sobre los archivos del comprador.
 
+El estado también describe la exposición configurada. Usa `gyblos buyer gateway status --json` para obtener el mismo informe en el campo `exposure`. La pasarela actual solo configura una escucha local. Un proxy o túnel administrado por separado puede exponerla. La consulta de estado nunca contacta con internet para comprobarlo.
+
 Antes de compartir una clave delegada, explica que, si el cliente se desconecta después del envío, el comprador termina la solicitud y puede cobrar por la respuesta. Un pago incierto pausa la inferencia hasta que el propietario lo concilie localmente en **Conectar agentes → Revisar pagos**.
 
 Usa `--client-address-mode forwarded` (predeterminado) cuando el proxy establece o añade la dirección del cliente en `X-Forwarded-For`. Usa `cloudflare` cuando el proxy de confianza establece `CF-Connecting-IP`. Las direcciones ausentes o inválidas comparten un límite, y los clientes IPv6 comparten límites por prefijo /64. El comando de estado indica si la pasarela ha recibido solicitudes sin una dirección válida. La pasarela admite tres solicitudes de inferencia simultáneas, hasta dos por clave. Cada pasarela mantiene sus límites en memoria.
