@@ -14,7 +14,7 @@ import { PAID_BUYER } from './constants';
 const TOKEN = new RegExp(`^[A-Za-z0-9_-]{${PAID_BUYER.tokenChars}}$`);
 
 // A regular private file with one name, this user's; undefined when there is none.
-async function readToken(path: string) {
+export async function existingPaidToken(path: string) {
   const text = await readPrivateFile(path, PAID_BUYER.tokenFileBytes);
   if (text === undefined) return undefined;
   const token = text.trimEnd();
@@ -52,14 +52,14 @@ async function createToken(path: string) {
 
 // The token in the home, or a new one when there is none yet; throws when the file is unsafe or invalid.
 export async function paidToken(path: string): Promise<string> {
-  const found = await readToken(path);
+  const found = await existingPaidToken(path);
   if (found !== undefined) return found;
   try {
     return await createToken(path);
   } catch (error) {
     // Another start created it first.
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const created = await readToken(path);
+    const created = await existingPaidToken(path);
     if (created === undefined) throw error;
     return created;
   }

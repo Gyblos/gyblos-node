@@ -136,9 +136,9 @@ Rules:
   (`packages/node/src/buyer-api-keys.ts`).
 - Key creation, revocation and review stay local. All three need the operator
   token at `/v1/gyblos/api-keys`; creation and revocation also need the
-  `If-Match` policy binding. The edge never forwards that route. Today the
-  desktop app is the supported way to create keys; a headless command is tracked
-  in #864.
+  `If-Match` policy binding. The edge never forwards that route. The desktop app
+  and `gyblos buyer keys` manage keys locally; neither operation crosses the
+  edge.
 
 **Rejected alternative: gateway-issued credentials.** A gateway-side store that
 maps remote credentials to buyer keys (the Antseed model) is a second identity
@@ -1011,7 +1011,7 @@ disconnects or stalls does not, because of the read-and-discard rule
   one client identity. Multi-tenant accounting is exploration work (#865).
 - **Key provisioning through the edge:** creating a key needs the operator token
   and the `If-Match` policy binding, neither of which the edge ever sees. Key
-  management stays local (#864).
+  management stays local.
 
 ## Request header policy
 

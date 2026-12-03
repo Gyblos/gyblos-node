@@ -27,6 +27,7 @@
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-gateway-service-constants": "./src/buyer-gateway-service-constants.ts",
     "./buyer-gateway-cli": "./src/buyer-gateway-cli.ts",
+    "./buyer-keys-cli": "./src/buyer-keys-cli.ts",
     "./buyer-init": "./src/buyer-init.ts",
     "./buyer-setup": "./src/buyer-setup.ts",
     "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts"
