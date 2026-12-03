@@ -304,7 +304,7 @@ void test('free HTTP reports why a seller could not continue, without retry', as
     assert.equal(response.headers.get('x-should-retry'), 'false');
     assert.deepEqual(await response.json(), {
       error: {
-        message: FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
+        message: 'The seller could not continue the answer.',
         gyblos_never_sent: false,
         type: 'gyblos_error',
         param: null,

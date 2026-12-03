@@ -5,7 +5,10 @@ import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { BUYER_ROUTING_CODES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import {
   FREE_EXECUTION_CODES,
   FREE_EXECUTION_STOP_REASONS,
@@ -50,18 +53,22 @@ void test('the endpoint answers a sellerless selection with a reason and keeps t
 });
 
 void test('a stream that fails mid-answer carries the reason instead of the bare code', async () => {
-  const server = await startFreeBuyerHttp(async () => assert.fail('no result'), { selection: SELECTION, maxTokens: 10 }, {
-    port: 0,
-    stream: async (_input, _signal, onDelta) => {
-      await onDelta('first');
-      throw new FreeClientError(
-        FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
-        true,
-        true,
-        { reason: FREE_EXECUTION_STOP_REASONS.ENGINE_INTERRUPTED },
-      );
+  const server = await startFreeBuyerHttp(
+    async () => assert.fail('no result'),
+    { selection: SELECTION, maxTokens: 10 },
+    {
+      port: 0,
+      stream: async (_input, _signal, onDelta) => {
+        await onDelta('first');
+        throw new FreeClientError(
+          FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
+          true,
+          true,
+          { reason: FREE_EXECUTION_STOP_REASONS.ENGINE_INTERRUPTED },
+        );
+      },
     },
-  });
+  );
   try {
     const response = await fetch(server.url, {
       method: 'POST',

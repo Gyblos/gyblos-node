@@ -16,6 +16,7 @@
     "./session-free": "./src/session-free.ts",
     "./session-requirements": "./src/session-requirements.ts",
     "./constants": "./src/constants.ts",
+    "./chat-error-reason": "./src/chat-error-reason.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",
     "./slow-seller": "./src/slow-seller.ts",

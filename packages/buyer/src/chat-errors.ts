@@ -15,6 +15,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
 import { defaultChatApi, type ChatApi } from './chat-api';
+import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, FREE_BUYER_CODES, FREE_CHAT_DETAILS } from './constants';
 import { sellerContextFull } from './context-full';
 import { FreeBuyerError } from './free-chat';
@@ -147,7 +148,9 @@ export function replyError(
         message:
           view.detail ||
           slowSellerMessage(stop) ||
-          (retry !== undefined ? FREE_CHAT_DETAILS.coolingDown(retry) : code),
+          (retry !== undefined
+            ? FREE_CHAT_DETAILS.coolingDown(retry)
+            : (chatErrorReason(code) ?? code)),
         param: view.param ?? null,
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {

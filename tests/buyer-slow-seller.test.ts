@@ -109,7 +109,7 @@ for (const api of Object.keys(ROUTES) as Api[]) {
   });
 }
 
-void test('other seller stops keep their code as the message', async () => {
+void test('other seller stops answer with their reason as the message', async () => {
   const server = await startFreeBuyerHttp(
     () => {
       throw timedOut({
@@ -126,7 +126,7 @@ void test('other seller stops keep their code as the message', async () => {
       body: JSON.stringify(BODIES.openai(false)),
     });
     const error = (await response.json()).error;
-    assert.equal(error.message, FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE);
+    assert.equal(error.message, 'The seller could not continue the answer.');
   } finally {
     await server.close();
   }
