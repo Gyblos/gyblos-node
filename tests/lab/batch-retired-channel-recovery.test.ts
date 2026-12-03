@@ -75,7 +75,11 @@ void test('a retired generation is withdrawn without touching its replacement', 
     channelId: retired.channelId,
   });
   assert.equal(result?.channelId, retired.channelId);
-  assert.ok(rig.financial.vm.sends() > sends);
+  assert.equal(rig.financial.vm.sends(), sends + 1);
+  assert.equal(
+    (await inspectBatchSession(rig.options.paths))?.snapshot.state,
+    SESSION_STATES.OPEN,
+  );
 });
 
 void test('a seller-absent retired generation resumes after restart and credits only its proven charge', async (t) => {
