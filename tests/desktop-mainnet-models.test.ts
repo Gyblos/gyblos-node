@@ -129,3 +129,18 @@ void test('recovery times read as short relative labels', () => {
   assert.equal(recoveryMinutesLeft(now + 11.5 * minute, now), 12);
   assert.equal(recoveryMinutesLeft(now - minute, now), 0);
 });
+
+void test('the paid-seller channel notice names no network, so Mainnet users never read devnet', async () => {
+  const [{ policy }, { emptyX402, paidSellerLimitNotice }] = await Promise.all([
+    import('./support/desktop-stream'),
+    import('@gyblos/desktop/x402-model'),
+  ]);
+  const notice =
+    paidSellerLimitNotice(
+      { ...policy, maxAtomic: '10000' },
+      emptyX402(),
+      'synthetic',
+    ) ?? '';
+  assert.match(notice, /USDC payment channel/);
+  assert.doesNotMatch(notice, /devnet|testnet|mainnet/i);
+});
