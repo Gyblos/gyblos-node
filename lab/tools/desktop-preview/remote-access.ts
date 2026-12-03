@@ -6,6 +6,9 @@ export type PreviewRemoteState =
 export type PreviewRemoteStatus = {
   state: PreviewRemoteState;
   url: string | null;
+  inFlight: number | null;
+  ready: boolean;
+  draining: boolean;
 };
 export type PreviewRemoteAccess = {
   run(input: unknown): Promise<PreviewRemoteStatus>;
@@ -26,6 +29,9 @@ export function previewRemoteAccess(
     return {
       state,
       url: state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteUrl : null,
+      inFlight: state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteInFlight : null,
+      ready: state === PREVIEW_REMOTE.ONLINE,
+      draining: false,
     };
   };
   return {

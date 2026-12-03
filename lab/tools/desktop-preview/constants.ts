@@ -13,7 +13,13 @@ export const PREVIEW_QUERY = {
   NETWORK_MAINNET: 'mainnet',
   TESTNET: 'testnet',
   TESTNET_HIDDEN: 'hidden',
+  MODE: 'mode',
 } as const;
+export const PREVIEW_MODE = {
+  SOLO: 'solo',
+  CREW: 'crew',
+} as const;
+export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
 
 export const PREVIEW_FUNDING = {
   READY: 'ready',
@@ -61,6 +67,7 @@ export const PREVIEW = {
   remoteStartMs: 2500,
   remotePollMs: 500,
   remoteUrl: 'https://example-tunnel.invalid/v1',
+  remoteInFlight: 2,
 } as const;
 
 export const PREVIEW_REMOTE = {

@@ -44,7 +44,7 @@ import {
   seedFailedTurn,
   sharedReviewFailure,
 } from './chat-seed';
-import { PREVIEW, PREVIEW_FAILURE } from './constants';
+import { PREVIEW, PREVIEW_FAILURE, PREVIEW_MODE, PREVIEW_QUERY } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
@@ -88,7 +88,10 @@ export function createPreviewHost(
   let limited = limitQuery === 'set' || limitQuery === '0';
   let generation = 0;
   let selectedHome = ready;
-  let keys = exampleKeys(query.get('keys') === 'empty');
+  let keys = exampleKeys(
+    query.get('keys') ??
+      (query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ? 'crew' : null),
+  );
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
   const answer =
