@@ -115,7 +115,9 @@ function settleIncrements(
       ),
     })
     .from(ins)
-    .where(and(inArray(ins.kind, DEPOSITING)))
+    .where(
+      and(inArray(ins.kind, DEPOSITING), inArray(ins.channel, pageChannels)),
+    )
     .groupBy(ins.channel)
     .as('deposits');
   const capped = sql`min(${asInteger(sql`${ins.cumulativeAtomic}`)}, ${deposits.amount})`;
@@ -138,6 +140,7 @@ function settleIncrements(
         isNotNull(ins.cumulativeAtomic),
         isNotNull(chainTxs.blockTime),
         eq(chainChannels.mint, chain.usdc),
+        inArray(ins.channel, pageChannels),
         lte(chainTxs.slot, newestSlot),
       ),
     )
