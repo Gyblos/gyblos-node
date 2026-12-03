@@ -134,6 +134,8 @@ Gyblos runs a pilot on Solana mainnet, with real USDC and real SOL. It opens on 
 Gyblos approves can join, and each payment channel holds at most 1 USDC. Until you are approved, keep
 `network = "devnet"`.
 
+Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel.
+
 When you join, the seller works like this:
 
 - `config.toml` says `network = "mainnet"` under `[node]`.

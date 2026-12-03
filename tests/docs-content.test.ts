@@ -305,19 +305,15 @@ void test('docs: known limitations match the implemented mainnet pilot', async (
   const text = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
   assert.ok(!text.includes('Mainnet buyers in the desktop app'));
   assert.ok(
-    !text.includes('The mainnet discovery index is implemented but not deployed'),
+    !text.includes(
+      'The mainnet discovery index is implemented but not deployed',
+    ),
   );
 });
 
 void test('docs: seller registration follows the configured network in both languages', async () => {
-  const english = await readFile(
-    join(CONTENT, 'reference/cli.mdx'),
-    'utf8',
-  );
-  const spanish = await readFile(
-    join(CONTENT, 'reference/cli.es.mdx'),
-    'utf8',
-  );
+  const english = await readFile(join(CONTENT, 'reference/cli.mdx'), 'utf8');
+  const spanish = await readFile(join(CONTENT, 'reference/cli.es.mdx'), 'utf8');
   assert.doesNotMatch(english, /submits a devnet registration/);
   assert.ok(
     english.includes(
