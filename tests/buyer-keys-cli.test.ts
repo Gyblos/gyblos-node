@@ -96,6 +96,8 @@ void test('keys create list and revoke use the owner API once and print one JSON
   assert.equal(calls.length, 2);
   assert.equal(calls[0]!.url, 'http://127.0.0.1:4031/v1/gyblos/status');
   assert.equal(calls[1]!.url, 'http://127.0.0.1:4031/v1/gyblos/api-keys');
+  assert.equal(calls[0]!.init?.redirect, 'error');
+  assert.equal(calls[1]!.init?.redirect, 'error');
   const headers = new Headers(calls[1]!.init?.headers);
   assert.equal(headers.get('authorization'), 'Bearer ' + token);
   assert.equal(headers.get('if-match'), '"' + policy.policyId + '"');
@@ -160,6 +162,34 @@ void test('keys create list and revoke use the owner API once and print one JSON
     id: keyId,
   });
   assert.equal(JSON.parse(out.lines.join('')).snapshot.keys[0].revoked, true);
+});
+
+void test('keys replies stop at the protocol response bound', async (t) => {
+  const environment = await home(t);
+  const out = capture();
+  const err = capture();
+  const padded = JSON.stringify({ snapshot: snapshot() }).padEnd(
+    BUYER_API_KEYS.MAX_RESPONSE_BYTES + 1,
+    ' ',
+  );
+  const fetcher: typeof fetch = async () =>
+    new Response(padded, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  assert.equal(
+    await run(['list', '--json'], {
+      environment,
+      fetch: fetcher,
+      out: out.stream,
+      err: err.stream,
+    }),
+    1,
+  );
+  assert.deepEqual(JSON.parse(out.lines.join('')), {
+    ok: false,
+    code: 'BUYER_KEYS_REPLY_INVALID',
+  });
 });
 
 void test('keys usage failures and unavailable operator credentials are machine-readable', async (t) => {
