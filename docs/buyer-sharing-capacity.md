@@ -11,22 +11,24 @@ performance and scaling track (#810) rather than repeating it.
 
 ## The constraints, from the code
 
-| Constraint                    | Value                                                                 | Where                                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Delegated keys per buyer home | 32, **including revoked keys**, for the life of the ledger            | `BUYER_API_KEYS.MAX_KEYS`; revocation only marks a key (`packages/node/src/buyer-api-keys.ts`)            |
-| Unresolved key reservations   | 32 across all keys                                                    | The same constant bounds `pending` (`buyer-api-key-state.ts`, `buyer-api-keys.ts`)                        |
-| HTTP chat admission           | 4 active or queued chats, owner and keys together                     | `FREE_BUYER.maxHttpRequests` (`packages/buyer/src/constants.ts`)                                          |
-| Execution parallelism         | 1 with a single paid channel; 2 with a multi-seller pool or free only | `packages/buyer/src/free-startup.ts`, `TRANSPORT_LIMITS.maxConcurrent`                                    |
-| Requests per payment channel  | 1 at a time                                                           | [payment-sessions.md](payment-sessions.md#multiple-sellers-and-shared-authority)                          |
-| Channels in a pool            | 16, including retained closed ones                                    | Same                                                                                                      |
-| Generations per seller        | 1 at a time; any active generation makes a seller busy                | #810, #803                                                                                                |
-| Uncertain payment             | Blocks every key, owner inference and key creation until reconciled   | `assertReady` in `buyer-api-keys.ts`; [buyer-api-keys.md](buyer-api-keys.md#persistence-and-interruption) |
-| Uncertain channel             | Blocks new free and paid requests across all sellers                  | [payment-sessions.md](payment-sessions.md#multiple-sellers-and-shared-authority)                          |
-| Key limits                    | Lifetime only: no reset, no raise, no expiry                          | [buyer-api-keys.md](buyer-api-keys.md#create-a-key)                                                       |
+| Constraint                    | Value                                                                  | Where                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Delegated keys per buyer home | 32 active keys; settled revoked keys retire into a monotonic aggregate | `BUYER_API_KEYS.MAX_KEYS`; revocation only marks a key (`packages/node/src/buyer-api-keys.ts`)            |
+| Unresolved key reservations   | 32 across all keys                                                     | The same constant bounds `pending` (`buyer-api-key-state.ts`, `buyer-api-keys.ts`)                        |
+| HTTP chat admission           | 4 active or queued chats, owner and keys together                      | `FREE_BUYER.maxHttpRequests` (`packages/buyer/src/constants.ts`)                                          |
+| Execution parallelism         | 1 with a single paid channel; 2 with a multi-seller pool or free only  | `packages/buyer/src/free-startup.ts`, `TRANSPORT_LIMITS.maxConcurrent`                                    |
+| Requests per payment channel  | 1 at a time                                                            | [payment-sessions.md](payment-sessions.md#multiple-sellers-and-shared-authority)                          |
+| Channels in a pool            | 16, including retained closed ones                                     | Same                                                                                                      |
+| Generations per seller        | 1 at a time; any active generation makes a seller busy                 | #810, #803                                                                                                |
+| Uncertain payment             | Blocks every key, owner inference and key creation until reconciled    | `assertReady` in `buyer-api-keys.ts`; [buyer-api-keys.md](buyer-api-keys.md#persistence-and-interruption) |
+| Uncertain channel             | Blocks new free and paid requests across all sellers                   | [payment-sessions.md](payment-sessions.md#multiple-sellers-and-shared-authority)                          |
+| Key limits                    | Lifetime only: no reset, no raise, no expiry                           | [buyer-api-keys.md](buyer-api-keys.md#create-a-key)                                                       |
 
-The 32-key ceiling is stricter than it looks. A revoked key stays in the ledger
-with its usage, and no operation deletes a key, so a buyer home can issue 32
-keys in its whole life. Revoke-and-recreate rotation therefore runs out.
+Revocation is permanent, but a revoked key with no unresolved reservation no
+longer needs its own slot. Retirement folds its limit and usage into a monotonic
+aggregate, so revoke-and-recreate rotation remains bounded by active keys rather
+than by every key ever issued. A key with an unresolved reservation is never
+retired.
 
 ## 1. The honest capacity of the thin-edge model
 
@@ -70,13 +72,11 @@ only way to give more, and the 32-key lifetime ceiling makes rotation finite.
 **Accepted:** lifetime limits, no raise. A limit that can grow after issuing
 would make a leaked key worth more over time.
 
-**Design away:** the lifetime ceiling on issued keys. A revoked key with no
-unresolved reservation has no further obligation; its usage only needs to
-survive as history and as a total. A buyer-side change can retire such keys into
-an aggregate record (count and summed amounts) so their slots free up, while the
-ledger's totals stay monotonic and the rollback protection is unchanged. A key
-with any pending reservation can never be retired. This is proposed issue **C1**
-below.
+**Implemented:** the lifetime ceiling applies to active keys. A revoked key with
+no unresolved reservation retires into an aggregate record (count and summed
+amounts) so its slot frees up, while the ledger's totals stay monotonic and the
+rollback protection is unchanged. A key with any pending reservation is never
+retired.
 
 **Periodic budgets** (per day, week or month) are a change to ledger semantics:
 counters that today never decrease would reset. Whether to adopt them is decided
