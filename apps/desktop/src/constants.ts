@@ -82,6 +82,11 @@ export const DESKTOP = {
   SMOKE_FLAG: '--smoke',
 } as const;
 
+export const DESKTOP_VERSION = {
+  CHANNEL: 'desktop:version',
+  MAX_CHARACTERS: 128,
+} as const;
+
 export const WINDOW_PLATFORM = {
   MAC: 'darwin',
   WINDOWS: 'win32',

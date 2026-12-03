@@ -1092,7 +1092,9 @@ Deploying, applying remote migrations, changing secrets, rolling back and
 issuing invite codes for this service is a maintainer procedure kept outside the
 repository; the first deployment of the [mainnet index](#mainnet-index) is
 listed below. The resource names and bindings are in
-`apps/discovery-index/wrangler.jsonc`. To check the deployed index:
+`apps/discovery-index/wrangler.jsonc`. Uptime and problem-code alerting for the
+public service is in [Public service alerts](public-service-alerts.md). To check
+the deployed index:
 
 ```sh
 curl -s https://discovery.gyblos.com/v1/health
