@@ -92,6 +92,76 @@ void test(
 );
 
 void test(
+  'a proven key keeps evidence when a later request is refused',
+  { timeout: 20_000 },
+  async (t) => {
+    const directory = await mkdtemp(
+      join(tmpdir(), 'gateway-key-evidence-401-'),
+    );
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment: { GYBLOS_HOME: directory },
+      port: 0,
+      upstreamPort: upstream.port,
+    });
+    const provenKey = 'gyb_' + 'E'.repeat(43);
+    const provenPrefix = crypto
+      .createHash('sha256')
+      .update(provenKey)
+      .digest('hex')
+      .slice(0, 12);
+    let refuse = false;
+    upstream.setHandler((request, response) => {
+      const status =
+        request.headers.authorization === `Bearer ${provenKey}` && !refuse
+          ? 200
+          : 401;
+      response
+        .writeHead(status, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ object: 'list', data: [] }));
+    });
+    t.after(async () => {
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const headers = { 'x-api-key': provenKey };
+    const first = await fetch(`http://127.0.0.1:${gateway.port}/v1/models`, {
+      headers,
+    });
+    await first.arrayBuffer();
+    assert.equal(first.status, 200);
+    refuse = true;
+    const second = await fetch(`http://127.0.0.1:${gateway.port}/v1/models`, {
+      headers,
+    });
+    await second.arrayBuffer();
+    assert.equal(second.status, 401);
+    const random = await fetch(`http://127.0.0.1:${gateway.port}/v1/models`, {
+      headers: { 'x-api-key': 'gyb_' + '0'.repeat(43) },
+    });
+    await random.arrayBuffer();
+    assert.equal(random.status, 401);
+    const deadline = performance.now() + 5_000;
+    for (;;) {
+      const status = await buyerGatewayStatus({
+        environment: { GYBLOS_HOME: directory },
+      });
+      const row =
+        status.running === true ? status.keys?.[provenPrefix] : undefined;
+      if (row) {
+        assert.equal(Object.keys(status.keys ?? {}).length, 1);
+        assert.equal(row.accepted, 1);
+        assert.equal(row.buyerRefusals, 1);
+        break;
+      }
+      assert.ok(performance.now() < deadline, 'proven key evidence missing');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  },
+);
+
+void test(
   'upstream server failures are not counted as buyer refusals',
   { timeout: 15_000 },
   async (t) => {
