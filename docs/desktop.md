@@ -187,9 +187,9 @@ content is not encrypted.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
   file. Reopen it with the newer desktop version to recover the conversations.
-- A readable archive from before a payment method was removed is cleaned on
-  load: messages using the removed method are filtered out and the sanitized
-  archive replaces the file.
+- A readable archive with an unsupported payment method is cleaned on load:
+  messages using that method are filtered out and the sanitized archive replaces
+  the file.
 - x402 history holds verified references and amounts, or an explicit free result
   with no hash. Uncertain values never appear as confirmed spending or available
   balance.
