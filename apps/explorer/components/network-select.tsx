@@ -1,14 +1,11 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTransition } from 'react';
 
-import {
-  NETWORKS,
-  networkSwitchPath,
-  type ExplorerNetwork,
-} from '../lib/config';
+import { NETWORKS, type ExplorerNetwork } from '../lib/config';
 import { NETWORK } from '../lib/constants';
+import { networkSwitchHref } from '../lib/paging';
 import { Select } from './board/select';
 
 function store(id: ExplorerNetwork['id']): boolean {
@@ -26,6 +23,7 @@ export function NetworkSelect({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const search = useSearchParams();
   const [, startTransition] = useTransition();
   const options = Object.values(NETWORKS).map((network) => ({
     id: network.id,
@@ -42,7 +40,10 @@ export function NetworkSelect({
       selected={selected}
       onChange={(id) => {
         if (id === selected || !store(id)) return;
-        const list = networkSwitchPath(pathname);
+        const list = networkSwitchHref(
+          pathname,
+          new URLSearchParams(search.toString()),
+        );
         startTransition(() => (list ? router.push(list) : router.refresh()));
       }}
       triggerClassName="border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-raised"
