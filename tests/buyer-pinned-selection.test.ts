@@ -7,6 +7,7 @@ import {
   pinnedSelection,
   type PinnedConfirmation,
 } from '@gyblos/buyer/pinned-selection';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   UnsentSellerBusyError,
   type BuyerRouteSelection,
@@ -140,4 +141,42 @@ void test('a busy seller that routing will retry is not reported unserved yet', 
     (error: unknown) => error === busy,
   );
   assert.deepEqual(probe.calls, []);
+});
+
+void test('a refusal outside the retired codes never reads the channel', async () => {
+  const probe = probes(SESSION_CODES.CLOSED);
+  const failure = new FreeSelectionFailure({
+    ok: false,
+    code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+  });
+  await assert.rejects(
+    pinnedSelection(
+      probe.confirm,
+      'node-a',
+      '1000',
+      selectFailing(failure),
+      probe.refuse,
+    )(new Set(), new AbortController().signal, POLICY),
+    (error: unknown) => error === failure,
+  );
+  assert.deepEqual(probe.calls, ['refuse']);
+});
+
+void test('a rejected pin keeps its code when the channel is not closed', async () => {
+  const probe = probes(null);
+  const failure = new FreeSelectionFailure({
+    ok: false,
+    code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+  });
+  await assert.rejects(
+    pinnedSelection(
+      probe.confirm,
+      'node-a',
+      '1000',
+      selectFailing(failure),
+      probe.refuse,
+    )(new Set(), new AbortController().signal, POLICY),
+    (error: unknown) => error === failure,
+  );
+  assert.deepEqual(probe.calls, ['confirm', 'refuse']);
 });

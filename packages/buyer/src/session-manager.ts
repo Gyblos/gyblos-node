@@ -42,6 +42,7 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
+import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
@@ -258,11 +259,7 @@ function checkSelectedChannel(
       {
         ...quote.offer,
         payer: quote.offer.buyer,
-        pinnedNodeId:
-          config.session?.totalDepositAtomic !== undefined &&
-          config.routing?.allowPinnedFallback
-            ? undefined
-            : config.pinnedNodeId,
+        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         renewalPolicy: config.session,
         replacementAuthorized: await sellerReplacementAuthorized(
           config.discovery?.paidAuto === true,

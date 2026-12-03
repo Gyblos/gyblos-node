@@ -25,6 +25,7 @@ import {
 
 import { observeChannelAt, type ObserveChannel } from './channel-eligibility';
 import { longRefusals } from './long-refusals';
+import { pinnedFallback } from './pinned-policy';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
@@ -61,6 +62,16 @@ export function observe(
     }
     return status;
   };
+}
+export function closedWhenRetired(
+  state: RetirementState,
+  read: ObserveChannel,
+  sellerNodeId: string,
+): ObserveChannel {
+  return (paths, terms, channelId, signal) =>
+    retirementOf(state).channels.get(channelId) === sellerNodeId
+      ? Promise.resolve(SESSION_STATES.CLOSED)
+      : read(paths, terms, channelId, signal);
 }
 export function channels<
   Quote extends { offer: { nodeId: string } },
@@ -228,9 +239,7 @@ export function refusals(
   excluded = () => journalExcluded(state),
 ) {
   const long = longRefusals();
-  const softPin =
-    config.session?.totalDepositAtomic !== undefined &&
-    config.routing?.allowPinnedFallback === true;
+  const softPin = pinnedFallback(config);
   return {
     ...long,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
