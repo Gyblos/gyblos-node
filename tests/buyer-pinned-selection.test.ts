@@ -14,6 +14,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 const POLICY: BuyerRouteSelection = {
   priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
 };
+
 function noOffer() {
   return new FreeSelectionFailure({
     ok: false,
@@ -39,16 +40,18 @@ function probes(blocker: 'PAYMENT_SESSION_CLOSED' | null) {
   };
 }
 
+function selectFailing(failure: unknown) {
+  return async () => Promise.reject(failure);
+}
+
 void test('a pinned seller whose channel closed is refused as closed after selection finds no offer', async () => {
   const probe = probes(SESSION_CODES.CLOSED);
-  const select = async () => {
-    throw noOffer();
-  };
   await assert.rejects(
     pinnedSelection(
       probe.confirm,
       'node-a',
-      select,
+      '1000',
+      selectFailing(noOffer()),
       probe.refuse,
     )(new Set(), new AbortController().signal, POLICY),
     (error: unknown) =>
@@ -66,12 +69,29 @@ void test('a pinned seller whose channel is still usable keeps the selection fai
     pinnedSelection(
       probe.confirm,
       'node-a',
-      async () => Promise.reject(failure),
+      '1000',
+      selectFailing(failure),
       probe.refuse,
     )(new Set(), new AbortController().signal, POLICY),
     (error: unknown) => error === failure,
   );
   assert.deepEqual(probe.calls, ['confirm', 'refuse']);
+});
+
+void test('a free request never reads the pinned channel', async () => {
+  const probe = probes(SESSION_CODES.CLOSED);
+  const failure = noOffer();
+  await assert.rejects(
+    pinnedSelection(
+      probe.confirm,
+      'node-a',
+      '0',
+      selectFailing(failure),
+      probe.refuse,
+    )(new Set(), new AbortController().signal, POLICY),
+    (error: unknown) => error === failure,
+  );
+  assert.deepEqual(probe.calls, ['refuse']);
 });
 
 void test('an unpinned request never reads a pinned channel', async () => {
@@ -81,7 +101,8 @@ void test('an unpinned request never reads a pinned channel', async () => {
     pinnedSelection(
       probe.confirm,
       undefined,
-      async () => Promise.reject(failure),
+      '1000',
+      selectFailing(failure),
       probe.refuse,
     )(new Set(), new AbortController().signal, POLICY),
     (error: unknown) => error === failure,
@@ -94,6 +115,7 @@ void test('a selection that succeeds returns the winner without reading the chan
   const winner = await pinnedSelection(
     probe.confirm,
     'node-a',
+    '1000',
     async () => 'winner',
     probe.refuse,
   )(new Set(), new AbortController().signal, POLICY);

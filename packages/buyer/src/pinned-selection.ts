@@ -1,4 +1,7 @@
-import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
+import type {
+  BuyerRoutePorts,
+  BuyerRouteSelection,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
@@ -60,6 +63,7 @@ export function pinnedConfirmation(
 export function pinnedSelection<T>(
   confirm: PinnedConfirmation,
   pinnedNodeId: string | undefined,
+  maxAtomic: string | undefined,
   select: (
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
@@ -67,6 +71,10 @@ export function pinnedSelection<T>(
   ) => Promise<T>,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
 ) {
+  const pin =
+    maxAtomic === undefined || BigInt(maxAtomic) > 0n
+      ? pinnedNodeId
+      : undefined;
   return async (
     excluded: ReadonlySet<string>,
     current: AbortSignal,
@@ -76,7 +84,7 @@ export function pinnedSelection<T>(
       return await select(excluded, current, policy);
     } catch (error) {
       if (
-        pinnedNodeId &&
+        pin &&
         error instanceof FreeSelectionFailure &&
         error.decision.code === BUYER_SELECTION_CODES.NO_OFFER &&
         (
@@ -89,9 +97,28 @@ export function pinnedSelection<T>(
         ).blocker === SESSION_CODES.CLOSED
       )
         return refuse(current)(
-          new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pinnedNodeId),
+          new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pin),
         );
       return refuse(current)(error);
     }
+  };
+}
+
+export function pinnedPorts<T>(
+  ports: BuyerRoutePorts<T>,
+  confirm: PinnedConfirmation,
+  pinnedNodeId: string | undefined,
+  maxAtomic: string | undefined,
+  refuse: (signal: AbortSignal) => (error: unknown) => never,
+): BuyerRoutePorts<T> {
+  return {
+    ...ports,
+    select: pinnedSelection(
+      confirm,
+      pinnedNodeId,
+      maxAtomic,
+      ports.select,
+      refuse,
+    ),
   };
 }
