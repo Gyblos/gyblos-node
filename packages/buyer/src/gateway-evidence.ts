@@ -1,3 +1,5 @@
+import { HTTP_STATUS } from '@gyblos/config';
+
 import {
   GATEWAY_CODES,
   GATEWAY_DIAGNOSTICS,
@@ -62,7 +64,7 @@ export function gatewayKeyEvidence(now = () => Date.now()) {
     },
     upstream(digest: string, status: number) {
       const current = row(digest);
-      if (status < 400) current.accepted += 1;
+      if (status < HTTP_STATUS.badRequest) current.accepted += 1;
       else current.buyerRefusals += 1;
     },
     finished(digest: string) {

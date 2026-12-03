@@ -117,17 +117,47 @@ async function lockHome(
   );
 }
 
+function keyEvidenceState(
+  layout: ReturnType<typeof buyerGatewayLayout>,
+  upstreamPort: number,
+  writeFailed: () => void,
+) {
+  const evidence = gatewayKeyEvidence();
+  const state = gatewayStateFile(
+    layout.state,
+    upstreamPort,
+    evidence.snapshot,
+    writeFailed,
+  );
+  return { evidence, state };
+}
+
+async function stopFailedStartup(
+  state: ReturnType<typeof keyEvidenceState>['state'],
+  listener: Awaited<ReturnType<typeof listenGateway>> | undefined,
+  lock: ProcessLock,
+  diagnostics: ReturnType<typeof gatewayDiagnostics>,
+) {
+  await state.stop();
+  await listener
+    ?.close()
+    .catch(() => diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.closeFailed));
+  await lock
+    .release()
+    .catch(() =>
+      diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.releaseFailed),
+    );
+}
+
 async function start(
   options: BuyerGatewayOptions,
   diagnostics: ReturnType<typeof gatewayDiagnostics>,
 ) {
   const settings = gatewaySettings(options);
   const layout = buyerGatewayLayout(options.environment);
-  const evidence = gatewayKeyEvidence();
-  const state = gatewayStateFile(
-    layout.state,
+  const { evidence, state } = keyEvidenceState(
+    layout,
     settings.upstreamPort,
-    evidence.snapshot,
     () => diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
   );
   const lock = await lockHome(layout);
@@ -156,17 +186,7 @@ async function start(
     const port = listener.port;
     await guardedStep(() => state.start(port), GATEWAY_STARTUP_CODES.STATE);
   } catch (error) {
-    await state.stop();
-    await listener
-      ?.close()
-      .catch(() =>
-        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.closeFailed),
-      );
-    await lock
-      .release()
-      .catch(() =>
-        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.releaseFailed),
-      );
+    await stopFailedStartup(state, listener, lock, diagnostics);
     throw error;
   }
   diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.started);
