@@ -189,9 +189,15 @@ before it is uploaded.
 
 **When it uploads:**
 
-- Every release build uploads to `https://collector.gyblos.com/v1`. That covers
-  CLI builds with `GYBLOS_VERSION` and the packaged desktop app, which passes
-  its version to the buyer it runs.
+- Every release build uploads to its network's collector, `COLLECTOR_URLS` in
+  `@gyblos/config/collector`: `https://collector.gyblos.com/v1` for devnet and
+  `https://collector-mainnet.gyblos.com/v1` for mainnet. Each role passes the
+  CAIP-2 network it is configured for (the buyer's comes from its selection
+  config), and `uploadNetwork` in
+  `packages/node/src/receipt-uploader-startup.ts` maps it; a network that is not
+  a known Solana network uploads nothing, unless `GYBLOS_COLLECTOR_URL` is set.
+  That covers CLI builds with `GYBLOS_VERSION` and the packaged desktop app,
+  which passes its version to the buyer it runs.
 - Receipts have no opt-out.
 - Observations are on by default. Set `GYBLOS_OBSERVATIONS=off` to stop sending
   them; the packaged desktop app passes this setting to its buyer.

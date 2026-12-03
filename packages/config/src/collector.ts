@@ -1,4 +1,9 @@
-export const COLLECTOR_URL = 'https://collector.gyblos.com/v1';
+import { SOLANA_NETWORKS } from './network';
+
+export const COLLECTOR_URLS = {
+  [SOLANA_NETWORKS.DEVNET]: 'https://collector.gyblos.com/v1',
+  [SOLANA_NETWORKS.MAINNET]: 'https://collector-mainnet.gyblos.com/v1',
+} as const;
 
 export const RECEIPT_UPLOADER = {
   urlEnvironment: 'GYBLOS_COLLECTOR_URL',

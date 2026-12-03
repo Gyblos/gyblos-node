@@ -165,7 +165,7 @@ packages/buyer (endpoint, loopback)   ── Iroh ──▶ apps/node → packag
                                                     └─ the seller's own engine (from config.toml)
 
                 both sides ──HTTPS──▶ discovery.gyblos.com or discovery-mainnet.gyblos.com (signed public records)
-                both sides ──HTTPS──▶ collector.gyblos.com (signed receipts and observations, release builds)
+                both sides ──HTTPS──▶ collector.gyblos.com or collector-mainnet.gyblos.com (signed receipts and observations, release builds)
 ```
 
 Everything except the Iroh endpoint listens on loopback only. The seller runs
