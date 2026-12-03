@@ -1,9 +1,13 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
-import { NETWORKS, type ExplorerNetwork } from '../lib/config';
+import {
+  NETWORKS,
+  networkSwitchPath,
+  type ExplorerNetwork,
+} from '../lib/config';
 import { NETWORK } from '../lib/constants';
 import { Select } from './board/select';
 
@@ -21,6 +25,7 @@ export function NetworkSelect({
   mainnetOpen: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [, startTransition] = useTransition();
   const options = Object.values(NETWORKS).map((network) => ({
     id: network.id,
@@ -36,8 +41,9 @@ export function NetworkSelect({
       options={options}
       selected={selected}
       onChange={(id) => {
-        if (id !== selected && store(id))
-          startTransition(() => router.refresh());
+        if (id === selected || !store(id)) return;
+        const list = networkSwitchPath(pathname);
+        startTransition(() => (list ? router.push(list) : router.refresh()));
       }}
       triggerClassName="border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-raised"
     />

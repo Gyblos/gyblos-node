@@ -9,7 +9,7 @@ import {
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
 
-import { DISCOVERY, NETWORK } from './constants';
+import { DISCOVERY, NETWORK, PAGES } from './constants';
 
 export const TOKEN_LOGOS = {
   USDC: '/tokens/usdc.svg',
@@ -60,6 +60,11 @@ export const refreshedNetworks = (open: boolean): ExplorerNetwork[] =>
   open ? [NETWORKS.devnet, NETWORKS.mainnet] : [NETWORKS.devnet];
 
 const SOLANA_EXPLORER = 'https://explorer.solana.com';
+
+export const networkSwitchPath = (pathname: string) =>
+  [PAGES.transactions, PAGES.sellers, PAGES.models].find((page) =>
+    pathname.startsWith(`${page}/`),
+  ) ?? null;
 
 export const addressHref = (address: string) =>
   `/addresses/${encodeURIComponent(address)}`;
