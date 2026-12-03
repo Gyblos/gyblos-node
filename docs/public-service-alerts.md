@@ -31,8 +31,10 @@ placeholders rather than names or addresses. Service-down alerts go to
 Use UptimeRobot monitors. Cloudflare Health Checks are not the outside check:
 they monitor Cloudflare-hosted services from Cloudflare. The founder chooses
 between **Free (5-minute checks)** and **Solo (60-second checks)**; the interval
-is the only intended difference. Solo's ten-monitor tier fits the ten checks in
-this table.
+is the only intended difference. In the December 2026 pricing check, Free was $0
+and Solo was about $13/month monthly or $12/month annually for ten monitors;
+verify the current price before purchase. Solo's ten-monitor tier fits the ten
+checks in this table.
 
 Every monitor is an HTTPS keyword monitor using `GET`, follows redirects and
 alerts only after UptimeRobot's second-location confirmation. Use the service's
