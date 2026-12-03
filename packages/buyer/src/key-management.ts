@@ -1,6 +1,7 @@
 import {
   LOCALHOST,
   PORTS,
+  ROLE_DIRECTORIES,
   rolePathIn,
   type HomeEnvironment,
 } from '@gyblos/config';
@@ -48,7 +49,11 @@ function operationFail(code: BuyerKeyOperationCode): never {
 
 async function context(options: BuyerKeyOperationOptions): Promise<Context> {
   const token = await existingPaidToken(
-    rolePathIn(options.environment, 'buyer', PAID_BUYER.tokenFile),
+    rolePathIn(
+      options.environment,
+      ROLE_DIRECTORIES.buyer,
+      PAID_BUYER.tokenFile,
+    ),
   ).catch(() => undefined);
   if (!token) operationFail(BUYER_KEY_OPERATION_CODES.TOKEN_UNAVAILABLE);
   return {
@@ -66,6 +71,36 @@ function serverCode(body: unknown): BuyerKeyCode | undefined {
   return Object.values(BUYER_KEY_CODES).find((code) => code === error.code);
 }
 
+async function responseJson(response: Response): Promise<unknown> {
+  if (!response.body) operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > BUYER_API_KEYS.MAX_RESPONSE_BYTES)
+        operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
+      parts.push(part.value);
+    }
+  } catch (error) {
+    if (error instanceof BuyerKeyOperationError) throw error;
+    operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  try {
+    return JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts)),
+    );
+  } catch {
+    operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
+  }
+}
+
 async function request(
   context: Context,
   path: string,
@@ -75,6 +110,7 @@ async function request(
   try {
     response = await context.fetcher(context.origin + path, {
       ...init,
+      redirect: 'error',
       signal: AbortSignal.timeout(BUYER_KEY_OPERATION.timeoutMs),
       headers: {
         authorization: `${PAID_BUYER.authScheme} ${context.token}`,
@@ -87,12 +123,7 @@ async function request(
   } catch {
     operationFail(BUYER_KEY_OPERATION_CODES.UNAVAILABLE);
   }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
-  }
+  const body = await responseJson(response);
   if (!response.ok) {
     const code = serverCode(body);
     if (code) throw new BuyerApiKeyError(code);
