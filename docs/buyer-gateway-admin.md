@@ -10,13 +10,13 @@ design and the [key evolution](buyer-key-evolution.md) note.
 
 ## 1. What operators need first
 
-| Need                          | Covered by                                                                                                                     | Gap                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Usage per key                 | Desktop **Connections**: each key's limit, spending and reservations from the buyer's owner snapshot                           | Headless buyers: no command (K0 in [key evolution](buyer-key-evolution.md#proposed-implementation-issues)) |
-| Revoke and rotate             | Desktop **Connections → Details → Revoke key**                                                                                 | Headless: K0. Rotation procedure in [key evolution](buyer-key-evolution.md#5-rotation)                     |
-| Is the gateway up and exposed | `gyblos buyer gateway status` and the exposure report (#856); desktop Remote access (#861)                                     | None once those land                                                                                       |
-| Which key is misbehaving      | Gateway diagnostics carry a key digest prefix, but the owner snapshot carries no digest, so it cannot be matched to a key name | **A1** below                                                                                               |
-| Spend anomalies               | Nothing proactive                                                                                                              | **A3** below                                                                                               |
+| Need                          | Covered by                                                                                           | Gap                                                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Usage per key                 | Desktop **Connections**: each key's limit, spending and reservations from the buyer's owner snapshot | Headless buyers: no command (K0 in [key evolution](buyer-key-evolution.md#proposed-implementation-issues)) |
+| Revoke and rotate             | Desktop **Connections → Details → Revoke key**                                                       | Headless: K0. Rotation procedure in [key evolution](buyer-key-evolution.md#5-rotation)                     |
+| Is the gateway up and exposed | `gyblos buyer gateway status` and the exposure report (#856); desktop Remote access (#861)           | None once those land                                                                                       |
+| Which key is misbehaving      | Gateway diagnostics and the owner snapshot carry the same short key digest prefix                    | Gateway status evidence in **A2** below                                                                    |
+| Spend anomalies               | Nothing proactive                                                                                    | **A3** below                                                                                               |
 
 Most of what an operator needs already exists in the desktop app once Remote
 access ships; the rest is two small buyer and gateway changes, not a console.
@@ -65,10 +65,12 @@ metadata, not content capture.
 What the gateway keeps, through its content-free diagnostics and in memory for
 `status`:
 
-- per key digest prefix: requests accepted, refusals by gateway or buyer code,
-  rate and concurrency refusals, peak in-flight requests, first and last seen;
+- per key digest prefix: requests accepted, refusals by gateway or buyer status
+  class, rate and concurrency refusals, peak in-flight requests, first and last
+  seen (implemented as process-local status evidence);
 - upstream outcomes by class (completed, terminal failure, timeout), and every
-  `BUYER_KEY_*` code seen;
+  `BUYER_KEY_*` code seen (future evidence design only: the edge does not parse
+  response bodies, so exact buyer-code breakdown remains undecided);
 - probe and lifecycle events with their codes.
 
 What it never keeps: bodies, prompts, output, key secrets, raw paths with query
@@ -77,10 +79,10 @@ Per-address abuse (scanners, floods) is investigated in the front's own logs,
 which the operator controls; the gateway uses addresses only in memory for rate
 limits.
 
-To act on that evidence the operator must match a digest prefix to a key name.
-The owner snapshot omits key digests today. **A1** adds a short digest prefix of
-each key to the owner snapshot (never the full digest, never to key holders), so
-the desktop app and the CLI can show which named key a gateway entry refers to.
+To act on that evidence the operator matches its digest prefix to a key name.
+**A1** adds a short digest prefix of each key to the owner snapshot (never the
+full digest, never to key holders), so the desktop app and the CLI can show
+which named key a gateway entry refers to.
 
 ## 5. Reusable pattern: one-time setup links
 

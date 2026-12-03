@@ -9,9 +9,10 @@ lifetime spending limit. Two credentials are involved:
 - A **delegated key** (`gyb_...`) is what you give a client. The buyer enforces
   its spending limit itself, independently of the app.
 
-You create and manage keys in the [desktop app](desktop.md). Keep the app and
-its local buyer running while a client uses a key. Paid requests also need the
-desktop wallet unlocked since the app started; until then they fail with
+You create and manage keys in the [desktop app](desktop.md), or with
+`gyblos buyer keys` for a buyer started from the command line. Keep the owning
+buyer running while a client uses a key. Paid requests also need the desktop
+wallet unlocked since the app started; until then they fail with
 `PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
 wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
@@ -38,20 +39,29 @@ its deadline waiting for an execution slot returns HTTP 504 with
 
 The app can copy a new key only during the session that created it. A key's
 limit has no automatic reset and cannot be raised later; create a new key for
-more spending. A buyer holds at most 32 unretired keys. A revoked key retires
-once every reservation bound to it is resolved; retirement moves its limit and
-usage into the ledger's aggregate record, preserves the spending total and frees
-one slot. A key with an unresolved reservation never retires. Once retired, the
-key no longer exists to owner operations or key holders; its aggregate usage
-remains. Legacy private ledgers are format 1 and newly written ledgers are
-format 2; format 2 requires a valid aggregate and format 1 must not carry one.
-Owner snapshots remain version one and omit the aggregate until it is nonzero.
-Once a nonzero aggregate appears, older strict readers can fail closed instead
-of ignoring a field they do not understand. A key whose limit is `0` shows
-**Free only**. The key field reveals the secret only while the user asks for it
-(**Show API key**); hiding it, selecting another key or revoking it clears the
-visible value. The secret never enters status replies, saved agent configuration
-or chat history, and after a restart the app cannot display it again.
+more spending. A buyer holds at most 32 unretired keys. The owner management
+command may also carry an optional `expiresAt`, an epoch-milliseconds instant
+fixed at creation. The buyer checks it before every new reservation; an expired
+key cannot start new work, while a request already reserved before expiry
+finishes. Expiry does not erase the key's identity: the buyer still recognizes
+the secret so it can return `BUYER_KEY_EXPIRED` rather than a generic
+authentication failure, but admits no new reservation. Version-one readers
+accept a missing `expiresAt` as an older buyer; the reverse direction is not a
+compatibility promise, so rollback or mixed-version operation can fail closed
+instead of ignoring newer fields. A revoked key retires once every reservation
+bound to it is resolved; retirement moves its limit and usage into the ledger's
+aggregate record, preserves the spending total and frees one slot. A key with an
+unresolved reservation never retires. Once retired, the key no longer exists to
+owner operations or key holders; its aggregate usage remains. Legacy private
+ledgers are format 1 and newly written ledgers are format 2; format 2 requires a
+valid aggregate and format 1 must not carry one. Owner snapshots remain version
+one and omit the aggregate until it is nonzero. Once a nonzero aggregate
+appears, older strict readers can fail closed instead of ignoring a field they
+do not understand. A key whose limit is `0` shows **Free only**. The key field
+reveals the secret only while the user asks for it (**Show API key**); hiding
+it, selecting another key or revoking it clears the visible value. The secret
+never enters status replies, saved agent configuration or chat history, and
+after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -61,6 +71,26 @@ port. A separately running buyer that the user connects explicitly keeps its own
 Base URL. Configurations written by versions that used a changing port must be
 copied or written again once.
 
+### From a terminal
+
+A buyer started with `gyblos buyer start` listens on loopback port `4031`. While
+it is running, the released command manages its keys through the same owner-only
+management route:
+
+```sh
+gyblos buyer keys create "Coding tools" 25
+gyblos buyer keys list
+gyblos buyer keys revoke <key id>
+```
+
+The create argument after the name is the key's lifetime limit in USDC; `0`
+allows free models only. The command reads the operator token from the buyer
+home, sends the current policy in `If-Match` and prints a new secret once. It
+never prints the operator token. `--json` writes exactly one JSON document to
+standard output and uses a nonzero exit code for failure, including when the
+buyer or operator token is unavailable. The private operator token itself is not
+a delegated key and must not be given to a coding tool.
+
 Clients send the key as a bearer token to the Base URL:
 
 ```sh
@@ -69,6 +99,18 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 
 Replace `BASE_URL` with the Base URL shown in **Connections**, and set
 `GYBLOS_API_KEY` to the copied key.
+
+The key holder can read only its own usage and binding with `GET /v1/key`:
+
+```sh
+curl "$BASE_URL/key" -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+The answer has `cache-control: no-store` and contains the key's `name`,
+`limitAtomic`, `spentAtomic`, `reservedAtomic`, `remainingAtomic`, optional
+`expiresAt`, `network`, `mint` and `paused` fields. It exposes no other key,
+payer address, deposit, channel state or session total. The owner credential
+cannot use this route; owners use the key snapshot instead.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -142,6 +184,7 @@ returns Auto to free offers only; restart the buyer afterwards.
 | ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
 | `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
+| `BUYER_KEY_EXPIRED`       | 403                                                         | The key reached its fixed expiry; nothing was sent                    |
 | `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
 
 The table gives the HTTP status before the response headers are sent. For a key
@@ -170,7 +213,13 @@ context, leaves the key usable; it is not an uncertain payment.
 
 Only the operator may create or revoke keys, through `/v1/gyblos/api-keys`. Each
 change must send the currently displayed buyer policy in `If-Match`. Delegated
-keys and browser-origin requests cannot reach key management.
+keys and browser-origin requests cannot reach key management. Owner snapshots
+carry each key's `digestPrefix`: the first twelve lowercase hexadecimal
+characters of the key's SHA-256 digest. The prefix lets the owner correlate a
+named key with content-free gateway evidence; the snapshot never carries the
+secret or full digest. Version-one readers accept a missing prefix as an older
+buyer; the reverse direction is not a compatibility promise, so mixed-version or
+rollback operation can fail closed instead of ignoring newer fields.
 
 The limit is in atomic units, bound to the buyer wallet, network and asset.
 Revocation stops new work and keeps all recorded consumption and unresolved

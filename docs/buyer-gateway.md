@@ -136,9 +136,9 @@ Rules:
   (`packages/node/src/buyer-api-keys.ts`).
 - Key creation, revocation and review stay local. All three need the operator
   token at `/v1/gyblos/api-keys`; creation and revocation also need the
-  `If-Match` policy binding. The edge never forwards that route. Today the
-  desktop app is the supported way to create keys; a headless command is tracked
-  in #864.
+  `If-Match` policy binding. The edge never forwards that route. The desktop app
+  and `gyblos buyer keys` manage keys locally; neither operation crosses the
+  edge.
 
 **Rejected alternative: gateway-issued credentials.** A gateway-side store that
 maps remote credentials to buyer keys (the Antseed model) is a second identity
@@ -350,6 +350,18 @@ whenever the desktop app or the docs show how to share one:
   table and no stream spill to disk. Response bytes the edge reads and discards
   after a client leaves ([T10](#threats-and-decisions)) are never stored.
   Diagnostics follow the existing local retention and never leave the machine.
+- **Process-local key evidence.** While it runs, the edge keeps bounded counters
+  for each digest prefix after the buyer has answered one of its requests with a
+  status other than 401: upstream responses below 400, upstream 4xx refusals,
+  refusals by gateway origin, rate and concurrency refusals, peak in-flight
+  requests, and first and last evidence times. Random keys that receive 401
+  create no lasting rows. They are exposed only through the owner-only `status`
+  report. Because the edge never parses response bodies, upstream outcomes are
+  counted by status class rather than exact `BUYER_KEY_*` body code; upstream
+  5xx failures are not buyer refusals. If host clock movement makes a row's time
+  order inconsistent, status fails closed rather than presenting corrupt
+  evidence. The counters are not a request database and restart with the
+  process.
 - The buyer behind the gateway is unchanged: its receipts, telemetry and
   diagnostics behave as for local clients and carry no prompts.
 
@@ -962,6 +974,7 @@ writes a synthetic stream event, because it does not track event boundaries.
 | `PAID_BUYER_UNAUTHORIZED`           | 401                                               | A well-formed key the buyer does not know or has revoked; counts toward the address failure limit |
 | `BUYER_KEY_LIMIT_REACHED`           | 400                                               | Nothing was sent                                                                                  |
 | `BUYER_KEY_REVOKED`                 | 403                                               | The key was revoked after this request was admitted; nothing was sent                             |
+| `BUYER_KEY_EXPIRED`                 | 403                                               | The key reached its fixed expiry before reservation; nothing was sent                             |
 | `BUYER_KEY_NEEDS_REVIEW`            | 503 (Chat Completions, Messages), 400 (Responses) | `x-should-retry: false`; see below                                                                |
 | `FREE_BUYER_BUSY`                   | 429, `retry-after: 1`                             | The buyer's slots are also used by the owner's own clients                                        |
 | `PAID_BUYER_PAYER_LOCKED`           | As the buyer sends it                             | The desktop wallet is locked; the owner must unlock it                                            |
@@ -999,7 +1012,7 @@ disconnects or stalls does not, because of the read-and-discard rule
   one client identity. Multi-tenant accounting is exploration work (#865).
 - **Key provisioning through the edge:** creating a key needs the operator token
   and the `If-Match` policy binding, neither of which the edge ever sees. Key
-  management stays local (#864).
+  management stays local.
 
 ## Request header policy
 
@@ -1037,6 +1050,7 @@ data-plane route reads it.
 | `POST` | `/v1/responses`             | Inference                                           |
 | `POST` | `/v1/messages`              | Inference                                           |
 | `GET`  | `/v1/models`                | Free; still needs a valid key at the buyer          |
+| `GET`  | `/v1/key`                   | Self-service usage read; still needs a valid key    |
 | `POST` | `/v1/messages/count_tokens` | Free estimate; still needs a valid key at the buyer |
 
 Everything else is `GATEWAY_NOT_FOUND`, without contacting the buyer: every

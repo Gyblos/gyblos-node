@@ -17,15 +17,19 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   and the displayed buyer policy in `If-Match`. A `GET` returns the snapshot; a
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
-  `approvedAtomic`, `reservedAtomic` and `revoked`. The snapshot adds the
-  ledger's scope (`network`, `mint`, `payer`), whether it is `blocked`, and the
-  aggregate `retired` record.
-- Limits are lifetime: no reset, no raise, no expiry, no rename, no delete. A
-  limit of `0` means free models only.
+  `approvedAtomic`, `reservedAtomic`, `revoked`, optional immutable `expiresAt`
+  and owner-only `digestPrefix`. The snapshot adds the ledger's scope
+  (`network`, `mint`, `payer`), whether it is `blocked`, and the aggregate
+  `retired` record once it is nonzero.
+- Limits are lifetime: no reset, no raise, no rename, no delete. A limit of `0`
+  means free models only. Expiry is checked before a new reservation and never
+  stops work already reserved.
 - Revocation marks the key and aborts its active operations; its usage and
   unresolved reservations stay exact. Once a revoked key has no unresolved
   reservation it retires into the ledger aggregate and no longer occupies one of
   the 32 active slots ([capacity](buyer-sharing-capacity.md#2-key-capacity)).
+- `gyblos buyer keys create`, `list` and `revoke` manage keys for a buyer
+  started from the command line, through the same owner-only route.
 
 ## 1. Provisioning credential
 
@@ -59,9 +63,9 @@ desktop app on the owner's machine. The gateway never forwards any key
 management route ([buyer gateway](buyer-gateway.md#routes)).
 
 **Prerequisite.** Headless key commands with the operator token
-(`gyblos buyer keys create|list|revoke`, already in the target architecture's
-operation list) come first. They close today's gap for headless buyers, and the
-key manager later reuses the same operations with a narrower credential.
+(`gyblos buyer keys create|list|revoke`) are the first step. They close the
+headless-buyer gap, and the key manager later reuses the same operations with a
+narrower credential.
 
 ## 2. Scopes and expiry
 

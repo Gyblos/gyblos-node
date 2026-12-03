@@ -7,6 +7,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { handleBuyerApiKeys } from './api-key-http';
+import { handleBuyerKeySelf } from './api-key-self';
 import { FREE_BUYER, PAID_BUYER, PAID_BUYER_CODES } from './constants';
 import { buyerBearer } from './paid-token';
 
@@ -25,7 +26,8 @@ export function buyerApiCaller(
         apiKeys,
         caller.owner,
         policy,
-      ))
+      )) ||
+      (await handleBuyerKeySelf(request, response, apiKeys, caller.keyId))
     )
       return undefined;
     return caller;

@@ -91,7 +91,7 @@ export const SELLER_SERVICE = {
   taskName: SERVICE.taskName,
   taskFile: SERVICE.taskFile,
   taskScript: SERVICE.taskScript,
-  supervisorCommand: SERVICE.run,
+  supervisorCommand: [SERVICE.run],
   pipePrefix: SERVICE.pipePrefix,
   pipeFile: SERVICE.pipeFile,
 } as const;

@@ -348,6 +348,7 @@ export function createPreviewHost(
             approvedAtomic: '0',
             reservedAtomic: '0',
             revoked: false,
+            digestPrefix: 'c0ffee00c0de',
           },
         ];
       if (request.action === USDC_API_ACTION.REVOKE)

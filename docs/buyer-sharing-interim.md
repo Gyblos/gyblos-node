@@ -85,10 +85,12 @@ A key's limit cannot be raised; create a new key when someone needs more. A
 buyer holds at most 32 keys. Never share one key between people: a key is the
 only way to tell their spending apart and to cut off one person.
 
-There is no CLI command to create keys yet. For a buyer started with
-`gyblos buyer start`, connect it in the desktop app with **Usage & payments →
-Limits → Manage chat budget → Connect a running buyer**, then manage its keys in
-**Connections** ([desktop app](desktop.md#the-local-buyer)).
+For a buyer started with `gyblos buyer start`, run
+`gyblos buyer keys create "Recipient name" 5` while it is running and copy the
+secret printed once; adjust the limit for that person. `gyblos buyer keys list`
+shows the keys and `gyblos buyer keys revoke <key id>` revokes one. A buyer
+connected in the desktop app can still use **Connections** instead
+([desktop app](desktop.md#the-local-buyer)).
 
 ### Revoke a key
 
@@ -233,6 +235,7 @@ Errors the recipient may see:
 | `401` `PAID_BUYER_UNAUTHORIZED`      | The key is wrong, mistyped or revoked                                                  |
 | `400` `BUYER_KEY_LIMIT_REACHED`      | The key's lifetime limit cannot cover the request; nothing was sent. Ask for a new key |
 | `403` `BUYER_KEY_REVOKED`            | The key was revoked while the request waited; nothing was sent                         |
+| `403` `BUYER_KEY_EXPIRED`            | The key reached its fixed expiry; nothing was sent                                     |
 | `BUYER_KEY_NEEDS_REVIEW`             | The owner must review a payment; stop retrying until they do                           |
 | `PAID_BUYER_PAYER_LOCKED`            | The owner's wallet is locked; nothing was sent                                         |
 | `429` `FREE_BUYER_BUSY`              | The buyer is busy with other requests; retry after the `retry-after` delay             |

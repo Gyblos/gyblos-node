@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 
 import * as buyerCatalog from '@gyblos/buyer/constants';
 import { ROUTES } from '@gyblos/config';
+import { BUYER_KEY_SELF } from '@gyblos/protocol/buyer-key-self';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import {
@@ -222,16 +223,24 @@ void test('the gateway route catalog stays in sync with buyer data routes', () =
   const routes = buyerCatalog.GATEWAY_ROUTES;
   assert.deepEqual(
     routes.map((route) => route.path).sort(),
-    [ROUTES.inference, ...Object.values(buyerCatalog.CHAT_ROUTES)].sort(),
+    [
+      ROUTES.inference,
+      BUYER_KEY_SELF.PATH,
+      ...Object.values(buyerCatalog.CHAT_ROUTES),
+    ].sort(),
   );
   for (const route of routes) {
     assert.equal(
       route.method,
-      route.path === buyerCatalog.CHAT_ROUTES.models ? 'GET' : 'POST',
+      route.path === buyerCatalog.CHAT_ROUTES.models ||
+        route.path === BUYER_KEY_SELF.PATH
+        ? 'GET'
+        : 'POST',
     );
     assert.equal(
       route.inference,
       route.path !== buyerCatalog.CHAT_ROUTES.models &&
+        route.path !== BUYER_KEY_SELF.PATH &&
         route.path !== buyerCatalog.CHAT_ROUTES.countTokens,
     );
   }

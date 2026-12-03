@@ -9,6 +9,7 @@ export function exampleKeys(empty: boolean) {
     approvedAtomic: '0',
     reservedAtomic: '0',
     revoked: false,
+    digestPrefix: '0123456789ab',
   };
   return empty
     ? []
@@ -18,6 +19,7 @@ export function exampleKeys(empty: boolean) {
           ...sampleKey,
           id: '00000000-0000-4000-8000-000000000003',
           name: 'Research',
+          digestPrefix: '123456789abc',
           limitAtomic: '50000',
           spentAtomic: '0',
           settledAtomic: '0',
@@ -26,6 +28,7 @@ export function exampleKeys(empty: boolean) {
           ...sampleKey,
           id: '00000000-0000-4000-8000-000000000004',
           name: 'Old laptop',
+          digestPrefix: '23456789abcd',
           limitAtomic: '20000',
           spentAtomic: '4000',
           settledAtomic: '4000',

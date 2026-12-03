@@ -69,7 +69,7 @@ export async function handleBuyerApiKeys(
       const input = await command(request);
       const created =
         input.action === BUYER_KEY_ACTION.CREATE
-          ? await keys.create(input.name, input.limitAtomic)
+          ? await keys.create(input.name, input.limitAtomic, input.expiresAt)
           : undefined;
       if (input.action === BUYER_KEY_ACTION.REVOKE) await keys.revoke(input.id);
       reply(response, HTTP_STATUS.ok, {
@@ -102,7 +102,8 @@ export function buyerApiKeyErrorView(
     status:
       error.code === BUYER_KEY_CODES.REVIEW
         ? HTTP_STATUS.serviceUnavailable
-        : error.code === BUYER_KEY_CODES.REVOKED
+        : error.code === BUYER_KEY_CODES.REVOKED ||
+            error.code === BUYER_KEY_CODES.EXPIRED
           ? HTTP_STATUS.forbidden
           : HTTP_STATUS.badRequest,
     neverSent:

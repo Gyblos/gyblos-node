@@ -8,6 +8,7 @@ import { gatewayEvent } from './gateway-diagnostics';
 import {
   GATEWAY_DIAGNOSTICS as diag,
   GATEWAY_CODES,
+  type GatewayCode,
   type GatewayTiming,
 } from './gateway/constants';
 import { replyGatewayError } from './gateway/errors';
@@ -15,6 +16,7 @@ import { loopbackHost } from './gateway/upstream';
 
 export interface GatewayDispatch {
   onStatus: (status: number) => void;
+  onGatewayRefusal: (code: GatewayCode) => void;
   socket: Socket;
   port: number;
   timing: GatewayTiming;
@@ -99,6 +101,7 @@ export function forwardGateway(options: GatewayDispatch) {
   const {
     socket,
     onStatus,
+    onGatewayRefusal,
     port,
     timing,
     request: client,
@@ -118,14 +121,26 @@ export function forwardGateway(options: GatewayDispatch) {
   const completion = new Promise<void>((resolve) => {
     const downstream = downstreamWriter(response, timing.writeStallMs);
     let expired = false;
+    let refusalReported = false;
+    const terminalRefusal = (code: GatewayCode) => {
+      if (
+        !refusalReported &&
+        !response.headersSent &&
+        !response.destroyed &&
+        !response.writableEnded
+      ) {
+        refusalReported = true;
+        onGatewayRefusal(code);
+      }
+      replyGatewayError(response, code, path);
+    };
     const backstop = setTimeout(() => {
       expired = true;
-      replyGatewayError(response, GATEWAY_CODES.UPSTREAM_TIMEOUT, path);
+      terminalRefusal(GATEWAY_CODES.UPSTREAM_TIMEOUT);
       upstream.destroy();
     }, timing.backstopMs);
     upstream.once('error', () => {
-      if (!expired)
-        replyGatewayError(response, GATEWAY_CODES.UPSTREAM_FAILED, path);
+      if (!expired) terminalRefusal(GATEWAY_CODES.UPSTREAM_FAILED);
     });
     upstream.once('close', () => {
       clearTimeout(backstop);

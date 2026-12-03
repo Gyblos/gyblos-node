@@ -22,7 +22,7 @@ performance and scaling track (#810) rather than repeating it.
 | Generations per seller        | 1 at a time; any active generation makes a seller busy                 | #810, #803                                                                                                |
 | Uncertain payment             | Blocks every key, owner inference and key creation until reconciled    | `assertReady` in `buyer-api-keys.ts`; [buyer-api-keys.md](buyer-api-keys.md#persistence-and-interruption) |
 | Uncertain channel             | Blocks new free and paid requests across all sellers                   | [payment-sessions.md](payment-sessions.md#multiple-sellers-and-shared-authority)                          |
-| Key limits                    | Lifetime only: no reset, no raise, no expiry                           | [buyer-api-keys.md](buyer-api-keys.md#create-a-key)                                                       |
+| Key limits                    | Lifetime spend: no reset or raise; optional immutable expiry           | [buyer-api-keys.md](buyer-api-keys.md#create-a-key)                                                       |
 
 Revocation is permanent, but a revoked key with no unresolved reservation no
 longer needs its own slot. Retirement folds its limit and usage into a monotonic
@@ -65,12 +65,13 @@ gateway project.
 
 ## 2. Key capacity
 
-Lifetime-only limits with no reset suit the current model: a key is a fixed
-allowance given to one person. Rotation (revoke, then create a new key) is the
-only way to give more, and the 32-key lifetime ceiling makes rotation finite.
+Lifetime spend limits with no reset suit the current model: a key is a fixed
+allowance given to one person, optionally with a fixed expiry after which no new
+reservation starts. Rotation (revoke, then create a new key) is the only way to
+give more, and the 32-key lifetime ceiling makes rotation finite.
 
-**Accepted:** lifetime limits, no raise. A limit that can grow after issuing
-would make a leaked key worth more over time.
+**Accepted:** lifetime spend limits, no raise. A limit that can grow after
+issuing would make a leaked key worth more over time.
 
 **Implemented:** the lifetime ceiling applies to active keys. A revoked key with
 no unresolved reservation retires into an aggregate record (count and summed
@@ -165,15 +166,15 @@ to break one is rejected, not adjusted:
 
 ## Constraints accepted and to design away
 
-| Constraint                                         | Decision                                                           |
-| -------------------------------------------------- | ------------------------------------------------------------------ |
-| 1 request per channel                              | Accepted permanently (invariant)                                   |
-| 1 to 2 requests per buyer, 1 generation per seller | Accepted for the gateway; raised only through #810                 |
-| 4 HTTP admissions                                  | Accepted; follows execution capacity                               |
-| 32 lifetime keys (revoked keys count)              | Design away: **C1**                                                |
-| 32 unresolved reservations                         | Accepted: far above the execution parallelism                      |
-| Whole-buyer review block                           | Design away in pool mode: **C2**; accepted for single-channel mode |
-| Lifetime-only key limits                           | Accepted; see [buyer key evolution](buyer-key-evolution.md)        |
+| Constraint                                         | Decision                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1 request per channel                              | Accepted permanently (invariant)                                                       |
+| 1 to 2 requests per buyer, 1 generation per seller | Accepted for the gateway; raised only through #810                                     |
+| 4 HTTP admissions                                  | Accepted; follows execution capacity                                                   |
+| 32 lifetime keys (revoked keys count)              | Design away: **C1**                                                                    |
+| 32 unresolved reservations                         | Accepted: far above the execution parallelism                                          |
+| Whole-buyer review block                           | Design away in pool mode: **C2**; accepted for single-channel mode                     |
+| Lifetime spend limits                              | Accepted; optional immutable expiry; see [buyer key evolution](buyer-key-evolution.md) |
 
 ## Proposed buyer-side issues
 

@@ -1,5 +1,6 @@
 // Synthetic key authorities use an in-memory private store, never wallets or network services.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,10 @@ import { test } from 'node:test';
 import { buyerApiKeyPathsIn } from '@gyblos/config/home';
 import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
+import {
+  BUYER_API_KEYS,
+  BUYER_KEY_CHARGE,
+} from '@gyblos/protocol/buyer-api-keys';
 
 const scope = {
   network: 'synthetic-network',
@@ -69,6 +73,43 @@ void test('a USDC API key reserves before spending and retains its lifetime cap 
   await free.complete('0', BUYER_KEY_CHARGE.SETTLED);
   await restored.close();
 });
+void test('owner key snapshots carry only a short digest prefix, including across an older ledger', async () => {
+  const files = storage();
+  const keys = await createBuyerApiKeys({ files, scope });
+  const created = await keys.create('Coding tools', '100');
+  const digest = createHash('sha256').update(created.secret).digest('hex');
+  const snapshot = await keys.snapshot();
+  assert.equal(
+    snapshot.keys[0]?.digestPrefix,
+    digest.slice(0, BUYER_API_KEYS.DIGEST_PREFIX_CHARS),
+  );
+  const exposed = JSON.stringify(snapshot);
+  assert.equal(exposed.includes(digest), false);
+  assert.equal(exposed.includes(created.secret), false);
+  await keys.close();
+
+  const durable = JSON.parse(files.value()!) as {
+    keys: Record<string, unknown>[];
+  };
+  delete durable.keys[0]?.digestPrefix;
+  files.replace(JSON.stringify(durable));
+  const restored = await createBuyerApiKeys({ files, scope });
+  assert.equal(
+    (await restored.snapshot()).keys[0]?.digestPrefix,
+    digest.slice(0, BUYER_API_KEYS.DIGEST_PREFIX_CHARS),
+  );
+  await restored.close();
+
+  durable.keys[0]!.digestPrefix = '0'.repeat(
+    BUYER_API_KEYS.DIGEST_PREFIX_CHARS,
+  );
+  files.replace(JSON.stringify(durable));
+  await assert.rejects(
+    createBuyerApiKeys({ files, scope }),
+    /BUYER_KEY_NEEDS_REVIEW/,
+  );
+});
+
 void test('unknown paid reservations survive a restart and cannot be bypassed by creating another key', async () => {
   const files = storage();
   const keys = await createBuyerApiKeys({ files, scope });
