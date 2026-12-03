@@ -350,6 +350,13 @@ whenever the desktop app or the docs show how to share one:
   table and no stream spill to disk. Response bytes the edge reads and discards
   after a client leaves ([T10](#threats-and-decisions)) are never stored.
   Diagnostics follow the existing local retention and never leave the machine.
+- **Process-local key evidence.** While it runs, the edge keeps bounded counters
+  for each digest prefix: accepted upstream responses, refusals by buyer or
+  gateway origin, rate and concurrency refusals, peak in-flight requests, and
+  first and last seen times. They are exposed only through the owner-only
+  `status` report. Because the edge never parses response bodies, buyer refusals
+  are counted by upstream status rather than exact `BUYER_KEY_*` body code. The
+  counters are not a request database and restart with the process.
 - The buyer behind the gateway is unchanged: its receipts, telemetry and
   diagnostics behave as for local clients and carry no prompts.
 

@@ -13,6 +13,7 @@ import {
   gatewayDiagnostics,
   type GatewayDiagnosticOptions,
 } from '../gateway-diagnostics';
+import { gatewayKeyEvidence } from '../gateway-evidence';
 import { gatewayStateFile } from '../gateway-state';
 import {
   GATEWAY_ADDRESS_MODES,
@@ -122,8 +123,12 @@ async function start(
 ) {
   const settings = gatewaySettings(options);
   const layout = buyerGatewayLayout(options.environment);
-  const state = gatewayStateFile(layout.state, settings.upstreamPort, () =>
-    diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
+  const evidence = gatewayKeyEvidence();
+  const state = gatewayStateFile(
+    layout.state,
+    settings.upstreamPort,
+    evidence.snapshot,
+    () => diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
   );
   const lock = await lockHome(layout);
   let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
@@ -142,6 +147,7 @@ async function start(
           },
           verified: state.verified,
           activity: state.activity,
+          evidence,
           timing: settings.timing,
           upstreamPort: settings.upstreamPort,
         }),

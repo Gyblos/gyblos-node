@@ -237,6 +237,11 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     io.out.write(
       `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
+  if (!flags.json && current.running === true && current.keys)
+    for (const [prefix, key] of Object.entries(current.keys))
+      io.out.write(
+        `Key ${prefix}: accepted ${key.accepted}, buyer refusals ${key.buyerRefusals}, gateway refusals ${key.gatewayRefusals}, rate refusals ${key.rateRefusals}, concurrency refusals ${key.concurrencyRefusals}, peak in flight ${key.peakInFlight}, first seen ${new Date(key.firstSeen).toISOString()}, last seen ${new Date(key.lastSeen).toISOString()}\n`,
+      );
   if (!flags.json && service) io.out.write(`Gateway service: ${service}\n`);
   if (!flags.json) {
     const reachable =

@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { writePrivateFile } from '@gyblos/runtime/private-file';
 
+import type { GatewayKeyEvidenceSnapshot } from './gateway-evidence';
 import { GATEWAY_LIMITS, GATEWAY_STATE } from './gateway/constants';
 
 export function gatewayStateFile(
   path: string,
   upstreamPort: number,
+  keys: () => GatewayKeyEvidenceSnapshot,
   failed?: () => void,
 ) {
   const instance = randomUUID();
@@ -34,6 +36,7 @@ export function gatewayStateFile(
         inFlight,
         draining,
         unidentified,
+        keys: keys(),
       }),
       GATEWAY_STATE.maxBytes,
     );
