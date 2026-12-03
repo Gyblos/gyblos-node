@@ -19,6 +19,7 @@ export const BUYER_COMMANDS = {
   EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
+  GATEWAY: 'gateway',
 } as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',

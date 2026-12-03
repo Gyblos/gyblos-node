@@ -91,3 +91,19 @@ Run it with the buyer stopped, after your first paid answer has funded a channel
 channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
 or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
 `gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
+
+## Buyer gateway preview
+
+The gateway is under development. On the gateway integration branch, `gyblos buyer gateway start` listens on loopback port 4034. It expects an authenticated buyer on port 4031. For a desktop buyer, pass `--upstream-port 4033`. Check readiness with `gyblos buyer gateway status`.
+
+To run the gateway in the background, start the authenticated buyer and run `gyblos buyer gateway service install`. Use `--dry-run` to preview the installation. Check `gyblos buyer gateway status` before using `gyblos buyer gateway service restart` or `gyblos buyer gateway service uninstall`. Linux uses a user service. macOS and Windows start the gateway when you log in.
+
+On Linux, the service can write only to the gateway directory within the Gyblos home. On macOS and Windows, it inherits your account’s access to buyer files.
+
+Status also describes the configured exposure. Use `gyblos buyer gateway status --json` for the same report in the `exposure` field. The current gateway configures only a loopback listener. A separately managed proxy or tunnel can still expose it. Status never contacts the internet to check.
+
+Before sharing a delegated key, tell its holder that disconnecting after dispatch allows the buyer to finish and charge for the output. An uncertain payment pauses inference until the owner reconciles it locally in **Connect agents → Review payments**.
+
+Use `--client-address-mode forwarded` (default) when the front sets or appends the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6 clients share limits within a /64. Status reports when the gateway has seen a request without a usable address. The gateway admits three concurrent inference calls, at most two per key. Each gateway maintains its limits in memory.
+
+Status includes requests in flight and whether the gateway is draining. Counts can lag by a second. If private status stops updating, comes from an older gateway, or is missing while the gateway holds its lock, the command reports unknown activity and omits the count. Wait for a fresh count before stopping.

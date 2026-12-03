@@ -14,7 +14,7 @@
     "./session-errors": "./src/session-errors.ts",
     "./session-free": "./src/session-free.ts",
     "./session-requirements": "./src/session-requirements.ts",
-    "./constants": "./src/constants.ts",
+    "./constants": "./src/gateway-catalog.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",
     "./slow-seller": "./src/slow-seller.ts",
@@ -48,7 +48,12 @@
     "./auto-settings": "./src/auto-settings.ts",
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
-    "./seller-failures": "./src/seller-failures.ts"
+    "./seller-failures": "./src/seller-failures.ts",
+    "./gateway-constants": "./src/gateway/constants.ts",
+    "./gateway-exposure": "./src/gateway-exposure.ts",
+    "./gateway-upstream": "./src/gateway/upstream.ts",
+    "./gateway-startup": "./src/gateway/startup.ts",
+    "./gateway-status": "./src/gateway/status.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

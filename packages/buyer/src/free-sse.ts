@@ -33,6 +33,7 @@ import {
   type PaidBuyerCode,
 } from './constants';
 import { FreeBuyerError } from './free-chat';
+import type { GatewayCode } from './gateway/constants';
 import type { RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
 import { slowSellerMessage } from './slow-seller';
@@ -62,6 +63,7 @@ export const executionFields = (result: ChatResult) =>
   result.execution ? { [BUYER_EXECUTION_FIELD]: result.execution } : {};
 
 export type ChatErrorCode =
+  | GatewayCode
   | BuyerRoutingCode
   | BuyerKeyCode
   | SessionCode

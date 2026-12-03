@@ -355,3 +355,9 @@ The application-data folder is `~/Library/Application Support` on macOS, `%APPDA
 **Related:** [Identity and backups](/en/sellers/identity) ·
 [Configuration reference](/en/reference/configuration) · [Desktop app](/en/buyers/desktop-app) ·
 [Troubleshooting](/en/help/troubleshooting).
+
+## Buyer gateway preview
+
+A buyer gateway lets other people use your buyer from anywhere. Every request they send passes through the computer that runs the gateway, so whoever operates that computer can technically read their prompts and responses, in addition to the seller that answers. Gyblos records no prompts or responses at the gateway, but people using a shared gateway are trusting its operator, not only the seller. With a tunnel provider such as Cloudflare, the provider ends the encrypted connection before it reaches the gateway, so it can technically see the traffic too, including the API keys clients send.
+
+The gateway CLI keeps bounded diagnostics locally. Its request log uses a route name, status class, elapsed seconds, and a short digest prefix only for a credential matching the full delegated-key format. It excludes addresses, query strings, prompts, responses and credentials.

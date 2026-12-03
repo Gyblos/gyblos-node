@@ -367,3 +367,9 @@ La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS,
 **Relacionado:** [Identidad](/es/sellers/identity) ·
 [Referencia de configuración](/es/reference/configuration) · [App de escritorio](/es/buyers/desktop-app) ·
 [Solución de problemas](/es/help/troubleshooting).
+
+## Vista previa de la pasarela del comprador
+
+Una pasarela permite que otras personas usen tu comprador desde cualquier lugar. Todas sus solicitudes pasan por el equipo que ejecuta la pasarela. Tanto quien opera ese equipo como el vendedor que responde pueden leer técnicamente sus instrucciones y respuestas. Gyblos no las registra en la pasarela. Quien usa una pasarela compartida también deposita su confianza en el operador. Si hay un proveedor de túnel como Cloudflare, la conexión cifrada termina en el proveedor antes de llegar a la pasarela. Por ello, el proveedor también puede ver el tráfico, incluidas las claves de API que envían los clientes.
+
+La CLI de la pasarela conserva diagnósticos locales de tamaño limitado. El registro usa el nombre de la ruta, la clase de estado, los segundos transcurridos y un prefijo corto del resumen criptográfico solo para credenciales con el formato completo de una clave delegada. Excluye direcciones, parámetros de consulta, instrucciones, respuestas y credenciales.

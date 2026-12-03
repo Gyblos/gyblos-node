@@ -1,12 +1,17 @@
 // seller.env, the service's private environment file: the relay token and API keys, read by systemd, the
 // launch agent's shell or the Windows supervisor. Only lines all of them read the same way are accepted,
 // and never a name the service sets itself or one that changes how the runtime loads code.
+import { dirname } from 'node:path';
+
 import {
+  checkPrivateDirectory,
   PrivateFileError,
   readPrivateFile,
 } from '@gyblos/runtime/private-file';
+import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import {
+  GATEWAY_SERVICE_ENV,
   SERVICE,
   SERVICE_ERRORS,
   SERVICE_RESERVED_PREFIXES,
@@ -30,6 +35,7 @@ function reserved(name: string, windows: boolean) {
 export function parseEnvironmentFile(
   source: string,
   windows = process.platform === 'win32',
+  gateway = false,
 ) {
   // Notepad may also save a UTF-8 byte order mark.
   const text = windows
@@ -44,22 +50,41 @@ export function parseEnvironmentFile(
     const match = /^([A-Za-z_][A-Za-z0-9_]*)=([\x21-\x7e]+)$/.exec(line);
     if (!match || /["'`$\\#;|<>&(){}~]/.test(match[2]!))
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_INVALID);
-    if (reserved(match[1]!, windows))
+    if (
+      reserved(match[1]!, windows) ||
+      (gateway &&
+        !Object.values<string>(GATEWAY_SERVICE_ENV).includes(match[1]!))
+    )
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_RESERVED);
     values[match[1]!] = match[2]!;
   }
   return values;
 }
 
-export async function readEnvironmentFile(path: string) {
+export async function readEnvironmentFile(
+  path: string,
+  privateSettings = false,
+) {
   let text: string | undefined;
   try {
     // No symlink, owned by this account, mode 0600, bounded.
+    if (privateSettings && !(await checkPrivateDirectory(dirname(path))))
+      throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_UNREADABLE);
     text = await readPrivateFile(path, SERVICE.environmentMaxBytes);
+    if (
+      privateSettings &&
+      process.platform === 'win32' &&
+      (await pathsArePrivate(
+        text === undefined ? [dirname(path)] : [dirname(path), path],
+      )) !== ACL_VERDICTS.PRIVATE
+    )
+      throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_UNREADABLE);
   } catch (error) {
     if (error instanceof PrivateFileError)
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_UNREADABLE);
     throw error;
   }
-  return text === undefined ? undefined : parseEnvironmentFile(text);
+  return text === undefined
+    ? undefined
+    : parseEnvironmentFile(text, undefined, privateSettings);
 }
