@@ -5,7 +5,8 @@ import {
   LOOPBACK_HOST_NAMES,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { chainForCaip2 } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 import {
   isReceiptUploadAppVersion,
@@ -59,14 +60,16 @@ function validCollectorUrl(value: string): string | undefined {
 // or a configured URL that is not https or loopback http).
 export function collectorUrl(
   environment: NodeJS.ProcessEnv,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  network: SolanaNetwork | undefined,
 ): string | undefined {
   const configured = environment[RECEIPT_UPLOADER.urlEnvironment];
   if (configured) return validCollectorUrl(configured);
-  return environment[RECEIPT_UPLOADER.releaseEnvironment]
+  return environment[RECEIPT_UPLOADER.releaseEnvironment] && network
     ? COLLECTOR_URLS[network]
     : undefined;
 }
+
+export const uploadNetwork = (caip2: string) => chainForCaip2(caip2)?.network;
 
 // The desktop app runs the shared buyer inside Electron; anything else is the CLI or the seller daemon.
 export function uploadClient(
@@ -102,13 +105,13 @@ export interface RoleUploaderOptions {
   role: P2PRole;
   signer: Signer;
   observations?: ObservationBuffer;
-  network?: SolanaNetwork;
+  caip2: string;
 }
 // Started uploader for this role, or undefined when uploading is off. The caller closes it on stop.
 export function startRoleUploader(
   options: RoleUploaderOptions,
 ): ReceiptUploader | undefined {
-  const url = collectorUrl(options.environment, options.network);
+  const url = collectorUrl(options.environment, uploadNetwork(options.caip2));
   if (!url) return undefined;
   const uploader = createReceiptUploader({
     store: options.store,
@@ -126,8 +129,9 @@ export function startRoleUploader(
 // An observation buffer when this process uploads, so telemetry events are kept only to be sent.
 export function uploadObservationBuffer(
   environment: NodeJS.ProcessEnv,
+  caip2: string,
 ): ObservationBuffer | undefined {
-  return collectorUrl(environment) &&
+  return collectorUrl(environment, uploadNetwork(caip2)) &&
     environment[RECEIPT_UPLOADER.observationsEnvironment] !==
       RECEIPT_UPLOADER.observationsOff
     ? createObservationBuffer()
