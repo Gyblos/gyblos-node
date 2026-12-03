@@ -34,7 +34,6 @@ import {
   keyReservation,
   parseCompletedKey,
   retireBuyerKeys,
-  type BuyerKeyRecord,
   type BuyerKeyReservation,
   type BuyerKeyState,
 } from './buyer-api-key-state';
