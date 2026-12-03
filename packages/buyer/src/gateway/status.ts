@@ -4,7 +4,13 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { readPrivateFile } from '@gyblos/runtime/private-file';
 
-import { GATEWAY_STARTUP_CODES, GATEWAY_STATE } from './constants';
+import type { GatewayKeyEvidenceSnapshot } from '../gateway-evidence';
+import {
+  GATEWAY_DIAGNOSTICS,
+  GATEWAY_LIMITS,
+  GATEWAY_STARTUP_CODES,
+  GATEWAY_STATE,
+} from './constants';
 import { BuyerGatewayStartupError } from './startup-error';
 
 export type BuyerGatewayStatus =
@@ -18,6 +24,7 @@ export type BuyerGatewayStatus =
       draining?: boolean;
       port: number;
       upstreamPort: number;
+      keys?: GatewayKeyEvidenceSnapshot;
     };
 
 const isPort = (value: unknown): value is number =>
@@ -35,8 +42,13 @@ function parseState(text: string) {
       isPort(value.port) &&
       'upstreamPort' in value &&
       isPort(value.upstreamPort)
-    )
+    ) {
+      const evidence = parseKeyEvidence(
+        'keys' in value ? value.keys : undefined,
+      );
+      if (evidence === null) return undefined;
       return {
+        ...(evidence ? { keys: evidence } : {}),
         snapshot:
           'instance' in value &&
           typeof value.instance === 'string' &&
@@ -70,10 +82,72 @@ function parseState(text: string) {
           ? { unidentified: true as const }
           : {}),
       };
+    }
   } catch {
     return undefined;
   }
   return undefined;
+}
+
+const validDateTime = (value: number) =>
+  !Number.isNaN(new Date(value).getTime());
+
+function evidenceNumber(row: object, name: string) {
+  const value = Object.getOwnPropertyDescriptor(row, name)?.value;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function parseKeyEvidence(value: unknown) {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = Object.entries(value);
+  if (entries.length > GATEWAY_LIMITS.keyEntries) return null;
+  const keys: GatewayKeyEvidenceSnapshot = {};
+  for (const [prefix, row] of entries) {
+    if (
+      prefix.length !== GATEWAY_DIAGNOSTICS.prefixChars ||
+      !/^[0-9a-f]+$/.test(prefix) ||
+      !row ||
+      typeof row !== 'object' ||
+      Array.isArray(row)
+    )
+      return null;
+    const accepted = evidenceNumber(row, 'accepted');
+    const buyerRefusals = evidenceNumber(row, 'buyerRefusals');
+    const gatewayRefusals = evidenceNumber(row, 'gatewayRefusals');
+    const rateRefusals = evidenceNumber(row, 'rateRefusals');
+    const concurrencyRefusals = evidenceNumber(row, 'concurrencyRefusals');
+    const peakInFlight = evidenceNumber(row, 'peakInFlight');
+    const firstSeen = evidenceNumber(row, 'firstSeen');
+    const lastSeen = evidenceNumber(row, 'lastSeen');
+    if (
+      accepted === undefined ||
+      buyerRefusals === undefined ||
+      gatewayRefusals === undefined ||
+      rateRefusals === undefined ||
+      concurrencyRefusals === undefined ||
+      peakInFlight === undefined ||
+      firstSeen === undefined ||
+      lastSeen === undefined ||
+      firstSeen > lastSeen ||
+      !validDateTime(firstSeen) ||
+      !validDateTime(lastSeen)
+    )
+      return null;
+    keys[prefix] = {
+      accepted,
+      buyerRefusals,
+      gatewayRefusals,
+      rateRefusals,
+      concurrencyRefusals,
+      peakInFlight,
+      firstSeen,
+      lastSeen,
+    };
+  }
+  return keys;
 }
 
 async function missingSnapshot(lock: string): Promise<BuyerGatewayStatus> {

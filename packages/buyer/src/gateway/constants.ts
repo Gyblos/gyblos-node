@@ -71,7 +71,7 @@ export const GATEWAY_PROBE = {
 
 export const GATEWAY_STATE = {
   version: 1,
-  maxBytes: 4096,
+  maxBytes: 16_384,
   statusMs: 2_000,
   pollMs: 250,
 } as const;
