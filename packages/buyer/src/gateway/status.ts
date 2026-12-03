@@ -128,7 +128,9 @@ function parseKeyEvidence(value: unknown) {
       peakInFlight === undefined ||
       firstSeen === undefined ||
       lastSeen === undefined ||
-      firstSeen > lastSeen
+      firstSeen > lastSeen ||
+      firstSeen > 8_640_000_000_000_000 ||
+      lastSeen > 8_640_000_000_000_000
     )
       return null;
     keys[prefix] = {

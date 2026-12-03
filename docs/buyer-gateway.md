@@ -351,12 +351,15 @@ whenever the desktop app or the docs show how to share one:
   after a client leaves ([T10](#threats-and-decisions)) are never stored.
   Diagnostics follow the existing local retention and never leave the machine.
 - **Process-local key evidence.** While it runs, the edge keeps bounded counters
-  for each digest prefix: accepted upstream responses, refusals by buyer or
-  gateway origin, rate and concurrency refusals, peak in-flight requests, and
-  first and last seen times. They are exposed only through the owner-only
-  `status` report. Because the edge never parses response bodies, buyer refusals
-  are counted by upstream status rather than exact `BUYER_KEY_*` body code. The
-  counters are not a request database and restart with the process.
+  for each digest prefix after the buyer has answered one of its requests with a
+  status other than 401: upstream responses below 400, upstream 4xx refusals,
+  refusals by gateway origin, rate and concurrency refusals, peak in-flight
+  requests, and first and last evidence times. Random keys that receive 401
+  create no lasting rows. They are exposed only through the owner-only `status`
+  report. Because the edge never parses response bodies, upstream outcomes are
+  counted by status class rather than exact `BUYER_KEY_*` body code; upstream
+  5xx failures are not buyer refusals. The counters are not a request database
+  and restart with the process.
 - The buyer behind the gateway is unchanged: its receipts, telemetry and
   diagnostics behave as for local clients and carry no prompts.
 

@@ -397,7 +397,9 @@ void test(
   'unproven random keys cannot evict evidence for a proven key',
   { timeout: 20_000 },
   async (t) => {
-    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-evidence-flood-'));
+    const directory = await mkdtemp(
+      join(tmpdir(), 'gateway-key-evidence-flood-'),
+    );
     const environment = { GYBLOS_HOME: directory };
     const upstream = await syntheticBuyer();
     const gateway = await startBuyerGateway({
@@ -451,7 +453,8 @@ void test(
     const deadline = performance.now() + 5_000;
     for (;;) {
       const status = await buyerGatewayStatus(environment);
-      const row = status.running === true ? status.keys?.[provenPrefix] : undefined;
+      const row =
+        status.running === true ? status.keys?.[provenPrefix] : undefined;
       if (row) {
         assert.equal(row.accepted, 2);
         assert.equal(row.buyerRefusals, 0);
@@ -487,7 +490,9 @@ void test(
     upstream.setHandler((_request, response) => {
       response
         .writeHead(503, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ error: { message: 'synthetic upstream failure' } }));
+        .end(
+          JSON.stringify({ error: { message: 'synthetic upstream failure' } }),
+        );
     });
     t.after(async () => {
       await gateway.close();
