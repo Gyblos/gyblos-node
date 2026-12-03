@@ -99,16 +99,16 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - `SegmentedBar`: one bar split by source with a text legend (the legend carries
   the values for assistive technology).
 - `FilterChips`: single-choice filter with counts; one Tab stop, arrow keys move.
-- `SegmentedControl`: one-of-N mode or view switch in a single pill track; one
+- `SegmentedControl`: one-of-N mode or view switch in a single track; one
   Tab stop, arrow keys move, and further segments join without layout changes.
-  Segments may carry a monochrome phosphor icon before the label.
-  `PreviewModeSwitch` uses it for the Solo/Crew shell modes (person glyph for
-  Solo, group glyph for Crew) in the top bar's leading cluster, immediately
-  after the sidebar toggle and navigation arrows. Its track, segments and
-  active state use exactly the network switch's border, radius, height and
-  fill language. With the mode switch present, the shell's narrow collapse
-  (centered title hidden, trailing actions uncapped) starts at 700 px instead
-  of the shipped 560 px, so both segments stay readable at the minimum width.
+  Segments may carry a monochrome phosphor icon, and `iconOnly` hides the
+  visible label: the name then surfaces through the shared anchored tooltip
+  on hover and focus while `aria-label` keeps the segment readable.
+  `PreviewModeSwitch` uses it icon-only for the Solo/Crew shell modes (person
+  glyph for Solo, group glyph for Crew) in the top bar's leading cluster,
+  immediately after the sidebar toggle and navigation arrows. Both the mode
+  switch and the network switch use the app's standard control radius with
+  nested segment corners, sharing border, height and fill language.
 
 The shell has exactly two modes. Solo holds chat, models, connections, usage
 and payments; Crew is one rich sharing screen plus the global Settings, and the
@@ -117,11 +117,14 @@ shows keys and their usage but is not a management console, and opening it
 never starts sharing.
 
 Without the conversation panel the rail's bare icons are unreadable, so Crew's
-navigation is a slim labeled list (icon plus destination name) that never
-collapses to icons: there is no panel width to reclaim. Solo keeps the icon
-rail and its collapse behavior. Crew screen notices follow the calm-notice
-discipline: supporting availability facts are small dotted lines, not stat
-values or emphasis boxes.
+navigation is a slim labeled rail: a small muted mode caption, then compact
+rows pairing icon plus destination name in the same vertical rhythm as Solo's
+nav rows, with Settings pinned to the bottom. Since Crew has no panel width
+to reclaim, the sidebar toggle hides the entire rail instead and the content
+takes the full width; Solo keeps the icon rail and its collapse behavior.
+Crew screen notices follow the calm-notice discipline: supporting availability
+facts are small dotted lines, not stat values or emphasis boxes.
+
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,

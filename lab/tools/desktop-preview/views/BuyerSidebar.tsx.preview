@@ -41,6 +41,7 @@ export function BuyerSidebar(props: Props) {
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
       <nav aria-label="Main navigation" className="preview-rail">
+        {crew && <h2 className="preview-rail-caption">Crew</h2>}
         {items.map((item) => rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined))}
         <span className="preview-rail-spacer" />
         {rail(UI_VIEW.SETTINGS, 'Settings', <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />)}

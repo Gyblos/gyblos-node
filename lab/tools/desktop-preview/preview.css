@@ -536,7 +536,7 @@ html .app.desktop-frame .pk-toast svg {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--panel);
 }
 html .app.desktop-frame .pk-segmented-control button {
@@ -547,7 +547,7 @@ html .app.desktop-frame .pk-segmented-control button {
   height: 22px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -574,9 +574,13 @@ html .app.desktop-frame .pk-segmented-control button svg {
 .desktop-frame .pk-mode-switch {
   flex: none;
 }
+html .app.desktop-frame .pk-mode-switch button {
+  min-width: 26px;
+  padding: 0 5px;
+}
 @media (max-width: 760px) {
   html .app.desktop-frame .pk-mode-switch button {
-    padding: 0 8px;
+    padding: 0 5px;
   }
 }
 @media (min-width: 561px) and (max-width: 700px) {
@@ -594,6 +598,12 @@ html .app.desktop-frame .pk-segmented-control button svg {
   gap: 20px;
   min-width: 0;
 }
+html[data-density] .app.desktop-frame .preview-network {
+  border-radius: var(--radius-control);
+}
+html[data-density] .app.desktop-frame .preview-network button {
+  border-radius: calc(var(--radius-control) - 2px);
+}
 .desktop-frame .preview-crew-note {
   display: flex;
   align-items: center;
@@ -601,7 +611,7 @@ html .app.desktop-frame .pk-segmented-control button svg {
   margin: 0;
 }
 html .app.desktop-frame[data-mode='crew'] {
-  --compact-navigation-width: 148px;
+  --compact-navigation-width: 118px;
 }
 html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
   grid-template-columns: minmax(0, 1fr);
@@ -609,24 +619,43 @@ html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
   width: auto;
 }
 html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
-  grid-template-columns: var(--compact-navigation-width) 0 minmax(0, 1fr);
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
+  width: 0;
+  min-width: 0;
+  visibility: hidden;
 }
 html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
   align-items: stretch;
-  padding-inline: var(--space-2);
+  gap: 2px;
+  padding: var(--space-2);
+}
+html .app.desktop-frame .preview-rail-caption {
+  margin: 0;
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
 }
 html .app.desktop-frame .preview-rail-item.preview-rail-labeled {
   display: flex;
   align-items: center;
   gap: 8px;
   width: auto;
+  height: 28px;
   padding: 0 8px;
   border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
+  color: var(--ink);
   font: inherit;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
+}
+html .app.desktop-frame .preview-rail-item.preview-rail-labeled:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 html .app.desktop-frame .preview-rail-labeled .preview-rail-label {
   min-width: 0;
@@ -634,7 +663,9 @@ html .app.desktop-frame .preview-rail-labeled .preview-rail-label {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html .app.desktop-frame .preview-rail-item.preview-rail-labeled[aria-current='page'] {
+html
+  .app.desktop-frame
+  .preview-rail-item.preview-rail-labeled[aria-current='page'] {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
   color: var(--ink);
 }

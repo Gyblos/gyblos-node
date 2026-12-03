@@ -158,4 +158,23 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(sidebar, /CREW_RAIL/);
   assert.match(sidebar, /usePreviewMode\(\)/);
+  assert.match(kit, /iconOnly/);
+  assert.match(kit, /useTooltip\(iconOnly \? option\.label : undefined\)/);
+  assert.match(kit, /className="pk-mode-switch"\s*\n\s*iconOnly/);
+  const css = await readFile('lab/tools/desktop-preview/preview.css', 'utf8');
+  assert.match(
+    css,
+    /\.pk-segmented-control \{[^}]*border-radius: var\(--radius-control\)/,
+    'the segmented control track uses the standard control radius',
+  );
+  assert.match(
+    css,
+    /\.desktop-frame \.preview-network \{[^}]*border-radius: var\(--radius-control\)/,
+    'the network switch override uses the standard control radius',
+  );
+  assert.match(
+    css,
+    /\.desktop-frame\[data-mode='crew'\]\.sidebar-collapsed \{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
+    'collapsing in crew mode hides the whole rail so content takes the full width',
+  );
 });
