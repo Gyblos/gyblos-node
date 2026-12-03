@@ -3,20 +3,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+
 import { addClaimant } from './support/identity-accounts';
 import { identityResolutionFixture as fixture } from './support/identity-resolution-fixture';
 
 void test('verified owner rotation advances policy state and prevents fallback when the newest claim disappears', async () => {
   const state = await fixture();
   try {
-    const { readRegistryIdentity, IDENTITY_RESOLUTION_SCOPE } =
+    const { readRegistryIdentity, identityResolutionScope } =
       await import('@gyblos/identity/resolution');
     const { evaluateIdentityPolicy, IDENTITY_POLICY_CODES: C } =
       await import('@gyblos/core/identity-policy');
     const input = {
       nodeId: state.nodeId,
       owner: state.owner,
-      scope: IDENTITY_RESOLUTION_SCOPE,
+      scope: identityResolutionScope(DEVNET_IDENTITY_REGISTRY),
     };
     const first = evaluateIdentityPolicy({
       ...input,
@@ -53,7 +55,7 @@ void test('verified owner rotation advances policy state and prevents fallback w
 void test('missing registry binding becomes a tombstone that survives explicit manual override and its removal', async () => {
   const state = await fixture();
   try {
-    const { readRegistryIdentity, IDENTITY_RESOLUTION_SCOPE } =
+    const { readRegistryIdentity, identityResolutionScope } =
       await import('@gyblos/identity/resolution');
     const {
       evaluateIdentityPolicy,
@@ -63,7 +65,7 @@ void test('missing registry binding becomes a tombstone that survives explicit m
     const input = {
       nodeId: state.nodeId,
       owner: state.owner,
-      scope: IDENTITY_RESOLUTION_SCOPE,
+      scope: identityResolutionScope(DEVNET_IDENTITY_REGISTRY),
     };
     const first = evaluateIdentityPolicy({
       ...input,

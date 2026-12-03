@@ -18,7 +18,7 @@ import {
   recordApiKeyPayment,
   reserveApiKey,
 } from './api-key-execution';
-import { ownedChat } from './chat-owned';
+import { ownedChat, paidChatMode } from './chat-owned';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
@@ -387,7 +387,7 @@ export async function startSessionQuoteRuntime(
             ),
         },
       ),
-      automatic: true,
+      ...paidChatMode(role.mint),
     }),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),

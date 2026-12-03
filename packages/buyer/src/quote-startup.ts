@@ -8,7 +8,7 @@ import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
-import { ownedChat } from './chat-owned';
+import { ownedChat, paidChatMode } from './chat-owned';
 import { PAID_BUYER, PAID_BUYER_CODES, PAID_BUYER_HTTP_MS } from './constants';
 import { executeSelectedBuyerFree } from './free-execution';
 import { selectWinner, type FreeSelectionOptions } from './free-selection';
@@ -179,7 +179,7 @@ async function startQuoteRuntime(
         url,
         token,
       ),
-      automatic: true,
+      ...paidChatMode(context.role.mint),
     }),
     drain: () => drain(state),
     close: async () => {
