@@ -70,7 +70,14 @@ export function gatewayKeyEvidence(now = () => Date.now()) {
       current.peakInFlight = Math.max(current.peakInFlight, active);
     },
     upstream(digest: string, status: number) {
-      if (status === HTTP_STATUS.unauthorized) return;
+      const prefix = prefixOf(digest);
+      if (status === HTTP_STATUS.unauthorized) {
+        const current = rows.get(prefix);
+        if (!current) return;
+        current.lastSeen = now();
+        current.buyerRefusals += 1;
+        return;
+      }
       const current = row(digest);
       if (status < HTTP_STATUS.badRequest) current.accepted += 1;
       else if (status < HTTP_STATUS.internalServerError)

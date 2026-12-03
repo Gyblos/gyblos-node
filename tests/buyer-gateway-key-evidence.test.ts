@@ -145,7 +145,7 @@ void test(
     const deadline = performance.now() + 5_000;
     for (;;) {
       const status = await buyerGatewayStatus({
-        environment: { GYBLOS_HOME: directory },
+        GYBLOS_HOME: directory,
       });
       const row =
         status.running === true ? status.keys?.[provenPrefix] : undefined;
