@@ -4,8 +4,9 @@ import { NETWORK_LABELS } from './network-model';
 import { recordNetwork } from './network/model';
 
 const NETWORK_STATUS = {
-  [SOLANA_NETWORKS.DEVNET]: 'Testnet · test funds only',
-  [SOLANA_NETWORKS.MAINNET]: 'Mainnet',
+  [SOLANA_NETWORKS.DEVNET]:
+    NETWORK_LABELS[SOLANA_NETWORKS.DEVNET] + ' · test funds only',
+  [SOLANA_NETWORKS.MAINNET]: NETWORK_LABELS[SOLANA_NETWORKS.MAINNET],
 } as const satisfies Record<SolanaNetwork, string>;
 const NETWORK_FOCUS_STEP: Readonly<Record<string, number>> = {
   ArrowLeft: -1,

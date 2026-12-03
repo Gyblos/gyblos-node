@@ -36,6 +36,7 @@ import {
   recoveryPolling,
   recoveryRowLine,
   recoverySolNeeded,
+  recoverySolNotice,
 } from '@gyblos/desktop/recovery-view';
 import { WALLET_STATUS } from '@gyblos/desktop/wallet';
 
@@ -312,5 +313,28 @@ void test('the SOL top-up shows the address only for a backed-up wallet that mat
       address: other,
     }),
     RECOVERY_FUNDING.UNAVAILABLE,
+  );
+  assert.equal(
+    recoveryFundingStep(mainnetFunding, undefined, false, ready),
+    RECOVERY_FUNDING.ADDRESS,
+  );
+});
+
+void test('the SOL notice asks for SOL on the funding network only when the address or back-up step shows', () => {
+  const short = { ...gone, solLamports: '0' };
+  const ask = /Send a little/;
+  for (const step of [RECOVERY_FUNDING.LOADING, RECOVERY_FUNDING.UNAVAILABLE])
+    assert.doesNotMatch(recoverySolNotice(short, '10000', step, MAINNET), ask);
+  assert.match(
+    recoverySolNotice(short, '10000', RECOVERY_FUNDING.ADDRESS, MAINNET),
+    /Send a little real SOL on Solana mainnet to this wallet first\.$/,
+  );
+  assert.match(
+    recoverySolNotice(short, '10000', RECOVERY_FUNDING.BACKUP, DEVNET),
+    /Send a little devnet SOL to this wallet first\.$/,
+  );
+  assert.match(
+    recoverySolNotice(short, null, RECOVERY_FUNDING.ADDRESS, MAINNET),
+    /^Could not check this wallet’s SOL\./,
   );
 });

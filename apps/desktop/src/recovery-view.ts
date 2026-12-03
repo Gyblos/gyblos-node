@@ -1,4 +1,5 @@
 import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
+import { MAINNET } from '@gyblos/config/network';
 
 import { RESPONSE_METRICS } from './constants';
 import { fundingAmount, type BuyerFunding } from './funding/model';
@@ -6,6 +7,7 @@ import {
   RECOVERY_STATE,
   recoveryMinutesLeft,
   recoverySolShortfall,
+  solAmount,
   type RecoveryChannel,
 } from './recovery-model';
 import { fundingAllowed, type WalletSummary } from './wallet/model';
@@ -54,11 +56,37 @@ export function recoveryFundingStep(
   loading: boolean,
   wallet: WalletSummary,
 ) {
-  if (!funding || funding.payer !== payer)
+  if (!funding || (payer && funding.payer !== payer))
     return loading ? RECOVERY_FUNDING.LOADING : RECOVERY_FUNDING.UNAVAILABLE;
   return fundingAllowed(wallet, funding.payer)
     ? RECOVERY_FUNDING.ADDRESS
     : RECOVERY_FUNDING.BACKUP;
+}
+export function recoverySolNotice(
+  channel: RecoveryChannel,
+  shortfall: string | null,
+  step: (typeof RECOVERY_FUNDING)[keyof typeof RECOVERY_FUNDING],
+  network: string,
+) {
+  const fee = solAmount(channel.feeLamports);
+  const need =
+    shortfall === null
+      ? 'Could not check this wallet’s SOL. Recovery needs about ' +
+        fee +
+        ' for network fees.'
+      : 'Recovery needs about ' +
+        fee +
+        ' for network fees, and this wallet has ' +
+        solAmount(channel.solLamports ?? '0') +
+        '.';
+  if (step !== RECOVERY_FUNDING.ADDRESS && step !== RECOVERY_FUNDING.BACKUP)
+    return need;
+  return (
+    need +
+    ' Send a little ' +
+    (network === MAINNET ? 'real SOL on Solana mainnet' : 'devnet SOL') +
+    ' to this wallet first.'
+  );
 }
 export function recoveryPolling(channels: readonly RecoveryChannel[]) {
   return channels.some(

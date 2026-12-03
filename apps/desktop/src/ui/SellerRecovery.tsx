@@ -1,8 +1,6 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { MAINNET } from '@gyblos/config/network';
-
 import { fundingAmount } from '../funding/model';
 import {
   RECOVERY_STATE,
@@ -19,6 +17,7 @@ import {
   recoveryNotice,
   recoveryRowLine,
   recoverySolNeeded,
+  recoverySolNotice,
   recoveryStartable,
   recoveryView,
 } from '../recovery-view';
@@ -237,21 +236,10 @@ function SolNeeded({
 }) {
   const { funding, loading } = useBuyerFunding(payer);
   const step = recoveryFundingStep(funding, payer, loading, useDesktopWallet());
-  const sol =
-    funding?.network === MAINNET ? 'real SOL on Solana mainnet' : 'devnet SOL';
   return (
     <>
       <Notice>
-        {(shortfall === null
-          ? 'Could not check this wallet’s SOL. Recovery needs about ' +
-            solAmount(channel.feeLamports) +
-            ' for network fees.'
-          : 'Recovery needs about ' +
-            solAmount(channel.feeLamports) +
-            ' for network fees, and this wallet has ' +
-            solAmount(channel.solLamports ?? '0') +
-            '.') +
-          (funding ? ' Send a little ' + sol + ' to this wallet first.' : '')}
+        {recoverySolNotice(channel, shortfall, step, funding?.network ?? '')}
       </Notice>
       {step === RECOVERY_FUNDING.LOADING && <p>Checking the buyer wallet…</p>}
       {step === RECOVERY_FUNDING.UNAVAILABLE && (

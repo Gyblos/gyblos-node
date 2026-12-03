@@ -214,7 +214,7 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
 - The budget covers desktop Chat only, not other clients or agents that use the
   same buyer or wallet.
 - Receipts are recorded only after the buyer's chain verification. Their
-  abbreviated signatures open the Solana explorer for the selected network
+  abbreviated signatures open the Solana explorer on the receipt's network
   through a main-frame host action; the renderer cannot supply an explorer URL.
 
 ## Local history
