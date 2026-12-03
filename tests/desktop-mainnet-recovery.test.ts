@@ -170,6 +170,7 @@ void test('the runner records the intent before each step and schedules the next
     },
     now: () => NOW,
     schedule: (at) => scheduled.push(at),
+    cancel: () => {},
     report: () => assert.fail('A completed step reports nothing'),
   });
   assert.equal(await runner.run(channelId, payer), true);
@@ -212,6 +213,7 @@ void test('a refused first step clears its intent and an unreadable one waits wi
     step: async () => result,
     now: () => NOW,
     schedule: (at) => scheduled.push(at),
+    cancel: () => {},
     report: (code) => reported.push(code),
   });
   await runner.run(channelId, payer);

@@ -56,6 +56,7 @@ async function rig(held?: RecoveryIntents, live = [channelId]) {
   const scheduled: number[] = [];
   const reported: RecoveryCode[] = [];
   const steps: unknown[] = [];
+  const cancelled: string[] = [];
   const runner = recoveryRunner({
     intents,
     async step() {
@@ -65,9 +66,10 @@ async function rig(held?: RecoveryIntents, live = [channelId]) {
     },
     now: () => NOW,
     schedule: (at) => scheduled.push(at - NOW),
+    cancel: (id) => cancelled.push(id),
     report: (code) => reported.push(code),
   });
-  return { home, intents, scheduled, reported, steps, runner };
+  return { home, intents, scheduled, reported, steps, cancelled, runner };
 }
 function source() {
   return {
@@ -171,6 +173,29 @@ void test('a refused, empty or failed step is not resumed after a restart, and o
   }
 });
 
+void test('a timer queued before a halt or a finish does not run the step again', async () => {
+  for (const outcome of [
+    { step: WITHDRAW_STEPS.REFUSED, retryAfterSeconds: null },
+    null,
+    { step: WITHDRAW_STEPS.FAILED, retryAfterSeconds: null },
+    { step: WITHDRAW_STEPS.NOTHING, retryAfterSeconds: null },
+  ]) {
+    const run = await rig({ [channelId]: started });
+    run.steps.push(new Error(CANARY), outcome, outcome);
+    assert.equal(await run.runner.run(channelId, payer, true), true);
+    assert.deepEqual(run.scheduled, [30_000]);
+    assert.equal(await run.runner.run(channelId, payer), true);
+    assert.deepEqual(run.cancelled, [channelId]);
+    assert.equal(await run.runner.run(channelId, payer, true), true);
+    assert.equal(run.steps.length, 1);
+  }
+  const fresh = await rig();
+  fresh.steps.push({ step: WITHDRAW_STEPS.WAITING, retryAfterSeconds: 9 });
+  await fresh.runner.run(channelId, payer, true);
+  assert.deepEqual(await fresh.intents.read(), {});
+  assert.equal(fresh.steps.length, 1);
+});
+
 void test('the fee counts the close transaction until the close was actually requested', async () => {
   const run = await rig();
   const fee = async () =>
@@ -261,6 +286,7 @@ void test('recovery diagnostics carry only fixed codes, and a failing sink never
       },
       now: () => NOW,
       schedule: (at) => scheduled.push(at - NOW),
+      cancel: () => {},
       report: (code) =>
         report(RECOVERY_PHASES.STEP, code, RECOVERY_CODE_LEVELS[code]),
     });

@@ -57,6 +57,10 @@ function recoverySchedule(
     step: (channelId, payer) => options.step(channelId, payer),
     now: Date.now,
     schedule,
+    cancel(channelId) {
+      clearTimeout(timers.get(channelId));
+      timers.delete(channelId);
+    },
     report: (code) => report(RECOVERY_PHASES.STEP, code),
   });
   function schedule(at: number, channelId: string) {
@@ -67,7 +71,7 @@ function recoverySchedule(
         timers.delete(channelId);
         const payer = options.policy()?.payer;
         if (!payer) return schedule(retryAt(), channelId);
-        void runner.run(channelId, payer).then((started) => {
+        void runner.run(channelId, payer, true).then((started) => {
           if (!started) schedule(retryAt(), channelId);
         });
       },

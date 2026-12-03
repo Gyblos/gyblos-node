@@ -100,6 +100,7 @@ interface RunnerPorts {
   step(channelId: string, payer: string): Promise<unknown>;
   now(): number;
   schedule(at: number, channelId: string): void;
+  cancel(channelId: string): void;
   report(code: RecoveryCode): void;
 }
 function retries(ports: RunnerPorts) {
@@ -141,9 +142,9 @@ function retries(ports: RunnerPorts) {
 export function recoveryRunner(ports: RunnerPorts) {
   let running = false;
   const { backoff, failed, clear } = retries(ports);
-  async function attempt(channelId: string, payer: string) {
+  async function attempt(channelId: string, payer: string, timed: boolean) {
     const stored = (await ports.intents.read())[channelId];
-    if (stored?.done) return;
+    if (stored?.done || (timed && (!stored || stored.halted))) return;
     const { halted: _halted, ...held } = stored ?? {};
     const intent = stored ? { ...held, startedAt: stored.startedAt } : null;
     const current = intent ?? { startedAt: ports.now() };
@@ -158,6 +159,7 @@ export function recoveryRunner(ports: RunnerPorts) {
     const result = parseRecoveryStep(value);
     if (result?.step === WITHDRAW_STEPS.REFUSED) {
       ports.report(RECOVERY_CODES.REFUSED);
+      ports.cancel(channelId);
       return ports.intents.update(
         channelId,
         intent && { ...intent, halted: true },
@@ -167,6 +169,7 @@ export function recoveryRunner(ports: RunnerPorts) {
       ports.report(
         value === null ? RECOVERY_CODES.NO_RESULT : RECOVERY_CODES.UNREADABLE,
       );
+      ports.cancel(channelId);
       return ports.intents.update(channelId, {
         ...current,
         readyAt: later(ports.now(), DESKTOP_RECOVERY.RETRY_SECONDS),
@@ -180,15 +183,16 @@ export function recoveryRunner(ports: RunnerPorts) {
       failedStep ? { ...next, halted: true } : next,
     );
     if (failedStep) ports.report(RECOVERY_CODES.WITHDRAW_FAILED);
+    if (failedStep || next.done) ports.cancel(channelId);
     else if (next.readyAt !== undefined)
       ports.schedule(next.readyAt, channelId);
   }
   return {
-    async run(channelId: string, payer: string) {
+    async run(channelId: string, payer: string, timed = false) {
       if (running) return false;
       running = true;
       try {
-        await attempt(channelId, payer);
+        await attempt(channelId, payer, timed);
       } catch {
         ports.report(RECOVERY_CODES.STATE_FAILED);
         backoff(channelId);
