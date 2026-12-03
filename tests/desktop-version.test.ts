@@ -45,3 +45,24 @@ void test('desktop version answer reaches only the owning window main frame with
     null,
   );
 });
+void test('desktop version answers the app version only in a packaged build and never from a destroyed window', () => {
+  const contents = {};
+  const frame = {};
+  const owner = { contents, mainFrame: () => frame, destroyed: () => false };
+  const packaged = createDesktopVersion(owner, true, '0.1.0-beta.15');
+  assert.equal(
+    packaged.read({ sender: contents, senderFrame: frame }, []),
+    '0.1.0-beta.15',
+  );
+  const source = createDesktopVersion(owner, false, '45.5.0');
+  assert.equal(source.read({ sender: contents, senderFrame: frame }, []), null);
+  const destroyed = createDesktopVersion(
+    { contents, mainFrame: () => frame, destroyed: () => true },
+    true,
+    '0.1.0-beta.15',
+  );
+  assert.equal(
+    destroyed.read({ sender: contents, senderFrame: frame }, []),
+    null,
+  );
+});
