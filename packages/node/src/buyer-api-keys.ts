@@ -129,7 +129,9 @@ export class BuyerApiKeys {
       keys: this.state.keys.map(({ digest: _digest, ...key }) =>
         structuredClone(key),
       ),
-      retired: structuredClone(this.state.retired),
+      ...(this.state.retired.count
+        ? { retired: structuredClone(this.state.retired) }
+        : {}),
       blocked:
         this.closed ||
         this.failed ||

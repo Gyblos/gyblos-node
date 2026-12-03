@@ -59,6 +59,7 @@ export function isBuyerSessionConfigFailure(
 // Delegated credentials are distinct from the buyer's private operator credential.
 export const BUYER_API_KEYS = {
   VERSION: 1,
+  LEDGER_VERSION: 2,
   PATH: '/v1/gyblos/api-keys',
   TOKEN_PREFIX: 'gyb_',
   TOKEN_BYTES: 32,

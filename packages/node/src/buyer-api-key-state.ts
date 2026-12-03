@@ -28,7 +28,7 @@ export interface BuyerKeyReservation {
   executionDigest?: string;
 }
 export interface BuyerKeyState {
-  version: typeof BUYER_API_KEYS.VERSION;
+  version: typeof BUYER_API_KEYS.LEDGER_VERSION;
   scope: BuyerKeyScope;
   keys: BuyerKeyRecord[];
   pending: BuyerKeyReservation[];
@@ -110,7 +110,7 @@ export function buyerKeyState(
 ): BuyerKeyState {
   if (text === undefined)
     return {
-      version: BUYER_API_KEYS.VERSION,
+      version: BUYER_API_KEYS.LEDGER_VERSION,
       scope,
       keys: [],
       pending: [],
@@ -118,18 +118,22 @@ export function buyerKeyState(
     };
   try {
     const value: unknown = JSON.parse(text);
-    const hasRetired =
-      !!value && typeof value === 'object' && Object.hasOwn(value, 'retired');
+    const rawVersion =
+      value && typeof value === 'object' && 'version' in value
+        ? value.version
+        : undefined;
+    const legacy = rawVersion === BUYER_API_KEYS.VERSION;
+    const current = rawVersion === BUYER_API_KEYS.LEDGER_VERSION;
+    if (!legacy && !current) return buyerKeyFail();
     const row = keyObject(value, [
       'version',
       'scope',
       'keys',
       'pending',
-      ...(hasRetired ? ['retired'] : []),
+      ...(current ? ['retired'] : []),
     ]);
     const savedScope = parseBuyerKeyScope(row.scope);
     if (
-      row.version !== BUYER_API_KEYS.VERSION ||
       savedScope.network !== scope.network ||
       savedScope.mint !== scope.mint ||
       savedScope.payer !== scope.payer ||
@@ -157,18 +161,18 @@ export function buyerKeyState(
       )
         return buyerKeyFail();
     if (
-      hasRetired &&
+      current &&
       keys.some(
         (key) => key.revoked && !pending.some((item) => item.keyId === key.id),
       )
     )
       return buyerKeyFail();
     return retireBuyerKeys({
-      version: row.version,
+      version: BUYER_API_KEYS.LEDGER_VERSION,
       scope: savedScope,
       keys,
       pending,
-      retired: hasRetired
+      retired: current
         ? parseBuyerApiKeyRetirement(row.retired)
         : emptyBuyerKeyRetirement(),
     });

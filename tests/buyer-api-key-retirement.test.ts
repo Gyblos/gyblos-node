@@ -79,13 +79,7 @@ void test('a revoked key with an unresolved reservation retires only after exact
   let snapshot = await keys.snapshot();
   assert.equal(snapshot.keys.length, 1);
   assert.equal(snapshot.keys[0]?.id, created.id);
-  assert.deepEqual(snapshot.retired, {
-    count: 0,
-    limitAtomic: '0',
-    spentAtomic: '0',
-    settledAtomic: '0',
-    approvedAtomic: '0',
-  });
+  assert.equal(snapshot.retired, undefined);
   await operation.complete('30', BUYER_KEY_CHARGE.APPROVED);
   snapshot = await keys.snapshot();
   assert.equal(snapshot.keys.length, 0);
@@ -121,7 +115,7 @@ void test('legacy ledgers migrate revoked settled keys and inconsistent aggregat
   await keys.close();
   const tampered = storage(
     JSON.stringify({
-      version: BUYER_API_KEYS.VERSION,
+      version: BUYER_API_KEYS.LEDGER_VERSION,
       scope,
       keys: [],
       pending: [],
@@ -143,7 +137,7 @@ void test('legacy ledgers migrate revoked settled keys and inconsistent aggregat
 void test('a ledger with an aggregate and a retirement-eligible key fails closed', async () => {
   const mixed = storage(
     JSON.stringify({
-      version: BUYER_API_KEYS.VERSION,
+      version: BUYER_API_KEYS.LEDGER_VERSION,
       scope,
       keys: [record('00000000-0000-4000-8000-000000000001', '100', '30', true)],
       pending: [],
