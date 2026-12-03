@@ -17,7 +17,7 @@ import {
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
-void test('a retired generation is neither listed nor withdrawn, and only its replacement is shown as open', async (t) => {
+void test('a retired generation is withdrawn without touching its replacement', async (t) => {
   const rig = await batchRecoveryRig(t);
   const home = { GYBLOS_HOME: rig.financial.root };
   const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
@@ -53,21 +53,19 @@ void test('a retired generation is neither listed nor withdrawn, and only its re
     [[current.channelId, true]],
   );
   const sends = rig.financial.vm.sends();
-  assert.equal(
-    await withdrawBuyerChannel({
-      environment: home,
-      payer: rig.options.payer,
-      rpcUrl: rig.options.rpcUrl,
-      rpc: rig.options.rpc,
-      now: rig.options.now,
-      sleep: rig.options.sleep,
-      policy: {
-        network: rig.financial.terms.network,
-        mint: rig.financial.terms.mint,
-      },
-      channelId: retired.channelId,
-    }),
-    null,
-  );
-  assert.equal(rig.financial.vm.sends(), sends);
+  const result = await withdrawBuyerChannel({
+    environment: home,
+    payer: rig.options.payer,
+    rpcUrl: rig.options.rpcUrl,
+    rpc: rig.options.rpc,
+    now: rig.options.now,
+    sleep: rig.options.sleep,
+    policy: {
+      network: rig.financial.terms.network,
+      mint: rig.financial.terms.mint,
+    },
+    channelId: retired.channelId,
+  });
+  assert.equal(result?.channelId, retired.channelId);
+  assert.ok(rig.financial.vm.sends() > sends);
 });
