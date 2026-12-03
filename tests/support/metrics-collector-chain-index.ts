@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { base58Encode } from '@gyblos/metrics-collector/chain/base58';
 import { decodeTransaction } from '@gyblos/metrics-collector/chain/decode';
 
+import { DEVNET_CHAIN } from './metrics-collector';
 import {
   PROGRAM,
   withSignature,
@@ -23,7 +24,8 @@ export const OPEN = fixture('open');
 export const SETTLE = fixture('seal-distribute');
 export const RECLAIM = fixture('reclaim');
 export const CHANNEL = 'EVQfRwtXxHj13yGVrbU8DnPLbvC1pNe2qxpMMZ3pR3jN';
-export const signatureOf = (tx: unknown) => decodeTransaction(tx).signature;
+export const signatureOf = (tx: unknown) =>
+  decodeTransaction(tx, DEVNET_CHAIN.channelProgram).signature;
 export const real = (tx: unknown) => withSignature(signatureOf(tx), tx);
 // The real lifecycle, newest first: an open with a Gyblos memo, a seal with distribute, a reclaim.
 export const lifecycle = () => [real(RECLAIM), real(SETTLE), real(OPEN)];

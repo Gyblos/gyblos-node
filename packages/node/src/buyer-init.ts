@@ -2,12 +2,9 @@
 // Existing settings and role state are never replaced; no network, inference or payment is started.
 import { lstat } from 'node:fs/promises';
 
-import {
-  DEVNET_USDC,
-  ROLE_FILES,
-  rolePathIn,
-  type HomeEnvironment,
-} from '@gyblos/config';
+import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,
@@ -20,6 +17,7 @@ import { BUYER_INIT_CODES, BUYER_SELECTION_FILE } from './buyer-init-constants';
 import { buildBuyerInit, BuyerInitError } from './buyer-init-plan';
 import { assertRoleHome } from './home';
 import { parseRoleConfig, type RoleConfig } from './roles';
+import type { GenesisReader } from './seller-chain';
 
 export {
   buildBuyerInit,
@@ -49,7 +47,9 @@ export async function checkBuyerInit(environment: HomeEnvironment) {
 
 export interface BuyerInitOptions {
   environment: HomeEnvironment;
+  network?: SolanaNetwork;
   signal?: AbortSignal;
+  genesis?: GenesisReader;
   prepareRole(): Promise<RoleConfig>;
 }
 async function selectionExists(path: string) {
@@ -65,12 +65,23 @@ async function requireNewFile(path: string) {
   if (await selectionExists(path))
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
 }
+export async function checkBuyerRpc(
+  rpcUrl: string,
+  network: SolanaNetwork,
+  genesis: GenesisReader,
+) {
+  if (
+    (await genesis(rpcUrl).catch(() => undefined)) !==
+    solanaChain(network).genesis
+  )
+    throw new BuyerInitError(BUYER_INIT_CODES.NETWORK);
+}
 export async function initializeBuyer(
   input: unknown,
   options: BuyerInitOptions,
 ): Promise<{ path: string; buyer: string; nodeId: string }> {
-  const plan = buildBuyerInit(input);
-  const { environment } = options;
+  const { environment, network = SOLANA_NETWORKS.DEVNET } = options;
+  const plan = buildBuyerInit(input, network);
   try {
     options.signal?.throwIfAborted();
     await assertRoleHome(P2P_ROLES.BUYER, environment);
@@ -88,8 +99,14 @@ export async function initializeBuyer(
       options.signal?.throwIfAborted();
       const role = parseRoleConfig(await options.prepareRole());
       options.signal?.throwIfAborted();
-      if (role.role !== P2P_ROLES.BUYER || role.mint !== DEVNET_USDC)
+      if (
+        role.role !== P2P_ROLES.BUYER ||
+        role.mint !== solanaChain(network).usdc
+      )
         throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
+      if (options.genesis)
+        await checkBuyerRpc(role.rpcUrl, network, options.genesis);
+      options.signal?.throwIfAborted();
       await lock.verify();
       options.signal?.throwIfAborted();
       await writePrivateFile(

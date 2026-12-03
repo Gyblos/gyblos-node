@@ -3,15 +3,20 @@ import { COLLECTOR_LIMITERS } from '@gyblos/metrics-collector/constants';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { COLLECTOR_ORIGIN, fakeLimiter } from './metrics-collector';
+import {
+  COLLECTOR_ORIGIN,
+  DEVNET_CHAIN,
+  fakeLimiter,
+} from './metrics-collector';
 import type { SqliteD1 } from './metrics-collector-d1';
 
 export const MINUTE = 60_000;
 
 export function windowCollector(database: SqliteD1, now: number) {
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: Object.fromEntries(
       Object.values(COLLECTOR_LIMITERS).map((key) => [key, fakeLimiter()]),
     ),

@@ -10,6 +10,8 @@ import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { decodeTransaction } from '@gyblos/metrics-collector/chain/decode';
 import { PAYMENT_BINDING } from '@gyblos/protocol/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
+
 interface SweepFixture {
   network: string;
   mint: string;
@@ -227,7 +229,10 @@ void test('the curated pair matches the raw finalized devnet transactions', asyn
   assert.equal(rawSlot('open'), fixture.open.slot);
   assert.equal(rawSlot('seal-distribute'), fixture.settle.slot);
   assert.ok(fixture.open.slot < fixture.settle.slot);
-  const open = decodeTransaction(rawFixture('open'));
+  const open = decodeTransaction(
+    rawFixture('open'),
+    DEVNET_CHAIN.channelProgram,
+  );
   assert.equal(open.undecodable, 0);
   const [openInstruction] = open.instructions;
   assert.equal(open.signature, fixture.open.signature);
@@ -243,7 +248,7 @@ void test('the curated pair matches the raw finalized devnet transactions', asyn
     openInstruction?.recipients,
     fixture.recipients.map((r) => ({ owner: r.owner, bps: r.bps })),
   );
-  const settle = decodeTransaction(rawSettle);
+  const settle = decodeTransaction(rawSettle, DEVNET_CHAIN.channelProgram);
   assert.equal(settle.undecodable, 0);
   assert.equal(settle.signature, fixture.settle.signature);
   const kinds = settle.instructions.map((entry) => entry.kind);

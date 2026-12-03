@@ -1,9 +1,10 @@
 # Known limitations
 
-Gyblos Node is experimental and not audited. It runs on devnet; mainnet is
-accepted in configuration for a seller pilot that is not open yet. This page
-lists what it does **not** do or has not proven. Use isolated, generated devnet
-keys only; never import mainnet keys.
+Gyblos Node is experimental and not audited. It runs on devnet. A mainnet pilot
+opens on 2026-12-09 for approved sellers, with at most 1 USDC per payment
+channel, and `gyblos buyer` can be set up for mainnet. This page lists what it
+does **not** do or has not proven. Use isolated, generated devnet keys only;
+never import mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 
@@ -15,9 +16,9 @@ Each bullet states one limit and its effect. The linked page owns the details.
 - Docker NAT-direct connections did not pass the lab check. A relay session with
   inbound UDP blocked did complete paid calls. Hotspot/CGNAT, wider NAT coverage
   and a direct-to-relay switch during a session are untested.
-- Mainnet buyers, MPP, mobile apps, reputation, penalties and decentralized
-  seller discovery are not implemented. The mainnet discovery index is
-  implemented but not deployed until the mainnet pilot opens.
+- Mainnet buyers in the desktop app, MPP, mobile apps, reputation, penalties and
+  decentralized seller discovery are not implemented. The mainnet discovery
+  index is implemented but not deployed until the mainnet pilot opens.
 
 ## Payments and recovery
 
@@ -37,6 +38,9 @@ For seller fees and channel closure, see
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.
+- When a seller is gone, nothing recovers its channels automatically. The buyer
+  runs `gyblos buyer withdraw` (on devnet or mainnet), which signs with the
+  buyer wallet and pays the fees; see [recovery.md](recovery.md).
 
 **Local state**
 
@@ -72,6 +76,18 @@ For seller fees and channel closure, see
   uncertain authorization stops it. See
   [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
+- A channel that its seller settled early is retired, not reused
+  ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A
+  pinned seller that refuses a new channel stays refused until it closes the old
+  one, and with several channels its seller can't be used again. A seller that
+  settled early isn't used again once the buyer has moved on, or once its one
+  replacement channel also settles early, including after a restart. Each such
+  seller can lock at most two deposits, within the journal's 16-generation limit
+  and the wallet balance. The retired deposit is recovered only by the seller's
+  close: a seller that never closes keeps it locked, and the buyer doesn't
+  credit that refund back to its spending authority yet. Proving partial
+  settlements so the same channel can be reused is not supported. The devnet
+  withdrawal command recovers only the current channel, never a retired one.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop

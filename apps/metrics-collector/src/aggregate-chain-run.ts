@@ -14,7 +14,7 @@ import {
   txJoin,
   type BatchItem,
 } from './aggregate-chain-sql';
-import { AGG_STATE_ID, AGGREGATES } from './constants';
+import { AGG_STATE_ID, AGGREGATES, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import { dayBounds } from './days';
 import {
@@ -122,6 +122,7 @@ export interface ChainAggregationResult {
 export async function runChainAggregation(
   database: CollectorDatabase,
   now: number,
+  chain: CollectorChain,
 ): Promise<ChainAggregationResult> {
   const result: ChainAggregationResult = {
     days: [],
@@ -149,7 +150,7 @@ export async function runChainAggregation(
           .delete(aggChainDirtyDays)
           .where(eq(aggChainDirtyDays.day, day));
       else {
-        await database.batch(chainDayBatch(database, bounds, now));
+        await database.batch(chainDayBatch(database, bounds, now, chain));
         result.days.push(day);
       }
     } catch {
