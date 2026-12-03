@@ -9,7 +9,6 @@ import { ChatController } from '@gyblos/desktop/chat-controller';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { buildBuyerInit, buyerInitDefaults } from '@gyblos/node/buyer-init';
@@ -20,6 +19,7 @@ import {
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { latch, tick } from './support/desktop-stream';
 
 void test('desktop HTTP streaming shows a partial, stops the original execution and can send a new free turn', async () => {
@@ -74,7 +74,7 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
       },
     },
   );
-  const client = new X402Client(budget);
+  const client = devnetClient(budget);
   const chat = new ChatController('conversation');
   const model = {
     id: 'synthetic',
@@ -223,7 +223,7 @@ void test('the desktop sends the selected seller to the authenticated channel ro
       },
     },
   );
-  const client = new X402Client(ledger);
+  const client = devnetClient(ledger);
   try {
     await client.connect(host.url, token);
     assert.equal((await ledger.summary()).active, false);
@@ -330,7 +330,7 @@ void test('a free-only owner request clamps its quote policy while ordinary infe
     read: async () => undefined,
     write: async () => {},
   });
-  const client = new X402Client(ledger);
+  const client = devnetClient(ledger);
   try {
     await client.connect(host.url, token);
     await client.send(

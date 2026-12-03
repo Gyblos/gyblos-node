@@ -52,7 +52,8 @@ and choose **Save Auto settings**.
 1. In the app, open **Connections**. If it asks you to connect your buyer, choose **Open Usage & payments** and
    start it there.
 2. Choose **Create your first API key** or **New API key**, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
-   The limit is the total this key may spend, in devnet USDC. It never resets and can't be raised later.
+   The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
+   USDC on Mainnet. It never resets and can't be raised later.
    A limit of `0` allows free models only.
 3. Choose **Copy API key** and **Copy Base URL**. The app keeps the key hidden on screen; paste it
    straight into your tool.
@@ -190,7 +191,7 @@ console.log(message.content[0].text);
 | OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming         |
 | `GET /v1/models`                                                     | Yes, every model the app can use         |
 | Free offers                                                          | Yes                                      |
-| Priced offers (devnet USDC)                                          | Yes, within the key's spend limit        |
+| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit        |
 | Tools (function calling), both formats, whole answers and streaming  | Yes, on free offers; see [Tools](#tools) |
 | Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
 | Images, structured output, several answers per request               | No: refused with a 400 error             |

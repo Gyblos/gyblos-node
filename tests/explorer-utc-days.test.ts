@@ -4,6 +4,7 @@ import test, { afterEach, mock } from 'node:test';
 import * as chainStats from '@gyblos/explorer/chain-stats';
 import * as collector from '@gyblos/explorer/collector';
 import { parseNetworkDay } from '@gyblos/explorer/collector-shape';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { PAGING } from '@gyblos/explorer/constants';
 import { readQuery, sectionRangeHref } from '@gyblos/explorer/paging';
 import * as sellerStats from '@gyblos/explorer/seller-stats';
@@ -105,8 +106,8 @@ void test('unserved demand changes against the previous complete UTC days', asyn
       },
     ],
   }));
-  const current = await collector.getCompleteDays(7);
-  const previous = await collector.getCompleteDays(7, true);
+  const current = await collector.getCompleteDays(7, false, NETWORKS.devnet);
+  const previous = await collector.getCompleteDays(7, true, NETWORKS.devnet);
   assert.ok(
     urls.some((url) => url.search === '?from=2026-11-04&to=2026-11-10'),
   );
@@ -127,7 +128,7 @@ void test('a seller page reads buyers per complete UTC day', async () => {
     days: [{ day: '2026-11-17', free: side(9), paid: null }],
     models: [],
   }));
-  const result = await sellerStats.getSellerUtcDays(NODE, 7);
+  const result = await sellerStats.getSellerUtcDays(NODE, 7, NETWORKS.devnet);
   assert.equal(result.error, null);
   assert.equal(urls[0]?.pathname.endsWith(`/stats/sellers/${NODE}`), true);
   assert.equal(urls[0]?.search, '?from=2026-11-11&to=2026-11-17');
@@ -145,7 +146,7 @@ void test('Payments reads the whole program per complete UTC day', async () => {
     ],
     index: { backfillDone: true, updatedAt: 1 },
   }));
-  const result = await chainStats.getProgramDays(7);
+  const result = await chainStats.getProgramDays(7, NETWORKS.devnet);
   assert.equal(urls[0]?.search, '?from=2026-11-11&to=2026-11-17');
   assert.deepEqual(result.days, [
     { day: '2026-11-17', program: { transactions: 300, failed: 2 } },
@@ -191,10 +192,13 @@ void test('All compares unserved demand over the last 7 complete UTC days with t
       ],
     };
   });
-  assert.deepEqual(await collector.getUnservedBaseline('all'), {
-    current: 30,
-    previous: 60,
-  });
+  assert.deepEqual(
+    await collector.getUnservedBaseline('all', NETWORKS.devnet),
+    {
+      current: 30,
+      previous: 60,
+    },
+  );
   const searches = urls.map((url) => url.search);
   assert.ok(searches.includes('?from=2026-11-11&to=2026-11-17'));
   assert.ok(searches.includes('?from=2026-11-04&to=2026-11-10'));

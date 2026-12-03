@@ -1,7 +1,7 @@
 // Show source-level usage while preserving the original provider payment reference.
 import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
 import { useState, useSyncExternalStore } from 'react';
-import { x402Amount, x402Asset, x402Explorer, type X402Record } from '../x402-model';
+import { x402Amount, x402Asset, x402PolicyExplorer, type X402Record } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import { DataCell, TableRow } from './DataTable';
 import { HISTORY, HISTORY_METHOD, HISTORY_PERIOD, type HistoryMethod, type HistoryPeriod } from './history-constants';
@@ -61,7 +61,7 @@ export function SpendingHistory({ buyer, chat, onChat }: {
           <DataCell label="Amount">{amount}</DataCell>
           <DataCell label="Status">{(() => { const status = record.free ? 'Free' : 'Confirmed'; return <Tag tone={statusTone(status)} dot>{status}</Tag>; })()}</DataCell>
           <DataCell label="Payment ID">{record.transaction
-            ? <a href={x402Explorer(record.transaction)} target="_blank" rel="noreferrer" aria-label="View transaction in explorer">{shortReference(record.transaction)}</a>
+            ? <a href={x402PolicyExplorer(record.transaction, record.policy)} target="_blank" rel="noreferrer" aria-label="View transaction in explorer">{shortReference(record.transaction)}</a>
             : <span className="ui-help-text">—</span>}</DataCell>
           <DataCell label="Details">{conversation && !previewConversationRemoved(conversation.id) ? <IconButton title="Open chat" label={'Open chat: '+conversation.title} onClick={() => onChat(conversation.id)}><ArrowUpRight size={14}/></IconButton> : '—'}</DataCell>
         </TableRow>;

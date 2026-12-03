@@ -1,11 +1,11 @@
 // Read-only desktop funding observations use the active buyer role, never the wallet selector.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { chainForMint } from '@gyblos/config/chain';
 import { type HomeEnvironment } from '@gyblos/config/home';
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import {
   finalizedRequestCharge,
   inspectBatchPool,
@@ -21,12 +21,16 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
 
-export { buyerUsdcBalance } from '@gyblos/payments-upto/buyer-funding';
+export {
+  buyerSolBalance,
+  buyerUsdcBalance,
+} from '@gyblos/payments-upto/buyer-funding';
 export async function localFundingRole(
   environment: HomeEnvironment,
   policy: BuyerApiPolicy,
 ) {
-  if (policy.network !== DEVNET || policy.mint !== DEVNET_USDC) return null;
+  const chain = chainForMint(policy.mint);
+  if (policy.network !== chain.caip2 || policy.mint !== chain.usdc) return null;
   const role = await loadRole(P2P_ROLES.BUYER, environment);
   return role.role === P2P_ROLES.BUYER &&
     role.buyer === policy.payer &&

@@ -175,7 +175,7 @@ void test('Wallet details opts into the large preview dialog', async () => {
   assert.match(payments ?? '', /<Modal title="Wallet details" size="lg"/);
 });
 
-void test('preview screens name the chain only when identifying the network at the faucet', async () => {
+void test('preview screens name the chain only when identifying the network to fund', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const directory = 'apps/desktop/src/ui';
@@ -184,12 +184,19 @@ void test('preview screens name the chain only when identifying the network at t
     const path = directory + '/' + file;
     const source = await readFile(path, 'utf8');
     const view = transformBrand(source, path, 'apps/desktop') ?? source;
-    const faucetInstruction =
-      'select USDC and Solana Devnet at the Circle faucet';
-    if (file === 'BuyerFunding.tsx')
-      assert.ok(view.includes(faucetInstruction));
-    const labels =
-      file === 'BuyerFunding.tsx' ? view.replace(faucetInstruction, '') : view;
+    const instructions =
+      file === 'BuyerFunding.tsx'
+        ? [
+            'select USDC and Solana Devnet at the Circle faucet',
+            'Send real USDC on Solana',
+          ]
+        : [];
+    for (const instruction of instructions)
+      assert.ok(view.includes(instruction), instruction);
+    const labels = instructions.reduce(
+      (text, instruction) => text.replace(instruction, ''),
+      view,
+    );
     assert.equal(/(?<![@./])\bsolana\b(?![.:/])/i.test(labels), false, file);
   }
 });

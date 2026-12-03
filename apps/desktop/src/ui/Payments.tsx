@@ -5,6 +5,7 @@ import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { WalletOverview } from './PaymentMethods';
 import { TabBar, type Tab } from './PaymentTabs';
+import { SellerRecovery } from './SellerRecovery';
 import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
 import { SpendingOverview } from './SpendingOverview';
@@ -71,6 +72,7 @@ export function Payments(props: Props) {
                 />
               </ul>
             </section>
+            <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
         )}
         {tab === 'history' && (

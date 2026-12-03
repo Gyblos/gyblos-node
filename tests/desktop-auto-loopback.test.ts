@@ -8,7 +8,6 @@ import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
@@ -16,6 +15,8 @@ import {
   ENGINE_DONE_REASONS,
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
+
+import { devnetClient } from './support/desktop-network';
 
 void test('initial desktop status enables free HTTP chat and presents the actual returned answer', async () => {
   let calls = 0;
@@ -57,7 +58,7 @@ void test('initial desktop status enables free HTTP chat and presents the actual
       },
     },
   );
-  const client = new X402Client(budget);
+  const client = devnetClient(budget);
   const managed = automaticBuyer(
     {
       start: async () => ({ url: host.url, token }),

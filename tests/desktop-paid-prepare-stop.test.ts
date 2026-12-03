@@ -9,7 +9,6 @@ import { sessionMeter } from '@gyblos/buyer/session-requirements';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
@@ -17,6 +16,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
+import { devnetClient } from './support/desktop-network';
 import { reply } from './support/desktop-paid-chat';
 
 void test('Stop during tokenizer preparation leaves no reservation, but Stop after transmitting a paid request keeps it pending', async (t) => {
@@ -83,7 +83,7 @@ void test('Stop during tokenizer preparation leaves no reservation, but Stop aft
       saved = text;
     },
   });
-  const client = new X402Client(ledger);
+  const client = devnetClient(ledger);
   t.after(async () => {
     download.resolve();
     finish.resolve();
@@ -259,7 +259,7 @@ for (const dropResponse of [false, true])
         saved = text;
       },
     });
-    const client = new X402Client(budget, async (url, init) => {
+    const client = devnetClient(budget, async (url, init) => {
       const result = await fetch(url, init);
       if (
         dropResponse &&

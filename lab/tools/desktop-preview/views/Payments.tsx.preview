@@ -14,6 +14,7 @@ import { CompactAmount, FUNDS_HOST, openPreviewFunds, PreviewFundsDialog, Segmen
 import { FormActions, FormField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
+import { SellerRecovery } from './SellerRecovery';
 import { SpendingHistory } from './SpendingHistory';
 import { Badge, Button, IconButton, PagePanel, StatCard, StatGrid } from './UI';
 import type { X402View } from './useX402';
@@ -88,6 +89,7 @@ export function Payments(props: Props) {
               <WalletOverview buyer={props.x402} onAddFunds={() => openPreviewFunds(FUNDS_HOST.PAYMENTS)} onDetails={() => setWalletOpen(true)} />
             </ul>
           </section>
+          <SellerRecovery payer={props.x402?.state.policy?.payer} />
         </>}
         {tab === 'activity' && <ActivitySessions conversations={props.chat.getSnapshot().sessions}
           x402={props.x402} onOpenChat={openChat} />}

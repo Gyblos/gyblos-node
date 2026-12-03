@@ -11,12 +11,13 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   depositShortfall,
+  fundingAmount,
   sellerResponseLimit,
   type ReplacementTerms,
 } from '../funding/model';
 import { paidSellerLimitNotice, X402_ACTION } from '../x402-model';
 import { AmountField } from './AmountField';
-import { fundingAmount, WalletBalanceNotice } from './BuyerFunding';
+import { WalletBalanceNotice } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions } from './Form';
 import { Facts, Pair } from './Management';

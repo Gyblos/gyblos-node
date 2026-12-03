@@ -134,7 +134,8 @@ function PolicySettings() {
             <span>
               Show Testnet
               <small className="ui-help-text">
-                USDC payments use Solana devnet.
+                Testnet pays with Solana devnet test funds. Mainnet uses real
+                USDC.
               </small>
             </span>
             <Button

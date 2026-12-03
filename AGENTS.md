@@ -30,11 +30,12 @@ Dependency direction is protocol → core → inference/adapters → node → bu
 
 ## Commands
 
-Node 24.22.1+ and the pnpm version pinned in `package.json`.
+Node 24.22.1, the version the checks and the packaged seller require, and the
+pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; run before every PR
+pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; the gate before merge approval
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + db:check
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)
@@ -45,6 +46,8 @@ pnpm format         # prettier --write, sorts imports
 pnpm workers:check  # wrangler dry-run bundles of the collector and discovery Workers
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
+
+Checks run in three tiers. While you iterate, run the files that cover the change (`node --import tsx --test tests/<file>.test.ts`). Before pushing, run `pnpm typecheck` and the suite your change lives in: `pnpm test` for product and package code, `pnpm test:lab` for the lab, both when it crosses them. Before asking for merge approval, run `pnpm check` on the final head; CI runs the same suite on every PR, so the local full check exists to keep the head a person approves fully verified, not to gate every push.
 
 None of these needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet and deployment commands are operational actions: never run them to validate a change. A 402 or local test is not proof of an on-chain paid run.
 

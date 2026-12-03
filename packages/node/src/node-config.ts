@@ -1,5 +1,6 @@
 // Parses and validates config.toml (schema version 1, GYB-DOC-026) into a typed NodeConfig. Strict: unknown
 // keys and inline secrets are refused; issues carry static codes and key paths, never input values.
+import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 
 import { parse, TomlError } from 'smol-toml';
@@ -345,7 +346,7 @@ export async function readNodeConfigFile(
 ): Promise<NodeConfigResult> {
   let handle: Awaited<ReturnType<typeof open>>;
   try {
-    handle = await open(path, 'r');
+    handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (error) {
     return fileIssue(fileErrorCode(error));
   }

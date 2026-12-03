@@ -8,6 +8,7 @@ import { getDiscovery } from '../lib/discovery-render';
 import { count, pricePerMtok, type ZoneFormat } from '../lib/format';
 import { modelKey } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import {
   emptySellersMessage,
@@ -184,8 +185,9 @@ export async function OverviewOffers({ query }: { query: ExplorerQuery }) {
 }
 
 export async function OverviewOperations({ query }: { query: ExplorerQuery }) {
+  const { network } = await requestNetwork();
   const [page, { format }] = await Promise.all([
-    getTransactionTable(query),
+    getTransactionTable(query, null, network),
     requestTimeZone(),
   ]);
   if (page.error)

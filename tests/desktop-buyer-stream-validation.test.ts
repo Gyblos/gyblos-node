@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { DESKTOP_X402 } from '@gyblos/desktop/x402-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { FREE_STREAM, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { chunk, frame, latch, policy, tick } from './support/desktop-stream';
 
 const done = new TextEncoder().encode('data: [DONE]\n\n');
@@ -22,7 +22,7 @@ function scenario(chunks: Uint8Array[], maxAtomic = '0') {
   const budget = new X402Budget(files);
   let posts = 0;
   const progress: string[] = [];
-  const client = new X402Client(budget, async (_url, options) => {
+  const client = devnetClient(budget, async (_url, options) => {
     if (options?.method !== 'POST')
       return Response.json({ ...policy, maxAtomic });
     posts++;
@@ -287,7 +287,7 @@ void test('desktop cancellation rejects a response that arrives late from an abo
       saved = text;
     },
   });
-  const client = new X402Client(budget, async (_url, options) => {
+  const client = devnetClient(budget, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
     sent.resolve();

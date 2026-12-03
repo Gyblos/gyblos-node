@@ -30,6 +30,7 @@ import {
   type PaymentMethod,
 } from '../constants';
 import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
+import { chatPaymentLabel } from '../network-view';
 import {
   buyerBalanceStatus,
   chatBudgetReady,
@@ -839,9 +840,9 @@ export function Chat({
                   ? 'Generating…'
                   : usingX402
                     ? x402Ready
-                      ? x402?.state.policy?.maxAtomic === '0'
-                        ? 'Free · Gyblos network'
-                        : 'x402 · devnet'
+                      ? x402?.state.policy
+                        ? chatPaymentLabel(x402.state.policy)
+                        : 'x402'
                       : 'Authorize in Payments'
                     : busy
                       ? 'Esc to stop'

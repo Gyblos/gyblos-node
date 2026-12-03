@@ -9,7 +9,7 @@ these choices are summarized in [public-decisions.md](public-decisions.md).
 
 | Layer          | Technology                                                                                              | Version                            | Why                                                                                          |
 | -------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| Language       | TypeScript (strict), Node.js                                                                            | TS 5.9, Node ≥ 24.22.1             | One language across payments, buyer, seller and lab; the x402 and Solana SDKs are TypeScript |
+| Language       | TypeScript (strict), Node.js                                                                            | TS 5.9, Node 24.22.1               | One language across payments, buyer, seller and lab; the x402 and Solana SDKs are TypeScript |
 | Workspace      | pnpm workspaces                                                                                         | pnpm 10                            | A simple monorepo with no build orchestrator                                                 |
 | Payments       | x402 reusable channels                                                                                  | batch-settlement                   | Deposit once per seller and approve cumulative usage.                                        |
 | Chain          | Solana devnet (`@solana/kit`, `@solana-program/token`), LiteSVM for offline program tests               | kit 5.1.0, litesvm 1.6.2           | Fast, cheap settlement; payment channels from the x402 SVM scheme                            |
@@ -70,6 +70,29 @@ one with `pnpm exec wrangler` from a Worker's directory, for example
 `mainnet` environment) and the discovery index, without Cloudflare credentials
 or API calls (Wrangler may still check npm for an update), and the CI `static`
 job runs it on code changes. `pnpm check` runs it too.
+
+### Mainnet in the explorer
+
+The explorer shows mainnet only when its Worker var `EXPLORER_MAINNET` is `on`;
+`apps/explorer/wrangler.jsonc` commits it as `"on"`, so mainnet is the default
+network and a plain `pnpm build:cloudflare && pnpm exec wrangler deploy` from
+`apps/explorer` keeps it open. To close mainnet, with founder approval, set the
+var to `"off"` and deploy again; a one-off
+`pnpm exec wrangler deploy --var EXPLORER_MAINNET:off` closes it for that deploy
+only, and the next plain deploy opens it again. After mainnet reopens, the first
+mainnet snapshot appears within one scheduled run (2 minutes).
+
+With mainnet on, each scheduled invocation refreshes devnet, then mainnet, one
+after the other: up to twice `DISCOVERY.maxRequestsPerRun` (90 subrequests) and
+two KV writes per invocation, 1,440 writes a day. That is above the Workers Free
+plan's 50 subrequests per invocation and 1,000 KV writes a day; the Gyblos
+Cloudflare account is on Workers Paid. Each run stops starting requests after
+`DISCOVERY.runDeadlineMs` (20 seconds) and ends within about 28 seconds, so both
+runs finish well before the next one.
+
+`GYBLOS_DISCOVERY_URL` and `GYBLOS_COLLECTOR_URL` replace the explorer's sources
+for both networks. They are for development and the page tests only: never set
+them on the deployed Worker, where mainnet pages would read the overridden host.
 
 ## When to use Rust
 

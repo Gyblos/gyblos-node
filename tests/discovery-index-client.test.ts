@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 
-import { DISCOVERY_INDEX_URL } from '@gyblos/config';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   fetchSellers,
@@ -36,6 +37,8 @@ import {
   T0,
   type IndexHarness,
 } from './support/discovery-index-fixture';
+
+const DISCOVERY_INDEX_URL = DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET];
 
 // The client calls `${DISCOVERY_INDEX_URL}/records` and `/sellers`; route them into the app.
 function clientFetch(app: {

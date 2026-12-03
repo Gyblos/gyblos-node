@@ -125,8 +125,9 @@ temporary homes and local synthetic services only.
 ## Required validation and handoff
 
 For a behavior change, record the focused regression failing before the fix and
-passing after it. Before handoff, run the repository validation loop in
-`AGENTS.md` (`pnpm check`) and the separate exact-count suites named by the PR
+passing after it. Before handoff, run `pnpm typecheck` and the suite the change
+lives in, then the repository validation loop in `AGENTS.md` (`pnpm check`) on
+the final head, and the separate exact-count suites named by the PR
 workflow: `pnpm test`, `pnpm test:lab` and `pnpm tooling:test`. Report exact
 passed/failed/cancelled/skipped counts, lint warnings compared with `develop`,
 unverified areas and every safety limit. Green tests never authorize a payment,

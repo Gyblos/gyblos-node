@@ -6,10 +6,14 @@ import {
 } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+
+import { networkStatus } from '../network-view';
 import { LOCAL_NODE_STATE, type LocalNodeState } from '../node-status';
 import type { DesktopUpdate } from '../update-check';
 import { WALLET_STATUS } from '../wallet/model';
 import { LOCAL_NODE_LABELS } from './constants';
+import { useDesktopNetwork } from './DesktopNetworkState';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { NetworkStatus } from './NetworkStatus';
@@ -55,6 +59,7 @@ export function SystemStatus({
 }) {
   const [open, setOpen] = useState(false);
   const wallet = useDesktopWallet();
+  const { network } = useDesktopNetwork();
 
   const manage = {
     label: 'Manage',
@@ -63,7 +68,12 @@ export function SystemStatus({
       onPayments();
     },
   };
-  const { checks, tone, summary } = summarizeStatus(wallet, state, manage);
+  const { checks, tone, summary } = summarizeStatus(
+    wallet,
+    state,
+    manage,
+    network,
+  );
   const versionCheck = updateCheck(update, () => {
     setOpen(false);
     onUpdate();
@@ -111,6 +121,7 @@ export function SystemStatus({
 function walletChecks(
   wallet: ReturnType<typeof useDesktopWallet>,
   manage: NonNullable<StatusCheck['action']>,
+  network: SolanaNetwork | null,
 ) {
   const checks: StatusCheck[] = [
     wallet.status === WALLET_STATUS.READY
@@ -154,8 +165,8 @@ function walletChecks(
     );
   checks.push({
     label: 'Payment network',
-    value: 'Testnet · test funds only',
-    tone: TONE.INFO,
+    value: networkStatus(network),
+    tone: network === SOLANA_NETWORKS.MAINNET ? TONE.SUCCESS : TONE.INFO,
   });
   return checks;
 }
@@ -163,8 +174,9 @@ function summarizeStatus(
   wallet: ReturnType<typeof useDesktopWallet>,
   state: LocalNodeState,
   manage: NonNullable<StatusCheck['action']>,
+  network: SolanaNetwork | null,
 ) {
-  const checks = walletChecks(wallet, manage);
+  const checks = walletChecks(wallet, manage, network);
   const nodeIssue = nodeTone(state) === TONE.DANGER;
   const issues = [
     ...(nodeIssue

@@ -39,7 +39,10 @@ import {
 import { BatchRecoveryError, recoveryBoundary, recoveryFail } from './errors';
 
 export async function recoverBatchPool(
-  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+  options: Omit<BatchRecoveryOptions, 'paths'> & {
+    paths: BatchPoolPaths;
+    channelId?: string;
+  },
 ): Promise<BatchRecoveryResult[]> {
   try {
     return await recoverPoolEntries(options);
@@ -112,13 +115,19 @@ async function journalHints(
 }
 
 async function recoverJournalHints(
-  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+  options: Omit<BatchRecoveryOptions, 'paths'> & {
+    paths: BatchPoolPaths;
+    channelId?: string;
+  },
 ): Promise<BatchRecoveryResult[]> {
   const { hints, failure } = await journalHints(options.paths);
   const results: BatchRecoveryResult[] = failure ? [failure] : [];
   for (const hint of hints) {
     try {
       options.signal?.throwIfAborted();
+      const hintId = await hintChannelId(hint);
+      if (options.channelId !== undefined && hintId !== options.channelId)
+        continue;
       const result = await recoverBatchBuyer({ ...options, paths: hint });
       if (result) results.push(result);
     } catch (error) {
@@ -180,7 +189,10 @@ function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
 }
 
 async function recoverPoolEntries(
-  options: Omit<BatchRecoveryOptions, 'paths'> & { paths: BatchPoolPaths },
+  options: Omit<BatchRecoveryOptions, 'paths'> & {
+    paths: BatchPoolPaths;
+    channelId?: string;
+  },
 ): Promise<BatchRecoveryResult[]> {
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
     openPoolStore(options.paths, options.now ?? Date.now),
@@ -198,6 +210,8 @@ async function recoverPoolEntries(
           return poolChild(options.paths, row);
         });
         channelId = child.channelId;
+        if (options.channelId !== undefined && channelId !== options.channelId)
+          continue;
         const result = await recoverBatchBuyer({
           ...options,
           paths: poolPaths(options.paths, row),
@@ -231,6 +245,8 @@ async function recoverPoolEntries(
         }
         results.push(result);
       } catch (error) {
+        if (options.channelId !== undefined && channelId !== options.channelId)
+          continue;
         results.push(failureFor(error, channelId));
       }
     }

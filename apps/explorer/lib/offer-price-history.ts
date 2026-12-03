@@ -1,4 +1,3 @@
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import {
   DISCOVERY_READ_LIMITS,
   PUBLIC_RECORD_LIMITS,
@@ -12,7 +11,7 @@ import {
   controlInteger,
 } from '@gyblos/protocol/control-validation';
 
-import { DISCOVERY_URL } from './config';
+import { type ExplorerNetwork } from './config';
 import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import { fetchJson } from './fetch-json';
@@ -53,14 +52,15 @@ function addOffer(
   nodeId: string,
   at: number,
   end: number,
+  network: ExplorerNetwork,
   selected?: Identity,
 ) {
   const offer = record(raw, 'offer');
   const pricing = record(offer.pricing, 'offer.pricing');
   if (
     pricing.unit !== V2_PRICING.unit ||
-    pricing.network !== DEVNET ||
-    pricing.asset !== DEVNET_USDC
+    pricing.network !== network.caip2 ||
+    pricing.asset !== network.usdc
   )
     return;
   const modelId = controlIdentifier(offer.modelId);
@@ -120,11 +120,10 @@ function historyWindow(
   return { from, to };
 }
 
-export async function getOfferPriceHistory({
-  model,
-  nodeId,
-  days,
-}: HistoryQuery): Promise<OfferPriceHistory> {
+export async function getOfferPriceHistory(
+  { model, nodeId, days }: HistoryQuery,
+  network: ExplorerNetwork,
+): Promise<OfferPriceHistory> {
   try {
     const field = nodeId === undefined ? 'model' : 'node';
     const value =
@@ -134,7 +133,7 @@ export async function getOfferPriceHistory({
     const now = requestNow();
     const count =
       days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
-    const url = `${DISCOVERY_URL}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
+    const url = `${network.discoveryUrl}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
     const source = record(
       await fetchJson(url, 'offer history'),
       'offer history',
@@ -171,7 +170,7 @@ export async function getOfferPriceHistory({
         period.offers,
         PUBLIC_RECORD_LIMITS.maxModels,
       ))
-        addOffer(series, offer, seller, at, end, model);
+        addOffer(series, offer, seller, at, end, network, model);
     }
     for (const group of series.values())
       group.points.sort((left, right) => left.at - right.at);

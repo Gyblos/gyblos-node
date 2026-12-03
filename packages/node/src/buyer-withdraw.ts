@@ -25,6 +25,19 @@ import { readGenesis, type GenesisReader } from './seller-chain';
 export { WITHDRAW_STEPS, type UptoBuyerWithdrawStep };
 type BuyerWithdrawalResult = BatchRecoveryResult;
 
+export async function buyerPoolLock(
+  paths: ReturnType<typeof batchPoolPathsIn>,
+) {
+  return ensurePrivatePaymentPaths({
+    directory: paths.directory,
+    lock: paths.runtimeLock,
+  })
+    .then(() => acquireProcessLock(paths.runtimeLock))
+    .catch(() => {
+      throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
+    });
+}
+
 export async function buyerWithdrawPolicy(
   role: RoleConfig,
   genesis: GenesisReader = readGenesis,
@@ -55,14 +68,7 @@ export function buyerChainWithdraw(
       if (role.role !== P2P_ROLES.BUYER)
         throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
       const paths = batchPoolPathsIn(process.env);
-      const lock = await ensurePrivatePaymentPaths({
-        directory: paths.directory,
-        lock: paths.runtimeLock,
-      })
-        .then(() => acquireProcessLock(paths.runtimeLock))
-        .catch(() => {
-          throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
-        });
+      const lock = await buyerPoolLock(paths);
       try {
         const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
         const payer = await roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER).catch(

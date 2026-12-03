@@ -143,13 +143,17 @@ void test('preview tool guide takes configuration file names from AGENT_SETUP', 
   assert.match(source, /AGENT_SETUP\.files\.opencode/);
 });
 
-void test('preview funding and payment method rows offer only USDC and planned card top-ups', async () => {
+void test('preview funding and payment method rows offer only USDC, with no planned card row', async () => {
   const rows = async (file: string) =>
     [
       ...(await readFile(new URL(file, views), 'utf8')).matchAll(
         /className="preview-method-row" aria-label="([^"]+)"/g,
       ),
     ].map((match) => match[1]);
-  assert.deepEqual(await rows('PreviewKit.tsx.preview'), ['Card']);
+  assert.deepEqual(await rows('PreviewKit.tsx.preview'), []);
+  assert.doesNotMatch(
+    await readFile('apps/desktop/src/ui/BuyerFunding.tsx', 'utf8'),
+    /\bCard\b/,
+  );
   assert.deepEqual(await rows('Payments.tsx.preview'), ['USDC wallet']);
 });

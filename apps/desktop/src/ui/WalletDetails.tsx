@@ -10,13 +10,13 @@ import { useEffect, useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
-import { depositShortfall } from '../funding/model';
+import { depositShortfall, fundingAmount } from '../funding/model';
 import {
   fundingAllowed,
   WALLET_STATUS,
   type WalletSummary,
 } from '../wallet/model';
-import { BuyerFundingAddress, fundingAmount } from './BuyerFunding';
+import { BuyerFundingAddress } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { MotionPresence } from './Motion';
