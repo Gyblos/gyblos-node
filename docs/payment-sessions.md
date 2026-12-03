@@ -451,9 +451,9 @@ Selection errors:
   seller is available now), with `Retry-After` when a free seller is cooling
   down.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
-  The buyer confirms the pinned seller's channel first: when its journal records
-  that channel closed or retired, the refusal is `PAYMENT_SESSION_CLOSED`
-  instead.
+  The buyer confirms the pinned seller's channel first: when its journal
+  records, or this buyer process observed, that channel closed or retired, the
+  refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now.
 
