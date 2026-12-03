@@ -9,6 +9,7 @@ import {
   type UptoWithdrawResult,
 } from 'x402-upto-metered';
 
+import { batchGenerationScanPath } from '@gyblos/config/home-payments';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
@@ -67,20 +68,20 @@ export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
 export async function recoverBatchBuyer(
   provided: BatchRecoveryOptions,
 ): Promise<BatchRecoveryResult | undefined> {
+  const generationChannelId = provided.generationChannelId;
   const input = {
     ...provided,
     paths:
-      provided.generationChannelId === undefined
+      generationChannelId === undefined
         ? provided.paths
         : {
             ...provided.paths,
-            scan: `${provided.paths.scan}.${provided.generationChannelId}`,
-            generationChannelId: provided.generationChannelId,
+            scan: batchGenerationScanPath(provided.paths, generationChannelId),
           },
   };
   const record = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
     input.signal?.throwIfAborted();
-    return readBatchRecord(input.paths);
+    return readBatchRecord(input.paths, generationChannelId);
   });
   if (!record) return undefined;
   if (input.payer.address !== record.terms.buyer)
@@ -97,13 +98,17 @@ export async function recoverBatchBuyer(
     now: input.now ?? Date.now,
   };
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    openBatchStore(common, record, true),
+    openBatchStore(common, record, true, generationChannelId),
   );
   try {
     const opened = await resolveRecoveryOpening(input, record, common, store);
     if (opened) return opened;
     const observer = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      batchSessionObserver({ ...input, terms: record.terms }),
+      batchSessionObserver({
+        ...input,
+        terms: record.terms,
+        generationChannelId,
+      }),
     );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
@@ -261,7 +266,7 @@ function unfinishedWithdrawal(
     settlement: null,
     confirmed: unverified ? false : outcome.confirmed,
     retryAfterSeconds:
-      outcome.step === WITHDRAW_STEPS.DISTRIBUTED
+      outcome.step === WITHDRAW_STEPS.DISTRIBUTED || undecoded
         ? UPTO_WITHDRAW.recheckSeconds
         : outcome.retryAfterSeconds,
     failure: unverified ? SESSION_CODES.UNVERIFIED : null,

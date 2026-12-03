@@ -14,9 +14,10 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { parseRecord, termsFor } from './batch-session-checks';
+import { parseRecord } from './batch-session-checks';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
+import { projectRecord } from './batch-session-state';
 import type { BatchCommonOptions, BatchRecord } from './batch-session-types';
 
 async function initialRecords(
@@ -36,12 +37,10 @@ async function initialRecords(
   if (text === undefined) return { current: initial, envelope: undefined };
   if (generationChannelId === undefined)
     return {
-      current: parseRecord(JSON.parse(text), options.terms),
+      current: projectRecord(JSON.parse(text)),
       envelope: undefined,
     };
-  const raw: unknown = JSON.parse(text);
-  if (!raw || typeof raw !== 'object' || !('terms' in raw)) sessionFail();
-  const envelope = parseRecord(raw, termsFor(raw.terms));
+  const envelope = projectRecord(JSON.parse(text));
   const current = retiredBatchGeneration(envelope, generationChannelId);
   if (canonicalJson(current.terms) !== canonicalJson(options.terms))
     sessionFail(SESSION_CODES.BINDING);
@@ -72,6 +71,7 @@ export async function openBatchStore(
   options: BatchCommonOptions,
   initial: BatchRecord,
   requireExisting = false,
+  generationChannelId?: string,
 ) {
   await ensurePrivatePaymentPaths(options.paths);
   const lock = await acquireProcessLock(options.paths.lock);
@@ -79,7 +79,6 @@ export async function openBatchStore(
   let disposed = false;
   let current: BatchRecord;
   let envelope: BatchRecord | undefined;
-  const generationChannelId = options.paths.generationChannelId;
   try {
     ({ current, envelope } = await initialRecords(
       options,

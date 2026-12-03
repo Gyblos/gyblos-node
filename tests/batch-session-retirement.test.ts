@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchGenerationScanPath } from '@gyblos/config/home-payments';
 import {
   inspectBatchSession,
   renewBatchSession,
@@ -138,6 +140,35 @@ void test('switching back to a retired seller is refused before any new channel'
       switchSeller: true,
     }),
     { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('an unsettled retired generation reserves journal space for its withdrawal progress', async () => {
+  const options = await withRetiredSeller();
+  const journal = JSON.parse(await readFile(options.paths.state, 'utf8'));
+  journal.pending.padding = '';
+  const base = Buffer.byteLength(JSON.stringify(journal));
+  journal.pending.padding = 'x'.repeat(
+    BATCH_SESSION_DEFAULTS.stateBytes - 4096 - 128 - base,
+  );
+  await writeFile(options.paths.state, JSON.stringify(journal));
+  assert.equal(
+    (await inspectBatchSession(options.paths))?.renewalLimitReached,
+    true,
+  );
+});
+
+void test('the per-generation scan path stays empty when scanning is disabled', () => {
+  assert.equal(
+    batchGenerationScanPath({ directory: '/x', scan: '' }, 'abc'),
+    '',
+  );
+  assert.equal(
+    batchGenerationScanPath(
+      { directory: '/x', scan: '/x/batch-scan-v1.json' },
+      'abc',
+    ),
+    '/x/batch-scan-v1-abc.json',
   );
 });
 

@@ -42,7 +42,12 @@ export interface BatchStoredSession {
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
 }
-async function readRecord(paths: BatchPaths) {
+export function projectRecord(raw: unknown): BatchRecord {
+  if (!raw || typeof raw !== 'object' || !('terms' in raw))
+    return sessionFail();
+  return parseRecord(raw, termsFor(raw.terms));
+}
+async function readRecord(paths: BatchPaths, generationChannelId?: string) {
   try {
     await lstat(paths.state);
   } catch (error) {
@@ -57,13 +62,10 @@ async function readRecord(paths: BatchPaths) {
       BATCH_SESSION_DEFAULTS.stateBytes,
     );
     if (text === undefined) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const raw: unknown = JSON.parse(text);
-    if (!raw || typeof raw !== 'object' || !('terms' in raw))
-      return sessionFail();
-    const record = parseRecord(raw, termsFor(raw.terms));
+    const record = projectRecord(JSON.parse(text));
     return {
-      record: paths.generationChannelId
-        ? retiredBatchGeneration(record, paths.generationChannelId)
+      record: generationChannelId
+        ? retiredBatchGeneration(record, generationChannelId)
         : record,
       bytes: Buffer.byteLength(text),
     };
@@ -71,15 +73,20 @@ async function readRecord(paths: BatchPaths) {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
 }
-async function readState(paths: BatchPaths) {
+async function readState(paths: BatchPaths, generationChannelId?: string) {
   try {
-    return await withBatchState(paths, () => readRecord(paths));
+    return await withBatchState(paths, () =>
+      readRecord(paths, generationChannelId),
+    );
   } catch {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
 }
-export async function readBatchRecord(paths: BatchPaths) {
-  return (await readState(paths))?.record;
+export async function readBatchRecord(
+  paths: BatchPaths,
+  generationChannelId?: string,
+) {
+  return (await readState(paths, generationChannelId))?.record;
 }
 export async function inspectBatchSession(
   paths: BatchPaths,
@@ -87,8 +94,13 @@ export async function inspectBatchSession(
   const read = await readState(paths);
   if (!read) return undefined;
   const stored = storedBatchSession(read.record);
+  const unsettledRetired = (read.record.history ?? []).filter(
+    (entry) => entry.retired && entry.settlement === null,
+  ).length;
   if (
-    read.bytes + BATCH_RENEWAL_STATE.settlementAndPreparationBytes >
+    read.bytes +
+      BATCH_RENEWAL_STATE.settlementAndPreparationBytes +
+      unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
     BATCH_SESSION_DEFAULTS.stateBytes
   )
     stored.renewalLimitReached = true;
@@ -195,6 +207,13 @@ export function priorBatchSpent(record: BatchRecord): bigint {
         entry.settlement?.chargedAtomic ??
           (entry.retired ? entry.cumulativeAtomic : '0'),
       ),
+    0n,
+  );
+}
+export function watermarkBatchSpent(record: BatchRecord): bigint {
+  return (record.history ?? []).reduce(
+    (total, entry) =>
+      total + (entry.retired ? BigInt(entry.cumulativeAtomic) : 0n),
     0n,
   );
 }

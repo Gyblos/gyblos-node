@@ -17,10 +17,15 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
-import { requestCloseInstruction } from 'x402-upto-metered';
+import { requestCloseInstruction, UPTO_WITHDRAW } from 'x402-upto-metered';
 
 import { WITHDRAW_STEPS } from '@gyblos/payments-upto';
-import { recoverBatchBuyer } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchSeller,
+  inspectBatchSession,
+  recoverBatchBuyer,
+} from '@gyblos/payments-upto/batch-session';
+import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -126,6 +131,41 @@ void test('a native refund without readable final transfer proof stays closing u
   );
   assert.equal(rig.financial.vm.sends(), sends);
   assert.equal((await rig.read()).state, SESSION_STATES.CLOSED);
+});
+
+void test('a distributed channel whose settlement proof is unreadable waits with a retry delay', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const closingSeller = await createBatchSeller(rig.financial.sellerOptions);
+  let settled;
+  try {
+    settled = await closingSeller.close();
+  } finally {
+    await closingSeller.dispose();
+  }
+  const channelId = (await inspectBatchSession(rig.options.paths))!.snapshot
+    .channelId;
+  const openingTransaction = rig.financial.vm.history
+    .signatures(channelId, undefined, 100)
+    .filter((entry) => entry.err === null)
+    .map((entry) => String(entry.signature))
+    .find((signature) => signature !== settled.transaction);
+  assert.ok(openingTransaction);
+  await writeFile(
+    rig.options.paths.scan,
+    JSON.stringify({
+      version: 1,
+      channelId,
+      terms: canonicalJson(rig.financial.terms),
+      scannedThrough: settled.transaction,
+      openingTransaction,
+    }),
+    { mode: 0o600 },
+  );
+  const result = await rig.recover();
+  assert.equal(result?.step, WITHDRAW_STEPS.NOTHING);
+  assert.equal(result?.failure, SESSION_CODES.UNVERIFIED);
+  assert.equal(result?.confirmed, false);
+  assert.equal(result?.retryAfterSeconds, UPTO_WITHDRAW.recheckSeconds);
 });
 
 void test('a changed stored control wire is rejected without a replacement signature or transaction', async (t) => {

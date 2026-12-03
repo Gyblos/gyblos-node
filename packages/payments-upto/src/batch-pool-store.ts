@@ -33,7 +33,12 @@ import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { priorBatchSpent, readBatchRecord } from './batch-session-state';
+import {
+  priorBatchSpent,
+  readBatchRecord,
+  watermarkBatchSpent,
+} from './batch-session-state';
+import type { BatchRecord } from './batch-session-types';
 import { BATCH_POOL_VERSION } from './constants';
 
 function presentKeys(value: unknown, name: string) {
@@ -171,25 +176,34 @@ export async function readPool(
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
 }
+function refundedConsistent(record: BatchRecord, row: PoolRow) {
+  return (
+    row.refundedAtomic === '0' ||
+    (record.state === SESSION_STATES.CLOSED &&
+      record.settlement?.refundedAtomic === row.refundedAtomic)
+  );
+}
 export async function poolChild(paths: BatchPoolPaths, row: PoolRow) {
   const record = await readBatchRecord(poolPaths(paths, row));
-  if (!record || canonicalJson(record.terms) !== canonicalJson(row.terms))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  if (priorBatchSpent(record) !== BigInt(row.priorSpentAtomic ?? '0'))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
-    row.refundedAtomic !== '0' &&
-    (record.state !== SESSION_STATES.CLOSED ||
-      record.settlement?.refundedAtomic !== row.refundedAtomic)
+    !record ||
+    canonicalJson(record.terms) !== canonicalJson(row.terms) ||
+    priorBatchSpent(record) !== BigInt(row.priorSpentAtomic ?? '0') ||
+    !refundedConsistent(record, row)
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
 }
 export async function poolChildRecovery(paths: BatchPoolPaths, row: PoolRow) {
   const record = await readBatchRecord(poolPaths(paths, row));
-  if (!record || canonicalJson(record.terms) !== canonicalJson(row.terms))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  if (priorBatchSpent(record) > BigInt(row.priorSpentAtomic ?? '0'))
+  const priorSpentAtomic = BigInt(row.priorSpentAtomic ?? '0');
+  if (
+    !record ||
+    canonicalJson(record.terms) !== canonicalJson(row.terms) ||
+    priorBatchSpent(record) > priorSpentAtomic ||
+    priorSpentAtomic > watermarkBatchSpent(record) ||
+    !refundedConsistent(record, row)
+  )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
 }
@@ -230,7 +244,7 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
 export async function openPoolStore(
   paths: BatchPoolPaths,
   now: () => number,
-  prepareChildren: 'strict' | 'recovery' = 'strict',
+  childCheck: typeof poolChild = poolChild,
 ) {
   await ensurePrivatePaymentPaths(paths);
   const lock = await acquireProcessLock(paths.lock);
@@ -271,8 +285,7 @@ export async function openPoolStore(
   };
   const prepare = async (row: PoolRow) => {
     if (row.ready) {
-      if (prepareChildren === 'recovery') await poolChildRecovery(paths, row);
-      else await poolChild(paths, row);
+      await childCheck(paths, row);
       return;
     }
     const previous = await seed(paths, row, now());

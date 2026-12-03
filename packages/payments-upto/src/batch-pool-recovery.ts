@@ -7,7 +7,6 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -29,7 +28,6 @@ import {
   poolChild,
   poolChildRecovery,
   poolPaths,
-  readPool,
 } from './batch-pool-store';
 import type { PoolRow } from './batch-pool-types';
 import {
@@ -37,7 +35,10 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
-import { retiredBatchGeneration } from './batch-session-history';
+import {
+  batchGenerationChannelIds,
+  retiredBatchGeneration,
+} from './batch-session-history';
 import { priorBatchSpent, readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
@@ -60,10 +61,7 @@ export async function recoverBatchPool(
   }
   const discovered = await recoverJournalHints(options);
   try {
-    const mode = (await priorSpentMismatch(options.paths))
-      ? 'recovery'
-      : 'strict';
-    const results = await recoverPoolEntries(options, mode);
+    const results = await recoverPoolEntries(options, poolChildRecovery);
     const known = new Set(results.map((result) => result.channelId));
     return [
       ...results,
@@ -135,25 +133,25 @@ async function recoverJournalHints(
   const { hints, failure } = await journalHints(options.paths);
   const results: BatchRecoveryResult[] = failure ? [failure] : [];
   for (const hint of hints) {
-    let channelId = '';
     try {
       options.signal?.throwIfAborted();
       const ids = await hintChannelIds(hint);
-      if (options.channelId !== undefined && !ids.includes(options.channelId))
-        continue;
       for (const id of ids) {
         if (options.channelId !== undefined && id !== options.channelId)
           continue;
-        channelId = id;
-        const result = await recoverBatchBuyer({
-          ...options,
-          paths: hint,
-          ...(id !== ids[0] ? { generationChannelId: id } : {}),
-        });
-        if (result) results.push(result);
+        try {
+          const result = await recoverBatchBuyer({
+            ...options,
+            paths: hint,
+            ...(id !== ids[0] ? { generationChannelId: id } : {}),
+          });
+          if (result) results.push(result);
+        } catch (error) {
+          results.push(failureFor(error, id));
+        }
       }
     } catch (error) {
-      results.push(failureFor(error, channelId));
+      results.push(failureFor(error));
     }
   }
   return results;
@@ -163,12 +161,7 @@ async function hintChannelIds(paths: BatchPaths): Promise<string[]> {
   try {
     const record = await readBatchRecord(paths);
     if (!record) return [];
-    return [
-      record.channelId,
-      ...(record.history ?? [])
-        .filter((entry) => entry.retired)
-        .map((entry) => entry.channelId),
-    ];
+    return batchGenerationChannelIds(record);
   } catch {
     return [''];
   }
@@ -217,24 +210,6 @@ function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
   };
 }
 
-async function priorSpentMismatch(paths: BatchPoolPaths) {
-  try {
-    for (const row of (await readPool(paths)).entries) {
-      if (!row.ready) continue;
-      const child = await readBatchRecord(poolPaths(paths, row));
-      if (
-        child &&
-        canonicalJson(child.terms) === canonicalJson(row.terms) &&
-        priorBatchSpent(child) < BigInt(row.priorSpentAtomic ?? '0')
-      )
-        return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
 async function creditPoolRecovery(
   paths: BatchPoolPaths,
   row: PoolRow,
@@ -244,13 +219,8 @@ async function creditPoolRecovery(
   store: Awaited<ReturnType<typeof openPoolStore>>,
 ) {
   const verifiedRecord = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    readBatchRecord(poolPaths(paths, row)),
+    poolChildRecovery(paths, row),
   );
-  if (
-    !verifiedRecord ||
-    canonicalJson(verifiedRecord.terms) !== canonicalJson(row.terms)
-  )
-    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
   const verified = retired
     ? retiredBatchGeneration(verifiedRecord, target)
     : verifiedRecord;
@@ -261,9 +231,6 @@ async function creditPoolRecovery(
         verified.settlement?.transaction !== result.settlement!.transaction
   )
     return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-  const priorSpent = priorBatchSpent(verifiedRecord);
-  if (priorSpent > BigInt(row.priorSpentAtomic ?? '0'))
-    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
   await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
     store.update((state) => {
       const next = state.entries.find(
@@ -272,8 +239,14 @@ async function creditPoolRecovery(
       if (!next) return sessionFail(SESSION_CODES.BINDING);
       if (result.settlement) {
         if (retired) {
-          if (priorSpent === 0n) delete next.priorSpentAtomic;
-          else next.priorSpentAtomic = String(priorSpent);
+          const proven =
+            BigInt(verified.cumulativeAtomic) -
+            BigInt(result.settlement.chargedAtomic);
+          const priorSpent = priorBatchSpent(verifiedRecord);
+          const credited = BigInt(next.priorSpentAtomic ?? '0') - proven;
+          const bounded = credited > priorSpent ? credited : priorSpent;
+          if (bounded === 0n) delete next.priorSpentAtomic;
+          else next.priorSpentAtomic = String(bounded);
         } else next.refundedAtomic = result.settlement.refundedAtomic;
       }
       if (!retired) {
@@ -284,24 +257,15 @@ async function creditPoolRecovery(
   );
 }
 
-async function childJournal(
-  paths: BatchPoolPaths,
-  row: PoolRow,
-  mode: 'strict' | 'recovery',
-) {
-  if (mode === 'recovery') return poolChildRecovery(paths, row);
-  return poolChild(paths, row);
-}
-
 async function recoverPoolEntries(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
     paths: BatchPoolPaths;
     channelId?: string;
   },
-  mode: 'strict' | 'recovery' = 'strict',
+  childCheck: typeof poolChild = poolChild,
 ): Promise<BatchRecoveryResult[]> {
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    openPoolStore(options.paths, options.now ?? Date.now, mode),
+    openPoolStore(options.paths, options.now ?? Date.now, childCheck),
   );
   const results: BatchRecoveryResult[] = [];
   try {
@@ -309,27 +273,14 @@ async function recoverPoolEntries(
       store.read(),
     );
     for (const row of snapshot.entries) {
-      let channelId = '';
       try {
         const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
           options.signal?.throwIfAborted();
-          return childJournal(options.paths, row, mode);
+          return childCheck(options.paths, row);
         });
-        const targets = [
-          child.channelId,
-          ...(child.history ?? [])
-            .filter((entry) => entry.retired)
-            .map((entry) => entry.channelId),
-        ];
-        if (
-          options.channelId !== undefined &&
-          !targets.includes(options.channelId)
-        )
-          continue;
-        for (const target of targets) {
+        for (const target of batchGenerationChannelIds(child)) {
           if (options.channelId !== undefined && target !== options.channelId)
             continue;
-          channelId = target;
           try {
             const retired = target !== child.channelId;
             const result = await recoverBatchBuyer({
@@ -357,9 +308,8 @@ async function recoverPoolEntries(
           }
         }
       } catch (error) {
-        if (options.channelId !== undefined && channelId !== options.channelId)
-          continue;
-        results.push(failureFor(error, channelId));
+        if (options.channelId !== undefined) continue;
+        results.push(failureFor(error));
       }
     }
     return results;

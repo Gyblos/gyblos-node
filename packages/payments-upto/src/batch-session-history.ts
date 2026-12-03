@@ -90,15 +90,24 @@ export function recoverableRetiredGeneration(record: BatchRecord) {
     Object.values(record.requests).every((request) => request.accepted) &&
     Object.values(record.blocks ?? {}).every((progress) => !progress.pending) &&
     retiredRecoveryPending(record);
-  if (record.state === SESSION_STATES.OPEN)
-    return inactive && record.settlement === null;
-  if (record.state === SESSION_STATES.CLOSING)
+  if (
+    record.state === SESSION_STATES.OPEN ||
+    record.state === SESSION_STATES.CLOSING
+  )
     return inactive && record.settlement === null;
   return (
     inactive &&
     record.state === SESSION_STATES.CLOSED &&
     record.settlement !== null
   );
+}
+export function batchGenerationChannelIds(record: BatchRecord): string[] {
+  return [
+    record.channelId,
+    ...(record.history ?? [])
+      .filter((entry) => entry.retired)
+      .map((entry) => entry.channelId),
+  ];
 }
 
 export function parseBatchHistory(
