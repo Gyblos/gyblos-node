@@ -17,8 +17,9 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   and the displayed buyer policy in `If-Match`. A `GET` returns the snapshot; a
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
-  `approvedAtomic`, `reservedAtomic` and `revoked`. The snapshot adds the
-  ledger's scope (`network`, `mint`, `payer`) and whether it is `blocked`.
+  `approvedAtomic`, `reservedAtomic`, `revoked` and owner-only `digestPrefix`.
+  The snapshot adds the ledger's scope (`network`, `mint`, `payer`) and whether
+  it is `blocked`.
 - Limits are lifetime: no reset, no raise, no expiry, no rename, no delete. A
   limit of `0` means free models only.
 - Revocation marks the key and aborts its active operations; its usage and

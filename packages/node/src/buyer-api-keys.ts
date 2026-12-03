@@ -147,6 +147,7 @@ export class BuyerApiKeys {
         BUYER_API_KEYS.TOKEN_PREFIX +
         randomBytes(BUYER_API_KEYS.TOKEN_BYTES).toString('base64url');
       const id = randomUUID();
+      const keyDigest = digest(secret).toString('hex');
       const summary = parseBuyerApiKeySummary({
         id,
         name: name.trim(),
@@ -156,13 +157,11 @@ export class BuyerApiKeys {
         approvedAtomic: '0',
         reservedAtomic: '0',
         revoked: false,
+        digestPrefix: keyDigest.slice(0, BUYER_API_KEYS.DIGEST_PREFIX_CHARS),
       });
       await this.save({
         ...this.state,
-        keys: [
-          ...this.state.keys,
-          { ...summary, digest: digest(secret).toString('hex') },
-        ],
+        keys: [...this.state.keys, { ...summary, digest: keyDigest }],
       });
       return { id, secret };
     });
