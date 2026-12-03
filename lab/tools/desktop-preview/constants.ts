@@ -28,6 +28,7 @@ export const PREVIEW_FUNDING = {
 export const PREVIEW_NETWORK_EVENT = 'preview:network';
 export const PREVIEW_RECOVERY = {
   QUERY: 'recovery',
+  HALTED: 'halted',
   SOL_QUERY: 'sol',
   SOL_LOW: 'low',
   SELLER: 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb',

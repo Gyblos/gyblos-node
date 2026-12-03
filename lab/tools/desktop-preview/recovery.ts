@@ -15,9 +15,10 @@ const MS_PER_SECOND = 1000;
 export function previewRecovery() {
   const query = new URLSearchParams(location.search);
   const requested = query.get(PREVIEW_RECOVERY.QUERY);
-  let state: RecoveryState | undefined = Object.values(RECOVERY_STATE).find(
-    (item) => item === requested,
-  );
+  let halted = requested === PREVIEW_RECOVERY.HALTED;
+  let state: RecoveryState | undefined = halted
+    ? RECOVERY_STATE.WAITING
+    : Object.values(RECOVERY_STATE).find((item) => item === requested);
   const solLamports =
     query.get(PREVIEW_RECOVERY.SOL_QUERY) === PREVIEW_RECOVERY.SOL_LOW
       ? '0'
@@ -35,24 +36,26 @@ export function previewRecovery() {
     state: current,
     lastSeenAt: Date.now() - PREVIEW_RECOVERY.LAST_SEEN_MS,
     graceSeconds: BATCH_SESSION_DEFAULTS.withdrawDelaySeconds,
-    ...(current === RECOVERY_STATE.WAITING && {
-      readyAt:
-        started + BATCH_SESSION_DEFAULTS.withdrawDelaySeconds * MS_PER_SECOND,
-    }),
+    ...(current === RECOVERY_STATE.WAITING &&
+      !halted && {
+        readyAt:
+          started + BATCH_SESSION_DEFAULTS.withdrawDelaySeconds * MS_PER_SECOND,
+      }),
     feeLamports: PREVIEW_RECOVERY.FEE_LAMPORTS,
     solLamports,
-    resumesAfterRestart: false,
+    resumesAfterRestart: current === RECOVERY_STATE.WAITING && !halted,
   });
   return {
     list: async () => (state ? [row(state)] : []),
     start: async (channelId: string) => {
       if (
-        state !== RECOVERY_STATE.GONE ||
+        (state !== RECOVERY_STATE.GONE && !halted) ||
         channelId !== PREVIEW_RECOVERY.CHANNEL ||
         BigInt(solLamports) < BigInt(PREVIEW_RECOVERY.FEE_LAMPORTS)
       )
         return null;
       state = RECOVERY_STATE.WAITING;
+      halted = false;
       return row(state);
     },
   };

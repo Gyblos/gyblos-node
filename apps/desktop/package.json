@@ -7,6 +7,7 @@
   "exports": {
     "./funding-model": "./src/funding/model.ts",
     "./pilot-funding": "./src/pilot-funding.ts",
+    "./recovery-view": "./src/recovery-view.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./constants": "./src/constants.ts",

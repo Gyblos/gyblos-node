@@ -176,8 +176,10 @@ On Mainnet, **Add funds** shows the balance against the pilot channel maximum
 lists channels whose seller is gone under **Seller channels** from the
 `window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
 every row, keeps **Recover** disabled until the wallet holds the SOL the
-transactions need, and polls only while a recovery waits for the seller's claim
-window. The main process owns signing, fees and the withdraw itself.
+transactions need, and polls only while a recovery waits. A waiting row that
+will not resume after a restart is a halted step: it reads **Recovery stopped**
+and offers **Try again** once its `readyAt` has passed. The main process owns
+signing, fees and the withdraw itself.
 
 The paying account is the protected wallet the local buyer is bound to, normally
 the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC

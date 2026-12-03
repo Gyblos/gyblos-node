@@ -9,6 +9,14 @@ import {
   solAmount,
   type RecoveryChannel,
 } from '../recovery-model';
+import {
+  RECOVERY_VIEW,
+  recoveryGraceMinutes,
+  recoveryNotice,
+  recoveryRowLine,
+  recoveryStartable,
+  recoveryView,
+} from '../recovery-view';
 import { fundingAmount } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
@@ -23,31 +31,13 @@ import { Button } from './UI';
 import { useRecovery } from './useRecovery';
 
 const STATUS = {
-  [RECOVERY_STATE.GONE]: { label: 'Seller unreachable', tone: TONE.WARNING },
-  [RECOVERY_STATE.WAITING]: { label: 'Recovering', tone: TONE.INFO },
-  [RECOVERY_STATE.DONE]: { label: 'Recovered', tone: TONE.SUCCESS },
+  [RECOVERY_VIEW.GONE]: { label: 'Seller unreachable', tone: TONE.WARNING },
+  [RECOVERY_VIEW.WAITING]: { label: 'Recovering', tone: TONE.INFO },
+  [RECOVERY_VIEW.HALTED]: { label: 'Recovery stopped', tone: TONE.WARNING },
+  [RECOVERY_VIEW.DONE]: { label: 'Recovered', tone: TONE.SUCCESS },
 } as const;
-const SECONDS_PER_MINUTE = 60;
 const sellerName = (channel: RecoveryChannel) =>
   'Seller ' + shortReference(channel.seller);
-const graceMinutes = (channel: RecoveryChannel) =>
-  channel.graceSeconds === undefined
-    ? undefined
-    : Math.ceil(channel.graceSeconds / SECONDS_PER_MINUTE);
-
-function rowLine(channel: RecoveryChannel, now: number) {
-  const amount = fundingAmount(channel.returnAtomic);
-  if (channel.state === RECOVERY_STATE.GONE)
-    return amount + ' of your deposit is still in its channel.';
-  if (channel.state === RECOVERY_STATE.DONE)
-    return amount + ' returned to your wallet.';
-  return channel.readyAt === undefined
-    ? amount + ' returns to your wallet after the seller’s claim window.'
-    : amount +
-        ' returns to your wallet in about ' +
-        recoveryMinutesLeft(channel.readyAt, now) +
-        ' min.';
-}
 
 export function SellerRecovery({ payer }: { payer?: string }) {
   const recovery = useRecovery();
@@ -73,16 +63,18 @@ export function SellerRecovery({ payer }: { payer?: string }) {
             <div className="preview-method-copy">
               <span className="preview-method-name">
                 <h3>{sellerName(channel)}</h3>
-                <Tag tone={STATUS[channel.state].tone} dot>
-                  {STATUS[channel.state].label}
+                <Tag tone={STATUS[recoveryView(channel)].tone} dot>
+                  {STATUS[recoveryView(channel)].label}
                 </Tag>
               </span>
-              <span className="ui-help-text">{rowLine(channel, now)}</span>
+              <span className="ui-help-text">
+                {recoveryRowLine(channel, now)}
+              </span>
             </div>
             <div className="preview-method-actions">
               <Button
                 variant={
-                  channel.state === RECOVERY_STATE.GONE
+                  recoveryStartable(channel, now)
                     ? BUTTON_VARIANT.PRIMARY
                     : undefined
                 }
@@ -113,7 +105,7 @@ export function SellerRecovery({ payer }: { payer?: string }) {
 }
 
 function recoveryRows(channel: RecoveryChannel, now: number): DetailItem[] {
-  const grace = graceMinutes(channel);
+  const grace = recoveryGraceMinutes(channel);
   if (channel.state === RECOVERY_STATE.DONE)
     return [{ label: 'Channel', value: 'Closed' }];
   return [
@@ -132,11 +124,14 @@ function recoveryRows(channel: RecoveryChannel, now: number): DetailItem[] {
             ? []
             : [{ label: 'Wait before payout', value: grace + ' min' }]),
         ]
-      : channel.readyAt === undefined
+      : channel.readyAt === undefined || recoveryStartable(channel, now)
         ? []
         : [
             {
-              label: 'Time left',
+              label:
+                recoveryView(channel) === RECOVERY_VIEW.HALTED
+                  ? 'Try again in'
+                  : 'Time left',
               value:
                 'About ' + recoveryMinutesLeft(channel.readyAt, now) + ' min',
             },
@@ -146,29 +141,6 @@ function recoveryRows(channel: RecoveryChannel, now: number): DetailItem[] {
       value: 'About ' + solAmount(channel.feeLamports) + ' from this wallet',
     },
   ];
-}
-
-function recoveryNotice(channel: RecoveryChannel) {
-  const spent = fundingAmount(channel.spentAtomic);
-  const grace = graceMinutes(channel);
-  if (channel.state === RECOVERY_STATE.GONE)
-    return (
-      'This closes the channel for good. The seller has ' +
-      (grace === undefined ? 'a short window' : grace + ' min') +
-      ' to claim the ' +
-      spent +
-      ' it earned; the rest returns to your wallet.'
-    );
-  if (channel.state === RECOVERY_STATE.WAITING)
-    return channel.resumesAfterRestart
-      ? 'The seller can still claim what it earned. Recovery resumes if you restart Gyblos.'
-      : 'The seller can still claim what it earned. Keep Gyblos open until recovery finishes.';
-  return (
-    fundingAmount(channel.returnAtomic) +
-    ' is back in your wallet. The seller kept ' +
-    spent +
-    ' for the answers it gave.'
-  );
 }
 
 function RecoveryDialog({
@@ -188,14 +160,18 @@ function RecoveryDialog({
 }) {
   const now = Date.now();
   const done = channel.state === RECOVERY_STATE.DONE;
+  const view = recoveryView(channel);
+  const startable = recoveryStartable(channel, now);
   const shortfall =
-    channel.state === RECOVERY_STATE.GONE ? recoverySolShortfall(channel) : '0';
+    view === RECOVERY_VIEW.GONE || view === RECOVERY_VIEW.HALTED
+      ? recoverySolShortfall(channel)
+      : '0';
   const needsSol = shortfall !== '0';
   return (
     <Modal title="Recover deposit" close={close}>
       <div className="ui-form">
         <DetailSummary
-          status={STATUS[channel.state]}
+          status={STATUS[view]}
           meta={[channel.model, sellerName(channel)]
             .filter(Boolean)
             .join(' · ')}
@@ -217,20 +193,20 @@ function RecoveryDialog({
         ) : (
           <Notice
             tone={
-              channel.state === RECOVERY_STATE.GONE
-                ? TONE.WARNING
+              view === RECOVERY_VIEW.WAITING
+                ? TONE.INFO
                 : done
                   ? TONE.SUCCESS
-                  : TONE.INFO
+                  : TONE.WARNING
             }
           >
-            {recoveryNotice(channel)}
+            {recoveryNotice(channel, now)}
           </Notice>
         )}
         {error && <p role="alert">{error}</p>}
         <RecoveryActions
           channel={channel}
-          disabled={needsSol || busy || !payer}
+          disabled={!startable || needsSol || busy || !payer}
           busy={busy}
           start={start}
           close={close}
@@ -289,10 +265,11 @@ function RecoveryActions({
   start(): void;
   close(): void;
 }) {
-  if (channel.state === RECOVERY_STATE.GONE)
+  const halted = recoveryView(channel) === RECOVERY_VIEW.HALTED;
+  if (channel.state === RECOVERY_STATE.GONE || halted)
     return (
       <FormActions>
-        <Button onClick={close}>Cancel</Button>
+        <Button onClick={close}>{halted ? 'Close' : 'Cancel'}</Button>
         <Button
           variant={BUTTON_VARIANT.PRIMARY}
           disabled={disabled}
@@ -300,7 +277,9 @@ function RecoveryActions({
         >
           {busy
             ? 'Starting recovery…'
-            : 'Recover ' + fundingAmount(channel.returnAtomic)}
+            : halted
+              ? 'Try again'
+              : 'Recover ' + fundingAmount(channel.returnAtomic)}
         </Button>
       </FormActions>
     );

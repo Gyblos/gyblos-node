@@ -144,3 +144,48 @@ void test('the paid-seller channel notice names no network, so Mainnet users nev
   assert.match(notice, /USDC payment channel/);
   assert.doesNotMatch(notice, /devnet|testnet|mainnet/i);
 });
+
+void test('a waiting recovery that will not resume is halted and offers Try again once ready', async () => {
+  const {
+    RECOVERY_VIEW,
+    recoveryNotice,
+    recoveryRowLine,
+    recoveryStartable,
+    recoveryView,
+  } = await import('@gyblos/desktop/recovery-view');
+  const now = 1_700_000_000_000;
+  const minute = 60_000;
+  const waiting = {
+    ...gone,
+    state: RECOVERY_STATE.WAITING,
+    readyAt: now + 12 * minute,
+    resumesAfterRestart: true,
+  };
+  const halted = { ...waiting, resumesAfterRestart: false };
+  assert.equal(recoveryView(gone), RECOVERY_VIEW.GONE);
+  assert.equal(recoveryView(waiting), RECOVERY_VIEW.WAITING);
+  assert.equal(recoveryView(halted), RECOVERY_VIEW.HALTED);
+  assert.equal(
+    recoveryView({ ...gone, state: RECOVERY_STATE.DONE }),
+    RECOVERY_VIEW.DONE,
+  );
+  assert.equal(recoveryStartable(gone, now), true);
+  assert.equal(recoveryStartable(waiting, now + 13 * minute), false);
+  assert.equal(recoveryStartable(halted, now), false);
+  assert.equal(recoveryStartable(halted, now + 12 * minute), true);
+  const { readyAt: _readyAt, ...unscheduled } = halted;
+  assert.equal(recoveryStartable(unscheduled, now), true);
+  assert.match(recoveryNotice(waiting, now), /resumes if you restart Gyblos/);
+  assert.doesNotMatch(recoveryNotice(waiting, now), /Keep Gyblos open/);
+  assert.match(recoveryNotice(halted, now), /won’t retry on its own/);
+  assert.match(recoveryNotice(halted, now), /try again in about 12 min/i);
+  assert.match(recoveryNotice(unscheduled, now), /Try again to continue/);
+  assert.match(
+    recoveryRowLine(halted, now),
+    /0\.62 USDC is still in its channel/,
+  );
+  assert.match(
+    recoveryRowLine(waiting, now),
+    /returns to your wallet in about 12 min/,
+  );
+});
