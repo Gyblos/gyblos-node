@@ -1,4 +1,3 @@
-import { chainForMint } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
@@ -14,25 +13,11 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { buyerChannelSource } from './buyer-recovery-channels';
+import { buyerWithdrawPolicy } from './buyer-withdraw';
 import { NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
-import { loadRole, type RoleConfig } from './roles';
+import { loadRole } from './roles';
 import { readGenesis, type GenesisReader } from './seller-chain';
-
-async function buyerWithdrawPolicy(
-  role: RoleConfig,
-  genesis: GenesisReader = readGenesis,
-) {
-  if (role.role !== P2P_ROLES.BUYER)
-    throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);
-  const chain = chainForMint(role.mint);
-  if ((await genesis(role.rpcUrl).catch(() => undefined)) !== chain.genesis)
-    throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_NETWORK_MISMATCH);
-  return {
-    rpcUrl: role.rpcUrl,
-    policy: { network: chain.caip2, mint: role.mint },
-  };
-}
 
 export async function withdrawBuyerChannel(
   options: Omit<BatchRecoveryOptions, 'paths'> & {

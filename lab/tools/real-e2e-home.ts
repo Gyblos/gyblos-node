@@ -9,11 +9,12 @@ import {
   DEVNET,
   DEVNET_RPC_URL,
   DEVNET_USDC,
-  DISCOVERY_INDEX_URL,
+  DISCOVERY_INDEX_URLS,
   FILE_MODES,
   ROLE_DIRECTORIES,
   ROLE_FILES,
   ROLE_KEY_FILES,
+  SOLANA_NETWORKS,
 } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
@@ -55,7 +56,7 @@ function selectionDocument() {
     },
     sellers: [],
     discovery: {
-      baseUrl: DISCOVERY_INDEX_URL,
+      baseUrl: DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
       open: true,
       paidAuto: true,
     },
