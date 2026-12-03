@@ -426,7 +426,6 @@ export type ReceiptChannelCode =
 
 // Payment port catalogs live in their own module; re-exported so every caller keeps one import.
 export * from './payments/constants';
-export * from './paypal/constants';
 
 // Neutral semantic failures, mapped by each execution wire boundary.
 export const INFERENCE_CODES = {
