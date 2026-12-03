@@ -163,7 +163,7 @@ void test('preview Models screen keeps one selectable row per model', async () =
     transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
     (await readFile(file, 'utf8'));
   assert.doesNotMatch(models, /<NetworkSellerMenu/);
-  assert.match(models, /<PreviewCatalog[^>]*canSelect=\{canSelect\}/);
+  assert.match(models, /<PreviewCatalog[^>]*\bcanSelect onSelect=/);
   assert.doesNotMatch(models, /canSelect=\{false\}/);
 });
 
@@ -199,7 +199,7 @@ void test('preview free fallback applies only when a free model exists', async (
     await import('../../lab/tools/desktop-preview/funds-build');
   assert.ok(
     CHAT_FUNDS_REWRITES.some(([, to]) =>
-      to.includes('usePreviewFunds(model, !usingPaypal, models)'),
+      to.includes('usePreviewFunds(model, true, models)'),
     ),
   );
 });

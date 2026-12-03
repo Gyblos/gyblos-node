@@ -6,6 +6,7 @@ import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 import { networkStats } from '@gyblos/metrics-collector/stats';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -30,12 +31,12 @@ const stats = (
   database: ReturnType<typeof createCollectorD1>,
   from: string,
   to: string,
-) => networkStats(statsReader(database), { from, to }, TODAY);
+) => networkStats(statsReader(database, DEVNET_CHAIN), { from, to }, TODAY);
 
 void test('a computed day records its coverage in the same batch', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(coverageRows(database), [
     { day: DAY, cutoff: NOW, revision: 1 },
   ]);
@@ -44,8 +45,8 @@ void test('a computed day records its coverage in the same batch', async () => {
 void test('days without rows since the capture start are closed', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START - 2 * AGGREGATES.dayMs });
-  await runAggregation(database, NOW);
-  await runAggregation(database, NOW + HOUR);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+  await runAggregation(database, NOW + HOUR, DEVNET_CHAIN);
   assert.deepEqual(
     coverageRows(database).map((row) => row.day),
     [dayAt(-2), dayAt(-1), DAY],
@@ -58,9 +59,9 @@ void test('days without rows since the capture start are closed', async () => {
 void test('late data recomputes the day and raises its revision', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   insertReceipt(database, { updatedAt: NOW + HOUR });
-  await runAggregation(database, NOW + 2 * HOUR);
+  await runAggregation(database, NOW + 2 * HOUR, DEVNET_CHAIN);
   const [row] = coverageRows(database);
   assert.equal(row!.revision, 2);
   assert.equal(row!.cutoff, NOW + 2 * HOUR);
@@ -75,7 +76,7 @@ void test('a failed day batch leaves no coverage behind', async () => {
     ++batches === 2
       ? Promise.reject(new Error('D1 unavailable'))
       : batch(statements);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(coverageRows(database), []);
 });
 
@@ -83,7 +84,7 @@ void test('each day says whether it is final, partial, pending or unknown', asyn
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START - AGGREGATES.dayMs });
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   database.raw
     .prepare('INSERT INTO collector_agg_dirty_days (day) VALUES (?)')
     .run(dayAt(-1));
@@ -117,7 +118,7 @@ void test('demand totals count every model before the public cut', async () => {
       at,
       model: `wanted/model-${index}`,
     });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const [day] = (await stats(database, DAY, DAY)).days;
   assert.equal(day!.demand.length, AGGREGATES.maxPublicDemandPerDay);
   assert.equal(day!.demandModels, models);
@@ -127,7 +128,7 @@ void test('demand totals count every model before the public cut', async () => {
 void test('future days are unknown and a dirty today is pending', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const later = await stats(database, DAY, dayAt(2));
   assert.deepEqual(
     later.days.map((day) => day.coverage.state),
@@ -154,7 +155,7 @@ void test('observations before the first receipt start the capture', async () =>
   const buyer = insertEnvelope(database, 'buyer', at);
   insertObservation(database, buyer, { type: 'unserved', at, model: 'm' });
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const { days } = await stats(database, dayAt(-1), DAY);
   assert.deepEqual(
     days.map((day) => day.coverage.state),

@@ -1,9 +1,8 @@
-// Reports spendable devnet USDC in the same associated token account used by channel deposits.
 import { address } from '@solana/kit';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
 import { chainForMint } from '@gyblos/config/chain';
-import { COMMITMENT, DEVNET_USDC } from '@gyblos/config/network';
+import { COMMITMENT } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
@@ -45,8 +44,8 @@ function tokenBalance(value: unknown, payer: string, mint: string) {
 export async function buyerUsdcBalance(
   payer: string,
   rpcUrl: string,
+  mint: string,
   fetcher?: BuyerObservationFetch,
-  mint: string = DEVNET_USDC,
 ): Promise<string | null> {
   try {
     const rpc = createBuyerObservationRpc(rpcUrl, fetcher);

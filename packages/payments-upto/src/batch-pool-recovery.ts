@@ -14,7 +14,8 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
-import { WITHDRAW_STEPS } from './constants';
+import { WITHDRAW_PHASES, WITHDRAW_STEPS } from './constants';
+import { BatchRecoveryError, recoveryBoundary, recoveryFail } from './errors';
 
 export async function recoverBatchPool(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
@@ -22,14 +23,21 @@ export async function recoverBatchPool(
     channelId?: string;
   },
 ): Promise<BatchRecoveryResult[]> {
-  const store = await openPoolStore(options.paths, options.now ?? Date.now);
+  const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+    openPoolStore(options.paths, options.now ?? Date.now),
+  );
   const results: BatchRecoveryResult[] = [];
   try {
-    for (const row of store.read().entries) {
+    const snapshot = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+      store.read(),
+    );
+    for (const row of snapshot.entries) {
       let channelId = '';
       try {
-        options.signal?.throwIfAborted();
-        const child = await poolChild(options.paths, row);
+        const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
+          options.signal?.throwIfAborted();
+          return poolChild(options.paths, row);
+        });
         channelId = child.channelId;
         if (options.channelId !== undefined && channelId !== options.channelId)
           continue;
@@ -37,9 +45,12 @@ export async function recoverBatchPool(
           ...options,
           paths: poolPaths(options.paths, row),
         });
-        if (!result) return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (!result)
+          return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
         if (result.settlement || result.notCreated) {
-          const verified = await poolChild(options.paths, row);
+          const verified = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+            poolChild(options.paths, row),
+          );
           if (
             result.notCreated
               ? !batchOpeningAbsent(verified)
@@ -47,17 +58,19 @@ export async function recoverBatchPool(
                 verified.settlement?.transaction !==
                   result.settlement!.transaction
           )
-            return sessionFail(SESSION_CODES.UNVERIFIED);
-          await store.update((state) => {
-            const next = state.entries.find(
-              (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
-            );
-            if (!next) return sessionFail(SESSION_CODES.BINDING);
-            if (result.settlement)
-              next.refundedAtomic = result.settlement.refundedAtomic;
-            next.requestId = null;
-            next.uncertain = false;
-          });
+            return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+          await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+            store.update((state) => {
+              const next = state.entries.find(
+                (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+              );
+              if (!next) return sessionFail(SESSION_CODES.BINDING);
+              if (result.settlement)
+                next.refundedAtomic = result.settlement.refundedAtomic;
+              next.requestId = null;
+              next.uncertain = false;
+            }),
+          );
         }
         results.push(result);
       } catch (error) {
@@ -74,11 +87,15 @@ export async function recoverBatchPool(
             error instanceof PaymentSessionError
               ? error.code
               : SESSION_CODES.UNAVAILABLE,
+          failurePhase:
+            error instanceof BatchRecoveryError
+              ? error.phase
+              : WITHDRAW_PHASES.POOL,
         });
       }
     }
     return results;
   } finally {
-    await store.dispose();
+    await recoveryBoundary(WITHDRAW_PHASES.POOL, () => store.dispose());
   }
 }

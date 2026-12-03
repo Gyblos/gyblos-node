@@ -1,8 +1,10 @@
 // Owner IPC exchanges validated metadata only; tool and operator credentials never reach the renderer.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { apiExample } from '@gyblos/desktop/api-example';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import {
   emptyUsdcApi,
@@ -253,4 +255,27 @@ void test('API key table amounts use compact exact decimals without trimming ato
     usdcApiAmount('1000', { ...scope, mint: 'other' }),
     '1000 atomic units',
   );
+});
+
+void test('the API example is one shell-safe request with literal model data', () => {
+  const model = "synthetic'$(printf unsafe)";
+  const example = apiExample({
+    url: 'http://127.0.0.1:12345/v1',
+    model,
+  });
+  const script =
+    'curl() { printf "%s\\n" "$@"; }; GYBLOS_API_KEY=synthetic-token;\n' +
+    example;
+  const args = execFileSync('bash', ['-c', script], { encoding: 'utf8' })
+    .trim()
+    .split('\n');
+  assert.deepEqual(args, [
+    'http://127.0.0.1:12345/v1/chat/completions',
+    '--header',
+    'Authorization: Bearer synthetic-token',
+    '--header',
+    'Content-Type: application/json',
+    '--data',
+    JSON.stringify({ model, messages: [{ role: 'user', content: 'Hello' }] }),
+  ]);
 });

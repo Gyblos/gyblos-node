@@ -15,6 +15,7 @@ import {
   inspectBatchSession,
   openBatchBuyerBackend,
   openBatchSellerBackend,
+  BATCH_CHANNEL_STATUS as STATUS,
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
@@ -265,18 +266,17 @@ void test(
       terms,
       paths: sellerPaths,
     });
-    await assert.rejects(uncertain.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    await assert.rejects(uncertain.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    const advanced = async (observer: typeof uncertain) =>
+      assert.equal(
+        await observer.status(opened.channelId, signal),
+        STATUS.ADVANCED,
+      );
+    await advanced(uncertain);
+    await advanced(uncertain);
     local.patchAccountData(opened.channelId, (data) => {
       data.writeBigUInt64LE(0n, watermark);
     });
-    await assert.rejects(uncertain.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    await advanced(uncertain);
     local.wrongFee(false);
     assert.equal(
       await uncertain.status(opened.channelId, signal),
@@ -320,9 +320,7 @@ void test(
     await assert.rejects(doubtful.settlement(opened.channelId), {
       code: SESSION_CODES.UNVERIFIED,
     });
-    await assert.rejects(doubtful.status(opened.channelId, signal), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    await advanced(doubtful);
     local.wrongFee(false);
     const cold = batchSessionObserver({
       ...base,

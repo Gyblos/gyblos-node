@@ -51,4 +51,44 @@
   "routes": [{ "pattern": "collector.gyblos.com", "custom_domain": true }],
   // Recomputes the aggregates of days whose raw rows changed (docs/metrics-collector.md, Aggregates).
   "triggers": { "crons": ["*/10 * * * *"] },
+  "env": {
+    "mainnet": {
+      "name": "gyblos-collector-mainnet",
+      "vars": { "COLLECTOR_NETWORK": "mainnet" },
+      "d1_databases": [
+        {
+          "binding": "COLLECTOR_DB",
+          "database_name": "gyblos-collector-mainnet",
+          "database_id": "d12917e6-3116-4874-a285-af2d0f9eccca",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "ratelimits": [
+        {
+          "name": "COLLECTOR_IP_LIMITER",
+          "namespace_id": "42621030",
+          "simple": { "limit": 60, "period": 60 },
+        },
+        {
+          "name": "COLLECTOR_NODE_LIMITER",
+          "namespace_id": "42621031",
+          "simple": { "limit": 12, "period": 60 },
+        },
+        {
+          "name": "COLLECTOR_GLOBAL_LIMITER",
+          "namespace_id": "42621032",
+          "simple": { "limit": 600, "period": 60 },
+        },
+        {
+          "name": "COLLECTOR_READ_LIMITER",
+          "namespace_id": "42621033",
+          "simple": { "limit": 120, "period": 60 },
+        },
+      ],
+      "routes": [
+        { "pattern": "collector-mainnet.gyblos.com", "custom_domain": true },
+      ],
+      "triggers": { "crons": ["*/10 * * * *"] },
+    },
+  },
 }

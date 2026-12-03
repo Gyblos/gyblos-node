@@ -1,7 +1,12 @@
 // Public spending metadata only; no credentials, signed payloads or RPC configuration.
 import { isSignature } from '@solana/kit';
 
-import { DEVNET, DEVNET_USDC, MAINNET } from '@gyblos/config/network';
+import {
+  DEVNET,
+  DEVNET_USDC,
+  SOLANA_NETWORKS,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import {
   sessionApproval,
   type SessionApproval,
@@ -19,7 +24,7 @@ import {
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
-import { usdcMint, usdcNetwork } from './network/model';
+import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
 import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -132,13 +137,19 @@ export function spendingPolicy(input: unknown) {
   } = x402Policy(input);
   return policy;
 }
-export function x402Explorer(transaction: string, network: string = DEVNET) {
+export function x402Explorer(transaction: string, network: SolanaNetwork) {
   if (!x402Signature(transaction)) throw new Error('Invalid transaction');
   return (
     DESKTOP_X402.EXPLORER +
     transaction +
-    (network === MAINNET ? '' : '?cluster=devnet')
+    (network === SOLANA_NETWORKS.MAINNET ? '' : '?cluster=devnet')
   );
+}
+export function x402PolicyExplorer(
+  transaction: string,
+  policy: Pick<BuyerApiPolicy, 'network'>,
+) {
+  return x402Explorer(transaction, recordNetwork(policy.network));
 }
 export function x402Signature(value: string) {
   return isSignature(value);

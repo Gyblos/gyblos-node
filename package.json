@@ -45,7 +45,6 @@
     "db:hashes": "node --import tsx tooling/d1-migrations.ts hashes",
     "node:start": "node --import tsx apps/node/src/bin.ts seller start",
     "model-verifier": "node --import tsx apps/model-verifier/src/main.ts",
-    "paypal:sandbox": "node --import tsx apps/node/src/paypal-main.ts",
     "gyblos": "node --import tsx apps/node/src/bin.ts",
     "buyer:agent": "node --import tsx apps/node/src/bin.ts buyer agent",
     "buyer:withdraw:paid": "node --import tsx apps/node/src/bin.ts buyer withdraw",
@@ -69,7 +68,8 @@
     "explorer:dev": "pnpm --filter @gyblos/explorer dev",
     "explorer:build": "pnpm --filter @gyblos/explorer build",
     "desktop:preview:build": "node --import tsx lab/tools/desktop-preview/build.ts",
-    "lab:agent-replay": "node --import tsx lab/tools/agent-replay/cli.ts"
+    "lab:agent-replay": "node --import tsx lab/tools/agent-replay/cli.ts",
+    "lab:real-opencode": "node --import tsx lab/tools/real-opencode-e2e.ts"
   },
   "dependencies": {
     "@gyblos/buyer": "workspace:*",
@@ -88,7 +88,6 @@
     "@gyblos/metrics-collector": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/node-app": "workspace:*",
-    "@gyblos/payments-paypal": "workspace:*",
     "@gyblos/payments-upto": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/model-verifier": "workspace:*",

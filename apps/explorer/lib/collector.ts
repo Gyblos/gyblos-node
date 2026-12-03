@@ -15,6 +15,7 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
+import { type ExplorerNetwork } from './config';
 import { ALL_TIME, RANGE } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
@@ -43,10 +44,11 @@ const version = (body: Record<string, unknown>) =>
 export async function getWindowNetwork(
   window: StatsWindow,
   days: readonly { day: string; note?: string }[],
-  withCuts = true,
+  withCuts: boolean,
+  network: ExplorerNetwork,
 ): Promise<WindowNetwork | null> {
   try {
-    const body = await readWindow('network', window, withCuts);
+    const body = await readWindow('network', window, withCuts, network);
     return {
       start: window.start,
       historyStart: parseHistoryStart(body.historyStart),
@@ -62,9 +64,12 @@ export async function getWindowNetwork(
   }
 }
 
-export async function getWindowModels(window: StatsWindow) {
+export async function getWindowModels(
+  window: StatsWindow,
+  network: ExplorerNetwork,
+) {
   try {
-    const body = await readWindow('models', window, false);
+    const body = await readWindow('models', window, false, network);
     return {
       aggregatedAt: aggregatedAt(body) || null,
       models: list(body.models, 'models.models').map(parseModel),
@@ -88,18 +93,22 @@ export interface CompleteDays {
 }
 
 export const getCompleteDays = cache(
-  async (days: RangeDays, before = false): Promise<CompleteDays> => {
+  async (
+    days: RangeDays,
+    before: boolean,
+    network: ExplorerNetwork,
+  ): Promise<CompleteDays> => {
     const now = requestNow();
     try {
-      const [network, models] = await Promise.all([
-        readCompleteDays('network', days, now, before),
-        readCompleteDays('models', days, now, before),
+      const [networkBody, models] = await Promise.all([
+        readCompleteDays('network', days, now, before, network),
+        readCompleteDays('models', days, now, before, network),
       ]);
       return {
-        days: list(network.days, 'network.days').map(parseNetworkDay),
+        days: list(networkBody.days, 'network.days').map(parseNetworkDay),
         models: list(models.models, 'models.models').map(parseModel),
-        buyerTotals: optionalNetworkBuyers(network.buyerTotals),
-        version: version(network),
+        buyerTotals: optionalNetworkBuyers(networkBody.buyerTotals),
+        version: version(networkBody),
         error: null,
       };
     } catch (error) {
@@ -114,11 +123,14 @@ export const getCompleteDays = cache(
   },
 );
 
-export async function getUnservedBaseline(days: RangeDays) {
+export async function getUnservedBaseline(
+  days: RangeDays,
+  network: ExplorerNetwork,
+) {
   const span = days === ALL_TIME ? RANGE.allComparisonDays : days;
   const [recent, before] = await Promise.all([
-    getCompleteDays(span),
-    getCompleteDays(span, true),
+    getCompleteDays(span, false, network),
+    getCompleteDays(span, true, network),
   ]);
   return unservedBaseline(recent, before);
 }

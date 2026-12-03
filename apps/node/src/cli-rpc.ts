@@ -1,5 +1,5 @@
 import { LOOPBACK_HOST_NAMES, NODE_ENVIRONMENT } from '@gyblos/config';
-import { SOLANA_CHAINS, type SolanaChain } from '@gyblos/config/chain';
+import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
@@ -142,10 +142,7 @@ export async function rpcCommand(
     context.stderr(role);
     return EXIT.failure;
   }
-  const chain =
-    role.mint === SOLANA_CHAINS.mainnet.usdc
-      ? SOLANA_CHAINS.mainnet
-      : SOLANA_CHAINS.devnet;
+  const chain = chainForMint(role.mint);
   if (action === undefined) {
     const kind =
       role.rpcUrl === chain.rpcUrl ? ` (the public ${chain.network} RPC)` : '';

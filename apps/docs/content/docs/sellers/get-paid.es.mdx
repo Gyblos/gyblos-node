@@ -4,8 +4,8 @@ description: Pon precio a tu oferta, carga el pagador de comisiones con SOL de p
 ---
 
 En la beta, un vendedor puede cobrar por su modelo en **devnet** de Solana, en USDC de devnet de Circle. Los USDC
-de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Mainnet aún no está
-abierta: mira el [piloto de mainnet](#piloto-de-mainnet).
+de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Un piloto de mainnet
+abre el 2026-12-09 para vendedores aprobados: mira el [piloto de mainnet](#piloto-de-mainnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -134,8 +134,9 @@ Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 
 ## Piloto de mainnet [#piloto-de-mainnet]
 
-Gyblos prepara un piloto en mainnet de Solana, con USDC y SOL reales. **No está abierto hasta que Gyblos lo
-anuncie**, y solo pueden entrar los vendedores que Gyblos apruebe. Hasta entonces, mantén `network = "devnet"`.
+Gyblos hace un piloto en mainnet de Solana, con USDC y SOL reales. Abre el **2026-12-09**, solo pueden entrar los
+vendedores que Gyblos apruebe y cada canal de pago guarda como máximo 1 USDC. Hasta que te aprueben, mantén
+`network = "devnet"`.
 
 Cuando entres, el vendedor funciona así:
 
@@ -145,9 +146,12 @@ Cuando entres, el vendedor funciona así:
   un vendedor existente, así que un vendedor de devnet conserva su propio hogar y sus llaves.
 - El vendedor usa un RPC que responde como mainnet. Configúralo con `gyblos seller rpc set`. El RPC público de
   mainnet es lento y limitado, así que usa tu propio proveedor.
-- `gyblos seller register` registra al vendedor en el registro 8004 de **mainnet**, y el dueño lo paga con SOL real. Mientras
-  el índice de descubrimiento de mainnet no esté activo, rechaza a un vendedor de mainnet con `REGISTER_MAINNET_NOT_OPEN` y no
-  envía ni firma nada.
+- `gyblos seller register` registra al vendedor en el registro 8004 de **mainnet**, y el dueño lo paga con SOL real: unos
+  0,01 SOL, una sola vez. Muestra la estimación y pregunta antes de firmar. Se registra en el índice de descubrimiento de
+  mainnet, el predeterminado en mainnet. Si `discovery.url` es el índice de devnet, o el vendedor no está configurado para
+  USDC de mainnet, el comando lo rechaza con `REGISTER_NETWORK_MISMATCH` y no envía ni firma nada.
+- Las ofertas gratis funcionan como en devnet. Una oferta con precio necesita un precio mayor que cero; para vender sin
+  cobrar, publica la oferta como gratis.
 - El pagador de comisiones tiene SOL real.
 - Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
   mayor o cualquier token que no sea USDC de mainnet.

@@ -1,4 +1,5 @@
 import { RECOVERY_STATE, type RecoveryChannel } from '../recovery-model';
+import { RECOVERY_PHASES, type RecoveryPhase } from './constants';
 
 interface Sender {
   sender: unknown;
@@ -11,6 +12,7 @@ interface RecoveryPorts {
   run(channelId: string, payer: string): Promise<boolean>;
   open(signature: string): Promise<void>;
   now(): number;
+  failed(phase: RecoveryPhase): void;
 }
 function ready(row: RecoveryChannel, now: number) {
   return (
@@ -28,6 +30,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
       try {
         return await ports.rows();
       } catch {
+        ports.failed(RECOVERY_PHASES.LIST);
         return null;
       }
     },
@@ -49,6 +52,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
         if (!ports.accepts(event)) return null;
         return (await find(channelId)) ?? null;
       } catch {
+        ports.failed(RECOVERY_PHASES.START);
         return null;
       }
     },
@@ -65,6 +69,7 @@ export function recoveryHandlers(ports: RecoveryPorts) {
         await ports.open(row.signature);
         return true;
       } catch {
+        ports.failed(RECOVERY_PHASES.OPEN);
         return false;
       }
     },

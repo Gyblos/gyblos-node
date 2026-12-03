@@ -103,9 +103,6 @@ html
 .desktop-frame .preview-activity .ui-facts--compact {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
 }
-.desktop-frame .preview-activity .ui-money-summary h3 {
-  margin: 0 0 8px;
-}
 .desktop-frame .preview-activity .ui-facts dd {
   overflow-wrap: normal;
 }

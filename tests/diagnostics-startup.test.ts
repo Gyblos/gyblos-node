@@ -1,14 +1,18 @@
 // Verifies independent diagnostic controls and owned lifecycle using temporary product homes.
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, openSync } from 'node:fs';
+import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { NODE_ENVIRONMENT, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 import {
   createLocalDiagnostics,
   loadLocalDiagnostics,
+  openLocalDiagnostics,
 } from '@gyblos/node/diagnostics-startup';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
@@ -106,3 +110,85 @@ void test('local sink projects before touching hostile extra fields', async () =
     await rm(root, { recursive: true, force: true });
   }
 });
+
+void test('opened local diagnostics follow the configured switch and level, and fall back to defaults on an unreadable config', async () => {
+  const root = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyb-diagnostics-open-'),
+  );
+  const written = async (config: string | null) => {
+    const home = await mkdtemp(join(root, 'home-'));
+    if (config !== null)
+      await writeFile(join(home, NODE_CONFIG_FILENAME), config, {
+        mode: 0o600,
+      });
+    const env = { GYBLOS_HOME: home };
+    const local = await openLocalDiagnostics(env, 'buyer', home);
+    const channel = createDiagnostics({
+      component: 'synthetic',
+      operation: 'withdraw',
+      phases: ['step'],
+      codes: ['FAILED'],
+      sink: local.write,
+    });
+    channel
+      .start()
+      .report({ phase: 'step', code: 'FAILED', level: DIAGNOSTIC_LEVELS.WARN });
+    channel.start().report({
+      phase: 'step',
+      code: 'FAILED',
+      level: DIAGNOSTIC_LEVELS.ERROR,
+    });
+    await local.close();
+    return (
+      await readDiagnostics(rolePathIn(env, 'buyer', ROLE_FILES.diagnostics))
+    )
+      .map((record) => record.level)
+      .sort();
+  };
+  try {
+    assert.deepEqual(
+      await written(BASE + '\n[diagnostics]\nenabled = false\n'),
+      [],
+    );
+    assert.deepEqual(
+      await written(BASE + '\n[diagnostics]\nlevel = "error"\n'),
+      [DIAGNOSTIC_LEVELS.ERROR],
+    );
+    assert.deepEqual(await written('not = [valid'), [
+      DIAGNOSTIC_LEVELS.ERROR,
+      DIAGNOSTIC_LEVELS.WARN,
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test(
+  'opening local diagnostics does not wait on a config path that is a pipe',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const home = await mkdtemp(
+      join(await realpath(tmpdir()), 'gyb-diagnostics-pipe-'),
+    );
+    const path = join(home, NODE_CONFIG_FILENAME);
+    execFileSync('mkfifo', [path]);
+    let rescued = false;
+    const rescue = setTimeout(() => {
+      rescued = true;
+      closeSync(openSync(path, constants.O_WRONLY | constants.O_NONBLOCK));
+    }, 1_000);
+    try {
+      const local = await openLocalDiagnostics(
+        { GYBLOS_HOME: home },
+        'buyer',
+        home,
+      );
+      await local.close();
+      assert.equal(rescued, false);
+      assert.equal(local.health().enabled, true);
+    } finally {
+      clearTimeout(rescue);
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);

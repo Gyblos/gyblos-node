@@ -36,8 +36,7 @@ export function registerFunding(
     policy,
     rpcUrl: async (current) =>
       (await localFundingRole(environment, current))?.rpcUrl ?? null,
-    balance: (payer, url, mint) =>
-      buyerUsdcBalance(payer, url, undefined, mint),
+    balance: (payer, url, mint) => buyerUsdcBalance(payer, url, mint),
     lamports: (payer, url, mint) => buyerSolBalance(payer, url, mint),
     resolveOffer,
     fundable,

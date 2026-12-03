@@ -976,7 +976,7 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
   const [filter, setFilter] = useState<ChatFilter>(CHAT_FILTER.ALL);
   const running = useRef(new Set<string>());
   useEffect(() => {
-    const now = new Set(sessions.filter((session) => session.run || session.paypalRun).map((session) => session.id));
+    const now = new Set(sessions.filter((session) => session.run || session.paymentRun).map((session) => session.id));
     for (const id of running.current) if (!now.has(id) && id !== activeId) markUnread(id);
     running.current = now;
   }, [sessions, activeId]);
@@ -1063,7 +1063,7 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
           <section key={group.title} aria-label={group.title}>
             <h3 className="preview-chat-group-title">{group.title}</h3>
             {group.items.map((session) => {
-              const status = session.run || session.paypalRun ? CHAT_STATE.RUNNING : state.unread.includes(session.id) ? CHAT_STATE.UNREAD : null;
+              const status = session.run || session.paymentRun ? CHAT_STATE.RUNNING : state.unread.includes(session.id) ? CHAT_STATE.UNREAD : null;
               const pinned = state.pinned.includes(session.id);
               return (
                 <div key={session.id} className="preview-chat-row">

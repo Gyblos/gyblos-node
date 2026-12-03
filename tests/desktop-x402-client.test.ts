@@ -4,16 +4,14 @@ import test from 'node:test';
 
 import { getBase58Decoder, isSignature } from '@solana/kit';
 
-import {
-  buyerEndpoint,
-  parseBuyerReply,
-  X402Client,
-} from '@gyblos/desktop/x402-client';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { buyerEndpoint, parseBuyerReply } from '@gyblos/desktop/x402-client';
 import { parseX402Result, x402Explorer } from '@gyblos/desktop/x402-model';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { budget, policy, reply, token } from './support/desktop-paid-chat';
 
 void test('x402 refuses non-loopback and credential-bearing endpoints before fetching', () => {
@@ -28,7 +26,7 @@ void test('x402 refuses non-loopback and credential-bearing endpoints before fet
 });
 void test('x402 sends once with pinned policy and records only the channel approval', async () => {
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
+  const client = devnetClient(budget(), async (_url, options) => {
     assert.equal(options?.redirect, 'error');
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
@@ -49,7 +47,7 @@ void test('x402 sends once with pinned policy and records only the channel appro
 void test('x402 changed server policy fails closed without retrying the message', async () => {
   let posts = 0;
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
+  const client = devnetClient(ledger, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
     return Response.json({ error: 'changed' }, { status: 412 });
@@ -63,7 +61,7 @@ void test('x402 changed server policy fails closed without retrying the message'
 });
 void test('desktop counts a recorded channel approval against the budget before settlement', async () => {
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
+  const client = devnetClient(ledger, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     return Response.json({
       ...reply(),
@@ -102,7 +100,7 @@ void test('desktop counts a recorded channel approval against the budget before 
 void test('a reusable-session approval remains unresolved rather than becoming a settled desktop payment', async () => {
   let posts = 0;
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
+  const client = devnetClient(ledger, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
     const response = reply();
@@ -192,7 +190,7 @@ void test('x402 treats malformed or absent telemetry as unknown after a valid ap
 });
 void test('response observations reach the renderer only after a durable channel approval and cannot trigger a retry', async () => {
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
+  const client = devnetClient(budget(), async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
     return Response.json({
@@ -236,7 +234,7 @@ void test('x402 concurrent sends transmit at most one request', async () => {
     release = resolve;
   });
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
+  const client = devnetClient(budget(), async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     posts++;
     await held;
@@ -252,7 +250,7 @@ void test('x402 concurrent sends transmit at most one request', async () => {
 });
 void test('x402 releases a reservation only when the buyer explicitly proves the request was never sent', async () => {
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
+  const client = devnetClient(ledger, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     return Response.json(
       { error: { code: 'BUYER_POLICY_CHANGED', gyblos_never_sent: true } },
@@ -274,11 +272,11 @@ void test('x402 accepts a valid short Solana signature through reply, persistenc
   assert.equal(signature.length, 86);
   assert.ok(isSignature(signature));
   assert.equal(
-    x402Explorer(signature),
+    x402Explorer(signature, SOLANA_NETWORKS.DEVNET),
     'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
   );
   for (const invalid of ['0'.repeat(88), '2'.repeat(80), '2'.repeat(89)])
-    assert.throws(() => x402Explorer(invalid));
+    assert.throws(() => x402Explorer(invalid, SOLANA_NETWORKS.DEVNET));
 });
 
 void test('a paid seller cannot receive a request while either chat spending limit is insufficient', async () => {
@@ -296,7 +294,7 @@ void test('a paid seller cannot receive a request while either chat spending lim
   for (const maxAtomic of ['0', '100']) {
     let posts = 0;
     const ledger = budget();
-    const client = new X402Client(ledger, async (_url, options) => {
+    const client = devnetClient(ledger, async (_url, options) => {
       if (options?.method !== 'POST')
         return Response.json({
           ...policy,
@@ -330,7 +328,7 @@ void test('an explicit free chat under a paid policy cannot spend or change API 
   const ledger = budget();
   let claimPaid = true;
   let posts = 0;
-  const client = new X402Client(ledger, async (url, options) => {
+  const client = devnetClient(ledger, async (url, options) => {
     if (options?.method !== 'POST') return Response.json(policy);
     assert.equal(new URL(String(url)).pathname, BUYER_API.CHANNEL_CHAT_PATH);
     const request = JSON.parse(String(options.body));

@@ -55,13 +55,13 @@ export function recoveryRows(input: {
       feeLamports: done
         ? '0'
         : fee(
-            intent?.readyAt === undefined
-              ? DESKTOP_RECOVERY.CLOSE_TRANSACTIONS
-              : DESKTOP_RECOVERY.CLOSE_TRANSACTIONS - 1,
+            intent?.requested
+              ? DESKTOP_RECOVERY.CLOSE_TRANSACTIONS - 1
+              : DESKTOP_RECOVERY.CLOSE_TRANSACTIONS,
           ),
       solLamports: input.solLamports,
       ...(intent?.signature !== undefined && { signature: intent.signature }),
-      resumesAfterRestart: intent !== undefined && !done,
+      resumesAfterRestart: intent !== undefined && !done && !intent.halted,
     });
   }
   return rows.slice(0, RECOVERY_LIMITS.maxChannels);

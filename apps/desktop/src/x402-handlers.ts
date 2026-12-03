@@ -19,8 +19,8 @@ import {
   PaidSellerLimitError,
   StaleSellerOffer,
   X402_ACTION,
-  x402Explorer,
   x402Id,
+  x402PolicyExplorer,
   type X402Progress,
   type X402Result,
 } from './x402-model';
@@ -85,7 +85,7 @@ async function referenceAction(
       (item) => item.id === input.id,
     );
     if (!record?.transaction) throw new Error('Confirmed payment not found');
-    await open(x402Explorer(record.transaction, record.policy.network));
+    await open(x402PolicyExplorer(record.transaction, record.policy));
     return true;
   }
   if (

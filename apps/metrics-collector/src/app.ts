@@ -17,6 +17,7 @@ import {
   COLLECTOR_STATUS,
   GLOBAL_LIMIT_KEY,
   LOOPBACK_HOSTS,
+  type CollectorChain,
   type CollectorErrorCode,
   type CollectorLimiterName,
 } from './constants';
@@ -41,6 +42,7 @@ export interface MetricsCollectorOptions {
   // Missing storage or any missing limiter fails closed with 503 COLLECTOR_UNAVAILABLE.
   storage?: CollectorStorage;
   limiters?: CollectorLimiters;
+  chain?: CollectorChain;
   // Public aggregate reads; missing answers 503 COLLECTOR_UNAVAILABLE on the stats routes only.
   stats?: StatsReader;
   chainTransactions?: ChainTxReader;
@@ -95,8 +97,16 @@ function resolve(options: MetricsCollectorOptions) {
   const node = limiters[COLLECTOR_LIMITERS.NODE];
   const global = limiters[COLLECTOR_LIMITERS.GLOBAL];
   const read = limiters[COLLECTOR_LIMITERS.READ];
-  if (!options.storage || !ip || !node || !global || !read) return null;
-  return { storage: options.storage, ip, node, global, read };
+  if (!options.storage || !options.chain || !ip || !node || !global || !read)
+    return null;
+  return {
+    storage: options.storage,
+    chain: options.chain,
+    ip,
+    node,
+    global,
+    read,
+  };
 }
 
 // The operator's RPC probe, behind the same https check, limits and headers as every other route; the
@@ -150,7 +160,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
           rejection(context, COLLECTOR_ERRORS.PAYLOAD_TOO_LARGE),
       }),
       async (context: Context) => {
-        const { storage, node, global } = resolved!;
+        const { storage, chain, node, global } = resolved!;
         if (
           !JSON_CONTENT_TYPE.test(
             context.req.header(COLLECTOR_HEADERS.CONTENT_TYPE) ?? '',
@@ -161,6 +171,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
         try {
           const result = await ingest(bytes, {
             storage,
+            chain,
             now: now(),
             admitNode: (nodeId) => allowed(node, nodeId),
             admitWrite: () => allowed(global, GLOBAL_LIMIT_KEY),

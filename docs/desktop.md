@@ -48,14 +48,11 @@ resident utility process with the loopback-only Iroh binder and
 and no operational configuration or wallet; the sidebar's system status reads
 its fixed, sanitized states.
 
-Real inference needs the local buyer ([Chat with x402](#chat-with-x402)) or a
-[PayPal Sandbox session](paypal-sandbox.md).
+Real inference needs the local buyer ([Chat with x402](#chat-with-x402)).
 
 ## Chat with x402
 
-Chat has two independent payment methods: a local x402 buyer and the opt-in
-[PayPal Sandbox session](paypal-sandbox.md). Switching method keeps the
-conversation and draft and never starts a payment.
+Chat pays through a local x402 buyer.
 
 ### The local buyer
 
@@ -70,25 +67,36 @@ Each Solana network has its own buyer home. Devnet keeps the profile directory
 itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
 the mainnet discovery index and its own chat budget, channel journals and API
 keys. Conversations are shared. The selected network is saved in the profile as
-`desktop-network-v1.json` and defaults to devnet. Changing it is refused while a
-buyer request is in flight; otherwise the app stops the idle buyer, saves the
-choice and starts the buyer services of the other network, or restarts itself if
-that swap fails.
+`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
+the buyer is busy: a buyer request, an API key request, a settings change or a
+channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
+starts the buyer services of the other network, or restarts itself if that swap
+fails.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
 unspent deposit and its seller is missing from the network's verified catalog;
 nothing is listed while that catalog is incomplete or failed to load. Starting a
-withdraw needs the active paying wallet. The app stops the idle buyer, runs one
-withdraw step for that channel only in a separate utility process that receives
-the paying key over its private port, then starts the buyer again. The first
-step requests closure; once the channel's grace period has passed the app runs
-the second step, which seals the channel and returns the unspent deposit. The
-withdraw is saved in the network's buyer home as `desktop-recovery-v1.json`
-before each step, so it resumes after a restart. Each remaining transaction is
-estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
-Recovery applies the same checks as `pnpm buyer:withdraw:paid` and leaves every
-other channel untouched.
+withdraw needs the paying wallet the connected buyer is bound to, and its key
+must be available; otherwise nothing stops. The app stops the idle buyer, runs
+one withdraw step for that channel only in a separate utility process that
+receives the paying key over its private port, then starts the buyer again. The
+first step requests closure; once the channel's grace period has passed the app
+runs the second step, which seals the channel and returns the unspent deposit. A
+started withdraw stays listed, waiting and then done. It is saved in the
+network's buyer home as `desktop-recovery-v1.json` before each step, so it
+resumes after a restart while its channel is still in the buyer's pool; finished
+withdraws of channels that left the pool are pruned from that file. A busy buyer
+or an unavailable paying key retries a started withdraw after 30 seconds. A step
+that fails retries after 30 seconds, doubling up to 30 minutes. A step that is
+refused, returns no result or fails on chain is not retried on its own, and a
+restart does not resume it; only Start runs it again, and the row shows when it
+can be started. Each remaining transaction is estimated at 5000 lamports, shown
+next to the paying wallet's SOL balance. Recovery applies the same checks as
+`pnpm buyer:withdraw:paid`, records failures as content-free local diagnostics,
+and leaves every other channel untouched. A channel generation retired after its
+seller settled early is not listed; its deposit returns through the seller's
+close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
@@ -198,11 +206,11 @@ mint is labelled USDC; other assets show atomic units.
 ## Local history
 
 Conversations and drafts are saved privately in the persistent desktop profile,
-with model and payment labels and opaque PayPal or x402 session links. Failed
-turns can record a fixed reason such as an unresolved API key reservation or a
-seller refusal. The archive omits remote error text. Credentials and signed
-payment payloads are excluded. Storage is local, not synchronized, and
-conversation content is not encrypted.
+with model and payment labels and opaque x402 session links. Failed turns can
+record a fixed reason such as an unresolved API key reservation or a seller
+refusal. The archive omits remote error text. Credentials and signed payment
+payloads are excluded. Storage is local, not synchronized, and conversation
+content is not encrypted.
 
 - Restoring history never resumes inference, acknowledges a response or
   authorizes spending. An incomplete response reopens as interrupted. The turn
@@ -221,15 +229,13 @@ conversation content is not encrypted.
   evidence. When the original session is unavailable, review the payment history
   in Payments.
 - A verified channel refusal links to Payments for channel status or to Models
-  for changed seller terms or a replacement. A PayPal question rejected by local
-  prompt validation can be edited from its turn.
+  for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
   file. Reopen it with the newer desktop version to recover the conversations.
 - x402 history holds verified references and amounts, or an explicit free result
   with no hash. Uncertain values never appear as confirmed spending or available
   balance.
-- PayPal's session history is separate from its financial journal.
 - Local dates are when this device observed a record, not the chain's block
   time.
 
@@ -259,7 +265,6 @@ The renderer has no network access. The host process makes these contacts:
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                             | The buyer's payment and identity checks                                                                  |                                                                        |
 | Solana devnet explorer                        | Only when you open a payment reference                                                                   |                                                                        |
-| PayPal Sandbox                                | Only during a PayPal Sandbox session                                                                     |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is

@@ -5,7 +5,7 @@ import {
   NODE_ENVIRONMENT,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   BUYER_SIDECAR,
   isBuyerSessionConfigFailure,
@@ -21,8 +21,8 @@ export function buyerEnvironment(
   relayToken: string | undefined,
   environment: Readonly<NodeJS.ProcessEnv>,
   // The packaged app's version: it turns on receipt uploads in the buyer, like a release CLI build.
-  releaseVersion?: string,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  releaseVersion: string | undefined,
+  network: SolanaNetwork,
 ) {
   if (
     relayToken !== undefined &&

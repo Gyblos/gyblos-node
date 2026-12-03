@@ -36,7 +36,6 @@ type PickerProps = {
   label?: string;
   showBrowse?: boolean;
   networkOnly?: boolean;
-  contextLabel?: string;
   funding?: BuyerFunding | null;
   refreshFunding?(): void;
   auto?: {
@@ -108,13 +107,7 @@ export function ModelDropdown(props: PickerProps) {
 
 type ModelOptionsProps = Pick<
   PickerProps,
-  | 'model'
-  | 'auto'
-  | 'onSelect'
-  | 'onBrowse'
-  | 'contextLabel'
-  | 'showBrowse'
-  | 'networkOnly'
+  'model' | 'auto' | 'onSelect' | 'onBrowse' | 'showBrowse' | 'networkOnly'
 > & {
   close(): void;
   onCompare(name: string): void;
@@ -134,14 +127,13 @@ function ModelOptions({
   auto,
   onSelect,
   onBrowse,
-  contextLabel,
   showBrowse,
   networkOnly,
 }: ModelOptionsProps) {
   const options = matchingModels(ordered, query, network);
   return (
     <>
-      {network && !contextLabel ? (
+      {network ? (
         <NetworkSellerMenu
           models={options}
           onCompare={(name) => {
@@ -168,7 +160,7 @@ function ModelOptions({
             role="menuitemradio"
             checked={item.id === model.id}
             label={item.name}
-            detail={contextLabel ?? modelDetail(item)}
+            detail={modelDetail(item)}
             badge={item.free ? <Badge>Free</Badge> : undefined}
             leading={<ModelImage artwork={item.image} name={item.name} />}
             trailing={item.id === model.id && <Check size={16} />}
@@ -188,7 +180,6 @@ function ModelOptions({
         close={close}
         onAddFunds={onAddFunds}
         onBrowse={onBrowse}
-        contextLabel={contextLabel}
         showBrowse={showBrowse}
         networkOnly={networkOnly}
       />
@@ -198,22 +189,16 @@ function ModelOptions({
 
 type ModelMenuActionsProps = Pick<
   ModelOptionsProps,
-  | 'close'
-  | 'onAddFunds'
-  | 'onBrowse'
-  | 'contextLabel'
-  | 'showBrowse'
-  | 'networkOnly'
+  'close' | 'onAddFunds' | 'onBrowse' | 'showBrowse' | 'networkOnly'
 >;
 function ModelMenuActions({
   close,
   onAddFunds,
   onBrowse,
-  contextLabel,
   showBrowse,
   networkOnly,
 }: ModelMenuActionsProps) {
-  const funds = networkOnly && !contextLabel;
+  const funds = networkOnly;
   if (!showBrowse && !funds) return null;
   return (
     <div className="preview-menu-actions">
@@ -261,8 +246,7 @@ function PickerTrigger({
   model,
   models,
   network,
-  contextLabel,
-}: Pick<PickerProps, 'model' | 'models' | 'contextLabel'> & {
+}: Pick<PickerProps, 'model' | 'models'> & {
   network: boolean;
 }) {
   return (
@@ -271,8 +255,6 @@ function PickerTrigger({
       {model.name}
       {model.automatic ? (
         <Badge>Auto</Badge>
-      ) : contextLabel ? (
-        <Badge>Local</Badge>
       ) : network &&
         !models.some((item) => item.id === model.id) ? null : model.free ? (
         <Badge>Free</Badge>

@@ -24,7 +24,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { ownedChat } from './chat-owned';
+import { ownedChat, type OwnedChat } from './chat-owned';
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_STARTUP,
@@ -71,7 +71,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   requestMs?: number;
   classify?: ChatErrorClassifier;
-  chat(url: string): ReturnType<typeof ownedChat> & { automatic?: boolean };
+  chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
   close(): Promise<void>;
   inspect?(
@@ -293,8 +293,8 @@ function checkFreeRequest(
     refuse(FREE_BUYER_STARTUP.REASONING);
 }
 // Buyer-only events (unserved demand, refusals, failures, experienced latency) feed the uploader.
-function buyerTelemetry(enabled: boolean, sink?: TelemetrySink) {
-  const observations = uploadObservationBuffer(process.env);
+function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
+  const observations = uploadObservationBuffer(process.env, caip2);
   const telemetry = createLocalTelemetry({
     enabled,
     environment: process.env,
@@ -302,7 +302,7 @@ function buyerTelemetry(enabled: boolean, sink?: TelemetrySink) {
     sink,
     observers: observations ? [observations.sink] : [],
   });
-  return { telemetry, observations };
+  return { telemetry, uploads: { caip2, observations } };
 }
 
 async function startOwnedFreeBuyer(
@@ -332,8 +332,9 @@ async function startOwnedFreeBuyer(
       externalAddress: process.env.GYBLOS_IROH_EXTERNAL_ADDR || undefined,
     },
   );
-  const { telemetry, observations } = buyerTelemetry(
+  const { telemetry, uploads } = buyerTelemetry(
     telemetryEnabled,
+    request.network,
     options.telemetry,
   );
   let receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined;
@@ -341,7 +342,7 @@ async function startOwnedFreeBuyer(
   try {
     if (endpoint.id().toString() !== role.nodeId)
       refuse(FREE_BUYER_STARTUP.NODE_KEY);
-    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, observations);
+    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, uploads);
     const dependencies = freeBuyerDependencies(prepared, {
       receipts,
       telemetry: telemetry.sink,

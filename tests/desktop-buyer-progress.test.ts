@@ -4,7 +4,6 @@ import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import {
   DESKTOP_X402,
@@ -13,6 +12,8 @@ import {
   type X402Progress,
 } from '@gyblos/desktop/x402-model';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
+
+import { devnetClient } from './support/desktop-network';
 
 void test('desktop progress boundary returns only the bounded request id and text', () => {
   assert.deepEqual(
@@ -59,7 +60,7 @@ for (const navigation of [false, true]) {
         body = controller;
       },
     });
-    const client = new X402Client(budget, async (_url, options) => {
+    const client = devnetClient(budget, async (_url, options) => {
       if (options?.method !== 'POST') return Response.json(policy);
       posts++;
       signal = options.signal;

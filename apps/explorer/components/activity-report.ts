@@ -21,6 +21,7 @@ import {
   type Slot,
   type StatsWindow,
 } from '../lib/range';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import { delta } from './board/delta';
 
@@ -43,9 +44,10 @@ const readPeriod = cache(async (days: RangeDays, kind: PeriodKind) => {
     kind === 'current'
       ? range.slots
       : windowSlots(window, range.format.zone, range.now);
+  const { network: selectedNetwork } = await requestNetwork();
   const [source, chain] = await Promise.all([
-    getWindowNetwork(window, slots),
-    getChainStats(window, slots),
+    getWindowNetwork(window, slots, true, selectedNetwork),
+    getChainStats(window, slots, true, selectedNetwork),
   ]);
   const first =
     days === ALL_TIME ? firstShown(source?.days ?? null, chain.days) : 0;

@@ -8,6 +8,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { devnetCatalogSession } from './support/desktop-network';
 import {
   DISCOVERY_NOW,
   discoverySeller,
@@ -61,7 +62,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
 }
 
 async function pagedOffer() {
-  const { createCatalogSession, createOfferResolver } =
+  const { createOfferResolver } =
     await import('@gyblos/desktop/network-catalog-session');
   const expiring = await seller(1_000);
   let later = [await expiring('26000', 1)];
@@ -93,8 +94,8 @@ async function pagedOffer() {
     );
   };
   const stop = new AbortController();
-  const browse = createCatalogSession(respond, () => clock, stop.signal);
-  const search = createCatalogSession(
+  const browse = devnetCatalogSession(respond, () => clock, stop.signal);
+  const search = devnetCatalogSession(
     async (url) => {
       searches.push(new URL(url).searchParams.get('model') ?? '');
       return respond(url);

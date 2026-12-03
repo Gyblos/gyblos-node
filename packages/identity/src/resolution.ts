@@ -34,8 +34,6 @@ export function identityResolutionScope(
     collection: registry.collection,
   };
 }
-export const IDENTITY_RESOLUTION_SCOPE: Readonly<IdentityRegistryScope> =
-  identityResolutionScope(DEVNET_IDENTITY_REGISTRY);
 async function bounded<T>(operation: () => Promise<T>, signal: AbortSignal) {
   signal.throwIfAborted();
   let abort = () => {};

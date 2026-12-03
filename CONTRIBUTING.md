@@ -52,17 +52,21 @@ authorship is public.
 
 ## Set up Node.js and pnpm
 
-The project needs Node.js 24.22.1 or newer and the pnpm version pinned in
-[package.json](package.json). Check the tools your terminal selects:
+The development checks need exactly Node.js 24.22.1, the release the packaged
+seller ships with and the one CI selects, and the pnpm version pinned in
+[package.json](package.json). The product runs on 24.22.1 or newer, but the
+packaged-seller tests build the seller with the host Node and refuse any other
+version ([tooling/native-build.ts](tooling/native-build.ts)). Check the tools
+your terminal selects:
 
 ```sh
 node --version
 pnpm --version
 ```
 
-If Node is older, select a newer Node 24 with your version manager (for example
-`nvm install 24 && nvm use 24`) and open a new terminal. If pnpm is missing or
-reports another version, follow the
+If `node --version` reports anything other than `v24.22.1`, select it with your
+version manager — for example `nvm install 24.22.1 && nvm use 24.22.1` — and
+open a new terminal. If pnpm is missing or reports another version, follow the
 [pnpm installation guide](https://pnpm.io/installation). Then install the
 dependencies:
 
@@ -193,7 +197,7 @@ right to Gyblos or third-party trademarks beyond its stated terms.
 
 | Area                       | Supported                                                         | Verified by CI                                                                                                          |
 | -------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Development checks         | Node.js 24.22.1+ and the pinned pnpm                              | Linux on every PR into `develop` or `main`, plus targeted Windows x64 tests of the seller and native transport.         |
+| Development checks         | Node.js 24.22.1 and the pinned pnpm                               | Linux on every PR into `develop` or `main`, plus targeted Windows x64 tests of the seller and native transport.         |
 | Native transport (Iroh)    | macOS ARM64, Linux x64/ARM64, Windows x64; no Intel Mac binding   | Linux, and Windows for the transport and free execution tests.                                                          |
 | Desktop wallet and backups | macOS, Linux and Windows                                          | A manual workflow (`desktop-platforms.yml`); it uses simulated OS encryption, so it does not prove keystore protection. |
 | Desktop packages           | macOS arm64, Windows x64, Linux x64 (`.deb`, `.tar.gz`); unsigned | `desktop-packages.yml`, run by hand, on packaging changes and for each release.                                         |

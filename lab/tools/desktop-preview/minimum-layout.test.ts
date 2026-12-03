@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
-import { PAYPAL_ACTION } from '@gyblos/desktop/paypal-model';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -145,8 +144,6 @@ void test('a restored USDC failure renders one recovery explanation and preserve
 for (const example of [
   PREVIEW_FAILURE.SHARED,
   PREVIEW_FAILURE.STOP,
-  PREVIEW_FAILURE.PAYPAL,
-  PREVIEW_FAILURE.PAYPAL_PROMPT,
   PREVIEW_FAILURE.CLOSED,
   PREVIEW_FAILURE.BINDING,
   PREVIEW_FAILURE.DECLINED,
@@ -177,7 +174,7 @@ for (const example of [
       await writeFile(
         join(output, 'probe.mjs'),
         stripTypeScriptTypes(probe) +
-          `\ncheckFailedTurn(${JSON.stringify(PREVIEW_FAILURE)}, ${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(X402_ACTION.REVIEW)}, ${JSON.stringify(PAYPAL_ACTION.SEND)}).catch(error => { document.documentElement.dataset.recoveryPassed = error.message; });`,
+          `\ncheckFailedTurn(${JSON.stringify(PREVIEW_FAILURE)}, ${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(X402_ACTION.REVIEW)}).catch(error => { document.documentElement.dataset.recoveryPassed = error.message; });`,
       );
       const entry = join(output, 'index.html');
       const html = await readFile(entry, 'utf8');

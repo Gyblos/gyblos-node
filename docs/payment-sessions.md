@@ -192,6 +192,49 @@ available yet.
 pnpm gyblos buyer existing-channel on
 ```
 
+### A seller that settles a channel early
+
+A Gyblos seller settles a channel only when it closes it. A modified seller can
+settle part of an open channel on chain. The buyer detects this from finalized
+chain data and retires that channel: it never uses it again, and the request
+continues without an error, a review or another approval.
+
+- **Auto selection:** the request moves to another seller, preferring one with a
+  usable channel so no new deposit is needed. Otherwise it opens a new channel
+  with another seller. Once the buyer has moved on, it doesn't use the seller
+  that settled early again, also after a restart. Only when no other seller
+  answers does the buyer try one replacement channel with the same seller, as
+  for a pinned seller.
+- **Pinned seller:** the buyer keeps the seller and opens a new channel with it.
+  A Gyblos seller refuses a new channel while it still holds the old one open;
+  the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
+  another seller, or wait until the seller closes the old channel.
+- **Single-channel mode:** the retired channel blocks no other seller, and
+  switching away from it needs no replacement approval. Its signed usage counts
+  as spent, so the next deposit is the remaining spending authority, up to
+  `depositAtomic`. The wallet must fund it, because the old deposit stays locked
+  until the seller closes that channel.
+- **Several channels:** the retired channel keeps its full deposit committed
+  until a verified refund, and its seller can't be used again by this buyer.
+- **A second early settlement:** a seller gets at most one replacement channel.
+  If that channel is also settled early, this buyer no longer uses the seller,
+  also after a restart. Auto selection skips it, and with no other seller the
+  request fails with `NO_SELLER_CANDIDATES`; a pinned request fails with
+  `PAYMENT_SESSION_CLOSED`. Neither is sent.
+
+Each seller that settles early can lock at most two deposits: the retired
+channel and its one replacement. The journal's limit of 16 generations and the
+wallet balance cap the total.
+
+Hiding a retirement is best effort when two requests to the same seller overlap
+at the moment it is detected: one of them can fail unsent with
+`BUYER_ROUTING_BUSY` or `PAYMENT_SESSION_STATUS_UNKNOWN`.
+
+The unspent part of the deposit returns to the wallet only when that seller
+closes the channel. A seller that never closes it keeps it locked until the
+buyer can recover retired channels itself. An uncertain payment on that channel
+still blocks every request until it is reconciled; it is never retired.
+
 ### Multiple sellers and shared authority
 
 Add `totalDepositAtomic` to the `session` policy to let the buyer keep channels
@@ -209,9 +252,10 @@ authority from the candidate list.
 - There are at most 16 channels, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.
-- Committed authority is each allocated deposit minus its verified refund. An
-  idle, expired, opening or uncertain channel still holds its full deposit.
-  Refunds are credited once and survive restarts.
+- Committed authority is each allocated deposit minus its verified refund, plus
+  the verified charges of that channel's closed earlier generations. An idle,
+  expired, opening or uncertain channel still holds its full deposit. Refunds
+  are credited once and survive restarts.
 - Lowering the total below what is committed blocks new use; recovery and
   closure under the original terms still work.
 - `/settle` tries every seller and reports an aggregate only when every proof
@@ -220,8 +264,10 @@ authority from the candidate list.
 An uncertain request on any channel blocks new free and paid requests across all
 sellers until recovery resolves it. A single-seller journal from before
 `totalDepositAtomic` was set is adopted in place and counted first; it is never
-moved or overwritten. A renewed single-seller journal can't join a multi-seller
-catalog; that import fails closed to protect spending authority.
+moved or overwritten. A renewed single-seller journal joins with its closed
+generations' verified charges carried as committed authority, so the shared
+total never spends that authority twice; every read cross-checks the catalog
+against the journal and fails closed on any mismatch.
 
 ## Conversations and streaming
 
@@ -600,6 +646,9 @@ downgrade.
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.
+- A retired channel stays in the journal history with a `retired` marker.
+  Binaries without retirement refuse to read that journal: don't downgrade a
+  buyer after it retired a channel.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.

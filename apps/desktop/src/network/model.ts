@@ -15,8 +15,23 @@ export const DESKTOP_NETWORK = {
   MAX_BYTES: 256,
 } as const;
 
+export const NETWORK_DIAGNOSTICS = {
+  component: 'desktop-network',
+  operation: 'switch',
+  phases: { SAVE: 'save', OPEN: 'open' },
+  codes: {
+    SAVE_FAILED: 'NETWORK_SAVE_FAILED',
+    OPEN_FAILED: 'NETWORK_OPEN_FAILED',
+  },
+} as const;
+export type NetworkPhase =
+  (typeof NETWORK_DIAGNOSTICS.phases)[keyof typeof NETWORK_DIAGNOSTICS.phases];
+
 export function desktopNetworkName(value: unknown): SolanaNetwork | null {
   return parseDesktopNetwork({ network: value });
+}
+export function recordNetwork(caip2: string): SolanaNetwork {
+  return caip2 === MAINNET ? SOLANA_NETWORKS.MAINNET : SOLANA_NETWORKS.DEVNET;
 }
 export function usdcMint(mint: string) {
   return mint === DEVNET_USDC || mint === MAINNET_USDC;

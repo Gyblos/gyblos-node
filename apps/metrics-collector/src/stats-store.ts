@@ -1,6 +1,10 @@
 // Owns the stats read port: what the public stats use case needs from aggregate storage. Row types
 // come from the aggregate schema; the D1 adapter is stats-read.ts.
-import type { COLLECTOR_ROUTES, FirstSeenKind } from './constants';
+import type {
+  COLLECTOR_ROUTES,
+  CollectorChain,
+  FirstSeenKind,
+} from './constants';
 import type { DayRange } from './days';
 import type {
   aggDemandDaily,
@@ -175,4 +179,6 @@ export interface StatsDayReader {
     range: DayRange,
   ): Promise<{ days: ChainDayRow[]; index: ChainIndexState | null }>;
 }
-export interface StatsReader extends StatsDayReader, StatsWindowReader {}
+export interface StatsReader extends StatsDayReader, StatsWindowReader {
+  solana: CollectorChain;
+}

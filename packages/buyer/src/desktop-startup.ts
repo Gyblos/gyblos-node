@@ -30,8 +30,7 @@ export function desktopBuyerNetwork(
   environment: Readonly<Record<string, string | undefined>>,
 ): SolanaNetwork {
   const value = environment[BUYER_SIDECAR.NETWORK_ENVIRONMENT];
-  if (value === undefined || value === SOLANA_NETWORKS.DEVNET)
-    return SOLANA_NETWORKS.DEVNET;
+  if (value === SOLANA_NETWORKS.DEVNET) return SOLANA_NETWORKS.DEVNET;
   if (value === SOLANA_NETWORKS.MAINNET) return SOLANA_NETWORKS.MAINNET;
   throw new Error('Invalid buyer network');
 }

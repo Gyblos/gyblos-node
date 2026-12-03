@@ -17,6 +17,7 @@ import {
   memoryBuyerPayer,
 } from '@gyblos/node/buyer-payer';
 import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -25,6 +26,31 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+async function recoverChannel(
+  port: Parameters<typeof runBuyerRecovery>[0],
+  payer: ReturnType<typeof memoryBuyerPayer>,
+  channelId: string,
+) {
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  const withdraw = buyerChannelWithdraw({ diagnostics: diagnostics.write });
+  await runBuyerRecovery(
+    port,
+    (key) =>
+      withdraw(
+        process.env,
+        async () => {
+          await payer.accept(key);
+          return payer.payer();
+        },
+        channelId,
+      ),
+    (code) =>
+      void diagnostics
+        .close()
+        .catch(() => {})
+        .finally(() => process.exit(code)),
+  );
+}
 export async function startBuyerWorker() {
   const port = process.parentPort;
   if (!port) {
@@ -53,17 +79,8 @@ export async function startBuyerWorker() {
     }
   }
   const payer = memoryBuyerPayer(process.env);
-  if (process.argv[2] === BUYER_SIDECAR.RECOVER) {
-    const channelId = process.argv[3] ?? '';
-    await runBuyerRecovery(
-      port,
-      payer.accept,
-      async () =>
-        buyerChannelWithdraw()(process.env, await payer.payer(), channelId),
-      (code) => process.exit(code),
-    );
-    return;
-  }
+  if (process.argv[2] === BUYER_SIDECAR.RECOVER)
+    return recoverChannel(port, payer, process.argv[3] ?? '');
   const network = desktopBuyerNetwork(process.env);
   await runBuyerSidecar(
     port,
