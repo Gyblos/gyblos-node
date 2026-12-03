@@ -351,3 +351,18 @@ void test('USDC is the only desktop payment method and payment row', async () =>
     ['USDC buyer wallet'],
   );
 });
+
+void test('both add funds buttons are not gated on the balance snapshot', async () => {
+  for (const screen of [
+    'apps/desktop/src/ui/WalletDetails.tsx',
+    'apps/desktop/src/ui/PaymentMethods.tsx',
+  ]) {
+    const source = await readFile(screen, 'utf8');
+    const button = source.match(
+      /<Button\b[^>]*>\s*(?:<Plus\b[^>]*\/>\s*)?Add funds/,
+    );
+    assert.ok(button, `${screen} renders an Add funds button`);
+    assert.match(button[0], /onClick=\{onAddFunds\}/);
+    assert.doesNotMatch(button[0], /!funding/);
+  }
+});
