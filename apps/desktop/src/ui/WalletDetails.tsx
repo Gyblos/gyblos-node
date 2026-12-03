@@ -1,4 +1,3 @@
-// Displays public wallet metadata; funding and signing remain disabled.
 import {
   Archive,
   ArrowCounterClockwise,

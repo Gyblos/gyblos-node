@@ -57,6 +57,16 @@ export const PAYER_REBIND = {
 } as const;
 export type PayerRebind = (typeof PAYER_REBIND)[keyof typeof PAYER_REBIND];
 
+export function buyerStartupAction(action: unknown) {
+  return (
+    action === X402_ACTION.CONNECT ||
+    action === X402_ACTION.START_BUYER ||
+    action === X402_ACTION.STATUS ||
+    action === X402_ACTION.CONFIGURE_PAID ||
+    action === X402_ACTION.CONFIGURE_RENEWAL
+  );
+}
+
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
   REVEAL_CHANNEL: 'desktop:usdc-api-key-reveal',

@@ -18,13 +18,13 @@ import {
   effectiveX402Policy,
   PaidSellerLimitError,
   StaleSellerOffer,
-  X402_ACTION,
   x402Id,
   x402PolicyExplorer,
   type X402Progress,
   type X402Result,
 } from './x402-model';
-import { buyerStartupAction, canConfigureRenewal } from './x402-startup';
+import { canConfigureRenewal } from './x402-startup';
+import { buyerStartupAction, X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };

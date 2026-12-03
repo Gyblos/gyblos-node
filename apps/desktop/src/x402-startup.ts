@@ -4,16 +4,8 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
-import { PaidSellerLimitError, X402_ACTION } from './x402-model';
+import { PaidSellerLimitError } from './x402-model';
 
-export function buyerStartupAction(action: unknown) {
-  return (
-    action === X402_ACTION.CONNECT ||
-    action === X402_ACTION.START_BUYER ||
-    action === X402_ACTION.CONFIGURE_PAID ||
-    action === X402_ACTION.CONFIGURE_RENEWAL
-  );
-}
 interface Service {
   start(
     maxAtomic?: string,
