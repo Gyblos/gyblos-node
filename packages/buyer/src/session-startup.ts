@@ -27,6 +27,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
 import { routedRequest } from './model-routes';
+import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
 import {
   automaticPoolRoute,
   delegatedFreeResends,
@@ -189,8 +190,6 @@ function executeSingleRoute(
   unresolved: ReturnType<typeof makeManager>['unresolved'],
   request: Context['prepared']['config']['request'],
   pinnedNodeId: string | undefined,
-  streaming: boolean,
-  selection: typeof request.selection | undefined,
   signal: AbortSignal,
 ) {
   return executeBuyerQuote(
@@ -202,19 +201,10 @@ function executeSingleRoute(
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
       select: (excluded, current) =>
-        ports
-          .select(excluded, current, {
-            pinnedNodeId,
-            priceCeilings: request.priceCeilings,
-          })
-          .catch(
-            onBuyerSelectionFailure(
-              current,
-              dependencies,
-              streaming,
-              selection,
-            ),
-          ),
+        ports.select(excluded, current, {
+          pinnedNodeId,
+          priceCeilings: request.priceCeilings,
+        }),
     },
     signal,
   );
@@ -252,65 +242,77 @@ function sessionExecutor(
       unfit = true;
     };
     const paidInput = withBatchOutputLimit(input);
-    const ports: BuyerRoutePorts<ChatResult> = long.route({
-      sellerWait: model?.sellerWait,
-      takeFreeResend: retries.takeFreeResend,
-      takeRefusal: long.takeRefusal,
-      select: fittingSelect(
-        config.discovery?.paidAuto && !model?.sellerChoice
-          ? (excluded, current, route) =>
-              selectAffordableAutoQuote(
-                excluded,
-                current,
-                (skip) => select(skip, current, route),
-                (quote) => manager.preflight(quote, paidInput, current),
-              )
-          : select,
-        input,
-        onUnfit,
-        parseBuyerRoutingPolicy(config.routing),
-      ),
-      free: freeSessionExecution(
-        context,
-        manager,
-        input,
-        permission,
-        onDelta,
-        onUnfit,
-        retries,
-        model?.explicitFree === true,
-      ),
-      paid: (winner, current, sending, progress) =>
-        long.paid(winner.nodeId, async () => {
-          if (retries.failure()) throw retries.failure();
-          if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-          return observeBuyerExecution(
-            context.dependencies,
-            winner,
-            paidInput,
-            current,
-            onDelta,
-            (emit) => {
-              checkPaidSellerRequest(request, context.role, winner.quote);
-              return executePaidSession(
-                manager,
-                state,
-                winner,
-                paidInput,
-                current,
-                emit,
-                sending,
-                permission,
-                model?.openingIntent,
-                () => {
-                  progress?.();
-                  model?.progress?.();
-                },
-              );
-            },
-          );
-        }),
-    });
+    const ports: BuyerRoutePorts<ChatResult> = pinnedPortsOf(
+      long.route({
+        sellerWait: model?.sellerWait,
+        takeFreeResend: retries.takeFreeResend,
+        takeRefusal: long.takeRefusal,
+        select: fittingSelect(
+          config.discovery?.paidAuto && !model?.sellerChoice
+            ? (excluded, current, route) =>
+                selectAffordableAutoQuote(
+                  excluded,
+                  current,
+                  (skip) => select(skip, current, route),
+                  (quote) => manager.preflight(quote, paidInput, current),
+                )
+            : select,
+          input,
+          onUnfit,
+          parseBuyerRoutingPolicy(config.routing),
+        ),
+        free: freeSessionExecution(
+          context,
+          manager,
+          input,
+          permission,
+          onDelta,
+          onUnfit,
+          retries,
+          model?.explicitFree === true,
+        ),
+        paid: (winner, current, sending, progress) =>
+          long.paid(winner.nodeId, async () => {
+            if (retries.failure()) throw retries.failure();
+            if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+            return observeBuyerExecution(
+              context.dependencies,
+              winner,
+              paidInput,
+              current,
+              onDelta,
+              (emit) => {
+                checkPaidSellerRequest(request, context.role, winner.quote);
+                return executePaidSession(
+                  manager,
+                  state,
+                  winner,
+                  paidInput,
+                  current,
+                  emit,
+                  sending,
+                  permission,
+                  model?.openingIntent,
+                  () => {
+                    progress?.();
+                    model?.progress?.();
+                  },
+                );
+              },
+            );
+          }),
+      }),
+      manager.pinned,
+      config.pinnedNodeId,
+      request.maxAtomic,
+      (current) =>
+        onBuyerSelectionFailure(
+          current,
+          context.dependencies,
+          Boolean(onDelta),
+          model?.selection,
+        ),
+    );
     const routed = await (
       router && !model?.sellerChoice
         ? router.execute(ports, signal, routeScope(request))
@@ -320,8 +322,6 @@ function sessionExecutor(
             manager.unresolved,
             request,
             config.pinnedNodeId,
-            Boolean(onDelta),
-            model?.selection,
             signal,
           )
     ).catch(long.fail((error) => retries.selectionError(error, unfit)));

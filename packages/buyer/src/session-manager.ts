@@ -42,6 +42,7 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
+import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
@@ -374,6 +375,7 @@ export function makeManager(
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
+    pinned: pinnedConfirmation(context, options, state),
     confirmKeyCharge: keyProof(
       context,
       options,
