@@ -287,9 +287,14 @@ alguien, e impedir que se vuelva a poner hasta que el operador lo permita; enton
 ## Solana [#solana]
 
 El registro y los pagos son transacciones públicas de Solana: cualquiera puede ver las direcciones y los
-montos en un explorador de Solana. En devnet los montos son USDC de prueba; en mainnet son USDC reales. Los compradores y la app de escritorio también leen el registro de
-agentes 8004 mediante un RPC de Solana (por defecto `https://api.devnet.solana.com`) para comprobar la
-identidad de cada vendedor. El proveedor del RPC ve esas consultas y tu dirección IP.
+montos en un explorador de Solana. En devnet mueven tokens sin valor de mercado. Un comprador configurado
+para mainnet ([`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet)) hace
+transacciones públicas en mainnet que mueven USDC real.
+
+Los compradores y la app de escritorio también leen el registro de agentes 8004 de su red mediante un RPC
+de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.devnet.solana.com` en
+devnet, y `https://api.mainnet-beta.solana.com` para un comprador de mainnet, que lee el registro de
+mainnet. El proveedor del RPC ve esas consultas y tu dirección IP.
 
 Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red: `collector.gyblos.com`
 para devnet y `collector-mainnet.gyblos.com` para mainnet. El recolector de mainnet indexa y lista las

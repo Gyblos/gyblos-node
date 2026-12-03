@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./api-key-execution": "./src/api-key-execution.ts",
+    "./session-retirement": "./src/session-retirement.ts",
     "./desktop-service": "./src/desktop-service.ts",
     "./anthropic-chat": "./src/anthropic-chat.ts",
     "./chat-cli-turn": "./src/chat-cli-turn.ts",

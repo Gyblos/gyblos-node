@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
 
+import type { ObserveChannel } from '@gyblos/buyer/channel-eligibility';
 import {
   batchPoolPathsIn,
   batchSessionPathsIn,
@@ -64,13 +65,20 @@ export async function sessionProductPayments(
     inspect: () => sessions.inspectBatchSession(child),
     availableBalance: async () => walletBalance,
     observe,
-    renew: (expectedChannelId, terms, totalBudgetAtomic, switchSeller) =>
+    renew: (
+      expectedChannelId,
+      terms,
+      totalBudgetAtomic,
+      switchSeller,
+      retire,
+    ) =>
       sessions.renewBatchSession({
         paths: child,
         expectedChannelId,
         terms,
         totalBudgetAtomic,
         switchSeller,
+        retire,
         now,
         observe,
       }),
@@ -175,21 +183,18 @@ export async function sessionProductPayments(
     },
   };
   const registry = singleBuyerRegistry(roles.buyer.nodeId, seller);
+  const observeChannel: ObserveChannel = async (_paths, _terms, id) => {
+    if (settled.has(id)) return SESSION_STATES.CLOSED;
+    assert.ok(opened.has(id));
+    return SESSION_STATES.OPEN;
+  };
   return {
     registry,
     observeSettlement: observe,
     walletBalance(value: string | null) {
       walletBalance = value;
     },
-    observeChannel: async (
-      _paths: ReturnType<typeof batchSessionPathsIn>,
-      _terms: PaymentSessionTerms,
-      id: string,
-    ) => {
-      if (settled.has(id)) return SESSION_STATES.CLOSED;
-      assert.ok(opened.has(id));
-      return SESSION_STATES.OPEN;
-    },
+    observeChannel,
     buyer: async () => buyerAt(paths(P2P_ROLES.BUYER)),
     pool: async (_role: unknown, totalDepositAtomic: string) =>
       sessions.openBatchBuyerPool({

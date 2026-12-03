@@ -25,13 +25,15 @@ export interface IdentityResolutionOptions {
   timeoutMs?: number;
   registry?: IdentityRegistry;
 }
-const scopeOf = (registry: IdentityRegistry): IdentityRegistryScope => ({
-  network: registry.network,
-  program: registry.program,
-  collection: registry.collection,
-});
-export const IDENTITY_RESOLUTION_SCOPE: Readonly<IdentityRegistryScope> =
-  scopeOf(DEVNET_IDENTITY_REGISTRY);
+export function identityResolutionScope(
+  registry: IdentityRegistry,
+): IdentityRegistryScope {
+  return {
+    network: registry.network,
+    program: registry.program,
+    collection: registry.collection,
+  };
+}
 async function bounded<T>(operation: () => Promise<T>, signal: AbortSignal) {
   signal.throwIfAborted();
   let abort = () => {};
@@ -54,7 +56,7 @@ export async function readRegistryIdentity(
   options: IdentityResolutionOptions = {},
 ): Promise<IdentityLookup> {
   const registry = options.registry ?? DEVNET_IDENTITY_REGISTRY;
-  const scope = scopeOf(registry);
+  const scope = identityResolutionScope(registry);
   const queryNodeId =
     typeof nodeId === 'string' && isCanonicalNodeId(nodeId) ? nodeId : null;
   const unavailable = (
