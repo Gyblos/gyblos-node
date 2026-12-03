@@ -13,6 +13,7 @@ import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
 import type { ChainStats } from '@gyblos/metrics-collector/stats-chain';
 import type { ChainTxPage } from '@gyblos/metrics-collector/stats-chain-txs';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import { endpoints, fakeChainRpc } from './support/metrics-collector-chain';
 import {
   channel,
@@ -282,8 +283,9 @@ void test('the real devnet lifecycle lists its instructions with the amounts the
     database,
     endpoints(fakeChainRpc(lifecycle(DEVNET_USDC)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  await runAggregation(database, 2000);
+  await runAggregation(database, 2000, DEVNET_CHAIN);
   const { app } = collector(database);
   const { body } = await get(app);
   assert.deepEqual(
@@ -333,7 +335,7 @@ void test('settles in one slot count in the order of the daily aggregate', async
   instruction(database, sig('Sa'), 0, 'settle', 'G', { cumulative: '800' });
   tx(database, sig('Sb'), at + 1000, 1, { slot: 20 });
   instruction(database, sig('Sb'), 0, 'settle', 'G', { cumulative: '500' });
-  await runAggregation(database, at + 10 * 86_400_000);
+  await runAggregation(database, at + 10 * 86_400_000, DEVNET_CHAIN);
   const { app } = collector(database);
   const { body } = await get(app);
   assert.deepEqual(summary(body.transactions), [

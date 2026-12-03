@@ -4,6 +4,7 @@ import { ROLE_FILES, TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
@@ -180,9 +181,13 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes', HELP: '--help' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
-  NETWORK: 'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve devnet',
+  NETWORK:
+    'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve the network of the role mint: mainnet for mainnet USDC, devnet otherwise',
+  NOT_CONFIRMED:
+    'PAID_WITHDRAW_NOT_CONFIRMED: nothing was signed; on mainnet, answer y in an interactive terminal or pass --yes',
   ROLE: 'PAID_WITHDRAW_ROLE_INVALID: the buyer role or its wallet key is missing or does not match; in a new home, run `gyblos buyer init` first',
   INCOMPLETE:
     'PAID_WITHDRAW_INCOMPLETE: stop the paid buyer, check the RPC, the wallet SOL and the buyer home, then run again',
@@ -190,6 +195,16 @@ export const PAID_WITHDRAW_CODES = {
     'PAID_WITHDRAW_REFUSED: a journaled channel is not this buyer’s with its terms; nothing was signed for it',
   FAILED:
     'PAID_WITHDRAW_FAILED: a channel’s step failed (see its failure code); the others went on, run again later',
+  PHASES: {
+    [WITHDRAW_PHASES.POOL]:
+      'PAID_WITHDRAW_JOURNAL: the buyer’s local payment journal refused the channel; stop the paid buyer and check the buyer home, then run again',
+    [WITHDRAW_PHASES.OPENING]:
+      'PAID_WITHDRAW_OPENING: a channel’s original opening could not be verified; check the buyer home’s payment records and the RPC, then run again',
+    [WITHDRAW_PHASES.OBSERVATION]:
+      'PAID_WITHDRAW_OBSERVATION: the chain could not provide the evidence a step needs; check the RPC, then run again',
+    [WITHDRAW_PHASES.WITHDRAWAL]:
+      'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
+  },
 } as const;
 // A deposit ceiling of zero: a free quote, or a selection.json that buys nothing.
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
@@ -287,6 +302,7 @@ export const BUYER_INIT_INPUT = { CLEAR: '-', EMPTY_LABEL: 'none' } as const;
 export const BUYER_INIT_FLAGS = {
   ADVANCED: '--advanced',
   HELP: '--help',
+  NETWORK: '--network',
 } as const;
 export const BUYER_HELP_FLAGS: readonly string[] = [
   BUYER_INIT_FLAGS.HELP,

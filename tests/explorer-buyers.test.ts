@@ -16,7 +16,7 @@ import {
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import {
   DAY,
   insertReceipt,
@@ -78,10 +78,11 @@ void test('the explorer reads the buyers the collector publishes', async () => {
   const database = createCollectorD1();
   for (let index = 0; index < AGGREGATES.minPublicBuyers; index++)
     insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),

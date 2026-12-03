@@ -16,6 +16,7 @@ import {
   CHAT_TURN_STATUSES,
   isFreeAtomic,
 } from '@gyblos/buyer/constants';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { ChatMessage } from '@gyblos/protocol/chat';
@@ -29,6 +30,7 @@ export interface ChatSessionOptions {
   maxTokens: number;
   maxAtomic: string;
   automatic?: boolean;
+  network?: SolanaNetwork;
   request: typeof fetch;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
@@ -42,6 +44,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     maxTokens: number;
     maxAtomic: string;
     automatic?: boolean;
+    network?: SolanaNetwork;
     request: typeof fetch;
   };
   close(): Promise<void>;
@@ -138,12 +141,13 @@ export async function runOwnedChat(
 export async function chatSession(options: ChatSessionOptions) {
   let history: ChatMessage[] = [];
   const paid = !isFreeAtomic(options.maxAtomic);
+  const mainnet = options.network === SOLANA_NETWORKS.MAINNET;
   const mode = options.automatic
     ? paid
-      ? 'automatic (free or paid by signed quote)'
+      ? `automatic (free or paid by signed quote${mainnet ? '; mainnet, real USDC' : ''})`
       : 'automatic (free quotes only)'
     : paid
-      ? 'paid (devnet)'
+      ? `paid (${mainnet ? 'mainnet, real USDC' : 'devnet'})`
       : 'free';
   options.write(
     `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${options.session.depositAtomic} atomic units\n${options.session.totalDepositAtomic ? `Total deposit authority: ${options.session.totalDepositAtomic} atomic units\n` : ''}Maximum per question: ${options.maxAtomic} atomic units\nType ${CHAT_COMMANDS.SETTLE} to close ${options.session.totalDepositAtomic ? 'all seller channels' : 'the channel'}, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,

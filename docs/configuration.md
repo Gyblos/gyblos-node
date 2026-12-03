@@ -501,8 +501,8 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet pilot, which is not open until the
-founder announces it. On mainnet:
+`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-09 for
+approved sellers. On mainnet:
 
 - A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
   mainnet USDC only. Buyer and seller each refuse other terms when the session
@@ -514,11 +514,13 @@ founder announces it. On mainnet:
   which takes the network from the role's mint. The public mainnet RPC is rate
   limited; a provider key belongs in the RPC URL the role file keeps, never in
   `config.toml`.
-- Seller registration reads and builds against the mainnet 8004 registry, but
-  its saved registration state is devnet only until mainnet registration opens.
-  Until the mainnet discovery index reads that registry,
-  `gyblos seller register` refuses a mainnet seller with
-  `REGISTER_MAINNET_NOT_OPEN` before it contacts the index or signs anything.
+- `gyblos seller register` registers in the mainnet 8004 registry, paid by the
+  owner in real SOL (about 0.01 SOL, once). It refuses with
+  `REGISTER_NETWORK_MISMATCH`, before it contacts the index or signs anything, a
+  role that does not sell mainnet USDC or a `discovery.url` that is the devnet
+  index.
+- Free offers need no payment keys and work as on devnet. A paid offer needs a
+  price above zero (`PRICE_ZERO`); a free offer is the zero-price listing.
 - The fee payer holds real SOL.
 
 ### Startup codes
