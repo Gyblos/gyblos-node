@@ -103,6 +103,7 @@ function parseKeyEvidence(value: unknown) {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const entries = Object.entries(value);
+  if (entries.length === 0) return undefined;
   if (entries.length > GATEWAY_LIMITS.keyEntries) return null;
   const keys: GatewayKeyEvidenceSnapshot = {};
   for (const [prefix, row] of entries) {
