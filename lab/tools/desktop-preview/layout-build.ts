@@ -12,4 +12,8 @@ export const TITLEBAR_REWRITES: [string, string][] = [
     '<ConversationMenu\n            onNewChat={props.onNewChat}\n            chat={props.chat}\n            notify={props.notify}\n          />',
     '<PreviewConversationMenu chat={props.chat} />',
   ],
+  [
+    '        <PreviewNetwork />\n',
+    '        <PreviewModeSwitch />\n        <PreviewNetwork />\n',
+  ],
 ];

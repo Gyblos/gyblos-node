@@ -4,9 +4,16 @@ const RAIL = [
   { view: UI_VIEW.CONNECT, label: 'Connections', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Usage & payments', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
 ] as const;
+// Crew mode is one rich sharing screen plus global Settings; key lifecycle stays in Solo > Connections.
+const CREW_RAIL = [
+  { view: UI_VIEW.TOOLS, label: 'Sharing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
+] as const;
 
 export function BuyerSidebar(props: Props) {
+  const mode = usePreviewMode();
+  const crew = mode === PREVIEW_MODE.CREW;
   const current = props.view === UI_VIEW.ACTIVITY ? UI_VIEW.PAYMENTS : props.view;
+  const items = crew ? CREW_RAIL : RAIL;
   const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) => (
     <IconButton
       key={view}
@@ -21,21 +28,23 @@ export function BuyerSidebar(props: Props) {
     </IconButton>
   );
   return (
-    <aside id="app-sidebar" className="sidebar buyer-sidebar">
+    <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
       <nav aria-label="Main navigation" className="preview-rail">
-        {RAIL.map((item) => rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined))}
+        {items.map((item) => rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined))}
         <span className="preview-rail-spacer" />
         {rail(UI_VIEW.SETTINGS, 'Settings', <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />)}
       </nav>
-      <PreviewConversationPanel
-        chat={props.chat}
-        view={props.view}
-        collapsed={props.collapsed}
-        loading={props.storageState === CHAT_STORAGE_STATE.LOADING}
-        onNewChat={props.onNewChat}
-        onOpenChat={props.onOpenChat}
-        onConnect={() => props.navigate(UI_VIEW.CONNECT)}
-      />
+      {!crew && (
+        <PreviewConversationPanel
+          chat={props.chat}
+          view={props.view}
+          collapsed={props.collapsed}
+          loading={props.storageState === CHAT_STORAGE_STATE.LOADING}
+          onNewChat={props.onNewChat}
+          onOpenChat={props.onOpenChat}
+          onConnect={() => props.navigate(UI_VIEW.CONNECT)}
+        />
+      )}
     </aside>
   );
 }
