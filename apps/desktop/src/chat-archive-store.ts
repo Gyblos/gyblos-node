@@ -1,6 +1,6 @@
 // Holds descriptive conversations and coalesces private writes; never restores live operations.
 import {
-  hasLegacyPaypalMessages,
+  hasUnsupportedPaymentMethodMessages,
   parseChatArchive,
   parseChatArchiveSave,
   type ChatArchive,
@@ -62,7 +62,7 @@ export class ChatArchiveStore {
               this.pinsUnavailable = true;
             }
           }
-          if (this.archive && hasLegacyPaypalMessages(value)) {
+          if (this.archive && hasUnsupportedPaymentMethodMessages(value)) {
             this.pending = {
               archive: this.archive,
               pins: this.archive.sessions

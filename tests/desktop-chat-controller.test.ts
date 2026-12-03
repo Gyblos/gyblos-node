@@ -350,7 +350,7 @@ void test('user message send times are captured once and survive history and pay
   assert.equal(session(chat, 'a').messages[0]?.sentAt, firstTime);
   chat.stop();
   now = secondTime;
-  chat.startBuyer('PayPal question', model, 'paid');
+  chat.startBuyer('Paid question', model, 'paid');
   assert.equal(session(chat, 'a').messages[2]?.sentAt, secondTime);
   chat.completeBuyer('a', 'paid', 'Received later', model);
   chat.newChat('b');

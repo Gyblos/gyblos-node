@@ -106,10 +106,7 @@ void test('saved reasoning rejects unknown values and cannot become a live setti
   const archive = projectChatArchive(chat.getSnapshot())!;
   const conversation = archive.sessions[0]!;
   const message = conversation.messages[0]!;
-  for (const change of [
-    { reasoning: 'extreme' },
-    { paymentMethod: 'not-a-method' },
-  ])
+  for (const change of [{ reasoning: 'extreme' }, { paymentMethod: 0 }])
     assert.equal(
       parseChatArchive({
         ...archive,

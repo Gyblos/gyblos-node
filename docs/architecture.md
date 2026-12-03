@@ -32,7 +32,6 @@ between a buyer and a seller, and where local data lives.
 | `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                             |
 | `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                       |
 | `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).       |
-| `packages/payments-paypal`   | adapter    | Direct-merchant PayPal Sandbox authorization and capture for a local prototype. No live PayPal ([paypal-sandbox.md](paypal-sandbox.md)).                                                                            |
 | `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                   |
 | `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                     |
 | `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                               |
@@ -312,8 +311,6 @@ file names and the lab home; the other files hold one area each:
   payment permission file holds confirmed payment references, never wallet keys.
   The desktop and its managed buyer arbitrate one outstanding chat under a
   private process lock in the buyer's payments directory.
-- `home-paypal.ts`: the PayPal sandbox uses an explicit, isolated directory and
-  never shares a journal with the chain payment adapter.
 - `home-model-verifier.ts`: the model verifier's key and results, under
   `model-verifier/` in the product home.
 

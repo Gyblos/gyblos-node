@@ -129,7 +129,7 @@ void test('a reader preserves history with unsupported turn metadata', async () 
   assert.equal(await storage.read(), bytes);
 });
 
-void test('a mixed archive drops legacy PayPal messages and keeps saving', async () => {
+void test('a mixed archive drops messages with unsupported payment methods and keeps saving', async () => {
   const archive = projectChatArchive(conversation().getSnapshot())!;
   const session = archive.sessions[0]!;
   const mixed = {
@@ -142,12 +142,12 @@ void test('a mixed archive drops legacy PayPal messages and keeps saving', async
           {
             ...session.messages[0]!,
             id: 'legacy-user',
-            paymentMethod: 'paypal-sandbox',
+            paymentMethod: 'obsolete-method',
           },
           {
             ...session.messages[1]!,
             id: 'legacy-assistant',
-            paymentMethod: 'paypal-sandbox',
+            paymentMethod: 'obsolete-method',
           },
         ],
       },
@@ -162,7 +162,7 @@ void test('a mixed archive drops legacy PayPal messages and keeps saving', async
   const loaded = await store.load();
   assert.equal(loaded.available, true);
   const persisted = await storage.read();
-  assert.doesNotMatch(persisted ?? '', /paypal-sandbox/);
+  assert.doesNotMatch(persisted ?? '', /obsolete-method/);
   assert.match(persisted ?? '', /Synthetic answer/);
   assert.equal(
     parseChatArchive(JSON.parse(persisted ?? ''))?.sessions[0]?.draft,
@@ -185,7 +185,7 @@ void test('a mixed archive drops legacy PayPal messages and keeps saving', async
   await store.close();
 });
 
-void test('a mixed archive keeps embedded pins when it is sanitized on load', async () => {
+void test('a mixed archive keeps embedded pins when unsupported messages are sanitized on load', async () => {
   const chat = conversation();
   chat.pinChat(chat.getSnapshot().activeId, true);
   const archive = projectChatArchive(chat.getSnapshot())!;
@@ -199,8 +199,8 @@ void test('a mixed archive keeps embedded pins when it is sanitized on load', as
           ...session.messages,
           {
             ...session.messages[0]!,
-            id: 'legacy-paypal',
-            paymentMethod: 'paypal-sandbox',
+            id: 'legacy-unsupported',
+            paymentMethod: 'obsolete-method',
           },
         ],
       },
@@ -212,7 +212,7 @@ void test('a mixed archive keeps embedded pins when it is sanitized on load', as
   const loaded = await store.load();
   assert.equal(loaded.available, true);
   const persisted = await io.read();
-  assert.doesNotMatch(persisted ?? '', /paypal-sandbox/);
+  assert.doesNotMatch(persisted ?? '', /obsolete-method/);
   const rewritten = parseChatArchive(JSON.parse(persisted ?? ''));
   assert.equal(rewritten?.sessions[0]?.pinned, true);
   assert.equal(rewritten?.sessions[0]?.id, session.id);

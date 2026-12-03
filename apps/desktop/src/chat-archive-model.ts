@@ -90,16 +90,18 @@ function parseModel(value: unknown): Omit<ChatModel, 'image'> | null {
     ? { id: item.id, name: item.name, free: item.free }
     : null;
 }
-const LEGACY_PAYPAL_METHOD = 'paypal-sandbox';
-function legacyPaypalMessage(value: unknown): boolean {
+function unsupportedPaymentMethodMessage(value: unknown): boolean {
   return (
     typeof value === 'object' &&
     value !== null &&
     'paymentMethod' in value &&
-    value.paymentMethod === LEGACY_PAYPAL_METHOD
+    typeof value.paymentMethod === 'string' &&
+    !Object.values(PAYMENT_METHOD).some(
+      (entry) => entry === value.paymentMethod,
+    )
   );
 }
-export function hasLegacyPaypalMessages(value: unknown): boolean {
+export function hasUnsupportedPaymentMethodMessages(value: unknown): boolean {
   if (typeof value !== 'object' || value === null || !('sessions' in value))
     return false;
   const sessions: unknown = value.sessions;
@@ -110,7 +112,7 @@ export function hasLegacyPaypalMessages(value: unknown): boolean {
       session !== null &&
       'messages' in session &&
       Array.isArray(session.messages) &&
-      session.messages.some(legacyPaypalMessage),
+      session.messages.some(unsupportedPaymentMethodMessage),
   );
 }
 function parseMessage(value: unknown): ArchivedMessage | null {
@@ -200,7 +202,7 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     return null;
   const messages: ArchivedMessage[] = [];
   for (const value of item.messages) {
-    if (legacyPaypalMessage(value)) continue;
+    if (unsupportedPaymentMethodMessage(value)) continue;
     const message = parseMessage(value);
     if (!message || messages.some((entry) => entry.id === message.id))
       return null;
