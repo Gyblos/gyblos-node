@@ -14,7 +14,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-import { SERVICE_ERRORS, SERVICE_KINDS } from '@gyblos/node-app/constants';
+import { BUYER_GATEWAY_SERVICE } from '@gyblos/node-app/buyer-gateway-service-constants';
+import {
+  SELLER_SERVICE,
+  SERVICE_ERRORS,
+  SERVICE_KINDS,
+} from '@gyblos/node-app/constants';
 import {
   DEFAULT_MEMORY_MAX,
   ServiceError,
@@ -102,6 +107,33 @@ void test('the scheduled task runs the launcher’s supervisor at the account’
     },
   ]);
   assert.match(plan.notes[0]!, /log is C:\\Users\\ana\\.gyblos\\service\.log/);
+});
+
+void test('service roles validate identifier fields and every command argv token before rendering', () => {
+  for (const role of [SELLER_SERVICE, BUYER_GATEWAY_SERVICE])
+    assert.doesNotThrow(() => servicePlan(INPUT, role));
+  assert.match(
+    servicePlan(INPUT, BUYER_GATEWAY_SERVICE).extra![0]!.contents,
+    /buyer gateway service-run/,
+  );
+
+  const unsafeRoles = [
+    { ...SELLER_SERVICE, unit: 'seller.service;rm' },
+    { ...SELLER_SERVICE, label: 'com.gyblos seller' },
+    { ...SELLER_SERVICE, taskFile: 'seller%.xml' },
+    { ...SELLER_SERVICE, taskScript: 'seller$(whoami).cmd' },
+    { ...SELLER_SERVICE, pipeFile: 'service pipe' },
+    { ...SELLER_SERVICE, taskName: 'Gyblos\\Bad Name' },
+    { ...SELLER_SERVICE, supervisorCommand: ['service-run', 'x;y'] },
+    { ...SELLER_SERVICE, start: ['seller', 'start', '--x=$(id)'] },
+  ] as const;
+  for (const role of unsafeRoles)
+    assert.throws(
+      () => servicePlan(INPUT, role),
+      (error: unknown) =>
+        error instanceof ServiceError &&
+        error.code === SERVICE_ERRORS.UNSAFE_PATH,
+    );
 });
 
 void test('the scheduled task refuses paths Task Scheduler or cmd would misread, and a checkout', () => {

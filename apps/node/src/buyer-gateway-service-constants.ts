@@ -18,7 +18,7 @@ export const BUYER_GATEWAY_SERVICE = {
   taskName: 'Gyblos\\BuyerGateway',
   taskFile: 'buyer-gateway-task.xml',
   taskScript: 'buyer-gateway-service.cmd',
-  supervisorCommand: `buyer gateway ${GATEWAY_COMMANDS.SERVICE_RUN}`,
+  supervisorCommand: ['buyer', 'gateway', GATEWAY_COMMANDS.SERVICE_RUN],
   pipePrefix: '\\\\.\\pipe\\gyblos-buyer-gateway-',
   pipeFile: BUYER_GATEWAY_PATHS.servicePipe,
   stopTimeoutSeconds:
