@@ -572,6 +572,8 @@
   "tests/paypal-agent-ollama-tools.test.ts": 457610349,
   "tests/paypal-agent-ollama.test.ts": 447272703,
   "tests/paypal-config.test.ts": 185139399,
+  "tests/paypal-order-approval.test.ts": 363782052,
+  "tests/paypal-order-validation.test.ts": 319220201,
   "tests/paypal-review-preflight.test.ts": 319735310,
   "tests/paypal-void-check.test.ts": 287419060,
   "tests/policy-free.test.ts": 242266284,
