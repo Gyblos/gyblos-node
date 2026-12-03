@@ -38,8 +38,16 @@ void test('a channel with thousands of settles still answers a page quickly and 
   assert.ok(elapsed < 3000, `${elapsed} ms`);
 });
 
-void test('a page without settles reads no settle history of its channels', async () => {
+void test('a page without settles computes no settle increment for its channels', async () => {
   const database = createCollectorD1();
+  let settleIncrements = 0;
+  database.raw.function('min', (left, right) => {
+    settleIncrements += 1;
+    if (left === null || right === null) return null;
+    if (typeof left !== 'number' || typeof right !== 'number')
+      throw new TypeError('unexpected settle increment operand');
+    return left <= right ? left : right;
+  });
   channel(database, 'G', { mint: DEVNET_USDC });
   tx(database, sig('Open'), 1000, 1, { slot: 1 });
   instruction(database, sig('Open'), 0, 'open', 'G', { amount: '100000000' });
@@ -50,28 +58,32 @@ void test('a page without settles reads no settle history of its channels', asyn
       cumulative: String(i),
     });
   }
+  tx(database, sig('TopUp1'), 41000, 1, { slot: 40002 });
+  instruction(database, sig('TopUp1'), 0, 'top_up', 'G', { amount: '1000' });
+  tx(database, sig('TopUp2'), 41001, 1, { slot: 40003 });
+  instruction(database, sig('TopUp2'), 0, 'top_up', 'G', { amount: '1000' });
   database.raw.exec('COMMIT');
   const { app } = collector(database);
-  const timed = async (query: string) => {
-    const runs = [];
-    for (let run = 0; run < 5; run += 1) {
-      const started = performance.now();
-      const answer = await get(app, query);
-      runs.push({ ...answer, ms: performance.now() - started });
-    }
-    return runs.reduce((best, run) => (run.ms < best.ms ? run : best));
+  const reads = async (query: string) => {
+    settleIncrements = 0;
+    database.log.length = 0;
+    const answer = await get(app, query);
+    return { ...answer, settleIncrements, statements: database.log.length };
   };
-  const newest = await timed('?limit=2');
+  const settles = await reads(`?before=40002-${sig('TopUp1')}-0&limit=2`);
   assert.deepEqual(
-    newest.body.transactions.map((row) => row.amountAtomic),
+    settles.body.transactions.map((row) => row.amountAtomic),
     ['1', '1'],
   );
-  const deposits = await timed(`?before=2-${sig('S1')}-0`);
-  assert.deepEqual(summary(deposits.body.transactions), [
-    [sig('Open'), 0, 'open', 'G', '100000000'],
-  ]);
+  assert.equal(settles.statements, 1);
   assert.ok(
-    deposits.ms < newest.ms / 4,
-    `${deposits.ms} ms vs ${newest.ms} ms`,
+    settles.settleIncrements >= 40000,
+    `${settles.settleIncrements} settle increments`,
   );
+  const page = await reads('?limit=1');
+  assert.deepEqual(summary(page.body.transactions), [
+    [sig('TopUp2'), 0, 'top_up', 'G', '1000'],
+  ]);
+  assert.equal(page.statements, 1);
+  assert.equal(page.settleIncrements, 0, 'settle increments computed');
 });
