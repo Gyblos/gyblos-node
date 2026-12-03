@@ -69,6 +69,7 @@ import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
 import { useChatArchive } from './ui/useChatArchive';
+import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
 import { useDesktopWallet } from './ui/WalletState';
@@ -112,6 +113,7 @@ export function DesktopApp() {
     () => window.innerWidth < WORKSPACE_BREAKPOINT.SIDEBAR,
   );
   const update = useDesktopUpdate();
+  const version = useDesktopVersion() ?? manifest.version;
   const [updateOpen, setUpdateOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [sidebarMoving, setSidebarMoving] = useState(false);
@@ -512,7 +514,7 @@ export function DesktopApp() {
             <Settings
               light={light}
               onLightChange={setLight}
-              version={manifest.version}
+              version={version}
             />
           )}
         </PageBody>
@@ -531,7 +533,7 @@ export function DesktopApp() {
             open={updateOpen}
             setOpen={setUpdateOpen}
           />
-          <span className="preview-version">Gyblos {manifest.version}</span>
+          <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
       <MotionPresence>

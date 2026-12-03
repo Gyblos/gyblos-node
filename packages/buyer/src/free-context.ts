@@ -22,6 +22,7 @@ import {
 } from './free-selection';
 import { buyerIdentityVerification } from './identity';
 import { routedRequest, type RoutedModel } from './model-routes';
+import { pinnedFallback } from './pinned-policy';
 import { openDiscoveryRequest } from './quote-selection';
 import { verifiedSnapshots } from './selection';
 import type {
@@ -106,9 +107,8 @@ export function routeReach(
       config.discovery?.open === true &&
       (!router || config.discovery.paidAuto === true),
     fallback:
-      router &&
-      config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
-      config.routing.allowPinnedFallback
+      pinnedFallback(config) &&
+      config.routing?.onBusy === BUYER_BUSY_POLICIES.REROUTE
         ? config.routing
         : undefined,
   };
