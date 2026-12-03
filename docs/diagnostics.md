@@ -50,7 +50,10 @@ level = "warn"
 Diagnostics are on by default at level `warn`. Levels, in order, are `debug`,
 `info`, `warn` and `error`; `debug` adds metadata only, never content. There is
 no environment override. The seller uses the same validated `[diagnostics]`
-settings for its local payment-channel records.
+settings for its local payment-channel records. The desktop main process reads
+them from `<userData>/config.toml`, and its withdraw utility from the selected
+network's buyer home (`<userData>/mainnet/config.toml` on mainnet); an
+unreadable file falls back to the defaults and never stops a withdraw.
 [configuration.md](configuration.md) has the key reference.
 
 `packages/config/src/home.ts` owns the paths:
