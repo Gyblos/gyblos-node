@@ -13,3 +13,18 @@ export function testConcurrency(parallelism: number): number {
 export function isTestSuite(value: string | undefined): value is TestSuite {
   return value !== undefined && Object.hasOwn(TEST_SUITES, value);
 }
+
+export function suiteArguments(
+  suite: TestSuite,
+  extra: readonly string[],
+  parallelism: number,
+): string[] {
+  return [
+    '--import',
+    'tsx',
+    '--test',
+    `--test-concurrency=${testConcurrency(parallelism)}`,
+    ...TEST_SUITES[suite],
+    ...extra,
+  ];
+}

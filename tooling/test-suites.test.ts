@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isTestSuite, TEST_SUITES, testConcurrency } from './test-suites';
+import {
+  isTestSuite,
+  suiteArguments,
+  TEST_SUITES,
+  testConcurrency,
+} from './test-suites';
 
 void test('test concurrency doubles the available parallelism', () => {
   assert.equal(testConcurrency(1), 4);
@@ -31,4 +36,16 @@ void test('only the named suites are accepted', () => {
   assert.equal(isTestSuite('lab'), true);
   assert.equal(isTestSuite('nope'), false);
   assert.equal(isTestSuite(undefined), false);
+});
+
+void test('suite arguments keep the concurrency flag and any extra files', () => {
+  assert.deepEqual(suiteArguments('product', ['tooling/extra.test.ts'], 4), [
+    '--import',
+    'tsx',
+    '--test',
+    '--test-concurrency=8',
+    'tests/*.test.ts',
+    'packages/*/test/**/*.test.ts',
+    'tooling/extra.test.ts',
+  ]);
 });
