@@ -43,12 +43,14 @@ once every reservation bound to it is resolved; retirement moves its limit and
 usage into the ledger's aggregate record, preserves the spending total and frees
 one slot. A key with an unresolved reservation never retires. Once retired, the
 key no longer exists to owner operations or key holders; its aggregate usage
-remains. Version-one readers accept a missing aggregate as an older ledger or
-snapshot. The reverse direction is not a compatibility promise, so rollback or
-mixed-version operation can fail closed instead of ignoring newer fields. A key
-whose limit is `0` shows **Free only**. The key field reveals the secret only
-while the user asks for it (**Show API key**); hiding it, selecting another key
-or revoking it clears the visible value. The secret never enters status replies,
+remains. Private ledgers use format 1 before retirement and format 2 once the
+retirement format is written; format 2 requires a valid aggregate and format 1
+must not carry one. Owner snapshots remain version one and omit the aggregate
+until it is nonzero. Once a nonzero aggregate appears, older strict readers can
+fail closed instead of ignoring a field they do not understand. A key whose
+limit is `0` shows **Free only**. The key field reveals the secret only while
+the user asks for it (**Show API key**); hiding it, selecting another key or
+revoking it clears the visible value. The secret never enters status replies,
 saved agent configuration or chat history, and after a restart the app cannot
 display it again.
 
