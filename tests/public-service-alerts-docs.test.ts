@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+import {
+  GITHUB_RECHECK_FAILED,
+  HEARTBEAT_FAILED,
+  NETWORK_ROLLUP_FAILED,
+} from '@gyblos/discovery-index/constants';
+import {
+  COLLECTOR_AGGREGATION_FAILED,
+  COLLECTOR_CHAIN_INDEX_FAILED,
+  COLLECTOR_NETWORK_INVALID,
+} from '@gyblos/metrics-collector/constants';
+
+const RUNBOOK = new URL('../docs/public-service-alerts.md', import.meta.url);
+
+const ENDPOINTS = [
+  'https://discovery.gyblos.com/v1/health',
+  'https://discovery-mainnet.gyblos.com/v1/health',
+  'https://collector.gyblos.com/v1/health',
+  'https://collector-mainnet.gyblos.com/v1/health',
+  'https://explorer.gyblos.com',
+  'https://docs.gyblos.com/en',
+  'https://na1.relay.gyblos.com/healthz',
+  'https://gyblos.com/install.sh',
+] as const;
+
+const PROBLEM_CODES = [
+  COLLECTOR_AGGREGATION_FAILED,
+  COLLECTOR_CHAIN_INDEX_FAILED,
+  COLLECTOR_NETWORK_INVALID,
+  HEARTBEAT_FAILED,
+  NETWORK_ROLLUP_FAILED,
+  GITHUB_RECHECK_FAILED,
+  'discovery run failed',
+  'discovery run problems',
+] as const;
+
+const REQUIRED = [
+  'UptimeRobot',
+  'Free (5-minute checks)',
+  'Solo (60-second checks)',
+  'follow redirects',
+  '#!/bin/sh',
+  'Cloudflare Workers Logs Monitors',
+  'logs.workersLogs',
+  'read-only',
+  'primary',
+  'backup',
+  'health endpoints do not prove the crons ran',
+  'aggregatedAt',
+  'index.updatedAt',
+  'coveredSlots',
+  'Sellers and models as of',
+  'Source unavailable',
+  'UDP 7842',
+  'founder',
+] as const;
+
+void test('the public service alert runbook covers every endpoint, problem code and operating limit', async () => {
+  const text = await readFile(RUNBOOK, 'utf8');
+  for (const endpoint of ENDPOINTS) assert.ok(text.includes(endpoint), endpoint);
+  for (const code of PROBLEM_CODES) assert.ok(text.includes(code), code);
+  for (const required of REQUIRED) assert.ok(text.includes(required), required);
+});
+
+void test('the public service alert runbook keeps account-specific alert material out of the repository', async () => {
+  const text = await readFile(RUNBOOK, 'utf8');
+  assert.doesNotMatch(text, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  assert.doesNotMatch(
+    text,
+    /hooks\.slack\.com|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org/,
+  );
+  assert.doesNotMatch(text, /\b[0-9a-f]{32,}\b/i);
+});
