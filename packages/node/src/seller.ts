@@ -155,7 +155,10 @@ export async function startSeller(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
-    const observations = uploadObservationBuffer(process.env);
+    const observations = uploadObservationBuffer(
+      process.env,
+      settings.chain.caip2,
+    );
     const telemetry = createLocalTelemetry({
       enabled: settings.telemetryFile,
       environment: process.env,
@@ -310,7 +313,7 @@ export async function startSeller(
       role: P2P_ROLES.SELLER,
       signer: nodeSigner,
       observations,
-      network: settings.chain.network,
+      caip2: settings.chain.caip2,
     });
     if (uploader) disposers.push(uploader.close);
     const control = await prepareSellerControl({

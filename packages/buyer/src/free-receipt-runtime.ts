@@ -17,7 +17,7 @@ export function buyerReceipts(
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
   nodeId: string,
   relayOnly: boolean,
-  observations?: ObservationBuffer,
+  uploads: { caip2: string; observations?: ObservationBuffer },
 ) {
   const store = openReceiptStore({
     environment: process.env,
@@ -55,7 +55,8 @@ export function buyerReceipts(
     nodeId,
     role: P2P_ROLES.BUYER,
     signer,
-    observations,
+    caip2: uploads.caip2,
+    observations: uploads.observations,
   });
   return {
     ...runtime,

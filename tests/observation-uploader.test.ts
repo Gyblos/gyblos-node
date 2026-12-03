@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RECEIPT_UPLOADER } from '@gyblos/config';
+import { DEVNET } from '@gyblos/config/network';
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
 import { COLLECTOR_LIMITERS } from '@gyblos/metrics-collector/constants';
 import { createMemoryStorage } from '@gyblos/metrics-collector/storage-memory';
@@ -217,10 +218,11 @@ void test('the buffer is bounded, skips receipts and keeps only validated record
 
 void test('observations are on with uploads and can be turned off; receipts cannot', () => {
   const release = { GYBLOS_VERSION: '0.1.0-beta.12' };
-  assert.ok(uploadObservationBuffer(release));
+  assert.ok(uploadObservationBuffer(release, DEVNET));
   assert.equal(
-    uploadObservationBuffer({ ...release, GYBLOS_OBSERVATIONS: 'off' }),
+    uploadObservationBuffer({ ...release, GYBLOS_OBSERVATIONS: 'off' }, DEVNET),
     undefined,
   );
-  assert.equal(uploadObservationBuffer({}), undefined);
+  assert.equal(uploadObservationBuffer({}, DEVNET), undefined);
+  assert.equal(uploadObservationBuffer(release, 'solana:synthetic'), undefined);
 });

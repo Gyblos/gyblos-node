@@ -191,8 +191,11 @@ before it is uploaded.
 
 - Every release build uploads to its network's collector, `COLLECTOR_URLS` in
   `@gyblos/config/collector`: `https://collector.gyblos.com/v1` for devnet and
-  `https://collector-mainnet.gyblos.com/v1` for mainnet. The seller passes its
-  configured network; the buyer uses devnet. That covers CLI builds with
+  `https://collector-mainnet.gyblos.com/v1` for mainnet. Each role passes the
+  CAIP-2 network it is configured for (the buyer's comes from its selection
+  config), and `uploadNetwork` in
+  `packages/node/src/receipt-uploader-startup.ts` maps it; a network that is not
+  a known Solana network uploads nothing. That covers CLI builds with
   `GYBLOS_VERSION` and the packaged desktop app, which passes its version to the
   buyer it runs.
 - Receipts have no opt-out.
