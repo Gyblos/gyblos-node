@@ -79,6 +79,21 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
+const MAINNET_AUDIT_WARNING = {
+  en: 'Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago.',
+} as const;
+const MAINNET_AUDIT_PAGES = [
+  ['sellers/get-paid.mdx', 'en'],
+  ['sellers/get-paid.es.mdx', 'es'],
+  ['buyers/desktop-app.mdx', 'en'],
+  ['buyers/desktop-app.es.mdx', 'es'],
+  ['buyers/command-line.mdx', 'en'],
+  ['buyers/command-line.es.mdx', 'es'],
+  ['getting-started/beta.mdx', 'en'],
+  ['getting-started/beta.es.mdx', 'es'],
+] as const;
+
 void test('docs: every page and sidebar file has an English and a Spanish version', async () => {
   const all = (await files(CONTENT)).map((path) => relative(CONTENT, path));
   const english = all.filter((path) => !SPANISH.test(path)).sort();
@@ -263,5 +278,56 @@ void test('the coding agent guide states the context fallback and paid answer bo
       `payment channel's ${BATCH_CHANNEL.maxOutputTokens.toLocaleString('en-US')} when the sellers whose catalogs it knows list the model only paid`,
     ),
     'running-a-node.md: models limit',
+  );
+});
+
+void test('docs: mainnet pilot pages state the audit and risk limits in both languages', async () => {
+  for (const [name, locale] of MAINNET_AUDIT_PAGES) {
+    const text = await readFile(join(CONTENT, name), 'utf8');
+    assert.ok(
+      text.includes(MAINNET_AUDIT_WARNING[locale]),
+      `${name}: audit warning`,
+    );
+  }
+});
+
+void test('docs: the security policy describes the unaudited mainnet pilot and key limits', async () => {
+  const text = await read('SECURITY.md');
+  assert.doesNotMatch(text, /devnet-only/);
+  assert.ok(text.includes('has not completed an independent security audit'));
+  assert.ok(text.includes('real USDC and real SOL'));
+  assert.ok(text.includes('approved sellers'));
+  assert.ok(text.includes('at most 1 USDC per payment channel'));
+  assert.ok(text.includes('keys must be unique and minimally funded'));
+});
+
+void test('docs: known limitations match the implemented mainnet pilot', async () => {
+  const text = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
+  assert.ok(!text.includes('Mainnet buyers in the desktop app'));
+  assert.ok(
+    !text.includes('The mainnet discovery index is implemented but not deployed'),
+  );
+});
+
+void test('docs: seller registration follows the configured network in both languages', async () => {
+  const english = await readFile(
+    join(CONTENT, 'reference/cli.mdx'),
+    'utf8',
+  );
+  const spanish = await readFile(
+    join(CONTENT, 'reference/cli.es.mdx'),
+    'utf8',
+  );
+  assert.doesNotMatch(english, /submits a devnet registration/);
+  assert.ok(
+    english.includes(
+      "submits a registration that costs SOL on the seller's configured network",
+    ),
+  );
+  assert.doesNotMatch(spanish, /un registro en devnet/);
+  assert.ok(
+    spanish.includes(
+      'un registro que cuesta SOL en la red configurada del vendedor',
+    ),
   );
 });
