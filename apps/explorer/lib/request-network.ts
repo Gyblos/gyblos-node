@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 
-import { mainnetOpen, requestedNetwork } from './config';
 import { NETWORK } from './constants';
+import { mainnetOpen, requestedNetwork } from './network';
 
 export const requestNetwork = cache(async () => {
   const open = mainnetOpen(process.env[NETWORK.mainnetVariable]);

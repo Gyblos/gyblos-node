@@ -18,10 +18,7 @@ import { getCompleteDays } from '@gyblos/explorer/collector';
 import {
   explorerAddressUrl,
   explorerTxUrl,
-  mainnetOpen,
   NETWORKS,
-  refreshedNetworks,
-  requestedNetwork,
 } from '@gyblos/explorer/config';
 import {
   CHAIN_TXS,
@@ -35,6 +32,11 @@ import {
   loadSnapshot,
   refreshDiscovery,
 } from '@gyblos/explorer/discovery-snapshot';
+import {
+  mainnetOpen,
+  refreshedNetworks,
+  requestedNetwork,
+} from '@gyblos/explorer/network';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
 import {
   networkSwitchHref,

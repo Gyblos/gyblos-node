@@ -11,9 +11,9 @@ import { num, record, SourceShapeError } from './validate';
 
 export async function getChainTxs(
   before: string | null,
-  recipient: string | null = null,
-  limit: number = CHAIN_TXS.pageRows,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  recipient: string | null,
+  limit: number,
+  network: ExplorerNetwork,
 ): Promise<ChainTxPage> {
   try {
     return {
@@ -61,8 +61,8 @@ function cursorPager(query: ExplorerQuery, batch: ChainTxPage) {
 
 export async function getTransactionTable(
   query: ExplorerQuery,
-  recipient: string | null = null,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  recipient: string | null,
+  network: ExplorerNetwork,
 ) {
   const requested = query.pages.transactions ?? 1;
   if (!query.before) {

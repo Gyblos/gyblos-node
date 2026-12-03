@@ -16,7 +16,7 @@ import {
   type ChainTx,
 } from '../../../lib/chain-txs-shape';
 import { explorerTxUrl } from '../../../lib/config';
-import { PAGES } from '../../../lib/constants';
+import { CHAIN_TXS, PAGES } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { count, type ZoneFormat } from '../../../lib/format';
 import { requestNetwork } from '../../../lib/request-network';
@@ -83,7 +83,7 @@ export default async function OperationPage({
   if (!before) notFound();
   const { network } = await requestNetwork();
   const [page, snapshot, { format }] = await Promise.all([
-    getChainTxs(before, null, undefined, network),
+    getChainTxs(before, null, CHAIN_TXS.pageRows, network),
     getDiscovery(),
     requestTimeZone(),
   ]);

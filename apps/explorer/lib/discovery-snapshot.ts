@@ -58,7 +58,7 @@ function parseStored(raw: string | null): StoredDiscovery | null {
 export async function refreshDiscovery(
   kv: DiscoveryKv,
   now: () => number,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ): Promise<RunProblem[]> {
   const { stored, problems } = await readIndex(
     parseStored(await kv.get(network.storedKey)),
@@ -128,7 +128,7 @@ let reused: Partial<
 export async function loadSnapshot(
   kv: DiscoveryKv,
   now: number,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ): Promise<DiscoverySnapshot> {
   const kept = reused[network.id];
   const last = kept?.kv === kv ? kept : null;

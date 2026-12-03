@@ -13,8 +13,8 @@ export type { ChainSnapshot } from './chain-shape';
 export async function getChainStats(
   window: StatsWindow,
   days: readonly { day: string }[],
-  withCuts = true,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  withCuts: boolean,
+  network: ExplorerNetwork,
 ): Promise<ChainSnapshot> {
   try {
     const body = await readWindow('chain', window, withCuts, network);
@@ -34,7 +34,7 @@ export async function getChainStats(
 
 export async function getProgramDays(
   days: RangeDays,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ) {
   try {
     const body = await readCompleteDays(

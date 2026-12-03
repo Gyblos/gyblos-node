@@ -10,8 +10,8 @@ const utcDay = (time: number) =>
 export async function readWindow(
   resource: string,
   window: StatsWindow,
-  withCuts = true,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  withCuts: boolean,
+  network: ExplorerNetwork,
 ) {
   const body = record(
     await fetchJson(
@@ -70,8 +70,8 @@ export async function readCompleteDays(
   resource: string,
   days: RangeDays,
   now: number,
-  before = false,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  before: boolean,
+  network: ExplorerNetwork,
 ) {
   const { query, last } = completeDaysQuery(days, now, before);
   const readPage = async (extra: string) => {

@@ -276,7 +276,7 @@ async function tryUptimes(
 export async function readIndex(
   previous: StoredDiscovery | null,
   now: () => number,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ): Promise<{ stored: StoredDiscovery; problems: RunProblem[] }> {
   const stored: StoredDiscovery = previous ?? {
     progressAt: now(),

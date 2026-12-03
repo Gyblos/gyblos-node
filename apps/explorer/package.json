@@ -29,6 +29,7 @@
     "./network-status": "./lib/network-status.ts",
     "./network-switch": "./lib/network-switch.ts",
     "./model-page": "./lib/model-page.ts",
+    "./network": "./lib/network.ts",
     "./network-history": "./lib/network-history.ts",
     "./offer-price-history": "./lib/offer-price-history.ts",
     "./offer-price-points": "./lib/offer-price-points.ts",

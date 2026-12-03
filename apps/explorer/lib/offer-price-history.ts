@@ -122,7 +122,7 @@ function historyWindow(
 
 export async function getOfferPriceHistory(
   { model, nodeId, days }: HistoryQuery,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ): Promise<OfferPriceHistory> {
   try {
     const field = nodeId === undefined ? 'model' : 'node';

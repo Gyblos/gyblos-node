@@ -21,8 +21,8 @@ export async function getSellerStats(
   nodeId: string,
   window: StatsWindow,
   days: readonly { day: string; note?: string }[],
-  withCuts = true,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  withCuts: boolean,
+  network: ExplorerNetwork,
 ): Promise<SellerStats> {
   try {
     const body = await readWindow(
@@ -50,7 +50,7 @@ export async function getSellerStats(
 export async function getSellerUtcDays(
   nodeId: string,
   days: RangeDays,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ) {
   try {
     const body = await readCompleteDays(

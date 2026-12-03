@@ -1,6 +1,6 @@
-import { mainnetOpen, refreshedNetworks } from './lib/config';
 import { NETWORK } from './lib/constants';
 import { refreshDiscovery, type DiscoveryKv } from './lib/discovery-snapshot';
+import { mainnetOpen, refreshedNetworks } from './lib/network';
 
 interface Bindings {
   DISCOVERY: DiscoveryKv;

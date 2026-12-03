@@ -5,14 +5,9 @@ import { useTransition } from 'react';
 
 import { NETWORKS, type ExplorerNetwork } from '../lib/config';
 import { NETWORK } from '../lib/constants';
+import { storeCookie } from '../lib/cookie';
 import { networkSwitchHref } from '../lib/network-switch';
 import { Select } from './board/select';
-
-function store(id: ExplorerNetwork['id']): boolean {
-  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${NETWORK.cookie}=${id}; Path=/; Max-Age=${NETWORK.maxAgeSeconds}; SameSite=Lax${secure}`;
-  return document.cookie.split('; ').includes(`${NETWORK.cookie}=${id}`);
-}
 
 export function NetworkSelect({
   selected,
@@ -39,7 +34,7 @@ export function NetworkSelect({
       options={options}
       selected={selected}
       onChange={(id) => {
-        if (id === selected || !store(id)) return;
+        if (id === selected || !storeCookie(NETWORK.cookie, id)) return;
         const list = networkSwitchHref(
           pathname,
           new URLSearchParams(search.toString()),

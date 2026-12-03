@@ -263,20 +263,20 @@ export const WINDOW = {
 } as const;
 export type BucketUnit = (typeof WINDOW.units)[keyof typeof WINDOW.units];
 
+export const COOKIE = { maxAgeSeconds: 31_536_000 } as const;
+
 export const TIME_ZONE = {
   cookie: 'gyblos_tz',
   separator: '|',
   modes: { LOCAL: 'local', UTC: 'utc' },
   utc: 'UTC',
   maxLength: 64,
-  maxAgeSeconds: 31_536_000,
 } as const;
 export type TimeZoneMode =
   (typeof TIME_ZONE.modes)[keyof typeof TIME_ZONE.modes];
 
 export const NETWORK = {
   cookie: 'gyblos_network',
-  maxAgeSeconds: 31_536_000,
   mainnetVariable: 'EXPLORER_MAINNET',
   mainnetOn: 'on',
 } as const;

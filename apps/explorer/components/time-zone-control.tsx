@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useTransition } from 'react';
 
 import { TIME_ZONE, type TimeZoneMode } from '../lib/constants';
+import { storeCookie } from '../lib/cookie';
 import {
   effectiveMode,
   needsZoneSync,
@@ -28,12 +29,11 @@ function browserZone(): string | null {
   return zone ? zoneName(zone) : null;
 }
 
-function store(mode: TimeZoneMode, local: string): boolean {
-  const value = encodeURIComponent(serializeTimeZone(mode, local));
-  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${TIME_ZONE.cookie}=${value}; Path=/; Max-Age=${TIME_ZONE.maxAgeSeconds}; SameSite=Lax${secure}`;
-  return document.cookie.split('; ').includes(`${TIME_ZONE.cookie}=${value}`);
-}
+const store = (mode: TimeZoneMode, local: string) =>
+  storeCookie(
+    TIME_ZONE.cookie,
+    encodeURIComponent(serializeTimeZone(mode, local)),
+  );
 
 export function TimeZoneControl({
   preference,

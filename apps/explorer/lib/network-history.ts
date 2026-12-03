@@ -67,7 +67,7 @@ function parseDay(raw: unknown, slot: Slot): SellersOnlineDay {
 export async function getSellersOnlineHistory(
   now: number,
   zone: string,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ): Promise<SellersOnlineHistory> {
   try {
     const window = calendarDays(SELLERS_ONLINE.fetchDays, now, zone);

@@ -44,8 +44,8 @@ const version = (body: Record<string, unknown>) =>
 export async function getWindowNetwork(
   window: StatsWindow,
   days: readonly { day: string; note?: string }[],
-  withCuts = true,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  withCuts: boolean,
+  network: ExplorerNetwork,
 ): Promise<WindowNetwork | null> {
   try {
     const body = await readWindow('network', window, withCuts, network);
@@ -66,7 +66,7 @@ export async function getWindowNetwork(
 
 export async function getWindowModels(
   window: StatsWindow,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ) {
   try {
     const body = await readWindow('models', window, false, network);
@@ -95,20 +95,20 @@ export interface CompleteDays {
 export const getCompleteDays = cache(
   async (
     days: RangeDays,
-    before = false,
-    source: ExplorerNetwork = NETWORKS.devnet,
+    before: boolean,
+    network: ExplorerNetwork,
   ): Promise<CompleteDays> => {
     const now = requestNow();
     try {
-      const [network, models] = await Promise.all([
-        readCompleteDays('network', days, now, before, source),
-        readCompleteDays('models', days, now, before, source),
+      const [networkBody, models] = await Promise.all([
+        readCompleteDays('network', days, now, before, network),
+        readCompleteDays('models', days, now, before, network),
       ]);
       return {
-        days: list(network.days, 'network.days').map(parseNetworkDay),
+        days: list(networkBody.days, 'network.days').map(parseNetworkDay),
         models: list(models.models, 'models.models').map(parseModel),
-        buyerTotals: optionalNetworkBuyers(network.buyerTotals),
-        version: version(network),
+        buyerTotals: optionalNetworkBuyers(networkBody.buyerTotals),
+        version: version(networkBody),
         error: null,
       };
     } catch (error) {
@@ -125,7 +125,7 @@ export const getCompleteDays = cache(
 
 export async function getUnservedBaseline(
   days: RangeDays,
-  network: ExplorerNetwork = NETWORKS.devnet,
+  network: ExplorerNetwork,
 ) {
   const span = days === ALL_TIME ? RANGE.allComparisonDays : days;
   const [recent, before] = await Promise.all([

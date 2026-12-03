@@ -9,7 +9,7 @@ import {
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
 
-import { DISCOVERY, NETWORK } from './constants';
+import { DISCOVERY } from './constants';
 
 export const TOKEN_LOGOS = {
   USDC: '/tokens/usdc.svg',
@@ -25,9 +25,12 @@ export const NETWORKS = {
     caip2: DEVNET,
     usdc: DEVNET_USDC,
     discoveryUrl:
-      process.env.GYBLOS_DISCOVERY_URL ?? DISCOVERY_INDEX_URLS.devnet,
-    collectorUrl: process.env.GYBLOS_COLLECTOR_URL ?? COLLECTOR_URLS.devnet,
-    clusterQuery: '?cluster=devnet',
+      process.env.GYBLOS_DISCOVERY_URL ??
+      DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
+    collectorUrl:
+      process.env.GYBLOS_COLLECTOR_URL ??
+      COLLECTOR_URLS[SOLANA_NETWORKS.DEVNET],
+    clusterQuery: `?cluster=${SOLANA_NETWORKS.DEVNET}`,
     storedKey: DISCOVERY.storedKey,
   },
   [SOLANA_NETWORKS.MAINNET]: {
@@ -37,27 +40,16 @@ export const NETWORKS = {
     caip2: MAINNET,
     usdc: MAINNET_USDC,
     discoveryUrl:
-      process.env.GYBLOS_DISCOVERY_URL ?? DISCOVERY_INDEX_URLS.mainnet,
-    collectorUrl: process.env.GYBLOS_COLLECTOR_URL ?? COLLECTOR_URLS.mainnet,
+      process.env.GYBLOS_DISCOVERY_URL ??
+      DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],
+    collectorUrl:
+      process.env.GYBLOS_COLLECTOR_URL ??
+      COLLECTOR_URLS[SOLANA_NETWORKS.MAINNET],
     clusterQuery: '',
     storedKey: `${DISCOVERY.storedKey}/${SOLANA_NETWORKS.MAINNET}`,
   },
 } as const;
 export type ExplorerNetwork = (typeof NETWORKS)[keyof typeof NETWORKS];
-
-export const mainnetOpen = (value: string | undefined) =>
-  value === NETWORK.mainnetOn;
-
-export const requestedNetwork = (
-  cookie: string | undefined,
-  open: boolean,
-): ExplorerNetwork =>
-  open && cookie !== SOLANA_NETWORKS.DEVNET
-    ? NETWORKS.mainnet
-    : NETWORKS.devnet;
-
-export const refreshedNetworks = (open: boolean): ExplorerNetwork[] =>
-  open ? [NETWORKS.devnet, NETWORKS.mainnet] : [NETWORKS.devnet];
 
 const SOLANA_EXPLORER = 'https://explorer.solana.com';
 

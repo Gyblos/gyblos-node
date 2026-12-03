@@ -3,6 +3,7 @@ import test, { afterEach, mock } from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
 import * as shape from '@gyblos/explorer/collector-shape';
+import { NETWORKS } from '@gyblos/explorer/config';
 import * as constants from '@gyblos/explorer/constants';
 import type { CoverageState } from '@gyblos/explorer/constants';
 import * as overview from '@gyblos/explorer/overview-activity';
@@ -45,7 +46,11 @@ void test('an all-time day read rejects a malformed or reversed start and never 
         models: [],
       });
     }) as typeof fetch;
-    const result = await collector.getCompleteDays('all');
+    const result = await collector.getCompleteDays(
+      'all',
+      false,
+      NETWORKS.devnet,
+    );
     assert.equal(result.error !== null, rejected, from);
     assert.equal('dates' in result, false, from);
   }
