@@ -38,11 +38,12 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-Run the authoritative local validation loop before opening or updating a PR:
-`pnpm check`. Its exact composition is the `check` script in `package.json`;
-do not copy that composition here. It includes the docs build and export tests
-that CI runs on every PR. For the exact count report, run `pnpm test`,
-`pnpm test:lab` and `pnpm tooling:test` separately.
+Run the authoritative local validation loop on the final head before asking for
+merge approval, not on every push: `pnpm check`. Its exact composition is the
+`check` script in `package.json`; do not copy that composition here. It includes
+the docs build and export tests that CI runs on every PR. Before pushing, run
+`pnpm typecheck` and the suite the change lives in. For the exact count report,
+run `pnpm test`, `pnpm test:lab` and `pnpm tooling:test` separately.
 
 Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
 PR body and to the caller using this template:

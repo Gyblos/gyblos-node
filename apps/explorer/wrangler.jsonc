@@ -12,7 +12,7 @@
   // The first deploy attaches explorer.gyblos.com (a gyblos.com zone record) to this Worker.
   "routes": [{ "pattern": "explorer.gyblos.com", "custom_domain": true }],
   "triggers": { "crons": ["*/2 * * * *"] },
-  "vars": { "EXPLORER_MAINNET": "off" },
+  "vars": { "EXPLORER_MAINNET": "on" },
   "kv_namespaces": [
     { "binding": "DISCOVERY", "id": "d6ac23a19e2e442386d67872433eb1a5" },
   ],
