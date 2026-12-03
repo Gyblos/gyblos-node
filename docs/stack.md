@@ -71,23 +71,16 @@ one with `pnpm exec wrangler` from a Worker's directory, for example
 or API calls (Wrangler may still check npm for an update), and the CI `static`
 job runs it on code changes. `pnpm check` runs it too.
 
-### Opening mainnet in the explorer
+### Mainnet in the explorer
 
 The explorer shows mainnet only when its Worker var `EXPLORER_MAINNET` is `on`;
-`apps/explorer/wrangler.jsonc` commits it as `"off"`. With founder approval, and
-once `https://discovery-mainnet.gyblos.com/v1` and
-`https://collector-mainnet.gyblos.com/v1` answer:
-
-1. In `apps/explorer/wrangler.jsonc`, change
-   `"vars": { "EXPLORER_MAINNET": "off" }` to
-   `"vars": { "EXPLORER_MAINNET": "on" }`.
-2. From `apps/explorer`, run
-   `pnpm build:cloudflare && pnpm exec wrangler deploy`.
-
-The first mainnet snapshot appears within one scheduled run (2 minutes). To roll
-back, set the var to `"off"` and deploy again. A one-off
-`pnpm exec wrangler deploy --var EXPLORER_MAINNET:on` opens mainnet for that
-deploy only; the next plain deploy closes it again.
+`apps/explorer/wrangler.jsonc` commits it as `"on"`, so mainnet is the default
+network and a plain `pnpm build:cloudflare && pnpm exec wrangler deploy` from
+`apps/explorer` keeps it open. To close mainnet, with founder approval, set the
+var to `"off"` and deploy again; a one-off
+`pnpm exec wrangler deploy --var EXPLORER_MAINNET:off` closes it for that deploy
+only, and the next plain deploy opens it again. After mainnet reopens, the first
+mainnet snapshot appears within one scheduled run (2 minutes).
 
 With mainnet on, each scheduled invocation refreshes devnet, then mainnet, one
 after the other: up to twice `DISCOVERY.maxRequestsPerRun` (90 subrequests) and
