@@ -1,7 +1,6 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
-  recoverBatchBuyer,
   recoverBatchPool,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
@@ -12,7 +11,6 @@ import {
   ensurePrivatePaymentPaths,
 } from '@gyblos/runtime/private-file';
 
-import { buyerChannelSource } from './buyer-recovery-channels';
 import { buyerWithdrawPolicy } from './buyer-withdraw';
 import { NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
@@ -36,14 +34,6 @@ export async function withdrawBuyerChannel(
       throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
     });
   try {
-    const source = await buyerChannelSource(paths);
-    if (!source.pooled) {
-      if (source.channels[0]?.stored?.snapshot.channelId !== channelId)
-        return null;
-      return (
-        (await recoverBatchBuyer({ ...recovery, paths: paths.legacy })) ?? null
-      );
-    }
     const results = await recoverBatchPool({ ...recovery, paths, channelId });
     return results.find((result) => result.channelId === channelId) ?? null;
   } finally {

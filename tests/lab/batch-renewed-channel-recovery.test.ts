@@ -2,14 +2,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import {
-  batchPoolPathsIn,
-  batchSessionPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { withdrawBuyerChannel } from '@gyblos/node/buyer-withdraw-channel';
 import {
-  inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerBackend,
   openBatchSellerBackend,
@@ -21,7 +17,7 @@ import {
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
-void test('a renewed single channel is listed and withdrawn from its own journal while the pool still refuses it', async (t) => {
+void test('a renewed single channel is listed and withdrawn alone, after its first generation settled', async (t) => {
   const rig = await batchRecoveryRig(t);
   const home = { GYBLOS_HOME: rig.financial.root };
   const first = await rig.recover();
@@ -55,7 +51,6 @@ void test('a renewed single channel is listed and withdrawn from its own journal
   const current = (await inspectBatchSession(rig.options.paths))!.snapshot;
   assert.notEqual(current.channelId, first!.channelId);
   assert.equal(current.state, SESSION_STATES.OPEN);
-  await assert.rejects(inspectBatchPool(batchPoolPathsIn(home)));
   const listed = await buyerRecoveryChannels(home);
   assert.deepEqual(
     listed.map((row) => [row.channelId, row.open, row.depositAtomic]),
