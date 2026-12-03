@@ -9,8 +9,66 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+
+import ts from 'typescript';
+
+function sharedConcurrencyImport(source: ts.SourceFile): string[] {
+  return source.statements
+    .filter(ts.isImportDeclaration)
+    .filter((node) => ts.isStringLiteral(node.moduleSpecifier))
+    .filter((node) => node.moduleSpecifier.text === './test-suites')
+    .flatMap((node) => {
+      const bindings = node.importClause?.namedBindings;
+      return bindings && ts.isNamedImports(bindings)
+        ? bindings.elements.map((element) => element.name.text)
+        : [];
+    });
+}
+
+function runOptionsText(source: ts.SourceFile): string | undefined {
+  let concurrency: string | undefined;
+  const visit = (node: ts.Node): void => {
+    if (concurrency !== undefined) return;
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'run'
+    ) {
+      const [options] = node.arguments;
+      if (options && ts.isObjectLiteralExpression(options)) {
+        const property = options.properties.find(
+          (candidate) =>
+            ts.isPropertyAssignment(candidate) &&
+            ts.isIdentifier(candidate.name) &&
+            candidate.name.text === 'concurrency',
+        );
+        if (property && ts.isPropertyAssignment(property)) {
+          concurrency = property.initializer.getText(source);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return concurrency;
+}
+
+void test('the shard runner takes its concurrency from the shared test formula', () => {
+  const file = 'tooling/ci-shards-cli.ts';
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(resolve(file), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  assert.ok(sharedConcurrencyImport(source).includes('testConcurrency'));
+  assert.equal(
+    runOptionsText(source),
+    'testConcurrency(availableParallelism())',
+  );
+});
 
 void test('runs literal paths exactly once, excludes dependencies and propagates a failing case', (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'ci-shard-'));
