@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { payerSync } from '@gyblos/desktop/payer-sync';
@@ -116,7 +117,11 @@ function runtime(maxAtomic = '0') {
     },
   });
   const checked = { ...policy(OLD_PAYER), maxAtomic };
-  const client = new X402Client(budget, async () => Response.json(checked));
+  const client = new X402Client(
+    budget,
+    async () => Response.json(checked),
+    SOLANA_NETWORKS.DEVNET,
+  );
   const events: string[] = [];
   let connections = 0;
   const service = {

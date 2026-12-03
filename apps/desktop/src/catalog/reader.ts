@@ -139,10 +139,10 @@ export async function readAnnouncements(
   model: string,
   now: () => number,
   signal: AbortSignal,
+  network: SolanaNetwork,
   choices?: Map<string, CatalogSellerChoice>,
   followPages = false,
   sink?: DiagnosticSink,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
   listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
@@ -216,7 +216,7 @@ export async function browseAnnouncements(
   now: () => number,
   signal: AbortSignal,
   choices: Map<string, CatalogSellerChoice>,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  network: SolanaNetwork,
   listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const names = await fetchModels({
@@ -244,10 +244,10 @@ export async function browseAnnouncements(
           name,
           now,
           signal,
+          network,
           choices,
           false,
           undefined,
-          network,
           listed,
         ),
       ),

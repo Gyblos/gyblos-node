@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
@@ -88,6 +88,7 @@ export async function desktopAgentFixture(
       }
       return fetch(input, init);
     },
+    SOLANA_NETWORKS.DEVNET,
   );
   await client.connect(buyer.url, token);
   const contents = {};

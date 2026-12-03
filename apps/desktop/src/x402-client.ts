@@ -2,7 +2,7 @@
 // It never retries a transmitted request or treats a seller's unverified claim as a payment.
 import { randomUUID } from 'node:crypto';
 
-import { DEVNET } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { AGENT_SETUP_CODES, AgentSetupError } from '@gyblos/node/agent-setup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
@@ -53,7 +53,7 @@ export class X402Client {
   constructor(
     readonly budget: X402Budget,
     private readonly request: typeof fetch = fetch,
-    private readonly network: string = DEVNET,
+    private readonly network: SolanaNetwork,
   ) {}
   managed() {
     return this.connection?.managed === true;

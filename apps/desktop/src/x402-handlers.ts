@@ -12,6 +12,7 @@ import { controlAtomic } from '@gyblos/protocol/control-validation';
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
 import { CHAT_FAILURE, chatFailureReason } from './constants';
+import { recordNetwork } from './network/model';
 import { LegacyPaymentReview, type X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
 import {
@@ -85,7 +86,9 @@ async function referenceAction(
       (item) => item.id === input.id,
     );
     if (!record?.transaction) throw new Error('Confirmed payment not found');
-    await open(x402Explorer(record.transaction, record.policy.network));
+    await open(
+      x402Explorer(record.transaction, recordNetwork(record.policy.network)),
+    );
     return true;
   }
   if (

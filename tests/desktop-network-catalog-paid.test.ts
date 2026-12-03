@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   CATALOG_STATE,
   NETWORK_CATALOG,
@@ -61,6 +62,7 @@ void test('desktop announcements show paid USDC listings apart from free ones, w
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(snapshot.state, CATALOG_STATE.READY);
   assert.deepEqual(
@@ -118,6 +120,7 @@ void test('paid listings that charge zero on opposite sides stay separate, never
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.deepEqual(
     snapshot.models.map((model) => [
@@ -151,6 +154,8 @@ void test('an offer handle resolves only to its live seller and terms in the mai
     async () => jsonResponse(200, sellersBody([first.signed, second.signed])),
     () => now,
     new AbortController().signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const snapshot = await catalog.lookup('qwen3:0.6b');
   const [a, b] = snapshot.models;
@@ -216,6 +221,8 @@ void test('opening chat discovers free and paid sellers of the same model withou
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const listings = chatNetworkOptions(
     announcedModels(await session.browse(), DISCOVERY_NOW),
@@ -255,6 +262,8 @@ void test('an exact-model lookup retains a verified paid seller from a later pag
     },
     () => DISCOVERY_NOW,
     controller.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(expensive.modelId);
@@ -285,6 +294,8 @@ void test('a repeated cursor cannot discard or double-count a signed listing or 
     },
     () => DISCOVERY_NOW,
     stop.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(free.modelId);
@@ -314,6 +325,8 @@ void test('the registered Auto IPC channel retains a visible manual search offer
       ),
     () => DISCOVERY_NOW,
     stop.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const { registerCatalogHandlers } =
     await import('@gyblos/desktop/network-catalog-handlers');
@@ -379,6 +392,7 @@ void test('failed continuation pages keep verified listings and emit one content
       records.push(JSON.stringify(record));
       throw new Error(canary);
     },
+    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(found.modelId, true);

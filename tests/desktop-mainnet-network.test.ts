@@ -134,6 +134,9 @@ void test('selecting a network refuses while a paid request is active and swaps 
     relaunch: () => {
       calls.push('relaunch');
     },
+    failed: (phase) => {
+      calls.push('failed:' + phase);
+    },
   });
   assert.equal(await selector.select('mainnet'), false);
   assert.equal(selector.current(), SOLANA_NETWORKS.DEVNET);
@@ -152,6 +155,7 @@ void test('selecting a network refuses while a paid request is active and swaps 
     'retire',
     'persist:devnet',
     'open:devnet',
+    'failed:open',
     'relaunch',
   ]);
 });
@@ -170,10 +174,13 @@ void test('a failed save keeps the current network and reopens its services', as
     relaunch: () => {
       calls.push('relaunch');
     },
+    failed: (phase) => {
+      calls.push('failed:' + phase);
+    },
   });
   assert.equal(await selector.select('mainnet'), false);
   assert.equal(selector.current(), SOLANA_NETWORKS.DEVNET);
-  assert.deepEqual(calls, ['open:devnet']);
+  assert.deepEqual(calls, ['failed:save', 'open:devnet']);
 });
 
 void test('the buyer utility learns its network from the desktop and mints that network’s USDC', async () => {
@@ -186,9 +193,13 @@ void test('the buyer utility learns its network from the desktop and mints that 
   );
   assert.equal(environment[BUYER_SIDECAR.NETWORK_ENVIRONMENT], 'mainnet');
   assert.equal(
-    buyerEnvironment('/synthetic-home', undefined, {})[
-      BUYER_SIDECAR.NETWORK_ENVIRONMENT
-    ],
+    buyerEnvironment(
+      '/synthetic-home',
+      undefined,
+      {},
+      undefined,
+      SOLANA_NETWORKS.DEVNET,
+    )[BUYER_SIDECAR.NETWORK_ENVIRONMENT],
     'devnet',
   );
   assert.equal(desktopBuyerNetwork(environment), SOLANA_NETWORKS.MAINNET);
@@ -248,10 +259,10 @@ void test('the mainnet catalog reads the mainnet index and shows only mainnet US
       'qwen3:0.6b',
       () => DISCOVERY_NOW,
       new AbortController().signal,
+      network,
       undefined,
       false,
       undefined,
-      network,
     );
   assert.equal((await read(SOLANA_NETWORKS.MAINNET)).models.length, 1);
   assert.ok(
@@ -275,11 +286,11 @@ void test('mainnet USDC policies are accepted and shown in USDC, other mainnet m
     '1.5 USDC',
   );
   assert.equal(
-    x402Explorer(signature, MAINNET),
+    x402Explorer(signature, SOLANA_NETWORKS.MAINNET),
     'https://explorer.solana.com/tx/' + signature,
   );
   assert.equal(
-    x402Explorer(signature),
+    x402Explorer(signature, SOLANA_NETWORKS.DEVNET),
     'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
   );
 });
@@ -315,7 +326,7 @@ void test('the app connects only a buyer on its selected network and keeps the c
   const endpoint = 'http://127.0.0.1:8090/v1/chat/completions';
   let served: unknown = mainnetPolicy();
   const request = async () => Response.json(served);
-  const devnet = new X402Client(budget(), request);
+  const devnet = new X402Client(budget(), request, SOLANA_NETWORKS.DEVNET);
   await assert.rejects(devnet.connect(endpoint, token));
   assert.equal(devnet.policy(), null);
   served = policy;
@@ -323,7 +334,7 @@ void test('the app connects only a buyer on its selected network and keeps the c
   served = mainnetPolicy();
   await assert.rejects(devnet.connect(endpoint, token));
   assert.equal(devnet.policy()?.network, DEVNET);
-  const mainnet = new X402Client(budget(), request, MAINNET);
+  const mainnet = new X402Client(budget(), request, SOLANA_NETWORKS.MAINNET);
   await mainnet.connect(endpoint, token);
   assert.equal(mainnet.policy()?.network, MAINNET);
   served = policy;

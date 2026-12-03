@@ -65,8 +65,11 @@ export function desktopNetworkProfile(profile: string, network: SolanaNetwork) {
     : profile;
 }
 
+export const DESKTOP_RECOVERY_FILES = {
+  state: 'desktop-recovery-v1.json',
+} as const;
 export function desktopRecoveryPaths(profile: string) {
-  return { state: join(profile, 'desktop-recovery-v1.json') };
+  return { state: join(profile, DESKTOP_RECOVERY_FILES.state) };
 }
 export function desktopOpeningPaths(environment: HomeEnvironment) {
   const directory = rolePathIn(environment, 'buyer', ROLE_FILES.payments);

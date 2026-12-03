@@ -5,6 +5,7 @@ import test from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { routedRequest } from '@gyblos/buyer/model-routes';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
@@ -74,7 +75,7 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
       },
     },
   );
-  const client = new X402Client(budget);
+  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
   const chat = new ChatController('conversation');
   const model = {
     id: 'synthetic',
@@ -223,7 +224,7 @@ void test('the desktop sends the selected seller to the authenticated channel ro
       },
     },
   );
-  const client = new X402Client(ledger);
+  const client = new X402Client(ledger, fetch, SOLANA_NETWORKS.DEVNET);
   try {
     await client.connect(host.url, token);
     assert.equal((await ledger.summary()).active, false);
@@ -330,7 +331,7 @@ void test('a free-only owner request clamps its quote policy while ordinary infe
     read: async () => undefined,
     write: async () => {},
   });
-  const client = new X402Client(ledger);
+  const client = new X402Client(ledger, fetch, SOLANA_NETWORKS.DEVNET);
   try {
     await client.connect(host.url, token);
     await client.send(

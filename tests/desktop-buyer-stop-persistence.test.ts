@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -26,35 +27,39 @@ void test('desktop Stop during final persistence rejects the late reply and reta
   };
   const budget = new X402Budget(files);
   const paid = { ...policy, maxAtomic: '100' };
-  const client = new X402Client(budget, async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(paid);
-    posts++;
-    return Response.json({
-      model: policy.model,
-      choices: [
-        {
-          message: { role: 'assistant', content: 'Verified answer' },
-          finish_reason: 'stop',
+  const client = new X402Client(
+    budget,
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(paid);
+      posts++;
+      return Response.json({
+        model: policy.model,
+        choices: [
+          {
+            message: { role: 'assistant', content: 'Verified answer' },
+            finish_reason: 'stop',
+          },
+        ],
+        [BUYER_API.EXECUTION_FIELD]: OFFER_PRICING_KINDS.PAID,
+        [BUYER_API.PAYMENT_FIELD]: {
+          verdict: 'approved',
+          maxAtomic: '100',
+          expectedAtomic: '30',
+          chargedAtomic: null,
+          refundedAtomic: null,
+          sellerAtomic: null,
+          feeAtomic: null,
+          recorded: true,
+          session: {
+            approvedAtomic: '30',
+            cumulativeAtomic: '30',
+            depositAtomic: '100',
+          },
         },
-      ],
-      [BUYER_API.EXECUTION_FIELD]: OFFER_PRICING_KINDS.PAID,
-      [BUYER_API.PAYMENT_FIELD]: {
-        verdict: 'approved',
-        maxAtomic: '100',
-        expectedAtomic: '30',
-        chargedAtomic: null,
-        refundedAtomic: null,
-        sellerAtomic: null,
-        feeAtomic: null,
-        recorded: true,
-        session: {
-          approvedAtomic: '30',
-          cumulativeAtomic: '30',
-          depositAtomic: '100',
-        },
-      },
-    });
-  });
+      });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect(
     'http://127.0.0.1:8090/v1/chat/completions',
     'synthetic-local-buyer-token',

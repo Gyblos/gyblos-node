@@ -6,7 +6,8 @@ import { test } from 'node:test';
 
 import { runBuyerRecovery } from '@gyblos/buyer/desktop-service';
 import { desktopRecoveryPaths } from '@gyblos/config/home-desktop';
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
+import { RECOVERY_CODES } from '@gyblos/desktop/recovery-constants';
 import { recoveryHandlers } from '@gyblos/desktop/recovery-handlers';
 import { recoveryIntentStore } from '@gyblos/desktop/recovery-intents';
 import {
@@ -95,7 +96,9 @@ void test('a started withdraw waits, then is done, and only an unfinished one re
   const waiting = recoveryRows({
     channels: [source({ seller })],
     listed: new Set(['12'.repeat(32)]),
-    intents: { [channelId]: { startedAt: NOW, readyAt: NOW + 60_000 } },
+    intents: {
+      [channelId]: { startedAt: NOW, readyAt: NOW + 60_000, requested: true },
+    },
     solLamports: null,
   });
   assert.equal(waiting[0]?.state, RECOVERY_STATE.WAITING);
@@ -120,7 +123,7 @@ void test('a started withdraw waits, then is done, and only an unfinished one re
 
 void test('withdraw intents persist privately and anything malformed is refused', async () => {
   const home = await profile();
-  const intents = recoveryIntentStore(home);
+  const intents = recoveryIntentStore(home, async () => new Set([channelId]));
   assert.deepEqual(await intents.read(), {});
   await intents.update(channelId, { startedAt: NOW });
   await intents.update(channelId, { startedAt: NOW, signature, done: true });
@@ -140,7 +143,7 @@ void test('withdraw intents persist privately and anything malformed is refused'
 
 void test('the runner records the intent before each step and schedules the next one', async () => {
   const home = await profile();
-  const intents = recoveryIntentStore(home);
+  const intents = recoveryIntentStore(home, async () => new Set([channelId]));
   const scheduled: number[] = [];
   const seen: unknown[] = [];
   const results: unknown[] = [
@@ -167,6 +170,7 @@ void test('the runner records the intent before each step and schedules the next
     },
     now: () => NOW,
     schedule: (at) => scheduled.push(at),
+    report: () => assert.fail('A completed step reports nothing'),
   });
   assert.equal(await runner.run(channelId, payer), true);
   assert.deepEqual(seen[0], [
@@ -178,35 +182,50 @@ void test('the runner records the intent before each step and schedules the next
   assert.deepEqual((await intents.read())[channelId], {
     startedAt: NOW,
     signature,
+    requested: true,
     readyAt: NOW + 3605 * 1000,
   });
   assert.equal(await runner.run(channelId, payer), true);
   assert.deepEqual((await intents.read())[channelId], {
     startedAt: NOW,
     signature,
+    requested: true,
     done: true,
   });
   assert.equal(await runner.run(channelId, payer), true);
   assert.equal(seen.length, 2);
 });
 
-void test('a refused or unreadable step leaves the intent where it was', async () => {
-  const intents = recoveryIntentStore(await profile());
+void test('a refused first step clears its intent and an unreadable one waits without a retry', async () => {
+  const intents = recoveryIntentStore(
+    await profile(),
+    async () => new Set([channelId]),
+  );
   const scheduled: number[] = [];
-  let result: unknown = { step: WITHDRAW_STEPS.REFUSED };
+  const reported: string[] = [];
+  let result: unknown = {
+    step: WITHDRAW_STEPS.REFUSED,
+    retryAfterSeconds: null,
+  };
   const runner = recoveryRunner({
     intents,
     step: async () => result,
     now: () => NOW,
     schedule: (at) => scheduled.push(at),
+    report: (code) => reported.push(code),
   });
   await runner.run(channelId, payer);
+  assert.deepEqual(await intents.read(), {});
   result = { step: 'unknown', retryAfterSeconds: null };
   await runner.run(channelId, payer);
   assert.deepEqual(await intents.read(), {
-    [channelId]: { startedAt: NOW },
+    [channelId]: { startedAt: NOW, readyAt: NOW + 30_000 },
   });
   assert.deepEqual(scheduled, []);
+  assert.deepEqual(reported, [
+    RECOVERY_CODES.REFUSED,
+    RECOVERY_CODES.UNREADABLE,
+  ]);
 });
 
 void test('only the main frame with the expected paying wallet may start a withdraw', async () => {
@@ -243,6 +262,7 @@ void test('only the main frame with the expected paying wallet may start a withd
       opened.push(value);
     },
     now: () => NOW,
+    failed: () => assert.fail('No handler fails here'),
   });
   const event = { sender: {}, senderFrame: {} };
   assert.equal(await handlers.start(event, [channelId, other]), null);
@@ -277,8 +297,8 @@ void test('the recovery utility waits for the paying key, runs one withdraw step
     port,
     async (key) => {
       accepted.push(key);
+      return { step: WITHDRAW_STEPS.NOTHING };
     },
-    async () => ({ step: WITHDRAW_STEPS.NOTHING }),
     (value) => {
       code = value;
     },
@@ -300,7 +320,6 @@ void test('the recovery utility waits for the paying key, runs one withdraw step
         listener({ data: { kind: BUYER_SIDECAR.PAYER, key: [1] } }),
       postMessage: (message: unknown) => failed.push(message),
     },
-    async () => {},
     async () => {
       throw new Error('synthetic');
     },
@@ -328,17 +347,20 @@ void test('a withdraw stops the idle buyer, runs alone and always starts the buy
       saved = text;
     },
   });
-  const client = new X402Client(budget, async () =>
-    Response.json({
-      version: 1,
-      policyId: '00000000-0000-4000-8000-000000000003',
-      model: 'qwen3-0.6b',
-      maxTokens: 128,
-      maxAtomic: '0',
-      network: DEVNET,
-      mint: DEVNET_USDC,
-      payer,
-    }),
+  const client = new X402Client(
+    budget,
+    async () =>
+      Response.json({
+        version: 1,
+        policyId: '00000000-0000-4000-8000-000000000003',
+        model: 'qwen3-0.6b',
+        maxTokens: 128,
+        maxAtomic: '0',
+        network: DEVNET,
+        mint: DEVNET_USDC,
+        payer,
+      }),
+    SOLANA_NETWORKS.DEVNET,
   );
   const calls: string[] = [];
   let idle = true;

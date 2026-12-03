@@ -61,7 +61,12 @@ function rpc(account: unknown, genesis: string = DEVNET_GENESIS) {
 }
 void test('an empty devnet buyer account shows the full deposit shortfall', async () => {
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', rpc(null)),
+    await buyerUsdcBalance(
+      payer,
+      'https://example.invalid',
+      DEVNET_USDC,
+      rpc(null),
+    ),
     '0',
   );
   assert.equal(depositShortfall('999999', '1000000'), '1');
@@ -80,13 +85,19 @@ void test('only the verified spendable devnet token account supplies the exact b
     data: { program: 'spl-token', parsed: { type: 'account', info } },
   };
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', rpc(account)),
+    await buyerUsdcBalance(
+      payer,
+      'https://example.invalid',
+      DEVNET_USDC,
+      rpc(account),
+    ),
     '9007199254740993',
   );
   assert.equal(
     await buyerUsdcBalance(
       payer,
       'https://example.invalid',
+      DEVNET_USDC,
       rpc({ ...account, owner: payer }),
     ),
     null,
@@ -95,14 +106,20 @@ void test('only the verified spendable devnet token account supplies the exact b
     await buyerUsdcBalance(
       payer,
       'https://example.invalid',
+      DEVNET_USDC,
       rpc(null, 'other'),
     ),
     null,
   );
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', async () => {
-      throw new Error('private');
-    }),
+    await buyerUsdcBalance(
+      payer,
+      'https://example.invalid',
+      DEVNET_USDC,
+      async () => {
+        throw new Error('private');
+      },
+    ),
     null,
   );
 });

@@ -71,6 +71,7 @@ void test('desktop announcements verify signatures, leave out paid listings in o
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.state, CATALOG_STATE.READY);
   assert.equal(result.models.length, 1);
@@ -103,6 +104,7 @@ void test('desktop announcements reject expired entries and mark a bounded first
     'qwen3:0.6b',
     () => free.catalog.expiresAt + 1,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.state, CATALOG_STATE.EMPTY);
   assert.equal(result.truncated, true);
@@ -120,6 +122,7 @@ void test('desktop announcement groups preserve context, variants and distinct n
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.models[0]?.announcements, 2);
   assert.equal(
@@ -187,6 +190,8 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(session.summary().state, CATALOG_STATE.IDLE);
   assert.equal(calls, 0);
@@ -203,6 +208,8 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const result = await failed.lookup('org/model');
   assert.equal(result.state, CATALOG_STATE.ERROR);
@@ -223,6 +230,8 @@ void test('desktop catalog session cancels replaced requests and never publishes
     },
     () => DISCOVERY_NOW,
     controller.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const older = session.lookup('org/older');
   const newer = session.lookup('org/newer');
@@ -242,6 +251,8 @@ void test('desktop catalog expiry removes stale announcements and clock rollback
     async () => jsonResponse(200, sellersBody([free.signed])),
     () => now,
     new AbortController().signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   await session.lookup('qwen3:0.6b');
   const fresh = session.summary();
@@ -299,6 +310,7 @@ void test('announced model presentation reuses zero-price controls with explicit
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
   assert.equal(models.length, 1);
@@ -321,6 +333,7 @@ void test('model artwork does not attribute an unrelated name to a known lab', a
     'unrelated-qwen-copy',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
   assert.equal(models[0]?.image.src, './assets/brand/gyblos-icon.png');
@@ -356,6 +369,7 @@ void test('desktop catalog bounds distinct variants and leaves out a paid output
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.models.length, NETWORK_CATALOG.MAX_MODELS);
   assert.equal(result.truncated, true);
@@ -380,6 +394,7 @@ void test('desktop catalog bounds distinct variants and leaves out a paid output
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
+    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(excluded.models.length, 0);
 });
@@ -394,6 +409,8 @@ void test('desktop catalog deadlines and pre-cancelled sessions cannot leave loa
     },
     () => DISCOVERY_NOW,
     controller.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const pending = session.lookup('org/model');
   context.mock.timers.tick(NETWORK_CATALOG.REQUEST_MS);
@@ -409,6 +426,8 @@ void test('desktop catalog deadlines and pre-cancelled sessions cannot leave loa
     },
     () => DISCOVERY_NOW,
     controller.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   await stopped.lookup('org/model');
   assert.equal(freshCalls, 0);

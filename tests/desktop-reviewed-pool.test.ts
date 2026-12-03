@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { checkDesktopPool } from '@gyblos/buyer/session-requirements';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
@@ -72,6 +72,8 @@ void test('review reconciles a settled interrupted pool row before selecting the
   t.after(host.close);
   const client = new X402Client(
     new X402Budget({ read: async () => undefined, write: async () => {} }),
+    fetch,
+    SOLANA_NETWORKS.DEVNET,
   );
   await client.connect(host.url, token);
   const policy = client.policy();

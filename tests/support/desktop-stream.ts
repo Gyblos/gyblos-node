@@ -1,5 +1,5 @@
 // Synthetic desktop response fixtures; no operational identities, wallets, providers or sockets.
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -64,22 +64,26 @@ export function setup(maxAtomic = '0') {
       controller = value;
     },
   });
-  const client = new X402Client(budget, async (_url, options) => {
-    if (options?.method !== 'POST')
-      return Response.json({ ...policy, maxAtomic });
-    posts++;
-    request = options;
-    options.signal?.addEventListener(
-      'abort',
-      () => controller.error(new DOMException('Stopped', 'AbortError')),
-      { once: true },
-    );
-    controller.enqueue(frame(chunk('Hello')));
-    posted.resolve();
-    return new Response(body, {
-      headers: { 'content-type': 'text/event-stream' },
-    });
-  });
+  const client = new X402Client(
+    budget,
+    async (_url, options) => {
+      if (options?.method !== 'POST')
+        return Response.json({ ...policy, maxAtomic });
+      posts++;
+      request = options;
+      options.signal?.addEventListener(
+        'abort',
+        () => controller.error(new DOMException('Stopped', 'AbortError')),
+        { once: true },
+      );
+      controller.enqueue(frame(chunk('Hello')));
+      posted.resolve();
+      return new Response(body, {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   return {
     client,
     budget,

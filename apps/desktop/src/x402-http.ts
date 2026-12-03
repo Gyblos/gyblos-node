@@ -1,5 +1,6 @@
 // Bounded host-side responses from the owner-authenticated loopback buyer.
 import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import {
   BUYER_API,
@@ -9,6 +10,7 @@ import {
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { desktopBuyerFailure } from './buyer-error';
+import { recordNetwork } from './network/model';
 import type { X402Budget } from './x402-budget';
 import {
   DESKTOP_X402,
@@ -241,10 +243,10 @@ export async function buyerConnection(
   url: URL,
   token: string,
   managed: boolean,
-  network: string,
+  network: SolanaNetwork,
 ) {
   const policy = x402Policy(await readJson(response));
-  if (policy.network !== network)
+  if (recordNetwork(policy.network) !== network)
     throw new Error('Connect a buyer on the network selected in the app.');
   return {
     url,

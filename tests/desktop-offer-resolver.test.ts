@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { CATALOG_STATE } from '@gyblos/desktop/network-catalog';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -93,7 +94,13 @@ async function pagedOffer() {
     );
   };
   const stop = new AbortController();
-  const browse = createCatalogSession(respond, () => clock, stop.signal);
+  const browse = createCatalogSession(
+    respond,
+    () => clock,
+    stop.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
+  );
   const search = createCatalogSession(
     async (url) => {
       searches.push(new URL(url).searchParams.get('model') ?? '');
@@ -101,6 +108,8 @@ async function pagedOffer() {
     },
     () => clock,
     stop.signal,
+    undefined,
+    SOLANA_NETWORKS.DEVNET,
   );
   const listing = await search.lookup(MODEL);
   const offerAt = (input: string) => {

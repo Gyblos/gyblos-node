@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
@@ -57,7 +58,7 @@ void test('initial desktop status enables free HTTP chat and presents the actual
       },
     },
   );
-  const client = new X402Client(budget);
+  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
   const managed = automaticBuyer(
     {
       start: async () => ({ url: host.url, token }),

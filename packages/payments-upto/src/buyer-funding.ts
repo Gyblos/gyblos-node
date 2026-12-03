@@ -1,4 +1,3 @@
-// Reports spendable devnet USDC in the same associated token account used by channel deposits.
 import { address } from '@solana/kit';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
@@ -45,8 +44,8 @@ function tokenBalance(value: unknown, payer: string, mint: string) {
 export async function buyerUsdcBalance(
   payer: string,
   rpcUrl: string,
+  mint: string,
   fetcher?: BuyerObservationFetch,
-  mint: string = DEVNET_USDC,
 ): Promise<string | null> {
   try {
     const rpc = createBuyerObservationRpc(rpcUrl, fetcher);

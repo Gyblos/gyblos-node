@@ -62,10 +62,10 @@ function readCatalog(
         model,
         now,
         signal,
+        network,
         offers,
         true,
         sink,
-        network,
         listed,
       )
     : browseAnnouncements(fetch, now, signal, offers, network, listed);
@@ -204,8 +204,8 @@ export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
-  sink?: DiagnosticSink,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  sink: DiagnosticSink | undefined,
+  network: SolanaNetwork,
 ) {
   const visible = createCatalogView(fetch, now, signal, network, sink);
   const renewal = createCatalogView(fetch, now, signal, network, sink);

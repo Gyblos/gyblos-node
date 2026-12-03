@@ -86,11 +86,11 @@ void test('mainnet balances are read only from a mainnet RPC', async () => {
   );
   const mainnet = rpc(MAINNET_GENESIS, { [account]: usdc, [payer]: wallet });
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://rpc.invalid', mainnet, MAINNET_USDC),
+    await buyerUsdcBalance(payer, 'https://rpc.invalid', MAINNET_USDC, mainnet),
     '600000',
   );
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://rpc.invalid', mainnet),
+    await buyerUsdcBalance(payer, 'https://rpc.invalid', DEVNET_USDC, mainnet),
     null,
   );
   assert.equal(

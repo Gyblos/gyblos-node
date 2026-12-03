@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { getBase58Decoder, isSignature } from '@solana/kit';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buyerEndpoint,
   parseBuyerReply,
@@ -28,16 +29,20 @@ void test('x402 refuses non-loopback and credential-bearing endpoints before fet
 });
 void test('x402 sends once with pinned policy and records only the channel approval', async () => {
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
-    assert.equal(options?.redirect, 'error');
-    if (options?.method !== 'POST') return Response.json(policy);
-    posts++;
-    assert.equal(
-      new Headers(options.headers).get('if-match'),
-      '"' + policy.policyId + '"',
-    );
-    return Response.json(reply());
-  });
+  const client = new X402Client(
+    budget(),
+    async (_url, options) => {
+      assert.equal(options?.redirect, 'error');
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      assert.equal(
+        new Headers(options.headers).get('if-match'),
+        '"' + policy.policyId + '"',
+      );
+      return Response.json(reply());
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await client.authorize('100');
   const result = await client.send('request-1', 'Hello');
@@ -49,11 +54,15 @@ void test('x402 sends once with pinned policy and records only the channel appro
 void test('x402 changed server policy fails closed without retrying the message', async () => {
   let posts = 0;
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    posts++;
-    return Response.json({ error: 'changed' }, { status: 412 });
-  });
+  const client = new X402Client(
+    ledger,
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      return Response.json({ error: 'changed' }, { status: 412 });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await client.authorize('200');
   await assert.rejects(() => client.send('request-1', 'Hello'));
@@ -63,27 +72,31 @@ void test('x402 changed server policy fails closed without retrying the message'
 });
 void test('desktop counts a recorded channel approval against the budget before settlement', async () => {
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    return Response.json({
-      ...reply(),
-      [BUYER_API.PAYMENT_FIELD]: {
-        verdict: SESSION_VERDICTS.APPROVED,
-        maxAtomic: '100',
-        expectedAtomic: '30',
-        chargedAtomic: null,
-        refundedAtomic: null,
-        sellerAtomic: null,
-        feeAtomic: null,
-        recorded: true,
-        session: {
-          approvedAtomic: '30',
-          cumulativeAtomic: '45',
-          depositAtomic: '1000000',
+  const client = new X402Client(
+    ledger,
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      return Response.json({
+        ...reply(),
+        [BUYER_API.PAYMENT_FIELD]: {
+          verdict: SESSION_VERDICTS.APPROVED,
+          maxAtomic: '100',
+          expectedAtomic: '30',
+          chargedAtomic: null,
+          refundedAtomic: null,
+          sellerAtomic: null,
+          feeAtomic: null,
+          recorded: true,
+          session: {
+            approvedAtomic: '30',
+            cumulativeAtomic: '45',
+            depositAtomic: '1000000',
+          },
         },
-      },
-    });
-  });
+      });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   try {
     await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
     await client.authorize('200');
@@ -102,23 +115,27 @@ void test('desktop counts a recorded channel approval against the budget before 
 void test('a reusable-session approval remains unresolved rather than becoming a settled desktop payment', async () => {
   let posts = 0;
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    posts++;
-    const response = reply();
-    return Response.json({
-      ...response,
-      [BUYER_API.PAYMENT_FIELD]: {
-        ...response[BUYER_API.PAYMENT_FIELD],
-        verdict: SESSION_VERDICTS.APPROVED,
-        chargedAtomic: null,
-        refundedAtomic: null,
-        session: undefined,
-        transaction: undefined,
-        recorded: true,
-      },
-    });
-  });
+  const client = new X402Client(
+    ledger,
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      const response = reply();
+      return Response.json({
+        ...response,
+        [BUYER_API.PAYMENT_FIELD]: {
+          ...response[BUYER_API.PAYMENT_FIELD],
+          verdict: SESSION_VERDICTS.APPROVED,
+          chargedAtomic: null,
+          refundedAtomic: null,
+          session: undefined,
+          transaction: undefined,
+          recorded: true,
+        },
+      });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   try {
     await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
     await client.authorize('200');
@@ -192,14 +209,18 @@ void test('x402 treats malformed or absent telemetry as unknown after a valid ap
 });
 void test('response observations reach the renderer only after a durable channel approval and cannot trigger a retry', async () => {
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    posts++;
-    return Response.json({
-      ...reply(),
-      usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
-    });
-  });
+  const client = new X402Client(
+    budget(),
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      return Response.json({
+        ...reply(),
+        usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+      });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await client.authorize('200');
   const result = await client.send('request-1', 'Hello');
@@ -236,12 +257,16 @@ void test('x402 concurrent sends transmit at most one request', async () => {
     release = resolve;
   });
   let posts = 0;
-  const client = new X402Client(budget(), async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    posts++;
-    await held;
-    return Response.json(reply());
-  });
+  const client = new X402Client(
+    budget(),
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      await held;
+      return Response.json(reply());
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await client.authorize('200');
   const first = client.send('request-1', 'Hello');
@@ -252,13 +277,17 @@ void test('x402 concurrent sends transmit at most one request', async () => {
 });
 void test('x402 releases a reservation only when the buyer explicitly proves the request was never sent', async () => {
   const ledger = budget();
-  const client = new X402Client(ledger, async (_url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    return Response.json(
-      { error: { code: 'BUYER_POLICY_CHANGED', gyblos_never_sent: true } },
-      { status: 412 },
-    );
-  });
+  const client = new X402Client(
+    ledger,
+    async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      return Response.json(
+        { error: { code: 'BUYER_POLICY_CHANGED', gyblos_never_sent: true } },
+        { status: 412 },
+      );
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await client.authorize('100');
   await assert.rejects(() => client.send('request-1', 'Hello'));
@@ -274,11 +303,11 @@ void test('x402 accepts a valid short Solana signature through reply, persistenc
   assert.equal(signature.length, 86);
   assert.ok(isSignature(signature));
   assert.equal(
-    x402Explorer(signature),
+    x402Explorer(signature, SOLANA_NETWORKS.DEVNET),
     'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
   );
   for (const invalid of ['0'.repeat(88), '2'.repeat(80), '2'.repeat(89)])
-    assert.throws(() => x402Explorer(invalid));
+    assert.throws(() => x402Explorer(invalid, SOLANA_NETWORKS.DEVNET));
 });
 
 void test('a paid seller cannot receive a request while either chat spending limit is insufficient', async () => {
@@ -296,17 +325,21 @@ void test('a paid seller cannot receive a request while either chat spending lim
   for (const maxAtomic of ['0', '100']) {
     let posts = 0;
     const ledger = budget();
-    const client = new X402Client(ledger, async (_url, options) => {
-      if (options?.method !== 'POST')
-        return Response.json({
-          ...policy,
-          maxAtomic,
-          depositAtomic: '750000',
-          lifetimeMs: 900000,
-        });
-      posts++;
-      return Response.json(reply());
-    });
+    const client = new X402Client(
+      ledger,
+      async (_url, options) => {
+        if (options?.method !== 'POST')
+          return Response.json({
+            ...policy,
+            maxAtomic,
+            depositAtomic: '750000',
+            lifetimeMs: 900000,
+          });
+        posts++;
+        return Response.json(reply());
+      },
+      SOLANA_NETWORKS.DEVNET,
+    );
     try {
       await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
       await client.authorize('100');
@@ -330,20 +363,24 @@ void test('an explicit free chat under a paid policy cannot spend or change API 
   const ledger = budget();
   let claimPaid = true;
   let posts = 0;
-  const client = new X402Client(ledger, async (url, options) => {
-    if (options?.method !== 'POST') return Response.json(policy);
-    assert.equal(new URL(String(url)).pathname, BUYER_API.CHANNEL_CHAT_PATH);
-    const request = JSON.parse(String(options.body));
-    assert.equal(
-      new Headers(options.headers).get(BUYER_API.EXPLICIT_FREE_HEADER),
-      posts < 2 ? OFFER_PRICING_KINDS.FREE : null,
-    );
-    assert.equal(request[BUYER_API.FREE_ONLY_FIELD], true);
-    posts++;
-    if (claimPaid) return Response.json(reply());
-    const { [BUYER_API.PAYMENT_FIELD]: _payment, ...free } = reply();
-    return Response.json({ ...free, [BUYER_API.EXECUTION_FIELD]: 'free' });
-  });
+  const client = new X402Client(
+    ledger,
+    async (url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      assert.equal(new URL(String(url)).pathname, BUYER_API.CHANNEL_CHAT_PATH);
+      const request = JSON.parse(String(options.body));
+      assert.equal(
+        new Headers(options.headers).get(BUYER_API.EXPLICIT_FREE_HEADER),
+        posts < 2 ? OFFER_PRICING_KINDS.FREE : null,
+      );
+      assert.equal(request[BUYER_API.FREE_ONLY_FIELD], true);
+      posts++;
+      if (claimPaid) return Response.json(reply());
+      const { [BUYER_API.PAYMENT_FIELD]: _payment, ...free } = reply();
+      return Response.json({ ...free, [BUYER_API.EXECUTION_FIELD]: 'free' });
+    },
+    SOLANA_NETWORKS.DEVNET,
+  );
   await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
   await assert.rejects(client.send('wrong-kind', 'test', undefined, 'free'));
   assert.equal(posts, 1);

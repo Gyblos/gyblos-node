@@ -7,6 +7,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { DEVNET } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
@@ -76,7 +77,7 @@ void test('desktop releases the reservation on an incompatible seller preparatio
       saved = value;
     },
   });
-  const client = new X402Client(budget);
+  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
   try {
     await client.connect(host.url, token);
     await client.authorize('200');

@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
@@ -85,7 +86,7 @@ async function sellerQueueHost(t: test.TestContext) {
       saved = text;
     },
   });
-  const client = new X402Client(budget);
+  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
   t.after(async () => {
     granted.resolve();
     finish.resolve();

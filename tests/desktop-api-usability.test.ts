@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   DesktopBuyerFailure,
@@ -135,30 +136,34 @@ void test('HTTP and streaming failures reach the desktop as static guidance with
       read: async () => undefined,
       write: async () => {},
     });
-    const client = new X402Client(budget, async (_url, options) => {
-      if (options?.method !== 'POST') return Response.json(policy);
-      posts++;
-      const error = {
-        code: limit
-          ? FREE_EXECUTION_CODES.LIMIT
-          : FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
-        reason: FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT,
-        message: 'PRIVATE_CANARY_DO_NOT_REFLECT',
-      };
-      return streaming
-        ? new Response(
-            limit
-              ? Buffer.concat([
-                  frame(chunk('Visible partial answer')),
-                  frame({ error }),
-                ])
-              : frame({ error }),
-            {
-              headers: { 'content-type': 'text/event-stream' },
-            },
-          )
-        : Response.json({ error }, { status: 502 });
-    });
+    const client = new X402Client(
+      budget,
+      async (_url, options) => {
+        if (options?.method !== 'POST') return Response.json(policy);
+        posts++;
+        const error = {
+          code: limit
+            ? FREE_EXECUTION_CODES.LIMIT
+            : FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
+          reason: FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT,
+          message: 'PRIVATE_CANARY_DO_NOT_REFLECT',
+        };
+        return streaming
+          ? new Response(
+              limit
+                ? Buffer.concat([
+                    frame(chunk('Visible partial answer')),
+                    frame({ error }),
+                  ])
+                : frame({ error }),
+              {
+                headers: { 'content-type': 'text/event-stream' },
+              },
+            )
+          : Response.json({ error }, { status: 502 });
+      },
+      SOLANA_NETWORKS.DEVNET,
+    );
     const contents = {};
     const mainFrame = {};
     const handler = createX402Handlers(
@@ -245,20 +250,24 @@ for (const [code, neverSent, reason] of [
       write: async () => {},
     });
     let posts = 0;
-    const client = new X402Client(budget, async (_url, options) => {
-      if (options?.method !== 'POST') return Response.json(paid);
-      posts++;
-      return Response.json(
-        {
-          error: {
-            code,
-            message: 'REMOTE_ERROR_CANARY',
-            [BUYER_API.NEVER_SENT_FIELD]: neverSent,
+    const client = new X402Client(
+      budget,
+      async (_url, options) => {
+        if (options?.method !== 'POST') return Response.json(paid);
+        posts++;
+        return Response.json(
+          {
+            error: {
+              code,
+              message: 'REMOTE_ERROR_CANARY',
+              [BUYER_API.NEVER_SENT_FIELD]: neverSent,
+            },
           },
-        },
-        { status: 502 },
-      );
-    });
+          { status: 502 },
+        );
+      },
+      SOLANA_NETWORKS.DEVNET,
+    );
     const contents = {};
     const mainFrame = {};
     const handler = createX402Handlers(
