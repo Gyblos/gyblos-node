@@ -5,6 +5,7 @@ import {
 } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
+import type { RoleConfig } from '@gyblos/node/roles';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -12,11 +13,15 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { paidChannelEligibility } from './channel-eligibility';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
-import type { BuyerExecutionFactory } from './free-startup';
+import { pinnedFallback } from './pinned-policy';
+import type { BuyerSelectionConfig } from './selection-config';
 import type { BuyerStartupOptions } from './session-requirements';
 import * as retiring from './session-retirement';
 
-type Context = Parameters<BuyerExecutionFactory>[0];
+interface PinnedContext {
+  prepared: { config: BuyerSelectionConfig };
+  role: RoleConfig;
+}
 
 interface PinnedState extends retiring.RetirementState {
   activeRequest?(id: string, sellerNodeId: string): boolean;
@@ -25,12 +30,11 @@ export type PinnedConfirmation = (
   signal: AbortSignal,
 ) => Promise<PaidChannelEligibility>;
 export function pinnedConfirmation(
-  context: Context,
+  context: PinnedContext,
   options: BuyerStartupOptions,
   state: PinnedState,
 ): PinnedConfirmation {
   const { config } = context.prepared;
-  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return (signal): Promise<PaidChannelEligibility> => {
     const seller = config.sellers.find(
       (entry) => entry.nodeId === config.pinnedNodeId,
@@ -38,10 +42,10 @@ export function pinnedConfirmation(
     if (
       !seller ||
       context.role.role !== P2P_ROLES.BUYER ||
-      (config.session?.totalDepositAtomic !== undefined &&
-        config.routing?.allowPinnedFallback)
+      pinnedFallback(config)
     )
       return Promise.resolve({ blocker: null, channelRemainingAtomic: null });
+    const observe = retiring.observe(state, options, context.role.rpcUrl);
     return paidChannelEligibility(
       process.env,
       {

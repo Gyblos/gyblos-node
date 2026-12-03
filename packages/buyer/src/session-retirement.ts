@@ -25,6 +25,7 @@ import {
 
 import { observeChannelAt, type ObserveChannel } from './channel-eligibility';
 import { longRefusals } from './long-refusals';
+import { pinnedFallback } from './pinned-policy';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
@@ -228,9 +229,7 @@ export function refusals(
   excluded = () => journalExcluded(state),
 ) {
   const long = longRefusals();
-  const softPin =
-    config.session?.totalDepositAtomic !== undefined &&
-    config.routing?.allowPinnedFallback === true;
+  const softPin = pinnedFallback(config);
   return {
     ...long,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
