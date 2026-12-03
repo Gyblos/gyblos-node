@@ -320,6 +320,13 @@ export function chainTxReader(
   return {
     solana: chain,
     numberedTransactions: numbered,
-    transactions: (query) => transactionRows(orm, query, chain),
+    transactions: async (query) => {
+      await orm
+        .select({ channel: ins.channel })
+        .from(ins)
+        .where(inArray(ins.kind, SETTLING))
+        .limit(1);
+      return transactionRows(orm, query, chain);
+    },
   };
 }
