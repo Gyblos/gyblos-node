@@ -45,11 +45,13 @@ it before every new reservation; an expired key cannot start new work, while a
 request already reserved before expiry finishes. Expiry does not erase the key's
 identity: the buyer still recognizes the secret so it can return
 `BUYER_KEY_EXPIRED` rather than a generic authentication failure, but admits no
-new reservation. The key field reveals the secret only while the user asks for
-it (**Show API key**); hiding it, selecting another key or revoking it clears
-the visible value. The secret never enters status replies, saved agent
-configuration or chat history, and after a restart the app cannot display it
-again.
+new reservation. Version-one readers accept a missing `expiresAt` as an older
+buyer; the reverse direction is not a compatibility promise, so rollback or
+mixed-version operation can fail closed instead of ignoring newer fields. The
+key field reveals the secret only while the user asks for it (**Show API key**);
+hiding it, selecting another key or revoking it clears the visible value. The
+secret never enters status replies, saved agent configuration or chat history,
+and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
