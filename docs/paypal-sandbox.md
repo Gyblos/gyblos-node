@@ -14,23 +14,22 @@ no platform fee.
 > transactions use simulated money. The prototype is not exactly-once and is not
 > safe for live money or distribution. No live PayPal endpoint is used.
 
-## Prerequisites
+## Package inputs
 
-- The Node.js and pnpm versions pinned in `package.json`; see the
-  [toolchain setup guide](../CONTRIBUTING.md#set-up-nodejs-and-pnpm).
-- [Ollama](https://ollama.com/download) with its local server running; the agent
-  adapter needs Ollama 0.20.0 or later. The prototype uses
-  `http://127.0.0.1:11434/` unless you set `PAYPAL_SANDBOX_OLLAMA_ORIGIN` to
-  another literal loopback origin.
-- A
-  [PayPal developer account and Sandbox REST app](https://developer.paypal.com/api/get-started/),
-  with its **Sandbox** client ID and secret. Use the app's Sandbox business
-  account as the seller and a separate Sandbox personal account as the buyer;
-  PayPal's
-  [Sandbox accounts guide](https://developer.paypal.com/sandbox-testing/accounts)
-  shows how to find or create both.
+The `openPaypalSandbox` composition in `packages/node` takes the Sandbox REST
+app's client ID and secret, a dedicated absolute state directory (reusing it
+preserves unresolved payment attempts), the local return origin for checkout
+returns, and the Ollama origin. `paypalSandboxSettings` in `packages/config`
+parses `PAYPAL_SANDBOX_OLLAMA_ORIGIN` for a non-default literal loopback Ollama
+origin (default `http://127.0.0.1:11434/`) and `PAYPAL_SANDBOX_PORT`. The agent
+adapter needs [Ollama](https://ollama.com/download) 0.20.0 or later and the
+pinned `qwen3:0.6b` model.
 
-Never put credentials or Sandbox account passwords in Git, screenshots or chat.
+The Sandbox seller is the REST app's business account and the buyer is a
+separate Sandbox personal account; PayPal's
+[Sandbox accounts guide](https://developer.paypal.com/sandbox-testing/accounts)
+shows how to find or create both. Never put credentials or Sandbox account
+passwords in Git, screenshots or chat.
 
 ## Session limits
 
@@ -57,17 +56,16 @@ These states block the session until resolved:
 - an unfinished earlier single-request journal.
 
 A buyer who receives a chat response but withholds the acknowledgement can block
-settlement, including earlier usage. When the page has received a response, it
-can retry the acknowledgement without charging twice. Don't remove the journal
-or lock to get past any of these states.
+settlement, including earlier usage. A client that has received a response can
+retry the acknowledgement without charging twice. Don't remove the journal or
+lock to get past any of these states.
 
 ## Troubleshooting
 
 ### After a restart
 
-Keep the prototype running while its checkout is open; if you stop it, close the
-checkout tab first, because another process can reuse the local return address
-after it exits.
+A process exit frees its local return address for reuse, so a checkout return
+that arrives afterward can reach an unrelated listener.
 
 ### A start that stops for review
 
