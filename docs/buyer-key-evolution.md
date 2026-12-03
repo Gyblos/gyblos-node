@@ -19,8 +19,9 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
   `approvedAtomic`, `reservedAtomic` and `revoked`. The snapshot adds the
   ledger's scope (`network`, `mint`, `payer`) and whether it is `blocked`.
-- Limits are lifetime: no reset, no raise, no expiry, no rename, no delete. A
-  limit of `0` means free models only.
+- Limits are lifetime: no reset, no raise, no rename, no delete. A limit of `0`
+  means free models only. A key may carry optional immutable `expiresAt`; expiry
+  is checked before a new reservation and never stops work already reserved.
 - Revocation marks the key and aborts its active operations; its usage and
   unresolved reservations stay. A revoked key still occupies one of the 32
   slots, so a buyer home can issue 32 keys in its life

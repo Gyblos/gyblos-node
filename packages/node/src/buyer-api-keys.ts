@@ -69,6 +69,7 @@ export class BuyerApiKeys {
     private readonly confirmCharge?: ConfirmKeyCharge,
     sink?: DiagnosticSink,
     private readonly reviewOnRequest = false,
+    private readonly now: () => number = Date.now,
   ) {
     const catalog = BUYER_KEY_LEDGER_DIAGNOSTICS;
     this.diagnostics = createDiagnostics({
@@ -132,13 +133,15 @@ export class BuyerApiKeys {
         this.state.pending.some((item) => !this.active.has(item.id)),
     }));
   }
-  create(name: string, limitAtomic: string) {
+  create(name: string, limitAtomic: string, expiresAt?: number) {
     return this.serial(async () => {
       this.assertReady();
       if (
         !buyerAtomic(limitAtomic) ||
         !name.trim() ||
-        name.length > BUYER_API_KEYS.MAX_NAME
+        name.length > BUYER_API_KEYS.MAX_NAME ||
+        (expiresAt !== undefined &&
+          (!Number.isSafeInteger(expiresAt) || expiresAt < 1))
       )
         return buyerKeyFail();
       if (this.state.keys.length >= BUYER_API_KEYS.MAX_KEYS)
@@ -156,6 +159,7 @@ export class BuyerApiKeys {
         approvedAtomic: '0',
         reservedAtomic: '0',
         revoked: false,
+        ...(expiresAt !== undefined && { expiresAt }),
       });
       await this.save({
         ...this.state,
@@ -192,6 +196,8 @@ export class BuyerApiKeys {
       const key = this.key(keyId);
       if (key.revoked || controller.signal.aborted)
         return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+      if (key.expiresAt !== undefined && this.now() >= key.expiresAt)
+        return buyerKeyFail(BUYER_KEY_CODES.EXPIRED);
       if (this.state.pending.some((item) => item.id === id))
         return buyerKeyFail();
       if (this.state.pending.length >= BUYER_API_KEYS.MAX_KEYS)
@@ -295,7 +301,10 @@ export class BuyerApiKeys {
 
   operation(keyId: string) {
     this.assertReady();
-    if (this.key(keyId).revoked) return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+    const initial = this.key(keyId);
+    if (initial.revoked) return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+    if (initial.expiresAt !== undefined && this.now() >= initial.expiresAt)
+      return buyerKeyFail(BUYER_KEY_CODES.EXPIRED);
     const id = randomUUID();
     const controller = new AbortController();
     let finished = false;
@@ -312,6 +321,8 @@ export class BuyerApiKeys {
         const key = this.key(keyId);
         if (key.revoked || controller.signal.aborted)
           return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+        if (key.expiresAt !== undefined && this.now() >= key.expiresAt)
+          return buyerKeyFail(BUYER_KEY_CODES.EXPIRED);
         const amount = buyerKeyCeiling(
           key.limitAtomic,
           key.spentAtomic,
@@ -373,6 +384,7 @@ export async function createBuyerApiKeys(options: {
   confirmCharge?: ConfirmKeyCharge;
   diagnostics?: DiagnosticSink;
   reviewOnRequest?: boolean;
+  now?: () => number;
 }) {
   const scope = parseBuyerKeyScope(options.scope);
   return new BuyerApiKeys(
@@ -381,5 +393,6 @@ export async function createBuyerApiKeys(options: {
     options.confirmCharge,
     options.diagnostics,
     options.reviewOnRequest,
+    options.now,
   );
 }
