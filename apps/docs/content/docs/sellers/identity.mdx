@@ -12,12 +12,12 @@ or recovers keys.
 
 A seller has four private keys: one network key and three Solana keypairs.
 
-| Key        | File               | What it does                                                                       |
-| ---------- | ------------------ | ---------------------------------------------------------------------------------- |
-| Node key   | `node.key`         | The seller's network identity, its public **NodeId**. Buyers connect to it.        |
-| Owner      | `owner.json`       | Enrolled in the 8004 agent registry, pays registration and **receives your USDC**. |
-| Authorizer | `authorizer.json`  | Signs the seller's payment permissions. Holds no funds.                            |
-| Fee payer  | `facilitator.json` | Pays the Solana fees and rent of your payment transactions. Holds devnet SOL.      |
+| Key        | File               | What it does                                                                                   |
+| ---------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| Node key   | `node.key`         | The seller's network identity, its public **NodeId**. Buyers connect to it.                    |
+| Owner      | `owner.json`       | Enrolled in the 8004 agent registry, pays registration and **receives your USDC**.             |
+| Authorizer | `authorizer.json`  | Signs the seller's payment permissions. Holds no funds.                                        |
+| Fee payer  | `facilitator.json` | Pays the Solana fees and rent of your payment transactions. Holds SOL on the seller's network. |
 
 `gyblos doctor` prints the public NodeId and the owner and fee payer addresses. Those are safe to share. The
 files are private keys: never share or upload them.

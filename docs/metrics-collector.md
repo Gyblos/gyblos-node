@@ -1256,7 +1256,10 @@ single-row index cursor. `tests/d1-load.test.ts` caps every row at these counts.
 ## Operations
 
 Deploying, applying remote migrations, setting secrets and rebuilding aggregates
-for this service is a maintainer procedure kept outside the repository.
+for this service is a maintainer procedure kept outside the repository. Uptime
+and problem-code alerting for the public service is in
+[Public service alerts](public-service-alerts.md).
+
 Migration 0009 is additive and safe to apply before deploying: every follow poll
 selects `dealloc_slot` and normal follow updates write it, so the column must
 exist before this version runs. Migration 0010 must only be applied once a
