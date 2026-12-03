@@ -530,7 +530,6 @@ html .app.desktop-frame .pk-toast svg {
   }
 }
 
-/* Segmented mode switch: shell-level control, scales to further segments. */
 .desktop-frame .pk-segmented-control {
   display: inline-flex;
   align-items: center;
@@ -544,9 +543,10 @@ html .app.desktop-frame .pk-segmented-control button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-width: 52px;
   height: 24px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -572,11 +572,28 @@ html .app.desktop-frame .pk-segmented-control button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
+html .app.desktop-frame .pk-segmented-control button svg {
+  flex: none;
+}
 .desktop-frame .pk-mode-switch {
   flex: none;
 }
+@media (max-width: 760px) {
+  html .app.desktop-frame .pk-mode-switch button {
+    min-width: 0;
+    padding: 0 8px;
+  }
+}
+@media (min-width: 561px) and (max-width: 700px) {
+  .desktop-frame .ui-window-title {
+    display: none;
+  }
+  html .app.desktop-frame > .ui-window-chrome > .top-actions {
+    flex-shrink: 0;
+    max-width: none;
+  }
+}
 
-/* Crew mode page. */
 .desktop-frame .preview-crew-page {
   display: grid;
   gap: 20px;

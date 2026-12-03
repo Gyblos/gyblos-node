@@ -1,4 +1,3 @@
-// Crew mode: sharing this node with trusted people. Composed from the Remote access surface and the buyer key ledger; the relay reports counts and flags only.
 import { Plus, ShareNetwork } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 

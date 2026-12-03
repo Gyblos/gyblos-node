@@ -4,7 +4,6 @@ const RAIL = [
   { view: UI_VIEW.CONNECT, label: 'Connections', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Usage & payments', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
 ] as const;
-// Crew mode is one rich sharing screen plus global Settings; key lifecycle stays in Solo > Connections.
 const CREW_RAIL = [
   { view: UI_VIEW.TOOLS, label: 'Sharing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
 ] as const;

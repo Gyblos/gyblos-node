@@ -101,7 +101,18 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - `FilterChips`: single-choice filter with counts; one Tab stop, arrow keys move.
 - `SegmentedControl`: one-of-N mode or view switch in a single pill track; one
   Tab stop, arrow keys move, and further segments join without layout changes.
-  `PreviewModeSwitch` uses it for the Solo/Crew shell modes.
+  Segments may carry a monochrome phosphor icon before the label.
+  `PreviewModeSwitch` uses it for the Solo/Crew shell modes (person glyph for
+  Solo, group glyph for Crew) as the rightmost control in the top bar, after
+  the network switch. With the mode switch present, the shell's narrow collapse
+  (centered title hidden, trailing actions uncapped) starts at 700 px instead
+  of the shipped 560 px, so both segments stay readable at the minimum width.
+
+The shell has exactly two modes. Solo holds chat, models, connections, usage
+and payments; Crew is one rich sharing screen plus the global Settings, and the
+conversation panel is hidden. Key lifecycle stays in Solo > Connections: Crew
+shows keys and their usage but is not a management console, and opening it
+never starts sharing.
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,

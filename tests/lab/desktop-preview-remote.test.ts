@@ -136,6 +136,17 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   assert.match(kit, /export function PreviewModeSwitch\b/);
   assert.match(kit, /PREVIEW_MODE\.SOLO/);
   assert.match(kit, /PREVIEW_MODE\.CREW/);
+  assert.match(kit, /PREVIEW_MODE\.SOLO, label: 'Solo', icon: User\b/);
+  assert.match(kit, /PREVIEW_MODE\.CREW, label: 'Crew', icon: Users\b/);
+  const layout = await readFile(
+    'lab/tools/desktop-preview/layout-build.ts',
+    'utf8',
+  );
+  assert.match(
+    layout,
+    /<PreviewModeSwitch \/>(\\n|\n)\s*<\/div>(\\n|\n)\s*<\/header>/,
+    'the mode switch is injected as the last top-bar control, at the right end',
+  );
   const browser = await readFile(
     'lab/tools/desktop-preview/browser.ts',
     'utf8',

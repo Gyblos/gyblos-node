@@ -1,7 +1,7 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Users, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
@@ -108,7 +108,7 @@ export function SegmentedBar({ label, total, segments, format }: {
   );
 }
 
-export type SegmentedOption<T extends string> = { value: T; label: string };
+export type SegmentedOption<T extends string> = { value: T; label: string; icon?: Icon };
 export function SegmentedControl<T extends string>({ label, options, value, onChange, className }: {
   label: string;
   options: readonly SegmentedOption<T>[];
@@ -136,9 +136,11 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
           data-value={option.value}
           aria-checked={option.value === value}
           tabIndex={option.value === value ? 0 : -1}
+          aria-label={option.label}
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {option.icon ? <option.icon {...previewIcon(14)} aria-hidden="true" /> : null}
+          <span className="pk-segmented-label">{option.label}</span>
         </button>
       ))}
     </div>
@@ -656,8 +658,8 @@ export function PreviewModeSwitch() {
       value={mode}
       onChange={setPreviewMode}
       options={[
-        { value: PREVIEW_MODE.SOLO, label: 'Solo' },
-        { value: PREVIEW_MODE.CREW, label: 'Crew' },
+        { value: PREVIEW_MODE.SOLO, label: 'Solo', icon: User },
+        { value: PREVIEW_MODE.CREW, label: 'Crew', icon: Users },
       ]}
     />
   );
