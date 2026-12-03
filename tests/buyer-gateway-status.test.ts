@@ -392,3 +392,168 @@ void test('a persistently unsafe snapshot still returns the state error after bo
     /GATEWAY_STATE_UNAVAILABLE/,
   );
 });
+
+void test(
+  'unproven random keys cannot evict evidence for a proven key',
+  { timeout: 20_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-evidence-flood-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+    });
+    const provenKey = 'gyb_' + 'F'.repeat(43);
+    const provenPrefix = crypto
+      .createHash('sha256')
+      .update(provenKey)
+      .digest('hex')
+      .slice(0, 12);
+    upstream.setHandler((request, response) => {
+      const status =
+        request.headers.authorization === `Bearer ${provenKey}` ? 200 : 401;
+      response
+        .writeHead(status, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ object: 'list', data: [] }));
+    });
+    t.after(async () => {
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const provenHeaders = {
+      'x-api-key': provenKey,
+      'x-forwarded-for': '198.51.100.1',
+    };
+    assert.equal(
+      (await fetch(gateway.url + '/v1/models', { headers: provenHeaders }))
+        .status,
+      200,
+    );
+    for (let index = 0; index < 70; index++) {
+      const noiseKey = 'gyb_' + String(index).padStart(43, '0');
+      const response = await fetch(gateway.url + '/v1/models', {
+        headers: {
+          'x-api-key': noiseKey,
+          'x-forwarded-for': `198.51.100.${index + 2}`,
+        },
+      });
+      assert.equal(response.status, 401);
+      await response.arrayBuffer();
+    }
+    assert.equal(
+      (await fetch(gateway.url + '/v1/models', { headers: provenHeaders }))
+        .status,
+      200,
+    );
+    const deadline = performance.now() + 5_000;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      const row = status.running === true ? status.keys?.[provenPrefix] : undefined;
+      if (row) {
+        assert.equal(row.accepted, 2);
+        assert.equal(row.buyerRefusals, 0);
+        break;
+      }
+      assert.ok(
+        performance.now() < deadline,
+        'proven key evidence was evicted or missing',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  },
+);
+
+void test(
+  'upstream server failures are not counted as buyer refusals',
+  { timeout: 15_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-upstream-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+    });
+    const key = 'gyb_' + '5'.repeat(43);
+    const prefix = crypto
+      .createHash('sha256')
+      .update(key)
+      .digest('hex')
+      .slice(0, 12);
+    upstream.setHandler((_request, response) => {
+      response
+        .writeHead(503, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ error: { message: 'synthetic upstream failure' } }));
+    });
+    t.after(async () => {
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const response = await fetch(gateway.url + '/v1/models', {
+      headers: { 'x-api-key': key },
+    });
+    assert.equal(response.status, 503);
+    await response.arrayBuffer();
+    const deadline = performance.now() + 5_000;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      const row = status.running === true ? status.keys?.[prefix] : undefined;
+      if (row) {
+        assert.equal(row.accepted, 0);
+        assert.equal(row.buyerRefusals, 0);
+        break;
+      }
+      assert.ok(
+        performance.now() < deadline,
+        'missing upstream failure evidence row',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  },
+);
+
+void test('out-of-range key evidence timestamps make gateway state unavailable', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gateway-key-time-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: directory };
+  const layout = buyerGatewayLayout(environment);
+  await ensurePrivateDirectory(layout.root);
+  const port = await unusedPort();
+  await writePrivateFile(
+    layout.state,
+    JSON.stringify({
+      version: 1,
+      instance: 'a9849a90-83d6-4506-80d6-f998aa0998ee',
+      sequence: 1,
+      writtenAt: Date.now(),
+      pid: process.pid,
+      ready: true,
+      draining: false,
+      inFlight: 0,
+      port,
+      upstreamPort: port,
+      keys: {
+        aaaa5555cccc: {
+          accepted: 0,
+          buyerRefusals: 0,
+          gatewayRefusals: 0,
+          rateRefusals: 0,
+          concurrencyRefusals: 0,
+          peakInFlight: 0,
+          firstSeen: Number.MAX_SAFE_INTEGER,
+          lastSeen: Number.MAX_SAFE_INTEGER,
+        },
+      },
+    }),
+    4096,
+  );
+  await assert.rejects(
+    buyerGatewayStatus(environment),
+    /GATEWAY_STATE_UNAVAILABLE/,
+  );
+});
