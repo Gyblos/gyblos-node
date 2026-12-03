@@ -66,7 +66,7 @@ export function recoverySolNotice(
   channel: RecoveryChannel,
   shortfall: string | null,
   step: (typeof RECOVERY_FUNDING)[keyof typeof RECOVERY_FUNDING],
-  network: string,
+  network: BuyerFunding['network'] | undefined,
 ) {
   const fee = solAmount(channel.feeLamports);
   const need =

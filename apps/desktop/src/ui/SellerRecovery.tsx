@@ -239,7 +239,7 @@ function SolNeeded({
   return (
     <>
       <Notice>
-        {recoverySolNotice(channel, shortfall, step, funding?.network ?? '')}
+        {recoverySolNotice(channel, shortfall, step, funding?.network)}
       </Notice>
       {step === RECOVERY_FUNDING.LOADING && <p>Checking the buyer wallet…</p>}
       {step === RECOVERY_FUNDING.UNAVAILABLE && (
