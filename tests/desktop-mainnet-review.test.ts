@@ -239,6 +239,8 @@ void test('F8: the network switch is pending until select finishes, and arrows o
   assert.equal(networkFocusIndex('ArrowLeft', 0, 2), 1);
   assert.equal(networkFocusIndex('Enter', 0, 2), undefined);
   assert.equal(networkFocusIndex(' ', 0, 2), undefined);
+  assert.equal(networkFocusIndex('ArrowLeft', 0, 2, true), undefined);
+  assert.equal(networkFocusIndex('ArrowRight', 0, 2, true), undefined);
   const titlebar = await ui('WindowTitlebar.tsx');
   const keys = titlebar.slice(
     titlebar.indexOf('onKeyDown'),

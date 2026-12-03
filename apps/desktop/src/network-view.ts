@@ -28,7 +28,12 @@ export function chatPaymentLabel(policy: {
     ? 'Free · Gyblos network'
     : 'x402 · ' + NETWORK_LABELS[recordNetwork(policy.network)];
 }
-export function networkFocusIndex(key: string, index: number, count: number) {
-  const step = NETWORK_FOCUS_STEP[key];
+export function networkFocusIndex(
+  key: string,
+  index: number,
+  count: number,
+  modified = false,
+) {
+  const step = modified ? undefined : NETWORK_FOCUS_STEP[key];
   return step === undefined ? undefined : (index + step + count) % count;
 }

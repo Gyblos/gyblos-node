@@ -92,6 +92,7 @@ function PaymentNetworkLabel({ notify }: { notify(message: string): void }) {
           event.key,
           radios.findIndex((radio) => radio === document.activeElement),
           radios.length,
+          event.altKey || event.ctrlKey || event.metaKey,
         );
         if (index === undefined) return;
         event.preventDefault();
