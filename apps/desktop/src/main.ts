@@ -7,7 +7,6 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
-import { removeDesktopActivityArtifacts } from './migrations';
 import { registerDesktopNode } from './node-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
@@ -140,9 +139,6 @@ async function installDesktopServices(
       wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
-    await removeDesktopActivityArtifacts(
-      process.env.PAYPAL_SANDBOX_STATE_DIRECTORY,
-    );
   }
 }
 
