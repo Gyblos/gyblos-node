@@ -80,6 +80,7 @@ export function buyerChainWithdraw(
           paths,
           payer,
           rpcUrl,
+          diagnostics,
           policy,
           ...(batchRpc ? { rpc: batchRpc } : {}),
         });
