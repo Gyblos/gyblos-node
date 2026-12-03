@@ -1,10 +1,10 @@
 import { buyerAtomic } from './buyer-api';
+import { buyerKeyFail, keyObject } from './buyer-api-keys';
 import {
   BUYER_API,
   BUYER_API_KEYS,
   BUYER_KEY_SELF,
 } from './buyer-api/constants';
-import { buyerKeyFail, keyObject } from './buyer-api-keys';
 
 export { BUYER_KEY_SELF } from './buyer-api/constants';
 

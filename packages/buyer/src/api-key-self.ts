@@ -39,7 +39,7 @@ export async function handleBuyerKeySelf(
     refusal(response, HTTP_STATUS.forbidden, BUYER_KEY_CODES.UNAUTHORIZED);
     return true;
   }
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' || request.headers.origin !== undefined) {
     refusal(response, HTTP_STATUS.badRequest, BUYER_KEY_CODES.INVALID);
     return true;
   }

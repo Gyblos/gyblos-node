@@ -82,6 +82,13 @@ void test('GET /v1/key returns only the caller key usage with cache-control no-s
     });
     assert.equal('payer' in body, false);
     assert.equal('id' in body, false);
+    const browser = await fetch(new URL(BUYER_KEY_SELF.PATH, host.url), {
+      headers: {
+        authorization: 'Bearer ' + key.secret,
+        origin: 'https://evil.example',
+      },
+    });
+    assert.equal(browser.status, 400);
     const owner = await fetch(new URL(BUYER_KEY_SELF.PATH, host.url), {
       headers: { authorization: 'Bearer synthetic-owner-key' },
     });
