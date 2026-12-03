@@ -582,7 +582,6 @@
   "tests/paypal-agent-session.test.ts": 329984995,
   "tests/paypal-agent-validation.test.ts": 246846670,
   "tests/paypal-config.test.ts": 185139399,
-  "tests/paypal-demo-http.test.ts": 440962391,
   "tests/paypal-inference.test.ts": 518241506,
   "tests/paypal-journal.test.ts": 366489660,
   "tests/paypal-order-approval.test.ts": 363782052,
