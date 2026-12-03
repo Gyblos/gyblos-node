@@ -21,9 +21,11 @@ app's client ID and secret, a dedicated absolute state directory (reusing it
 preserves unresolved payment attempts), the local return origin for checkout
 returns, and the Ollama origin. `paypalSandboxSettings` in `packages/config`
 parses `PAYPAL_SANDBOX_OLLAMA_ORIGIN` for a non-default literal loopback Ollama
-origin (default `http://127.0.0.1:11434/`) and `PAYPAL_SANDBOX_PORT`. The agent
-adapter needs [Ollama](https://ollama.com/download) 0.20.0 or later and the
-pinned `qwen3:0.6b` model.
+origin (default `http://127.0.0.1:11434/`) and `PAYPAL_SANDBOX_PORT`. The
+inference engine is pinned to `qwen3:0.6b`. The agent adapter needs
+[Ollama](https://ollama.com/download) 0.20.0 or later and defaults to
+`qwen3:0.6b`; `openPaypalSandbox`'s optional `agentModel` overrides it with
+another local tool-capable Ollama model.
 
 The Sandbox seller is the REST app's business account and the buyer is a
 separate Sandbox personal account; PayPal's
