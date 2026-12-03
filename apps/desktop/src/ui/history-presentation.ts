@@ -5,11 +5,6 @@ import {
   type HistoryMethod,
 } from './history-constants';
 
-export {
-  HISTORY_METHOD,
-  HISTORY_PERIOD,
-  HISTORY_SOURCE,
-} from './history-constants';
 export function referenceHeading(method: HistoryMethod) {
   return method === HISTORY_METHOD.USDC ? 'Tx hash' : 'Reference';
 }

@@ -75,13 +75,11 @@ export const RETRIES = {
 
 export const HTTP_STATUS = {
   ok: 200,
-  created: 201,
   noContent: 204,
   unauthorized: 401,
   paymentRequired: 402,
   forbidden: 403,
   notFound: 404,
-  conflict: 409,
   misdirectedRequest: 421,
   tooManyRequests: 429,
   badGateway: 502,

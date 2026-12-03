@@ -1014,7 +1014,6 @@
    Payment outflows and completed/released authorizations remain neutral. */
 .desktop-frame {
   --financial-incoming: var(--connected);
-  --financial-pending: var(--warm);
   --financial-failed: var(--error);
 }
 .desktop-frame.light {
@@ -1026,9 +1025,6 @@
 }
 .desktop-frame .ui-financial-value[data-tone='incoming'] {
   color: var(--financial-incoming);
-}
-.desktop-frame .ui-financial-value[data-tone='pending'] {
-  color: var(--financial-pending);
 }
 .desktop-frame .ui-financial-value[data-tone='failed'] {
   color: var(--financial-failed);

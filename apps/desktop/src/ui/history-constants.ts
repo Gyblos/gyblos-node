@@ -16,7 +16,6 @@ export const HISTORY_SOURCE = {
 export const FINANCIAL_TONE = {
   NEUTRAL: 'neutral',
   INCOMING: 'incoming',
-  PENDING: 'pending',
   FAILED: 'failed',
 } as const;
 export const HISTORY_PAGE_SIZE = { SMALL: 10, MEDIUM: 25, LARGE: 50 } as const;

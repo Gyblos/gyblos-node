@@ -6,7 +6,7 @@ import { Dropdown } from './Dropdown';
 import { FINANCIAL_TONE, type FinancialTone } from './history-constants';
 import { MenuItem } from './UI';
 
-export function FinancialValue({
+function FinancialValue({
   tone = FINANCIAL_TONE.NEUTRAL,
   children,
 }: {
