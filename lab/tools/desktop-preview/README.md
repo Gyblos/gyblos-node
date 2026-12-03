@@ -12,8 +12,13 @@ python3 -m http.server 5196 --bind 127.0.0.1 --directory lab/tools/desktop-previ
 
 Open `http://127.0.0.1:5196/?screen=connections&connection-state=ready`. The
 `screen` parameter accepts `chat`, `connections`, `models`, `applications`,
-`activity`, `payments` and `settings`. Use `connection-state=unconfigured` for
-an unconfigured example. Subsequent navigation uses the normal desktop controls.
+`activity`, `payments`, `settings` and `crew`. Use `connection-state=unconfigured` for
+an unconfigured example. The shell switches between two modes with the segmented
+control in the top bar: Solo (the default: chat, models, connections, usage and
+payments) and Crew (`mode=crew`: sharing this node, reusing the applications view
+slot, with Settings global outside the modes). In Crew mode the conversation
+panel is hidden and the rail holds only the sharing screen; switching modes
+lands on each mode's home screen. Subsequent navigation uses the normal desktop controls.
 The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
 `limit=0&keys=empty` for the free-models-only limit without earlier spending.
 Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
@@ -24,12 +29,14 @@ switch stays in the URL across reloads; other example changes last only until
 the page reloads. A copied API key is deliberately invalid. Connection examples
 can be copied from the setup guide on the Connections screen.
 
-Open `?screen=connections&remote=online` to review the Remote access proposal at
-the end of Connections. The fixture also accepts `off` (default), `starting`,
-`error` and `binary-missing`. Opening the screen never starts sharing: the
-switch asks for confirmation, then the synthetic tunnel goes from starting to
-online after a short delay. The public URL `https://example-tunnel.invalid/v1`
-is deliberately unroutable, and nothing is exposed.
+Open `?screen=crew&mode=crew&remote=online` to review the sharing proposal in
+Crew mode. The fixture also accepts `off` (default), `starting`, `error` and
+`binary-missing`. Opening the screen never starts sharing: the switch asks for
+confirmation, then the synthetic tunnel goes from starting to online after a
+short delay. The public URL `https://example-tunnel.invalid/v1` is deliberately
+unroutable, and nothing is exposed. Crew mode names its example keys after the
+people who hold them; usage and limits come from this computer's ledger, and
+the relay reports counts and flags only.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

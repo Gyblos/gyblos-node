@@ -52,18 +52,21 @@ function object(input: unknown): Record<string, unknown> {
 async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
-  const window: Record<string, unknown> = { setTimeout, clearTimeout };
+  const window: Record<string, unknown> = {
+    setTimeout,
+    clearTimeout,
+    setInterval: () => {
+      observations.push(true);
+      return 0;
+    },
+    clearInterval: () => undefined,
+  };
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
       title: '',
       documentElement: { dataset: {} },
       querySelectorAll: () => [],
-    },
-    MutationObserver: class {
-      observe() {
-        observations.push(true);
-      }
     },
     location: { search },
     crypto: webcrypto,
