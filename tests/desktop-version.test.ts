@@ -27,7 +27,8 @@ void test('desktop version answer reaches only the owning window main frame with
   const frame = {};
   const other = {};
   const reader = createDesktopVersion(
-    { contents, mainFrame: () => frame },
+    { contents, mainFrame: () => frame, destroyed: () => false },
+    true,
     '0.1.0-beta.15',
   );
   assert.equal(

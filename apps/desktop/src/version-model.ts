@@ -13,15 +13,22 @@ export function parseDesktopVersion(value: unknown): string | null {
 interface VersionOwner {
   contents: unknown;
   mainFrame(): unknown;
+  destroyed(): boolean;
 }
 interface VersionSender {
   sender: unknown;
   senderFrame?: unknown;
 }
-export function createDesktopVersion(owner: VersionOwner, version: string) {
+export function createDesktopVersion(
+  owner: VersionOwner,
+  packaged: boolean,
+  version: string,
+) {
   return {
     read(event: VersionSender, args: readonly unknown[]): string | null {
-      return args.length === 0 &&
+      return packaged &&
+        !owner.destroyed() &&
+        args.length === 0 &&
         event.sender === owner.contents &&
         event.senderFrame === owner.mainFrame()
         ? version

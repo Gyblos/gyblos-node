@@ -155,7 +155,7 @@ function installDesktopServices(
     const sink = services.diagnostics?.write;
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
-    registerDesktopVersion(window);
+    registerDesktopVersion(window, signal);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
       const home = desktopNetworkProfile(profile, selected);
