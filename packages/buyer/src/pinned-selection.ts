@@ -1,3 +1,4 @@
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   UnsentSellerBusyError,
   type BuyerRoutePorts,
@@ -45,7 +46,11 @@ export function pinnedConfirmation(
       pinnedFallback(config)
     )
       return Promise.resolve({ blocker: null, channelRemainingAtomic: null });
-    const observe = retiring.observe(state, options, context.role.rpcUrl);
+    const observe = retiring.closedWhenRetired(
+      state,
+      retiring.observe(state, options, context.role.rpcUrl),
+      seller.nodeId,
+    );
     return paidChannelEligibility(
       process.env,
       {
@@ -64,6 +69,13 @@ export function pinnedConfirmation(
       signal,
     );
   };
+}
+function couldBeRetired(code: string) {
+  return (
+    code === BUYER_SELECTION_CODES.NO_OFFER ||
+    code === SELLER_SELECTION_CODES.PINNED_REJECTED ||
+    code === SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN
+  );
 }
 export function pinnedSelection<T>(
   confirm: PinnedConfirmation,
@@ -91,7 +103,7 @@ export function pinnedSelection<T>(
       if (
         pin &&
         error instanceof FreeSelectionFailure &&
-        error.decision.code === BUYER_SELECTION_CODES.NO_OFFER &&
+        couldBeRetired(error.decision.code) &&
         (
           await confirm(
             AbortSignal.any([
