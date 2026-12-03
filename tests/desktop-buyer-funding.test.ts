@@ -16,7 +16,6 @@ import {
 } from '@gyblos/desktop/funding-model';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
-import { buyerUsdcBalance } from '@gyblos/payments-upto/buyer-funding';
 import {
   BUYER_API,
   type BuyerApiPolicy,
@@ -25,6 +24,7 @@ import {
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
+import { devnetUsdcBalance } from './support/desktop-network';
 
 async function channelFundingRemaining(
   environment: HomeEnvironment,
@@ -61,12 +61,7 @@ function rpc(account: unknown, genesis: string = DEVNET_GENESIS) {
 }
 void test('an empty devnet buyer account shows the full deposit shortfall', async () => {
   assert.equal(
-    await buyerUsdcBalance(
-      payer,
-      'https://example.invalid',
-      DEVNET_USDC,
-      rpc(null),
-    ),
+    await devnetUsdcBalance(payer, 'https://example.invalid', rpc(null)),
     '0',
   );
   assert.equal(depositShortfall('999999', '1000000'), '1');
@@ -85,41 +80,29 @@ void test('only the verified spendable devnet token account supplies the exact b
     data: { program: 'spl-token', parsed: { type: 'account', info } },
   };
   assert.equal(
-    await buyerUsdcBalance(
-      payer,
-      'https://example.invalid',
-      DEVNET_USDC,
-      rpc(account),
-    ),
+    await devnetUsdcBalance(payer, 'https://example.invalid', rpc(account)),
     '9007199254740993',
   );
   assert.equal(
-    await buyerUsdcBalance(
+    await devnetUsdcBalance(
       payer,
       'https://example.invalid',
-      DEVNET_USDC,
       rpc({ ...account, owner: payer }),
     ),
     null,
   );
   assert.equal(
-    await buyerUsdcBalance(
+    await devnetUsdcBalance(
       payer,
       'https://example.invalid',
-      DEVNET_USDC,
       rpc(null, 'other'),
     ),
     null,
   );
   assert.equal(
-    await buyerUsdcBalance(
-      payer,
-      'https://example.invalid',
-      DEVNET_USDC,
-      async () => {
-        throw new Error('private');
-      },
-    ),
+    await devnetUsdcBalance(payer, 'https://example.invalid', async () => {
+      throw new Error('private');
+    }),
     null,
   );
 });

@@ -7,11 +7,10 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { sessionMeter } from '@gyblos/buyer/session-requirements';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { preparation } from './support/tokenizer-preparation';
 
 const validMeter = { input: () => 1, chat: () => 1, count: () => 1 };
@@ -103,7 +102,7 @@ void test('a tokenizer refusal before any channel opens releases the desktop res
       saved = value;
     },
   });
-  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
+  const client = devnetClient(budget);
   t.after(() => client.close());
   await client.connect(host.url, token);
   await client.authorize('10000');

@@ -4,12 +4,12 @@ import test from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+
+import { devnetClient } from './support/desktop-network';
 
 const policy: BuyerApiPolicy = {
   version: 1,
@@ -35,11 +35,7 @@ void test('Payments copies the displayed active wallet and then the newly connec
     write: async () => {},
   });
   await budget.authorize(policy, '100');
-  const client = new X402Client(
-    budget,
-    async () => Response.json(other),
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async () => Response.json(other));
   await client.connect(
     'http://127.0.0.1:8090/v1/chat/completions',
     'synthetic-ephemeral-local-token',

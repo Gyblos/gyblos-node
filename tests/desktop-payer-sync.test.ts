@@ -3,17 +3,17 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import { payerSync } from '@gyblos/desktop/payer-sync';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { PAYER_REBIND, type PayerRebind } from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+
+import { devnetClient } from './support/desktop-network';
 
 const OLD_PAYER = '11111111111111111111111111111111';
 const NEW_PAYER = 'SysvarC1ock11111111111111111111111111111111';
@@ -117,11 +117,7 @@ function runtime(maxAtomic = '0') {
     },
   });
   const checked = { ...policy(OLD_PAYER), maxAtomic };
-  const client = new X402Client(
-    budget,
-    async () => Response.json(checked),
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async () => Response.json(checked));
   const events: string[] = [];
   let connections = 0;
   const service = {

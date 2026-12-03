@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   DesktopBuyerFailure,
@@ -16,7 +15,6 @@ import {
   usdcApiKeyBadge,
 } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -29,6 +27,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { desktopAgentFixture } from './support/desktop-agent';
+import { devnetClient } from './support/desktop-network';
 import { chunk, frame, policy } from './support/desktop-stream';
 
 void test('free seller selection does not tell a free-only buyer to add funds', () => {
@@ -136,34 +135,30 @@ void test('HTTP and streaming failures reach the desktop as static guidance with
       read: async () => undefined,
       write: async () => {},
     });
-    const client = new X402Client(
-      budget,
-      async (_url, options) => {
-        if (options?.method !== 'POST') return Response.json(policy);
-        posts++;
-        const error = {
-          code: limit
-            ? FREE_EXECUTION_CODES.LIMIT
-            : FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
-          reason: FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT,
-          message: 'PRIVATE_CANARY_DO_NOT_REFLECT',
-        };
-        return streaming
-          ? new Response(
-              limit
-                ? Buffer.concat([
-                    frame(chunk('Visible partial answer')),
-                    frame({ error }),
-                  ])
-                : frame({ error }),
-              {
-                headers: { 'content-type': 'text/event-stream' },
-              },
-            )
-          : Response.json({ error }, { status: 502 });
-      },
-      SOLANA_NETWORKS.DEVNET,
-    );
+    const client = devnetClient(budget, async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      const error = {
+        code: limit
+          ? FREE_EXECUTION_CODES.LIMIT
+          : FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
+        reason: FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT,
+        message: 'PRIVATE_CANARY_DO_NOT_REFLECT',
+      };
+      return streaming
+        ? new Response(
+            limit
+              ? Buffer.concat([
+                  frame(chunk('Visible partial answer')),
+                  frame({ error }),
+                ])
+              : frame({ error }),
+            {
+              headers: { 'content-type': 'text/event-stream' },
+            },
+          )
+        : Response.json({ error }, { status: 502 });
+    });
     const contents = {};
     const mainFrame = {};
     const handler = createX402Handlers(
@@ -250,24 +245,20 @@ for (const [code, neverSent, reason] of [
       write: async () => {},
     });
     let posts = 0;
-    const client = new X402Client(
-      budget,
-      async (_url, options) => {
-        if (options?.method !== 'POST') return Response.json(paid);
-        posts++;
-        return Response.json(
-          {
-            error: {
-              code,
-              message: 'REMOTE_ERROR_CANARY',
-              [BUYER_API.NEVER_SENT_FIELD]: neverSent,
-            },
+    const client = devnetClient(budget, async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(paid);
+      posts++;
+      return Response.json(
+        {
+          error: {
+            code,
+            message: 'REMOTE_ERROR_CANARY',
+            [BUYER_API.NEVER_SENT_FIELD]: neverSent,
           },
-          { status: 502 },
-        );
-      },
-      SOLANA_NETWORKS.DEVNET,
-    );
+        },
+        { status: 502 },
+      );
+    });
     const contents = {};
     const mainFrame = {};
     const handler = createX402Handlers(

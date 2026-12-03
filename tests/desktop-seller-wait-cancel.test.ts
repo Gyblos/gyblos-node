@@ -3,14 +3,13 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
+import { devnetClient } from './support/desktop-network';
 import { reply } from './support/desktop-paid-chat';
 
 const token = 'synthetic-local-buyer-token';
@@ -86,7 +85,7 @@ async function sellerQueueHost(t: test.TestContext) {
       saved = text;
     },
   });
-  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
+  const client = devnetClient(budget);
   t.after(async () => {
     granted.resolve();
     finish.resolve();

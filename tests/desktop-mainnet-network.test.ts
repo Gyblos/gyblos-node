@@ -41,18 +41,17 @@ import {
   x402Amount,
   x402Explorer,
   x402Policy,
+  x402PolicyExplorer,
   x402StatAmount,
 } from '@gyblos/desktop/x402-model';
 import { localFundingRole } from '@gyblos/node/buyer-funding';
-import {
-  buyerSolBalance,
-  buyerUsdcBalance,
-} from '@gyblos/payments-upto/buyer-funding';
+import { buyerSolBalance } from '@gyblos/payments-upto/buyer-funding';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { setupBuyer } from './support/buyer-home';
 import { home, role } from './support/buyer-init';
+import { devnetClient, devnetEnvironment } from './support/desktop-network';
 import { budget, policy, token } from './support/desktop-paid-chat';
 import {
   DISCOVERY_NOW,
@@ -193,13 +192,9 @@ void test('the buyer utility learns its network from the desktop and mints that 
   );
   assert.equal(environment[BUYER_SIDECAR.NETWORK_ENVIRONMENT], 'mainnet');
   assert.equal(
-    buyerEnvironment(
-      '/synthetic-home',
-      undefined,
-      {},
-      undefined,
-      SOLANA_NETWORKS.DEVNET,
-    )[BUYER_SIDECAR.NETWORK_ENVIRONMENT],
+    devnetEnvironment('/synthetic-home', undefined, {})[
+      BUYER_SIDECAR.NETWORK_ENVIRONMENT
+    ],
     'devnet',
   );
   assert.equal(desktopBuyerNetwork(environment), SOLANA_NETWORKS.MAINNET);
@@ -293,6 +288,10 @@ void test('mainnet USDC policies are accepted and shown in USDC, other mainnet m
     x402Explorer(signature, SOLANA_NETWORKS.DEVNET),
     'https://explorer.solana.com/tx/' + signature + '?cluster=devnet',
   );
+  assert.equal(
+    x402PolicyExplorer(signature, { network: MAINNET }),
+    'https://explorer.solana.com/tx/' + signature,
+  );
 });
 
 void test('only the current main frame may read or change the network', async () => {
@@ -326,7 +325,7 @@ void test('the app connects only a buyer on its selected network and keeps the c
   const endpoint = 'http://127.0.0.1:8090/v1/chat/completions';
   let served: unknown = mainnetPolicy();
   const request = async () => Response.json(served);
-  const devnet = new X402Client(budget(), request, SOLANA_NETWORKS.DEVNET);
+  const devnet = devnetClient(budget(), request);
   await assert.rejects(devnet.connect(endpoint, token));
   assert.equal(devnet.policy(), null);
   served = policy;

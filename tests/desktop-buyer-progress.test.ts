@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import {
   DESKTOP_X402,
@@ -14,6 +12,8 @@ import {
   type X402Progress,
 } from '@gyblos/desktop/x402-model';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
+
+import { devnetClient } from './support/desktop-network';
 
 void test('desktop progress boundary returns only the bounded request id and text', () => {
   assert.deepEqual(
@@ -60,42 +60,38 @@ for (const navigation of [false, true]) {
         body = controller;
       },
     });
-    const client = new X402Client(
-      budget,
-      async (_url, options) => {
-        if (options?.method !== 'POST') return Response.json(policy);
-        posts++;
-        signal = options.signal;
-        signal?.addEventListener(
-          'abort',
-          () => body.error(new DOMException('Stopped', 'AbortError')),
-          { once: true },
-        );
-        body.enqueue(
-          new TextEncoder().encode(
-            'data: ' +
-              JSON.stringify({
-                id: 'chatcmpl-one',
-                object: AGENT_CHAT.CHUNK,
-                created: 1,
-                model: policy.model,
-                choices: [
-                  {
-                    index: 0,
-                    delta: { content: 'A fragment' },
-                    finish_reason: null,
-                  },
-                ],
-              }) +
-              '\n\n',
-          ),
-        );
-        return new Response(stream, {
-          headers: { 'content-type': 'text/event-stream' },
-        });
-      },
-      SOLANA_NETWORKS.DEVNET,
-    );
+    const client = devnetClient(budget, async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      posts++;
+      signal = options.signal;
+      signal?.addEventListener(
+        'abort',
+        () => body.error(new DOMException('Stopped', 'AbortError')),
+        { once: true },
+      );
+      body.enqueue(
+        new TextEncoder().encode(
+          'data: ' +
+            JSON.stringify({
+              id: 'chatcmpl-one',
+              object: AGENT_CHAT.CHUNK,
+              created: 1,
+              model: policy.model,
+              choices: [
+                {
+                  index: 0,
+                  delta: { content: 'A fragment' },
+                  finish_reason: null,
+                },
+              ],
+            }) +
+            '\n\n',
+        ),
+      );
+      return new Response(stream, {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
     await client.connect(
       'http://127.0.0.1:8090/v1/chat/completions',
       'synthetic-local-buyer-token',

@@ -8,14 +8,13 @@ import test from 'node:test';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DEVNET, DEVNET_USDC, FILE_MODES } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
-import { buyerEnvironment, ManagedBuyer } from '@gyblos/desktop/x402-managed';
+import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 import { home, role } from './support/buyer-init';
+import { devnetClient, devnetEnvironment } from './support/desktop-network';
 
 function policy(): import('@gyblos/protocol/buyer-api').BuyerApiPolicy {
   return {
@@ -90,31 +89,17 @@ void test('desktop leaves invalid existing settings intact for runtime validatio
   }
 });
 void test('desktop optional relay token never inherits operator financial variables or home', () => {
-  const environment = buyerEnvironment(
-    '/synthetic-profile',
-    undefined,
-    {
-      GYBLOS_HOME: '/other',
-      GYBLOS_RELAY_TOKEN: 'secret',
-      GYBLOS_RPC_URL: 'https://not-used.invalid',
-      GYBLOS_SESSION_ENABLED: '1',
-    },
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const environment = devnetEnvironment('/synthetic-profile', undefined, {
+    GYBLOS_HOME: '/other',
+    GYBLOS_RELAY_TOKEN: 'secret',
+    GYBLOS_RPC_URL: 'https://not-used.invalid',
+    GYBLOS_SESSION_ENABLED: '1',
+  });
   assert.deepEqual(environment, {
     GYBLOS_HOME: '/synthetic-profile',
     [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: 'devnet',
   });
-  assert.throws(() =>
-    buyerEnvironment(
-      '/profile',
-      'bad\ntoken',
-      {},
-      undefined,
-      SOLANA_NETWORKS.DEVNET,
-    ),
-  );
+  assert.throws(() => devnetEnvironment('/profile', 'bad\ntoken', {}));
 });
 function runtime(maxAtomic = '0') {
   let starts = 0;
@@ -129,11 +114,7 @@ function runtime(maxAtomic = '0') {
     },
   });
   const checked = { ...policy(), maxAtomic };
-  const client = new X402Client(
-    budget,
-    async () => Response.json(checked),
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async () => Response.json(checked));
   const service = {
     start: async (maximum?: string) => {
       starts++;

@@ -7,8 +7,10 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
+import { devnetEnvironment } from './support/desktop-network';
+
 void test('managed buyer preserves custom relays without inheriting unrelated secrets', () => {
-  const environment = buyerEnvironment(
+  const environment = devnetEnvironment(
     '/synthetic-home',
     'synthetic-selected-token',
     {
@@ -21,8 +23,6 @@ void test('managed buyer preserves custom relays without inheriting unrelated se
       [BUYER_RELAY_ONLY_ENV]: '0',
       UNRELATED_SECRET: 'synthetic-private',
     },
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.deepEqual(environment, {
     PATH: '/synthetic/bin',
@@ -35,15 +35,9 @@ void test('managed buyer preserves custom relays without inheriting unrelated se
     [BUYER_RELAY_ONLY_ENV]: '0',
   });
   assert.throws(() =>
-    buyerEnvironment(
-      '/synthetic-home',
-      'synthetic-selected-token',
-      {
-        GYBLOS_RELAYS: 'x'.repeat(9000),
-      },
-      undefined,
-      SOLANA_NETWORKS.DEVNET,
-    ),
+    devnetEnvironment('/synthetic-home', 'synthetic-selected-token', {
+      GYBLOS_RELAYS: 'x'.repeat(9000),
+    }),
   );
 });
 
@@ -58,12 +52,10 @@ void test('a packaged desktop passes only its release version and a configured c
   assert.equal(environment.GYBLOS_VERSION, '0.1.0-beta.12');
   assert.equal(environment.GYBLOS_COLLECTOR_URL, 'https://staging.example/v1');
   assert.equal(environment.UNRELATED, undefined);
-  const development: NodeJS.ProcessEnv = buyerEnvironment(
+  const development: NodeJS.ProcessEnv = devnetEnvironment(
     '/synthetic-home',
     undefined,
     {},
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(development.GYBLOS_VERSION, undefined);
   const malformed: NodeJS.ProcessEnv = buyerEnvironment(

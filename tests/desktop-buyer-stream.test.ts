@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   CHAT_FAILURE,
   projectChatArchive,
@@ -13,9 +12,9 @@ import { ChatController } from '@gyblos/desktop/chat-controller';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
+import { devnetClient } from './support/desktop-network';
 import {
   budget as paidBudget,
   policy as paidPolicy,
@@ -104,15 +103,11 @@ void test('desktop stop while reserving prevents the first prompt write', async 
     },
   });
   let posts = 0;
-  const client = new X402Client(
-    budget,
-    async (_url, options) => {
-      if (options?.method !== 'POST') return Response.json(policy);
-      posts++;
-      return Response.json({});
-    },
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async (_url, options) => {
+    if (options?.method !== 'POST') return Response.json(policy);
+    posts++;
+    return Response.json({});
+  });
   await client.connect(
     'http://127.0.0.1:8090/v1/chat/completions',
     'synthetic-local-buyer-token',
@@ -265,47 +260,43 @@ void test('Stop after a visible paid delta aborts immediately without consulting
   const release = latch();
   let cancellations = 0;
   let signal: AbortSignal | null | undefined;
-  const client = new X402Client(
-    budget,
-    async (url, init) => {
-      if (init?.method !== 'POST')
-        return Response.json(
-          {
-            ...paidPolicy,
-            paidAuto: true,
-            depositAtomic: '10000',
-            lifetimeMs: 3600000,
+  const client = devnetClient(budget, async (url, init) => {
+    if (init?.method !== 'POST')
+      return Response.json(
+        {
+          ...paidPolicy,
+          paidAuto: true,
+          depositAtomic: '10000',
+          lifetimeMs: 3600000,
+        },
+        {
+          headers: {
+            [BUYER_API.CANCEL_QUEUED_HEADER]: BUYER_API.CANCEL_QUEUED_PATH,
           },
-          {
-            headers: {
-              [BUYER_API.CANCEL_QUEUED_HEADER]: BUYER_API.CANCEL_QUEUED_PATH,
-            },
-          },
-        );
-      if (new URL(String(url)).pathname === BUYER_API.CANCEL_QUEUED_PATH) {
-        cancellations++;
-        await release.promise;
-        return new Response(null, { status: 403 });
-      }
-      signal = init.signal;
-      return new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(
-              frame({ ...chunk('Hello'), model: paidPolicy.model }),
-            );
-            init.signal?.addEventListener(
-              'abort',
-              () => controller.error(new Error('stopped')),
-              { once: true },
-            );
-          },
-        }),
-        { headers: { 'content-type': 'text/event-stream' } },
+        },
       );
-    },
-    SOLANA_NETWORKS.DEVNET,
-  );
+    if (new URL(String(url)).pathname === BUYER_API.CANCEL_QUEUED_PATH) {
+      cancellations++;
+      await release.promise;
+      return new Response(null, { status: 403 });
+    }
+    signal = init.signal;
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            frame({ ...chunk('Hello'), model: paidPolicy.model }),
+          );
+          init.signal?.addEventListener(
+            'abort',
+            () => controller.error(new Error('stopped')),
+            { once: true },
+          );
+        },
+      }),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  });
   await client.connect(
     'http://127.0.0.1:8090/v1/chat/completions',
     'synthetic-local-buyer-token',

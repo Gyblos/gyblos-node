@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+
+import { devnetClient } from './desktop-network';
 
 export async function desktopAgentFixture(
   options: { models?: () => Promise<Response>; inference?: boolean } = {},
@@ -77,7 +78,7 @@ export async function desktopAgentFixture(
     },
   );
   let modelCalls = 0;
-  const client = new X402Client(
+  const client = devnetClient(
     new X402Budget({ read: async () => undefined, write: async () => {} }),
     (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
@@ -88,7 +89,6 @@ export async function desktopAgentFixture(
       }
       return fetch(input, init);
     },
-    SOLANA_NETWORKS.DEVNET,
   );
   await client.connect(buyer.url, token);
   const contents = {};

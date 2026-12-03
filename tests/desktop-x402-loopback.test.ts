@@ -5,11 +5,11 @@ import test from 'node:test';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { DEVNET } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
+
+import { devnetClient } from './support/desktop-network';
 
 void test('desktop routing refusals release only proven unsent reservations and never retry', async () => {
   for (const error of [
@@ -46,7 +46,7 @@ void test('desktop routing refusals release only proven unsent reservations and 
         },
       },
     );
-    const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
+    const client = devnetClient(budget);
     try {
       await client.connect(host.url, 'synthetic-loopback-bearer-token');
       await client.authorize('100');

@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
+
+import { devnetClient } from './support/desktop-network';
 
 void test('only the owning main frame may access the x402 bridge', async () => {
   let reads = 0;
@@ -18,7 +18,7 @@ void test('only the owning main frame may access the x402 bridge', async () => {
     },
     write: async () => {},
   });
-  const client = new X402Client(budget, fetch, SOLANA_NETWORKS.DEVNET);
+  const client = devnetClient(budget);
   const contents = {};
   const mainFrame = {};
   const handler = createX402Handlers(

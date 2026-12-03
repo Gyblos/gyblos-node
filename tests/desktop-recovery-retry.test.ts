@@ -24,6 +24,7 @@ import {
 import { recoveryRows } from '@gyblos/desktop/recovery-rows';
 import { recoveryRunner } from '@gyblos/desktop/recovery-runner';
 import { PaidSellerLimitError } from '@gyblos/desktop/x402-model';
+import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
@@ -294,4 +295,11 @@ void test('the desktop withdraw records a content-free failure, and a failing si
   );
   assert.ok(!JSON.stringify(records).includes(CANARY));
   assert.ok(!JSON.stringify(records).includes(home));
+});
+
+void test('a buyer home without payment channels has nothing to recover', async () => {
+  assert.deepEqual(
+    await buyerRecoveryChannels({ GYBLOS_HOME: await profile() }),
+    [],
+  );
 });

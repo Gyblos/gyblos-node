@@ -2,13 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { DESKTOP_X402 } from '@gyblos/desktop/x402-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { FREE_STREAM, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { chunk, frame, latch, policy, tick } from './support/desktop-stream';
 
 const done = new TextEncoder().encode('data: [DONE]\n\n');
@@ -23,24 +22,20 @@ function scenario(chunks: Uint8Array[], maxAtomic = '0') {
   const budget = new X402Budget(files);
   let posts = 0;
   const progress: string[] = [];
-  const client = new X402Client(
-    budget,
-    async (_url, options) => {
-      if (options?.method !== 'POST')
-        return Response.json({ ...policy, maxAtomic });
-      posts++;
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          for (const bytes of chunks) controller.enqueue(bytes);
-          controller.close();
-        },
-      });
-      return new Response(body, {
-        headers: { 'content-type': 'text/event-stream' },
-      });
-    },
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async (_url, options) => {
+    if (options?.method !== 'POST')
+      return Response.json({ ...policy, maxAtomic });
+    posts++;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const bytes of chunks) controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  });
   return {
     client,
     budget,
@@ -292,20 +287,16 @@ void test('desktop cancellation rejects a response that arrives late from an abo
       saved = text;
     },
   });
-  const client = new X402Client(
-    budget,
-    async (_url, options) => {
-      if (options?.method !== 'POST') return Response.json(policy);
-      posts++;
-      sent.resolve();
-      await release.promise;
-      return new Response(
-        new Blob([frame(chunk('late')), frame(chunk('', true)), done]).stream(),
-        { headers: { 'content-type': 'text/event-stream' } },
-      );
-    },
-    SOLANA_NETWORKS.DEVNET,
-  );
+  const client = devnetClient(budget, async (_url, options) => {
+    if (options?.method !== 'POST') return Response.json(policy);
+    posts++;
+    sent.resolve();
+    await release.promise;
+    return new Response(
+      new Blob([frame(chunk('late')), frame(chunk('', true)), done]).stream(),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  });
   await client.connect(
     'http://127.0.0.1:8090/v1/chat/completions',
     'synthetic-local-buyer-token',

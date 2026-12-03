@@ -4,18 +4,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   CATALOG_STATE,
   NETWORK_CATALOG,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import {
-  CATALOG_DIAGNOSTICS,
-  readAnnouncements,
-} from '@gyblos/desktop/network-catalog-reader';
+import { CATALOG_DIAGNOSTICS } from '@gyblos/desktop/network-catalog-reader';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import {
+  devnetAnnouncements,
+  devnetCatalogSession,
+} from './support/desktop-network';
 import {
   DISCOVERY_NOW,
   discoverySeller,
@@ -53,7 +53,7 @@ void test('desktop announcements show paid USDC listings apart from free ones, w
   const free = await priced('0', '0');
   const pricey = await priced('90000', '150000');
   const cheap = await priced('52000', '208000');
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -62,7 +62,6 @@ void test('desktop announcements show paid USDC listings apart from free ones, w
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(snapshot.state, CATALOG_STATE.READY);
   assert.deepEqual(
@@ -111,7 +110,7 @@ void test('paid listings that charge zero on opposite sides stay separate, never
   const free = await priced('0', '0');
   const outputOnly = await priced('0', '500000');
   const inputOnly = await priced('500000', '0');
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -120,7 +119,6 @@ void test('paid listings that charge zero on opposite sides stay separate, never
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.deepEqual(
     snapshot.models.map((model) => [
@@ -150,12 +148,10 @@ void test('an offer handle resolves only to its live seller and terms in the mai
   const first = await priced('10', '20');
   const second = await priced('10', '20');
   let now = DISCOVERY_NOW;
-  const catalog = createCatalogSession(
+  const catalog = devnetCatalogSession(
     async () => jsonResponse(200, sellersBody([first.signed, second.signed])),
     () => now,
     new AbortController().signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const snapshot = await catalog.lookup('qwen3:0.6b');
   const [a, b] = snapshot.models;
@@ -209,7 +205,7 @@ void test('opening chat discovers free and paid sellers of the same model withou
   const free = await priced('0', '0');
   const paid = await priced('52000', '208000');
   const requests: string[] = [];
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       requests.push(new URL(url).pathname);
       return new URL(url).pathname.endsWith('/models')
@@ -221,8 +217,6 @@ void test('opening chat discovers free and paid sellers of the same model withou
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const listings = chatNetworkOptions(
     announcedModels(await session.browse(), DISCOVERY_NOW),
@@ -250,7 +244,7 @@ void test('an exact-model lookup retains a verified paid seller from a later pag
   const expensive = await priced('100001', '200000');
   const affordable = await priced('100000', '200000');
   const controller = new AbortController();
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       const cursor = new URL(url).searchParams.get('cursor');
       return jsonResponse(
@@ -262,8 +256,6 @@ void test('an exact-model lookup retains a verified paid seller from a later pag
     },
     () => DISCOVERY_NOW,
     controller.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(expensive.modelId);
@@ -287,15 +279,13 @@ void test('a repeated cursor cannot discard or double-count a signed listing or 
   const free = await priced('0', '0');
   let pages = 0;
   const stop = new AbortController();
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async () => {
       pages++;
       return jsonResponse(200, sellersBody([free.signed], 'unchanged'));
     },
     () => DISCOVERY_NOW,
     stop.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(free.modelId);
@@ -313,7 +303,7 @@ void test('the registered Auto IPC channel retains a visible manual search offer
   const manual = await priced('1', '2', 'synthetic-manual-model');
   const automatic = await priced('3', '4');
   const stop = new AbortController();
-  const search = createCatalogSession(
+  const search = devnetCatalogSession(
     async (url) =>
       jsonResponse(
         200,
@@ -325,8 +315,6 @@ void test('the registered Auto IPC channel retains a visible manual search offer
       ),
     () => DISCOVERY_NOW,
     stop.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const { registerCatalogHandlers } =
     await import('@gyblos/desktop/network-catalog-handlers');
@@ -379,7 +367,7 @@ void test('failed continuation pages keep verified listings and emit one content
   const stop = new AbortController();
   const records: string[] = [];
   const canary = 'SECRET-synthetic-catalog';
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       if (new URL(url).searchParams.has('cursor')) throw new Error(canary);
       return jsonResponse(200, sellersBody([found.signed], canary));
@@ -392,7 +380,6 @@ void test('failed continuation pages keep verified listings and emit one content
       records.push(JSON.stringify(record));
       throw new Error(canary);
     },
-    SOLANA_NETWORKS.DEVNET,
   );
   try {
     const result = await session.lookup(found.modelId, true);

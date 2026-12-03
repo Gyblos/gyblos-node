@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { runBuyerRecovery } from '@gyblos/buyer/desktop-service';
 import { desktopRecoveryPaths } from '@gyblos/config/home-desktop';
-import { DEVNET, DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
+import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { RECOVERY_CODES } from '@gyblos/desktop/recovery-constants';
 import { recoveryHandlers } from '@gyblos/desktop/recovery-handlers';
 import { recoveryIntentStore } from '@gyblos/desktop/recovery-intents';
@@ -17,11 +17,11 @@ import {
 import { recoveryRows } from '@gyblos/desktop/recovery-rows';
 import { recoveryRunner } from '@gyblos/desktop/recovery-runner';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
-import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+
+import { devnetClient } from './support/desktop-network';
 
 const channelId = 'So11111111111111111111111111111111111111112';
 const other = 'SysvarRent111111111111111111111111111111111';
@@ -332,13 +332,6 @@ void test('the recovery utility waits for the paying key, runs one withdraw step
   assert.equal(failedCode, 1);
 });
 
-void test('a buyer home without payment channels has nothing to recover', async () => {
-  assert.deepEqual(
-    await buyerRecoveryChannels({ GYBLOS_HOME: await profile() }),
-    [],
-  );
-});
-
 void test('a withdraw stops the idle buyer, runs alone and always starts the buyer again', async () => {
   let saved: string | undefined;
   const budget = new X402Budget({
@@ -347,20 +340,17 @@ void test('a withdraw stops the idle buyer, runs alone and always starts the buy
       saved = text;
     },
   });
-  const client = new X402Client(
-    budget,
-    async () =>
-      Response.json({
-        version: 1,
-        policyId: '00000000-0000-4000-8000-000000000003',
-        model: 'qwen3-0.6b',
-        maxTokens: 128,
-        maxAtomic: '0',
-        network: DEVNET,
-        mint: DEVNET_USDC,
-        payer,
-      }),
-    SOLANA_NETWORKS.DEVNET,
+  const client = devnetClient(budget, async () =>
+    Response.json({
+      version: 1,
+      policyId: '00000000-0000-4000-8000-000000000003',
+      model: 'qwen3-0.6b',
+      maxTokens: 128,
+      maxAtomic: '0',
+      network: DEVNET,
+      mint: DEVNET_USDC,
+      payer,
+    }),
   );
   const calls: string[] = [];
   let idle = true;

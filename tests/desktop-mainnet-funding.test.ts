@@ -20,6 +20,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { setupBuyer } from './support/buyer-home';
 import { home } from './support/buyer-init';
+import { devnetUsdcBalance } from './support/desktop-network';
 
 const payer = '11111111111111111111111111111111';
 
@@ -90,7 +91,7 @@ void test('mainnet balances are read only from a mainnet RPC', async () => {
     '600000',
   );
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://rpc.invalid', DEVNET_USDC, mainnet),
+    await devnetUsdcBalance(payer, 'https://rpc.invalid', mainnet),
     null,
   );
   assert.equal(

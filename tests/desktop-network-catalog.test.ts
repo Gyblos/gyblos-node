@@ -12,10 +12,12 @@ import {
   validCatalogQuery,
 } from '@gyblos/desktop/network-catalog';
 import { createCatalogHandlers } from '@gyblos/desktop/network-catalog-handlers';
-import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
-import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import {
+  devnetAnnouncements,
+  devnetCatalogSession,
+} from './support/desktop-network';
 import {
   DISCOVERY_NOW,
   discoverySeller,
@@ -56,7 +58,7 @@ void test('desktop announcements verify signatures, leave out paid listings in o
   const free = await entry();
   const paid = await entry(false);
   const calls: { url: string; init: RequestInit }[] = [];
-  const result = await readAnnouncements(
+  const result = await devnetAnnouncements(
     async (url, init) => {
       calls.push({ url, init });
       return jsonResponse(
@@ -71,7 +73,6 @@ void test('desktop announcements verify signatures, leave out paid listings in o
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.state, CATALOG_STATE.READY);
   assert.equal(result.models.length, 1);
@@ -96,7 +97,7 @@ void test('desktop announcements verify signatures, leave out paid listings in o
 void test('desktop announcements reject expired entries and mark a bounded first page without following its cursor', async () => {
   const free = await entry();
   let calls = 0;
-  const result = await readAnnouncements(
+  const result = await devnetAnnouncements(
     async () => {
       calls += 1;
       return jsonResponse(200, sellersBody([free.signed], 'next-page'));
@@ -104,7 +105,6 @@ void test('desktop announcements reject expired entries and mark a bounded first
     'qwen3:0.6b',
     () => free.catalog.expiresAt + 1,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.state, CATALOG_STATE.EMPTY);
   assert.equal(result.truncated, true);
@@ -113,7 +113,7 @@ void test('desktop announcements reject expired entries and mark a bounded first
 void test('desktop announcement groups preserve context, variants and distinct node counts', async () => {
   const first = await entry();
   const second = await entry();
-  const result = await readAnnouncements(
+  const result = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -122,7 +122,6 @@ void test('desktop announcement groups preserve context, variants and distinct n
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.models[0]?.announcements, 2);
   assert.equal(
@@ -181,7 +180,7 @@ void test('desktop announcement contract accepts only bounded exact model identi
 void test('desktop catalog session is lazy, coalesces same queries and sanitizes failures', async () => {
   let calls = 0;
   let finish = (_response: Response) => {};
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async () => {
       calls += 1;
       return new Promise<Response>((resolve) => {
@@ -190,8 +189,6 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(session.summary().state, CATALOG_STATE.IDLE);
   assert.equal(calls, 0);
@@ -202,14 +199,12 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
   finish(jsonResponse(200, sellersBody([])));
   await Promise.all([first, second]);
   assert.equal(session.summary().state, CATALOG_STATE.EMPTY);
-  const failed = createCatalogSession(
+  const failed = devnetCatalogSession(
     async () => {
       throw new Error('synthetic private endpoint');
     },
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const result = await failed.lookup('org/model');
   assert.equal(result.state, CATALOG_STATE.ERROR);
@@ -219,7 +214,7 @@ void test('desktop catalog session cancels replaced requests and never publishes
   let firstSignal: AbortSignal | null | undefined;
   const controller = new AbortController();
   let calls = 0;
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (_url, init) => {
       calls += 1;
       if (calls === 1) {
@@ -230,8 +225,6 @@ void test('desktop catalog session cancels replaced requests and never publishes
     },
     () => DISCOVERY_NOW,
     controller.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const older = session.lookup('org/older');
   const newer = session.lookup('org/newer');
@@ -247,12 +240,10 @@ void test('desktop catalog session cancels replaced requests and never publishes
 void test('desktop catalog expiry removes stale announcements and clock rollback cannot preserve them', async () => {
   const free = await entry();
   let now = DISCOVERY_NOW;
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async () => jsonResponse(200, sellersBody([free.signed])),
     () => now,
     new AbortController().signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   await session.lookup('qwen3:0.6b');
   const fresh = session.summary();
@@ -305,12 +296,11 @@ void test('desktop catalog IPC rejects foreign windows, stale frames, extra argu
 void test('announced model presentation reuses zero-price controls with explicit source and local-only artwork', async () => {
   const { announcedModels } = await import('@gyblos/desktop/announced-models');
   const free = await entry();
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () => jsonResponse(200, sellersBody([free.signed])),
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
   assert.equal(models.length, 1);
@@ -328,12 +318,11 @@ void test('announced model presentation reuses zero-price controls with explicit
 void test('model artwork does not attribute an unrelated name to a known lab', async () => {
   const { announcedModels } = await import('@gyblos/desktop/announced-models');
   const free = await entry(true, 'unrelated-qwen-copy');
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () => jsonResponse(200, sellersBody([free.signed])),
     'unrelated-qwen-copy',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
   assert.equal(models[0]?.image.src, './assets/brand/gyblos-icon.png');
@@ -364,12 +353,11 @@ void test('desktop catalog bounds distinct variants and leaves out a paid output
     await variants(first, 0),
     await variants(second, NETWORK_CATALOG.MAX_MODELS),
   ];
-  const result = await readAnnouncements(
+  const result = await devnetAnnouncements(
     async () => jsonResponse(200, sellersBody(announcements)),
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(result.models.length, NETWORK_CATALOG.MAX_MODELS);
   assert.equal(result.truncated, true);
@@ -380,7 +368,7 @@ void test('desktop catalog bounds distinct variants and leaves out a paid output
       pricing: { ...model.pricing, outputAtomicPerMtok: '1' },
     })),
   };
-  const excluded = await readAnnouncements(
+  const excluded = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -394,7 +382,6 @@ void test('desktop catalog bounds distinct variants and leaves out a paid output
     'qwen3:0.6b',
     () => DISCOVERY_NOW,
     new AbortController().signal,
-    SOLANA_NETWORKS.DEVNET,
   );
   assert.equal(excluded.models.length, 0);
 });
@@ -402,15 +389,13 @@ void test('desktop catalog deadlines and pre-cancelled sessions cannot leave loa
   context.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
   const controller = new AbortController();
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async () => {
       calls += 1;
       return new Promise<Response>(() => {});
     },
     () => DISCOVERY_NOW,
     controller.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   const pending = session.lookup('org/model');
   context.mock.timers.tick(NETWORK_CATALOG.REQUEST_MS);
@@ -419,15 +404,13 @@ void test('desktop catalog deadlines and pre-cancelled sessions cannot leave loa
   await session.lookup('org/another');
   assert.equal(calls, 1);
   let freshCalls = 0;
-  const stopped = createCatalogSession(
+  const stopped = devnetCatalogSession(
     async () => {
       freshCalls += 1;
       throw new Error('must not fetch');
     },
     () => DISCOVERY_NOW,
     controller.signal,
-    undefined,
-    SOLANA_NETWORKS.DEVNET,
   );
   await stopped.lookup('org/model');
   assert.equal(freshCalls, 0);
