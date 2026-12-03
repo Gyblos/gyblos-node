@@ -15,6 +15,7 @@
     "./network": "./src/network.ts",
     "./chain": "./src/chain.ts",
     "./solana-programs": "./src/solana-programs.ts",
+    "./limits": "./src/limits.ts",
     "./paths": "./src/paths.ts",
     "./batch-session": "./src/batch-session.ts",
     "./buyer-routing": "./src/buyer-routing.ts"
