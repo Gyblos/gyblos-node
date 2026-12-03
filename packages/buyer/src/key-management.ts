@@ -128,6 +128,8 @@ async function request(
   if (!response.ok) {
     const code = serverCode(body);
     if (code) throw new BuyerApiKeyError(code);
+    if (response.status === 401 || response.status === 403)
+      operationFail(BUYER_KEY_OPERATION_CODES.OPERATOR_UNAUTHORIZED);
     operationFail(BUYER_KEY_OPERATION_CODES.REPLY_INVALID);
   }
   return body;
