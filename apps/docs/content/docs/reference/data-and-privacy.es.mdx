@@ -285,12 +285,23 @@ Gyblos.
 alguien, e impedir que se vuelva a poner hasta que el operador lo permita; entonces el comando termina con
 `DISCOVERY_PROFILE_HELD`. El índice también deja de mostrar un nombre cuando ya no conoce tu vendedor.
 
-## Solana devnet [#solana]
+## Solana [#solana]
 
-El registro y los pagos son transacciones públicas en devnet: cualquiera puede ver las direcciones y los
-montos en un explorador de Solana. Los compradores y la app de escritorio también leen el registro de
-agentes 8004 mediante un RPC de Solana (por defecto `https://api.devnet.solana.com`) para comprobar la
-identidad de cada vendedor. El proveedor del RPC ve esas consultas y tu dirección IP.
+El registro y los pagos son transacciones públicas de Solana: cualquiera puede ver las direcciones y los
+montos en un explorador de Solana. En devnet mueven tokens sin valor de mercado. Un comprador configurado
+para mainnet ([`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet)) hace
+transacciones públicas en mainnet que mueven USDC real.
+
+Los compradores y la app de escritorio también leen el registro de agentes 8004 de su red mediante un RPC
+de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.devnet.solana.com` en
+devnet, y `https://api.mainnet-beta.solana.com` para un comprador de mainnet, que lee el registro de
+mainnet. El proveedor del RPC ve esas consultas y tu dirección IP.
+
+Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red: `collector.gyblos.com`
+para devnet y `collector-mainnet.gyblos.com` para mainnet. El recolector de mainnet indexa y lista las
+transacciones de mainnet, con valor real, de los canales de Gyblos de la misma forma que se describe abajo,
+incluida la consulta de los canales de cualquier dirección destinataria. Cada recolector rechaza los
+recibos pagados en la otra red.
 
 El explorador de Gyblos (`explorer.gyblos.com`) lista las transacciones en cadena más recientes de los
 canales de Gyblos (aquellos cuya apertura lleva un memo de Gyblos, o cuyo reparto paga a la tesorería de

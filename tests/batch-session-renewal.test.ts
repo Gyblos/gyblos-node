@@ -11,6 +11,7 @@ import {
   createBatchSeller,
   inspectBatchPool,
   inspectBatchSession,
+  openBatchBuyerPool,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -155,7 +156,7 @@ void test('renewal cannot change the buyer binding or overwrite an owned journal
   }
 });
 
-void test('new block checkpoints retain closed history and cannot be imported as a cheaper pool balance', async () => {
+void test('new block checkpoints retain closed history and join the pool with their full spent authority', async () => {
   const { rig, options, previous } = await closedGeneration();
   await renewBatchSession(options);
   await renewBatchSession({ ...options, paths: rig.sellerOptions.paths });
@@ -184,10 +185,28 @@ void test('new block checkpoints retain closed history and cannot be imported as
       }),
       [],
     );
-    await assert.rejects(
-      inspectBatchPool(batchPoolPathsIn({ GYBLOS_HOME: rig.root })),
-      { code: SESSION_CODES.UNVERIFIED },
+    const pool = await inspectBatchPool(
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
     );
+    assert.equal(pool.length, 1);
+    assert.equal(pool[0]!.legacy, true);
+    assert.equal(pool[0]!.priorSpentAtomic, '40');
+    const buyerPool = await openBatchBuyerPool({
+      paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+      totalDepositAtomic: '1000',
+      now: rig.now,
+      backend: async () => {
+        throw new Error('not required');
+      },
+    });
+    try {
+      assert.deepEqual(await buyerPool.budget(), {
+        committedAtomic: '1000',
+        availableAtomic: '0',
+      });
+    } finally {
+      await buyerPool.dispose();
+    }
   } finally {
     await buyer.dispose();
     await seller.dispose();

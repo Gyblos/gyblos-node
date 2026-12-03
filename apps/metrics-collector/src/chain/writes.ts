@@ -5,8 +5,6 @@
 import { getTableColumns, sql } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 
-import { DEVNET_GYBLOS_TREASURY } from '@gyblos/config/network';
-
 import {
   CHAIN_CURSOR_ID,
   CHAIN_INSTRUCTIONS,
@@ -127,13 +125,16 @@ const blankChannel = (
 });
 
 // One merged row per channel the successful transactions name (every row has every column).
-function channelRows(transactions: ChainTransaction[], now: number) {
+function channelRows(
+  transactions: ChainTransaction[],
+  now: number,
+  feeTreasury: string,
+) {
   const rows = new Map<string, ChannelRow>();
   for (const tx of transactions) {
     const gyblosMemo = tx.memos.some(isGyblosMemo);
     const paidGyblos = tx.deltas.some(
-      (delta) =>
-        delta.owner === DEVNET_GYBLOS_TREASURY && delta.deltaAtomic > 0n,
+      (delta) => delta.owner === feeTreasury && delta.deltaAtomic > 0n,
     );
     for (const instruction of tx.instructions) {
       const row =
@@ -192,7 +193,11 @@ const channelMerge = {
   deallocSlot: keep(chainChannels.deallocSlot),
 };
 
-function rowsOf(transactions: ChainTransaction[], now: number) {
+function rowsOf(
+  transactions: ChainTransaction[],
+  now: number,
+  feeTreasury: string,
+) {
   const succeeded = transactions.filter((tx) => !tx.failed);
   return {
     txs: transactions.map((tx) => ({
@@ -228,7 +233,7 @@ function rowsOf(transactions: ChainTransaction[], now: number) {
         deltaAtomic: delta.deltaAtomic.toString(),
       })),
     ),
-    channels: channelRows(succeeded, now),
+    channels: channelRows(succeeded, now, feeTreasury),
   };
 }
 
@@ -237,8 +242,9 @@ export function transactionWrites(
   transactions: ChainTransaction[],
   now: number,
   lease: number | null,
+  feeTreasury: string,
 ): BatchItem[] {
-  const rows = rowsOf(transactions, now);
+  const rows = rowsOf(transactions, now, feeTreasury);
   return [
     ...chunksFor(chainTxs, rows.txs, 2).map((chunk) =>
       ownedInsert(orm, chainTxs, chunk, lease).onConflictDoNothing(),

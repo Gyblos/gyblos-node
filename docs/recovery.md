@@ -1,9 +1,14 @@
 # Recovery and reconciliation
 
 Stop the buyer and keep its original home. Run `pnpm buyer:withdraw:paid` with
-that home to recover reusable channels on devnet. The buyer signs the recovery
-transactions and pays their network fees. Exit code 2 means another step is
-needed. Wait for the reported delay before invoking the command again.
+that home to recover reusable channels on the network of the buyer's role:
+mainnet for a mainnet USDC buyer, devnet otherwise. The role's RPC must serve
+that network (checked by its genesis hash). The buyer signs the recovery
+transactions and pays their network fees. On mainnet the command first asks for
+confirmation in an interactive terminal; `--yes` skips the question, and without
+either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
+another step is needed. Wait for the reported delay before invoking the command
+again.
 
 ## Reusable batch recovery
 
@@ -12,6 +17,15 @@ including a single channel created before the catalog existed. The command takes
 the buyer's runtime lock, then the catalog lock, then one channel lock. A
 running buyer is refused. Recovery signs control transactions and spends buyer
 fees.
+
+A failed run names the boundary that stopped it, followed by the payment-session
+code: `PAID_WITHDRAW_JOURNAL` for the local payment journal,
+`PAID_WITHDRAW_OPENING` for original-opening verification,
+`PAID_WITHDRAW_OBSERVATION` for finalized chain evidence and
+`PAID_WITHDRAW_SIGNING` for a withdrawal that could not be signed or sent. Each
+channel's JSON line reports the same boundary in `failurePhase`, and the run
+writes a content-free record to the buyer diagnostics log (see
+[diagnostics](diagnostics.md)).
 
 Opening checkpoints retain the exact SDK message before each payer signature,
 then its verified signature. Restarting reuses the original salt, blockhash,

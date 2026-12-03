@@ -6,7 +6,7 @@ import {
   settledBuckets,
   transactionBuckets,
 } from './aggregate-chain';
-import { CHAIN_INDEX } from './constants';
+import { CHAIN_INDEX, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import { chainCursor } from './schema';
 import type { StatsWindowReader } from './stats-store';
@@ -16,7 +16,11 @@ const field = <T>(name: string) => sql<T>`${sql.identifier(name)}`;
 const numeric = (name: string) => field<number>(name).mapWith(Number);
 const text = (name: string) => field<string>(name).mapWith(String);
 
-function chainQueries(orm: CollectorDatabase, window: StatsWindow) {
+function chainQueries(
+  orm: CollectorDatabase,
+  window: StatsWindow,
+  chain: CollectorChain,
+) {
   const bucket = (at: SQL) => bucketOf(at, window.cuts);
   const read = {
     start: Math.max(window.start, CHAIN_INDEX.historyFloorMs),
@@ -40,7 +44,7 @@ function chainQueries(orm: CollectorDatabase, window: StatsWindow) {
         payees: numeric('payees'),
         depositedAtomic: text('deposited'),
       })
-      .from(instructionBuckets(read, bucket)),
+      .from(instructionBuckets(read, bucket, chain)),
     orm
       .select({
         bucket: numeric('bucket'),
@@ -49,7 +53,7 @@ function chainQueries(orm: CollectorDatabase, window: StatsWindow) {
       .from(transactionBuckets(read, bucket)),
     orm
       .select({ bucket: numeric('bucket'), settledAtomic: text('settled') })
-      .from(settledBuckets(read, bucket)),
+      .from(settledBuckets(read, bucket, chain)),
     orm
       .select({
         bucket: numeric('bucket'),
@@ -58,7 +62,7 @@ function chainQueries(orm: CollectorDatabase, window: StatsWindow) {
         refundedAtomic: text('refunded'),
         paidOutAtomic: text('paid_out'),
       })
-      .from(payoutBuckets(read, bucket)),
+      .from(payoutBuckets(read, bucket, chain)),
     orm
       .select({
         backfillDone: chainCursor.backfillDone,
@@ -72,9 +76,10 @@ function chainQueries(orm: CollectorDatabase, window: StatsWindow) {
 export async function chainWindow(
   orm: CollectorDatabase,
   window: StatsWindow,
+  chain: CollectorChain,
 ): ReturnType<StatsWindowReader['chainWindow']> {
   const [instructions, undecodable, settled, payouts, [cursor]] =
-    await orm.batch(chainQueries(orm, window));
+    await orm.batch(chainQueries(orm, window, chain));
   return {
     instructions,
     undecodable,

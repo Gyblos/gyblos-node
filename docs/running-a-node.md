@@ -361,16 +361,19 @@ Solana enrollment and funding, are in
 What the command does:
 
 1. It checks this home's seller role and that `node:start` would accept the
-   configuration and `discovery.url`.
+   configuration and `discovery.url`. On `network = "mainnet"` the role must
+   sell mainnet USDC, and on any network `discovery.url` must not be another
+   network's default index; otherwise it stops with `REGISTER_NETWORK_MISMATCH`.
 2. It prints the index origin, then sends only the invite code and this home's
    NodeId.
 3. If the index accepts the code but the NodeId has no 8004 agent registry
-   entry, a terminal offers to register it on Solana devnet. The owner wallet
-   pays. The command shows the estimated SOL cost and asks before it signs and
-   submits. Simulation always runs before signing, and the final estimate is
-   never lower than the first one. On a terminal it waits for missing SOL: it
-   reads the owner's balance periodically, never signs while it waits, and gives
-   up after three waits. Without a terminal it stops with the funding hint.
+   entry, a terminal offers to register it in the 8004 registry of the
+   configured network. The owner wallet pays. The command shows the estimated
+   SOL cost and asks before it signs and submits. Simulation always runs before
+   signing, and the final estimate is never lower than the first one. On a
+   terminal it waits for missing SOL: it reads the owner's balance periodically,
+   never signs while it waits, and gives up after three waits. Without a
+   terminal it stops with the funding hint.
 4. `Registered` or `Already registered` (a retry with the same code) means the
    seller may publish. Set `publish = true` under `[discovery]` in `config.toml`
    and restart, or run `sh install.sh publish` for an installed seller.
@@ -387,11 +390,11 @@ another asset of the same owner and NodeId is accepted.
 
 Codes before the index is contacted: `SELLER_ROLE_MISSING`,
 `SELLER_ROLE_UNREADABLE`, `SELLER_ROLE_NOT_SELLER`, `REGISTER_CONFIG_INVALID`,
-`REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no terminal) and
-`REGISTER_INVITE_FORMAT`. Refusals from the index are static codes with a hint:
-`DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask Gyblos for a new
-one), `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`,
-`DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
+`REGISTER_NETWORK_MISMATCH`, `REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no
+terminal) and `REGISTER_INVITE_FORMAT`. Refusals from the index are static codes
+with a hint: `DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask
+Gyblos for a new one), `DISCOVERY_IDENTITY_NOT_REGISTERED`,
+`DISCOVERY_NODE_REVOKED`, `DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
 `DISCOVERY_REGISTRATION_REJECTED`, or a 404 `DISCOVERY_HTTP_STATUS` when that
 index does not take registrations. The invite code is never printed, although a
 terminal shows it as you type.
@@ -909,9 +912,10 @@ pnpm buyer:init
 pnpm buyer:chat
 ```
 
-1. `buyer:init` creates the buyer identity with the devnet USDC mint and saves
-   `selection.json`. By default it accepts free quotes from any seller
-   registered in the index. See [buyer-init.md](buyer-init.md).
+1. `buyer:init` creates the buyer identity with the devnet USDC mint (mainnet
+   USDC with `--network mainnet`) and saves `selection.json`. By default it
+   accepts free quotes from any seller registered in the index. See
+   [buyer-init.md](buyer-init.md).
 2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
@@ -975,8 +979,8 @@ are refused. It contains:
   enrolled otherwise. The index supplies availability hints only; see
   [discovery.md](discovery.md#buyer-runtime-integration) for replay state,
   pagination, cache lifetime and failures.
-- `identity` (optional): `{ rpcUrl, reuseMs? }`, the devnet RPC used to check
-  each seller's 8004 registration.
+- `identity` (optional): `{ rpcUrl, reuseMs? }`, the RPC used to check each
+  seller's registration in the 8004 registry of `request.network`.
 - `pinnedNodeId` (optional): use one seller ("choose myself"). A pinned seller
   still passes every filter; `PINNED_SELLER_IN_COOLDOWN` includes
   `cooldownUntil`.
@@ -1161,17 +1165,20 @@ price opens a payment channel, within the `selection.json` ceilings. A positive
 `maxAtomic` is a ceiling, not a mode: the buyer still takes free quotes. Payment
 preparation starts only when a positive quote wins.
 
-Paid execution is devnet only and needs:
+Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
+set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
+needs:
 
-- a buyer role whose `rpcUrl` serves devnet (checked by its genesis hash) and
-  whose wallet holds devnet SOL and devnet USDC. Get them from the
+- a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
+  and whose wallet holds its SOL and USDC. On devnet, get them from the
   [Solana devnet faucet](https://faucet.solana.com) and
-  [Circle's devnet faucet](https://faucet.circle.com). No Gyblos command funds a
-  role;
+  [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
+  funds, and each payment channel holds at most 1 USDC during the pilot. No
+  Gyblos command funds a role;
 - `request.selection.modelId` matching an eligible seller offer, reasoning
-  `off`, `network` devnet and `asset` the role's mint, with `maxAtomic` the
-  maximum charge for one response and `priceCeilings` the highest prices it
-  accepts (protocol fee included).
+  `off`, `network` the role's network and `asset` the role's mint, with
+  `maxAtomic` the maximum charge for one response and `priceCeilings` the
+  highest prices it accepts (protocol fee included).
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
@@ -1210,21 +1217,22 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
-> up to `maxAtomic` of the buyer wallet's devnet USDC per request, and an
-> on-chain payment cannot be undone. Run the paid buyer only on a machine you
-> control, with a devnet wallet. To rotate the token, stop the buyer, delete
-> `api-token` and start it again; `pnpm buyer:free` needs no token.
+> up to `maxAtomic` of the buyer wallet's USDC per request, and an on-chain
+> payment cannot be undone. Run the paid buyer only on a machine you control,
+> with a wallet that holds only what you mean to spend. To rotate the token,
+> stop the buyer, delete `api-token` and start it again; `pnpm buyer:free` needs
+> no token.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
-network or asset not devnet USDC), `BUYER_PAID_MODEL_UNSUPPORTED` (a recounted
-quote for a model outside the Qwen3 family, or a declared quote for one;
-declared quotes buy any other model), `BUYER_PAID_MODELS_UNSUPPORTED` (the
-explicit paid entry `startPaidBuyer` serves only `request.selection`; the
-automatic buyer serves the `models` list), `BUYER_WALLET_KEY_INVALID`,
-`BUYER_TOKENIZER_UNAVAILABLE`, `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and
-`BUYER_API_TOKEN_INVALID` (`api-token` is not a private 0600 regular file with
-one link, owned by you and holding a token; it is never repaired, since its
-token may already have been read).
+network or asset not the role's network and mint),
+`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
+family, or a declared quote for one; declared quotes buy any other model),
+`BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
+only `request.selection`; the automatic buyer serves the `models` list),
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and `BUYER_API_TOKEN_INVALID` (`api-token`
+is not a private 0600 regular file with one link, owned by you and holding a
+token; it is never repaired, since its token may already have been read).
 
 ## Control queries
 

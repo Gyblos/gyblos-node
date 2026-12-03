@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -128,7 +129,7 @@ void test('per-model observations join each event to its receipt for the paid fl
     }),
   );
 
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const speed = (...samples: number[]) =>
     histogram(AGGREGATES.tokensPerSecondBuckets, samples);
   assert.deepEqual(
@@ -161,7 +162,7 @@ void test('an observation arriving after its receipt recomputes the receipt day'
   const database = createCollectorD1();
   const requestId = 'd4'.padEnd(32, '0');
   insertReceipt(database, { requestId });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   // The event falls on the next UTC day, yet belongs to its receipt's day.
   const late = DAY_START + 25 * HOUR;
   const buyer = insertEnvelope(database, 'buyer', late);
@@ -179,7 +180,7 @@ void test('an observation arriving after its receipt recomputes the receipt day'
     },
     NOW + HOUR,
   );
-  await runAggregation(database, NOW + 2 * HOUR);
+  await runAggregation(database, NOW + 2 * HOUR, DEVNET_CHAIN);
   assert.deepEqual(
     rowsOf(
       database,
@@ -210,7 +211,7 @@ void test('only the receipt buyer attaches first tokens, and a repeated event ad
   insertObservation(database, own, event(BUYER, 600, 1));
   // Another buyer naming the same request and seller is not this receipt's buyer.
   insertObservation(database, other, event('99'.repeat(32), 50));
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     rowsOf(
       database,
