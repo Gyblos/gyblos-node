@@ -89,6 +89,9 @@ function parseState(text: string) {
   return undefined;
 }
 
+const validDateTime = (value: number) =>
+  !Number.isNaN(new Date(value).getTime());
+
 function evidenceNumber(row: object, name: string) {
   const value = Object.getOwnPropertyDescriptor(row, name)?.value;
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -129,8 +132,8 @@ function parseKeyEvidence(value: unknown) {
       firstSeen === undefined ||
       lastSeen === undefined ||
       firstSeen > lastSeen ||
-      firstSeen > 8_640_000_000_000_000 ||
-      lastSeen > 8_640_000_000_000_000
+      !validDateTime(firstSeen) ||
+      !validDateTime(lastSeen)
     )
       return null;
     keys[prefix] = {
