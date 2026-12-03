@@ -37,6 +37,12 @@ void test('remote access fixtures parse every documented state and default to of
       status.url,
       state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteUrl : null,
     );
+    assert.equal(
+      status.inFlight,
+      state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteInFlight : null,
+    );
+    assert.equal(status.ready, state === PREVIEW_REMOTE.ONLINE);
+    assert.equal(status.draining, false);
   }
   for (const requested of [null, 'on', 'ONLINE']) {
     const status = await previewRemoteAccess(requested).run({});
@@ -98,18 +104,47 @@ void test('the synthetic public URL is unroutable', () => {
   assert.match(new URL(PREVIEW.remoteUrl).hostname, /\.invalid$/);
 });
 
-void test('the remote access section discloses availability, spending and privacy', async () => {
+void test('the crew surface discloses availability, spending, privacy and edge evidence limits', async () => {
+  const crew = await readFile(
+    'lab/tools/desktop-preview/views/Crew.tsx.preview',
+    'utf8',
+  );
+  assert.match(crew, /window\.desktopRemoteAccess/);
+  assert.match(crew, /stops when Gyblos closes or this computer sleeps/);
+  assert.match(crew, /Anyone with this URL and an API key can spend up to/);
+  assert.match(crew, /sees the prompts/);
+  assert.match(crew, /counts and flags only/);
+  assert.match(crew, /does not know which person or key/);
+  assert.match(crew, /<Switch\b/);
+  assert.doesNotMatch(
+    crew,
+    /useEffect\([^;]*PREVIEW_REMOTE_ACTION\.(ENABLE|RETRY)/,
+  );
   const keys = await readFile(
     'lab/tools/desktop-preview/views/UsdcApiKeys.tsx.preview',
     'utf8',
   );
-  assert.match(keys, /window\.desktopRemoteAccess/);
-  assert.match(keys, /stops when Gyblos closes or this computer sleeps/);
-  assert.match(keys, /Anyone with this URL and an API key can spend up to/);
-  assert.match(keys, /sees the prompts/);
-  assert.match(keys, /<Switch\b/);
-  assert.doesNotMatch(
-    keys,
-    /useEffect\([^;]*PREVIEW_REMOTE_ACTION\.(ENABLE|RETRY)/,
+  assert.doesNotMatch(keys, /window\.desktopRemoteAccess/);
+});
+
+void test('the shell mode switch is a shared scalable segmented control with a crew review route', async () => {
+  const kit = await readFile(
+    'lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
+    'utf8',
   );
+  assert.match(kit, /export function SegmentedControl\b/);
+  assert.match(kit, /export function PreviewModeSwitch\b/);
+  assert.match(kit, /PREVIEW_MODE\.SOLO/);
+  assert.match(kit, /PREVIEW_MODE\.CREW/);
+  const browser = await readFile(
+    'lab/tools/desktop-preview/browser.ts',
+    'utf8',
+  );
+  assert.match(browser, /crew: UI_VIEW\.TOOLS/);
+  const sidebar = await readFile(
+    'lab/tools/desktop-preview/views/BuyerSidebar.tsx.preview',
+    'utf8',
+  );
+  assert.match(sidebar, /CREW_RAIL/);
+  assert.match(sidebar, /usePreviewMode\(\)/);
 });
