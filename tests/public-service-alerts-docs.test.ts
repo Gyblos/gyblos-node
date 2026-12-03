@@ -60,7 +60,8 @@ const REQUIRED = [
 
 void test('the public service alert runbook covers every endpoint, problem code and operating limit', async () => {
   const text = await readFile(RUNBOOK, 'utf8');
-  for (const endpoint of ENDPOINTS) assert.ok(text.includes(endpoint), endpoint);
+  for (const endpoint of ENDPOINTS)
+    assert.ok(text.includes(endpoint), endpoint);
   for (const code of PROBLEM_CODES) assert.ok(text.includes(code), code);
   for (const required of REQUIRED) assert.ok(text.includes(required), required);
 });
