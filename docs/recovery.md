@@ -10,7 +10,8 @@ either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
 another step is needed. Wait for the reported delay before invoking the command
 again.
 
-The desktop app runs the same recovery for one channel at a time; see
+The desktop app lists and recovers only current generations, one channel at a
+time; a retired generation is recovered by `gyblos buyer withdraw`; see
 [The local buyer](desktop.md#the-local-buyer).
 
 ## Reusable batch recovery
@@ -58,7 +59,9 @@ until that proof; the proven settled charge then replaces it, so only the
 difference returns to spending authority. A seller close is reconciled without
 sending another buyer transaction. Finalized evidence outside the normal
 settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
-the observation boundary. Missing evidence keeps the channel blocked.
+the observation boundary. Missing evidence keeps the channel blocked. A crash
+between settling a retired generation and crediting it in the catalog leaves the
+buyer blocked until `gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable

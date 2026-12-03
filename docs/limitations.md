@@ -85,8 +85,10 @@ For seller fees and channel closure, see
   seller can lock at most two deposits, within the journal's 16-generation limit
   and the wallet balance. Buyer withdrawal recovers a retired generation whether
   or not its seller closes it, but until final settlement is independently
-  verified its signed usage stays counted as spent. Proving partial settlements
-  so the same channel can be reused is not supported.
+  verified its signed usage stays counted as spent. The desktop app still lists
+  and recovers only current generations, so a retired generation is recovered by
+  `gyblos buyer withdraw`. Proving partial settlements so the same channel can
+  be reused is not supported.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop

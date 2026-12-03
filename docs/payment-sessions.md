@@ -652,7 +652,10 @@ downgrade.
 - A retired channel stays in the journal history with a `retired` marker,
   including while buyer recovery records its close and final settlement there.
   The journal remains version 3. Binaries without retirement refuse to read that
-  journal: don't downgrade a buyer after it retired a channel.
+  journal: don't downgrade a buyer after it retired a channel. Binaries that
+  know about retirement but predate retired-generation recovery also refuse the
+  journal once withdrawal has recorded progress in a retired entry: don't
+  downgrade after running withdrawal.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.
