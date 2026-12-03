@@ -351,3 +351,17 @@ void test('USDC is the only desktop payment method and payment row', async () =>
     ['USDC buyer wallet'],
   );
 });
+
+void test('wallet details add funds opens the funding flow without waiting for a balance snapshot', async () => {
+  const details = await readFile(
+    'apps/desktop/src/ui/WalletDetails.tsx',
+    'utf8',
+  );
+  const buyer = details.slice(details.indexOf('function BuyerWallet'));
+  const addFunds = buyer.slice(
+    buyer.indexOf('function BuyerWallet'),
+    buyer.indexOf('Add funds'),
+  );
+  assert.doesNotMatch(addFunds, /disabled=\{!funding/);
+  assert.match(addFunds, /disabled=\{busy\}/);
+});

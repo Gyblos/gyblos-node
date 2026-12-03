@@ -58,3 +58,37 @@ void test('only the owning main frame may access the x402 bridge', async () => {
   assert.ok(refused.error);
   assert.equal(opened, 0);
 });
+
+void test('buyer startup actions report the buyer startup failure instead of a generic error', async () => {
+  const budget = new X402Budget({
+    read: async () => undefined,
+    write: async () => {},
+  });
+  const client = devnetClient(budget);
+  const frame = {};
+  const startup = async (): Promise<never> => {
+    throw new Error('synthetic startup failure');
+  };
+  const handle = createX402Handlers(
+    client,
+    budget,
+    { contents: frame, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    { start: startup, configure: startup, configureRenewal: startup },
+  );
+  const run = (input: Record<string, unknown>) =>
+    handle({ sender: frame, senderFrame: frame }, [input]);
+  for (const input of [
+    { action: X402_ACTION.START_BUYER },
+    { action: X402_ACTION.CONFIGURE_PAID, maxAtomic: '1000000' },
+    {
+      action: X402_ACTION.CONFIGURE_RENEWAL,
+      policyId: 'synthetic-policy',
+      limitAtomic: null,
+    },
+  ]) {
+    const result = await run(input);
+    assert.match(result.error ?? '', /Unable to start the local buyer/, 
+      `${String(input.action)} must not fall through to the generic error`);
+  }
+});
