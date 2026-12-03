@@ -133,6 +133,9 @@ export function registerDesktopWallet(
       !!session && fundingAllowed(session.snapshot(), payer),
     onChange(listener: () => Promise<unknown>) {
       listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

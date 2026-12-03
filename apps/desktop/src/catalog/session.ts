@@ -1,4 +1,5 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
+import type { SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
@@ -51,20 +52,34 @@ function readCatalog(
   now: () => number,
   signal: AbortSignal,
   offers: Map<string, CatalogSellerChoice>,
+  listed: Set<string>,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   return model
-    ? readAnnouncements(fetch, model, now, signal, offers, true, sink)
-    : browseAnnouncements(fetch, now, signal, offers);
+    ? readAnnouncements(
+        fetch,
+        model,
+        now,
+        signal,
+        network,
+        offers,
+        true,
+        sink,
+        listed,
+      )
+    : browseAnnouncements(fetch, now, signal, offers, network, listed);
 }
 function createCatalogView(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
+  let sellers = new Set<string>();
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -89,16 +104,20 @@ function createCatalogView(
     const result = (async () => {
       try {
         const offers = new Map<string, CatalogSellerChoice>();
+        const listed = new Set<string>();
         const loaded = await readCatalog(
           fetch,
           model,
           now,
           controller.signal,
           offers,
+          listed,
+          network,
           sink,
         );
         if (!closed && sequence === current) {
           choices = offers;
+          sellers = listed;
           snapshot = loaded;
         }
       } catch {
@@ -112,14 +131,26 @@ function createCatalogView(
     pending = { query: model, controller, result };
     return result;
   }
+  function browse() {
+    const current = now();
+    if (pending?.query === '') return pending.result;
+    if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
+    nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
+    return load('');
+  }
   return {
     summary,
-    browse() {
-      const current = now();
-      if (pending?.query === '') return pending.result;
-      if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
-      nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-      return load('');
+    browse,
+    async sellers() {
+      const catalog = await browse();
+      if (
+        catalog.query !== '' ||
+        catalog.truncated ||
+        (catalog.state !== CATALOG_STATE.READY &&
+          catalog.state !== CATALOG_STATE.EMPTY)
+      )
+        return null;
+      return new Set(sellers);
     },
     resolve(offerId: string) {
       if (
@@ -173,10 +204,11 @@ export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
-  sink?: DiagnosticSink,
+  sink: DiagnosticSink | undefined,
+  network: SolanaNetwork,
 ) {
-  const visible = createCatalogView(fetch, now, signal, sink);
-  const renewal = createCatalogView(fetch, now, signal, sink);
+  const visible = createCatalogView(fetch, now, signal, network, sink);
+  const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
     visible: new Map<string, string>(),
@@ -199,7 +231,7 @@ export function createCatalogSession(
           .then((found) =>
             found.query === model ? remember(listed.visible, found) : found,
           );
-      auto ??= createCatalogView(fetch, now, signal, sink);
+      auto ??= createCatalogView(fetch, now, signal, network, sink);
       return auto
         .lookup(model)
         .then((found) =>

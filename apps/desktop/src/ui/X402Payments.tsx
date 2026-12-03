@@ -13,7 +13,7 @@ import {
   x402Amount,
   x402Asset,
   x402BudgetInput,
-  x402Explorer,
+  x402PolicyExplorer,
 } from '../x402-model';
 import { AutoSellerSettings } from './AutoSellerSettings';
 import { BudgetReview } from './BudgetReview';
@@ -352,7 +352,7 @@ export function X402History({ buyer }: { buyer: X402View }) {
             <DataCell label="Payment ID">
               {record.transaction ? (
                 <a
-                  href={x402Explorer(record.transaction)}
+                  href={x402PolicyExplorer(record.transaction, record.policy)}
                   onClick={(event) => {
                     event.preventDefault();
                     void buyer.run({

@@ -63,6 +63,41 @@ configuration uses free models only. The buyer runs the same buyer package the
 CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
 staged as `buyer-service.cjs`); the renderer never imports another app.
 
+Each Solana network has its own buyer home. Devnet keeps the profile directory
+itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
+the mainnet discovery index and its own chat budget, channel journals and API
+keys. Conversations are shared. The selected network is saved in the profile as
+`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
+the buyer is busy: a buyer request, an API key request, a settings change or a
+channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
+starts the buyer services of the other network, or restarts itself if that swap
+fails.
+
+The app can withdraw one reusable channel of the current network by itself
+(`window.desktopRecovery`). A channel is listed when it is still open, has
+unspent deposit and its seller is missing from the network's verified catalog;
+nothing is listed while that catalog is incomplete or failed to load. Starting a
+withdraw needs the paying wallet the connected buyer is bound to, and its key
+must be available; otherwise nothing stops. The app stops the idle buyer, runs
+one withdraw step for that channel only in a separate utility process that
+receives the paying key over its private port, then starts the buyer again. The
+first step requests closure; once the channel's grace period has passed the app
+runs the second step, which seals the channel and returns the unspent deposit. A
+started withdraw stays listed, waiting and then done. It is saved in the
+network's buyer home as `desktop-recovery-v1.json` before each step, so it
+resumes after a restart while its channel is still in the buyer's pool; finished
+withdraws of channels that left the pool are pruned from that file. A busy buyer
+or an unavailable paying key retries a started withdraw after 30 seconds. A step
+that fails retries after 30 seconds, doubling up to 30 minutes. A step that is
+refused, returns no result or fails on chain is not retried on its own, and a
+restart does not resume it; only Start runs it again, and the row shows when it
+can be started. Each remaining transaction is estimated at 5000 lamports, shown
+next to the paying wallet's SOL balance. Recovery applies the same checks as
+`pnpm buyer:withdraw:paid`, records failures as content-free local diagnostics,
+and leaves every other channel untouched. A channel generation retired after its
+seller settled early is not listed; its deposit returns through the seller's
+close.
+
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
 taken, startup fails instead of choosing another port. Free the port and use

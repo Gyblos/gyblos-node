@@ -1,7 +1,6 @@
 // Validates ordinary delegated-key metadata separately from an explicit one-key reveal.
 // Routine status replies never carry operator or delegated credentials.
 import { LOCALHOST, ROUTES } from '@gyblos/config';
-import { DEVNET_USDC } from '@gyblos/config/network';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -16,6 +15,7 @@ import {
   parseAgentSetupPreview,
   type AgentSetupPreview,
 } from './agent-setup-model';
+import { usdcMint } from './network/model';
 import { x402ShortAmount } from './x402-model';
 
 export {
@@ -112,7 +112,7 @@ export function parseUsdcApiState(input: unknown): UsdcApiState {
 }
 
 export function usdcApiAmount(atomic: string, scope: BuyerKeyScope) {
-  if (scope.mint !== DEVNET_USDC) return atomic + ' atomic units';
+  if (!usdcMint(scope.mint)) return atomic + ' atomic units';
   return x402ShortAmount(atomic, scope) + ' USDC';
 }
 export function usdcApiKeyBadge(state: UsdcApiState, key: BuyerApiKeySummary) {
