@@ -4,7 +4,6 @@ import {
 } from '@gyblos/protocol/model-categories';
 
 import { txCursor } from './chain-txs-shape';
-import { networkSwitchPath } from './config';
 import {
   CATEGORY_FILTER,
   CHAIN_TXS,
@@ -307,15 +306,6 @@ export function directoryHref(
   section: RangeSection,
 ) {
   return queryHref(readQuery({}, path), { days: rangeOf(query, section) });
-}
-
-export function networkSwitchHref(pathname: string, source: SearchSource) {
-  const list = networkSwitchPath(pathname);
-  if (list === PAGES.models)
-    return directoryHref(list, readQuery(source, pathname), 'models');
-  if (list === PAGES.sellers)
-    return directoryHref(list, readQuery(source, pathname), 'activity');
-  return list;
 }
 
 export function sectionRangeHref(

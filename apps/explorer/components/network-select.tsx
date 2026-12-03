@@ -5,7 +5,7 @@ import { useTransition } from 'react';
 
 import { NETWORKS, type ExplorerNetwork } from '../lib/config';
 import { NETWORK } from '../lib/constants';
-import { networkSwitchHref } from '../lib/paging';
+import { networkSwitchHref } from '../lib/network-switch';
 import { Select } from './board/select';
 
 function store(id: ExplorerNetwork['id']): boolean {

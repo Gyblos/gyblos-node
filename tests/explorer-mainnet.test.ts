@@ -20,7 +20,6 @@ import {
   explorerTxUrl,
   mainnetOpen,
   NETWORKS,
-  networkSwitchPath,
   refreshedNetworks,
   requestedNetwork,
 } from '@gyblos/explorer/config';
@@ -37,12 +36,12 @@ import {
   refreshDiscovery,
 } from '@gyblos/explorer/discovery-snapshot';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
-import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
 import {
-  directoryHref,
   networkSwitchHref,
-  readQuery,
-} from '@gyblos/explorer/paging';
+  networkSwitchPath,
+} from '@gyblos/explorer/network-switch';
+import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
+import { directoryHref, readQuery } from '@gyblos/explorer/paging';
 import { scheduled } from '@gyblos/explorer/scheduled';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 

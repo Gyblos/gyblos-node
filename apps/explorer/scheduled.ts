@@ -10,21 +10,26 @@ interface Waiter {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-export function scheduled(_event: unknown, bindings: Bindings, ctx: Waiter) {
-  for (const network of refreshedNetworks(
-    mainnetOpen(bindings[NETWORK.mainnetVariable]),
-  ))
-    ctx.waitUntil(
-      refreshDiscovery(bindings.DISCOVERY, Date.now, network).then(
-        (problems) => {
-          if (problems.length)
-            console.error(
-              `discovery run problems (${network.id}): ${problems.join(', ')}`,
-            );
-        },
-        () => {
-          console.error(`discovery run failed (${network.id}): nothing stored`);
-        },
-      ),
+async function refreshNetworks(kv: DiscoveryKv, open: boolean) {
+  for (const network of refreshedNetworks(open))
+    await refreshDiscovery(kv, Date.now, network).then(
+      (problems) => {
+        if (problems.length)
+          console.error(
+            `discovery run problems (${network.id}): ${problems.join(', ')}`,
+          );
+      },
+      () => {
+        console.error(`discovery run failed (${network.id}): nothing stored`);
+      },
     );
+}
+
+export function scheduled(_event: unknown, bindings: Bindings, ctx: Waiter) {
+  ctx.waitUntil(
+    refreshNetworks(
+      bindings.DISCOVERY,
+      mainnetOpen(bindings[NETWORK.mainnetVariable]),
+    ),
+  );
 }
