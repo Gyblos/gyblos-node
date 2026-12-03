@@ -40,6 +40,12 @@ void test('a channel with thousands of settles still answers a page quickly and 
 
 void test('a page without settles reads no settle history of its channels', async () => {
   const database = createCollectorD1();
+  let settleRowsRead = 0;
+  database.raw.function('min', { deterministic: true }, (left, right) => {
+    settleRowsRead += 1;
+    if (left === null || right === null) return null;
+    return Math.min(Number(left), Number(right));
+  });
   channel(database, 'G', { mint: DEVNET_USDC });
   tx(database, sig('Open'), 1000, 1, { slot: 1 });
   instruction(database, sig('Open'), 0, 'open', 'G', { amount: '100000000' });
@@ -52,26 +58,23 @@ void test('a page without settles reads no settle history of its channels', asyn
   }
   database.raw.exec('COMMIT');
   const { app } = collector(database);
-  const timed = async (query: string) => {
-    const runs = [];
-    for (let run = 0; run < 5; run += 1) {
-      const started = performance.now();
-      const answer = await get(app, query);
-      runs.push({ ...answer, ms: performance.now() - started });
-    }
-    return runs.reduce((best, run) => (run.ms < best.ms ? run : best));
+  const reads = async (query: string) => {
+    settleRowsRead = 0;
+    database.log.length = 0;
+    const answer = await get(app, query);
+    return { ...answer, settleRowsRead, statements: database.log.length };
   };
-  const newest = await timed('?limit=2');
+  const newest = await reads('?limit=2');
   assert.deepEqual(
     newest.body.transactions.map((row) => row.amountAtomic),
     ['1', '1'],
   );
-  const deposits = await timed(`?before=2-${sig('S1')}-0`);
+  assert.equal(newest.statements, 1);
+  assert.ok(newest.settleRowsRead > 0, 'the probe sees settle history read');
+  const deposits = await reads(`?before=2-${sig('S1')}-0`);
   assert.deepEqual(summary(deposits.body.transactions), [
     [sig('Open'), 0, 'open', 'G', '100000000'],
   ]);
-  assert.ok(
-    deposits.ms < newest.ms / 4,
-    `${deposits.ms} ms vs ${newest.ms} ms`,
-  );
+  assert.equal(deposits.statements, 1);
+  assert.equal(deposits.settleRowsRead, 0, 'settle rows read');
 });
