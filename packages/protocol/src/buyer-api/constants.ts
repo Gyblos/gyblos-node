@@ -78,6 +78,7 @@ export const BUYER_KEY_CHARGE = {
 } as const;
 export type BuyerKeyCharge =
   (typeof BUYER_KEY_CHARGE)[keyof typeof BUYER_KEY_CHARGE];
+export const BUYER_KEY_SELF = { PATH: '/v1/key' } as const;
 export const BUYER_KEY_CODES = {
   INVALID: 'BUYER_KEY_INVALID',
   UNAUTHORIZED: 'BUYER_KEY_UNAUTHORIZED',

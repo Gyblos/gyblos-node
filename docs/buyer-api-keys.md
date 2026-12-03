@@ -91,6 +91,18 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 Replace `BASE_URL` with the Base URL shown in **Connections**, and set
 `GYBLOS_API_KEY` to the copied key.
 
+The key holder can read only its own usage and binding with `GET /v1/key`:
+
+```sh
+curl "$BASE_URL/key" -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+The answer has `cache-control: no-store` and contains the key's `name`,
+`limitAtomic`, `spentAtomic`, `reservedAtomic`, `remainingAtomic`, optional
+`expiresAt`, `network`, `mint` and `paused` fields. It exposes no other key,
+payer address, deposit, channel state or session total. The owner credential
+cannot use this route; owners use the key snapshot instead.
+
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
 compatible seller and execution policy. The buyer rejects unsupported options

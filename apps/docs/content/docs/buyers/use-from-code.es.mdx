@@ -128,6 +128,16 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 
 Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key.
 
+Lee el uso de la propia key sin exponer ningún otro estado del comprador:
+
+```sh
+curl "$BASE_URL/key" -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+La respuesta indica `cache-control: no-store` y contiene solo el nombre de esa key, el límite atómico, lo gastado y
+reservado, lo restante, su expiración opcional, la red, el activo (`mint`) y si la revisión de pagos está en pausa.
+Nunca lista otras keys, la dirección del pagador, depósitos, estado de canales ni totales de sesiones.
+
 ### SDK de OpenAI [#sdk-de-openai]
 
 Usa la Base URL tal cual:

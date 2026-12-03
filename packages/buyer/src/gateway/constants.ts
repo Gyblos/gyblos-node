@@ -1,5 +1,6 @@
 import { HTTP_STATUS, PORTS, ROUTES } from '@gyblos/config';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
+import { BUYER_KEY_SELF } from '@gyblos/protocol/buyer-key-self';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import { GATEWAY_DIAGNOSTIC_FORMAT } from '@gyblos/runtime/constants';
 
@@ -29,6 +30,7 @@ export const GATEWAY_DEFAULTS = {
 } as const;
 
 export const GATEWAY_ROUTES = [
+  { method: 'GET', path: BUYER_KEY_SELF.PATH, inference: false },
   { method: 'GET', path: CHAT_ROUTES.models, inference: false },
   { method: 'POST', path: ROUTES.inference, inference: true },
   { method: 'POST', path: CHAT_ROUTES.messages, inference: true },
@@ -251,6 +253,7 @@ export const GATEWAY_DIAGNOSTICS = {
     messages: 'messages',
     tokens: 'count-tokens',
     models: 'models',
+    key: 'key',
     health: 'health',
   },
   codes: {
