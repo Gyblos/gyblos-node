@@ -103,8 +103,10 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   Tab stop, arrow keys move, and further segments join without layout changes.
   Segments may carry a monochrome phosphor icon before the label.
   `PreviewModeSwitch` uses it for the Solo/Crew shell modes (person glyph for
-  Solo, group glyph for Crew) as the rightmost control in the top bar, after
-  the network switch. With the mode switch present, the shell's narrow collapse
+  Solo, group glyph for Crew) in the top bar's leading cluster, immediately
+  after the sidebar toggle and navigation arrows. Its track, segments and
+  active state use exactly the network switch's border, radius, height and
+  fill language. With the mode switch present, the shell's narrow collapse
   (centered title hidden, trailing actions uncapped) starts at 700 px instead
   of the shipped 560 px, so both segments stay readable at the minimum width.
 

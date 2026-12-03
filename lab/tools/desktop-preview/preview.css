@@ -537,23 +537,21 @@ html .app.desktop-frame .pk-toast svg {
   padding: 2px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: var(--panel);
 }
 html .app.desktop-frame .pk-segmented-control button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 52px;
-  height: 24px;
+  height: 22px;
   padding: 0 10px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
   cursor: pointer;
   transition:
     background 120ms ease,
@@ -563,10 +561,8 @@ html .app.desktop-frame .pk-segmented-control button:hover {
   color: var(--ink);
 }
 html .app.desktop-frame .pk-segmented-control button[aria-checked='true'] {
-  border-color: var(--line);
   background: var(--raised);
   color: var(--ink);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 html .app.desktop-frame .pk-segmented-control button:focus-visible {
   outline: 2px solid var(--focus);
@@ -580,7 +576,6 @@ html .app.desktop-frame .pk-segmented-control button svg {
 }
 @media (max-width: 760px) {
   html .app.desktop-frame .pk-mode-switch button {
-    min-width: 0;
     padding: 0 8px;
   }
 }

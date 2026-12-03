@@ -144,8 +144,8 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     layout,
-    /<PreviewModeSwitch \/>(\\n|\n)\s*<\/div>(\\n|\n)\s*<\/header>/,
-    'the mode switch is injected as the last top-bar control, at the right end',
+    /<\/nav>(\\n|\n)\s*<PreviewModeSwitch \/>/,
+    'the mode switch joins the leading cluster right after the navigation arrows',
   );
   const browser = await readFile(
     'lab/tools/desktop-preview/browser.ts',
