@@ -113,4 +113,11 @@ void test("a role uploads to its configured CAIP-2 network's collector, and nowh
     collectorUrl(release, uploadNetwork('solana:synthetic')),
     undefined,
   );
+  assert.equal(
+    collectorUrl(
+      { ...release, GYBLOS_COLLECTOR_URL: 'https://staging.example/v1' },
+      uploadNetwork('solana:synthetic'),
+    ),
+    'https://staging.example/v1',
+  );
 });

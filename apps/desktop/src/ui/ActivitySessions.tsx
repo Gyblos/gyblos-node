@@ -1,8 +1,7 @@
 import { ArrowUpRight, ChatCircle, Code, Stack } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { DESKTOP_ACTIVITY } from '../constants';
-import { PAYMENT_METHOD } from '../paypal-model';
+import { PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
@@ -29,7 +28,6 @@ import {
   type UsagePeriod,
   type UsageSource,
 } from './usage-period';
-import type { ActivityView } from './useActivity';
 import type { X402View } from './useX402';
 
 const numbers = new Intl.NumberFormat();
@@ -41,16 +39,12 @@ const dates = new Intl.DateTimeFormat(undefined, {
 
 export function ActivitySessions({
   conversations,
-  activity,
   x402,
   onOpenChat,
-  onSelect,
 }: {
   conversations: ChatSession[];
-  activity: ActivityView;
   x402?: X402View;
   onOpenChat(id: string): void;
-  onSelect(id: string): void;
 }) {
   const [source, setSource] = useState<'All sources' | UsageSource>(
     'All sources',
@@ -91,34 +85,11 @@ export function ActivitySessions({
       ...(match && { open: () => onOpenChat(match.chat.id) }),
     });
   }
-  for (const session of period === USAGE_PERIOD.ALL && activity.state?.available
-    ? activity.state.sessions
-    : []) {
-    const append = (source: UsageSource, count: number) => {
-      if (count)
-        events.push({
-          id: session.id,
-          title:
-            'Session ' +
-            session.id.slice(0, DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS),
-          source,
-          count,
-          at: session.updatedAt,
-          tokens: null,
-          open: () => onSelect(session.id),
-        });
-    };
-    append('Chat', session.chatCount);
-    append('API', session.agentCount);
-  }
   const now = Date.now();
   const { rows, start, totals } = usageReport(events, period, now);
   const previous = previousUsageTotals(events, period, now);
-  const apiAvailable =
-    period === USAGE_PERIOD.ALL && activity.state?.available === true;
-  const chatAvailable =
-    (period !== USAGE_PERIOD.ALL || apiAvailable) &&
-    x402?.state.summary.available === true;
+  const apiAvailable = period === USAGE_PERIOD.ALL;
+  const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
   const needle = query.trim().toLowerCase();
   const filtered = rows.filter(
@@ -173,7 +144,7 @@ export function ActivitySessions({
           />
           <StatCard
             label="Chat requests"
-            help="Dated USDC records in this period. All time also includes PayPal session totals."
+            help="Dated USDC records in this period."
             icon={ChatCircle}
             {...measuredMetric(
               chatAvailable,
@@ -183,7 +154,7 @@ export function ActivitySessions({
           />
           <StatCard
             label="Recorded API requests"
-            help="PayPal reports lifetime session counts. Select All time to see recorded API requests."
+            help="Select All time to see recorded API requests."
             icon={Code}
             {...measuredMetric(apiAvailable, totals.API, previous?.API ?? null)}
           />
@@ -219,15 +190,11 @@ export function ActivitySessions({
           disabled={x402?.busy}
           onClick={() => {
             void x402?.run({ action: X402_ACTION.STATUS });
-            void activity.refresh();
           }}
         >
           Refresh
         </Button>
       </div>
-      {activity.state && !activity.state.available && (
-        <p role="status">Session usage is unavailable.</p>
-      )}
       <ScrollTable
         regionLabel="Usage history table"
         caption="Recorded chat replies and API requests"
@@ -273,11 +240,7 @@ export function ActivitySessions({
         ))}
         {!filtered.length && (
           <TableRow>
-            <td colSpan={6}>
-              {activity.state === null
-                ? 'Loading activity…'
-                : 'No matching activity.'}
-            </td>
+            <td colSpan={6}>No matching activity.</td>
           </TableRow>
         )}
       </ScrollTable>

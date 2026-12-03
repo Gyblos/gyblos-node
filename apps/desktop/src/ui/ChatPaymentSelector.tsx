@@ -1,19 +1,13 @@
 // Selects the current chat payment method without initiating payment operations.
-import { Check, CurrencyCircleDollar, PaypalLogo } from '@phosphor-icons/react';
+import { Check, CurrencyCircleDollar } from '@phosphor-icons/react';
 
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
+import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import { Dropdown } from './Dropdown';
 import { MenuItem } from './UI';
 
-function methodLabel(method: PaymentMethod) {
-  return method === PAYMENT_METHOD.USDC ? 'USDC' : 'PayPal Sandbox';
-}
-function PaymentIcon({ method }: { method: PaymentMethod }) {
-  return method === PAYMENT_METHOD.USDC ? (
-    <CurrencyCircleDollar size={16} aria-hidden="true" />
-  ) : (
-    <PaypalLogo size={16} aria-hidden="true" />
-  );
+const METHOD_LABEL = 'USDC';
+function PaymentIcon() {
+  return <CurrencyCircleDollar size={16} aria-hidden="true" />;
 }
 
 type PaymentSelection = {
@@ -35,14 +29,11 @@ export function ChatPaymentSelector({
       label="Choose payment method"
       searchLabel="Search payment methods"
       iconOnly
-      trigger={<PaymentIcon method={value} />}
+      trigger={<PaymentIcon />}
     >
       {(close, query) => {
-        const options = [PAYMENT_METHOD.USDC, PAYMENT_METHOD.PAYPAL].filter(
-          (method) =>
-            methodLabel(method)
-              .toLowerCase()
-              .includes(query.trim().toLowerCase()),
+        const options = [PAYMENT_METHOD.USDC].filter((method) =>
+          METHOD_LABEL.toLowerCase().includes(query.trim().toLowerCase()),
         );
         return (
           <>
@@ -52,13 +43,9 @@ export function ChatPaymentSelector({
                 role="menuitemradio"
                 checked={value === method}
                 disabled={locked && value !== method}
-                label={methodLabel(method)}
-                detail={
-                  method === PAYMENT_METHOD.USDC
-                    ? 'Gyblos network · signed quotes'
-                    : 'Test funds · session limit'
-                }
-                leading={<PaymentIcon method={method} />}
+                label={METHOD_LABEL}
+                detail="Gyblos network · signed quotes"
+                leading={<PaymentIcon />}
                 trailing={value === method && <Check size={16} />}
                 onClick={() => {
                   close();

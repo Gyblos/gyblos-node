@@ -101,9 +101,11 @@ For seller fees and channel closure, see
 
 [receipts.md](receipts.md) owns the receipt lifecycle.
 
-- Release builds upload signed receipts to `https://collector.gyblos.com/v1`
-  with no setting to turn it off. Telemetry observations are uploaded too,
-  unless `GYBLOS_OBSERVATIONS=off`.
+- Release builds upload signed receipts to their network's collector,
+  `https://collector.gyblos.com/v1` on devnet or
+  `https://collector-mainnet.gyblos.com/v1` on mainnet, with no setting to turn
+  it off. Telemetry observations are uploaded too, unless
+  `GYBLOS_OBSERVATIONS=off`.
 - Free requests and payment sessions can produce signed usage receipts.
 - A receipt signature attests its signer's claim, not true usage. "Agreed" means
   two node keys agreed; node keys are free, so it doesn't show two independent
@@ -204,8 +206,3 @@ one saved public finalized payment pair. It doesn't establish a fresh chain
 audit, public relay compatibility, exactly-once settlement or physical recovery
 of a signed offer. Unsigned modified payment variants in the fixture never ran
 on chain. See [tests/README.md](../tests/README.md).
-
-## Prototypes
-
-- The [PayPal Sandbox prototype](paypal-sandbox.md) uses simulated money only.
-  It is not exactly-once and not safe for live money.

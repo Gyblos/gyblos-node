@@ -1,5 +1,5 @@
 // Describes conversation contents without deriving charges from displayed responses.
-import { PAYMENT_METHOD } from '../paypal-model';
+import { PAYMENT_METHOD } from '../constants';
 import type { ChatMessage, ChatSession } from './chat-state';
 import { CHAT_ROLE, MESSAGE_STATE } from './constants';
 
@@ -16,9 +16,6 @@ export function conversationSummary(session: ChatSession) {
     prompts: session.messages.filter(
       (message) => message.role === CHAT_ROLE.USER,
     ).length,
-    paypalReplies: replies.filter(
-      (message) => message.paymentMethod === PAYMENT_METHOD.PAYPAL,
-    ).length,
     previewReplies: replies.filter(
       (message) =>
         message.paymentMethod === PAYMENT_METHOD.USDC &&
@@ -29,13 +26,6 @@ export function conversationSummary(session: ChatSession) {
         message.paymentMethod === PAYMENT_METHOD.USDC &&
         !!message.paymentSessionId,
     ).length,
-    paymentSessionIds: [
-      ...new Set(
-        session.messages.flatMap((message) =>
-          message.paymentSessionId ? [message.paymentSessionId] : [],
-        ),
-      ),
-    ],
     x402SessionIds: [
       ...new Set(
         session.messages.flatMap((message) =>
