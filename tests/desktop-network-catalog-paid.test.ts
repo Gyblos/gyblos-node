@@ -9,12 +9,13 @@ import {
   NETWORK_CATALOG,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import {
-  CATALOG_DIAGNOSTICS,
-  readAnnouncements,
-} from '@gyblos/desktop/network-catalog-reader';
+import { CATALOG_DIAGNOSTICS } from '@gyblos/desktop/network-catalog-reader';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import {
+  devnetAnnouncements,
+  devnetCatalogSession,
+} from './support/desktop-network';
 import {
   DISCOVERY_NOW,
   discoverySeller,
@@ -52,7 +53,7 @@ void test('desktop announcements show paid USDC listings apart from free ones, w
   const free = await priced('0', '0');
   const pricey = await priced('90000', '150000');
   const cheap = await priced('52000', '208000');
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -109,7 +110,7 @@ void test('paid listings that charge zero on opposite sides stay separate, never
   const free = await priced('0', '0');
   const outputOnly = await priced('0', '500000');
   const inputOnly = await priced('500000', '0');
-  const snapshot = await readAnnouncements(
+  const snapshot = await devnetAnnouncements(
     async () =>
       jsonResponse(
         200,
@@ -142,12 +143,10 @@ void test('paid listings that charge zero on opposite sides stay separate, never
 });
 
 void test('an offer handle resolves only to its live seller and terms in the main process', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const first = await priced('10', '20');
   const second = await priced('10', '20');
   let now = DISCOVERY_NOW;
-  const catalog = createCatalogSession(
+  const catalog = devnetCatalogSession(
     async () => jsonResponse(200, sellersBody([first.signed, second.signed])),
     () => now,
     new AbortController().signal,
@@ -197,14 +196,12 @@ void test('the buyer validates the selected seller and rejects expired terms bef
 });
 
 void test('opening chat discovers free and paid sellers of the same model without a lookup', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const { announcedModels, chatNetworkOptions, networkModelGroups } =
     await import('@gyblos/desktop/announced-models');
   const free = await priced('0', '0');
   const paid = await priced('52000', '208000');
   const requests: string[] = [];
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       requests.push(new URL(url).pathname);
       return new URL(url).pathname.endsWith('/models')
@@ -238,12 +235,10 @@ void test('opening chat discovers free and paid sellers of the same model withou
 });
 
 void test('an exact-model lookup retains a verified paid seller from a later page and binds its funding inspection', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const expensive = await priced('100001', '200000');
   const affordable = await priced('100000', '200000');
   const controller = new AbortController();
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       const cursor = new URL(url).searchParams.get('cursor');
       return jsonResponse(
@@ -273,12 +268,10 @@ void test('an exact-model lookup retains a verified paid seller from a later pag
 });
 
 void test('a repeated cursor cannot discard or double-count a signed listing or allow an endless model lookup', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const free = await priced('0', '0');
   let pages = 0;
   const stop = new AbortController();
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async () => {
       pages++;
       return jsonResponse(200, sellersBody([free.signed], 'unchanged'));
@@ -297,12 +290,10 @@ void test('a repeated cursor cannot discard or double-count a signed listing or 
 });
 
 void test('the registered Auto IPC channel retains a visible manual search offer for a different model', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const manual = await priced('1', '2', 'synthetic-manual-model');
   const automatic = await priced('3', '4');
   const stop = new AbortController();
-  const search = createCatalogSession(
+  const search = devnetCatalogSession(
     async (url) =>
       jsonResponse(
         200,
@@ -360,13 +351,11 @@ void test('the registered Auto IPC channel retains a visible manual search offer
 });
 
 void test('failed continuation pages keep verified listings and emit one content-free failure even if the sink fails', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const found = await priced('1', '2');
   const stop = new AbortController();
   const records: string[] = [];
   const canary = 'SECRET-synthetic-catalog';
-  const session = createCatalogSession(
+  const session = devnetCatalogSession(
     async (url) => {
       if (new URL(url).searchParams.has('cursor')) throw new Error(canary);
       return jsonResponse(200, sellersBody([found.signed], canary));

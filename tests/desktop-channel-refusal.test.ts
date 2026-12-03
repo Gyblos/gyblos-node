@@ -8,7 +8,6 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { DEVNET } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
@@ -23,6 +22,7 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { batchLoopback } from './support/batch-loopback';
+import { devnetClient } from './support/desktop-network';
 import { multisellerLoopback } from './support/multiseller-session';
 
 void test('desktop releases the reservation on an incompatible seller preparation refusal before opening', async (t) => {
@@ -76,7 +76,7 @@ void test('desktop releases the reservation on an incompatible seller preparatio
       saved = value;
     },
   });
-  const client = new X402Client(budget);
+  const client = devnetClient(budget);
   try {
     await client.connect(host.url, token);
     await client.authorize('200');

@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
+import { devnetClient } from './support/desktop-network';
 import { budget, policy, reply, token } from './support/desktop-paid-chat';
 
 void test('selected paid chat respects the channel, buyer and seller output limits on the wire', async () => {
@@ -13,7 +13,7 @@ void test('selected paid chat respects the channel, buyer and seller output limi
     [32, 16384, 32],
     [4096, 64, 64],
   ] as const) {
-    const client = new X402Client(budget(), async (_url, options) => {
+    const client = devnetClient(budget(), async (_url, options) => {
       if (options?.method !== 'POST')
         return Response.json({
           ...policy,

@@ -1,6 +1,6 @@
 // Public payment funding facts. Unknown observations are distinct from confirmed zero.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { DEVNET } from '@gyblos/config/network';
+import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import {
   isChannelBlocker,
@@ -22,7 +22,7 @@ export const FUNDING = {
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
-  network: typeof DEVNET;
+  network: typeof DEVNET | typeof MAINNET;
   payer: string;
   balanceAtomic: string | null;
   lastBalanceAtomic?: string;
@@ -35,6 +35,7 @@ export interface BuyerFunding {
   replacementAtomic?: string;
   poolLimited?: true;
   channelBlocker?: ChannelBlocker;
+  solLamports?: string | null;
 }
 export function sellerChannelStatus(funding: BuyerFunding | null) {
   const blocker = funding?.channelBlocker;
@@ -214,6 +215,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       'switchingAtomic',
       'replacementAtomic',
       'renewalDepositAtomic',
+      'solLamports',
     ];
     const present = (key: string) =>
       value !== null && typeof value === 'object' && Object.hasOwn(value, key);
@@ -240,12 +242,13 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       (row.channelBlocker !== undefined &&
         !isChannelBlocker(row.channelBlocker)) ||
       (row.poolLimited !== undefined && row.poolLimited !== true) ||
-      row.network !== DEVNET ||
-      row.faucetAvailable !== (row.balanceAtomic !== null)
+      (row.network !== DEVNET && row.network !== MAINNET) ||
+      row.faucetAvailable !==
+        (row.network === DEVNET && row.balanceAtomic !== null)
     )
       return null;
     return {
-      network: DEVNET,
+      network: row.network,
       ...(row.renewalDepositAtomic !== undefined && {
         renewalDepositAtomic: controlAtomic(row.renewalDepositAtomic),
       }),
@@ -265,6 +268,10 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       }),
       ...(row.switchingAtomic !== undefined && {
         switchingAtomic: controlAtomic(row.switchingAtomic),
+      }),
+      ...(row.solLamports !== undefined && {
+        solLamports:
+          row.solLamports === null ? null : controlAtomic(row.solLamports),
       }),
       faucetAvailable: row.faucetAvailable,
       payer: controlAddress(row.payer),

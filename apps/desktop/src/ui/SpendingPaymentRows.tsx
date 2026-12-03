@@ -6,7 +6,7 @@ import {
   X402_ACTION,
   x402Amount,
   x402Asset,
-  x402Explorer,
+  x402PolicyExplorer,
   type X402Record,
 } from '../x402-model';
 import { DataCell } from './DataTable';
@@ -64,7 +64,7 @@ export function UsdcPaymentRow({
       <DataCell label="Payment ID">
         {record.transaction && !buyer.busy ? (
           <a
-            href={x402Explorer(record.transaction)}
+            href={x402PolicyExplorer(record.transaction, record.policy)}
             aria-label="View transaction in explorer"
             onClick={(event) => {
               event.preventDefault();

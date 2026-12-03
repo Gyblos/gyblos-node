@@ -1,7 +1,12 @@
 // Public spending metadata only; no credentials, signed payloads or RPC configuration.
 import { isSignature } from '@solana/kit';
 
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import {
+  DEVNET,
+  DEVNET_USDC,
+  SOLANA_NETWORKS,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import {
   sessionApproval,
   type SessionApproval,
@@ -19,6 +24,7 @@ import {
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
+import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
 import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -91,11 +97,7 @@ export function paidSellerLimitNotice(
     return 'Connect the local buyer in Payments to use a paid seller.';
   if (policy.maxAtomic === '0')
     return 'Select the seller and set a maximum per response in the app.';
-  if (
-    !policy.depositAtomic ||
-    !policy.lifetimeMs ||
-    policy.mint !== DEVNET_USDC
-  )
+  if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
     return 'Connect a buyer with a devnet USDC channel configured in Payments.';
   if (modelId !== MODEL_IDS.QWEN3_0_6B)
     return 'This model is unavailable for paid chat because its token counts cannot be verified.';
@@ -121,8 +123,8 @@ export function x402Id(value: unknown): value is string {
 }
 export function x402Policy(input: unknown) {
   const policy = parseBuyerApiPolicy(input);
-  if (policy.network !== DEVNET)
-    throw new Error('Only Solana devnet is supported');
+  if (policy.network !== DEVNET && !usdcNetwork(policy))
+    throw new Error('Only Solana devnet and mainnet USDC are supported');
   return policy;
 }
 export function spendingPolicy(input: unknown) {
@@ -135,9 +137,19 @@ export function spendingPolicy(input: unknown) {
   } = x402Policy(input);
   return policy;
 }
-export function x402Explorer(transaction: string) {
+export function x402Explorer(transaction: string, network: SolanaNetwork) {
   if (!x402Signature(transaction)) throw new Error('Invalid transaction');
-  return DESKTOP_X402.EXPLORER + transaction + '?cluster=devnet';
+  return (
+    DESKTOP_X402.EXPLORER +
+    transaction +
+    (network === SOLANA_NETWORKS.MAINNET ? '' : '?cluster=devnet')
+  );
+}
+export function x402PolicyExplorer(
+  transaction: string,
+  policy: Pick<BuyerApiPolicy, 'network'>,
+) {
+  return x402Explorer(transaction, recordNetwork(policy.network));
 }
 export function x402Signature(value: string) {
   return isSignature(value);
@@ -247,15 +259,14 @@ export function effectiveX402Policy(
     : connected;
 }
 export function x402Asset(policy: Pick<BuyerApiPolicy, 'mint'>) {
-  return policy.mint === DEVNET_USDC
-    ? 'USDC · devnet'
-    : 'test-token atomic units';
+  if (policy.mint === DEVNET_USDC) return 'USDC · devnet';
+  return usdcMint(policy.mint) ? 'USDC · mainnet' : 'test-token atomic units';
 }
 export function x402Amount(
   atomic: string,
   policy: Pick<BuyerApiPolicy, 'mint'>,
 ) {
-  if (policy.mint !== DEVNET_USDC) return atomic;
+  if (!usdcMint(policy.mint)) return atomic;
   const scale = BigInt(DESKTOP_X402.AMOUNT_SCALE);
   return (
     String(BigInt(atomic) / scale) +
@@ -267,7 +278,7 @@ export function x402StatAmount(
   atomic: string,
   policy: Pick<BuyerApiPolicy, 'mint'>,
 ) {
-  if (policy.mint !== DEVNET_USDC) return atomic + ' ' + x402Asset(policy);
+  if (!usdcMint(policy.mint)) return atomic + ' ' + x402Asset(policy);
   return x402ShortAmount(atomic, policy) + ' USDC';
 }
 export function x402ShortAmount(
@@ -282,7 +293,7 @@ export function x402BudgetInput(
   value: string,
   policy: Pick<BuyerApiPolicy, 'mint'>,
 ) {
-  if (policy.mint !== DEVNET_USDC) {
+  if (!usdcMint(policy.mint)) {
     if (!buyerAtomic(value))
       throw new Error('Enter a whole number of atomic units');
     return value;

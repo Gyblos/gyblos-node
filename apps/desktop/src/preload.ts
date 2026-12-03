@@ -13,8 +13,12 @@ import {
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
+import { parseDesktopNetwork } from './network-model';
+import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
 import { parseProbeResult } from './probe-model';
+import { parseRecoveryChannels } from './recovery-model';
+import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
@@ -88,6 +92,35 @@ contextBridge.exposeInMainWorld('desktopFunding', {
     (await ipcRenderer.invoke(FUNDING.copy, payer)) === true,
   openFaucet: async (payer: string) =>
     (await ipcRenderer.invoke(FUNDING.faucet, payer)) === true,
+});
+contextBridge.exposeInMainWorld('desktopNetwork', {
+  current: async () => {
+    const network = parseDesktopNetwork(
+      await ipcRenderer.invoke(DESKTOP_NETWORK.CURRENT_CHANNEL),
+    );
+    if (!network) throw new Error('Network unavailable');
+    return { network };
+  },
+  select: async (network: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_NETWORK.SELECT_CHANNEL, network)) ===
+    true,
+});
+contextBridge.exposeInMainWorld('desktopRecovery', {
+  list: async () =>
+    parseRecoveryChannels(
+      await ipcRenderer.invoke(DESKTOP_RECOVERY.LIST_CHANNEL),
+    ),
+  start: async (channelId: unknown, expectedPayer: unknown) =>
+    parseRecoveryChannels([
+      await ipcRenderer.invoke(
+        DESKTOP_RECOVERY.START_CHANNEL,
+        channelId,
+        expectedPayer,
+      ),
+    ])?.[0] ?? null,
+  openTransaction: async (channelId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
+    true,
 });
 contextBridge.exposeInMainWorld('desktopX402', {
   run: async (request: unknown) =>

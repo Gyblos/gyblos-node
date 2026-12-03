@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { CONFIG_PATH_ERROR } from './constants';
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from './home';
+import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 
 export const DESKTOP_WALLET_LIBRARY = {
   DIRECTORY: 'wallet-library-v1',
@@ -51,6 +52,25 @@ export function desktopX402Paths(profile: string) {
   };
 }
 
+export const DESKTOP_NETWORK_FILES = {
+  state: 'desktop-network-v1.json',
+  mainnetProfile: 'mainnet',
+} as const;
+export function desktopNetworkPaths(profile: string) {
+  return { state: join(profile, DESKTOP_NETWORK_FILES.state) };
+}
+export function desktopNetworkProfile(profile: string, network: SolanaNetwork) {
+  return network === SOLANA_NETWORKS.MAINNET
+    ? join(profile, DESKTOP_NETWORK_FILES.mainnetProfile)
+    : profile;
+}
+
+export const DESKTOP_RECOVERY_FILES = {
+  state: 'desktop-recovery-v1.json',
+} as const;
+export function desktopRecoveryPaths(profile: string) {
+  return { state: join(profile, DESKTOP_RECOVERY_FILES.state) };
+}
 export function desktopOpeningPaths(environment: HomeEnvironment) {
   const directory = rolePathIn(environment, 'buyer', ROLE_FILES.payments);
   return {

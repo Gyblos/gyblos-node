@@ -7,11 +7,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 
+import { devnetClient } from './support/desktop-network';
 import { policy } from './support/desktop-paid-chat';
 
 for (const dispatched of [false, true]) {
@@ -111,7 +111,7 @@ void test('Payments records the confirmed desktop charge when another seller sti
     baseAtomic: '0',
   });
   const budget = new X402Budget(files, opening);
-  const client = new X402Client(budget);
+  const client = devnetClient(budget);
   t.mock.method(client, 'policy', () => policy);
   const reconcile = t.mock.method(client, 'reconcileReviewedPool', async () => {
     assert.equal((await budget.summary()).blocked, false);

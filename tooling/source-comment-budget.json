@@ -901,7 +901,6 @@
   "packages/payments-upto/src/batch-session-types.ts": 6,
   "packages/payments-upto/src/batch-session-wait.ts": 1,
   "packages/payments-upto/src/batch-session.ts": 1,
-  "packages/payments-upto/src/buyer-funding.ts": 1,
   "packages/payments-upto/src/buyer-journal-withdrawal.ts": 2,
   "packages/payments-upto/src/buyer-journal.ts": 15,
   "packages/payments-upto/src/buyer-observation-rpc.ts": 1,

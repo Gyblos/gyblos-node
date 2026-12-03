@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { chatBudgetReady } from '@gyblos/desktop/x402-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
+import { devnetClient } from './support/desktop-network';
 import { budget, policy, reply, token } from './support/desktop-paid-chat';
 
 void test('desktop Auto sends the model without pinning a seller and records its channel approval', async () => {
   const ledger = budget();
   let sends = 0;
-  const client = new X402Client(ledger, async (url, options) => {
+  const client = devnetClient(ledger, async (url, options) => {
     if (options?.method !== 'POST')
       return Response.json({
         ...policy,
@@ -47,7 +47,7 @@ void test('an approved Auto charge fits the spending journal independently of th
     modelId: 'network-model-' + i,
     maxTokens: 32,
   }));
-  const client = new X402Client(ledger, async (_url, options) =>
+  const client = devnetClient(ledger, async (_url, options) =>
     options?.method === 'POST'
       ? Response.json(reply())
       : Response.json({
