@@ -562,3 +562,80 @@ void test('out-of-range key evidence timestamps make gateway state unavailable',
     /GATEWAY_STATE_UNAVAILABLE/,
   );
 });
+
+void test(
+  'peak key evidence includes admitted requests held in upstream connection setup',
+  { timeout: 15_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-held-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+      timing: {
+        probeMs: 100,
+        refusedHoldMs: 700,
+        refusedRetryMs: 100,
+      },
+    });
+    const key = 'gyb_' + 'H'.repeat(43);
+    const prefix = crypto
+      .createHash('sha256')
+      .update(key)
+      .digest('hex')
+      .slice(0, 12);
+    upstream.setHandler((_request, response) => {
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ object: 'list', data: [] }));
+    });
+    let closeUpstream = async () => {
+      await upstream.close();
+    };
+    t.after(async () => {
+      await gateway.close();
+      await closeUpstream();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const headers = {
+      'x-api-key': key,
+      'content-type': 'application/json',
+    };
+    assert.equal(
+      (await fetch(gateway.url + '/v1/models', { headers })).status,
+      200,
+    );
+    await closeUpstream();
+    closeUpstream = async () => {};
+    const held = await Promise.all([
+      fetch(gateway.url + '/v1/responses', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      }),
+      fetch(gateway.url + '/v1/responses', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      }),
+    ]);
+    assert.deepEqual(
+      held.map((response) => response.status),
+      [503, 503],
+    );
+    for (const response of held) await response.arrayBuffer();
+    const deadline = performance.now() + 5_000;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      const row = status.running === true ? status.keys?.[prefix] : undefined;
+      if (row) {
+        assert.equal(row.peakInFlight, 2);
+        break;
+      }
+      assert.ok(performance.now() < deadline, 'missing held key evidence');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  },
+);
