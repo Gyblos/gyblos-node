@@ -24,14 +24,18 @@ import {
   refreshedNetworks,
   requestedNetwork,
 } from '@gyblos/explorer/config';
-import { DISCOVERY, NETWORK, PAGES } from '@gyblos/explorer/constants';
+import { DISCOVERY, NETWORK, PAGES, RANGE } from '@gyblos/explorer/constants';
 import {
   loadSnapshot,
   refreshDiscovery,
 } from '@gyblos/explorer/discovery-snapshot';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
-import { readQuery } from '@gyblos/explorer/paging';
+import {
+  directoryHref,
+  networkSwitchHref,
+  readQuery,
+} from '@gyblos/explorer/paging';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
 import { fakeIndex, fakeKv } from './support/explorer-discovery';
@@ -229,4 +233,34 @@ void test('a network switch on a transaction, seller or model page goes to its l
     '/addresses/address',
   ])
     assert.equal(networkSwitchPath(path), null, path);
+});
+
+void test('a network switch from a model or seller page keeps the range its list link carries', () => {
+  const models = new URLSearchParams({ [RANGE.sections.models.param]: '30' });
+  const modelList = networkSwitchHref('/models/model-slug', models);
+  assert.equal(
+    modelList,
+    directoryHref(
+      PAGES.models,
+      readQuery(models, '/models/model-slug'),
+      'models',
+    ),
+  );
+  assert.notEqual(modelList, PAGES.models);
+  const sellers = new URLSearchParams({ [RANGE.sections.activity.param]: '7' });
+  const sellerList = networkSwitchHref('/sellers/node', sellers);
+  assert.equal(
+    sellerList,
+    directoryHref(
+      PAGES.sellers,
+      readQuery(sellers, '/sellers/node'),
+      'activity',
+    ),
+  );
+  assert.notEqual(sellerList, PAGES.sellers);
+  assert.equal(
+    networkSwitchHref('/transactions/abc', new URLSearchParams()),
+    PAGES.transactions,
+  );
+  assert.equal(networkSwitchHref('/stats', models), null);
 });
