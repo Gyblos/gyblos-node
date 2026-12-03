@@ -144,7 +144,6 @@ export function replyError(
         code,
         status,
         neverSent: view.neverSent,
-        // A refused request and a too-slow seller explain themselves; every other error keeps its code.
         message:
           view.detail ||
           slowSellerMessage(stop) ||

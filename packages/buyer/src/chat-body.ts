@@ -6,6 +6,7 @@ import { HTTP_STATUS } from '@gyblos/config';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
+import { chatErrorReason } from './chat-error-reason';
 import {
   FREE_BUYER,
   FREE_BUYER_CODES,
@@ -58,7 +59,12 @@ export function acceptCaller(
     })
     .end(
       JSON.stringify({
-        error: { message: code, type: FREE_BUYER.errorType, param: null, code },
+        error: {
+          message: chatErrorReason(code) ?? code,
+          type: FREE_BUYER.errorType,
+          param: null,
+          code,
+        },
       }),
     );
   return false;

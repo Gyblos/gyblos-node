@@ -75,7 +75,6 @@ async function call(api: Api, stream: boolean, delivered: boolean) {
   }
 }
 
-// A mapped stop that is not a timeout, thrown after partial output on one route.
 async function callMappedStop(api: Api) {
   const code = FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE;
   const fail = async (onDelta: (text: string) => Promise<void>) => {
@@ -142,8 +141,11 @@ for (const api of Object.keys(ROUTES) as Api[]) {
     const { status, text, code } = await callMappedStop(api);
     assert.equal(status, 200);
     const error = lastError(text);
-    assert.equal(error.message, chatErrorReason(code));
+    const reason = chatErrorReason(code);
+    assert.ok(reason !== undefined && error.message.startsWith(reason));
     assert.notEqual(error.message, code);
+    if (api === 'responses') assert.match(error.message, /will not be retried/);
+    else assert.equal(error.message, reason);
     assert.ok(
       error.code === code || error[BUYER_API.ERROR_CODE_FIELD] === code,
       `${api}: the gyblos code is kept`,

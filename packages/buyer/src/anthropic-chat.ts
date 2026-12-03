@@ -11,6 +11,7 @@ import {
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { chatErrorReason } from './chat-error-reason';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
@@ -217,7 +218,7 @@ export function anthropicStream(model: string): ChatStreamFormat {
         type: 'error',
         error: {
           type: HTTP_ERROR_KINDS.default,
-          message: slowSellerMessage(stop) ?? code,
+          message: slowSellerMessage(stop) ?? chatErrorReason(code) ?? code,
           code,
           ...(stop.reason ? { reason: stop.reason } : {}),
           ...(stop.delivered

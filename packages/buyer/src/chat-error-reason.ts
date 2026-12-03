@@ -28,8 +28,9 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'The buyer needs configuration before serving requests.',
   [FREE_BUYER_CODES.BUSY]: 'The buyer is busy with another request.',
   [FREE_BUYER_CODES.INTERNAL]: 'The buyer hit an internal error.',
-  [FREE_BUYER_CODES.TOO_LARGE]: 'The request is too large for this endpoint.',
-  [FREE_BUYER_CODES.TIMEOUT]: 'No seller answered in time.',
+  [FREE_BUYER_CODES.TOO_LARGE]:
+    "The request or the answer exceeded this endpoint's size limit.",
+  [FREE_BUYER_CODES.TIMEOUT]: 'The request timed out.',
   [FREE_BUYER_CODES.MODEL]: 'This endpoint does not serve the requested model.',
   [FREE_EXECUTION_CODES.INVALID]: 'The execution request was invalid.',
   [FREE_EXECUTION_CODES.VERSION]: 'The execution version is not supported.',
@@ -39,7 +40,8 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'The execution binding did not match the request.',
   [FREE_EXECUTION_CODES.SIGNATURE]: 'The execution signature was invalid.',
   [FREE_EXECUTION_CODES.EXPIRED]: "The seller's quote expired before use.",
-  [FREE_EXECUTION_CODES.PEER]: 'The answer came from an unexpected peer.',
+  [FREE_EXECUTION_CODES.PEER]:
+    'The seller could not be reached at its verified identity or allowed route.',
   [FREE_EXECUTION_CODES.REPLAY]: 'The execution proof was already used.',
   [FREE_EXECUTION_CODES.NOT_FREE]:
     'The seller no longer serves this model for free.',
@@ -64,34 +66,36 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'The execution binding did not match the request.',
   [PAID_EXECUTION_CODES.SIGNATURE]: 'The execution signature was invalid.',
   [PAID_EXECUTION_CODES.EXPIRED]: "The seller's quote expired before use.",
-  [PAID_EXECUTION_CODES.PEER]: 'The answer came from an unexpected peer.',
+  [PAID_EXECUTION_CODES.PEER]:
+    'The seller could not be reached at its verified identity or allowed route.',
   [PAID_EXECUTION_CODES.REPLAY]: 'The execution proof was already used.',
-  [PAID_EXECUTION_CODES.NOT_PAID]: 'The execution was not paid.',
+  [PAID_EXECUTION_CODES.NOT_PAID]: "The seller's quote is not a paid offer.",
   [PAID_EXECUTION_CODES.UNSUPPORTED]:
     'The seller does not support this execution.',
   [PAID_EXECUTION_CODES.BUSY]: 'The seller is busy with other requests.',
   [PAID_EXECUTION_CODES.ENGINE]: "The seller's engine is unavailable.",
-  [PAID_EXECUTION_CODES.TIMEOUT]: 'The seller did not finish in time.',
+  [PAID_EXECUTION_CODES.TIMEOUT]: 'The request timed out.',
   [PAID_EXECUTION_CODES.CANCELLED]: 'The answer was stopped before completion.',
   [PAID_EXECUTION_CODES.INTERNAL]: 'The seller hit an internal error.',
   [PAID_EXECUTION_CODES.SELLER_CANNOT_CONTINUE]:
     'The seller could not continue the answer.',
   [PAID_EXECUTION_CODES.PAYMENT_MISMATCH]:
-    'The payment did not match the quote.',
+    'The seller reported that the payment did not match the quote.',
   [PAID_EXECUTION_CODES.PAYMENT_REJECTED]:
-    'The payment was rejected before anything was deposited.',
+    'The seller reported that the payment was rejected.',
   [PAID_EXECUTION_CODES.PAYMENT_UNAVAILABLE]:
-    'The payment network could not be reached.',
+    'The seller reported that the payment was unavailable.',
   [PAID_EXECUTION_CODES.BUDGET_EXHAUSTED]:
-    'The deposited budget ran out before the answer finished.',
+    'The request exceeded the allowed budget.',
   [PAID_BUYER_CODES.TOKENIZER]: "The buyer's tokenizer is unavailable.",
   [PAID_BUYER_CODES.UNRESOLVED]: 'An earlier payment still needs recovery.',
   [PAID_BUYER_CODES.UNAVAILABLE]:
     'No paid seller offer is available for this model.',
-  [PAID_BUYER_CODES.UNSUPPORTED]: 'Paid sellers serve a single user message.',
+  [PAID_BUYER_CODES.UNSUPPORTED]:
+    'This buyer is not configured to pay sellers.',
   [PAID_BUYER_CODES.BUSY]: 'Another paid request is still running.',
   [PAID_BUYER_CODES.UNAUTHORIZED]:
-    "The request did not carry the endpoint's bearer token.",
+    'The request was not authorized for this endpoint.',
   [PAID_BUYER_CODES.PAYER_LOCKED]: "The buyer's payer is locked.",
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
   [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
@@ -99,4 +103,4 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     "The request waited too long in the buyer's queue.",
 };
 export const chatErrorReason = (code: ChatErrorCode): string | undefined =>
-  reasons[code];
+  Object.hasOwn(reasons, code) ? reasons[code] : undefined;
