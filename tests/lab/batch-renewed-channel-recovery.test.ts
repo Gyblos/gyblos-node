@@ -35,7 +35,8 @@ void test('a renewed single channel is listed and withdrawn from its own journal
     expiresAt: rig.financial.terms.expiresAt + 3_600_000,
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
-  await backend.renew(first!.channelId, renewed, undefined, false);
+  assert.ok(backend.renew);
+  await backend.renew(first!.channelId, renewed, '2000');
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
