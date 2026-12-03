@@ -162,6 +162,21 @@ void test('a ledger with an aggregate and a retirement-eligible key fails closed
   );
 });
 
+void test('a current ledger missing its retired aggregate fails closed', async () => {
+  const files = storage();
+  const keys = await createBuyerApiKeys({ files, scope });
+  const created = await keys.create('Retired synthetic', '100');
+  await keys.revoke(created.id);
+  await keys.close();
+  const saved = JSON.parse(files.saved() ?? '') as Record<string, unknown>;
+  assert.ok('retired' in saved);
+  delete saved.retired;
+  await assert.rejects(
+    createBuyerApiKeys({ files: storage(JSON.stringify(saved)), scope }),
+    new RegExp(BUYER_KEY_CODES.REVIEW),
+  );
+});
+
 void test('a retired key id is unauthorized consistently instead of reopening a tombstone', async () => {
   const files = storage();
   const keys = await createBuyerApiKeys({ files, scope });
