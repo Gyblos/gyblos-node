@@ -594,6 +594,50 @@ html .app.desktop-frame .pk-segmented-control button svg {
   gap: 20px;
   min-width: 0;
 }
+.desktop-frame .preview-crew-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+html .app.desktop-frame[data-mode='crew'] {
+  --compact-navigation-width: 148px;
+}
+html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: auto;
+}
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
+  grid-template-columns: var(--compact-navigation-width) 0 minmax(0, 1fr);
+}
+html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
+  align-items: stretch;
+  padding-inline: var(--space-2);
+}
+html .app.desktop-frame .preview-rail-item.preview-rail-labeled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+html .app.desktop-frame .preview-rail-labeled .preview-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .app.desktop-frame .preview-rail-item.preview-rail-labeled[aria-current='page'] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
 .preview-crew-onboarding {
   display: grid;
   gap: 10px;

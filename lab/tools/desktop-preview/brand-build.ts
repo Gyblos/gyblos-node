@@ -95,9 +95,14 @@ export function transformBrand(source: string, id: string, desktop: string) {
       '}, [view, paymentMethod, chatBusy]);',
       '}, [view, paymentMethod, chatBusy, previewMode]);',
     );
+    const framed = replaceOnce(
+      crewed,
+      '      style={frameStyle}\n',
+      '      style={frameStyle}\n      data-mode={previewMode}\n',
+    );
     return replaceOnce(
       replaceOnce(
-        crewed,
+        framed,
         '  const navigation = MAIN_NAV;\n',
         '  const previewMode = usePreviewMode();\n  const navigation = previewMode === PREVIEW_MODE.CREW ? MAIN_NAV.filter((item) => item.name === UI_VIEW.TOOLS) : MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
       ),

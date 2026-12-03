@@ -13,19 +13,31 @@ export function BuyerSidebar(props: Props) {
   const crew = mode === PREVIEW_MODE.CREW;
   const current = props.view === UI_VIEW.ACTIVITY ? UI_VIEW.PAYMENTS : props.view;
   const items = crew ? CREW_RAIL : RAIL;
-  const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) => (
-    <IconButton
-      key={view}
-      className="preview-rail-item"
-      label={label}
-      title={shortcut && previewCompact() ? label + ' ' + previewShortcut(shortcut).label : undefined}
-      aria-keyshortcuts={shortcut && previewCompact() ? previewShortcut(shortcut).aria : undefined}
-      aria-current={current === view ? 'page' : undefined}
-      onClick={() => props.navigate(view)}
-    >
-      {icon}
-    </IconButton>
-  );
+  const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) =>
+    crew ? (
+      <button
+        key={view}
+        type="button"
+        className="preview-rail-item preview-rail-labeled"
+        aria-current={current === view ? 'page' : undefined}
+        onClick={() => props.navigate(view)}
+      >
+        {icon}
+        <span className="preview-rail-label">{label}</span>
+      </button>
+    ) : (
+      <IconButton
+        key={view}
+        className="preview-rail-item"
+        label={label}
+        title={shortcut && previewCompact() ? label + ' ' + previewShortcut(shortcut).label : undefined}
+        aria-keyshortcuts={shortcut && previewCompact() ? previewShortcut(shortcut).aria : undefined}
+        aria-current={current === view ? 'page' : undefined}
+        onClick={() => props.navigate(view)}
+      >
+        {icon}
+      </IconButton>
+    );
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
       <nav aria-label="Main navigation" className="preview-rail">

@@ -115,6 +115,13 @@ and payments; Crew is one rich sharing screen plus the global Settings, and the
 conversation panel is hidden. Key lifecycle stays in Solo > Connections: Crew
 shows keys and their usage but is not a management console, and opening it
 never starts sharing.
+
+Without the conversation panel the rail's bare icons are unreadable, so Crew's
+navigation is a slim labeled list (icon plus destination name) that never
+collapses to icons: there is no panel width to reclaim. Solo keeps the icon
+rail and its collapse behavior. Crew screen notices follow the calm-notice
+discipline: supporting availability facts are small dotted lines, not stat
+values or emphasis boxes.
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,
