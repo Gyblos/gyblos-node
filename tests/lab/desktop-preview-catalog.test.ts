@@ -12,7 +12,7 @@ void test('Add funds offers the faucet on Testnet only, from chat and Usage & pa
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewFundsDialog\(/);
   assert.doesNotMatch(kit, /onClick=\{openPreviewFunds\}/);
-  assert.match(kit, /<AddBuyerFunds \/>/);
+  assert.match(kit, /<AddFundsBody \{\.\.\.funding\} \/>/);
   assert.doesNotMatch(kit, /PreviewMainnetFunds/);
   const payments = await view('Payments.tsx.preview');
   assert.match(payments, /<PreviewFundsDialog host=\{FUNDS_HOST\.PAYMENTS\}/);

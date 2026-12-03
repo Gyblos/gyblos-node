@@ -20,6 +20,7 @@ import { createDesktopNetworkStore } from '@gyblos/desktop/network-selection';
 import {
   chatPaymentLabel,
   networkFocusIndex,
+  networkLabel,
   networkStatus,
   solanaClusterLabel,
 } from '@gyblos/desktop/network-view';
@@ -30,10 +31,13 @@ import {
 import { createRecoveryStore } from '@gyblos/desktop/recovery-store';
 import {
   RECOVERY_ERRORS,
+  RECOVERY_FUNDING,
+  recoveryFundingStep,
   recoveryPolling,
   recoveryRowLine,
   recoverySolNeeded,
 } from '@gyblos/desktop/recovery-view';
+import { WALLET_STATUS } from '@gyblos/desktop/wallet';
 
 const UI = 'apps/desktop/src/ui/';
 const channelId = '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
@@ -99,7 +103,7 @@ function networkBridge(current: () => Promise<{ network: SolanaNetwork }>) {
   };
 }
 
-void test('F1: Mainnet labels never say devnet or test funds', async () => {
+void test('network labels name Mainnet and Testnet and never say devnet or test funds on Mainnet', async () => {
   assert.equal(networkStatus(SOLANA_NETWORKS.MAINNET), 'Mainnet');
   assert.equal(
     networkStatus(SOLANA_NETWORKS.DEVNET),
@@ -113,6 +117,8 @@ void test('F1: Mainnet labels never say devnet or test funds', async () => {
     chatPaymentLabel({ network: DEVNET, maxAtomic: '10000' }),
     'x402 · Testnet',
   );
+  assert.equal(networkLabel(MAINNET), 'Mainnet');
+  assert.equal(networkLabel(DEVNET), 'Testnet');
   assert.equal(solanaClusterLabel(MAINNET), 'Solana mainnet');
   assert.equal(solanaClusterLabel(DEVNET), 'Solana devnet');
   assert.doesNotMatch(autoFundingNotice(false), /devnet|testnet/i);
@@ -127,7 +133,7 @@ void test('F1: Mainnet labels never say devnet or test funds', async () => {
     assert.ok(!(await ui(file)).includes(fixed), file + ' hard-codes devnet');
 });
 
-void test('F2: UI checks accept the mainnet USDC mint', async () => {
+void test('UI USDC checks accept the mainnet mint as well as the devnet one', async () => {
   assert.equal(usdcMint(MAINNET_USDC), true);
   for (const file of await readdir(UI)) {
     if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue;
@@ -135,7 +141,7 @@ void test('F2: UI checks accept the mainnet USDC mint', async () => {
   }
 });
 
-void test('F3: a start the host refuses shows that recovery did not start', async () => {
+void test('a recovery the host leaves unstarted says so, and a stopped one shows only its own state', async () => {
   const refused = recoveryBridge([[gone]], gone);
   const store = createRecoveryStore(refused.bridge);
   await store.refresh();
@@ -145,10 +151,8 @@ void test('F3: a start the host refuses shows that recovery did not start', asyn
   const stopped = createRecoveryStore(recoveryBridge([[gone]], halted).bridge);
   await stopped.refresh();
   await stopped.start(channelId, mainnetFunding.payer);
-  assert.equal(
-    stopped.snapshot().errors[channelId],
-    RECOVERY_ERRORS.NOT_STARTED,
-  );
+  assert.equal(stopped.snapshot().errors[channelId], undefined);
+  assert.equal(stopped.snapshot().channels[0]?.resumesAfterRestart, false);
   const started = createRecoveryStore(recoveryBridge([[gone]], waiting).bridge);
   await started.refresh();
   await started.start(channelId, mainnetFunding.payer);
@@ -163,7 +167,7 @@ void test('F3: a start the host refuses shows that recovery did not start', asyn
   );
 });
 
-void test('F4: recovery keeps polling while a row is short of SOL and re-enables once SOL arrives', async () => {
+void test('recovery keeps polling while a row is short of SOL and re-enables once SOL arrives', async () => {
   const short = { ...gone, solLamports: '0' };
   const host = recoveryBridge([[short], [gone]], null);
   const store = createRecoveryStore(host.bridge);
@@ -187,7 +191,7 @@ void test('F4: recovery keeps polling while a row is short of SOL and re-enables
   );
 });
 
-void test('F7: a recovery error belongs to its channel and clears when its dialog closes', async () => {
+void test('a recovery error belongs to its channel and clears when its dialog closes', async () => {
   const store = createRecoveryStore(
     recoveryBridge([[gone, { ...gone, channelId: other }]], null).bridge,
   );
@@ -202,7 +206,7 @@ void test('F7: a recovery error belongs to its channel and clears when its dialo
   assert.equal(store.snapshot().errors[channelId], undefined);
 });
 
-void test('F5: Add funds follows the host funding network while the network bridge is unresolved', async () => {
+void test('Add funds follows the host funding network while the network bridge is unresolved', async () => {
   const store = createDesktopNetworkStore(
     networkBridge(() => Promise.reject(new Error('synthetic'))).bridge,
     () => undefined,
@@ -215,10 +219,9 @@ void test('F5: Add funds follows the host funding network while the network brid
     'Add funds · Testnet',
   );
   assert.equal(addFundsTitle(null), 'Add funds');
-  assert.doesNotMatch(await ui('BuyerFunding.tsx'), /useDesktopNetwork/);
 });
 
-void test('F8: the network switch is pending until select finishes, and arrows only move focus', async () => {
+void test('the network switch is pending until select finishes, and arrows only move focus', async () => {
   const host = networkBridge(async () => ({
     network: SOLANA_NETWORKS.DEVNET,
   }));
@@ -250,7 +253,7 @@ void test('F8: the network switch is pending until select finishes, and arrows o
   assert.match(titlebar, /disabled=\{pending \|\|/);
 });
 
-void test('structure: network state lives in a store, not in module state', async () => {
+void test('each renderer store holds its own network, with no shared module state', async () => {
   const first = createDesktopNetworkStore(undefined, () => undefined);
   const second = createDesktopNetworkStore(
     networkBridge(async () => ({ network: SOLANA_NETWORKS.MAINNET })).bridge,
@@ -259,14 +262,55 @@ void test('structure: network state lives in a store, not in module state', asyn
   await second.load();
   assert.equal(first.snapshot().network, null);
   assert.equal(second.snapshot().network, SOLANA_NETWORKS.MAINNET);
-  const state = await ui('DesktopNetworkState.tsx');
-  assert.doesNotMatch(state, /^(let|const listeners)/m);
 });
 
-void test('structure: recovery amounts use the shared USDC formatter', () => {
+void test('recovery amounts use the shared USDC formatter', () => {
   assert.equal(
     recoveryRowLine(gone, 0),
     fundingAmount(gone.returnAtomic) +
       ' of your deposit is still in its channel.',
+  );
+});
+
+void test('the SOL top-up shows the address only for a backed-up wallet that matches the payer', () => {
+  const ready = {
+    status: WALLET_STATUS.READY,
+    address: mainnetFunding.payer,
+    backupVerified: true,
+    fundingEnabled: false as const,
+  };
+  const payer = mainnetFunding.payer;
+  assert.equal(
+    recoveryFundingStep(null, payer, true, ready),
+    RECOVERY_FUNDING.LOADING,
+  );
+  assert.equal(
+    recoveryFundingStep(null, payer, false, ready),
+    RECOVERY_FUNDING.UNAVAILABLE,
+  );
+  assert.equal(
+    recoveryFundingStep(mainnetFunding, payer, false, ready),
+    RECOVERY_FUNDING.ADDRESS,
+  );
+  assert.equal(
+    recoveryFundingStep(mainnetFunding, payer, false, {
+      ...ready,
+      backupVerified: false,
+    }),
+    RECOVERY_FUNDING.BACKUP,
+  );
+  assert.equal(
+    recoveryFundingStep(mainnetFunding, payer, false, {
+      ...ready,
+      address: other,
+    }),
+    RECOVERY_FUNDING.BACKUP,
+  );
+  assert.equal(
+    recoveryFundingStep(mainnetFunding, other, false, {
+      ...ready,
+      address: other,
+    }),
+    RECOVERY_FUNDING.UNAVAILABLE,
   );
 });

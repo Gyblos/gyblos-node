@@ -16,8 +16,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { NETWORK_LABELS } from '../network-model';
-import { recordNetwork } from '../network/model';
+import { networkLabel } from '../network-view';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -46,9 +45,7 @@ export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
-  return funding
-    ? 'Add funds · ' + NETWORK_LABELS[recordNetwork(funding.network)]
-    : 'Add funds';
+  return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
 }
 export function pilotFunding(balanceAtomic: string) {
   const cap = BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC);

@@ -46,7 +46,7 @@ or extend a shared component (in `PreviewKit` for proposals) and add its row her
 in the same change. Agents load this through the
 [`gyblos-desktop-ui` skill](../../../.agents/skills/gyblos-desktop-ui/SKILL.md).
 
-This table governs the mockup. The preview and desktop share the shipped `Notice`, `AddBuyerFunds` and `SellerRecovery` components. `CodeBlock`, `DetailSummary`, `Tag`,
+This table governs the mockup. The preview and desktop share the shipped `Notice`, `AddFundsBody` and `SellerRecovery` components. `CodeBlock`, `DetailSummary`, `Tag`,
 `statusTone`, `FilterChips`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
 `Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,

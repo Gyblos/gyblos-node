@@ -1,8 +1,7 @@
 import { Wallet } from '@phosphor-icons/react';
 
 import { fundingAmount, type BuyerFunding } from '../funding/model';
-import { NETWORK_LABELS } from '../network-model';
-import { recordNetwork } from '../network/model';
+import { networkLabel } from '../network-view';
 import { x402Amount } from '../x402-model';
 import { InlineSpinner } from './UI';
 import type { X402View } from './useX402';
@@ -19,7 +18,7 @@ export function ComposerFunding({
   funding: BuyerFunding | null;
 }) {
   const { policy, summary, error } = buyer.state;
-  const network = funding && NETWORK_LABELS[recordNetwork(funding.network)];
+  const network = funding && networkLabel(funding.network);
   const matchingBudget =
     !!policy && summary.policy?.policyId === policy.policyId;
   return (

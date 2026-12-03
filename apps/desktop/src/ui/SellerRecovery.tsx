@@ -12,7 +12,9 @@ import {
   type RecoveryChannel,
 } from '../recovery-model';
 import {
+  RECOVERY_FUNDING,
   RECOVERY_VIEW,
+  recoveryFundingStep,
   recoveryGraceMinutes,
   recoveryNotice,
   recoveryRowLine,
@@ -20,7 +22,6 @@ import {
   recoveryStartable,
   recoveryView,
 } from '../recovery-view';
-import { fundingAllowed } from '../wallet/model';
 import { BackupBeforeFunding, BuyerFundingAddress } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
@@ -235,7 +236,7 @@ function SolNeeded({
   payer?: string;
 }) {
   const { funding, loading } = useBuyerFunding(payer);
-  const wallet = useDesktopWallet();
+  const step = recoveryFundingStep(funding, payer, loading, useDesktopWallet());
   const sol =
     funding?.network === MAINNET ? 'real SOL on Solana mainnet' : 'devnet SOL';
   return (
@@ -252,14 +253,13 @@ function SolNeeded({
             '.') +
           (funding ? ' Send a little ' + sol + ' to this wallet first.' : '')}
       </Notice>
-      {!funding ? (
-        <p>
-          {loading ? 'Checking the buyer wallet…' : 'Buyer wallet unavailable.'}
-        </p>
-      ) : fundingAllowed(wallet, funding.payer) ? (
+      {step === RECOVERY_FUNDING.LOADING && <p>Checking the buyer wallet…</p>}
+      {step === RECOVERY_FUNDING.UNAVAILABLE && (
+        <p>Buyer wallet unavailable.</p>
+      )}
+      {step === RECOVERY_FUNDING.BACKUP && <BackupBeforeFunding />}
+      {step === RECOVERY_FUNDING.ADDRESS && funding && (
         <BuyerFundingAddress funding={funding} />
-      ) : (
-        <BackupBeforeFunding />
       )}
     </>
   );

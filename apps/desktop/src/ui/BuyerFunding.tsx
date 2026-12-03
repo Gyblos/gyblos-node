@@ -58,10 +58,7 @@ export function BackupBeforeFunding() {
   );
 }
 
-export function AddBuyerFunds({ payer }: { payer?: string }) {
-  return <FundsBody {...useBuyerFunding(payer)} />;
-}
-function FundsBody({
+export function AddFundsBody({
   funding,
   loading,
   refresh,
@@ -132,7 +129,7 @@ export function AddFundsDialog({
       description={description}
       close={close}
     >
-      <FundsBody {...state} />
+      <AddFundsBody {...state} />
     </Modal>
   );
 }

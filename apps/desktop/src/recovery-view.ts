@@ -1,13 +1,14 @@
 import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 
 import { RESPONSE_METRICS } from './constants';
-import { fundingAmount } from './funding/model';
+import { fundingAmount, type BuyerFunding } from './funding/model';
 import {
   RECOVERY_STATE,
   recoveryMinutesLeft,
   recoverySolShortfall,
   type RecoveryChannel,
 } from './recovery-model';
+import { fundingAllowed, type WalletSummary } from './wallet/model';
 
 export const RECOVERY_VIEW = {
   ...RECOVERY_STATE,
@@ -15,6 +16,12 @@ export const RECOVERY_VIEW = {
 } as const;
 export type RecoveryView = (typeof RECOVERY_VIEW)[keyof typeof RECOVERY_VIEW];
 
+export const RECOVERY_FUNDING = {
+  LOADING: 'loading',
+  UNAVAILABLE: 'unavailable',
+  BACKUP: 'backup',
+  ADDRESS: 'address',
+} as const;
 export const RECOVERY_ERRORS = {
   START_FAILED: 'Could not start recovery. Check its status and try again.',
   NOT_STARTED: 'Recovery did not start. Try again in a moment.',
@@ -41,16 +48,24 @@ export function recoverySolNeeded(channel: RecoveryChannel) {
     ? recoverySolShortfall(channel)
     : '0';
 }
+export function recoveryFundingStep(
+  funding: BuyerFunding | null,
+  payer: string | undefined,
+  loading: boolean,
+  wallet: WalletSummary,
+) {
+  if (!funding || funding.payer !== payer)
+    return loading ? RECOVERY_FUNDING.LOADING : RECOVERY_FUNDING.UNAVAILABLE;
+  return fundingAllowed(wallet, funding.payer)
+    ? RECOVERY_FUNDING.ADDRESS
+    : RECOVERY_FUNDING.BACKUP;
+}
 export function recoveryPolling(channels: readonly RecoveryChannel[]) {
   return channels.some(
     (channel) =>
       channel.state === RECOVERY_STATE.WAITING ||
       recoverySolNeeded(channel) !== '0',
   );
-}
-export function recoveryStarted(channel: RecoveryChannel) {
-  const view = recoveryView(channel);
-  return view === RECOVERY_VIEW.WAITING || view === RECOVERY_VIEW.DONE;
 }
 export function recoveryStartable(channel: RecoveryChannel, now: number) {
   const view = recoveryView(channel);

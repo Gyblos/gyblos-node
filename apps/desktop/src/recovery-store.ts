@@ -1,12 +1,11 @@
 import { parseRecoveryChannels, type RecoveryChannel } from './recovery-model';
-import { RECOVERY_ERRORS, recoveryStarted } from './recovery-view';
+import { RECOVERY_ERRORS, RECOVERY_VIEW, recoveryView } from './recovery-view';
 
-export interface RecoverySnapshot {
+interface RecoverySnapshot {
   channels: readonly RecoveryChannel[];
   busy: string | null;
   errors: Readonly<Partial<Record<string, string>>>;
 }
-export type RecoveryStore = ReturnType<typeof createRecoveryStore>;
 
 export function createRecoveryStore(bridge: Window['desktopRecovery']) {
   const listeners = new Set<() => void>();
@@ -54,9 +53,9 @@ export function createRecoveryStore(bridge: Window['desktopRecovery']) {
           channelId,
           !updated
             ? RECOVERY_ERRORS.START_FAILED
-            : recoveryStarted(updated)
-              ? undefined
-              : RECOVERY_ERRORS.NOT_STARTED,
+            : recoveryView(updated) === RECOVERY_VIEW.GONE
+              ? RECOVERY_ERRORS.NOT_STARTED
+              : undefined,
         ),
       });
     },

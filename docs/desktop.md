@@ -176,7 +176,7 @@ the `window.desktopNetwork` bridge (`network-model.ts`), held by one
 `DesktopNetworkProvider` store per renderer, and reloads the renderer after a
 successful switch. Both networks are always shown: neither is selected until the
 bridge answers, the switch is disabled while a change is pending, and without
-the bridge the other network is disabled with an "… is unavailable" title. Arrow
+the bridge both networks are disabled with an "… is unavailable" title. Arrow
 keys move focus; Space or Enter selects. Network labels (system status, the
 composer, the chat budget) come from the selected network or the policy's
 network. **Add funds** takes its title and copy from the host's funding
@@ -214,8 +214,8 @@ mainnet USDC mints are labelled USDC; other assets show atomic units.
 - The budget covers desktop Chat only, not other clients or agents that use the
   same buyer or wallet.
 - Receipts are recorded only after the buyer's chain verification. Their
-  abbreviated signatures open the fixed Solana devnet explorer through a
-  main-frame host action; the renderer cannot supply an explorer URL.
+  abbreviated signatures open the Solana explorer for the selected network
+  through a main-frame host action; the renderer cannot supply an explorer URL.
 
 ## Local history
 
@@ -255,10 +255,10 @@ content is not encrypted.
 
 Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
-prices in devnet USDC per million tokens. Choose a seller and confirm the
-displayed channel terms. The buyer verifies the seller and quote before sending
-the first paid message. An expired listing or a changed price requires a fresh
-selection.
+prices in the selected network's USDC per million tokens. Choose a seller and
+confirm the displayed channel terms. The buyer verifies the seller and quote
+before sending the first paid message. An expired listing or a changed price
+requires a fresh selection.
 
 A zero maximum per response blocks paid chat. Raise `request.maxAtomic` in the
 buyer profile and restart the buyer. If you set a chat budget in Payments, its

@@ -11,7 +11,7 @@ import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/fund
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
-import { AddBuyerFunds } from './BuyerFunding';
+import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
@@ -26,6 +26,7 @@ import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
 import { Button, IconButton, MenuItem, SearchField } from './UI';
+import { useBuyerFunding } from './useBuyerFunding';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 export { statusTone, TONE } from './status-tone';
@@ -690,11 +691,12 @@ export function PreviewComposerTab({
 export function PreviewFundsDialog({ host, description, refreshFunding }: { host: FundsHost; description?: string; refreshFunding?(): void }) {
   const open = useSyncExternalStore(subscribeFunds, () => fundsState().open && (fundsState().host ?? FUNDS_HOST.CHAT) === host);
   const network = usePreviewNetwork();
+  const funding = useBuyerFunding(undefined, undefined, open);
   return (
     <MotionPresence>
       {open && (
         <Modal title={'Add funds · ' + network} description={description} close={() => updateFunds({ open: false })}>
-          <AddBuyerFunds />
+          <AddFundsBody {...funding} />
           <Button className="wide" onClick={() => {
             updateFunds({ atomic: PREVIEW_FUNDING.READY_ATOMIC, open: false });
             refreshFunding?.();

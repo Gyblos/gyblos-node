@@ -56,8 +56,8 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 1. En la app, abre **Connections**. Si te pide conectar tu comprador, elige **Open Usage & payments** y
    arráncalo ahí.
 2. Elige **Create your first API key** o **New API key**, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
-   límite es el total que puede gastar esta key, en USDC de devnet. Nunca se reinicia y no se puede
-   subir después. Un límite de `0` permite solo modelos gratis.
+   límite es el total que puede gastar esta key, en USDC de la red elegida: USDC de prueba en Testnet y USDC
+   real en Mainnet. Nunca se reinicia y no se puede subir después. Un límite de `0` permite solo modelos gratis.
 3. Elige **Copy API key** y **Copy Base URL**. La app mantiene la key oculta en pantalla; pégala
    directamente en tu herramienta.
 
@@ -196,7 +196,7 @@ console.log(message.content[0].text);
 | OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                          |
 | `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                   |
 | Ofertas gratis                                                            | Sí                                                            |
-| Ofertas con precio (USDC de devnet)                                       | Sí, dentro del límite de gasto de la key                      |
+| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                      |
 | Herramientas (function calling), ambos formatos, completas y en streaming | Sí, en ofertas gratis; consulta [Herramientas](#herramientas) |
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
