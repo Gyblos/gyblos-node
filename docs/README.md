@@ -36,6 +36,8 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
+- [Sharing a buyer with trusted people](buyer-sharing-interim.md): the interim
+  private-network procedure, with one delegated key per person.
 - [PayPal Sandbox prototype](paypal-sandbox.md): a local single-seller prototype
   with simulated payments.
 
@@ -91,6 +93,14 @@ is [apps/docs](../apps/docs/README.md).
   a seller serves the model it declares.
 - [Tunnel providers for the buyer gateway](buyer-gateway-tunnels.md): ngrok
   licensing, streaming through tunnels, and the options for a public address.
+- [Buyer sharing capacity](buyer-sharing-capacity.md): how much sharing one
+  buyer can carry, the invariants scaling must keep, and proposed buyer changes.
+- [Buyer key evolution](buyer-key-evolution.md): a least-privilege provisioning
+  credential, expiry, self-service reads, budget periods and rotation.
+- [Custody models for shared buyers](buyer-sharing-custody.md): who pays when a
+  buyer is shared, and why Gyblos stays non-custodial.
+- [Buyer gateway administration](buyer-gateway-admin.md): where administration
+  lives per deployment, content-free abuse evidence and one-time setup links.
 
 ## Lab
 
