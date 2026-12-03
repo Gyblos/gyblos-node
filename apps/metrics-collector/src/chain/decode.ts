@@ -2,7 +2,6 @@
 // instruction of the payment-channels program with its accounts and arguments, the voucher cumulative
 // amount a settle carries in its preceding Ed25519 instruction, the memos, and the net token change per
 // owner and mint. The answer is unknown input, checked here; a wrong shape throws ChainShapeError.
-import { CHANNEL_PROGRAM } from '@gyblos/config/network';
 
 import {
   CHAIN_ACCOUNTS,
@@ -267,7 +266,10 @@ function tokenDeltas(meta: Record<string, unknown>): TokenDelta[] {
 // Program instructions in order. The voucher a settle uses is the Ed25519 instruction immediately
 // before it (the program reads instruction index - 1). An instruction this decoder cannot read is
 // counted, never guessed and never fatal: a successful transaction already passed the program.
-function programInstructions(message: Record<string, unknown>) {
+function programInstructions(
+  message: Record<string, unknown>,
+  program: string,
+) {
   const instructions: ChainInstruction[] = [];
   const memos: string[] = [];
   let undecodable = 0;
@@ -288,7 +290,7 @@ function programInstructions(message: Record<string, unknown>) {
     const data = base58Decode(instruction.data);
     if (programId === CHAIN_PROGRAMS.ED25519)
       voucher = { index, value: voucherOf(data) };
-    if (programId !== CHANNEL_PROGRAM) continue;
+    if (programId !== program) continue;
     try {
       const accounts = list(instruction.accounts, 'accounts').map((key) =>
         text(key, 'account'),
@@ -305,7 +307,10 @@ function programInstructions(message: Record<string, unknown>) {
   return { instructions, memos, undecodable };
 }
 
-export function decodeTransaction(value: unknown): ChainTransaction {
+export function decodeTransaction(
+  value: unknown,
+  program: string,
+): ChainTransaction {
   const tx = record(value, 'transaction');
   const meta = record(tx.meta, 'meta');
   const transaction = record(tx.transaction, 'transaction.transaction');
@@ -318,7 +323,7 @@ export function decodeTransaction(value: unknown): ChainTransaction {
   const failed = meta.err !== null && meta.err !== undefined;
   const { instructions, memos, undecodable } = failed
     ? { instructions: [], memos: [], undecodable: 0 }
-    : programInstructions(message);
+    : programInstructions(message, program);
   const blockTime = nullable(tx.blockTime, (present) =>
     boundedNum(present, 'blockTime', 0, CHAIN_INDEX.maxBlockTimeSec),
   );

@@ -11,7 +11,7 @@ import type { NetworkStats } from '@gyblos/metrics-collector/stats';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -34,8 +34,9 @@ const hidden = { buyers: null, withheld: true };
 
 function collector(database: ReturnType<typeof createCollectorD1>) {
   return createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
@@ -66,7 +67,7 @@ void test('buyer totals count all time and new in the range, free and paid apart
   for (let index = MIN; index < 2 * MIN; index++)
     insertReceipt(database, { buyer: buyer(index) });
   insertReceipt(database, { paid: true, payer: 'Wallet', buyer: buyer(0) });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database);
 
   assert.deepEqual(await totals(app, DAY, DAY), {
@@ -89,7 +90,7 @@ void test('buyer counts below the minimum are withheld, zero included', async ()
       payer: `Wallet${index}`,
       buyer: buyer(100 + index),
     });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database);
 
   assert.deepEqual(await totals(app, DAY, DAY), {
@@ -116,7 +117,7 @@ void test('paid buyers are wallets and free buyers NodeIds, each counted once', 
     });
     insertReceipt(database, { buyer: buyer(index % MIN) });
   }
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
 
   assert.deepEqual(await totals(collector(database), DAY, DAY), {
     free: { allTime: shown(MIN), newInRange: shown(MIN) },
@@ -130,7 +131,7 @@ void test('buyers first seen today wait until the UTC day closes', async () => {
     insertReceipt(database, { buyer: buyer(index) });
   for (let index = MIN; index < 2 * MIN; index++)
     insertReceipt(database, { buyer: buyer(index), receivedAt: NOW - HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database);
 
   assert.deepEqual(await totals(app, DAY, TODAY), {

@@ -11,6 +11,7 @@ import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
 import { CHAIN_INSTRUCTIONS as K } from '@gyblos/metrics-collector/constants';
 import type { ChainStats } from '@gyblos/metrics-collector/stats-chain';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import { endpoints, fakeChainRpc } from './support/metrics-collector-chain';
 import {
   channel,
@@ -131,8 +132,9 @@ void test('the devnet lifecycle payout splits add up to the daily chain stats', 
     database,
     endpoints(fakeChainRpc(lifecycle(DEVNET_USDC)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  await runAggregation(database, 2000);
+  await runAggregation(database, 2000, DEVNET_CHAIN);
   const { app } = collector(database);
   const { body } = await get(app);
   const stats = (await (
@@ -189,7 +191,7 @@ function recipients(
     );
 }
 async function dayTotals(database: ReturnType<typeof createCollectorD1>) {
-  await runAggregation(database, AT + 10 * 86_400_000);
+  await runAggregation(database, AT + 10 * 86_400_000, DEVNET_CHAIN);
   const { app } = collector(database);
   const stats = (await (
     await app.request(`${ORIGIN}/v1/stats/chain?from=2026-11-10&to=2026-11-10`)
@@ -279,7 +281,7 @@ void test('a refund to the payer named on the payout itself counts when the open
   delta(database, sig('Pay'), SELLER, '960');
   delta(database, sig('Pay'), DEVNET_GYBLOS_TREASURY, '40');
   delta(database, sig('Pay'), BUYER, '999000');
-  await runAggregation(database, AT + 10 * 86_400_000);
+  await runAggregation(database, AT + 10 * 86_400_000, DEVNET_CHAIN);
   const { app } = collector(database);
   const stats = (await (
     await app.request(`${ORIGIN}/v1/stats/chain?from=2026-11-10&to=2026-11-10`)

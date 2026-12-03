@@ -23,7 +23,7 @@ import {
   type TelemetryEvent,
 } from '@gyblos/protocol/telemetry';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import { receiptSigner } from './support/receipt-fixture';
 
 const NOW = 1_800_000_000_000;
@@ -64,6 +64,7 @@ function refused(buyerNodeId: string): TelemetryEvent {
 function collector() {
   const memory = createMemoryStorage();
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: memory.storage,
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
