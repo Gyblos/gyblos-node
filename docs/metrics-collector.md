@@ -33,8 +33,9 @@ of `COLLECTOR_CHAINS` in `apps/metrics-collector/src/constants.ts` (selected by
 hash every RPC endpoint must answer, the public RPC, the USDC mint amounts
 count, the channel program and the Gyblos fee treasury, plus the program's own
 treasury. Any other value fails closed: every route answers
-`503 COLLECTOR_UNAVAILABLE`, and each scheduled run logs
-`COLLECTOR_NETWORK_INVALID` (never the value) and does nothing else.
+`503 COLLECTOR_UNAVAILABLE`, and the scheduled run does nothing else. The Worker
+logs `COLLECTOR_NETWORK_INVALID` (never the value) when it sets up the app for
+its first request and on each scheduled run.
 
 | Deployment | Worker                     | D1 database                | Host                           |
 | ---------- | -------------------------- | -------------------------- | ------------------------------ |
