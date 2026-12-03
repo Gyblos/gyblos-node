@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import type { BuyerFunding } from '../funding/model';
@@ -32,6 +32,7 @@ export { statusTone, TONE } from './status-tone';
 export type { Tone } from './status-tone';
 export { comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
+export { PREVIEW_MODE };
 
 export function Tag({ tone = TONE.NEUTRAL, dot = false, pill = false, children }: { tone?: Tone; dot?: boolean; pill?: boolean; children: ReactNode }) {
   return (
@@ -103,6 +104,43 @@ export function SegmentedBar({ label, total, segments, format }: {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+export type SegmentedOption<T extends string> = { value: T; label: string };
+export function SegmentedControl<T extends string>({ label, options, value, onChange, className }: {
+  label: string;
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange(value: T): void;
+  className?: string;
+}) {
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = options.findIndex((option) => option.value === value);
+    const next = options[(index + step + options.length) % options.length];
+    if (!next) return;
+    onChange(next.value);
+    event.currentTarget.querySelector<HTMLButtonElement>('[data-value="' + next.value + '"]')?.focus();
+  };
+  return (
+    <div className={'pk-segmented-control' + (className ? ' ' + className : '')} role="radiogroup" aria-label={label} onKeyDown={move}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          data-value={option.value}
+          aria-checked={option.value === value}
+          tabIndex={option.value === value ? 0 : -1}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -347,6 +385,18 @@ export function PreviewKitShowcase() {
           ]}
         />
       </Panel>
+      <Panel title="Segmented control">
+        <SegmentedControl
+          label="Example segmented control"
+          value="one"
+          onChange={() => undefined}
+          options={[
+            { value: 'one', label: 'One' },
+            { value: 'two', label: 'Two' },
+            { value: 'three', label: 'Three' },
+          ]}
+        />
+      </Panel>
     </div>
   );
 }
@@ -449,7 +499,7 @@ export function previewSetting<K extends keyof PreviewSettings>(key: K) {
   return settingsState()[key];
 }
 
-export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update' } as const;
+export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update', MODE: 'preview:mode' } as const;
 export const PREVIEW_NETWORKS = [
   PREVIEW_NETWORK.TESTNET,
   PREVIEW_NETWORK.MAINNET,
@@ -574,6 +624,45 @@ export function PreviewStatusBar({ status, version }: { status: ReactNode; versi
     </>
   );
 }
+function subscribeMode(listener: () => void) {
+  window.addEventListener(PREVIEW_EVENT.MODE, listener);
+  window.addEventListener('popstate', listener);
+  return () => {
+    window.removeEventListener(PREVIEW_EVENT.MODE, listener);
+    window.removeEventListener('popstate', listener);
+  };
+}
+function readPreviewMode(): PreviewMode {
+  return new URLSearchParams(location.search).get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ? PREVIEW_MODE.CREW : PREVIEW_MODE.SOLO;
+}
+export function usePreviewMode(): PreviewMode {
+  return useSyncExternalStore(subscribeMode, readPreviewMode);
+}
+export function setPreviewMode(mode: PreviewMode) {
+  const params = new URLSearchParams(location.search);
+  if (mode === PREVIEW_MODE.CREW) params.set(PREVIEW_QUERY.MODE, PREVIEW_MODE.CREW);
+  else params.delete(PREVIEW_QUERY.MODE);
+  const search = params.toString();
+  history.replaceState(null, '', location.pathname + (search ? '?' + search : ''));
+  window.dispatchEvent(new Event(PREVIEW_EVENT.MODE));
+  window.previewNavigate?.(mode === PREVIEW_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+}
+export function PreviewModeSwitch() {
+  const mode = usePreviewMode();
+  return (
+    <SegmentedControl
+      label="App mode"
+      className="pk-mode-switch"
+      value={mode}
+      onChange={setPreviewMode}
+      options={[
+        { value: PREVIEW_MODE.SOLO, label: 'Solo' },
+        { value: PREVIEW_MODE.CREW, label: 'Crew' },
+      ]}
+    />
+  );
+}
+
 export type PreviewNetworkName = (typeof PREVIEW_NETWORKS)[number];
 
 function subscribeNetwork(listener: () => void) {

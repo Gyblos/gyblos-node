@@ -529,3 +529,70 @@ html .app.desktop-frame .pk-toast svg {
     animation: none;
   }
 }
+
+/* Segmented mode switch: shell-level control, scales to further segments. */
+.desktop-frame .pk-segmented-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+html .app.desktop-frame .pk-segmented-control button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 24px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+html .app.desktop-frame .pk-segmented-control button:hover {
+  color: var(--ink);
+}
+html .app.desktop-frame .pk-segmented-control button[aria-checked='true'] {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+html .app.desktop-frame .pk-segmented-control button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.desktop-frame .pk-mode-switch {
+  flex: none;
+}
+
+/* Crew mode page. */
+.desktop-frame .preview-crew-page {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.preview-crew-onboarding {
+  display: grid;
+  gap: 10px;
+  max-width: 640px;
+}
+.preview-crew-onboarding p {
+  margin: 0;
+}
+.preview-crew-onboarding ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}

@@ -47,7 +47,7 @@ in the same change. Agents load this through the
 [`gyblos-desktop-ui` skill](../../../.agents/skills/gyblos-desktop-ui/SKILL.md).
 
 This table governs the mockup. The preview and desktop share the shipped `Notice` component. `CodeBlock`, `DetailSummary`, `Tag`,
-`statusTone`, `FilterChips`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
+`statusTone`, `FilterChips`, `SegmentedControl`, `PreviewModeSwitch`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
 `Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
@@ -66,6 +66,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Chat model menu funds action      | compact footer actions in the model picker; the composer tab owns the balance                                                                                                                      | duplicated balance rows in pickers                     |
 | Pick one value from a list        | `Dropdown` + `MenuItem role="menuitemradio"`                                                                                                                                                       | native `<select>`                                      |
 | Pick among 2-5 visible options    | `FilterChips` (counts) or `ChoiceCard` (`./UI`)                                                                                                                                                    | ad-hoc pill rows                                       |
+| Switch the shell between modes    | `SegmentedControl` (`PreviewModeSwitch` in the top bar)                                                                                                                                            | one-off toggle groups, tabs                            |
 | Turn a global setting on or off   | `Switch` in a settings row                                                                                                                                                                         | checkbox or custom toggle                              |
 | Text field, label, help, error    | `FormField` + `FormInput` (`./Form`)                                                                                                                                                               | bare `<input>` and `<label>`                           |
 | Add funds dialog                  | `PreviewFundsDialog` with a `FUNDS_HOST`, opened by `openPreviewFunds(host)`; faucet on Testnet only                                                                                               | per-view Add funds modals                              |
@@ -98,6 +99,9 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - `SegmentedBar`: one bar split by source with a text legend (the legend carries
   the values for assistive technology).
 - `FilterChips`: single-choice filter with counts; one Tab stop, arrow keys move.
+- `SegmentedControl`: one-of-N mode or view switch in a single pill track; one
+  Tab stop, arrow keys move, and further segments join without layout changes.
+  `PreviewModeSwitch` uses it for the Solo/Crew shell modes.
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,
