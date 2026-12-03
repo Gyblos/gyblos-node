@@ -24,10 +24,10 @@ owned by the [protocol specification](../packages/protocol/SPEC.md).
    seller's 500 ms budget, instead of with `RECEIPT_NOT_FOUND`.
 3. **Upload.** In release builds, each role's uploader sends its pending
    receipts in signed batches to the metrics collector at
-   `https://collector.gyblos.com/v1`. A seller uploads to its Solana network's
+   `https://collector.gyblos.com/v1`. Each role uploads to its Solana network's
    collector (`COLLECTOR_URLS` in `@gyblos/config/collector`), so a mainnet
-   seller uses `https://collector-mainnet.gyblos.com/v1`; the buyer uses the
-   devnet collector.
+   seller or buyer uses `https://collector-mainnet.gyblos.com/v1`. A role whose
+   network is not a known Solana network uploads nothing.
 4. **Classify.** The metrics collector verifies both signatures and counts each
    receipt as bilateral, disputed or seller-only, and free or paid. It never
    publishes individual receipts.

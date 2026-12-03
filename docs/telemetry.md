@@ -25,9 +25,9 @@ on:
 Release builds of the seller node, the buyer CLI and the desktop app upload
 telemetry events, called observations, to the
 [metrics collector](metrics-collector.md) at `collector.gyblos.com` (a mainnet
-seller uses `collector-mainnet.gyblos.com`). This is on by default and does not
-depend on the local file setting. To turn it off, set this variable before you
-start the seller or buyer:
+seller or buyer uses `collector-mainnet.gyblos.com`). This is on by default and
+does not depend on the local file setting. To turn it off, set this variable
+before you start the seller or buyer:
 
 ```sh
 GYBLOS_OBSERVATIONS=off
