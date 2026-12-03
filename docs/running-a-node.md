@@ -2,7 +2,8 @@
 
 This is the engineering and self-hosting reference for running a seller node or
 a local buyer from a source checkout, and for how the installers and release
-packages work. Everything here runs on Solana devnet.
+packages work. Devnet is the default; sections name mainnet where behavior or
+setup differs.
 
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
@@ -150,18 +151,19 @@ leaves the moved config and the original backup for manual recovery.
 
 `pnpm node:setup --role <buyer|seller> --mint <mint>` creates the role
 directory, `role.json`, the Iroh node key (`node.key`) and the role's Solana
-keys with private permissions. Product roles use devnet USDC as the mint:
+keys with private permissions. The devnet USDC mint is:
 
 ```text
 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; `install.sh` and
-`pnpm buyer:init` use the same value. Setup never overwrites existing keys. An
-existing role with a different role or mint stops with an error; a different
-mint needs its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` (default
-`https://api.devnet.solana.com`) as the role's `rpcUrl` when it creates the
-role.
+This is `DEVNET_USDC` in `packages/config/src/network.ts`; `install.sh` uses the
+same value, and `pnpm buyer:init` uses it unless `--network mainnet`. Setup
+never overwrites existing keys. An existing role with a different role or mint
+stops with an error; a different mint needs its own `GYBLOS_HOME`. Setup records
+`GYBLOS_RPC_URL` as the role's `rpcUrl` when one is set; otherwise the default
+RPC follows the mint: mainnet USDC uses the mainnet RPC and other mints use the
+devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any

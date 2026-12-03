@@ -481,7 +481,9 @@ from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
 `devnet`. Devnet is the default for buyers and the desktop app;
 `gyblos buyer init --network mainnet` and the desktop network switch select
-mainnet. `gyblos setup` still defaults a new role's RPC to devnet.
+mainnet. `gyblos setup` takes a new role's default RPC from its mint: devnet
+USDC gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL`
+overrides it).
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -629,14 +631,14 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `tokenizer` | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
 | `engine[N]` | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `relays`    | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
-| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves devnet and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                                |
+| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
 | `clock`     | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
-devnet SOL if the token accounts are ready or missing. That code fails the check
-only when the balance is zero and startup must create token accounts. This
-warning threshold is not a cost estimate. If the balance read fails, the
-token-account verdict is unchanged.
+SOL on the seller's network if the token accounts are ready or missing. That
+code fails the check only when the balance is zero and startup must create token
+accounts. This warning threshold is not a cost estimate. If the balance read
+fails, the token-account verdict is unchanged.
 
 It then prints the seller's public **NodeId, owner and fee payer** addresses
 from `role.json`, and the effective [seller limits](#seller-limits). The exit

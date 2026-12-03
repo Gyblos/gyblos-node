@@ -404,4 +404,63 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
   );
   assert.ok(sessions.includes('mainnet pilot'));
   assert.ok(sessions.includes('at most 1 USDC per channel'));
+
+  assert.ok(
+    configuration.includes(
+      "`gyblos setup` takes a new role's default RPC from its mint: devnet USDC gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL` overrides it).",
+    ),
+  );
+  assert.ok(!configuration.includes("the role's RPC serves devnet"));
+  assert.ok(
+    configuration.includes("the role's RPC serves the seller's network"),
+  );
+  assert.ok(!configuration.includes('below 0.01 devnet SOL'));
+
+  const running = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
+  assert.ok(!running.includes('Everything here runs on Solana devnet.'));
+  assert.ok(
+    running.includes(
+      'Devnet is the default; sections name mainnet where behavior or setup differs.',
+    ),
+  );
+  assert.ok(!running.includes('Product roles use devnet USDC as the mint'));
+  assert.ok(
+    running.includes(
+      'otherwise the default RPC follows the mint: mainnet USDC uses the mainnet RPC and other mints use the devnet RPC',
+    ),
+  );
+
+  const beta = (
+    await readFile(join(CONTENT, 'getting-started/beta.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  const betaEs = (
+    await readFile(join(CONTENT, 'getting-started/beta.es.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.ok(
+    beta.includes(
+      'Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`]',
+    ),
+  );
+  assert.ok(
+    betaEs.includes(
+      'Los compradores eligen **Mainnet** en la app de escritorio o usan [`gyblos buyer init --network mainnet`]',
+    ),
+  );
+
+  const privacy = (
+    await readFile(join(CONTENT, 'reference/data-and-privacy.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  const privacyEs = (
+    await readFile(join(CONTENT, 'reference/data-and-privacy.es.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.ok(
+    privacy.includes(
+      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a pilot seller) they are public mainnet transactions that move real USDC and SOL.",
+    ),
+  );
+  assert.ok(
+    privacyEs.includes(
+      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor del piloto) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
+    ),
+  );
 });
