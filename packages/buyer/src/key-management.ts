@@ -12,6 +12,7 @@ import {
   BUYER_KEY_CODES,
   BuyerApiKeyError,
   parseBuyerApiKeysReply,
+  type BuyerApiKeyCommand,
   type BuyerApiKeysSnapshot,
   type BuyerKeyCode,
 } from '@gyblos/protocol/buyer-api-keys';
@@ -158,7 +159,7 @@ async function policy(local: Context) {
 
 async function change(
   options: BuyerKeyOperationOptions,
-  command: Record<string, string>,
+  command: BuyerApiKeyCommand,
 ) {
   const local = await context(options);
   const current = await policy(local);

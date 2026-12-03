@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import {
   BUYER_COMMANDS,
   BUYER_KEY_OPERATION_CODES,
+  type BuyerKeyOperationCode,
 } from '@gyblos/buyer/constants';
 import {
   BuyerKeyOperationError,
@@ -17,6 +18,7 @@ import {
   BUYER_API_KEYS,
   BUYER_KEY_CODES,
   BuyerApiKeyError,
+  type BuyerKeyCode,
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { EXIT } from './constants';
@@ -42,7 +44,12 @@ function machine(out: Output, value: unknown) {
   out.write(JSON.stringify(value) + '\n');
 }
 
-function failure(io: BuyerKeysIo, json: boolean, code: string, usage = false) {
+function failure(
+  io: BuyerKeysIo,
+  json: boolean,
+  code: BuyerKeyCode | BuyerKeyOperationCode,
+  usage = false,
+) {
   if (json) machine(io.out, { ok: false, code });
   else if (usage) io.err.write(USAGE);
   else io.err.write(`Buyer keys failed: ${code}\n`);
