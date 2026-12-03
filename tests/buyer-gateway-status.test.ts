@@ -639,3 +639,70 @@ void test(
     }
   },
 );
+
+void test(
+  'terminal upstream failures count as gateway refusals for a proven key',
+  { timeout: 15_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-relay-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+      timing: { backstopMs: 200 },
+    });
+    const key = 'gyb_' + 'R'.repeat(43);
+    const prefix = crypto
+      .createHash('sha256')
+      .update(key)
+      .digest('hex')
+      .slice(0, 12);
+    upstream.setHandler((_request, response) => {
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ object: 'list', data: [] }));
+    });
+    t.after(async () => {
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const headers = {
+      'x-api-key': key,
+      'content-type': 'application/json',
+    };
+    assert.equal(
+      (await fetch(gateway.url + '/v1/models', { headers })).status,
+      200,
+    );
+    upstream.setHandler((request) => {
+      request.socket.destroy();
+    });
+    const reset = await fetch(gateway.url + '/v1/responses', {
+      method: 'POST',
+      headers,
+      body: '{}',
+    });
+    assert.match(await reset.text(), /GATEWAY_UPSTREAM_FAILED/);
+    upstream.setHandler(() => {});
+    const timeout = await fetch(gateway.url + '/v1/responses', {
+      method: 'POST',
+      headers,
+      body: '{}',
+    });
+    assert.match(await timeout.text(), /GATEWAY_UPSTREAM_TIMEOUT/);
+    const deadline = performance.now() + 5_000;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      const row = status.running === true ? status.keys?.[prefix] : undefined;
+      if (row) {
+        assert.equal(row.gatewayRefusals, 2);
+        break;
+      }
+      assert.ok(performance.now() < deadline, 'missing relay refusal evidence');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  },
+);
