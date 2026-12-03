@@ -20,10 +20,11 @@ import {
   explorerTxUrl,
   mainnetOpen,
   NETWORKS,
+  networkSwitchPath,
   refreshedNetworks,
   requestedNetwork,
 } from '@gyblos/explorer/config';
-import { DISCOVERY, NETWORK } from '@gyblos/explorer/constants';
+import { DISCOVERY, NETWORK, PAGES } from '@gyblos/explorer/constants';
 import {
   loadSnapshot,
   refreshDiscovery,
@@ -213,4 +214,19 @@ void test('mainnet reads go to the mainnet collector and index, and keep only ma
     history.series.map((series) => series.contextTokens),
     [1024],
   );
+});
+
+void test('a network switch on a transaction, seller or model page goes to its list; other pages stay', () => {
+  assert.equal(networkSwitchPath('/transactions/abc'), PAGES.transactions);
+  assert.equal(networkSwitchPath('/sellers/node'), PAGES.sellers);
+  assert.equal(networkSwitchPath('/models/model-slug'), PAGES.models);
+  for (const path of [
+    PAGES.network,
+    PAGES.transactions,
+    PAGES.sellers,
+    PAGES.models,
+    PAGES.stats,
+    '/addresses/address',
+  ])
+    assert.equal(networkSwitchPath(path), null, path);
 });
