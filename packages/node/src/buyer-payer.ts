@@ -95,6 +95,7 @@ async function unusedKeyLedger(
   if (
     scope.payer !== current ||
     state.pending.length ||
+    state.retired.spentAtomic !== '0' ||
     state.keys.some((key) => key.spentAtomic !== '0')
   )
     throw new NodeError(NODE_ERROR_CODES.BUYER_PAYMENT_KEY_INVALID);

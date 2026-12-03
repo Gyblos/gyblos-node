@@ -304,7 +304,8 @@ function spendingBySource(
       ? snapshot
       : null;
   const keySpent = keys
-    ? keys.keys.reduce((sum, entry) => sum + BigInt(entry.spentAtomic), 0n)
+    ? keys.keys.reduce((sum, entry) => sum + BigInt(entry.spentAtomic), 0n) +
+      BigInt(keys.retired?.spentAtomic ?? '0')
     : null;
   const total = chat !== null && keySpent !== null ? chat + keySpent : null;
   const segments: Segment[] = [
@@ -327,10 +328,10 @@ function spendingBySource(
     }),
   );
   const revoked =
-    keys?.keys.reduce(
+    (keys?.keys.reduce(
       (sum, entry) => sum + (entry.revoked ? BigInt(entry.spentAtomic) : 0n),
       0n,
-    ) ?? 0n;
+    ) ?? 0n) + BigInt(keys?.retired?.spentAtomic ?? '0');
   if (revoked > 0n)
     segments.push({
       id: 'revoked',

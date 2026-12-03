@@ -17,16 +17,17 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   and the displayed buyer policy in `If-Match`. A `GET` returns the snapshot; a
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
-  `approvedAtomic`, `reservedAtomic`, `revoked` and owner-only `digestPrefix`.
-  The snapshot adds the ledger's scope (`network`, `mint`, `payer`) and whether
-  it is `blocked`.
+  `approvedAtomic`, `reservedAtomic`, `revoked`, optional immutable `expiresAt`
+  and owner-only `digestPrefix`. The snapshot adds the ledger's scope
+  (`network`, `mint`, `payer`), whether it is `blocked`, and the aggregate
+  `retired` record once it is nonzero.
 - Limits are lifetime: no reset, no raise, no rename, no delete. A limit of `0`
-  means free models only. A key may carry optional immutable `expiresAt`; expiry
-  is checked before a new reservation and never stops work already reserved.
+  means free models only. Expiry is checked before a new reservation and never
+  stops work already reserved.
 - Revocation marks the key and aborts its active operations; its usage and
-  unresolved reservations stay. A revoked key still occupies one of the 32
-  slots, so a buyer home can issue 32 keys in its life
-  ([capacity](buyer-sharing-capacity.md#2-key-capacity)).
+  unresolved reservations stay exact. Once a revoked key has no unresolved
+  reservation it retires into the ledger aggregate and no longer occupies one of
+  the 32 active slots ([capacity](buyer-sharing-capacity.md#2-key-capacity)).
 - `gyblos buyer keys create`, `list` and `revoke` manage keys for a buyer
   started from the command line, through the same owner-only route.
 

@@ -6,8 +6,10 @@ import {
   BUYER_KEY_CODES,
   buyerKeyFail,
   keyObject,
+  parseBuyerApiKeyRetirement,
   parseBuyerApiKeySummary,
   parseBuyerKeyScope,
+  type BuyerApiKeyRetirement,
   type BuyerApiKeySummary,
   type BuyerKeyCharge,
   type BuyerKeyScope,
@@ -26,10 +28,20 @@ export interface BuyerKeyReservation {
   executionDigest?: string;
 }
 export interface BuyerKeyState {
-  version: typeof BUYER_API_KEYS.VERSION;
+  version: typeof BUYER_API_KEYS.LEDGER_VERSION;
   scope: BuyerKeyScope;
   keys: BuyerKeyRecord[];
   pending: BuyerKeyReservation[];
+  retired: BuyerApiKeyRetirement;
+}
+export function emptyBuyerKeyRetirement(): BuyerApiKeyRetirement {
+  return {
+    count: 0,
+    limitAtomic: '0',
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+  };
 }
 function parseKey(value: unknown): BuyerKeyRecord {
   const row = keyObject(value, [
@@ -111,13 +123,31 @@ export function buyerKeyState(
   scope: BuyerKeyScope,
 ): BuyerKeyState {
   if (text === undefined)
-    return { version: BUYER_API_KEYS.VERSION, scope, keys: [], pending: [] };
+    return {
+      version: BUYER_API_KEYS.LEDGER_VERSION,
+      scope,
+      keys: [],
+      pending: [],
+      retired: emptyBuyerKeyRetirement(),
+    };
   try {
     const value: unknown = JSON.parse(text);
-    const row = keyObject(value, ['version', 'scope', 'keys', 'pending']);
+    const rawVersion =
+      value && typeof value === 'object' && 'version' in value
+        ? value.version
+        : undefined;
+    const legacy = rawVersion === BUYER_API_KEYS.VERSION;
+    const current = rawVersion === BUYER_API_KEYS.LEDGER_VERSION;
+    if (!legacy && !current) return buyerKeyFail();
+    const row = keyObject(value, [
+      'version',
+      'scope',
+      'keys',
+      'pending',
+      ...(current ? ['retired'] : []),
+    ]);
     const savedScope = parseBuyerKeyScope(row.scope);
     if (
-      row.version !== BUYER_API_KEYS.VERSION ||
       savedScope.network !== scope.network ||
       savedScope.mint !== scope.mint ||
       savedScope.payer !== scope.payer ||
@@ -144,11 +174,55 @@ export function buyerKeyState(
         BigInt(key.reservedAtomic)
       )
         return buyerKeyFail();
-    return { version: row.version, scope: savedScope, keys, pending };
+    if (
+      current &&
+      keys.some(
+        (key) => key.revoked && !pending.some((item) => item.keyId === key.id),
+      )
+    )
+      return buyerKeyFail();
+    return retireBuyerKeys({
+      version: BUYER_API_KEYS.LEDGER_VERSION,
+      scope: savedScope,
+      keys,
+      pending,
+      retired: current
+        ? parseBuyerApiKeyRetirement(row.retired)
+        : emptyBuyerKeyRetirement(),
+    });
   } catch {
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   }
 }
+export function retireBuyerKeys(state: BuyerKeyState): BuyerKeyState {
+  const retiring = state.keys.filter(
+    (key) =>
+      key.revoked && !state.pending.some((pending) => pending.keyId === key.id),
+  );
+  if (!retiring.length) return state;
+  const retired = retiring.reduce(
+    (total, key) => ({
+      count: total.count + 1,
+      limitAtomic: String(BigInt(total.limitAtomic) + BigInt(key.limitAtomic)),
+      spentAtomic: String(BigInt(total.spentAtomic) + BigInt(key.spentAtomic)),
+      settledAtomic: String(
+        BigInt(total.settledAtomic) + BigInt(key.settledAtomic),
+      ),
+      approvedAtomic: String(
+        BigInt(total.approvedAtomic) + BigInt(key.approvedAtomic),
+      ),
+    }),
+    state.retired,
+  );
+  return {
+    ...state,
+    keys: state.keys.filter(
+      (key) => !retiring.some((item) => item.id === key.id),
+    ),
+    retired: parseBuyerApiKeyRetirement(retired),
+  };
+}
+
 export function keyReservation(
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,

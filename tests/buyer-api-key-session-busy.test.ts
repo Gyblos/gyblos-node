@@ -322,7 +322,7 @@ void test('cancellation during paid quote verification keeps the delegated allow
         fixture.offers[0]!.input,
         new AbortController().signal,
       ),
-      /BUYER_KEY_REVOKED/,
+      /BUYER_KEY_UNAUTHORIZED/,
     );
     assert.equal(fixture.prepared(), 0);
   }

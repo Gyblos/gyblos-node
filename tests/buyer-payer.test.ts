@@ -104,7 +104,7 @@ async function ledger(environment: { GYBLOS_HOME: string }) {
     await readFile(buyerApiKeyPathsIn(environment).state, 'utf8'),
   ) as {
     scope: { payer: string };
-    keys: { spentAtomic: string; settledAtomic: string }[];
+    keys: { spentAtomic: string; settledAtomic: string; revoked: boolean }[];
   };
 }
 
@@ -144,6 +144,13 @@ void test('an API key ledger with spend keeps the payer it was issued for', asyn
   spent.keys[0] = { ...spent.keys[0]!, spentAtomic: '1', settledAtomic: '1' };
   await writeFile(buyerApiKeyPathsIn(environment).state, JSON.stringify(spent));
   const wallet = await buyerHome(context);
+  await assert.rejects(bindBuyerPayer(environment, wallet.address));
+  const retired = await ledger(environment);
+  retired.keys[0] = { ...retired.keys[0]!, revoked: true };
+  await writeFile(
+    buyerApiKeyPathsIn(environment).state,
+    JSON.stringify(retired),
+  );
   await assert.rejects(bindBuyerPayer(environment, wallet.address));
   assert.deepEqual(await loadRole(P2P_ROLES.BUYER, environment), before);
 });
