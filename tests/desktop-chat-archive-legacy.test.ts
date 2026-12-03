@@ -10,6 +10,7 @@ import {
   projectChatArchive,
 } from '@gyblos/desktop/chat-archive-model';
 import { createChatArchiveStorage } from '@gyblos/desktop/chat-archive-storage';
+import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import { writePrivateFile } from '@gyblos/runtime/private-file';
 
 import { conversation } from './support/chat-archive-fixture';
@@ -17,9 +18,10 @@ import { conversation } from './support/chat-archive-fixture';
 void test('a legacy PayPal Sandbox archive is refused whole, keeps saving off and stays untouched on disk', async () => {
   const legacy = [
     { paymentMethod: 'paypal-sandbox' },
-    { failureReason: 'paypal-prompt-invalid' },
+    { state: MESSAGE_STATE.FAILED, failureReason: 'paypal-prompt-invalid' },
     {
       paymentMethod: 'paypal-sandbox',
+      state: MESSAGE_STATE.FAILED,
       failureReason: 'paypal-prompt-too-long',
     },
   ];
