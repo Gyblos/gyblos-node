@@ -1,0 +1,77 @@
+{
+  "$schema": "https://api.capy.ai/schemas/setup.v1.json",
+  "format_version": 1,
+  "scripts": {
+    "initialize": "set -euo pipefail\n\nexport NVM_DIR=/usr/local/share/nvm\npinned=$(grep -m1 -oE \"nodeVersion: '[0-9.]+\" tooling/native-build.ts | cut -d\"'\" -f2)\ntest -n \"$pinned\"\nset +u\n. \"$NVM_DIR/nvm.sh\"\nset -u\nnvm install \"$pinned\" >/dev/null\nmkdir -p \"$HOME/.local/bin\"\nfor bin in node npm npx corepack; do ln -sf \"$NVM_DIR/versions/node/v$pinned/bin/$bin\" \"$HOME/.local/bin/$bin\"; done\nhash -r\ntest \"$(node --version)\" = \"v$pinned\"\n\npnpm install --frozen-lockfile\nsha256sum pnpm-lock.yaml package.json pnpm-workspace.yaml patches/*.patch apps/*/package.json packages/*/package.json lab/harness/package.json design/boardui/package.json | sha256sum | cut -d' ' -f1 > node_modules/.capy-install-inputs\n",
+    "refresh": "set -euo pipefail\n\nexport NVM_DIR=/usr/local/share/nvm\npinned=$(grep -m1 -oE \"nodeVersion: '[0-9.]+\" tooling/native-build.ts | cut -d\"'\" -f2)\ntest -n \"$pinned\"\nif [ \"$(node --version)\" != \"v$pinned\" ]; then\n  set +u\n  . \"$NVM_DIR/nvm.sh\"\n  set -u\n  nvm install \"$pinned\" >/dev/null\n  mkdir -p \"$HOME/.local/bin\"\n  for bin in node npm npx corepack; do ln -sf \"$NVM_DIR/versions/node/v$pinned/bin/$bin\" \"$HOME/.local/bin/$bin\"; done\n  hash -r\nfi\ntest \"$(node --version)\" = \"v$pinned\"\n\nstamp=node_modules/.capy-install-inputs\ncurrent=$(sha256sum pnpm-lock.yaml package.json pnpm-workspace.yaml patches/*.patch apps/*/package.json packages/*/package.json lab/harness/package.json design/boardui/package.json | sha256sum | cut -d' ' -f1)\nif [ ! -f \"$stamp\" ] || [ \"$(cat \"$stamp\")\" != \"$current\" ]; then\n  pnpm install --frozen-lockfile\n  printf '%s\\n' \"$current\" > \"$stamp\"\nfi\n"
+  },
+  "timeouts": {
+    "initialize": 1800,
+    "refresh": 900
+  },
+  "startup": [],
+  "commands": [
+    {
+      "name": "check",
+      "command": "pnpm check",
+      "icon": "shield"
+    },
+    {
+      "name": "typecheck",
+      "command": "pnpm typecheck",
+      "icon": "code"
+    },
+    {
+      "name": "test",
+      "command": "pnpm test",
+      "icon": "task"
+    },
+    {
+      "name": "test:all",
+      "command": "pnpm test:all",
+      "icon": "task"
+    },
+    {
+      "name": "test:lab",
+      "command": "pnpm test:lab",
+      "icon": "task"
+    },
+    {
+      "name": "lint",
+      "command": "pnpm lint",
+      "icon": "search"
+    },
+    {
+      "name": "format",
+      "command": "pnpm format",
+      "icon": "code"
+    },
+    {
+      "name": "workers:check",
+      "command": "pnpm workers:check",
+      "icon": "globe"
+    },
+    {
+      "name": "docs:dev",
+      "command": "pnpm docs:dev",
+      "icon": "globe",
+      "port": 3000
+    },
+    {
+      "name": "explorer:dev",
+      "command": "pnpm explorer:dev",
+      "icon": "globe",
+      "port": 4190
+    },
+    {
+      "name": "desktop:build",
+      "command": "pnpm desktop:build",
+      "icon": "code"
+    },
+    {
+      "name": "desktop:start",
+      "command": "pnpm desktop:start",
+      "icon": "home"
+    }
+  ]
+}
