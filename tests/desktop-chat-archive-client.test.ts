@@ -223,6 +223,43 @@ void test('a mixed archive keeps embedded pins when unsupported messages are san
   await store.close();
 });
 
+void test('an oversized archive counts unsupported messages before sanitizing them', async () => {
+  const archive = projectChatArchive(conversation().getSnapshot())!;
+  const session = archive.sessions[0]!;
+  const obsolete = (prefix: string, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...session.messages[0]!,
+      id: `${prefix}-${index}`,
+      paymentMethod: 'obsolete-method',
+    }));
+  const firstMessages = [
+    ...session.messages,
+    ...obsolete('first-legacy', 2500),
+  ];
+  const secondMessages = obsolete('second-legacy', 2500);
+  const oversized = {
+    ...archive,
+    sessions: [
+      { ...session, messages: firstMessages },
+      { ...session, id: 'second', messages: secondMessages },
+    ],
+  };
+  assert.equal(
+    firstMessages.length + secondMessages.length > CHAT_STORAGE.MAX_MESSAGES,
+    true,
+  );
+  assert.equal(session.messages.length < CHAT_STORAGE.MAX_MESSAGES, true);
+  assert.equal(parseChatArchive(oversized), null);
+  const bytes = JSON.stringify(oversized);
+  const io = files();
+  await io.write(bytes);
+  const store = new ChatArchiveStore(io);
+  const loaded = await store.load();
+  assert.equal(loaded.available, false);
+  assert.equal(await io.read(), bytes);
+  await store.close();
+});
+
 void test('a corrupt archive is left untouched when it cannot be loaded', async () => {
   const bytes = JSON.stringify({ activeId: 'x', sessions: 'not-an-array' });
   const io = files();

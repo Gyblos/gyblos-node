@@ -233,6 +233,15 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
   let characters = 0;
   let messages = 0;
   for (const value of item.sessions) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'messages' in value &&
+      Array.isArray(value.messages)
+    ) {
+      messages += value.messages.length;
+      if (messages > CHAT_STORAGE.MAX_MESSAGES) return null;
+    }
     const session = parseConversation(value);
     if (!session || sessions.some((entry) => entry.id === session.id))
       return null;
@@ -243,7 +252,6 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
         (total, message) => total + message.text.length,
         0,
       );
-    messages += session.messages.length;
     if (
       characters > CHAT_STORAGE.MAX_BYTES ||
       messages > CHAT_STORAGE.MAX_MESSAGES
