@@ -26,7 +26,6 @@ import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
-import { longRefusals } from './long-refusals';
 import { routedRequest } from './model-routes';
 import {
   automaticPoolRoute,
@@ -44,6 +43,7 @@ import {
   endpointToken,
   type BuyerStartupOptions,
 } from './session-requirements';
+import * as retiring from './session-retirement';
 import { pinnedBusy, routeScope, sessionRouter } from './session-routing';
 import {
   channelSelector,
@@ -247,12 +247,12 @@ function sessionExecutor(
       model?.sellerChoice,
     );
     let unfit = false;
-    const long = longRefusals();
+    const long = retiring.refusals(state, config);
     const onUnfit = () => {
       unfit = true;
     };
     const paidInput = withBatchOutputLimit(input);
-    const ports: BuyerRoutePorts<ChatResult> = {
+    const ports: BuyerRoutePorts<ChatResult> = long.route({
       sellerWait: model?.sellerWait,
       takeFreeResend: retries.takeFreeResend,
       takeRefusal: long.takeRefusal,
@@ -310,7 +310,7 @@ function sessionExecutor(
             },
           );
         }),
-    };
+    });
     const routed = await (
       router && !model?.sellerChoice
         ? router.execute(ports, signal, routeScope(request))
