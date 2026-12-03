@@ -814,9 +814,6 @@ importers:
       '@gyblos/inference':
         specifier: workspace:*
         version: link:../inference
-      '@gyblos/payments-paypal':
-        specifier: workspace:*
-        version: link:../payments-paypal
       '@gyblos/payments-upto':
         specifier: workspace:*
         version: link:../payments-upto

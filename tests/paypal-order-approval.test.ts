@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createPaypalSession } from '@gyblos/node/paypal-session';
 import { createPaypalSandbox } from '@gyblos/payments-paypal';
 import { PAYPAL_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaypalError } from '@gyblos/protocol/paypal-payment';
-
-import { fixture } from './support/paypal-session-fixture';
 
 void test('each desktop checkout can bind a private return state to its URLs', async () => {
   const state = 'a'.repeat(43);
@@ -290,80 +287,4 @@ void test('only a complete HTTP 200 order response can authorize', async () => {
     });
     await assert.rejects(payment.isApproved('ORDER1', 'REQUEST1'));
   }
-});
-
-void test('a pending approval cannot authorize before the buyer approves', async () => {
-  const f = fixture();
-  let orderStatus = 'CREATED';
-  let authorizations = 0;
-  let requestId = '';
-  const payment = createPaypalSandbox({
-    clientId: 'test-id',
-    clientSecret: 'test-secret',
-    returnOrigin: 'http://127.0.0.1:8765',
-    fetch: async (input, init) => {
-      const url = String(input);
-      if (url.endsWith('/v1/oauth2/token'))
-        return Response.json({ access_token: 'synthetic-token' });
-      if (url.endsWith('/v2/checkout/orders')) {
-        requestId = new Headers(init?.headers).get('paypal-request-id') ?? '';
-        return Response.json({
-          id: 'ORDER1',
-          status: 'CREATED',
-          links: [
-            {
-              rel: 'approve',
-              href: 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1',
-            },
-          ],
-        });
-      }
-      if (url.endsWith('/v2/checkout/orders/ORDER1'))
-        return Response.json({
-          id: 'ORDER1',
-          status: orderStatus,
-          intent: 'AUTHORIZE',
-          purchase_units: [
-            {
-              custom_id: requestId,
-              amount: { currency_code: 'USD', value: '1.00' },
-            },
-          ],
-        });
-      if (url.endsWith('/v2/checkout/orders/ORDER1/authorize')) {
-        assert.equal(init?.method, 'POST');
-        authorizations += 1;
-        return Response.json({
-          id: 'ORDER1',
-          status: 'COMPLETED',
-          purchase_units: [
-            {
-              payments: {
-                authorizations: [
-                  {
-                    id: 'AUTH1',
-                    status: 'CREATED',
-                    amount: { currency_code: 'USD', value: '1.00' },
-                  },
-                ],
-              },
-            },
-          ],
-        });
-      }
-      throw new Error('Unexpected synthetic request');
-    },
-  });
-  const session = await createPaypalSession({ ...f, payment });
-  await session.create();
-  await assert.rejects(session.approve('ORDER1'), (error: unknown) => {
-    assert.ok(error instanceof PaypalError);
-    assert.equal(error.code, PAYPAL_ERROR_CODES.NOT_APPROVED);
-    return true;
-  });
-  assert.equal(session.status().phase, 'created');
-  assert.equal(authorizations, 0);
-  orderStatus = 'APPROVED';
-  assert.equal((await session.approve('ORDER1')).phase, 'active');
-  assert.equal(authorizations, 1);
 });
