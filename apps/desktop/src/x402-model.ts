@@ -98,7 +98,7 @@ export function paidSellerLimitNotice(
   if (policy.maxAtomic === '0')
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
-    return 'Connect a buyer with a devnet USDC channel configured in Payments.';
+    return 'Connect a buyer with a USDC payment channel configured in Payments.';
   if (modelId !== MODEL_IDS.QWEN3_0_6B)
     return 'This model is unavailable for paid chat because its token counts cannot be verified.';
   if (!budget.active) return undefined;

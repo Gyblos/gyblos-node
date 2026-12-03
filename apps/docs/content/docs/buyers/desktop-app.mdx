@@ -69,7 +69,7 @@ On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside t
 
 The answer appears as the text arrives. The app finds a registered seller that offers the model for free,
 checks the seller's identity, and only then sends your message. The default model is `qwen3-0.6b`. The app
-needs to reach the discovery index, the Solana devnet RPC and the network; if no seller is available, you
+needs to reach the discovery index, the Solana RPC of the selected network and the network; if no seller is available, you
 get an error, never a made-up reply.
 
 When you stop a paid question while it is still waiting behind another request, for example one from a
@@ -120,6 +120,32 @@ If the local buyer fails to start, open **Usage & payments → Limits → Manage
 app never resends a failed message on its own. **Usage & payments → Usage** shows your usage history, and **Usage & payments → Payments** shows payment references.
 
 Conversation history keeps partial answers, the payment method, and any newer draft. Opening a conversation never sends its question again.
+
+### Mainnet and Testnet [#networks]
+
+The title bar shows the payment network. **Testnet** pays with test USDC from the Circle faucet;
+**Mainnet** pays with real USDC on Solana. Choosing the other network restarts the app's screens on that
+network. If the switch fails, finish open payments and try again.
+
+On Mainnet, **Add funds** shows your buyer wallet address, its balance, and how much is still needed to
+pay a seller. During the pilot each seller channel holds up to 1 USDC. Send only USDC on Solana to that
+address: other tokens or networks can't be recovered. Mainnet has no faucet.
+
+### Recover a deposit from a seller that's gone [#recover-deposit]
+
+If a seller stops answering while its channel still holds part of your deposit, **Usage & payments →
+Overview** lists the channel under **Seller channels**. Choose **Recover deposit** to close it yourself.
+The seller keeps what it earned for the answers it gave and can claim it during a short window, shown as
+**Wait before payout**. After that window, the rest returns to your wallet.
+
+Recovery sends Solana transactions from your wallet, so the wallet needs a little SOL for network fees.
+When it has too little, the dialog shows the SOL needed and the wallet address, or a reminder to back up
+the wallet first if it isn't backed up yet, and **Recover** stays off until the SOL arrives. A recovery
+that has started continues after you restart Gyblos. If it can't start, for example while the buyer is
+busy, the dialog says so and you can try again in a moment. If a step can't reach Solana, the channel
+keeps showing **Recovering** and retries on its own. If a later step is refused, or a step fails or returns
+an unreadable result, recovery stops and doesn't retry on its own: the channel shows **Recovery stopped**
+and when you can choose **Try again**.
 
 ## Protected wallet [#protected-wallet]
 

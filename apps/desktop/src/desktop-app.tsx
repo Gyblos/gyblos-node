@@ -18,7 +18,7 @@ import {
   automaticOffersAvailable,
 } from './ui/announced-models';
 import { Applications } from './ui/Applications';
-import { AddBuyerFunds } from './ui/BuyerFunding';
+import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
 import { ChatController } from './ui/chat-controller';
@@ -547,9 +547,10 @@ export function DesktopApp() {
       </MotionPresence>
       <MotionPresence>
         {modal === UI_DIALOG.ADD_FUNDS && (
-          <Modal title="Add funds · Testnet" close={() => setModal(null)}>
-            <AddBuyerFunds payer={x402.state.policy?.payer} />
-          </Modal>
+          <AddFundsDialog
+            payer={x402.state.policy?.payer}
+            close={() => setModal(null)}
+          />
         )}
       </MotionPresence>
       <MotionPresence>

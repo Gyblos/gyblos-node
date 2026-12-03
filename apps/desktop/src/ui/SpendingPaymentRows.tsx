@@ -1,7 +1,6 @@
 import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
-
+import { usdcMint } from '../network/model';
 import {
   X402_ACTION,
   x402Amount,
@@ -44,7 +43,7 @@ export function UsdcPaymentRow({
       <DataCell label="Method">
         <span className="preview-method">
           <CurrencyCircleDollar size={16} />
-          {record.policy.mint === DEVNET_USDC ? 'USDC' : 'x402'}
+          {usdcMint(record.policy.mint) ? 'USDC' : 'x402'}
         </span>
       </DataCell>
       <DataCell label="Amount">

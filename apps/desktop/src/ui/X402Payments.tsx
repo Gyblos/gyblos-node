@@ -5,6 +5,7 @@ import { LOCALHOST, PORTS } from '@gyblos/config/hosts';
 import { ROUTES } from '@gyblos/config/paths';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { solanaClusterLabel } from '../network-view';
 import { fundingAllowed } from '../wallet/model';
 import {
   DESKTOP_X402,
@@ -52,12 +53,15 @@ export function X402Payments({
   const { summary, policy } = buyer.state;
   const wallet = useDesktopWallet();
   const activePolicy = effectiveX402Policy(summary, policy);
+  const shownPolicy = activePolicy ?? policy;
   const { copyError, copy } = useCopyPolicy(buyer, activePolicy?.policyId);
   return (
     <section className="ui-form" aria-label="x402 chat budget">
       <div className="ui-toolbar">
         <h2>Chat budget · x402</h2>
-        <Badge>Solana devnet</Badge>
+        {shownPolicy && (
+          <Badge>{solanaClusterLabel(shownPolicy.network)}</Badge>
+        )}
       </div>
       {!!policy?.autoRoutes?.length && (
         <AutoSellerSettings

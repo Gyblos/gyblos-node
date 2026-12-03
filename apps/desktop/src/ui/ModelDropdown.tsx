@@ -3,10 +3,9 @@ import { CaretDown, Check, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
-import { AddBuyerFunds } from './BuyerFunding';
+import { AddFundsDialog } from './BuyerFunding';
 import { MENU_GEOMETRY, MODEL_SOURCE } from './constants';
 import { Dropdown } from './Dropdown';
-import { Modal } from './Modal';
 import { priceRange, usdPerMtok } from './model-price';
 import type { ModelOption } from './model-types';
 import { ModelImage } from './ModelImage';
@@ -70,13 +69,11 @@ export function ModelDropdown(props: PickerProps) {
         />
       )}
       {addingFunds && (
-        <Modal
-          title="Add funds · Testnet"
+        <AddFundsDialog
+          payer={funding?.payer}
           description="Your draft stays in the chat."
           close={() => setAddingFunds(false)}
-        >
-          <AddBuyerFunds payer={funding?.payer} />
-        </Modal>
+        />
       )}
       <Dropdown
         panelClassName="preview-model-menu"

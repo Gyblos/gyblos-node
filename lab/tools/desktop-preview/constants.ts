@@ -18,8 +18,24 @@ export const PREVIEW_QUERY = {
 export const PREVIEW_FUNDING = {
   READY: 'ready',
   CHECKING: 'checking',
+  UNDER: 'under',
+  CAP: 'cap',
   READY_ATOMIC: 2_000_000,
+  UNDER_ATOMIC: 400_000,
   ATOMIC_PER_USDC: 1_000_000,
+} as const;
+
+export const PREVIEW_NETWORK_EVENT = 'preview:network';
+export const PREVIEW_RECOVERY = {
+  QUERY: 'recovery',
+  HALTED: 'halted',
+  SOL_QUERY: 'sol',
+  SOL_LOW: 'low',
+  SELLER: 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb',
+  CHANNEL: '4a1MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf',
+  SPENT_ATOMIC: 380_000,
+  WAITED_MS: 180_000,
+  SOL_READY_LAMPORTS: '20000000',
 } as const;
 export const CHAT_FILTER = {
   ALL: 'All chats',

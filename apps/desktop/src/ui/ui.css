@@ -714,6 +714,9 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+.desktop-frame .modal h2:focus {
+  outline: none;
+}
 .desktop-frame .modal h2 {
   font-size: 16px;
   line-height: 22px;

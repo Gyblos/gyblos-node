@@ -8,6 +8,7 @@ import type { InlineConfig, Plugin } from 'vite';
 
 import { replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
+import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
@@ -92,7 +93,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
             'utf8',
           ),
-        '<PaymentNetworkLabel />',
+        '<PaymentNetworkLabel notify={props.notify} />',
         '<PreviewNetwork />',
       ),
       layout.TITLEBAR_REWRITES,
@@ -106,14 +107,28 @@ export function transformBrand(source: string, id: string, desktop: string) {
         'Unsupported payment network',
       ],
       [
-        'Connect a buyer with a devnet USDC channel configured in Payments.',
-        'Connect a buyer with a testnet USDC channel configured in Usage & payments.',
+        'Connect a buyer with a USDC payment channel configured in Payments.',
+        'Connect a buyer with a USDC payment channel configured in Usage & payments.',
       ],
       [
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  );",
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  ).replace(/0+$/, '').replace(/\\.$/, '');",
       ],
     ]);
+  if (target === `${base}/src/ui/DesktopNetworkState.tsx`)
+    return replaceOnce(
+      source,
+      'void store.load();',
+      `void store.load();\n    const reload = () => void store.load();\n    window.addEventListener('${PREVIEW_NETWORK_EVENT}', reload);\n    return () => window.removeEventListener('${PREVIEW_NETWORK_EVENT}', reload);`,
+    );
+  if (target === `${base}/src/network-view.ts`)
+    return replaceOnce(source, "'Free · Gyblos network'", "''");
+  if (target === `${base}/src/ui/SellerRecovery.tsx`)
+    return replaceOnce(
+      source,
+      'useState<string | null>(null)',
+      `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
+    );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
     return source.replaceAll(
       'Could not open the devnet faucet.',
@@ -125,11 +140,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
         /\{active && usingX402 && x402 && [\s\S]*?<ComposerFunding[\s\S]*?\/>(?:\s*\))?\}/,
         '',
       ),
-      [
-        ["'x402 · devnet'", "'x402'"],
-        ["'Free · Gyblos network'", "''"],
-        ...funds.CHAT_FUNDS_REWRITES,
-      ],
+      funds.CHAT_FUNDS_REWRITES,
     );
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
