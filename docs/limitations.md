@@ -83,11 +83,10 @@ For seller fees and channel closure, see
   settled early isn't used again once the buyer has moved on, or once its one
   replacement channel also settles early, including after a restart. Each such
   seller can lock at most two deposits, within the journal's 16-generation limit
-  and the wallet balance. The retired deposit is recovered only by the seller's
-  close: a seller that never closes keeps it locked, and the buyer doesn't
-  credit that refund back to its spending authority yet. Proving partial
-  settlements so the same channel can be reused is not supported. The devnet
-  withdrawal command recovers only the current channel, never a retired one.
+  and the wallet balance. Buyer withdrawal recovers a retired generation whether
+  or not its seller closes it, but until final settlement is independently
+  verified its signed usage stays counted as spent. Proving partial settlements
+  so the same channel can be reused is not supported.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop

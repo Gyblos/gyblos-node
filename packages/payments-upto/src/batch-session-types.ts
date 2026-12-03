@@ -73,6 +73,7 @@ export interface BatchPaths {
   state: string;
   lock: string;
   scan: string;
+  generationChannelId?: string;
 }
 export interface BatchHint {
   blockhash: string;

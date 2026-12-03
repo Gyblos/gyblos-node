@@ -7,6 +7,7 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
+import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -24,12 +25,14 @@ import {
 
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { openPoolStore, poolChild, poolPaths } from './batch-pool-store';
+import type { PoolRow } from './batch-pool-types';
 import {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
-import { readBatchRecord } from './batch-session-state';
+import { retiredBatchGeneration } from './batch-session-history';
+import { priorBatchSpent, readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
   BATCH_POOL_DIAGNOSTICS,
@@ -123,25 +126,42 @@ async function recoverJournalHints(
   const { hints, failure } = await journalHints(options.paths);
   const results: BatchRecoveryResult[] = failure ? [failure] : [];
   for (const hint of hints) {
+    let channelId = '';
     try {
       options.signal?.throwIfAborted();
-      const hintId = await hintChannelId(hint);
-      if (options.channelId !== undefined && hintId !== options.channelId)
+      const ids = await hintChannelIds(hint);
+      if (options.channelId !== undefined && !ids.includes(options.channelId))
         continue;
-      const result = await recoverBatchBuyer({ ...options, paths: hint });
-      if (result) results.push(result);
+      for (const id of ids) {
+        if (options.channelId !== undefined && id !== options.channelId)
+          continue;
+        channelId = id;
+        const result = await recoverBatchBuyer({
+          ...options,
+          paths: hint,
+          ...(id !== ids[0] ? { generationChannelId: id } : {}),
+        });
+        if (result) results.push(result);
+      }
     } catch (error) {
-      results.push(failureFor(error, await hintChannelId(hint)));
+      results.push(failureFor(error, channelId));
     }
   }
   return results;
 }
 
-async function hintChannelId(paths: BatchPaths): Promise<string> {
+async function hintChannelIds(paths: BatchPaths): Promise<string[]> {
   try {
-    return (await readBatchRecord(paths))?.channelId ?? '';
+    const record = await readBatchRecord(paths);
+    if (!record) return [];
+    return [
+      record.channelId,
+      ...(record.history ?? [])
+        .filter((entry) => entry.retired)
+        .map((entry) => entry.channelId),
+    ];
   } catch {
-    return '';
+    return [];
   }
 }
 
@@ -188,6 +208,55 @@ function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
   };
 }
 
+async function creditPoolRecovery(
+  paths: BatchPoolPaths,
+  row: PoolRow,
+  target: string,
+  retired: boolean,
+  result: BatchRecoveryResult,
+  store: Awaited<ReturnType<typeof openPoolStore>>,
+) {
+  const verifiedRecord = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+    readBatchRecord(poolPaths(paths, row)),
+  );
+  if (
+    !verifiedRecord ||
+    canonicalJson(verifiedRecord.terms) !== canonicalJson(row.terms)
+  )
+    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+  const verified = retired
+    ? retiredBatchGeneration(verifiedRecord, target)
+    : verifiedRecord;
+  if (
+    result.notCreated
+      ? !batchOpeningAbsent(verified)
+      : verified.state !== SESSION_STATES.CLOSED ||
+        verified.settlement?.transaction !== result.settlement!.transaction
+  )
+    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+  const priorSpent = priorBatchSpent(verifiedRecord);
+  if (priorSpent > BigInt(row.priorSpentAtomic ?? '0'))
+    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+  await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+    store.update((state) => {
+      const next = state.entries.find(
+        (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+      );
+      if (!next) return sessionFail(SESSION_CODES.BINDING);
+      if (result.settlement) {
+        if (retired) {
+          if (priorSpent === 0n) delete next.priorSpentAtomic;
+          else next.priorSpentAtomic = String(priorSpent);
+        } else next.refundedAtomic = result.settlement.refundedAtomic;
+      }
+      if (!retired) {
+        next.requestId = null;
+        next.uncertain = false;
+      }
+    }),
+  );
+}
+
 async function recoverPoolEntries(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
     paths: BatchPoolPaths;
@@ -209,41 +278,40 @@ async function recoverPoolEntries(
           options.signal?.throwIfAborted();
           return poolChild(options.paths, row);
         });
-        channelId = child.channelId;
-        if (options.channelId !== undefined && channelId !== options.channelId)
+        const targets = [
+          child.channelId,
+          ...(child.history ?? [])
+            .filter((entry) => entry.retired)
+            .map((entry) => entry.channelId),
+        ];
+        if (
+          options.channelId !== undefined &&
+          !targets.includes(options.channelId)
+        )
           continue;
-        const result = await recoverBatchBuyer({
-          ...options,
-          paths: poolPaths(options.paths, row),
-        });
-        if (!result)
-          return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-        if (result.settlement || result.notCreated) {
-          const verified = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-            poolChild(options.paths, row),
-          );
-          if (
-            result.notCreated
-              ? !batchOpeningAbsent(verified)
-              : verified.state !== SESSION_STATES.CLOSED ||
-                verified.settlement?.transaction !==
-                  result.settlement!.transaction
-          )
+        for (const target of targets) {
+          if (options.channelId !== undefined && target !== options.channelId)
+            continue;
+          channelId = target;
+          const retired = target !== child.channelId;
+          const result = await recoverBatchBuyer({
+            ...options,
+            paths: poolPaths(options.paths, row),
+            ...(retired ? { generationChannelId: target } : {}),
+          });
+          if (!result)
             return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-          await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-            store.update((state) => {
-              const next = state.entries.find(
-                (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
-              );
-              if (!next) return sessionFail(SESSION_CODES.BINDING);
-              if (result.settlement)
-                next.refundedAtomic = result.settlement.refundedAtomic;
-              next.requestId = null;
-              next.uncertain = false;
-            }),
-          );
+          if (result.settlement || result.notCreated)
+            await creditPoolRecovery(
+              options.paths,
+              row,
+              target,
+              retired,
+              result,
+              store,
+            );
+          results.push(result);
         }
-        results.push(result);
       } catch (error) {
         if (options.channelId !== undefined && channelId !== options.channelId)
           continue;

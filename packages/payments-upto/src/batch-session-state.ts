@@ -17,6 +17,7 @@ import {
 import { batchOpeningAbsent, returnedOpening } from './batch-opening-proof';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
+import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
@@ -59,8 +60,11 @@ async function readRecord(paths: BatchPaths) {
     const raw: unknown = JSON.parse(text);
     if (!raw || typeof raw !== 'object' || !('terms' in raw))
       return sessionFail();
+    const record = parseRecord(raw, termsFor(raw.terms));
     return {
-      record: parseRecord(raw, termsFor(raw.terms)),
+      record: paths.generationChannelId
+        ? retiredBatchGeneration(record, paths.generationChannelId)
+        : record,
       bytes: Buffer.byteLength(text),
     };
   } catch {

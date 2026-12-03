@@ -140,3 +140,19 @@ void test('switching back to a retired seller is refused before any new channel'
     { code: SESSION_CODES.LIMIT },
   );
 });
+
+void test('retired history admits withdrawal recovery progress and rejects unrelated pending state', async () => {
+  const options = await withRetiredSeller();
+  const original = JSON.parse(await readFile(options.paths.state, 'utf8'));
+  const recovering = structuredClone(original);
+  recovering.history[0].state = SESSION_STATES.CLOSING;
+  recovering.history[0].pending['gyblos:withdrawal:intent'] = '{}';
+  await writeFile(options.paths.state, JSON.stringify(recovering));
+  assert.ok(await inspectBatchSession(options.paths));
+  const invalid = structuredClone(recovering);
+  invalid.history[0].pending.unexpected = '00';
+  await writeFile(options.paths.state, JSON.stringify(invalid));
+  await assert.rejects(inspectBatchSession(options.paths), {
+    code: SESSION_CODES.UNAVAILABLE,
+  });
+});
