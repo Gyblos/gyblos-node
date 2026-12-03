@@ -1,6 +1,6 @@
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import type { ChatController } from '@gyblos/desktop/chat-controller';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import type { X402Result } from '@gyblos/desktop/x402-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -37,7 +37,7 @@ export const sharedReviewFailure = {
 
 export function seedFailedTurn(
   chat: ChatController,
-  model: Parameters<ChatController['startPaypal']>[1],
+  model: Parameters<ChatController['startPayment']>[1],
   sessionId: string,
   example: string | null,
 ) {
@@ -46,8 +46,6 @@ export function seedFailedTurn(
     example === PREVIEW_FAILURE.EMPTY_LIMIT;
   const failures = new Map<string, X402Result['failureReason']>([
     [PREVIEW_FAILURE.INTERRUPTED, undefined],
-    [PREVIEW_FAILURE.PAYPAL, undefined],
-    [PREVIEW_FAILURE.PAYPAL_PROMPT, CHAT_FAILURE.PAYPAL_PROMPT_INVALID],
     [PREVIEW_FAILURE.CLOSED, SESSION_CODES.CLOSED],
     [PREVIEW_FAILURE.BINDING, SESSION_CODES.BINDING],
     [PREVIEW_FAILURE.PARTIAL_LIMIT, CHAT_FAILURE.FREE_LIMIT],
@@ -60,15 +58,11 @@ export function seedFailedTurn(
   ]);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';
-  const paypal =
-    example === PREVIEW_FAILURE.PAYPAL ||
-    example === PREVIEW_FAILURE.PAYPAL_PROMPT;
-  const origin = chat.startPaypal(
+  const origin = chat.startPayment(
     'How do I read a file in TypeScript?',
     { ...model, free: freeLimit },
     id,
-    paypal ? undefined : sessionId,
-    paypal ? PAYMENT_METHOD.PAYPAL : PAYMENT_METHOD.USDC,
+    sessionId,
   );
   if (origin) {
     if (
@@ -82,7 +76,7 @@ export function seedFailedTurn(
       );
     chat.setDraft('How should I handle an empty file?');
     const failure = failures.get(example);
-    if (failure) chat.failPaypal(origin, id, '', failure);
+    if (failure) chat.failPayment(origin, id, '', failure);
   }
   return true;
 }

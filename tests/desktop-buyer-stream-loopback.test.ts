@@ -7,7 +7,7 @@ import { routedRequest } from '@gyblos/buyer/model-routes';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
@@ -104,13 +104,7 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
   try {
     await client.connect(host.url, 'synthetic-local-buyer-token');
     await client.authorize('0');
-    chat.startPaypal(
-      'Synthetic question',
-      model,
-      'first',
-      undefined,
-      PAYMENT_METHOD.USDC,
-    );
+    chat.startPayment('Synthetic question', model, 'first');
     pending = handle(event, [
       { action: X402_ACTION.SEND, id: 'first', prompt: 'Synthetic question' },
     ]);
@@ -136,18 +130,12 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
     );
     assert.equal((await budget.summary()).blocked, false);
     assert.deepEqual((await budget.summary()).records, []);
-    chat.startPaypal(
-      'New question',
-      model,
-      'second',
-      undefined,
-      PAYMENT_METHOD.USDC,
-    );
+    chat.startPayment('New question', model, 'second');
     const response = await handle(event, [
       { action: X402_ACTION.SEND, id: 'second', prompt: 'New question' },
     ]);
     assert.ok(response.reply);
-    chat.completePaypal(
+    chat.completePayment(
       'conversation',
       'second',
       response.reply.text,
