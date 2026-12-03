@@ -27,6 +27,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { requireBuyerIdentity } from './identity';
 import { routedRequest } from './model-routes';
+import { pinnedSelection, type PinnedProbes } from './pinned-selection';
 import {
   automaticPoolRoute,
   delegatedFreeResends,
@@ -189,6 +190,7 @@ function executeSingleRoute(
   unresolved: ReturnType<typeof makeManager>['unresolved'],
   request: Context['prepared']['config']['request'],
   pinnedNodeId: string | undefined,
+  pinned: PinnedProbes,
   streaming: boolean,
   selection: typeof request.selection | undefined,
   signal: AbortSignal,
@@ -201,20 +203,17 @@ function executeSingleRoute(
         ports.paid(winner, current, progress, progress),
       enter: dependencies.enter ?? (() => () => {}),
       unresolved,
-      select: (excluded, current) =>
-        ports
-          .select(excluded, current, {
+      select: pinnedSelection(
+        pinned,
+        pinnedNodeId,
+        (excluded, current) =>
+          ports.select(excluded, current, {
             pinnedNodeId,
             priceCeilings: request.priceCeilings,
-          })
-          .catch(
-            onBuyerSelectionFailure(
-              current,
-              dependencies,
-              streaming,
-              selection,
-            ),
-          ),
+          }),
+        (current) =>
+          onBuyerSelectionFailure(current, dependencies, streaming, selection),
+      ),
     },
     signal,
   );
@@ -320,6 +319,7 @@ function sessionExecutor(
             manager.unresolved,
             request,
             config.pinnedNodeId,
+            manager.pinned,
             Boolean(onDelta),
             model?.selection,
             signal,
