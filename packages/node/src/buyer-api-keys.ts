@@ -33,6 +33,7 @@ import {
   buyerKeyState,
   keyReservation,
   parseCompletedKey,
+  retireBuyerKeys,
   type BuyerKeyReservation,
   type BuyerKeyState,
 } from './buyer-api-key-state';
@@ -94,9 +95,10 @@ export class BuyerApiKeys {
   }
   private async save(next: BuyerKeyState) {
     this.writable();
+    const retired = retireBuyerKeys(next);
     try {
-      await this.files.write(JSON.stringify(next));
-      this.state = next;
+      await this.files.write(JSON.stringify(retired));
+      this.state = retired;
     } catch {
       this.failed = true;
       const { phase, code } = BUYER_KEY_LEDGER_DIAGNOSTICS;
@@ -126,6 +128,7 @@ export class BuyerApiKeys {
       keys: this.state.keys.map(({ digest: _digest, ...key }) =>
         structuredClone(key),
       ),
+      retired: structuredClone(this.state.retired),
       blocked:
         this.closed ||
         this.failed ||

@@ -38,8 +38,11 @@ its deadline waiting for an execution slot returns HTTP 504 with
 
 The app can copy a new key only during the session that created it. A key's
 limit has no automatic reset and cannot be raised later; create a new key for
-more spending. A buyer holds at most 32 keys. A key whose limit is `0` shows
-**Free only**. The key field reveals the secret only while the user asks for it
+more spending. A buyer holds at most 32 unretired keys. A revoked key retires
+once every reservation bound to it is resolved; retirement moves its limit and
+usage into the ledger's aggregate record, preserves the spending total and frees
+one slot. A key with an unresolved reservation never retires. A key whose limit
+is `0` shows **Free only**. The key field reveals the secret only while the user asks for it
 (**Show API key**); hiding it, selecting another key or revoking it clears the
 visible value. The secret never enters status replies, saved agent configuration
 or chat history, and after a restart the app cannot display it again.

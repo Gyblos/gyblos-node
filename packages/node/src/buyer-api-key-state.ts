@@ -6,8 +6,10 @@ import {
   BUYER_KEY_CODES,
   buyerKeyFail,
   keyObject,
+  parseBuyerApiKeyRetirement,
   parseBuyerApiKeySummary,
   parseBuyerKeyScope,
+  type BuyerApiKeyRetirement,
   type BuyerApiKeySummary,
   type BuyerKeyCharge,
   type BuyerKeyScope,
@@ -30,6 +32,16 @@ export interface BuyerKeyState {
   scope: BuyerKeyScope;
   keys: BuyerKeyRecord[];
   pending: BuyerKeyReservation[];
+  retired: BuyerApiKeyRetirement;
+}
+export function emptyBuyerKeyRetirement(): BuyerApiKeyRetirement {
+  return {
+    count: 0,
+    limitAtomic: '0',
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+  };
 }
 function parseKey(value: unknown): BuyerKeyRecord {
   const row = keyObject(value, [
@@ -97,10 +109,24 @@ export function buyerKeyState(
   scope: BuyerKeyScope,
 ): BuyerKeyState {
   if (text === undefined)
-    return { version: BUYER_API_KEYS.VERSION, scope, keys: [], pending: [] };
+    return {
+      version: BUYER_API_KEYS.VERSION,
+      scope,
+      keys: [],
+      pending: [],
+      retired: emptyBuyerKeyRetirement(),
+    };
   try {
     const value: unknown = JSON.parse(text);
-    const row = keyObject(value, ['version', 'scope', 'keys', 'pending']);
+    const hasRetired =
+      !!value && typeof value === 'object' && Object.hasOwn(value, 'retired');
+    const row = keyObject(value, [
+      'version',
+      'scope',
+      'keys',
+      'pending',
+      ...(hasRetired ? ['retired'] : []),
+    ]);
     const savedScope = parseBuyerKeyScope(row.scope);
     if (
       row.version !== BUYER_API_KEYS.VERSION ||
@@ -130,11 +156,48 @@ export function buyerKeyState(
         BigInt(key.reservedAtomic)
       )
         return buyerKeyFail();
-    return { version: row.version, scope: savedScope, keys, pending };
+    return retireBuyerKeys({
+      version: row.version,
+      scope: savedScope,
+      keys,
+      pending,
+      retired: hasRetired
+        ? parseBuyerApiKeyRetirement(row.retired)
+        : emptyBuyerKeyRetirement(),
+    });
   } catch {
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   }
 }
+export function retireBuyerKeys(state: BuyerKeyState): BuyerKeyState {
+  const retiring = state.keys.filter(
+    (key) =>
+      key.revoked && !state.pending.some((pending) => pending.keyId === key.id),
+  );
+  if (!retiring.length) return state;
+  const retired = retiring.reduce(
+    (total, key) => ({
+      count: total.count + 1,
+      limitAtomic: String(BigInt(total.limitAtomic) + BigInt(key.limitAtomic)),
+      spentAtomic: String(BigInt(total.spentAtomic) + BigInt(key.spentAtomic)),
+      settledAtomic: String(
+        BigInt(total.settledAtomic) + BigInt(key.settledAtomic),
+      ),
+      approvedAtomic: String(
+        BigInt(total.approvedAtomic) + BigInt(key.approvedAtomic),
+      ),
+    }),
+    state.retired,
+  );
+  return {
+    ...state,
+    keys: state.keys.filter(
+      (key) => !retiring.some((item) => item.id === key.id),
+    ),
+    retired: parseBuyerApiKeyRetirement(retired),
+  };
+}
+
 export function keyReservation(
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,

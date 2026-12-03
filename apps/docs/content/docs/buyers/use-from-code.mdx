@@ -59,8 +59,9 @@ and choose **Save Auto settings**.
 
 You can copy a key only in the app session that created it. After a restart, a tool that already has the
 key keeps working, but the app can't copy the key again. The key never appears in saved agent
-configuration or in chat history. **Revoke key** stops new requests with that key; what it already spent
-stays recorded.
+configuration or in chat history. **Revoke key** stops new requests with that key. When every request bound to it
+has a known outcome, the key retires from the active list; its spent total stays recorded in aggregate and its slot
+can be reused.
 
 The app-managed buyer keeps its Base URL across restarts. A separately connected buyer may use a different URL. After a restart, choose **Copy Base URL** again and, if
 it changed, update your tool or choose **Write configuration** again.

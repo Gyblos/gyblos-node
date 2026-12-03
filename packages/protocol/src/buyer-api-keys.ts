@@ -42,10 +42,18 @@ export interface BuyerApiKeySummary {
   reservedAtomic: string;
   revoked: boolean;
 }
+export interface BuyerApiKeyRetirement {
+  count: number;
+  limitAtomic: string;
+  spentAtomic: string;
+  settledAtomic: string;
+  approvedAtomic: string;
+}
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
   scope: BuyerKeyScope;
   keys: BuyerApiKeySummary[];
+  retired?: BuyerApiKeyRetirement;
   blocked: boolean;
 }
 export function keyObject(value: unknown, names: readonly string[]) {
@@ -110,10 +118,61 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     revoked: row.revoked,
   };
 }
+function retiredAtomic(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= BUYER_API_KEYS.MAX_RETIRED_ATOMIC_DIGITS &&
+    /^(0|[1-9][0-9]*)$/.test(value)
+  );
+}
+export function parseBuyerApiKeyRetirement(
+  value: unknown,
+): BuyerApiKeyRetirement {
+  const row = keyObject(value, [
+    'count',
+    'limitAtomic',
+    'spentAtomic',
+    'settledAtomic',
+    'approvedAtomic',
+  ]);
+  if (
+    typeof row.count !== 'number' ||
+    !Number.isSafeInteger(row.count) ||
+    row.count < 0 ||
+    !retiredAtomic(row.limitAtomic) ||
+    !retiredAtomic(row.spentAtomic) ||
+    !retiredAtomic(row.settledAtomic) ||
+    !retiredAtomic(row.approvedAtomic) ||
+    BigInt(row.spentAtomic) !==
+      BigInt(row.settledAtomic) + BigInt(row.approvedAtomic) ||
+    BigInt(row.spentAtomic) > BigInt(row.limitAtomic) ||
+    (row.count === 0 &&
+      (row.limitAtomic !== '0' ||
+        row.spentAtomic !== '0' ||
+        row.settledAtomic !== '0' ||
+        row.approvedAtomic !== '0'))
+  )
+    return buyerKeyFail();
+  return {
+    count: row.count,
+    limitAtomic: row.limitAtomic,
+    spentAtomic: row.spentAtomic,
+    settledAtomic: row.settledAtomic,
+    approvedAtomic: row.approvedAtomic,
+  };
+}
 export function parseBuyerApiKeysSnapshot(
   value: unknown,
 ): BuyerApiKeysSnapshot {
-  const row = keyObject(value, ['version', 'scope', 'keys', 'blocked']);
+  const retired =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'retired');
+  const row = keyObject(value, [
+    'version',
+    'scope',
+    'keys',
+    'blocked',
+    ...(retired ? ['retired'] : []),
+  ]);
   if (
     row.version !== BUYER_API_KEYS.VERSION ||
     !Array.isArray(row.keys) ||
@@ -128,6 +187,7 @@ export function parseBuyerApiKeysSnapshot(
     version: row.version,
     scope: parseBuyerKeyScope(row.scope),
     keys,
+    ...(retired ? { retired: parseBuyerApiKeyRetirement(row.retired) } : {}),
     blocked: row.blocked,
   };
 }

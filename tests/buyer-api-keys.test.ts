@@ -96,7 +96,7 @@ void test('a key cannot change asset binding, reset its cap, or erase a running 
   await keys.revoke(key.id);
   assert.equal(running.signal.aborted, true);
   await running.complete('40', BUYER_KEY_CHARGE.APPROVED);
-  assert.equal((await keys.snapshot()).keys[0]?.spentAtomic, '40');
+  assert.equal((await keys.snapshot()).retired?.spentAtomic, '40');
   await keys.close();
   await assert.rejects(
     createBuyerApiKeys({ files, scope: { ...scope, payer: '3'.repeat(32) } }),
