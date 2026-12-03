@@ -91,6 +91,14 @@ is [apps/docs](../apps/docs/README.md).
 
 - [Model verifier](model-verifier.md): design and measurements for checking that
   a seller serves the model it declares.
+- [Buyer sharing capacity](buyer-sharing-capacity.md): how much sharing one
+  buyer can carry, the invariants scaling must keep, and proposed buyer changes.
+- [Buyer key evolution](buyer-key-evolution.md): a least-privilege provisioning
+  credential, expiry, self-service reads, budget periods and rotation.
+- [Custody models for shared buyers](buyer-sharing-custody.md): who pays when a
+  buyer is shared, and why Gyblos stays non-custodial.
+- [Buyer gateway administration](buyer-gateway-admin.md): where administration
+  lives per deployment, content-free abuse evidence and one-time setup links.
 
 ## Lab
 
