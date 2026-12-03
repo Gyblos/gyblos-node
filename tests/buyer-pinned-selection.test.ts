@@ -7,7 +7,10 @@ import {
   pinnedSelection,
   type PinnedConfirmation,
 } from '@gyblos/buyer/pinned-selection';
-import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
+import {
+  UnsentSellerBusyError,
+  type BuyerRouteSelection,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -22,7 +25,7 @@ function noOffer() {
   });
 }
 
-function probes(blocker: 'PAYMENT_SESSION_CLOSED' | null) {
+function probes(blocker: typeof SESSION_CODES.CLOSED | null) {
   const calls: string[] = [];
   const confirm: PinnedConfirmation = async () => {
     calls.push('confirm');
@@ -120,5 +123,21 @@ void test('a selection that succeeds returns the winner without reading the chan
     probe.refuse,
   )(new Set(), new AbortController().signal, POLICY);
   assert.equal(winner, 'winner');
+  assert.deepEqual(probe.calls, []);
+});
+
+void test('a busy seller that routing will retry is not reported unserved yet', async () => {
+  const probe = probes(SESSION_CODES.CLOSED);
+  const busy = new UnsentSellerBusyError('node-a');
+  await assert.rejects(
+    pinnedSelection(
+      probe.confirm,
+      'node-a',
+      '1000',
+      selectFailing(busy),
+      probe.refuse,
+    )(new Set(), new AbortController().signal, POLICY),
+    (error: unknown) => error === busy,
+  );
   assert.deepEqual(probe.calls, []);
 });

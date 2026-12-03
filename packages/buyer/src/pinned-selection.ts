@@ -1,6 +1,7 @@
-import type {
-  BuyerRoutePorts,
-  BuyerRouteSelection,
+import {
+  UnsentSellerBusyError,
+  type BuyerRoutePorts,
+  type BuyerRouteSelection,
 } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
@@ -99,6 +100,7 @@ export function pinnedSelection<T>(
         return refuse(current)(
           new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pin),
         );
+      if (error instanceof UnsentSellerBusyError) throw error;
       return refuse(current)(error);
     }
   };
