@@ -45,11 +45,22 @@ function parseKey(value: unknown): BuyerKeyRecord {
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
       : []),
+    ...(value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'digestPrefix')
+      ? ['digestPrefix']
+      : []),
   ]);
-  const { digest, ...summary } = row;
+  const { digest, digestPrefix, ...summary } = row;
   if (typeof digest !== 'string' || !BUYER_API_KEYS.DIGEST_PATTERN.test(digest))
     return buyerKeyFail();
-  return { ...parseBuyerApiKeySummary(summary), digest };
+  const expectedPrefix = digest.slice(0, BUYER_API_KEYS.DIGEST_PREFIX_CHARS);
+  if (digestPrefix !== undefined && digestPrefix !== expectedPrefix)
+    return buyerKeyFail();
+  return {
+    ...parseBuyerApiKeySummary({ ...summary, digestPrefix: expectedPrefix }),
+    digest,
+  };
 }
 function reservation(value: unknown): BuyerKeyReservation {
   const row = keyObject(value, [

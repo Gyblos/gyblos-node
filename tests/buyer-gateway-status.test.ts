@@ -20,6 +20,12 @@ import {
   unusedPort,
 } from './support/buyer-gateway-upstream';
 
+type RunningGatewayStatus = Extract<
+  Awaited<ReturnType<typeof buyerGatewayStatus>>,
+  { running: true }
+>;
+type KeyEvidenceRow = NonNullable<RunningGatewayStatus['keys']>[string];
+
 void test(
   'private status reports an in-flight dispatch even while the listener drains',
   { timeout: 15_000 },
@@ -72,6 +78,128 @@ void test(
     await response.arrayBuffer();
     await closing;
     assert.deepEqual(await buyerGatewayStatus(environment), { running: false });
+  },
+);
+
+void test(
+  'gateway status reports bounded content-free counters for one key digest prefix',
+  { timeout: 15_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gateway-key-evidence-'));
+    const environment = { GYBLOS_HOME: directory };
+    const upstream = await syntheticBuyer();
+    const gateway = await startBuyerGateway({
+      environment,
+      port: 0,
+      upstreamPort: upstream.port,
+    });
+    const key = 'gyb_' + 'E'.repeat(43);
+    const prefix = crypto
+      .createHash('sha256')
+      .update(key)
+      .digest('hex')
+      .slice(0, 12);
+    const finish: (() => void)[] = [];
+    upstream.setHandler((request, response) => {
+      if (request.url === '/v1/responses') {
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        response.write('data: open\n\n');
+        finish.push(() => response.end('data: done\n\n'));
+        return;
+      }
+      if (request.url === '/v1/messages') {
+        response
+          .writeHead(403, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ error: { gyblos_code: 'BUYER_KEY_REVOKED' } }));
+        return;
+      }
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ object: 'list', data: [] }));
+    });
+    t.after(async () => {
+      for (const end of finish.splice(0)) end();
+      await gateway.close();
+      await upstream.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const headers = {
+      'x-api-key': key,
+      'content-type': 'application/json',
+    };
+    assert.equal(
+      (await fetch(gateway.url + '/v1/models', { headers })).status,
+      200,
+    );
+    const streaming = await Promise.all([
+      fetch(gateway.url + '/v1/responses', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      }),
+      fetch(gateway.url + '/v1/responses', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      }),
+    ]);
+    assert.deepEqual(
+      streaming.map((response) => response.status),
+      [200, 200],
+    );
+    const limited = await fetch(gateway.url + '/v1/responses', {
+      method: 'POST',
+      headers,
+      body: '{}',
+    });
+    assert.equal(limited.status, 429);
+    await limited.text();
+    for (const end of finish.splice(0)) end();
+    for (const response of streaming) await response.text();
+    assert.equal(
+      (
+        await fetch(gateway.url + '/v1/messages', {
+          method: 'POST',
+          headers,
+          body: '{}',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await fetch(gateway.url + '/unknown', { headers })).status,
+      404,
+    );
+    for (let index = 0; index < 31; index++)
+      await fetch(gateway.url + '/v1/models', { headers }).then((response) =>
+        response.arrayBuffer(),
+      );
+
+    const deadline = performance.now() + 5_000;
+    let row: KeyEvidenceRow | undefined;
+    for (;;) {
+      const status = await buyerGatewayStatus(environment);
+      row = status.running === true ? status.keys?.[prefix] : undefined;
+      if ((row?.rateRefusals ?? 0) > 0) break;
+      assert.ok(performance.now() < deadline, 'missing key evidence');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(row);
+    assert.equal(row.accepted + row.rateRefusals, 34);
+    assert.equal(row.buyerRefusals, 1);
+    assert.equal(row.gatewayRefusals, row.rateRefusals + 2);
+    assert.ok(row.rateRefusals > 0);
+    assert.equal(row.concurrencyRefusals, 1);
+    assert.equal(row.peakInFlight, 2);
+    assert.ok(Number.isSafeInteger(row.firstSeen));
+    assert.ok(Number.isSafeInteger(row.lastSeen));
+    assert.ok(row.firstSeen <= row.lastSeen);
+    const state = JSON.stringify(row);
+    assert.equal(state.includes(key), false);
+    assert.equal(
+      state.includes(crypto.createHash('sha256').update(key).digest('hex')),
+      false,
+    );
   },
 );
 

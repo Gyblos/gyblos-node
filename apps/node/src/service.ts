@@ -47,9 +47,34 @@ export interface ServiceRole {
   taskName: string;
   taskFile: string;
   taskScript: string;
-  supervisorCommand: string;
+  supervisorCommand: readonly string[];
   pipePrefix: string;
   pipeFile: string;
+}
+
+const SERVICE_IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+const SERVICE_ARGV_TOKEN = /^[a-zA-Z0-9._-]+$/;
+const SERVICE_DESCRIPTION = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/;
+
+export function checkServiceRole(role: ServiceRole) {
+  const identifiers = [
+    role.unit,
+    role.label,
+    role.taskFile,
+    role.taskScript,
+    role.pipeFile,
+    ...role.taskName.split('\\'),
+  ];
+  if (
+    !identifiers.every((value) => SERVICE_IDENTIFIER.test(value)) ||
+    !SERVICE_DESCRIPTION.test(role.description) ||
+    role.start.length === 0 ||
+    role.supervisorCommand.length === 0 ||
+    ![...role.start, ...role.supervisorCommand].every((token) =>
+      SERVICE_ARGV_TOKEN.test(token),
+    )
+  )
+    throw new ServiceError(SERVICE_ERRORS.UNSAFE_PATH);
 }
 
 export interface ServiceInput {
@@ -271,6 +296,7 @@ export function serviceLocation(
 ): ServiceLocation {
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
     return taskLocation(accountHome, role);
+  checkServiceRole(role);
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const path = join(
       checkPath(accountHome),

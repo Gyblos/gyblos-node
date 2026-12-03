@@ -42,6 +42,7 @@ export interface BuyerApiKeySummary {
   reservedAtomic: string;
   revoked: boolean;
   expiresAt?: number;
+  digestPrefix?: string;
 }
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -81,6 +82,16 @@ function expiry(row: Record<string, unknown>) {
     buyerKeyFail();
   return typeof row.expiresAt === 'number' ? row.expiresAt : undefined;
 }
+function digestPrefix(row: Record<string, unknown>) {
+  if (
+    row.digestPrefix !== undefined &&
+    (typeof row.digestPrefix !== 'string' ||
+      row.digestPrefix.length !== BUYER_API_KEYS.DIGEST_PREFIX_CHARS ||
+      !/^[0-9a-f]+$/.test(row.digestPrefix))
+  )
+    buyerKeyFail();
+  return typeof row.digestPrefix === 'string' ? row.digestPrefix : undefined;
+}
 
 export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
   const row = keyObject(value, [
@@ -94,6 +105,11 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'revoked',
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
+      : []),
+    ...(value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'digestPrefix')
+      ? ['digestPrefix']
       : []),
   ]);
   if (
@@ -115,6 +131,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
   )
     return buyerKeyFail();
   const expiresAt = expiry(row);
+  const prefix = digestPrefix(row);
   return {
     id: row.id,
     name: row.name,
@@ -125,6 +142,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
     ...(expiresAt !== undefined && { expiresAt }),
+    ...(prefix !== undefined && { digestPrefix: prefix }),
   };
 }
 export function parseBuyerApiKeysSnapshot(

@@ -9,9 +9,10 @@ lifetime spending limit. Two credentials are involved:
 - A **delegated key** (`gyb_...`) is what you give a client. The buyer enforces
   its spending limit itself, independently of the app.
 
-You create and manage keys in the [desktop app](desktop.md). Keep the app and
-its local buyer running while a client uses a key. Paid requests also need the
-desktop wallet unlocked since the app started; until then they fail with
+You create and manage keys in the [desktop app](desktop.md), or with
+`gyblos buyer keys` for a buyer started from the command line. Keep the owning
+buyer running while a client uses a key. Paid requests also need the desktop
+wallet unlocked since the app started; until then they fail with
 `PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
 wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
@@ -60,6 +61,26 @@ is taken, startup fails. Free the port and choose **Retry local buyer** under
 port. A separately running buyer that the user connects explicitly keeps its own
 Base URL. Configurations written by versions that used a changing port must be
 copied or written again once.
+
+### From a terminal
+
+A buyer started with `gyblos buyer start` listens on loopback port `4031`. While
+it is running, the released command manages its keys through the same owner-only
+management route:
+
+```sh
+gyblos buyer keys create "Coding tools" 25
+gyblos buyer keys list
+gyblos buyer keys revoke <key id>
+```
+
+The create argument after the name is the key's lifetime limit in USDC; `0`
+allows free models only. The command reads the operator token from the buyer
+home, sends the current policy in `If-Match` and prints a new secret once. It
+never prints the operator token. `--json` writes exactly one JSON document to
+standard output and uses a nonzero exit code for failure, including when the
+buyer or operator token is unavailable. The private operator token itself is not
+a delegated key and must not be given to a coding tool.
 
 Clients send the key as a bearer token to the Base URL:
 
@@ -171,7 +192,13 @@ context, leaves the key usable; it is not an uncertain payment.
 
 Only the operator may create or revoke keys, through `/v1/gyblos/api-keys`. Each
 change must send the currently displayed buyer policy in `If-Match`. Delegated
-keys and browser-origin requests cannot reach key management.
+keys and browser-origin requests cannot reach key management. Owner snapshots
+carry each key's `digestPrefix`: the first twelve lowercase hexadecimal
+characters of the key's SHA-256 digest. The prefix lets the owner correlate a
+named key with content-free gateway evidence; the snapshot never carries the
+secret or full digest. Version-one readers accept a missing prefix as an older
+buyer; the reverse direction is not a compatibility promise, so mixed-version or
+rollback operation can fail closed instead of ignoring newer fields.
 
 The limit is in atomic units, bound to the buyer wallet, network and asset.
 Revocation stops new work and keeps all recorded consumption and unresolved

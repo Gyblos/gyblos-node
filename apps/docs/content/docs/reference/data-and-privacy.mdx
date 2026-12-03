@@ -332,11 +332,11 @@ index, the metrics collector and the Solana RPC see the IP address you connect f
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments      |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget and the local buyer; the wallet, once you set it up, protected by the system's key store |
+| Install       | Location                                                                     | Contents                                                                                                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                               |
+| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                                                     |
+| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget and the local buyer's owner-only key metadata, including short key digest prefixes; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.
@@ -360,4 +360,4 @@ The application-data folder is `~/Library/Application Support` on macOS, `%APPDA
 
 A buyer gateway lets other people use your buyer from anywhere. Every request they send passes through the computer that runs the gateway, so whoever operates that computer can technically read their prompts and responses, in addition to the seller that answers. Gyblos records no prompts or responses at the gateway, but people using a shared gateway are trusting its operator, not only the seller. With a tunnel provider such as Cloudflare, the provider ends the encrypted connection before it reaches the gateway, so it can technically see the traffic too, including the API keys clients send.
 
-The gateway CLI keeps bounded diagnostics locally. Its request log uses a route name, status class, elapsed seconds, and a short digest prefix only for a credential matching the full delegated-key format. It excludes addresses, query strings, prompts, responses and credentials.
+The gateway CLI keeps bounded diagnostics locally. Its request log uses a route name, status class, elapsed seconds, and a short digest prefix only for a credential matching the full delegated-key format. It excludes addresses, query strings, prompts, responses and credentials. The owner-only status report keeps process-local counters with the same kind of short digest prefix and excludes the same content.

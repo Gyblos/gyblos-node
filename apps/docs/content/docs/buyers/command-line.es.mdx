@@ -1,6 +1,6 @@
 ---
 title: Usa el comprador sin la app
-description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación a modelos gratuitos sin la app de escritorio.
+description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local, crea claves de API delegadas y conecta un agente de programación sin la app de escritorio.
 ---
 
 La [app de escritorio](/es/buyers/desktop-app) es la forma más sencilla de usar Gyblos. Esta página es para
@@ -15,8 +15,10 @@ Como la app de escritorio, el comprador publicado sube recibos firmados y observ
 recolector de métricas de Gyblos. Los recibos no se pueden desactivar; las observaciones sí, con
 [`GYBLOS_OBSERVATIONS=off`](/es/reference/data-and-privacy#observaciones).
 
-Esta página cubre los modelos gratuitos. Para modelos de pago y claves de API con límite de gasto, usa las
-[claves de API de la app de escritorio](/es/buyers/use-from-code).
+Esta página cubre los modelos gratuitos y las claves de API delegadas que usa una herramienta de programación.
+Una clave también puede tener un límite de gasto de por vida para modelos de pago. Las
+[claves de API de la app de escritorio](/es/buyers/use-from-code) siguen siendo la forma más sencilla de crear
+y revisar claves con una interfaz gráfica.
 
 ## Instalación [#install]
 
@@ -55,20 +57,49 @@ Cualquiera que pueda leer ese archivo, o ejecutar programas como tu usuario, pue
 solo en una máquina que controles. Para cambiar el token, detén el comprador, borra el archivo e inícialo de
 nuevo.
 
+## Crea una clave de API [#create-key]
+
+Deja `gyblos buyer start` en marcha y crea una clave delegada con su límite de por vida en USDC:
+
+```sh
+gyblos buyer keys create "Coding tools" 25
+```
+
+El comando lee el token privado de operador del comprador, llama solo al comprador en `127.0.0.1:4031` y muestra
+la clave nueva una sola vez. Copia inmediatamente el valor `gyb_...`; ni el comprador ni el comando pueden
+mostrarlo de nuevo. Un límite de `0` permite solo modelos gratuitos. El límite nunca se reinicia ni puede
+aumentarse; crea otra clave para gastar más.
+
+Lista y revoca claves mientras el mismo comprador está en marcha:
+
+```sh
+gyblos buyer keys list
+gyblos buyer keys revoke <key id>
+```
+
+Para automatización, añade `--json` a cualquiera de los tres comandos. El comando escribe exactamente un
+documento JSON en la salida estándar, termina con un código distinto de cero si falla y nunca espera entrada.
+Un documento de fallo lleva un `code` como `BUYER_KEY_INVALID`, `BUYER_KEYS_UNAVAILABLE` o
+`BUYER_KEYS_OPERATOR_TOKEN_UNAVAILABLE`.
+
+No pongas nunca el token de operador de `api-token` en una herramienta de programación. Ese token puede gestionar
+claves y preparar pagos hasta el límite de toda la política del comprador. Da a la herramienta solo su clave
+delegada `gyb_...`.
+
 ## Conecta un agente de programación [#connect]
 
-En la terminal donde inicias tu agente, guarda el token en una variable y deja que `gyblos` escriba la
+En la terminal donde inicias tu agente, guarda la clave delegada en una variable y deja que `gyblos` escriba la
 configuración del agente:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+export GYBLOS_API_KEY="gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 En Windows, en PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -77,7 +108,7 @@ el archivo de configuración de la herramienta y guarda una copia del archivo an
 configuración. Claude Code lee sus ajustes de la terminal, así que para `claude` el comando muestra las líneas
 que debes ejecutar ahí.
 
-Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y el mismo token:
+Otros programas que usan la API de OpenAI o de Anthropic usan la misma dirección y la clave delegada:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
@@ -109,4 +140,4 @@ Antes de compartir una clave delegada, explica que, si el cliente se desconecta 
 
 Usa `--client-address-mode forwarded` (predeterminado) cuando el proxy establece o añade la dirección del cliente en `X-Forwarded-For`. Usa `cloudflare` cuando el proxy de confianza establece `CF-Connecting-IP`. Las direcciones ausentes o inválidas comparten un límite, y los clientes IPv6 comparten límites por prefijo /64. El comando de estado indica si la pasarela ha recibido solicitudes sin una dirección válida. La pasarela admite tres solicitudes de inferencia simultáneas, hasta dos por clave. Cada pasarela mantiene sus límites en memoria.
 
-El estado indica cuántas solicitudes siguen en curso y si la pasarela está esperando a que terminen antes de detenerse. El recuento puede tener un segundo de retraso. Si el estado privado deja de actualizarse, corresponde a una versión anterior o falta mientras la pasarela conserva el bloqueo, el comando indica que se desconoce la actividad y omite el recuento. Espera a que aparezca un recuento actualizado antes de detener la pasarela.
+El estado indica cuántas solicitudes siguen en curso, si la pasarela está esperando a que terminen antes de detenerse y evidencia local del proceso para cada prefijo corto del resumen criptográfico de una clave después de que el comprador haya respondido una de sus solicitudes con un estado distinto de 401: respuestas upstream inferiores a 400, rechazos upstream 4xx, rechazos originados en la pasarela, rechazos por límite de ritmo y de concurrencia, máximo de solicitudes en curso y cuándo apareció en la evidencia por primera y última vez. `--json` expone los mismos contadores en `keys`. Las claves aleatorias que reciben 401 no crean filas duraderas. Los contadores no contienen direcciones, instrucciones, respuestas ni material de claves, y se reinician con la pasarela. La pasarela no lee los cuerpos de respuesta para extraer códigos exactos del comprador, y los fallos upstream 5xx no son rechazos del comprador. El recuento puede tener un segundo de retraso. Si el estado privado deja de actualizarse, corresponde a una versión anterior o falta mientras la pasarela conserva el bloqueo, el comando indica que se desconoce la actividad y omite el recuento. Espera a que aparezca un recuento actualizado antes de detener la pasarela.

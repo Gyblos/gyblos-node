@@ -17,8 +17,9 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   and the displayed buyer policy in `If-Match`. A `GET` returns the snapshot; a
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
-  `approvedAtomic`, `reservedAtomic` and `revoked`. The snapshot adds the
-  ledger's scope (`network`, `mint`, `payer`) and whether it is `blocked`.
+  `approvedAtomic`, `reservedAtomic`, `revoked` and owner-only `digestPrefix`.
+  The snapshot adds the ledger's scope (`network`, `mint`, `payer`) and whether
+  it is `blocked`.
 - Limits are lifetime: no reset, no raise, no rename, no delete. A limit of `0`
   means free models only. A key may carry optional immutable `expiresAt`; expiry
   is checked before a new reservation and never stops work already reserved.
@@ -26,7 +27,8 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   unresolved reservations stay. A revoked key still occupies one of the 32
   slots, so a buyer home can issue 32 keys in its life
   ([capacity](buyer-sharing-capacity.md#2-key-capacity)).
-- There is no command for keys outside the desktop app.
+- `gyblos buyer keys create`, `list` and `revoke` manage keys for a buyer
+  started from the command line, through the same owner-only route.
 
 ## 1. Provisioning credential
 
@@ -60,9 +62,9 @@ desktop app on the owner's machine. The gateway never forwards any key
 management route ([buyer gateway](buyer-gateway.md#routes)).
 
 **Prerequisite.** Headless key commands with the operator token
-(`gyblos buyer keys create|list|revoke`, already in the target architecture's
-operation list) come first. They close today's gap for headless buyers, and the
-key manager later reuses the same operations with a narrower credential.
+(`gyblos buyer keys create|list|revoke`) are the first step. They close the
+headless-buyer gap, and the key manager later reuses the same operations with a
+narrower credential.
 
 ## 2. Scopes and expiry
 
