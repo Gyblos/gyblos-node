@@ -3,7 +3,8 @@
 A payment session lets a buyer deposit once and pay one seller for many answers.
 The buyer approves each answer's usage with a cumulative signature, and the
 seller settles the channel once, when the session closes. Sessions use the x402
-`batch-settlement` scheme on the official payment-channels program, on devnet.
+`batch-settlement` scheme on the official payment-channels program, on devnet
+and, in the mainnet pilot, on mainnet with at most 1 USDC per channel.
 
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
@@ -18,7 +19,7 @@ is busy ([Buyer routing](#buyer-routing)).
   tokenizer is not required: other eligible offers bill provider-declared usage
   within buyer-enforced bounds
   ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
-- The buyer holds devnet USDC for the deposit.
+- The buyer holds USDC for the deposit on the payment network.
 
 ## Seller setup
 
