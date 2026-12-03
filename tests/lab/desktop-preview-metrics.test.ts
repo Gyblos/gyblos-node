@@ -190,7 +190,9 @@ void test('preview screens name the chain only when identifying the network to f
             'select USDC and Solana Devnet at the Circle faucet',
             'Send real USDC on Solana',
           ]
-        : [];
+        : file === 'SellerRecovery.tsx'
+          ? ['real SOL on Solana mainnet', 'devnet SOL']
+          : [];
     for (const instruction of instructions)
       assert.ok(view.includes(instruction), instruction);
     const labels = instructions.reduce(

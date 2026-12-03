@@ -1,16 +1,15 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
+import { RESPONSE_METRICS } from '@gyblos/desktop/constants';
 import {
   RECOVERY_STATE,
-  type RecoveryChannel,
   type RecoveryState,
 } from '@gyblos/desktop/recovery-model';
+import { recoveryRows } from '@gyblos/desktop/recovery-rows';
 
 import { PREVIEW_RECOVERY } from './constants';
 import { previewMainnet } from './funding';
-
-const MS_PER_SECOND = 1000;
 
 export function previewRecovery() {
   const query = new URLSearchParams(location.search);
@@ -23,40 +22,52 @@ export function previewRecovery() {
     query.get(PREVIEW_RECOVERY.SOL_QUERY) === PREVIEW_RECOVERY.SOL_LOW
       ? '0'
       : PREVIEW_RECOVERY.SOL_READY_LAMPORTS;
-  const started = Date.now() - PREVIEW_RECOVERY.WAITED_MS;
-  const deposit = BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC);
-  const spent = BigInt(PREVIEW_RECOVERY.SPENT_ATOMIC);
-  const row = (current: RecoveryState): RecoveryChannel => ({
-    channelId: PREVIEW_RECOVERY.CHANNEL,
-    seller: PREVIEW_RECOVERY.SELLER,
-    model: PREVIEW_RECOVERY.MODEL,
-    depositAtomic: String(deposit),
-    spentAtomic: String(spent),
-    returnAtomic: String(deposit - spent),
-    state: current,
-    lastSeenAt: Date.now() - PREVIEW_RECOVERY.LAST_SEEN_MS,
-    graceSeconds: BATCH_SESSION_DEFAULTS.withdrawDelaySeconds,
-    ...(current === RECOVERY_STATE.WAITING &&
-      !halted && {
-        readyAt:
-          started + BATCH_SESSION_DEFAULTS.withdrawDelaySeconds * MS_PER_SECOND,
-      }),
-    feeLamports: PREVIEW_RECOVERY.FEE_LAMPORTS,
-    solLamports,
-    resumesAfterRestart: current === RECOVERY_STATE.WAITING && !halted,
-  });
+  const startedAt = Date.now() - PREVIEW_RECOVERY.WAITED_MS;
+  const grace = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds;
+  const rows = (current: RecoveryState) =>
+    recoveryRows({
+      channels: [
+        {
+          channelId: PREVIEW_RECOVERY.CHANNEL,
+          seller: PREVIEW_RECOVERY.SELLER,
+          sellerNodeId: PREVIEW_RECOVERY.SELLER,
+          depositAtomic: MAINNET_PILOT_MAX_USDC_ATOMIC,
+          spentAtomic: String(PREVIEW_RECOVERY.SPENT_ATOMIC),
+          open: current !== RECOVERY_STATE.DONE,
+          graceSeconds: grace,
+        },
+      ],
+      listed: new Set(),
+      intents:
+        current === RECOVERY_STATE.GONE
+          ? {}
+          : {
+              [PREVIEW_RECOVERY.CHANNEL]: {
+                startedAt,
+                ...(halted
+                  ? { halted: true }
+                  : {
+                      readyAt:
+                        startedAt + grace * RESPONSE_METRICS.MS_PER_SECOND,
+                    }),
+              },
+            },
+      solLamports,
+    });
   return {
-    list: async () => (state ? [row(state)] : []),
+    list: async () => (state ? rows(state) : []),
     start: async (channelId: string) => {
+      const [row] = state ? rows(state) : [];
       if (
         (state !== RECOVERY_STATE.GONE && !halted) ||
         channelId !== PREVIEW_RECOVERY.CHANNEL ||
-        BigInt(solLamports) < BigInt(PREVIEW_RECOVERY.FEE_LAMPORTS)
+        !row ||
+        BigInt(solLamports) < BigInt(row.feeLamports)
       )
         return null;
       state = RECOVERY_STATE.WAITING;
       halted = false;
-      return row(state);
+      return rows(state)[0] ?? null;
     },
   };
 }

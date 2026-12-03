@@ -69,7 +69,7 @@ On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside t
 
 The answer appears as the text arrives. The app finds a registered seller that offers the model for free,
 checks the seller's identity, and only then sends your message. The default model is `qwen3-0.6b`. The app
-needs to reach the discovery index, the Solana devnet RPC and the network; if no seller is available, you
+needs to reach the discovery index, the Solana RPC of the selected network and the network; if no seller is available, you
 get an error, never a made-up reply.
 
 When you stop a paid question while it is still waiting behind another request, for example one from a
@@ -140,9 +140,11 @@ The seller keeps what it earned for the answers it gave and can claim it during 
 
 Recovery sends Solana transactions from your wallet, so the wallet needs a little SOL for network fees.
 When it has too little, the dialog shows the SOL needed and the wallet address, and **Recover** stays off
-until the SOL arrives. A recovery that has started continues after you restart Gyblos. If a step is
-refused or fails, recovery stops and doesn't retry on its own: the channel shows **Recovery stopped** and
-when you can choose **Try again**.
+until the SOL arrives. A recovery that has started continues after you restart Gyblos. If it can't start,
+for example while the buyer is busy, the dialog says so and you can try again in a moment. If a step
+can't reach Solana, the channel keeps showing **Recovering** and retries on its own. If a later step is
+refused, or a step fails or returns an unreadable result, recovery stops and doesn't retry on its own: the
+channel shows **Recovery stopped** and when you can choose **Try again**.
 
 ## Protected wallet [#protected-wallet]
 

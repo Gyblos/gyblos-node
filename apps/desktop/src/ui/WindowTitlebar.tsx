@@ -16,16 +16,16 @@ import type { SolanaNetwork } from '@gyblos/config/network';
 
 import { WINDOW_PLATFORM } from '../constants';
 import { DESKTOP_NETWORKS, NETWORK_LABELS } from '../network-model';
+import { networkFocusIndex } from '../network-view';
 import { windowPlatform } from '../window-chrome';
 import type { ChatController } from './chat-controller';
 import { MAIN_NAV, UI_VIEW } from './constants';
 import { ConversationMenu } from './ConversationMenu';
+import { useDesktopNetwork } from './DesktopNetworkState';
 import type { View } from './model-types';
 import type { Navigation } from './navigation-state';
 import { IconButton } from './UI';
-import { useDesktopNetwork } from './useDesktopNetwork';
 
-const NETWORK_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const NETWORK_SWITCH_FAILED =
   'Could not switch network. Finish open payments and try again.';
 
@@ -70,7 +70,7 @@ function useTitleBounds() {
   return header;
 }
 function PaymentNetworkLabel({ notify }: { notify(message: string): void }) {
-  const { network, switchable, select } = useDesktopNetwork();
+  const { network, pending, switchable, select } = useDesktopNetwork();
   const choose = (next: SolanaNetwork) => {
     void select(next).then((selected) => {
       if (!selected) notify(NETWORK_SWITCH_FAILED);
@@ -81,20 +81,33 @@ function PaymentNetworkLabel({ notify }: { notify(message: string): void }) {
       className="preview-network"
       role="radiogroup"
       aria-label="Payment network"
+      aria-busy={pending}
       onKeyDown={(event) => {
-        if (!switchable || !NETWORK_KEYS.includes(event.key)) return;
+        const radios = [
+          ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            '[role="radio"]:not(:disabled)',
+          ),
+        ];
+        const index = networkFocusIndex(
+          event.key,
+          radios.findIndex((radio) => radio === document.activeElement),
+          radios.length,
+        );
+        if (index === undefined) return;
         event.preventDefault();
-        choose(DESKTOP_NETWORKS.find((item) => item !== network) ?? network);
+        radios[index]?.focus();
       }}
     >
-      {DESKTOP_NETWORKS.map((item) => (
+      {DESKTOP_NETWORKS.map((item, index) => (
         <button
           key={item}
           type="button"
           role="radio"
           aria-checked={network === item}
-          tabIndex={network === item ? 0 : -1}
-          disabled={!switchable && network !== item}
+          tabIndex={
+            network === item || (network === null && index === 0) ? 0 : -1
+          }
+          disabled={pending || (!switchable && network !== item)}
           title={
             !switchable && network !== item
               ? NETWORK_LABELS[item] + ' is unavailable'

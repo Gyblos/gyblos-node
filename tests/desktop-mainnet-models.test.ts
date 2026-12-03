@@ -3,11 +3,11 @@ import test from 'node:test';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
+import { pilotFunding } from '@gyblos/desktop/funding-model';
 import {
   NETWORK_LABELS,
   parseDesktopNetwork,
 } from '@gyblos/desktop/network-model';
-import { pilotFunding } from '@gyblos/desktop/pilot-funding';
 import {
   parseRecoveryChannels,
   RECOVERY_STATE,
@@ -16,6 +16,16 @@ import {
   recoverySolShortfall,
   solAmount,
 } from '@gyblos/desktop/recovery-model';
+import {
+  RECOVERY_VIEW,
+  recoveryNotice,
+  recoveryRowLine,
+  recoveryStartable,
+  recoveryView,
+} from '@gyblos/desktop/recovery-view';
+import { emptyX402, paidSellerLimitNotice } from '@gyblos/desktop/x402-model';
+
+import { policy } from './support/desktop-stream';
 
 const seller = '4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap';
 const channelId = '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy';
@@ -56,22 +66,18 @@ void test('the network bridge accepts only devnet and mainnet readings', () => {
 void test('pilot funding shows what is missing below the cap and how many channels it covers', () => {
   const cap = MAINNET_PILOT_MAX_USDC_ATOMIC;
   assert.deepEqual(pilotFunding('400000'), {
-    capAtomic: cap,
     missingAtomic: '600000',
     channels: 0,
   });
   assert.deepEqual(pilotFunding('0'), {
-    capAtomic: cap,
     missingAtomic: cap,
     channels: 0,
   });
   assert.deepEqual(pilotFunding(cap), {
-    capAtomic: cap,
     missingAtomic: '0',
     channels: 1,
   });
   assert.deepEqual(pilotFunding('2500000'), {
-    capAtomic: cap,
     missingAtomic: '0',
     channels: 2,
   });
@@ -130,11 +136,7 @@ void test('recovery times read as short relative labels', () => {
   assert.equal(recoveryMinutesLeft(now - minute, now), 0);
 });
 
-void test('the paid-seller channel notice names no network, so Mainnet users never read devnet', async () => {
-  const [{ policy }, { emptyX402, paidSellerLimitNotice }] = await Promise.all([
-    import('./support/desktop-stream'),
-    import('@gyblos/desktop/x402-model'),
-  ]);
+void test('the paid-seller channel notice names no network, so Mainnet users never read devnet', () => {
   const notice =
     paidSellerLimitNotice(
       { ...policy, maxAtomic: '10000' },
@@ -145,14 +147,7 @@ void test('the paid-seller channel notice names no network, so Mainnet users nev
   assert.doesNotMatch(notice, /devnet|testnet|mainnet/i);
 });
 
-void test('a waiting recovery that will not resume is halted and offers Try again once ready', async () => {
-  const {
-    RECOVERY_VIEW,
-    recoveryNotice,
-    recoveryRowLine,
-    recoveryStartable,
-    recoveryView,
-  } = await import('@gyblos/desktop/recovery-view');
+void test('a waiting recovery that will not resume is halted and offers Try again once ready', () => {
   const now = 1_700_000_000_000;
   const minute = 60_000;
   const waiting = {

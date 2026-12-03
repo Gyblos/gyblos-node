@@ -1,13 +1,15 @@
 // Shows the payer used by the local buyer for channel deposits.
 import { useId, useState } from 'react';
 
-import { DEVNET, SOLANA_NETWORKS } from '@gyblos/config/network';
+import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
-import type { BuyerFunding } from '../funding/model';
-import { NETWORK_LABELS } from '../network-model';
-import { pilotFunding } from '../pilot-funding';
+import {
+  addFundsTitle,
+  fundingAmount,
+  pilotFunding,
+  type BuyerFunding,
+} from '../funding/model';
 import { fundingAllowed } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
@@ -17,7 +19,6 @@ import { Notice } from './Notice';
 import { TONE } from './status-tone';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
-import { useDesktopNetwork } from './useDesktopNetwork';
 import { useDesktopWallet } from './WalletState';
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
@@ -47,10 +48,25 @@ export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   );
 }
 
+export function BackupBeforeFunding() {
+  return (
+    <p>
+      Back up your wallet before adding funds. In Usage &amp; payments, open
+      Details, unlock the wallet, then save and verify its backup. Only that
+      backup can recover these funds.
+    </p>
+  );
+}
+
 export function AddBuyerFunds({ payer }: { payer?: string }) {
-  const { funding, loading, refresh } = useBuyerFunding(payer);
+  return <FundsBody {...useBuyerFunding(payer)} />;
+}
+function FundsBody({
+  funding,
+  loading,
+  refresh,
+}: ReturnType<typeof useBuyerFunding>) {
   const wallet = useDesktopWallet();
-  const { network } = useDesktopNetwork();
   const [error, setError] = useState('');
   if (!funding)
     return (
@@ -66,15 +82,10 @@ export function AddBuyerFunds({ payer }: { payer?: string }) {
   if (!fundingAllowed(wallet, funding.payer))
     return (
       <div className="ui-form">
-        <p>
-          Back up your wallet before adding funds. In Usage &amp; payments, open
-          Details, unlock the wallet, then save and verify its backup. Only that
-          backup can recover these funds.
-        </p>
+        <BackupBeforeFunding />
       </div>
     );
-  if (network === SOLANA_NETWORKS.MAINNET)
-    return <MainnetFunds funding={funding} />;
+  if (funding.network === MAINNET) return <MainnetFunds funding={funding} />;
   const devnet = funding.network === DEVNET && funding.faucetAvailable;
   return (
     <div className="ui-form">
@@ -114,14 +125,14 @@ export function AddFundsDialog({
   description?: string;
   close(): void;
 }) {
-  const { network } = useDesktopNetwork();
+  const state = useBuyerFunding(payer);
   return (
     <Modal
-      title={'Add funds · ' + NETWORK_LABELS[network]}
+      title={addFundsTitle(state.funding)}
       description={description}
       close={close}
     >
-      <AddBuyerFunds payer={payer} />
+      <FundsBody {...state} />
     </Modal>
   );
 }
@@ -167,7 +178,7 @@ function MainnetFunds({ funding }: { funding: BuyerFunding }) {
             ? 'Add ' +
               fundingAmount(pilot.missingAtomic) +
               ' to pay a seller. During the pilot each seller channel holds up to ' +
-              fundingAmount(pilot.capAtomic) +
+              fundingAmount(MAINNET_PILOT_MAX_USDC_ATOMIC) +
               '.'
             : 'Enough for ' +
               (pilot.channels === 1
@@ -178,10 +189,6 @@ function MainnetFunds({ funding }: { funding: BuyerFunding }) {
       )}
     </div>
   );
-}
-
-export function fundingAmount(atomic: string) {
-  return atomicToUsdc(BigInt(atomic)) + ' USDC';
 }
 
 export function WalletBalanceNotice({

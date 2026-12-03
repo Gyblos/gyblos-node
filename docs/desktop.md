@@ -8,8 +8,9 @@ local wallet. This page is for developers working on the app. The public
 download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
-The app is experimental and runs on Solana devnet. Release packages are signed
-once the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
+The app is experimental. It pays on Solana devnet (**Testnet**) or Solana
+mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
+the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
 until then they are unsigned.
 
 ## Screens
@@ -87,16 +88,18 @@ started withdraw stays listed, waiting and then done. It is saved in the
 network's buyer home as `desktop-recovery-v1.json` before each step, so it
 resumes after a restart while its channel is still in the buyer's pool; finished
 withdraws of channels that left the pool are pruned from that file. A busy buyer
-or an unavailable paying key retries a started withdraw after 30 seconds. A step
-that fails retries after 30 seconds, doubling up to 30 minutes. A step that is
-refused, returns no result or fails on chain is not retried on its own, and a
-restart does not resume it; only Start runs it again, and the row shows when it
-can be started. Each remaining transaction is estimated at 5000 lamports, shown
-next to the paying wallet's SOL balance. Recovery applies the same checks as
-`pnpm buyer:withdraw:paid`, records failures as content-free local diagnostics,
-and leaves every other channel untouched. A channel generation retired after its
-seller settled early is not listed; its deposit returns through the seller's
-close.
+or an unavailable paying key retries a started withdraw after 30 seconds; on the
+first step they, like a refusal, leave nothing saved, so the channel is listed
+as gone again. A step that throws retries after 30 seconds, doubling up to 30
+minutes, while the row stays waiting. A later step that is refused, and any step
+that returns no result, an unreadable result or a failed withdraw, is not
+retried on its own, and a restart does not resume it; only Start runs it again,
+and the row shows when it can be started. Each remaining transaction is
+estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
+Recovery applies the same checks as `pnpm buyer:withdraw:paid`, records failures
+as content-free local diagnostics, and leaves every other channel untouched. A
+channel generation retired after its seller settled early is not listed; its
+deposit returns through the seller's close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
@@ -169,21 +172,30 @@ byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
-the `window.desktopNetwork` bridge (`network-model.ts`) and reloads the renderer
-after a successful switch; without the bridge only the current network is shown.
-On Mainnet, **Add funds** shows the balance against the pilot channel maximum
-(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
-lists channels whose seller is gone under **Seller channels** from the
-`window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
-every row, keeps **Recover** disabled until the wallet holds the SOL the
-transactions need, and polls only while a recovery waits. A waiting row that
-will not resume after a restart is a halted step: it reads **Recovery stopped**
-and offers **Try again** once its `readyAt` has passed. The main process owns
-signing, fees and the withdraw itself.
+the `window.desktopNetwork` bridge (`network-model.ts`), held by one
+`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
+successful switch. Both networks are always shown: neither is selected until the
+bridge answers, the switch is disabled while a change is pending, and without
+the bridge the other network is disabled with an "… is unavailable" title. Arrow
+keys move focus; Space or Enter selects. Network labels (system status, the
+composer, the chat budget) come from the selected network or the policy's
+network. **Add funds** takes its title and copy from the host's funding
+observation, not from the switch. On Mainnet it shows the balance against the
+pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
+payments → Overview** lists channels whose seller is gone under **Seller
+channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
+renderer validates every row, keeps **Recover** disabled until the wallet holds
+the SOL the transactions need, refreshes when a recovery dialog opens, and polls
+while a recovery waits or a row is short of SOL. When Start returns a row that
+did not start, the dialog says "Recovery did not start. Try again in a moment.";
+errors belong to their channel and clear when its dialog closes. A waiting row
+that will not resume after a restart is a halted step: it reads **Recovery
+stopped** and offers **Try again** once its `readyAt` has passed. The main
+process owns signing, fees and the withdraw itself.
 
 The paying account is the protected wallet the local buyer is bound to, normally
-the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC
-mint is labelled USDC; other assets show atomic units.
+the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
+mainnet USDC mints are labelled USDC; other assets show atomic units.
 
 ### Safety rules
 
@@ -265,8 +277,9 @@ The renderer has no network access. The host process makes these contacts:
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
-| Solana devnet RPC                             | The buyer's payment and identity checks                                                                  |                                                                        |
-| Solana devnet explorer                        | Only when you open a payment reference                                                                   |                                                                        |
+| Solana devnet RPC                             | On Testnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana mainnet RPC (`MAINNET_RPC_URL`)        | On Mainnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana explorer (`explorer.solana.com`)       | Only when you open a payment reference; Testnet links add `?cluster=devnet`                              |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is

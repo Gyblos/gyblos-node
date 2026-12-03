@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
-
+import { usdcMint } from '../network/model';
 import { type X402Record } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import { FilterChips } from './FilterChips';
@@ -49,7 +48,7 @@ function historyRows(
     for (const record of buyer.state.summary.records)
       if (
         record.at >= after &&
-        (method !== HISTORY_METHOD.USDC || record.policy.mint === DEVNET_USDC)
+        (method !== HISTORY_METHOD.USDC || usdcMint(record.policy.mint))
       )
         rows.push({ id: 'usdc-' + record.id, at: record.at, record });
   }

@@ -107,6 +107,39 @@ void test('preview funding follows the preview network', async () => {
   assert.equal(testnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
 });
 
+void test('preview recovery rows carry only what the desktop host sends', async () => {
+  const [{ previewRecovery }, { recoveryRows }] = await Promise.all([
+    import('../../lab/tools/desktop-preview/recovery'),
+    import('@gyblos/desktop/recovery-rows'),
+  ]);
+  for (const search of ['?recovery=gone', '?recovery=halted&sol=low']) {
+    const [row] =
+      (await withPreviewGlobals(search, 0, () => previewRecovery().list())) ??
+      [];
+    assert.ok(row);
+    assert.equal(Object.hasOwn(row, 'model'), false);
+    assert.equal(Object.hasOwn(row, 'lastSeenAt'), false);
+    const [host] = recoveryRows({
+      channels: [
+        {
+          channelId: row.channelId,
+          seller: row.seller,
+          sellerNodeId: row.seller,
+          depositAtomic: row.depositAtomic,
+          spentAtomic: row.spentAtomic,
+          open: true,
+          graceSeconds: row.graceSeconds ?? 0,
+        },
+      ],
+      listed: new Set(),
+      intents: {},
+      solLamports: row.solLamports,
+    });
+    assert.equal(row.feeLamports, host?.feeLamports);
+    assert.equal(row.feeLamports, '10000');
+  }
+});
+
 void test('preview chat model picker keeps funds actions compact and leaves the balance in the composer tab', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.doesNotMatch(dropdown, /ModelMenuBalance/);

@@ -6,8 +6,10 @@
   "main": "dist/main.cjs",
   "exports": {
     "./funding-model": "./src/funding/model.ts",
-    "./pilot-funding": "./src/pilot-funding.ts",
     "./recovery-view": "./src/recovery-view.ts",
+    "./recovery-store": "./src/recovery-store.ts",
+    "./network-view": "./src/network-view.ts",
+    "./network-selection": "./src/network-selection.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./constants": "./src/constants.ts",

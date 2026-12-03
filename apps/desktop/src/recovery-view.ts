@@ -1,8 +1,11 @@
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 
+import { RESPONSE_METRICS } from './constants';
+import { fundingAmount } from './funding/model';
 import {
   RECOVERY_STATE,
   recoveryMinutesLeft,
+  recoverySolShortfall,
   type RecoveryChannel,
 } from './recovery-model';
 
@@ -12,12 +15,18 @@ export const RECOVERY_VIEW = {
 } as const;
 export type RecoveryView = (typeof RECOVERY_VIEW)[keyof typeof RECOVERY_VIEW];
 
-const SECONDS_PER_MINUTE = 60;
-const usdc = (atomic: string) => atomicToUsdc(BigInt(atomic)) + ' USDC';
+export const RECOVERY_ERRORS = {
+  START_FAILED: 'Could not start recovery. Check its status and try again.',
+  NOT_STARTED: 'Recovery did not start. Try again in a moment.',
+} as const;
+
 export function recoveryGraceMinutes(channel: RecoveryChannel) {
   return channel.graceSeconds === undefined
     ? undefined
-    : Math.ceil(channel.graceSeconds / SECONDS_PER_MINUTE);
+    : Math.ceil(
+        (channel.graceSeconds * RESPONSE_METRICS.MS_PER_SECOND) /
+          MILLISECONDS_PER_MINUTE,
+      );
 }
 
 export function recoveryView(channel: RecoveryChannel): RecoveryView {
@@ -25,6 +34,23 @@ export function recoveryView(channel: RecoveryChannel): RecoveryView {
     !channel.resumesAfterRestart
     ? RECOVERY_VIEW.HALTED
     : channel.state;
+}
+export function recoverySolNeeded(channel: RecoveryChannel) {
+  const view = recoveryView(channel);
+  return view === RECOVERY_VIEW.GONE || view === RECOVERY_VIEW.HALTED
+    ? recoverySolShortfall(channel)
+    : '0';
+}
+export function recoveryPolling(channels: readonly RecoveryChannel[]) {
+  return channels.some(
+    (channel) =>
+      channel.state === RECOVERY_STATE.WAITING ||
+      recoverySolNeeded(channel) !== '0',
+  );
+}
+export function recoveryStarted(channel: RecoveryChannel) {
+  const view = recoveryView(channel);
+  return view === RECOVERY_VIEW.WAITING || view === RECOVERY_VIEW.DONE;
 }
 export function recoveryStartable(channel: RecoveryChannel, now: number) {
   const view = recoveryView(channel);
@@ -35,7 +61,7 @@ export function recoveryStartable(channel: RecoveryChannel, now: number) {
   );
 }
 export function recoveryRowLine(channel: RecoveryChannel, now: number) {
-  const amount = usdc(channel.returnAtomic);
+  const amount = fundingAmount(channel.returnAtomic);
   const view = recoveryView(channel);
   if (view === RECOVERY_VIEW.GONE)
     return amount + ' of your deposit is still in its channel.';
@@ -58,7 +84,7 @@ export function recoveryRowLine(channel: RecoveryChannel, now: number) {
         ' min.';
 }
 export function recoveryNotice(channel: RecoveryChannel, now: number) {
-  const spent = usdc(channel.spentAtomic);
+  const spent = fundingAmount(channel.spentAtomic);
   const view = recoveryView(channel);
   if (view === RECOVERY_VIEW.GONE) {
     const grace = recoveryGraceMinutes(channel);
@@ -82,7 +108,7 @@ export function recoveryNotice(channel: RecoveryChannel, now: number) {
           ' min.')
     );
   return (
-    usdc(channel.returnAtomic) +
+    fundingAmount(channel.returnAtomic) +
     ' is back in your wallet. The seller kept ' +
     spent +
     ' for the answers it gave.'

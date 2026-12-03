@@ -10,8 +10,8 @@ import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETW
 import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
-import type { BuyerFunding } from '../funding/model';
-import { AddBuyerFunds, fundingAmount } from './BuyerFunding';
+import { fundingAmount, type BuyerFunding } from '../funding/model';
+import { AddBuyerFunds } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';

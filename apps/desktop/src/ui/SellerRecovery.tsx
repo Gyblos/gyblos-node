@@ -1,11 +1,13 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
+import { MAINNET } from '@gyblos/config/network';
+
+import { fundingAmount } from '../funding/model';
 import {
   RECOVERY_STATE,
   recoveryAge,
   recoveryMinutesLeft,
-  recoverySolShortfall,
   solAmount,
   type RecoveryChannel,
 } from '../recovery-model';
@@ -14,13 +16,15 @@ import {
   recoveryGraceMinutes,
   recoveryNotice,
   recoveryRowLine,
+  recoverySolNeeded,
   recoveryStartable,
   recoveryView,
 } from '../recovery-view';
-import { fundingAmount } from './BuyerFunding';
+import { fundingAllowed } from '../wallet/model';
+import { BackupBeforeFunding, BuyerFundingAddress } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
-import { CopyField, FormActions } from './Form';
+import { FormActions } from './Form';
 import { shortReference } from './history-presentation';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -28,7 +32,9 @@ import { Notice } from './Notice';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button } from './UI';
+import { useBuyerFunding } from './useBuyerFunding';
 import { useRecovery } from './useRecovery';
+import { useDesktopWallet } from './WalletState';
 
 const STATUS = {
   [RECOVERY_VIEW.GONE]: { label: 'Seller unreachable', tone: TONE.WARNING },
@@ -78,7 +84,10 @@ export function SellerRecovery({ payer }: { payer?: string }) {
                     ? BUTTON_VARIANT.PRIMARY
                     : undefined
                 }
-                onClick={() => setOpenId(channel.channelId)}
+                onClick={() => {
+                  setOpenId(channel.channelId);
+                  void recovery.refresh();
+                }}
               >
                 {channel.state === RECOVERY_STATE.GONE
                   ? 'Recover deposit'
@@ -94,9 +103,12 @@ export function SellerRecovery({ payer }: { payer?: string }) {
             channel={open}
             payer={payer}
             busy={recovery.busy === open.channelId}
-            error={recovery.error}
+            error={recovery.errors[open.channelId] ?? ''}
             start={() => payer && void recovery.start(open.channelId, payer)}
-            close={() => setOpenId(null)}
+            close={() => {
+              recovery.clearError(open.channelId);
+              setOpenId(null);
+            }}
           />
         )}
       </MotionPresence>
@@ -162,10 +174,7 @@ function RecoveryDialog({
   const done = channel.state === RECOVERY_STATE.DONE;
   const view = recoveryView(channel);
   const startable = recoveryStartable(channel, now);
-  const shortfall =
-    view === RECOVERY_VIEW.GONE || view === RECOVERY_VIEW.HALTED
-      ? recoverySolShortfall(channel)
-      : '0';
+  const shortfall = recoverySolNeeded(channel);
   const needsSol = shortfall !== '0';
   return (
     <Modal title="Recover deposit" close={close}>
@@ -225,28 +234,32 @@ function SolNeeded({
   shortfall: string | null;
   payer?: string;
 }) {
-  const id = useId();
+  const { funding, loading } = useBuyerFunding(payer);
+  const wallet = useDesktopWallet();
+  const sol =
+    funding?.network === MAINNET ? 'real SOL on Solana mainnet' : 'devnet SOL';
   return (
     <>
       <Notice>
-        {shortfall === null
+        {(shortfall === null
           ? 'Could not check this wallet’s SOL. Recovery needs about ' +
             solAmount(channel.feeLamports) +
             ' for network fees.'
-          : 'Add a little SOL first: recovery needs about ' +
+          : 'Recovery needs about ' +
             solAmount(channel.feeLamports) +
             ' for network fees, and this wallet has ' +
             solAmount(channel.solLamports ?? '0') +
-            '.'}
+            '.') +
+          (funding ? ' Send a little ' + sol + ' to this wallet first.' : '')}
       </Notice>
-      {payer && (
-        <CopyField
-          id={id}
-          label="Wallet address"
-          value={payer}
-          actionLabel="Copy address"
-          onCopy={() => void window.desktopFunding?.copyAddress(payer)}
-        />
+      {!funding ? (
+        <p>
+          {loading ? 'Checking the buyer wallet…' : 'Buyer wallet unavailable.'}
+        </p>
+      ) : fundingAllowed(wallet, funding.payer) ? (
+        <BuyerFundingAddress funding={funding} />
+      ) : (
+        <BackupBeforeFunding />
       )}
     </>
   );

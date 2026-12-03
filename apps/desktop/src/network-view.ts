@@ -1,0 +1,34 @@
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+
+import { NETWORK_LABELS } from './network-model';
+import { recordNetwork } from './network/model';
+
+export const NETWORK_STATUS = {
+  [SOLANA_NETWORKS.DEVNET]: 'Testnet · test funds only',
+  [SOLANA_NETWORKS.MAINNET]: 'Mainnet',
+} as const satisfies Record<SolanaNetwork, string>;
+export const NETWORK_FOCUS_STEP: Readonly<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  ArrowRight: 1,
+  ArrowDown: 1,
+};
+
+export function networkStatus(network: SolanaNetwork | null) {
+  return network === null ? 'Checking…' : NETWORK_STATUS[network];
+}
+export function solanaClusterLabel(caip2: string) {
+  return 'Solana ' + recordNetwork(caip2);
+}
+export function chatPaymentLabel(policy: {
+  network: string;
+  maxAtomic: string;
+}) {
+  return policy.maxAtomic === '0'
+    ? 'Free · Gyblos network'
+    : 'x402 · ' + NETWORK_LABELS[recordNetwork(policy.network)];
+}
+export function networkFocusIndex(key: string, index: number, count: number) {
+  const step = NETWORK_FOCUS_STEP[key];
+  return step === undefined ? undefined : (index + step + count) % count;
+}

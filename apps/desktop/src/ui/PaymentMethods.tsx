@@ -2,7 +2,7 @@ import { Wallet } from '@phosphor-icons/react';
 
 import { DEVNET } from '@gyblos/config/network';
 
-import { fundingAmount } from './BuyerFunding';
+import { fundingAmount } from '../funding/model';
 import { BUTTON_VARIANT } from './constants';
 import { Tag } from './Tag';
 import { Button } from './UI';
