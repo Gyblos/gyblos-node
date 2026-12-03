@@ -65,7 +65,7 @@ The seller keeps the URL in its private role file. A URL with an API key is a se
 
 #### Change the RPC of an installed seller [#change-rpc]
 
-`gyblos seller rpc set` asks for the URL on the terminal, checks that it answers as Solana devnet and saves
+`gyblos seller rpc set` asks for the URL on the terminal, checks that it answers as the seller's configured Solana network and saves
 it; your keys, NodeId and registration stay. It never takes the URL as an argument, so it stays out of your
 shell history, and afterwards it shows only the address, never the path or key. Use a provider you trust:
 the seller's fee payer signs what this RPC asks it to. Then restart the seller:
