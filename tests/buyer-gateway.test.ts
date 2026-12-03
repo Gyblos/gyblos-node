@@ -89,6 +89,7 @@ void test('status reports a running gateway and nothing once it stopped', async 
     port: 0,
     upstreamPort: upstream.port,
   });
+  defer(t, () => gateway.close());
   assert.deepEqual(await buyerGatewayStatus(environment), {
     running: true,
     ready: true,
