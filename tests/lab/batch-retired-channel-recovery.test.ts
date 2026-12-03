@@ -12,6 +12,7 @@ import { withdrawBuyerChannel } from '@gyblos/node/buyer-withdraw-channel';
 import {
   createBatchBuyer,
   createBatchSeller,
+  inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerBackend,
   openBatchBuyerPool,
@@ -289,4 +290,48 @@ void test('unfiltered recovery returns one row for a retired generation and one 
     [retired.channelId, current.channelId].sort(),
   );
   assert.equal(rig.financial.vm.sends(), sends + 2);
+});
+
+void test('a standalone journal is not published as a catalog by a retired credit', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const poolPaths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const usedBuyer = await createBatchBuyer(rig.financial.buyerOptions);
+  const usedSeller = await createBatchSeller(rig.financial.sellerOptions);
+  const request = {
+    requestId: '12'.repeat(16),
+    requestDigest: '34'.repeat(32),
+    maxAtomic: '200',
+  };
+  await usedBuyer.begin(request);
+  await usedSeller.reserve(request, rig.financial.terms.buyerNodeId);
+  const bill = await usedSeller.finish(request.requestId, '40');
+  const voucher = await usedBuyer.approve(bill, '40');
+  await usedSeller.accept(bill, voucher, rig.financial.terms.buyerNodeId);
+  await usedBuyer.acknowledge(request.requestId);
+  await usedBuyer.dispose();
+  await usedSeller.dispose();
+  const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const renewed: PaymentSessionTerms = {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 3_600_000,
+  };
+  const backend = await openBatchBuyerBackend({ ...rig.options });
+  assert.ok(backend.renew);
+  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await assert.rejects(readFile(poolPaths.state), { code: 'ENOENT' });
+  const withdraw = () => recoverBatchPool({ ...rig.options, paths: poolPaths });
+  await withdraw();
+  rig.grace();
+  await withdraw();
+  const done = await withdraw();
+  assert.equal(
+    done.find((result) => result.channelId === retired.channelId)?.settlement
+      ?.chargedAtomic,
+    '0',
+  );
+  await assert.rejects(readFile(poolPaths.state), { code: 'ENOENT' });
+  assert.deepEqual(
+    await inspectBatchPool(poolPaths, { includeLegacy: false }),
+    [],
+  );
 });

@@ -123,43 +123,59 @@ export const poolPaths = (paths: BatchPoolPaths, row: PoolRow) =>
   row.legacy
     ? paths.legacy
     : batchPoolChannelPaths(paths, row.terms.sellerNodeId);
-export async function readPool(
+async function readPoolState(
   paths: BatchPoolPaths,
-  includeLegacy = true,
-): Promise<PoolRecord> {
+  includeLegacy: boolean,
+): Promise<{ record: PoolRecord; published: boolean }> {
   if (!(await checkPrivateDirectory(paths.directory)))
-    return { version: BATCH_POOL_VERSION, entries: [] };
+    return {
+      record: { version: BATCH_POOL_VERSION, entries: [] },
+      published: false,
+    };
   await ensurePrivatePaymentPaths(paths);
   const raw = await withBatchState(paths, () =>
     readPrivateFile(paths.state, BATCH_SESSION_DEFAULTS.poolBytes),
   );
   const legacy = await readBatchRecord(paths.legacy);
   if (raw === undefined) {
-    if (!includeLegacy) return { version: BATCH_POOL_VERSION, entries: [] };
-    if (!legacy) return { version: BATCH_POOL_VERSION, entries: [] };
+    if (!includeLegacy)
+      return {
+        record: { version: BATCH_POOL_VERSION, entries: [] },
+        published: false,
+      };
+    if (!legacy)
+      return {
+        record: { version: BATCH_POOL_VERSION, entries: [] },
+        published: false,
+      };
     const pending = Object.entries(legacy.requests).find(
       ([, request]) => !request.accepted,
     );
     return {
-      version: BATCH_POOL_VERSION,
-      entries: [
-        {
-          terms: legacy.terms,
-          legacy: true,
-          ready: true,
-          uncertain:
-            !batchOpeningAbsent(legacy) &&
-            (legacy.state === SESSION_STATES.OPENING ||
-              (legacy.opening !== null &&
-                Object.keys(legacy.requests).length === 0) ||
-              pending !== undefined),
-          requestId: batchOpeningAbsent(legacy) ? null : (pending?.[0] ?? null),
-          refundedAtomic: legacy.settlement?.refundedAtomic ?? '0',
-          ...(priorBatchSpent(legacy) > 0n
-            ? { priorSpentAtomic: String(priorBatchSpent(legacy)) }
-            : {}),
-        },
-      ],
+      record: {
+        version: BATCH_POOL_VERSION,
+        entries: [
+          {
+            terms: legacy.terms,
+            legacy: true,
+            ready: true,
+            uncertain:
+              !batchOpeningAbsent(legacy) &&
+              (legacy.state === SESSION_STATES.OPENING ||
+                (legacy.opening !== null &&
+                  Object.keys(legacy.requests).length === 0) ||
+                pending !== undefined),
+            requestId: batchOpeningAbsent(legacy)
+              ? null
+              : (pending?.[0] ?? null),
+            refundedAtomic: legacy.settlement?.refundedAtomic ?? '0',
+            ...(priorBatchSpent(legacy) > 0n
+              ? { priorSpentAtomic: String(priorBatchSpent(legacy)) }
+              : {}),
+          },
+        ],
+      },
+      published: false,
     };
   }
   const record = parse(JSON.parse(raw));
@@ -174,7 +190,13 @@ export async function readPool(
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
-  return record;
+  return { record, published: true };
+}
+export async function readPool(
+  paths: BatchPoolPaths,
+  includeLegacy = true,
+): Promise<PoolRecord> {
+  return (await readPoolState(paths, includeLegacy)).record;
 }
 function refundedConsistent(record: BatchRecord, row: PoolRow) {
   return (
@@ -249,10 +271,11 @@ export async function openPoolStore(
   await ensurePrivatePaymentPaths(paths);
   const lock = await acquireProcessLock(paths.lock);
   let current: PoolRecord;
+  let published: boolean;
   let poisoned = false;
   let disposed = false;
   try {
-    current = await readPool(paths);
+    ({ record: current, published } = await readPoolState(paths, true));
   } catch (error) {
     await lock.release();
     throw error;
@@ -308,6 +331,7 @@ export async function openPoolStore(
     throw error;
   }
   return {
+    published,
     read: () => {
       if (poisoned || disposed) return sessionFail(SESSION_CODES.UNAVAILABLE);
       return structuredClone(current);

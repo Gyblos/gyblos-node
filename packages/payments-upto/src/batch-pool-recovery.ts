@@ -231,6 +231,7 @@ async function creditPoolRecovery(
         verified.settlement?.transaction !== result.settlement!.transaction
   )
     return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+  if (retired && !store.published) return;
   await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
     store.update((state) => {
       const next = state.entries.find(
