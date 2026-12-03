@@ -19,6 +19,7 @@ import type {
   SellerSessionBackend,
 } from '@gyblos/node/session-backend';
 import {
+  BATCH_CHANNEL_STATUS,
   createBatchBuyer,
   createBatchSeller,
   inspectBatchSession,
@@ -44,6 +45,7 @@ import { singleBuyerRegistry } from './single-buyer-registry';
 export function httpMultiLedger(payer: KeyPairSigner) {
   const opened = new Map<string, { seller: string; deposit: bigint }>();
   const settled = new Map<string, SessionSettlement>();
+  const advanced = new Set<string>();
   const calls: { seller: string; type: string; channel: string }[] = [];
   const observe = async (id: string) => settled.get(id);
   const backend = async (
@@ -69,13 +71,20 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
       return {
         ...(await backend(paths)),
-        renew: (expectedChannelId, terms, totalBudgetAtomic, switchSeller) =>
+        renew: (
+          expectedChannelId,
+          terms,
+          totalBudgetAtomic,
+          switchSeller,
+          retire,
+        ) =>
           renewBatchSession({
             paths,
             expectedChannelId,
             terms,
             totalBudgetAtomic,
             switchSeller,
+            retire,
             now: Date.now,
             observe,
           }),
@@ -83,6 +92,7 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     },
     calls,
     settled,
+    advanced,
     observe,
     observeChannel: async (
       _paths: ReturnType<typeof batchSessionPathsIn>,
@@ -92,7 +102,10 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       const opening = opened.get(id);
       assert.equal(opening?.seller, terms.sellerNodeId);
       assert.equal(opening?.deposit, BigInt(terms.depositAtomic));
-      return settled.has(id) ? SESSION_STATES.CLOSED : SESSION_STATES.OPEN;
+      if (settled.has(id)) return SESSION_STATES.CLOSED;
+      return advanced.has(id)
+        ? BATCH_CHANNEL_STATUS.ADVANCED
+        : SESSION_STATES.OPEN;
     },
     async handle(method: HttpMultiMethod, params: unknown) {
       if (method === HTTP_MULTI_METHODS.OBSERVE) {

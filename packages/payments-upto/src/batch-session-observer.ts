@@ -24,6 +24,7 @@ import {
   settlementShares,
 } from '@gyblos/protocol/payment-binding';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
@@ -40,6 +41,7 @@ import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { BATCH_CHANNEL_STATUS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
 
 export interface BatchObserverOptions {
@@ -291,6 +293,21 @@ async function settlement(
     });
   return undefined;
 }
+function openSettlement(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+  key: string,
+) {
+  return settlement(state, current).catch((error: unknown) => {
+    if (
+      state.advanced !== key ||
+      !(error instanceof PaymentSessionError) ||
+      error.code !== SESSION_CODES.UNVERIFIED
+    )
+      throw error;
+    return undefined;
+  });
+}
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state: ObserverState = {
     options,
@@ -312,13 +329,13 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         if (String(found.settlement.settled) !== '0') state.advanced = key;
         if (
           (cold || state.advanced === key) &&
-          (await settlement(state, current))
+          (await openSettlement(state, current, key))
         )
           return SESSION_STATES.CLOSED;
         if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
         if (cold) state.provenOpening = key;
         if (state.advanced !== key) return SESSION_STATES.OPEN;
-        return sessionFail(SESSION_CODES.UNVERIFIED);
+        return BATCH_CHANNEL_STATUS.ADVANCED;
       }
       if (found) state.advanced = key;
       if (

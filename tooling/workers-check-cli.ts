@@ -6,11 +6,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKERS: readonly { dir: string; env?: string }[] = [
-  { dir: 'apps/metrics-collector' },
+const WORKERS = [
+  { dir: 'apps/metrics-collector', env: '' },
+  { dir: 'apps/metrics-collector', env: 'mainnet' },
   { dir: 'apps/discovery-index', env: '' },
   { dir: 'apps/discovery-index', env: 'mainnet' },
-];
+] as const;
 
 const CLOUDFLARE_CREDENTIALS = [
   'CLOUDFLARE_ACCOUNT_ID',
@@ -34,7 +35,6 @@ const noEnv = join(out, 'none.env');
 try {
   writeFileSync(noEnv, '');
   for (const { dir, env } of WORKERS) {
-    const worker = env ? `${dir} --env ${env}` : dir;
     const run = spawnSync(
       process.execPath,
       [
@@ -42,10 +42,10 @@ try {
         'deploy',
         '--dry-run',
         '--outdir',
-        join(out, dir, env ?? ''),
+        join(out, dir, env),
         '--env-file',
         noEnv,
-        ...(env === undefined ? [] : [`--env=${env}`]),
+        `--env=${env}`,
       ],
       {
         cwd: join(ROOT, dir),
@@ -61,7 +61,9 @@ try {
       },
     );
     if (run.status !== 0) {
-      console.error(`${worker}: the Worker does not bundle.`);
+      console.error(
+        `${env ? `${dir} --env ${env}` : dir}: the Worker does not bundle.`,
+      );
       process.exitCode = 1;
     }
   }
