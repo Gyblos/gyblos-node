@@ -14,7 +14,10 @@ import {
   openBatchBuyerPool,
   recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchRecoveryRig } from '../support/batch-recovery';
@@ -150,7 +153,7 @@ void test('pool recovery reconciles healthy journals when a pooled journal is co
   );
 });
 
-void test('pool recovery reports the catalog refusal when every journal is gone', async (t) => {
+void test('pool recovery refuses a catalog whose every journal is gone', async (t) => {
   const rig = await batchRecoveryRig(t);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
   const options = {
@@ -171,11 +174,12 @@ void test('pool recovery reports the catalog refusal when every journal is gone'
   await pool.dispose();
   await unlink(rig.options.paths.state);
   await unlink(batchPoolChannelPaths(paths, '56'.repeat(32)).state);
-  const results = await recoverBatchPool({ ...rig.options, paths });
-  assert.equal(results.length, 1);
-  assert.equal(results[0]!.step, WITHDRAW_STEPS.FAILED);
-  assert.equal(results[0]!.failure, SESSION_CODES.UNVERIFIED);
-  assert.equal(results[0]!.channelId, '');
+  await assert.rejects(
+    recoverBatchPool({ ...rig.options, paths }),
+    (error: unknown) =>
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.UNVERIFIED,
+  );
 });
 
 void test('pool recovery names the journal a hint cannot bind', async (t) => {

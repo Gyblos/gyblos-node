@@ -59,8 +59,10 @@ settlement, never from a catalog row's claim. The catalog open is then retried
 once so verified refunds are credited and stale rows cleared. A journal that
 stays unreadable reports a per-channel failure without blocking the rest, and a
 catalog that still refuses returns each channel's own result plus a distinct
-catalog-level failure and a local diagnostic record. Channel discovery from the
-wallet alone (a home that lost every journal) is not part of recovery.
+catalog-level failure and a local diagnostic record; when no journal hint
+reconciled a channel or named its own failure, the catalog refusal propagates
+instead. Channel discovery from the wallet alone (a home that lost every
+journal) is not part of recovery.
 
 ### An expired opening that never created a channel
 

@@ -80,8 +80,10 @@ settings for its local payment-channel records.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
-  carries one, otherwise `BATCH_POOL_CATALOG_REFUSED`. Channel identifiers and
-  error text are never kept; each channel's own result still reaches the caller.
+  carries one, otherwise `BATCH_POOL_CATALOG_REFUSED` — only while a recovered
+  or named channel result still reaches the caller; when no hint produced one,
+  the refusal itself propagates. Channel identifiers and error text are never
+  kept.
 - **Buyer paid withdrawal.** Component `buyer-withdraw`, operation `withdraw`: a
   `pnpm buyer:withdraw:paid` run records each channel row that carries a failure
   code and the run's own thrown failure. The phase names the boundary that

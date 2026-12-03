@@ -55,6 +55,12 @@ export async function recoverBatchPool(
       ...discovered.filter((result) => !known.has(result.channelId)),
     ];
   } catch (error) {
+    if (
+      !discovered.some(
+        (result) => result.channelId !== '' || result.failure === null,
+      )
+    )
+      throw error;
     reportCatalogRefusal(options, error);
     return [...discovered, failureFor(error)];
   }

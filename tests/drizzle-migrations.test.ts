@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
 import { generateSQLiteDrizzleJson } from 'drizzle-kit/api';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import { DatabaseSync } from 'node:sqlite';
 
 import * as discovery from '@gyblos/discovery-index/schema';
 import * as collector from '@gyblos/metrics-collector/schema';
