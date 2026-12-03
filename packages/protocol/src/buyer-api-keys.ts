@@ -41,7 +41,7 @@ export interface BuyerApiKeySummary {
   approvedAtomic: string;
   reservedAtomic: string;
   revoked: boolean;
-  digestPrefix: string;
+  digestPrefix?: string;
 }
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -71,6 +71,17 @@ export function parseBuyerKeyScope(value: unknown): BuyerKeyScope {
     return buyerKeyFail();
   return { network: row.network, mint: row.mint, payer: row.payer };
 }
+function digestPrefix(row: Record<string, unknown>) {
+  if (
+    row.digestPrefix !== undefined &&
+    (typeof row.digestPrefix !== 'string' ||
+      row.digestPrefix.length !== BUYER_API_KEYS.DIGEST_PREFIX_CHARS ||
+      !/^[0-9a-f]+$/.test(row.digestPrefix))
+  )
+    buyerKeyFail();
+  return typeof row.digestPrefix === 'string' ? row.digestPrefix : undefined;
+}
+
 export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
   const row = keyObject(value, [
     'id',
@@ -81,7 +92,11 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'approvedAtomic',
     'reservedAtomic',
     'revoked',
-    'digestPrefix',
+    ...(value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'digestPrefix')
+      ? ['digestPrefix']
+      : []),
   ]);
   if (
     typeof row.id !== 'string' ||
@@ -95,15 +110,13 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     !buyerAtomic(row.settledAtomic) ||
     !buyerAtomic(row.approvedAtomic) ||
     !buyerAtomic(row.reservedAtomic) ||
-    typeof row.digestPrefix !== 'string' ||
-    row.digestPrefix.length !== BUYER_API_KEYS.DIGEST_PREFIX_CHARS ||
-    !/^[0-9a-f]+$/.test(row.digestPrefix) ||
     BigInt(row.spentAtomic) !==
       BigInt(row.settledAtomic) + BigInt(row.approvedAtomic) ||
     BigInt(row.spentAtomic) + BigInt(row.reservedAtomic) >
       BigInt(row.limitAtomic)
   )
     return buyerKeyFail();
+  const prefix = digestPrefix(row);
   return {
     id: row.id,
     name: row.name,
@@ -113,7 +126,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     approvedAtomic: row.approvedAtomic,
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
-    digestPrefix: row.digestPrefix,
+    ...(prefix !== undefined && { digestPrefix: prefix }),
   };
 }
 export function parseBuyerApiKeysSnapshot(
