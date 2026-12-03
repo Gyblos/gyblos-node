@@ -85,10 +85,12 @@ A key's limit cannot be raised; create a new key when someone needs more. A
 buyer holds at most 32 keys. Never share one key between people: a key is the
 only way to tell their spending apart and to cut off one person.
 
-There is no CLI command to create keys yet. For a buyer started with
-`gyblos buyer start`, connect it in the desktop app with **Usage & payments →
-Limits → Manage chat budget → Connect a running buyer**, then manage its keys in
-**Connections** ([desktop app](desktop.md#the-local-buyer)).
+For a buyer started with `gyblos buyer start`, run
+`gyblos buyer keys create "Recipient name" 5` while it is running and copy the
+secret printed once; adjust the limit for that person. `gyblos buyer keys list`
+shows the keys and `gyblos buyer keys revoke <key id>` revokes one. A buyer
+connected in the desktop app can still use **Connections** instead
+([desktop app](desktop.md#the-local-buyer)).
 
 ### Revoke a key
 
