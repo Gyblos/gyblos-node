@@ -56,3 +56,14 @@ export function createLocalDiagnostics(
     health: () => ({ ...log.health(), enabled: settings.enabled !== false }),
   };
 }
+export async function openLocalDiagnostics(
+  environment: HomeEnvironment,
+  role: HomeRole,
+  cwd = process.cwd(),
+) {
+  return createLocalDiagnostics(
+    environment,
+    role,
+    await loadLocalDiagnostics(environment, cwd).catch(() => ({})),
+  );
+}

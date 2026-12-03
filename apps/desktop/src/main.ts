@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
-import { createLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { registerNetworkCatalog } from './catalog/host';
@@ -114,16 +114,23 @@ type DesktopServices = {
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
   recovery: (() => void) | null;
-  diagnostics: ReturnType<typeof createLocalDiagnostics> | null;
+  diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
 };
-function createDesktopServices(): DesktopServices {
+async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
+  const profile = app.getPath('userData');
   return {
     wallet: undefined,
     node: null,
     chats: null,
     x402: null,
     recovery: null,
-    diagnostics: null,
+    diagnostics: smoke
+      ? null
+      : await openLocalDiagnostics(
+          { GYBLOS_HOME: profile },
+          P2P_ROLES.BUYER,
+          profile,
+        ),
   };
 }
 function installDesktopServices(
@@ -144,11 +151,7 @@ function installDesktopServices(
   services.wallet = wallet;
   if (!smoke) {
     const profile = app.getPath('userData');
-    const diagnostics = createLocalDiagnostics(
-      { GYBLOS_HOME: profile },
-      P2P_ROLES.BUYER,
-    );
-    services.diagnostics = diagnostics;
+    const sink = services.diagnostics?.write;
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
     services.chats = registerChatArchive(window, profile);
@@ -169,7 +172,7 @@ function installDesktopServices(
         profile: home,
         environment: { GYBLOS_HOME: home },
         network: selected,
-        sink: diagnostics.write,
+        sink,
         policy: () => x402.policy(),
         listed: () => resolveOffer.listedSellers(),
         step: (channelId, payer) => x402.recover(channelId, payer),
@@ -199,7 +202,7 @@ function installDesktopServices(
           app.relaunch();
           app.quit();
         },
-        failed: networkFailure(diagnostics.write),
+        failed: networkFailure(sink),
       }),
     );
     services.node = registerDesktopNode(window, __dirname, signal);
@@ -247,7 +250,7 @@ async function main() {
     }
   }
   const controller = new AbortController();
-  const services = createDesktopServices();
+  const services = await createDesktopServices(smoke);
   const fail = () => {
     process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
     app.exit(1);

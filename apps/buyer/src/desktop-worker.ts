@@ -17,7 +17,7 @@ import {
   memoryBuyerPayer,
 } from '@gyblos/node/buyer-payer';
 import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
-import { createLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -31,7 +31,7 @@ async function recoverChannel(
   payer: ReturnType<typeof memoryBuyerPayer>,
   channelId: string,
 ) {
-  const diagnostics = createLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
   const withdraw = buyerChannelWithdraw({ diagnostics: diagnostics.write });
   await runBuyerRecovery(
     port,
