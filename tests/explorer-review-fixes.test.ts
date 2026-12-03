@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
 import * as shape from '@gyblos/explorer/collector-shape';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { LATENCY_BUCKETS_MS } from '@gyblos/explorer/constants';
 import * as modelTable from '@gyblos/explorer/model-table';
 import * as overview from '@gyblos/explorer/overview-activity';
@@ -123,6 +124,7 @@ void test('the window historyStart is read at the boundary', async (context) => 
       { ...window, cuts: [] },
       slots,
       false,
+      NETWORKS.devnet,
     );
     if (expected === 'rejected') assert.equal(network, null);
     else assert.equal(Reflect.get(network ?? {}, 'historyStart'), expected);

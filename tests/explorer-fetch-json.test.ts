@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 
+import { NETWORKS } from '@gyblos/explorer/config';
 import { fetchJson } from '@gyblos/explorer/fetch-json';
 
 const realFetch = globalThis.fetch;
@@ -110,6 +111,8 @@ void test('the stats reader admits responses beyond the default cap through its 
   const window = rollingWindow(7, Date.parse('2026-11-28T06:10:00Z'), 'UTC');
   const envelope = `{"start":${window.start},"end":${window.end},"pad":"${'0'.repeat(1_500_000)}"}`;
   serve(envelope);
-  const body = (await readWindow('models', window)) as { pad: string };
+  const body = (await readWindow('models', window, true, NETWORKS.devnet)) as {
+    pad: string;
+  };
   assert.equal(body.pad.length, 1_500_000);
 });

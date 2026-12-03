@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { getTransactionTable } from '@gyblos/explorer/chain-txs';
 import { operationBefore } from '@gyblos/explorer/chain-txs-shape';
+import { NETWORKS } from '@gyblos/explorer/config';
 import {
   CATEGORY_FILTER,
   CHAIN_TXS,
@@ -394,6 +395,7 @@ void test('a cold deep link reads one operation page and its recipient-scoped to
   const table = await getTransactionTable(
     readQuery({ txPage: '20001' }),
     'recipient',
+    NETWORKS.devnet,
   );
   assert.equal(urls.length, 1);
   assert.equal(urls[0]?.searchParams.get('page'), '20001');
@@ -416,7 +418,11 @@ void test('saved operation links retain their cursor when newer rows shift numbe
       next: null,
     });
   });
-  await getTransactionTable(readQuery({ before: CURSOR, txPage: '2' }));
+  await getTransactionTable(
+    readQuery({ before: CURSOR, txPage: '2' }),
+    null,
+    NETWORKS.devnet,
+  );
   assert.equal(urls.length, 1);
   assert.equal(urls[0]?.searchParams.get('before'), CURSOR);
   assert.equal(urls[0]?.searchParams.has('page'), false);

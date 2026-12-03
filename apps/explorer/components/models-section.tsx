@@ -24,6 +24,7 @@ import {
 } from '../lib/model-table';
 import { summarizeOffers } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import { completeDaysText } from '../lib/usage';
 import { CategoryControl } from './category-control';
@@ -101,13 +102,13 @@ const MODEL_SORTS = {
 
 export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'models');
+  const { network } = await requestNetwork();
   const [discovery, range, complete] = await Promise.all([
     getDiscovery(),
     requestWindow(days),
-    getCompleteDays(days),
+    getCompleteDays(days, false, network),
   ]);
-  const { format } = range;
-  const collector = await getWindowModels(range.window);
+  const collector = await getWindowModels(range.window, network);
   if (discovery.error && collector.error)
     return <Unavailable title="Models" anchors={[PAGING.anchors.models]} />;
   const offersKnown = !discovery.error;
@@ -163,7 +164,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
       </p>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">
-          Offers as of {format.zoned(discovery.datedAt)}.
+          Offers as of {range.format.zoned(discovery.datedAt)}.
         </p>
       ) : null}
       {offersKnown ? null : (

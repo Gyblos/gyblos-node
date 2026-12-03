@@ -71,6 +71,36 @@ one with `pnpm exec wrangler` from a Worker's directory, for example
 or API calls (Wrangler may still check npm for an update), and the CI `static`
 job runs it on code changes. `pnpm check` runs it too.
 
+### Opening mainnet in the explorer
+
+The explorer shows mainnet only when its Worker var `EXPLORER_MAINNET` is `on`;
+`apps/explorer/wrangler.jsonc` commits it as `"off"`. With founder approval, and
+once `https://discovery-mainnet.gyblos.com/v1` and
+`https://collector-mainnet.gyblos.com/v1` answer:
+
+1. In `apps/explorer/wrangler.jsonc`, change
+   `"vars": { "EXPLORER_MAINNET": "off" }` to
+   `"vars": { "EXPLORER_MAINNET": "on" }`.
+2. From `apps/explorer`, run
+   `pnpm build:cloudflare && pnpm exec wrangler deploy`.
+
+The first mainnet snapshot appears within one scheduled run (2 minutes). To roll
+back, set the var to `"off"` and deploy again. A one-off
+`pnpm exec wrangler deploy --var EXPLORER_MAINNET:on` opens mainnet for that
+deploy only; the next plain deploy closes it again.
+
+With mainnet on, each scheduled invocation refreshes devnet, then mainnet, one
+after the other: up to twice `DISCOVERY.maxRequestsPerRun` (90 subrequests) and
+two KV writes per invocation, 1,440 writes a day. That is above the Workers Free
+plan's 50 subrequests per invocation and 1,000 KV writes a day; the Gyblos
+Cloudflare account is on Workers Paid. Each run stops starting requests after
+`DISCOVERY.runDeadlineMs` (20 seconds) and ends within about 28 seconds, so both
+runs finish well before the next one.
+
+`GYBLOS_DISCOVERY_URL` and `GYBLOS_COLLECTOR_URL` replace the explorer's sources
+for both networks. They are for development and the page tests only: never set
+them on the deployed Worker, where mainnet pages would read the overridden host.
+
 ## When to use Rust
 
 TypeScript is the default. Most latency is network round-trips and model

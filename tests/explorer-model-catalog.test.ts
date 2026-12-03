@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
+import { NETWORKS } from '@gyblos/explorer/config';
 import { readIndex } from '@gyblos/explorer/discovery';
 import { snapshotOf } from '@gyblos/explorer/discovery-snapshot';
 import {
@@ -150,7 +151,7 @@ void test('the scheduled read takes model identities from /models/catalog into t
       },
     },
   });
-  const { stored } = await readIndex(null, Date.now);
+  const { stored } = await readIndex(null, Date.now, NETWORKS.devnet);
   assert.ok(requests.includes('/v1/models/catalog'), requests.join(' '));
   assert.ok(!requests.includes('/v1/models'));
   const snapshot = snapshotOf(stored, Date.now());
