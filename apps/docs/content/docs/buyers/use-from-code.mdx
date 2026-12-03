@@ -308,6 +308,7 @@ finishes, and `usage` counts everything it generated.
 | 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it          |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key      |
 | 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                       |
+| 403 `BUYER_KEY_EXPIRED`                                                              | The key reached its fixed expiry; nothing was sent                                          |
 | 404                                                                                  | The app can't use that model; the message lists the ones it can                             |
 | 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision |
 | 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Choose **Review payments** in **Connect agents**.       |

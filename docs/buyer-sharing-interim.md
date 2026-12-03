@@ -235,6 +235,7 @@ Errors the recipient may see:
 | `401` `PAID_BUYER_UNAUTHORIZED`      | The key is wrong, mistyped or revoked                                                  |
 | `400` `BUYER_KEY_LIMIT_REACHED`      | The key's lifetime limit cannot cover the request; nothing was sent. Ask for a new key |
 | `403` `BUYER_KEY_REVOKED`            | The key was revoked while the request waited; nothing was sent                         |
+| `403` `BUYER_KEY_EXPIRED`            | The key reached its fixed expiry; nothing was sent                                     |
 | `BUYER_KEY_NEEDS_REVIEW`             | The owner must review a payment; stop retrying until they do                           |
 | `PAID_BUYER_PAYER_LOCKED`            | The owner's wallet is locked; nothing was sent                                         |
 | `429` `FREE_BUYER_BUSY`              | The buyer is busy with other requests; retry after the `retry-after` delay             |

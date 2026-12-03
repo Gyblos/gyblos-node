@@ -42,6 +42,9 @@ function parseKey(value: unknown): BuyerKeyRecord {
     'reservedAtomic',
     'revoked',
     'digest',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
+      ? ['expiresAt']
+      : []),
     ...(value &&
     typeof value === 'object' &&
     Object.hasOwn(value, 'digestPrefix')

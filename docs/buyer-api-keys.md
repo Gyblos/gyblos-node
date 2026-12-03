@@ -40,10 +40,19 @@ its deadline waiting for an execution slot returns HTTP 504 with
 The app can copy a new key only during the session that created it. A key's
 limit has no automatic reset and cannot be raised later; create a new key for
 more spending. A buyer holds at most 32 keys. A key whose limit is `0` shows
-**Free only**. The key field reveals the secret only while the user asks for it
-(**Show API key**); hiding it, selecting another key or revoking it clears the
-visible value. The secret never enters status replies, saved agent configuration
-or chat history, and after a restart the app cannot display it again.
+**Free only**. The owner management command may also carry an optional
+`expiresAt`, an epoch-milliseconds instant fixed at creation. The buyer checks
+it before every new reservation; an expired key cannot start new work, while a
+request already reserved before expiry finishes. Expiry does not erase the key's
+identity: the buyer still recognizes the secret so it can return
+`BUYER_KEY_EXPIRED` rather than a generic authentication failure, but admits no
+new reservation. Version-one readers accept a missing `expiresAt` as an older
+buyer; the reverse direction is not a compatibility promise, so rollback or
+mixed-version operation can fail closed instead of ignoring newer fields. The
+key field reveals the secret only while the user asks for it (**Show API key**);
+hiding it, selecting another key or revoking it clears the visible value. The
+secret never enters status replies, saved agent configuration or chat history,
+and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -154,6 +163,7 @@ returns Auto to free offers only; restart the buyer afterwards.
 | ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
 | `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
+| `BUYER_KEY_EXPIRED`       | 403                                                         | The key reached its fixed expiry; nothing was sent                    |
 | `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
 
 The table gives the HTTP status before the response headers are sent. For a key

@@ -147,10 +147,10 @@ void test(
       const status = await buyerGatewayStatus({
         GYBLOS_HOME: directory,
       });
-      const row =
-        status.running === true ? status.keys?.[provenPrefix] : undefined;
+      const keys = status.running === true ? status.keys : undefined;
+      const row = keys?.[provenPrefix];
       if (row) {
-        assert.equal(Object.keys(status.keys ?? {}).length, 1);
+        assert.equal(Object.keys(keys ?? {}).length, 1);
         assert.equal(row.accepted, 1);
         assert.equal(row.buyerRefusals, 1);
         break;
