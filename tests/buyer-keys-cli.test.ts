@@ -192,6 +192,37 @@ void test('keys replies stop at the protocol response bound', async (t) => {
   });
 });
 
+void test('an operator token rejection is machine-readable authentication failure', async (t) => {
+  const environment = await home(t);
+  const out = capture();
+  const err = capture();
+  const fetcher: typeof fetch = async () =>
+    Response.json(
+      {
+        error: {
+          message: 'PAID_BUYER_UNAUTHORIZED',
+          type: 'authentication_error',
+          param: null,
+          code: 'PAID_BUYER_UNAUTHORIZED',
+        },
+      },
+      { status: 401 },
+    );
+  assert.equal(
+    await run(['list', '--json'], {
+      environment,
+      fetch: fetcher,
+      out: out.stream,
+      err: err.stream,
+    }),
+    1,
+  );
+  assert.deepEqual(JSON.parse(out.lines.join('')), {
+    ok: false,
+    code: 'BUYER_KEYS_OPERATOR_UNAUTHORIZED',
+  });
+});
+
 void test('keys usage failures and unavailable operator credentials are machine-readable', async (t) => {
   const environment = await home(t);
   const out = capture();
