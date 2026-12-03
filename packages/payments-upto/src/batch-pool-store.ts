@@ -185,6 +185,14 @@ export async function poolChild(paths: BatchPoolPaths, row: PoolRow) {
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
 }
+export async function poolChildRecovery(paths: BatchPoolPaths, row: PoolRow) {
+  const record = await readBatchRecord(poolPaths(paths, row));
+  if (!record || canonicalJson(record.terms) !== canonicalJson(row.terms))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  if (priorBatchSpent(record) > BigInt(row.priorSpentAtomic ?? '0'))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  return record;
+}
 async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
   const pathsFor = poolPaths(paths, row);
   const found = await readBatchRecord(pathsFor);
@@ -219,7 +227,11 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
     ),
   );
 }
-export async function openPoolStore(paths: BatchPoolPaths, now: () => number) {
+export async function openPoolStore(
+  paths: BatchPoolPaths,
+  now: () => number,
+  prepareChildren: 'strict' | 'recovery' = 'strict',
+) {
   await ensurePrivatePaymentPaths(paths);
   const lock = await acquireProcessLock(paths.lock);
   let current: PoolRecord;
@@ -259,7 +271,8 @@ export async function openPoolStore(paths: BatchPoolPaths, now: () => number) {
   };
   const prepare = async (row: PoolRow) => {
     if (row.ready) {
-      await poolChild(paths, row);
+      if (prepareChildren === 'recovery') await poolChildRecovery(paths, row);
+      else await poolChild(paths, row);
       return;
     }
     const previous = await seed(paths, row, now());

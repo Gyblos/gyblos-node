@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -15,6 +16,7 @@ import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
   openBatchSellerBackend,
+  recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_STATES,
@@ -176,6 +178,15 @@ void test('a seller-absent retired generation resumes after restart and credits 
   const rows = await pool.list();
   assert.equal(rows[0]?.requestId, uncertainRequestId);
   assert.equal(rows[0]?.uncertain, true);
+  await pool.dispose();
+  const poolPaths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const catalog = JSON.parse(await readFile(poolPaths.state, 'utf8'));
+  catalog.entries[0].priorSpentAtomic = '40';
+  await writeFile(poolPaths.state, JSON.stringify(catalog));
+  const reconciled = await withdraw();
+  assert.equal(reconciled?.settlement?.chargedAtomic, '0');
+  pool = await openBatchBuyerPool(poolOptions);
+  assert.equal((await pool.list())[0]?.priorSpentAtomic, undefined);
 });
 
 void test('a seller close of a retired generation is accepted without another buyer transaction', async (t) => {
@@ -236,4 +247,42 @@ void test('a seller close of a retired generation is accepted without another bu
   assert.equal(archived.retired, true);
   assert.equal(archived.state, SESSION_STATES.CLOSED);
   assert.equal(archived.settlement.transaction, settled.transaction);
+});
+
+void test('unfiltered recovery returns one row for a retired generation and one for its replacement', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const renewed: PaymentSessionTerms = {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 3_600_000,
+  };
+  const backend = await openBatchBuyerBackend({ ...rig.options });
+  assert.ok(backend.renew);
+  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  const buyer = await backend.create(renewed);
+  const payload = await buyer.open();
+  const seller = await openBatchSellerBackend({
+    ...rig.options,
+    paths: batchSessionPathsIn(
+      { GYBLOS_HOME: join(rig.financial.root, 'replacement') },
+      'seller',
+    ),
+    feePayer: rig.financial.vm.feePayer,
+    authorizer: rig.financial.vm.authorizer,
+    signer: rig.financial.vm.signer,
+  }).create(renewed, payload);
+  await seller.open(payload);
+  await buyer.dispose();
+  await seller.dispose();
+  const current = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const sends = rig.financial.vm.sends();
+  const results = await recoverBatchPool({
+    ...rig.options,
+    paths: batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root }),
+  });
+  assert.deepEqual(
+    results.map((result) => result.channelId).sort(),
+    [retired.channelId, current.channelId].sort(),
+  );
+  assert.equal(rig.financial.vm.sends(), sends + 2);
 });

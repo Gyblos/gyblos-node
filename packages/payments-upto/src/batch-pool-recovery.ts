@@ -24,7 +24,13 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
-import { openPoolStore, poolChild, poolPaths } from './batch-pool-store';
+import {
+  openPoolStore,
+  poolChild,
+  poolChildRecovery,
+  poolPaths,
+  readPool,
+} from './batch-pool-store';
 import type { PoolRow } from './batch-pool-types';
 import {
   recoverBatchBuyer,
@@ -54,7 +60,10 @@ export async function recoverBatchPool(
   }
   const discovered = await recoverJournalHints(options);
   try {
-    const results = await recoverPoolEntries(options);
+    const mode = (await priorSpentMismatch(options.paths))
+      ? 'recovery'
+      : 'strict';
+    const results = await recoverPoolEntries(options, mode);
     const known = new Set(results.map((result) => result.channelId));
     return [
       ...results,
@@ -208,6 +217,24 @@ function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
   };
 }
 
+async function priorSpentMismatch(paths: BatchPoolPaths) {
+  try {
+    for (const row of (await readPool(paths)).entries) {
+      if (!row.ready) continue;
+      const child = await readBatchRecord(poolPaths(paths, row));
+      if (
+        child &&
+        canonicalJson(child.terms) === canonicalJson(row.terms) &&
+        priorBatchSpent(child) < BigInt(row.priorSpentAtomic ?? '0')
+      )
+        return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 async function creditPoolRecovery(
   paths: BatchPoolPaths,
   row: PoolRow,
@@ -257,14 +284,24 @@ async function creditPoolRecovery(
   );
 }
 
+async function childJournal(
+  paths: BatchPoolPaths,
+  row: PoolRow,
+  mode: 'strict' | 'recovery',
+) {
+  if (mode === 'recovery') return poolChildRecovery(paths, row);
+  return poolChild(paths, row);
+}
+
 async function recoverPoolEntries(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
     paths: BatchPoolPaths;
     channelId?: string;
   },
+  mode: 'strict' | 'recovery' = 'strict',
 ): Promise<BatchRecoveryResult[]> {
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    openPoolStore(options.paths, options.now ?? Date.now),
+    openPoolStore(options.paths, options.now ?? Date.now, mode),
   );
   const results: BatchRecoveryResult[] = [];
   try {
@@ -276,7 +313,7 @@ async function recoverPoolEntries(
       try {
         const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
           options.signal?.throwIfAborted();
-          return poolChild(options.paths, row);
+          return childJournal(options.paths, row, mode);
         });
         const targets = [
           child.channelId,
@@ -293,24 +330,31 @@ async function recoverPoolEntries(
           if (options.channelId !== undefined && target !== options.channelId)
             continue;
           channelId = target;
-          const retired = target !== child.channelId;
-          const result = await recoverBatchBuyer({
-            ...options,
-            paths: poolPaths(options.paths, row),
-            ...(retired ? { generationChannelId: target } : {}),
-          });
-          if (!result)
-            return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-          if (result.settlement || result.notCreated)
-            await creditPoolRecovery(
-              options.paths,
-              row,
-              target,
-              retired,
-              result,
-              store,
-            );
-          results.push(result);
+          try {
+            const retired = target !== child.channelId;
+            const result = await recoverBatchBuyer({
+              ...options,
+              paths: poolPaths(options.paths, row),
+              ...(retired ? { generationChannelId: target } : {}),
+            });
+            if (!result)
+              return recoveryFail(
+                WITHDRAW_PHASES.POOL,
+                SESSION_CODES.UNVERIFIED,
+              );
+            if (result.settlement || result.notCreated)
+              await creditPoolRecovery(
+                options.paths,
+                row,
+                target,
+                retired,
+                result,
+                store,
+              );
+            results.push(result);
+          } catch (error) {
+            results.push(failureFor(error, target));
+          }
         }
       } catch (error) {
         if (options.channelId !== undefined && channelId !== options.channelId)
