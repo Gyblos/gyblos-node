@@ -1,6 +1,10 @@
 import type { SolanaNetwork } from '@gyblos/config/network';
 
-import { desktopNetworkName } from './model';
+import {
+  desktopNetworkName,
+  NETWORK_DIAGNOSTICS,
+  type NetworkPhase,
+} from './model';
 
 interface NetworkPorts {
   initial: SolanaNetwork;
@@ -8,6 +12,7 @@ interface NetworkPorts {
   persist(network: SolanaNetwork): Promise<void>;
   open(network: SolanaNetwork): Promise<void>;
   relaunch(): void;
+  failed(phase: NetworkPhase): void;
 }
 export function networkSelector(ports: NetworkPorts) {
   let current = ports.initial;
@@ -16,6 +21,7 @@ export function networkSelector(ports: NetworkPorts) {
     try {
       await ports.open(network);
     } catch {
+      ports.failed(NETWORK_DIAGNOSTICS.phases.OPEN);
       ports.relaunch();
     }
   }
@@ -31,6 +37,7 @@ export function networkSelector(ports: NetworkPorts) {
         try {
           await ports.persist(network);
         } catch {
+          ports.failed(NETWORK_DIAGNOSTICS.phases.SAVE);
           await reopen(current);
           return false;
         }

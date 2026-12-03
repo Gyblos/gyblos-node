@@ -17,6 +17,7 @@ export interface RecoveryIntent {
   startedAt: number;
   readyAt?: number;
   signature?: string;
+  requested?: true;
   done?: true;
 }
 export type RecoveryIntents = Record<string, RecoveryIntent>;
@@ -26,11 +27,12 @@ function parseIntent(value: unknown): RecoveryIntent {
     value !== null && typeof value === 'object' && Object.hasOwn(value, key);
   const row = controlObject(value, [
     'startedAt',
-    ...['readyAt', 'signature', 'done'].filter(present),
+    ...['readyAt', 'signature', 'requested', 'done'].filter(present),
   ]);
   if (
     (row.signature !== undefined &&
       (typeof row.signature !== 'string' || !x402Signature(row.signature))) ||
+    (row.requested !== undefined && row.requested !== true) ||
     (row.done !== undefined && row.done !== true)
   )
     throw new Error('Invalid recovery intent');
@@ -40,6 +42,7 @@ function parseIntent(value: unknown): RecoveryIntent {
       readyAt: controlInteger(row.readyAt, 1),
     }),
     ...(typeof row.signature === 'string' && { signature: row.signature }),
+    ...(row.requested === true && { requested: true as const }),
     ...(row.done === true && { done: true as const }),
   };
 }
@@ -56,7 +59,20 @@ export function parseRecoveryIntents(value: unknown): RecoveryIntents {
     ]),
   );
 }
-export function recoveryIntentStore(profile: string) {
+function pruned(
+  intents: RecoveryIntents,
+  live: ReadonlySet<string> | null,
+): RecoveryIntents {
+  return Object.fromEntries(
+    Object.entries(intents).filter(
+      ([channelId, intent]) => !intent.done || !live || live.has(channelId),
+    ),
+  );
+}
+export function recoveryIntentStore(
+  profile: string,
+  live: () => Promise<ReadonlySet<string>>,
+) {
   const path = desktopRecoveryPaths(profile).state;
   let queue: Promise<unknown> = Promise.resolve();
   async function read(): Promise<RecoveryIntents> {
@@ -65,12 +81,15 @@ export function recoveryIntentStore(profile: string) {
   }
   return {
     read,
-    update(channelId: string, intent: RecoveryIntent) {
+    update(channelId: string, intent: RecoveryIntent | null) {
       const next = queue.then(async () => {
-        const current = await read();
+        const { [channelId]: _previous, ...current } = pruned(
+          await read(),
+          await live().catch(() => null),
+        );
         const updated = parseRecoveryIntents({
           ...current,
-          [channelId]: intent,
+          ...(intent && { [channelId]: intent }),
         });
         await writePrivateFile(
           path,

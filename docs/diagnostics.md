@@ -87,7 +87,21 @@ settings for its local payment-channel records.
   `BUYER_WITHDRAW_FAILED`. Channel-level refusals (`PAYMENT_SESSION_INVALID`,
   `_BINDING`, `_BUSY`, `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`.
   The printed per-channel JSON reports the same boundary in `failurePhase`; the
-  record itself holds no channel, wallet or endpoint values.
+  record itself holds no channel, wallet or endpoint values. The desktop app's
+  single-channel withdraw writes the same records from its utility process.
+- **Desktop recovery and network switch.** The desktop app records into the
+  profile's buyer diagnostics file. Component `desktop-recovery`, operation
+  `withdraw`: phase `step` records a busy buyer (`RECOVERY_BUSY`), an
+  unavailable paying key (`RECOVERY_PAYER_MISSING`), a failed or timed-out
+  utility (`RECOVERY_STEP_FAILED`), a missing or unreadable result
+  (`RECOVERY_NO_RESULT`, `RECOVERY_STEP_UNREADABLE`), a refused or failed
+  withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
+  withdraw state (`RECOVERY_STATE_FAILED`); phases `list`, `start` and `open`
+  record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`, operation
+  `switch`, records `NETWORK_SAVE_FAILED` (phase `save`) and
+  `NETWORK_OPEN_FAILED` (phase `open`). Records hold no channel, wallet, path or
+  error message, and a diagnostics failure never changes the withdraw or the
+  switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

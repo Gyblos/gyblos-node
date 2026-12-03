@@ -25,7 +25,7 @@ import {
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
-import { usdcMint, usdcNetwork } from './network/model';
+import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
 import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
 import { DESKTOP_X402 } from './x402/constants';
 
@@ -145,6 +145,12 @@ export function x402Explorer(transaction: string, network: SolanaNetwork) {
     transaction +
     (network === SOLANA_NETWORKS.MAINNET ? '' : '?cluster=devnet')
   );
+}
+export function x402PolicyExplorer(
+  transaction: string,
+  policy: Pick<BuyerApiPolicy, 'network'>,
+) {
+  return x402Explorer(transaction, recordNetwork(policy.network));
 }
 export function x402Signature(value: string) {
   return isSignature(value);

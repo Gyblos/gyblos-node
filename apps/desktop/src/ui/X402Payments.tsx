@@ -5,7 +5,6 @@ import { LOCALHOST, PORTS } from '@gyblos/config/hosts';
 import { ROUTES } from '@gyblos/config/paths';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
-import { recordNetwork } from '../network/model';
 import { fundingAllowed } from '../wallet/model';
 import {
   DESKTOP_X402,
@@ -14,7 +13,7 @@ import {
   x402Amount,
   x402Asset,
   x402BudgetInput,
-  x402Explorer,
+  x402PolicyExplorer,
 } from '../x402-model';
 import { AutoSellerSettings } from './AutoSellerSettings';
 import { BudgetReview } from './BudgetReview';
@@ -353,10 +352,7 @@ export function X402History({ buyer }: { buyer: X402View }) {
             <DataCell label="Payment ID">
               {record.transaction ? (
                 <a
-                  href={x402Explorer(
-                    record.transaction,
-                    recordNetwork(record.policy.network),
-                  )}
+                  href={x402PolicyExplorer(record.transaction, record.policy)}
                   onClick={(event) => {
                     event.preventDefault();
                     void buyer.run({

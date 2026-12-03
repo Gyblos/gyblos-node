@@ -6,14 +6,10 @@ import {
   type BatchRecoveryResult,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import {
-  acquireProcessLock,
-  ensurePrivatePaymentPaths,
-} from '@gyblos/runtime/private-file';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { buyerWithdrawPolicy } from './buyer-withdraw';
-import { NODE_ERROR_CODES } from './constants';
-import { NodeError } from './errors';
+import { buyerPoolLock, buyerWithdrawPolicy } from './buyer-withdraw';
+import { buyerWithdrawDiagnostics } from './buyer-withdraw-diagnostics';
 import { loadRole } from './roles';
 import { readGenesis, type GenesisReader } from './seller-chain';
 
@@ -25,14 +21,7 @@ export async function withdrawBuyerChannel(
 ): Promise<BatchRecoveryResult | null> {
   const { environment, channelId, ...recovery } = options;
   const paths = batchPoolPathsIn(environment);
-  const lock = await ensurePrivatePaymentPaths({
-    directory: paths.directory,
-    lock: paths.runtimeLock,
-  })
-    .then(() => acquireProcessLock(paths.runtimeLock))
-    .catch(() => {
-      throw new NodeError(NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE);
-    });
+  const lock = await buyerPoolLock(paths);
   try {
     const results = await recoverBatchPool({ ...recovery, paths, channelId });
     return results.find((result) => result.channelId === channelId) ?? null;
@@ -43,21 +32,27 @@ export async function withdrawBuyerChannel(
 export function buyerChannelWithdraw(
   genesis: GenesisReader = readGenesis,
   batchRpc?: BatchRecoveryOptions['rpc'],
+  diagnostics?: DiagnosticSink,
 ) {
-  return async (
+  const channel = buyerWithdrawDiagnostics(diagnostics);
+  return (
     environment: HomeEnvironment,
-    payer: BatchRecoveryOptions['payer'],
+    payer: () => Promise<BatchRecoveryOptions['payer']>,
     channelId: string,
-  ): Promise<BatchRecoveryResult | null> => {
-    const role = await loadRole(P2P_ROLES.BUYER, environment);
-    const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
-    return withdrawBuyerChannel({
-      environment,
-      payer,
-      rpcUrl,
-      policy,
-      channelId,
-      ...(batchRpc ? { rpc: batchRpc } : {}),
+  ): Promise<BatchRecoveryResult | null> =>
+    channel(async (reportFailure) => {
+      const signer = await payer();
+      const role = await loadRole(P2P_ROLES.BUYER, environment);
+      const { rpcUrl, policy } = await buyerWithdrawPolicy(role, genesis);
+      const result = await withdrawBuyerChannel({
+        environment,
+        payer: signer,
+        rpcUrl,
+        policy,
+        channelId,
+        ...(batchRpc ? { rpc: batchRpc } : {}),
+      });
+      if (result && result.failure !== null) reportFailure(result);
+      return result;
     });
-  };
 }

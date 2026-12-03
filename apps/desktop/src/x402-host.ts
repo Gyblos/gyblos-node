@@ -27,6 +27,7 @@ import {
 import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
+import { RecoveryPayerError } from './recovery/errors';
 import { createUsdcApiHandlers } from './usdc-api-handlers';
 import { USDC_API } from './usdc-api-model';
 import { X402Budget } from './x402-budget';
@@ -131,51 +132,60 @@ function recoveredStep(message: unknown, channelId: string) {
     message.kind !== BUYER_SIDECAR.RECOVERED ||
     !('result' in message)
   )
-    return null;
+    return undefined;
   const result = message.result;
+  if (result === null) return { result };
   return result &&
     typeof result === 'object' &&
     'channelId' in result &&
     result.channelId === channelId
-    ? result
-    : null;
+    ? { result }
+    : undefined;
 }
 function recoveryWorker(
   fork: (args: string[]) => ReturnType<typeof utilityProcess.fork>,
-  wallet: PayingWallet,
 ) {
-  return (channelId: string, payer: string) =>
+  return (channelId: string, key: Uint8Array) =>
     new Promise<unknown>((resolve, reject) => {
       const worker = fork([BUYER_SIDECAR.RECOVER, channelId]);
-      let result: unknown = null;
+      let answer: { result: unknown } | undefined;
       const timeout = setTimeout(() => worker.kill(), DESKTOP_RECOVERY.RUN_MS);
       worker.on('spawn', () => {
-        void wallet.payingKey(payer).then(
-          (key) => {
-            if (!key) {
-              worker.kill();
-              return;
-            }
-            const bytes = Array.from(key);
-            try {
-              worker.postMessage({ kind: BUYER_SIDECAR.PAYER, key: bytes });
-            } finally {
-              bytes.fill(0);
-              key.fill(0);
-            }
-          },
-          () => worker.kill(),
-        );
+        const bytes = Array.from(key);
+        try {
+          worker.postMessage({ kind: BUYER_SIDECAR.PAYER, key: bytes });
+        } catch {
+          worker.kill();
+        } finally {
+          bytes.fill(0);
+          key.fill(0);
+        }
       });
       worker.on('message', (message) => {
-        result = recoveredStep(message, channelId) ?? result;
+        answer = recoveredStep(message, channelId) ?? answer;
       });
       worker.once('exit', (code) => {
         clearTimeout(timeout);
-        if (code === 0 && result !== null) resolve(result);
+        if (code === 0 && answer) resolve(answer.result);
         else reject(new Error('The withdraw did not finish.'));
       });
     });
+}
+function recoveryStep(
+  wallet: PayingWallet,
+  managed: { recover(run: () => Promise<unknown>): Promise<unknown> },
+  fork: Parameters<typeof recoveryWorker>[0],
+) {
+  const recover = recoveryWorker(fork);
+  return async (channelId: string, payer: string) => {
+    const key = await wallet.payingKey(payer).catch(() => null);
+    if (!key) throw new RecoveryPayerError();
+    try {
+      return await managed.recover(() => recover(channelId, key));
+    } finally {
+      key.fill(0);
+    }
+  };
 }
 async function rebindOutcome(
   change: () => Promise<void>,
@@ -260,7 +270,7 @@ export function registerDesktopX402(
   network: SolanaNetwork,
 ) {
   const { budget, release } = ownedBudget(profile);
-  const client = new X402Client(budget, fetch, solanaChain(network).caip2);
+  const client = new X402Client(budget, fetch, network);
   let connected = () => {};
   const { environment, managed, fork, post } = managedBuyer(
     profile,
@@ -320,11 +330,9 @@ export function registerDesktopX402(
   ipcMain.handle(DESKTOP_X402.CHANNEL, (event, ...args: unknown[]) =>
     handle(event, args),
   );
-  const recover = recoveryWorker(fork, wallet);
   return {
     policy: () => client.policy(),
-    recover: (channelId: string, payer: string) =>
-      managed.recover(() => recover(channelId, payer)),
+    recover: recoveryStep(wallet, managed, fork),
     retire: () => managed.retire(),
     async close() {
       unsubscribe();
