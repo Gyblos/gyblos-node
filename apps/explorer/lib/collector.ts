@@ -15,7 +15,7 @@ import {
   type UtcNetworkDay,
   type WindowDay,
 } from './collector-shape';
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { ALL_TIME, RANGE } from './constants';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';

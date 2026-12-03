@@ -31,6 +31,7 @@ import {
 import {
   loadSnapshot,
   refreshDiscovery,
+  type DiscoveryKv,
 } from '@gyblos/explorer/discovery-snapshot';
 import {
   mainnetOpen,
@@ -297,7 +298,7 @@ void test('a network switch drops the transaction cursor and table pages and kee
 });
 
 void test('the scheduled run refreshes mainnet only after the devnet run settles', async () => {
-  mock.method(console, 'error', () => undefined);
+  const errors = mock.method(console, 'error', () => undefined);
   const { kv } = fakeKv();
   fakeIndex({ models: { a: ['n1'] } });
   const answer = globalThis.fetch;
@@ -328,5 +329,30 @@ void test('the scheduled run refreshes mainnet only after the devnet run settles
   assert.deepEqual(
     [...new Set(hosts)],
     [host(NETWORKS.devnet.discoveryUrl), host(NETWORKS.mainnet.discoveryUrl)],
+  );
+
+  const { kv: second, stored } = fakeKv();
+  const devnetDown: DiscoveryKv = {
+    get: (key) =>
+      key === NETWORKS.devnet.storedKey
+        ? Promise.reject(new Error('kv down'))
+        : second.get(key),
+    put: (key, value) => second.put(key, value),
+  };
+  hosts.length = 0;
+  runs.length = 0;
+  scheduled(
+    null,
+    { DISCOVERY: devnetDown, [NETWORK.mainnetVariable]: NETWORK.mainnetOn },
+    { waitUntil: (run) => runs.push(run) },
+  );
+  await Promise.all(runs);
+  assert.deepEqual([...new Set(hosts)], [host(NETWORKS.mainnet.discoveryUrl)]);
+  assert.deepEqual([...stored.keys()], [NETWORKS.mainnet.storedKey]);
+  assert.ok(
+    errors.mock.calls.some(
+      (call) =>
+        call.arguments[0] === 'discovery run failed (devnet): nothing stored',
+    ),
   );
 });

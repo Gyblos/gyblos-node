@@ -11,7 +11,7 @@ import {
   controlInteger,
 } from '@gyblos/protocol/control-validation';
 
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
 import { fetchJson } from './fetch-json';

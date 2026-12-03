@@ -3,7 +3,7 @@ import {
   parseChainTxs,
   type ChainTxPage,
 } from './chain-txs-shape';
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { CHAIN_TXS, PAGING } from './constants';
 import { fetchJson } from './fetch-json';
 import { queryHref, txPager, type ExplorerQuery } from './paging';

@@ -4,7 +4,7 @@ import {
   type ModelStat,
   type SellerDay,
 } from './collector-shape';
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import type { RangeDays, StatsWindow } from './range';
 import { requestNow } from './request-now';
 import { readCompleteDays, readWindow, windowBuckets } from './stats-window';

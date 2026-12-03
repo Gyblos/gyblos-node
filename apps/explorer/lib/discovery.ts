@@ -10,7 +10,7 @@
 // as all of it.
 // Uptimes change slowly and are read in turns, with a share of each run kept for them.
 
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { DISCOVERY } from './constants';
 import {
   listedSeller,

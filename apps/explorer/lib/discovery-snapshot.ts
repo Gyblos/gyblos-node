@@ -1,6 +1,6 @@
 // Owns the discovery read's KV side: the scheduled run stores each run's read (refreshDiscovery), and a
 // render turns the stored read into what the page shows (loadSnapshot, snapshotOf).
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { DISCOVERY } from './constants';
 import {
   readIndex,

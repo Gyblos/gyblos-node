@@ -1,4 +1,4 @@
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import {
   COVERAGE_STATES,
   SELLERS_ONLINE,

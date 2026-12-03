@@ -1,4 +1,4 @@
-import { NETWORKS, type ExplorerNetwork } from './config';
+import { type ExplorerNetwork } from './config';
 import { ALL_TIME, FETCH, RANGE, UNITS } from './constants';
 import { fetchJson } from './fetch-json';
 import { windowQuery, type RangeDays, type StatsWindow } from './range';
