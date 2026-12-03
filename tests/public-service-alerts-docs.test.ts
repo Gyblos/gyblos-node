@@ -21,6 +21,7 @@ const ENDPOINTS = [
   'https://collector.gyblos.com/v1/health',
   'https://collector-mainnet.gyblos.com/v1/health',
   'https://explorer.gyblos.com',
+  'https://explorer.gyblos.com/sellers',
   'https://docs.gyblos.com/en',
   'https://na1.relay.gyblos.com/healthz',
   'https://gyblos.com/install.sh',
@@ -46,12 +47,18 @@ const REQUIRED = [
   'Cloudflare Workers Logs Monitors',
   'logs.workersLogs',
   'read-only',
-  'primary',
-  'backup',
+  '`<primary>`',
+  '`<backup>`',
+  'Keyword not exists (alert when missing)',
+  'Keyword exists (alert when present)',
+  'mainnet only',
+  'request time',
   'health endpoints do not prove the crons ran',
   'aggregatedAt',
   'index.updatedAt',
   'coveredSlots',
+  'coveredSlots < expectedSlots',
+  'expectedSlots',
   'Sellers and models as of',
   'Source unavailable',
   'UDP 7842',
@@ -62,8 +69,20 @@ void test('the public service alert runbook covers every endpoint, problem code 
   const text = await readFile(RUNBOOK, 'utf8');
   for (const endpoint of ENDPOINTS)
     assert.ok(text.includes(endpoint), endpoint);
+  const rowNine = text.split('\n').find((line) => line.startsWith('| 9'));
+  assert.ok(rowNine?.includes('https://explorer.gyblos.com/sellers'));
+  assert.equal(
+    (text.match(/Keyword not exists \(alert when missing\)/g) ?? []).length,
+    8,
+  );
+  assert.equal(
+    (text.match(/Keyword exists \(alert when present\)/g) ?? []).length,
+    2,
+  );
   for (const code of PROBLEM_CODES) assert.ok(text.includes(code), code);
-  for (const required of REQUIRED) assert.ok(text.includes(required), required);
+  const normalized = text.replace(/\s+/g, ' ');
+  for (const required of REQUIRED)
+    assert.ok(normalized.includes(required), required);
 });
 
 void test('the public service alert runbook keeps account-specific alert material out of the repository', async () => {

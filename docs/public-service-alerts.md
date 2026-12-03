@@ -38,22 +38,21 @@ checks in this table.
 
 Every monitor is an HTTPS keyword monitor using `GET`, follows redirects and
 alerts only after UptimeRobot's second-location confirmation. Use the service's
-default timeout unless a row says otherwise. “Exists” means the check fails or
-the keyword is absent; “present means alert” means the keyword appearing in the
-page is itself the problem.
+default timeout unless a row says otherwise. Use UptimeRobot's own keyword
+labels exactly as the rows name them.
 
-| #   | Target                                           | Keyword rule                                    | What it proves                                                                                                                                      |
-| --- | ------------------------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `https://discovery.gyblos.com/v1/health`         | exists: `"ok":true`                             | The devnet discovery Worker, its custom domain and its fail-closed storage/limiter checks answer.                                                   |
-| 2   | `https://discovery-mainnet.gyblos.com/v1/health` | exists: `"ok":true`                             | The same for mainnet discovery.                                                                                                                     |
-| 3   | `https://collector.gyblos.com/v1/health`         | exists: `"ok":true`                             | The devnet collector Worker, its custom domain and its fail-closed storage/limiter checks answer.                                                   |
-| 4   | `https://collector-mainnet.gyblos.com/v1/health` | exists: `"ok":true`                             | The same for mainnet collector.                                                                                                                     |
-| 5   | `https://explorer.gyblos.com`                    | exists: `Gyblos Explorer`                       | The explorer answers and renders its shell.                                                                                                         |
-| 6   | `https://docs.gyblos.com/en`                     | exists: `Gyblos documentation`                  | The docs Worker answers and serves the English entry page.                                                                                          |
-| 7   | `https://na1.relay.gyblos.com/healthz`           | exists: `"status":"ok"`                         | The relay's HTTPS service and certificate answer.                                                                                                   |
-| 8   | `https://gyblos.com/install.sh`                  | exists: `#!/bin/sh`                             | The public installer redirect chain reaches a shell script. Do not save the temporary signed GitHub asset URL; keep the monitor on this stable URL. |
-| 9   | `https://explorer.gyblos.com`                    | present means alert: `Sellers and models as of` | The explorer is showing a stale discovery catalog.                                                                                                  |
-| 10  | `https://explorer.gyblos.com`                    | present means alert: `Source unavailable`       | The explorer cannot render a source-backed section at all.                                                                                          |
+| #   | Target                                           | Keyword rule                                                    | What it proves                                                                                                                                      |
+| --- | ------------------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `https://discovery.gyblos.com/v1/health`         | Keyword not exists (alert when missing): `"ok":true`            | The devnet discovery Worker, its custom domain and its fail-closed storage/limiter checks answer.                                                   |
+| 2   | `https://discovery-mainnet.gyblos.com/v1/health` | Keyword not exists (alert when missing): `"ok":true`            | The same for mainnet discovery.                                                                                                                     |
+| 3   | `https://collector.gyblos.com/v1/health`         | Keyword not exists (alert when missing): `"ok":true`            | The devnet collector Worker and custom domain answer, and its storage and limiter bindings are present; it does not read the database.              |
+| 4   | `https://collector-mainnet.gyblos.com/v1/health` | Keyword not exists (alert when missing): `"ok":true`            | The same for mainnet collector.                                                                                                                     |
+| 5   | `https://explorer.gyblos.com`                    | Keyword not exists (alert when missing): `Gyblos Explorer`      | The explorer answers and renders its shell.                                                                                                         |
+| 6   | `https://docs.gyblos.com/en`                     | Keyword not exists (alert when missing): `Gyblos documentation` | The docs Worker answers and serves the English entry page.                                                                                          |
+| 7   | `https://na1.relay.gyblos.com/healthz`           | Keyword not exists (alert when missing): `"status":"ok"`        | The relay's HTTPS service and certificate answer.                                                                                                   |
+| 8   | `https://gyblos.com/install.sh`                  | Keyword not exists (alert when missing): `#!/bin/sh`            | The public installer redirect chain reaches a shell script. Do not save the temporary signed GitHub asset URL; keep the monitor on this stable URL. |
+| 9   | `https://explorer.gyblos.com/sellers`            | Keyword exists (alert when present): `Sellers and models as of` | The mainnet explorer sellers page is showing a stale discovery catalog.                                                                             |
+| 10  | `https://explorer.gyblos.com`                    | Keyword exists (alert when present): `Source unavailable`       | The explorer cannot render a source-backed section at all.                                                                                          |
 
 Limits:
 
@@ -64,6 +63,13 @@ Limits:
   every isolated `discovery run failed` line. The text is a UI contract of this
   runbook, not a machine-stable API. A freshness signal is the follow-up, not
   part of this change.
+- Row 9 must watch `/sellers`: the home page never renders
+  `Sellers and models as of`; its freshness text is different. UptimeRobot sends
+  no explorer network cookie, so the explorer uses its default network: mainnet
+  while `EXPLORER_MAINNET` is `on`. The keyword monitors therefore cover mainnet
+  only. They do not cover devnet catalog staleness or devnet
+  `Source unavailable`, and they do not cover the network-status date
+  (`Online, offline and not published status as of`).
 - The relay monitor covers only HTTPS `/healthz`. It does not prove that UDP
   7842, QUIC address discovery or relayed traffic work.
 - The installer check intentionally follows redirects. A failure can be in
@@ -123,15 +129,33 @@ The cheapest freshness evidence available today, without adding a route, is:
 
 - Explorer: the two keyword monitors above. They are the only automated
   freshness stopgap in this launch setup.
-- Collector: inspect `aggregatedAt` in a public stats response such as
-  `/v1/stats/network`, and `index.updatedAt` in `/v1/stats/chain`, on the
-  affected network. These fields are diagnostic evidence, not simple uptime
-  keywords: a keyword monitor can prove the field exists but cannot prove that
-  its timestamp is fresh.
-- Discovery: inspect `coveredSlots` in `/v1/network/history` on the affected
-  network. A covered slot means the index cron vouched for it; interpreting the
-  current incomplete hour needs the network-history rules in
+- Collector: inspect `index.updatedAt` in `/v1/stats/chain` on the affected
+  network. It moves when a chain-index run stores new program signatures, so it
+  is useful evidence only while the program has traffic. Do not use the
+  top-level `aggregatedAt` in `/v1/stats/chain`: that field is the request time.
+  `aggregatedAt` in `/v1/stats/network` moves only when the scheduled
+  aggregation recomputes days with new receipts; a null or old value is normal
+  on a quiet network and is not cron evidence.
+- Discovery: compare `coveredSlots` with `expectedSlots` in
+  `/v1/network/history` on the affected network. A covered slot means the index
+  cron vouched for it. In a recent complete hour after its settling time,
+  `coveredSlots < expectedSlots` means cron coverage is missing; equality is
+  positive cron evidence, not proof that every request was served. Hours before
+  heartbeat deployment can be zero, and the current incomplete hour needs the
+  network-history rules in
   [discovery-index.md](discovery-index.md#network-history).
+
+This copy-paste shell example asks devnet discovery for a whole-hour three-hour
+window with hourly cuts. Replace the host for mainnet. The window parameters are
+milliseconds, whole hours, in exactly this order:
+
+```sh
+end=$(( ($(date +%s) + 3599) / 3600 * 3600000 ))
+start=$(( end - 10800000 ))
+cut1=$(( start + 3600000 ))
+cut2=$(( start + 7200000 ))
+curl -sS "https://discovery.gyblos.com/v1/network/history?start=${start}&end=${end}&cuts=${cut1},${cut2}"
+```
 
 Do not add a public route for freshness in this launch stopgap. If exact cron
 freshness is needed, the follow-up is a deliberate public freshness signal with
@@ -177,8 +201,9 @@ before acknowledging or closing anything.
 
 1. For a page outage, check whether the Worker answers at all, then its latest
    build/deploy, static assets and KV binding.
-2. For `Sellers and models as of`, compare both discovery health endpoints. The
-   explorer may be up while one discovery source is stale or unavailable.
+2. For `Sellers and models as of` on `/sellers`, remember that the monitor is
+   mainnet-only and check the mainnet discovery index first. The explorer may be
+   up while its discovery source is stale or unavailable.
 3. For `Source unavailable`, determine whether the missing source is discovery,
    the collector or KV before changing anything.
 4. With founder authorization, inspect the explorer scheduled run in a live,
@@ -219,8 +244,8 @@ before acknowledging or closing anything.
    codes are static; there should be no request, IP or claim data to copy into
    an incident note.
 2. `DISCOVERY_HEARTBEAT_FAILED` or `DISCOVERY_NETWORK_ROLLUP_FAILED`: check the
-   Worker cron, D1 binding and migration state, then compare `coveredSlots` in
-   `/v1/network/history`.
+   Worker cron, D1 binding and migration state, then compare `coveredSlots` with
+   `expectedSlots` using the `/v1/network/history` example above.
 3. `DISCOVERY_GITHUB_RECHECK_FAILED`: first check whether GitHub gist access is
    failing broadly, then the same D1/cron basics. Do not treat one unfounded or
    unverified seller claim as an outage.
@@ -233,8 +258,10 @@ before acknowledging or closing anything.
    separate approved migration/operator procedure.
 3. `COLLECTOR_CHAIN_INDEX_FAILED`: read the static phase and reason. Check
    `COLLECTOR_CHAIN_INDEX_RUN` lines around it and compare `index.updatedAt` in
-   `/v1/stats/chain`. Use the admin RPC probe only when already authorized;
-   never print or copy an RPC URL or key.
+   `/v1/stats/chain`, remembering that it depends on program traffic. Do not use
+   the chain response's top-level `aggregatedAt`; it is the request time. Use
+   the admin RPC probe only when already authorized; never print or copy an RPC
+   URL or key.
 4. `COLLECTOR_NETWORK_INVALID`: check that `COLLECTOR_NETWORK` is exactly the
    intended network for that deployment. Do not copy the incorrect value into an
    incident note.
