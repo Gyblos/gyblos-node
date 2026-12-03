@@ -4,8 +4,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { FREE_CHAT_DETAILS } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   FREE_EXECUTION_CODES,
   FREE_EXECUTION_STOP_REASONS,
@@ -73,6 +75,34 @@ async function call(api: Api, stream: boolean, delivered: boolean) {
   }
 }
 
+// A mapped stop that is not a timeout, thrown after partial output on one route.
+async function callMappedStop(api: Api) {
+  const code = FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE;
+  const fail = async (onDelta: (text: string) => Promise<void>) => {
+    await onDelta('partial');
+    throw new FreeClientError(code, true, true, {
+      reason: FREE_EXECUTION_STOP_REASONS.ENGINE_INTERRUPTED,
+      delivered: { outputTokens: 1 },
+    });
+  };
+  const server = await startFreeBuyerHttp(
+    () => fail(async () => {}),
+    { selection: SELECTION, maxTokens: 10 },
+    { port: 0, stream: (_input, _signal, onDelta) => fail(onDelta) },
+  );
+  try {
+    const response = await fetch(new URL(ROUTES[api], server.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(BODIES[api](true)),
+      signal: AbortSignal.timeout(5000),
+    });
+    return { status: response.status, text: await response.text(), code };
+  } finally {
+    await server.close();
+  }
+}
+
 // The error object of a JSON answer, or of the last event of a stream.
 function lastError(text: string) {
   const blocks = text.trim().split('\n\n');
@@ -106,6 +136,18 @@ for (const api of Object.keys(ROUTES) as Api[]) {
     const error = lastError(text);
     assert.equal(error.message, FREE_CHAT_DETAILS.sellerTooSlowToFinish);
     assert.equal(error.reason, FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT);
+  });
+
+  void test(`${api}: a mapped non-timeout stop after partial output carries its reason`, async () => {
+    const { status, text, code } = await callMappedStop(api);
+    assert.equal(status, 200);
+    const error = lastError(text);
+    assert.equal(error.message, chatErrorReason(code));
+    assert.notEqual(error.message, code);
+    assert.ok(
+      error.code === code || error[BUYER_API.ERROR_CODE_FIELD] === code,
+      `${api}: the gyblos code is kept`,
+    );
   });
 }
 
