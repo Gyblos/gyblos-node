@@ -1,4 +1,3 @@
-// Exercises the version bridge validation and frame scoping with synthetic senders; no Electron process starts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -41,5 +40,8 @@ void test('desktop version answer reaches only the owning window main frame with
     { sender: contents },
   ])
     assert.equal(reader.read(event, []), null);
-  assert.equal(reader.read({ sender: contents, senderFrame: frame }, ['x']), null);
+  assert.equal(
+    reader.read({ sender: contents, senderFrame: frame }, ['x']),
+    null,
+  );
 });

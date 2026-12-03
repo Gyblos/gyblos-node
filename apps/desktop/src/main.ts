@@ -26,6 +26,7 @@ import { registerStartupProgress } from './startup-progress-host';
 import { settleDesktopStartup, startupHandoff } from './startup-window';
 import { BRAND_COLORS } from './theme';
 import { registerDesktopUpdate } from './update-host';
+import { registerDesktopVersion } from './version-host';
 import { WALLET } from './wallet/constants';
 import { registerDesktopWallet } from './wallet/host';
 import {
@@ -154,6 +155,7 @@ function installDesktopServices(
     const sink = services.diagnostics?.write;
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
+    registerDesktopVersion(window);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
       const home = desktopNetworkProfile(profile, selected);
