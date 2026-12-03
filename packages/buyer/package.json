@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./api-key-execution": "./src/api-key-execution.ts",
+    "./key-management": "./src/key-management.ts",
     "./desktop-service": "./src/desktop-service.ts",
     "./anthropic-chat": "./src/anthropic-chat.ts",
     "./chat-cli-turn": "./src/chat-cli-turn.ts",

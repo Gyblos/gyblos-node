@@ -1,6 +1,6 @@
 ---
 title: Run the buyer without the app
-description: For developers. Install the gyblos command, start a local buyer from a terminal and connect a coding agent to free models without the desktop app.
+description: For developers. Install the gyblos command, start a local buyer, create delegated API keys and connect a coding agent without the desktop app.
 ---
 
 The [desktop app](/en/buyers/desktop-app) is the simplest way to use Gyblos. This page is for developers who
@@ -14,8 +14,9 @@ Like the desktop app, the released buyer uploads signed receipts and content-fre
 metrics collector. Receipts can't be turned off; observations can, with
 [`GYBLOS_OBSERVATIONS=off`](/en/reference/data-and-privacy#observations).
 
-This page covers free models. For paid models and API keys with a spending limit, use the
-[desktop app's API keys](/en/buyers/use-from-code).
+This page covers free models and the delegated API keys a coding tool uses. A key can also carry a lifetime
+spending limit for paid models. The [desktop app's API keys](/en/buyers/use-from-code) remain the simplest
+way to create and review keys with a graphical interface.
 
 ## Install [#install]
 
@@ -53,20 +54,47 @@ never prints it.
 Anyone who can read that file, or run programs as your user, can use your buyer. Run it only on a machine you
 control. To replace the token, stop the buyer, delete the file and start it again.
 
-## Connect a coding agent [#connect]
+## Create an API key [#create-key]
 
-In the shell where you start your agent, put the token in a variable, then let `gyblos` write the agent's
-configuration:
+Keep `gyblos buyer start` running, then create a delegated key with its lifetime limit in USDC:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create "Coding tools" 25
+```
+
+The command reads the buyer's private operator token, calls only the buyer on `127.0.0.1:4031` and prints the
+new key once. Copy the `gyb_...` value immediately; neither the buyer nor the command can show it again. A
+limit of `0` allows free models only. A limit never resets and cannot be raised; create another key for more
+spending.
+
+List and revoke keys while the same buyer is running:
+
+```sh
+gyblos buyer keys list
+gyblos buyer keys revoke <key id>
+```
+
+For automation, add `--json` to any of the three commands. The command writes exactly one JSON document to
+standard output, exits nonzero on failure and never waits for input. A failure document carries a `code` such
+as `BUYER_KEY_INVALID`, `BUYER_KEYS_UNAVAILABLE` or `BUYER_KEYS_OPERATOR_TOKEN_UNAVAILABLE`.
+
+Never put the operator token from `api-token` in a coding tool. It can manage keys and prepare payments up to
+the whole buyer policy. Give the tool only its delegated `gyb_...` key.
+
+## Connect a coding agent [#connect]
+
+In the shell where you start your agent, put the delegated key in a variable, then let `gyblos` write the
+agent's configuration:
+
+```sh
+export GYBLOS_API_KEY="gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -75,7 +103,7 @@ the tool's own configuration file and keeps a copy of the previous file. Without
 configuration instead. Claude Code reads its settings from the shell, so for `claude` the command prints the
 lines to run there.
 
-Other programs that speak the OpenAI or Anthropic API use the same address and token:
+Other programs that speak the OpenAI or Anthropic API use the same address and delegated key:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
