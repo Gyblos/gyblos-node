@@ -1,5 +1,4 @@
 {
-  // Standalone discovery index Worker for discovery.gyblos.com (apps/discovery-index).
   // Deploying is a founder-approved manual step: docs/discovery-index.md has the ops plan.
   //
   // Resources were created with founder approval on 2026-10-24 (D1 gyblos-discovery in ENAM).
@@ -54,10 +53,38 @@
   // Rechecks a bounded batch of seller GitHub claims (docs/discovery-index.md, GitHub claims).
   // Migration 0007 must be applied before deploying this.
   "triggers": { "crons": ["*/10 * * * *"] },
-  // /v1/registrations needs the DISCOVERY_SOLANA_RPC_URL secret: a devnet RPC URL with any provider key
-  // in its path (no query string), set with `secret put`, never here; without it that route answers 503.
-  // Registered NodeIds publish without the allowlist once migration 0003 is applied.
-  // Publishing also needs the DISCOVERY_PUBLISH_ALLOWLIST secret (approved NodeIds or `*`), set
-  // with `secret put` after the first deploy, never here; without it publishes answer 503 and
-  // reads keep working.
+  "env": {
+    "mainnet": {
+      "name": "gyblos-discovery-mainnet",
+      "vars": { "DISCOVERY_NETWORK": "mainnet" },
+      "d1_databases": [
+        {
+          "binding": "DISCOVERY_DB",
+          "database_name": "gyblos-discovery-mainnet",
+          "database_id": "23789b26-ed7e-4bc1-9c8e-50cd201f3bc5",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "ratelimits": [
+        {
+          "name": "DISCOVERY_IP_LIMITER",
+          "namespace_id": "42621020",
+          "simple": { "limit": 120, "period": 60 },
+        },
+        {
+          "name": "DISCOVERY_PUBLISH_LIMITER",
+          "namespace_id": "42621021",
+          "simple": { "limit": 30, "period": 60 },
+        },
+        {
+          "name": "DISCOVERY_READ_LIMITER",
+          "namespace_id": "42621022",
+          "simple": { "limit": 300, "period": 60 },
+        },
+      ],
+      "routes": [
+        { "pattern": "discovery-mainnet.gyblos.com", "custom_domain": true },
+      ],
+    },
+  },
 }

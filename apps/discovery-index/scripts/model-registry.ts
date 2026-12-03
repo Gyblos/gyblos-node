@@ -17,6 +17,7 @@ import {
   cellText,
   cellTime,
   compileSql,
+  runForNetwork,
   wranglerD1,
   wranglerQuery,
 } from './wrangler-d1';
@@ -243,12 +244,21 @@ export function runModelRegistry(argv: readonly string[], io: ModelRegistryIo) {
 }
 
 if (isMain(import.meta.url))
-  process.exitCode = runModelRegistry(process.argv.slice(2), {
-    stdout: (text) => process.stdout.write(text),
-    stderr: (text) => process.stderr.write(text),
-    query: wranglerQuery,
-    execute: (sql, remote) => {
-      wranglerD1(sql, { target: remote ? '--remote' : '--local', json: false });
-    },
-    now: Date.now,
-  });
+  process.exitCode = runForNetwork(
+    process.argv.slice(2),
+    (text) => process.stderr.write(text),
+    (args, network) =>
+      runModelRegistry(args, {
+        stdout: (text) => process.stdout.write(text),
+        stderr: (text) => process.stderr.write(text),
+        query: (sql, remote) => wranglerQuery(sql, remote, network),
+        execute: (sql, remote) => {
+          wranglerD1(sql, {
+            target: remote ? '--remote' : '--local',
+            json: false,
+            network,
+          });
+        },
+        now: Date.now,
+      }),
+  );
