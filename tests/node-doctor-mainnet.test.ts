@@ -39,3 +39,59 @@ void test('doctor: a mainnet seller set up with another token fails payments lik
       /^\s*OK\s+payments/,
     );
   }));
+
+async function mainnetPaidSeller(run: Parameters<typeof doctor>[0]) {
+  await withOllama(run);
+  await writeFile(
+    join(run.root, 'config.toml'),
+    paidToml(run).replace('network = "devnet"', 'network = "mainnet"'),
+  );
+  const rolePath = join(run.seller, 'role.json');
+  const role: unknown = JSON.parse(await readFile(rolePath, 'utf8'));
+  assert.ok(role !== null && typeof role === 'object');
+  await writeFile(
+    rolePath,
+    JSON.stringify({ ...role, mint: SOLANA_CHAINS.mainnet.usdc }),
+  );
+}
+
+const DEVNET_FUNDING = /devnet|faucet/i;
+
+void test('doctor: a mainnet seller is told to fund the fee payer with SOL, without devnet or its faucet', () =>
+  scenario({}, async (run) => {
+    await mainnetPaidSeller(run);
+    const probes = (missing: number, lamports: bigint) => ({
+      genesis: async () => SOLANA_CHAINS.mainnet.genesis,
+      paymentAccounts: async () => ({ missing, unusable: 0 }),
+      feePayerLamports: async () => lamports,
+    });
+    const unfunded = await doctor(run, ['--online'], {}, probes(1, 0n));
+    const payments = line(unfunded.output, 'payments');
+    assert.match(
+      payments,
+      /FAIL\s+payments\s+FEE_PAYER_UNFUNDED\s+.*under 0\.01 SOL.*about 0\.05 SOL/,
+    );
+    assert.doesNotMatch(payments, DEVNET_FUNDING);
+    assert.match(
+      unfunded.output,
+      /fee payer {2}\S+ {2}\(pays channel transactions once an offer has a price; send it about 0\.05 SOL first\)/,
+    );
+    const missing = line(
+      (await doctor(run, ['--online'], {}, probes(2, 10_000_000n))).output,
+      'payments',
+    );
+    assert.match(
+      missing,
+      /WARN\s+payments\s+PAYMENT_ACCOUNTS_MISSING\s+.*about 0\.002 SOL each/,
+    );
+    assert.doesNotMatch(missing, DEVNET_FUNDING);
+  }));
+
+void test('doctor: a mainnet paid offer without payment keys is told to fund the fee payer with SOL', () =>
+  scenario({ free: true }, async (run) => {
+    await mainnetPaidSeller(run);
+    const payments = line((await doctor(run)).output, 'payments');
+    assert.match(payments, /FAIL\s+payments\s+SELLER_PAYMENT_ROLE_MISSING/);
+    assert.match(payments, /fund the fee payer with SOL/);
+    assert.doesNotMatch(payments, DEVNET_FUNDING);
+  }));

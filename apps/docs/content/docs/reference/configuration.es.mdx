@@ -51,7 +51,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
-  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que no está abierto hasta que Gyblos lo anuncie.
+  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que abre el 2026-12-09 para vendedores aprobados, con como máximo 1 USDC por canal de pago.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 
@@ -61,7 +61,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                 |
 | `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado         |
-| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto `https://discovery.gyblos.com/v1`                                     |
+| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                  |
 | `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/"]`; sin ruta, query, credenciales ni duplicados |
 | `relays.relay_token_env`  | Nombre de la variable con un token de relay; por defecto `"GYBLOS_RELAY_TOKEN"`. Solo para un relay que exija token   |
 | `transport.relay_only`    | Booleano; por defecto `false`. Llega a los compradores solo mediante un relay; no lo combines con `external_addr`     |
@@ -71,6 +71,9 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canal del vendedor                      |
 | `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                 |
 | `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                         |
+
+El índice de descubrimiento por defecto depende de `node.network`: `https://discovery.gyblos.com/v1` en
+devnet y `https://discovery-mainnet.gyblos.com/v1` en mainnet.
 
 El esquema también acepta `node.data_dir`, `node.rpc_url` y `node.payout_wallet`, pero el vendedor se niega a
 arrancar si alguna está en el archivo (`SELLER_SETTING_UNSUPPORTED`). El home del vendedor sale de

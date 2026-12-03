@@ -38,10 +38,6 @@ export type ChatArchive = {
   activeId: string;
   sessions: ArchivedConversation[];
 };
-function activityId(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-}
-
 export type ChatArchiveStatus = {
   pinsUnavailable?: boolean;
   available: boolean;
@@ -77,6 +73,12 @@ function text(
 }
 function id(value: unknown): value is string {
   return typeof value === 'string' && CHAT_STORAGE.ID_PATTERN.test(value);
+}
+function sessionId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    CHAT_STORAGE.PAYMENT_SESSION_ID_PATTERN.test(value)
+  );
 }
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -136,7 +138,7 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     (entry) => entry === item.paymentMethod,
   );
   const paymentId =
-    activityId(item.paymentSessionId) ||
+    sessionId(item.paymentSessionId) ||
     (method === PAYMENT_METHOD.USDC &&
       typeof item.paymentSessionId === 'string' &&
       BUYER_API.POLICY_PATTERN.test(item.paymentSessionId));

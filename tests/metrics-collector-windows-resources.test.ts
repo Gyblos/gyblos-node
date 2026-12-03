@@ -15,6 +15,7 @@ import type {
   SellerWindowStats,
 } from '@gyblos/metrics-collector/stats-window';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -73,7 +74,7 @@ function seedModels(database: ReturnType<typeof createCollectorD1>) {
 void test('a models window sums each model over the hourly totals with its sellers, without observations, and refuses cuts', async () => {
   const database = createCollectorD1();
   seedModels(database);
-  await runAggregation(database, LATER);
+  await runAggregation(database, LATER, DEVNET_CHAIN);
   const get = windowCollector(database, LATER);
 
   const daily = await get<ModelStats>(
@@ -134,7 +135,7 @@ void test('a seller window buckets one seller per side without buyer counts, lik
     receivedAt: NEXT_DAY + 2 * HOUR,
   });
   insertReceipt(database, { seller: SELLER_B, receivedAt: NEXT_DAY + HOUR });
-  await runAggregation(database, LATER);
+  await runAggregation(database, LATER, DEVNET_CHAIN);
   const get = windowCollector(database, LATER);
   const path = `/v1/stats/sellers/${SELLER_A}`;
 
@@ -197,8 +198,9 @@ void test('a chain window answers Gyblos-claimed activity per hour-grid bucket, 
     database,
     endpoints(fakeChainRpc(lifecycle(DEVNET_USDC)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  await runAggregation(database, 2000);
+  await runAggregation(database, 2000, DEVNET_CHAIN);
   const now = Date.UTC(2026, 10, 3, 12);
   const get = windowCollector(database, now);
   const first = Date.UTC(2026, 10, 1);

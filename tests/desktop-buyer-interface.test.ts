@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
+
 const buyerScreens = [
   'apps/desktop/src/desktop-app.tsx',
   'apps/desktop/src/ui/Connections.tsx',
   'apps/desktop/src/ui/Chat.tsx',
+  'apps/desktop/src/ui/ChatPaymentSelector.tsx',
   'apps/desktop/src/ui/SpendingHistory.tsx',
 ];
 
@@ -49,7 +52,10 @@ void test('the model picker alone shows the approved chat selector caret', async
     picker,
     /<CaretDown\s+size=\{12\}\s+weight="bold"\s+className="preview-trigger-caret"/,
   );
-  for (const screen of ['apps/desktop/src/ui/ChatTools.tsx']) {
+  for (const screen of [
+    'apps/desktop/src/ui/ChatTools.tsx',
+    'apps/desktop/src/ui/ChatPaymentSelector.tsx',
+  ]) {
     const source = await readFile(screen, 'utf8');
     assert.doesNotMatch(source, /CaretDown/, screen);
   }
@@ -221,14 +227,13 @@ void test('key setup uses the selected key and explains the Codex and shell targ
   assert.match(keys, /shell that starts Claude Code/);
 });
 
-void test('usage remains accessible after a send error and payment links select the usage tab', async () => {
+void test('usage remains accessible after a send error and limits management opens USDC connections', async () => {
   const ui = 'apps/desktop/src/ui/';
   const sessions = await readFile(ui + 'ActivitySessions.tsx', 'utf8');
   assert.doesNotMatch(sessions, /!x402.state.error/);
   assert.match(sessions, /X402_ACTION.STATUS/);
   const payments = await readFile(ui + 'Payments.tsx', 'utf8');
-  assert.match(payments, /\{tab === 'activity' && props\.usage\}/);
-  assert.match(payments, /manage=\{props\.onConnections\}/);
+  assert.match(payments, /manage=\{\(\) => openUsdc\(props.onConnections\)\}/);
 });
 
 void test('both payment wallet views use the same payer-scoped observation', async () => {
@@ -329,4 +334,20 @@ void test('disabled funding reads report no pending load and wallet details show
     'utf8',
   );
   assert.match(details, /loading[\s\S]{0,120}'Checking balance…'/);
+});
+
+void test('USDC is the only desktop payment method and payment row', async () => {
+  assert.deepEqual(Object.values(PAYMENT_METHOD), [PAYMENT_METHOD.USDC]);
+  const source = await readFile(
+    'apps/desktop/src/ui/PaymentMethods.tsx',
+    'utf8',
+  );
+  assert.deepEqual(
+    [
+      ...source.matchAll(
+        /className="preview-method-row" aria-label="([^"]+)"/g,
+      ),
+    ].map((match) => match[1]),
+    ['USDC buyer wallet'],
+  );
 });

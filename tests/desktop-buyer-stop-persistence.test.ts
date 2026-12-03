@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import { devnetClient } from './support/desktop-network';
 import { latch, policy } from './support/desktop-stream';
 
 void test('desktop Stop during final persistence rejects the late reply and retains the verified charge', async () => {
@@ -26,7 +26,7 @@ void test('desktop Stop during final persistence rejects the late reply and reta
   };
   const budget = new X402Budget(files);
   const paid = { ...policy, maxAtomic: '100' };
-  const client = new X402Client(budget, async (_url, options) => {
+  const client = devnetClient(budget, async (_url, options) => {
     if (options?.method !== 'POST') return Response.json(paid);
     posts++;
     return Response.json({

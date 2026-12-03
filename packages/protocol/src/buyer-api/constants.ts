@@ -44,6 +44,9 @@ export const BUYER_SIDECAR = {
   DEPOSIT_MINIMUM: 'BUYER_SESSION_DEPOSIT_BELOW_MINIMUM',
   SESSION_REQUIRED: 'PAID_SELECTION_REQUIRES_SESSION',
   STOP: 'buyer-stop',
+  RECOVER: 'recover',
+  RECOVERED: 'buyer-recovered',
+  NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
 } as const;
 
 export function isBuyerSessionConfigFailure(

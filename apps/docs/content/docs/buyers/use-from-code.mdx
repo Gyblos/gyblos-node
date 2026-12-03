@@ -52,7 +52,8 @@ and choose **Save Auto settings**.
 1. In the app, open **Connections**. If it asks you to connect your buyer, choose **Open Usage & payments** and
    start it there.
 2. Choose **Create your first API key** or **New API key**, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
-   The limit is the total this key may spend, in devnet USDC. It never resets and can't be raised later.
+   The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
+   USDC on Mainnet. It never resets and can't be raised later.
    A limit of `0` allows free models only.
 3. Choose **Copy API key** and **Copy Base URL**. The app keeps the key hidden on screen; paste it
    straight into your tool.
@@ -80,6 +81,11 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 ```
 
 Replace `YOUR_API_KEY` with the key you copied.
+
+OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
+session would make an extra charged request. Claude Code's copied variables unset `ANTHROPIC_API_KEY` in that
+shell, so an Anthropic credential already present cannot conflict with the Gyblos bearer token, and use the
+smallest served context size so compaction starts in time for every configured model.
 
 When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
@@ -121,7 +127,9 @@ list the models you can use:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Use one of the listed `id` values as `model`. Listing models doesn't spend from the key's limit.
+Use one of the listed `id` values as `model`. Listing models doesn't spend from the key's limit. A client may
+send the same key in both `Authorization: Bearer` and `x-api-key`; sending two different credentials in one
+request is rejected.
 
 ### OpenAI SDK [#openai-sdk]
 
@@ -183,7 +191,7 @@ console.log(message.content[0].text);
 | OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming         |
 | `GET /v1/models`                                                     | Yes, every model the app can use         |
 | Free offers                                                          | Yes                                      |
-| Priced offers (devnet USDC)                                          | Yes, within the key's spend limit        |
+| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit        |
 | Tools (function calling), both formats, whole answers and streaming  | Yes, on free offers; see [Tools](#tools) |
 | Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
 | Images, structured output, several answers per request               | No: refused with a 400 error             |

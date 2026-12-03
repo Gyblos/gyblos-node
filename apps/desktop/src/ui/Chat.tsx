@@ -19,17 +19,25 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
   type Ref,
 } from 'react';
 
-import { CHAT_STORAGE_STATE, PAYMENT_METHOD } from '../constants';
+import {
+  CHAT_STORAGE_STATE,
+  DESKTOP_ACTIVITY,
+  PAYMENT_METHOD,
+  type PaymentMethod,
+} from '../constants';
 import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
+import { chatPaymentLabel } from '../network-view';
 import {
   buyerBalanceStatus,
   chatBudgetReady,
   paidSellerLimitNotice,
   X402_ACTION,
 } from '../x402-model';
+import { activityDate } from './activity-presentation';
 import { chatNetworkOptions, modelArtwork } from './announced-models';
 import type { ChatController } from './chat-controller';
 import { conversationSummary } from './chat-history';
@@ -53,7 +61,6 @@ import {
 } from './constants';
 import type { DemoAuthorizationStatus } from './demo-account';
 import { FailedTurn } from './FailedTurn';
-import { activityDate } from './history-presentation';
 import { Modal } from './Modal';
 import { ModelDropdown, type ModelOption } from './ModelDropdown';
 import { MotionPresence } from './Motion';
@@ -101,6 +108,8 @@ type Props = {
   onAutoModel?: (name: string) => void;
   onBrowseModels: () => void;
   onAuthorize: () => DemoAuthorizationStatus;
+  paymentMethod: PaymentMethod;
+  paymentControl: ReactNode;
   onBusyChange: (busy: boolean) => void;
 };
 type PendingSend = { text: string; tools: ToolId[] };
@@ -158,6 +167,8 @@ export function Chat({
   onAutoModel,
   onBrowseModels,
   onAuthorize,
+  paymentMethod,
+  paymentControl,
   onBusyChange,
   showToolbar = true,
 }: Props) {
@@ -220,8 +231,12 @@ export function Chat({
   const follow = useRef(true);
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
-  const busy = Boolean(run || session.buyerRun);
-  const canStop = Boolean(run || session.buyerRun);
+  const busy = Boolean(run || session.paymentRun);
+  const canStop = Boolean(
+    run ||
+    (session.paymentRun &&
+      session.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC),
+  );
   const freeListingMismatch =
     usingX402 &&
     model.source === MODEL_SOURCE.ANNOUNCED &&
@@ -271,6 +286,7 @@ export function Chat({
       active,
       activeId,
       model,
+      paymentMethod,
       confirmedPolicy,
       replacement,
       session.draftRevision,
@@ -308,7 +324,7 @@ export function Chat({
     : model;
   const thinking = usingX402
     ? null
-    : chatReasoningChoice(composerModel, reasoning);
+    : chatReasoningChoice(composerModel, paymentMethod, reasoning);
   const chosenTools = selectedTools.filter((id) => connectedTools.includes(id));
   const lastUser = [...session.messages]
     .reverse()
@@ -324,8 +340,12 @@ export function Chat({
     const current = snapshot.sessions.find(
       (item) => item.id === snapshot.activeId,
     );
-    if (current?.buyerRun && x402) {
-      const id = current.buyerRun.id;
+    if (
+      current?.paymentRun &&
+      current.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC &&
+      x402
+    ) {
+      const id = current.paymentRun.id;
       chat.stopBuyer(current.id, id);
       void x402.stop(id);
       return;
@@ -384,7 +404,8 @@ export function Chat({
   useEffect(() => chat.setOnline(online), [chat, online]);
   useEffect(() => {
     onBusyChange(
-      loadingHistory || sessions.some((item) => !!item.run || !!item.buyerRun),
+      loadingHistory ||
+        sessions.some((item) => !!item.run || !!item.paymentRun),
     );
   }, [sessions, onBusyChange, loadingHistory]);
   useEffect(() => chat.modelChanged(model.free), [chat, model.id, model.free]);
@@ -496,12 +517,11 @@ export function Chat({
       }
       prepareChatSend();
       const id = crypto.randomUUID();
-      const conversation = chat.startBuyer(
+      const conversation = chat.startPayment(
         session.draft,
         composerModel,
         id,
         x402.state.summary.sessionId ?? undefined,
-        PAYMENT_METHOD.USDC,
       );
       if (!conversation) return;
       void x402
@@ -528,7 +548,7 @@ export function Chat({
         )
         .then((result) => {
           if (result?.reply)
-            chat.completeBuyer(
+            chat.completePayment(
               conversation,
               id,
               result.reply.text,
@@ -536,7 +556,7 @@ export function Chat({
               result.reply.metrics,
             );
           else
-            chat.failBuyer(
+            chat.failPayment(
               conversation,
               id,
               result?.error ??
@@ -631,7 +651,7 @@ export function Chat({
                 }
               />
               <h2>Start a conversation</h2>
-              <p>Pay with USDC. Keep the conversation.</p>
+              <p>Choose how to pay. Keep the conversation.</p>
               <ConnectEntry open={onConnections} />
             </div>
           ) : (
@@ -791,7 +811,6 @@ export function Chat({
                 networkOnly={usingX402}
                 funding={funding}
                 refreshFunding={usingX402 && payer ? refresh : undefined}
-                showBrowse
               />
               {thinking && (
                 <ReasoningDropdown
@@ -813,16 +832,17 @@ export function Chat({
                 }
                 onBrowse={onBrowseApplications}
               />
+              {paymentControl}
             </div>
             <div className="composer-actions">
               <span>
-                {session.buyerRun
+                {session.paymentRun
                   ? 'Generating…'
                   : usingX402
                     ? x402Ready
-                      ? x402?.state.policy?.maxAtomic === '0'
-                        ? 'Free · Gyblos network'
-                        : 'x402 · devnet'
+                      ? x402?.state.policy
+                        ? chatPaymentLabel(x402.state.policy)
+                        : 'x402'
                       : 'Authorize in Payments'
                     : busy
                       ? 'Esc to stop'
@@ -935,22 +955,27 @@ export function Chat({
                     </ListRow>
                     {summary.x402SessionIds.length > 0 && (
                       <div className="chat-history-sessions">
-                        {summary.x402SessionIds.map((id) => (
-                          <Button
-                            key={id}
-                            onClick={() => {
-                              setHistoryOpen(false);
-                              onReviewX402?.();
-                            }}
-                            title="View x402 payments"
-                          >
-                            <span>
-                              Session{' '}
-                              {id.slice(0, CHAT_PREVIEW.SESSION_ID_LENGTH)}
-                            </span>
-                            <small>View x402 payments</small>
-                          </Button>
-                        ))}
+                        {summary.x402SessionIds.map((id) => {
+                          return (
+                            <Button
+                              key={id}
+                              onClick={() => {
+                                setHistoryOpen(false);
+                                onReviewX402?.();
+                              }}
+                              title="View shared session consumption and payment"
+                            >
+                              <span>
+                                Session{' '}
+                                {id.slice(
+                                  0,
+                                  DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS,
+                                )}
+                              </span>
+                              <small>View x402 payments</small>
+                            </Button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

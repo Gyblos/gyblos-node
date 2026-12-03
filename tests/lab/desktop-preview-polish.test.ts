@@ -62,7 +62,7 @@ void test('metric cards explain their numbers with a help button and primary act
       'utf8',
     );
     const cards = source.match(/<StatCard\b[^>]*>/g) ?? [];
-    assert.ok(cards.length >= 2, view + ' shows its metric cards');
+    assert.ok(cards.length >= 3, view + ' shows its metric cards');
     for (const tag of cards)
       assert.match(tag, /\bhelp=/, view + ' explains every metric: ' + tag);
   }

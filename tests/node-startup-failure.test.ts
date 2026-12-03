@@ -229,3 +229,22 @@ void test(
     }
   },
 );
+
+void test('seller status: a mainnet start without fee payer SOL names SOL without devnet or its faucet', () =>
+  withHome(async (home) => {
+    await writeFile(
+      join(home.root, 'config.toml'),
+      'version = 1\n[node]\nnetwork = "mainnet"\n',
+    );
+    await daemonStatus(home, {
+      status: 'failed',
+      phase: 'payments',
+      code: NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE,
+    });
+    const result = await status(home, running(home), [], CONTAINER);
+    assert.match(
+      result.stdout,
+      /^ {2}The last start failed at payments: SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE \(fund the fee payer with SOL and check the RPC.*\)$/m,
+    );
+    assert.doesNotMatch(result.stdout, /devnet|faucet/i);
+  }));

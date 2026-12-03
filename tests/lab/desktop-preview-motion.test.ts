@@ -35,12 +35,10 @@ void test('every preview dialog opens and closes with one shared motion and an o
   ]) {
     const source = await view(`${name}.tsx.preview`);
     const opened =
-      source.match(
-        /\{[^{}]*&&\s*\(?\s*<(Modal|ActivitySessionDetails|RevokeConfirmation)\b/g,
-      ) ?? [];
+      source.match(/\{[^{}]*&&\s*\(?\s*<(Modal|RevokeConfirmation)\b/g) ?? [];
     const wrapped =
       source.match(
-        /<MotionPresence>\s*\{[^{}]*&&\s*\(?\s*<(Modal|ActivitySessionDetails|RevokeConfirmation)\b/g,
+        /<MotionPresence>\s*\{[^{}]*&&\s*\(?\s*<(Modal|RevokeConfirmation)\b/g,
       ) ?? [];
     assert.ok(opened.length > 0, `${name} opens a dialog`);
     assert.equal(

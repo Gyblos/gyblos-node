@@ -72,7 +72,7 @@ En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` d
 
 La respuesta aparece a medida que llega el texto. La app busca un vendedor registrado que ofrezca el modelo
 gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por defecto es `qwen3-0.6b`. La
-app necesita llegar al índice de descubrimiento, al RPC de Solana devnet y a la red; si no hay ningún
+app necesita llegar al índice de descubrimiento, al RPC de Solana de la red elegida y a la red; si no hay ningún
 vendedor disponible, recibes un error, nunca una respuesta inventada.
 
 Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
@@ -125,6 +125,33 @@ Si el comprador local no arranca, abre **Usage & payments → Limits → Manage 
 app nunca reenvía sola un mensaje que falló. **Usage & payments → Usage** muestra el historial de uso y **Usage & payments → Payments** muestra las referencias de pago.
 
 El historial conserva las respuestas parciales, el método de pago y cualquier borrador posterior. Abrir una conversación nunca vuelve a enviar la pregunta.
+
+### Mainnet y Testnet [#redes]
+
+La barra de título muestra la red de pago. **Testnet** paga con USDC de prueba del faucet de Circle;
+**Mainnet** paga con USDC real en Solana. Elegir la otra red reinicia las pantallas de la app en esa red.
+Si el cambio falla, termina los pagos abiertos y vuelve a intentarlo.
+
+En Mainnet, **Add funds** muestra la dirección de tu billetera de comprador, su saldo y cuánto falta para
+pagar a un vendedor. Durante el piloto, cada canal con un vendedor guarda hasta 1 USDC. Envía a esa
+dirección solo USDC en Solana: otros tokens u otras redes no se pueden recuperar. Mainnet no tiene faucet.
+
+### Recupera el depósito de un vendedor que ya no responde [#recuperar-deposito]
+
+Si un vendedor deja de responder mientras su canal aún guarda parte de tu depósito, **Usage & payments →
+Overview** muestra el canal en **Seller channels**. Elige **Recover deposit** para cerrarlo tú mismo. El
+vendedor conserva lo que ganó por las respuestas que dio y puede cobrarlo durante un plazo corto, que se
+muestra como **Wait before payout**. Después de ese plazo, el resto vuelve a tu billetera.
+
+La recuperación envía transacciones de Solana desde tu billetera, así que necesita un poco de SOL para
+las comisiones de la red. Si tiene muy poco, el diálogo muestra el SOL necesario y la dirección de la
+billetera, o un aviso para respaldar antes la billetera si aún no tiene respaldo, y **Recover** queda
+desactivado hasta que llegue el SOL. Una recuperación ya iniciada continúa
+aunque reinicies Gyblos. Si no puede empezar, por ejemplo mientras el comprador está ocupado, el diálogo
+lo indica y puedes volver a intentarlo en un momento. Si un paso no logra llegar a Solana, el canal sigue
+mostrando **Recovering** y se reintenta solo. Si un paso posterior es rechazado, o un paso falla o
+devuelve un resultado ilegible, la recuperación se detiene y no se reintenta sola: el canal muestra
+**Recovery stopped** y cuándo puedes elegir **Try again**.
 
 ## Billetera protegida [#billetera-protegida]
 

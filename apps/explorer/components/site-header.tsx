@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { zoneLabel } from '../lib/time-zone';
 import { BrandMark } from './brand-mark';
@@ -11,6 +12,7 @@ import { TimeZoneControl } from './time-zone-control';
 
 export async function SiteHeader({ crumb }: { crumb?: ReactNode }) {
   const { preference, format } = await requestTimeZone();
+  const { network, mainnetOpen } = await requestNetwork();
   const now = Date.now();
   return (
     <header className="relative border-b border-line">
@@ -49,7 +51,7 @@ export async function SiteHeader({ crumb }: { crumb?: ReactNode }) {
             preference={preference}
             label={zoneLabel(format, now)}
           />
-          <NetworkSelect />
+          <NetworkSelect selected={network.id} mainnetOpen={mainnetOpen} />
           <nav aria-label="Pages" className="md:hidden">
             <NavMenu />
           </nav>

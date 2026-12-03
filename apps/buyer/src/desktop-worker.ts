@@ -1,15 +1,23 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
-import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
-import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import {
+  runBuyerRecovery,
+  runBuyerSidecar,
+} from '@gyblos/buyer/desktop-service';
+import {
+  desktopBuyerNetwork,
+  startDesktopBuyer,
+} from '@gyblos/buyer/desktop-startup';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
-import { DEVNET_USDC } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
 import {
   bindBuyerPayer,
   keylessBuyerRole,
   memoryBuyerPayer,
 } from '@gyblos/node/buyer-payer';
+import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
@@ -18,6 +26,31 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+async function recoverChannel(
+  port: Parameters<typeof runBuyerRecovery>[0],
+  payer: ReturnType<typeof memoryBuyerPayer>,
+  channelId: string,
+) {
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  const withdraw = buyerChannelWithdraw({ diagnostics: diagnostics.write });
+  await runBuyerRecovery(
+    port,
+    (key) =>
+      withdraw(
+        process.env,
+        async () => {
+          await payer.accept(key);
+          return payer.payer();
+        },
+        channelId,
+      ),
+    (code) =>
+      void diagnostics
+        .close()
+        .catch(() => {})
+        .finally(() => process.exit(code)),
+  );
+}
 export async function startBuyerWorker() {
   const port = process.parentPort;
   if (!port) {
@@ -46,14 +79,21 @@ export async function startBuyerWorker() {
     }
   }
   const payer = memoryBuyerPayer(process.env);
+  if (process.argv[2] === BUYER_SIDECAR.RECOVER)
+    return recoverChannel(port, payer, process.argv[3] ?? '');
+  const network = desktopBuyerNetwork(process.env);
   await runBuyerSidecar(
     port,
     () =>
       startDesktopBuyer(
         {
           environment: process.env,
+          network,
           prepareRole: keylessBuyerRole(process.env, () =>
-            setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+            setupRole({
+              role: P2P_ROLES.BUYER,
+              mint: solanaChain(network).usdc,
+            }),
           ),
         },
         (options) =>

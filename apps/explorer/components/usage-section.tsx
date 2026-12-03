@@ -18,6 +18,7 @@ import { getDiscovery } from '../lib/discovery-render';
 import { usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
 import type { RangeDays } from '../lib/range';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import {
   completeDaysText,
@@ -184,10 +185,11 @@ async function readUsage(
   days: RangeDays,
   reportPromise: ReturnType<typeof readComparison>,
 ) {
+  const { network } = await requestNetwork();
   const [report, complete, baseline, range] = await Promise.all([
     reportPromise,
-    getCompleteDays(days),
-    getUnservedBaseline(days),
+    getCompleteDays(days, false, network),
+    getUnservedBaseline(days, network),
     requestWindow(days),
   ]);
   return {

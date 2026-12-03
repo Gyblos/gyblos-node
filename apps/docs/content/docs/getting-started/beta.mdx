@@ -8,16 +8,16 @@ machine, account and funds each role needs.
 
 ## Beta scope [#what-you-can-do-today]
 
-| Task                         | During the beta                                                                                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                |
-| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                        |
-| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                           |
-| Offer free inference         | Daily total and per-buyer token caps.                                                                                                               |
-| Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                     |
-| Register and publish         | Needs an invite code. Registering in the 8004 agent registry costs a little devnet SOL.                                                             |
-| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                         |
-| Mainnet                      | Not open. `network = "mainnet"` is accepted for the [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which opens only when Gyblos announces it. |
+| Task                         | During the beta                                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                                            |
+| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                    |
+| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                       |
+| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                           |
+| Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                 |
+| Register and publish         | Needs an invite code. Registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                         |
+| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                     |
+| Mainnet                      | The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) opens on 2026-12-09, with approved sellers and at most 1 USDC per payment channel. Buyers use [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet). |
 
 Devnet SOL and devnet USDC have no market value. Your electricity, hosting and internet still cost
 money, and a remote engine may charge you even for a free offer.
@@ -66,7 +66,7 @@ installer prints both addresses. Never use mainnet funds or keys.
 ## Data that leaves your machine [#data-that-leaves-your-machine]
 
 Release builds of the seller and the desktop app upload signed, content-free receipts to the Gyblos
-metrics collector, `collector.gyblos.com`. Receipts have no opt-out. They also upload content-free
+metrics collector, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer). Receipts have no opt-out. They also upload content-free
 telemetry observations, which `GYBLOS_OBSERVATIONS=off` turns off. Neither contains prompts or answers.
 See [Data and privacy](/en/reference/data-and-privacy) for the full list.
 

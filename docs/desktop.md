@@ -8,15 +8,16 @@ local wallet. This page is for developers working on the app. The public
 download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
-The app is experimental and runs on Solana devnet. Release packages are signed
-once the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
+The app is experimental. It pays on Solana devnet (**Testnet**) or Solana
+mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
+the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
 until then they are unsigned.
 
 ## Screens
 
 | Screen           | What it does                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------ |
-| Chat             | Saved conversations and drafts; the composer picks model, thinking and tools                     |
+| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
 | Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
@@ -52,7 +53,7 @@ Real inference needs the local buyer ([Chat with x402](#chat-with-x402)).
 
 ## Chat with x402
 
-Chat pays through the local x402 buyer.
+Chat pays through a local x402 buyer.
 
 ### The local buyer
 
@@ -62,6 +63,43 @@ initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
 configuration uses free models only. The buyer runs the same buyer package the
 CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
 staged as `buyer-service.cjs`); the renderer never imports another app.
+
+Each Solana network has its own buyer home. Devnet keeps the profile directory
+itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
+the mainnet discovery index and its own chat budget, channel journals and API
+keys. Conversations are shared. The selected network is saved in the profile as
+`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
+the buyer is busy: a buyer request, an API key request, a settings change or a
+channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
+starts the buyer services of the other network, or restarts itself if that swap
+fails.
+
+The app can withdraw one reusable channel of the current network by itself
+(`window.desktopRecovery`). A channel is listed when it is still open, has
+unspent deposit and its seller is missing from the network's verified catalog;
+nothing is listed while that catalog is incomplete or failed to load. Starting a
+withdraw needs the paying wallet the connected buyer is bound to, and its key
+must be available; otherwise nothing stops. The app stops the idle buyer, runs
+one withdraw step for that channel only in a separate utility process that
+receives the paying key over its private port, then starts the buyer again. The
+first step requests closure; once the channel's grace period has passed the app
+runs the second step, which seals the channel and returns the unspent deposit. A
+started withdraw stays listed, waiting and then done. It is saved in the
+network's buyer home as `desktop-recovery-v1.json` before each step, so it
+resumes after a restart while its channel is still in the buyer's pool; finished
+withdraws of channels that left the pool are pruned from that file. A busy buyer
+or an unavailable paying key retries a started withdraw after 30 seconds; on the
+first step they, like a refusal, leave nothing saved, so the channel is listed
+as gone again. A step that throws retries after 30 seconds, doubling up to 30
+minutes, while the row stays waiting. A later step that is refused, and any step
+that returns no result, an unreadable result or a failed withdraw, is not
+retried on its own, and a restart does not resume it; only Start runs it again,
+and the row shows when it can be started. Each remaining transaction is
+estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
+Recovery applies the same checks as `pnpm buyer:withdraw:paid`, records failures
+as content-free local diagnostics, and leaves every other channel untouched. A
+channel generation retired after its seller settled early is not listed; its
+deposit returns through the seller's close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
@@ -133,9 +171,31 @@ other eligible models, it checks the provider's declared usage against
 byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
+The title bar's **Payment network** switch reads and changes the network through
+the `window.desktopNetwork` bridge (`network-model.ts`), held by one
+`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
+successful switch. Both networks are always shown: neither is selected until the
+bridge answers, the switch is disabled while a change is pending, and without
+the bridge both networks are disabled with an "… is unavailable" title. Arrow
+keys move focus; Space or Enter selects. Network labels (system status, the
+composer, the chat budget) come from the selected network or the policy's
+network. **Add funds** takes its title and copy from the host's funding
+observation, not from the switch. On Mainnet it shows the balance against the
+pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
+payments → Overview** lists channels whose seller is gone under **Seller
+channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
+renderer validates every row, keeps **Recover** disabled until the wallet holds
+the SOL the transactions need, refreshes when a recovery dialog opens, and polls
+while a recovery waits or a row is short of SOL. When Start returns a row that
+did not start, the dialog says "Recovery did not start. Try again in a moment.";
+errors belong to their channel and clear when its dialog closes. A waiting row
+that will not resume after a restart is a halted step: it reads **Recovery
+stopped** and offers **Try again** once its `readyAt` has passed. The main
+process owns signing, fees and the withdraw itself.
+
 The paying account is the protected wallet the local buyer is bound to, normally
-the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC
-mint is labelled USDC; other assets show atomic units.
+the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
+mainnet USDC mints are labelled USDC; other assets show atomic units.
 
 ### Safety rules
 
@@ -154,8 +214,8 @@ mint is labelled USDC; other assets show atomic units.
 - The budget covers desktop Chat only, not other clients or agents that use the
   same buyer or wallet.
 - Receipts are recorded only after the buyer's chain verification. Their
-  abbreviated signatures open the fixed Solana devnet explorer through a
-  main-frame host action; the renderer cannot supply an explorer URL.
+  abbreviated signatures open the Solana explorer on the receipt's network
+  through a main-frame host action; the renderer cannot supply an explorer URL.
 
 ## Local history
 
@@ -198,10 +258,10 @@ content is not encrypted.
 
 Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
-prices in devnet USDC per million tokens. Choose a seller and confirm the
-displayed channel terms. The buyer verifies the seller and quote before sending
-the first paid message. An expired listing or a changed price requires a fresh
-selection.
+prices in the selected network's USDC per million tokens. Choose a seller and
+confirm the displayed channel terms. The buyer verifies the seller and quote
+before sending the first paid message. An expired listing or a changed price
+requires a fresh selection.
 
 A zero maximum per response blocks paid chat. Raise `request.maxAtomic` in the
 buyer profile and restart the buyer. If you set a chat budget in Payments, its
@@ -220,8 +280,9 @@ The renderer has no network access. The host process makes these contacts:
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
-| Solana devnet RPC                             | The buyer's payment and identity checks                                                                  |                                                                        |
-| Solana devnet explorer                        | Only when you open a payment reference                                                                   |                                                                        |
+| Solana devnet RPC                             | On Testnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana mainnet RPC (`MAINNET_RPC_URL`)        | On Mainnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana explorer (`explorer.solana.com`)       | Only when you open a payment reference; Testnet links add `?cluster=devnet`                              |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is

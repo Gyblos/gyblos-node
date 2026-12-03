@@ -43,6 +43,7 @@ import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
   prepareRenewal,
+  switchingPermitted,
   verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
@@ -77,6 +78,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
+  retired?(channelId: string): boolean;
   switchingAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
@@ -221,7 +223,7 @@ async function run<Remote extends BatchDestination>(
   const switching =
     opened.terms.sellerNodeId !== quote.offer.nodeId ||
     opened.terms.owner !== quote.offer.owner;
-  if (switching && !(await options.switchingAllowed?.(quote.offer.requestId)))
+  if (switching && !(await switchingPermitted(options, opened, quote)))
     throw new UnsentSellerBusyError(quote.offer.nodeId);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
@@ -294,13 +296,13 @@ async function renewable<Remote extends BatchDestination>(
       plan.terms,
       spendingAuthority(state.options.policy),
       switching,
+      plan.retired,
     ),
   );
   signal.throwIfAborted();
   await plan.verify();
   return current(state, quote, signal, start);
 }
-
 async function unresolved<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {

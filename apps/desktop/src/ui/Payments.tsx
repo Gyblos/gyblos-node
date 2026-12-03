@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 
+import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { WalletOverview } from './PaymentMethods';
 import { TabBar, type Tab } from './PaymentTabs';
+import { SellerRecovery } from './SellerRecovery';
 import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
 import { SpendingOverview } from './SpendingOverview';
@@ -22,6 +24,7 @@ type Props = {
   onConnections(): void;
   onBackup(): void;
   onAddFunds(): void;
+  onPaymentMethod(method: PaymentMethod): boolean;
 };
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
@@ -31,6 +34,9 @@ export function Payments(props: Props) {
     undefined,
     tab === 'overview' || walletOpen,
   );
+  function openUsdc(destination: () => void) {
+    if (props.onPaymentMethod(PAYMENT_METHOD.USDC)) destination();
+  }
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -43,9 +49,9 @@ export function Payments(props: Props) {
         {tab === 'activity' && props.usage}
         {tab === 'limits' && props.x402 && (
           <SpendingLimits
-            manage={props.onConnections}
+            manage={() => openUsdc(props.onConnections)}
             buyer={props.x402}
-            onChat={props.onChat}
+            onChat={() => openUsdc(props.onChat)}
           />
         )}
         {tab === 'overview' && (
@@ -66,6 +72,7 @@ export function Payments(props: Props) {
                 />
               </ul>
             </section>
+            <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
         )}
         {tab === 'history' && (

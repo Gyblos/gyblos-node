@@ -22,6 +22,7 @@ import {
   CHAIN_INDEX,
 } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   BLOCK_TIME_S,
   endpoints,
@@ -50,7 +51,7 @@ void test('a lagging node that returns older signatures is refused, never counte
     withSignature(entry.signature, undefined, { slot: 100 - index }),
   );
   const { rpc } = fakeChainRpc(history);
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   // It cannot find `until` and answers from its own older tip.
   const lagging = {
     ...rpc,
@@ -61,9 +62,12 @@ void test('a lagging node that returns older signatures is refused, never counte
         ),
       ),
   };
-  await assert.rejects(runChainIndex(database, endpoints(lagging), 2000), {
-    name: 'ChainIndexError',
-  });
+  await assert.rejects(
+    runChainIndex(database, endpoints(lagging), 2000, DEVNET_CHAIN),
+    {
+      name: 'ChainIndexError',
+    },
+  );
   assert.equal(counted(database), 5);
 });
 
@@ -77,6 +81,7 @@ void test('a public RPC that refuses Workers (403) and a failing first key fall 
       { rpc: alchemy.rpc, budget: 20 },
     ]),
     1000,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     [result.listed, result.usage.endpoint, result.usage.onFallback],
@@ -102,6 +107,7 @@ void test('a public RPC that refuses Workers (403) and a failing first key fall 
       createCollectorD1(),
       endpoints(lagging, 80, { rpc: backup.rpc, budget: 20 }),
       1000,
+      DEVNET_CHAIN,
     ),
   );
   assert.equal(backup.calls.signatures, 0);
@@ -114,7 +120,12 @@ void test('an overlapping run skips while another holds the lease', async () => 
     `INSERT INTO collector_chain_cursor (id, gap_full, backfill_full, backfill_done, updated_at, lease_until)
        VALUES (1, 0, 0, 0, 0, ${1000 + CHAIN_INDEX.leaseMs})`,
   );
-  const held = await runChainIndex(database, endpoints(rpc), 1000);
+  const held = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.equal(held.skipped, true);
   assert.equal(calls.signatures, 0);
   // Once the lease expires (or is released), the next run reads.
@@ -122,6 +133,7 @@ void test('an overlapping run skips while another holds the lease', async () => 
     database,
     endpoints(rpc),
     2000 + CHAIN_INDEX.leaseMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual([next.skipped, next.listed], [false, 3]);
   assert.deepEqual(
@@ -134,7 +146,7 @@ void test('a failing list still follows the channels and reads their accounts', 
   const database = createCollectorD1();
   const opens = gyblosOpens(1);
   const { rpc, calls } = fakeChainRpc(opens, liveAccounts(opens));
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const broken = {
     ...rpc,
     signatures: (
@@ -147,7 +159,7 @@ void test('a failing list still follows the channels and reads their accounts', 
   };
   const before = calls.signatures;
   await assert.rejects(
-    runChainIndex(database, endpoints(broken), 1000 + LATER),
+    runChainIndex(database, endpoints(broken), 1000 + LATER, DEVNET_CHAIN),
     {
       name: 'ChainIndexError',
     },
@@ -169,7 +181,7 @@ void test('a spammed channel is read at most a capped number of transactions per
   const channel = open!.addresses[1]!;
   const history = [open!];
   const { rpc } = fakeChainRpc(history, liveAccounts(history));
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const spam = 50;
   history.unshift(
     ...Array.from({ length: spam }, (_, index) =>
@@ -179,11 +191,21 @@ void test('a spammed channel is read at most a capped number of transactions per
       }),
     ),
   );
-  const first = await runChainIndex(database, endpoints(rpc), 1000 + LATER);
+  const first = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000 + LATER,
+    DEVNET_CHAIN,
+  );
   assert.equal(first.read, CHAIN_INDEX.maxReadsPerChannelPoll);
   // The rest waits for later polls, oldest first, each read once.
   for (let poll = 2; poll <= 4; poll += 1)
-    await runChainIndex(database, endpoints(rpc), 1000 + poll * LATER);
+    await runChainIndex(
+      database,
+      endpoints(rpc),
+      1000 + poll * LATER,
+      DEVNET_CHAIN,
+    );
   assert.equal(readCount(database), 1 + spam);
 });
 
@@ -193,9 +215,9 @@ void test('a burst of new Gyblos opens never starves the channels already known'
   const known = opens.at(-1)!;
   const history = [known];
   const { rpc } = fakeChainRpc(history, liveAccounts(opens));
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   history.unshift(...opens.slice(0, -1));
-  await runChainIndex(database, endpoints(rpc), 1000 + LATER);
+  await runChainIndex(database, endpoints(rpc), 1000 + LATER, DEVNET_CHAIN);
   const [row] = rows(
     database,
     `SELECT followed_at FROM collector_chain_channels WHERE channel = '${known.addresses[1]!}'`,
@@ -297,7 +319,7 @@ void test('a run that lost its lease mid-flight never clears the new holder', as
   const database = createCollectorD1();
   const history = lifecycle();
   const { rpc } = fakeChainRpc(history, { [CHANNEL]: null });
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const foreignLease = 9_999_999;
   const takeover: ChainRpc = {
     ...rpc,
@@ -310,7 +332,7 @@ void test('a run that lost its lease mid-flight never clears the new holder', as
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(database, endpoints(takeover), 2000);
+  await runChainIndex(database, endpoints(takeover), 2000, DEVNET_CHAIN);
   assert.deepEqual(
     rows(database, 'SELECT lease_until FROM collector_chain_cursor'),
     [{ lease_until: foreignLease }],
@@ -321,7 +343,7 @@ void test('a failing lease release never masks the run failure', async () => {
   const database = createCollectorD1();
   const history = lifecycle();
   const { rpc } = fakeChainRpc(history, { [CHANNEL]: null });
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const prepare = database.prepare.bind(database);
   let updates = 0;
   database.prepare = (sql) => {
@@ -343,7 +365,7 @@ void test('a failing lease release never masks the run failure', async () => {
     signatures: () => Promise.reject(new ChainRpcError('refused')),
   };
   await assert.rejects(
-    runChainIndex(database, endpoints(failingRpc), 2000),
+    runChainIndex(database, endpoints(failingRpc), 2000, DEVNET_CHAIN),
     (error) => {
       assert.equal((error as { phase?: string }).phase, CHAIN_PHASES.FORWARD);
       assert.equal((error as { cleanupFailed?: boolean }).cleanupFailed, true);
@@ -356,7 +378,7 @@ void test('a failing lease release after a clean run reports the release phase',
   const database = createCollectorD1();
   const history = lifecycle();
   const { rpc } = fakeChainRpc(history, { [CHANNEL]: null });
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   const prepare = database.prepare.bind(database);
   let updates = 0;
   database.prepare = (sql) => {
@@ -374,7 +396,7 @@ void test('a failing lease release after a clean run reports the release phase',
     return prepare(sql);
   };
   await assert.rejects(
-    runChainIndex(database, endpoints(rpc), 2000),
+    runChainIndex(database, endpoints(rpc), 2000, DEVNET_CHAIN),
     (error) => {
       assert.equal((error as { phase?: string }).phase, CHAIN_PHASES.RELEASE);
       assert.equal((error as { cleanupFailed?: boolean }).cleanupFailed, false);
@@ -398,13 +420,13 @@ void test('a run that lost its lease mid-flight neither counts nor moves the cur
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(database, endpoints(takeover), 1000);
+  await runChainIndex(database, endpoints(takeover), 1000, DEVNET_CHAIN);
   assert.equal(counted(database), 0);
   assert.deepEqual(
     rows(database, 'SELECT newest_signature FROM collector_chain_cursor'),
     [{ newest_signature: null }],
   );
-  await runChainIndex(database, endpoints(rpc), foreignLease + 1);
+  await runChainIndex(database, endpoints(rpc), foreignLease + 1, DEVNET_CHAIN);
   assert.equal(counted(database), 3);
 });
 
@@ -433,7 +455,7 @@ void test('a run reads the cursor after taking the lease, never a stale snapshot
     }
     return prepare(sql);
   };
-  const run = await runChainIndex(database, endpoints(rpc), 1000);
+  const run = await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   assert.equal(run.listed, 1);
   assert.equal(counted(database), 3);
 });
@@ -458,7 +480,7 @@ void test('a run that lost its lease never moves a followed channel cursor', asy
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(database, endpoints(takeover), 1000);
+  await runChainIndex(database, endpoints(takeover), 1000, DEVNET_CHAIN);
   assert.deepEqual(
     rows(
       database,
@@ -478,7 +500,7 @@ void test('a page spanning more days than one count statement holds stays counta
     }),
   );
   const { rpc } = fakeChainRpc(history);
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   assert.equal(counted(database), 27);
 });
 
@@ -497,7 +519,7 @@ void test('a run that lost its lease writes no transaction or channel rows', asy
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(database, endpoints(takeover), 1000);
+  await runChainIndex(database, endpoints(takeover), 1000, DEVNET_CHAIN);
   assert.deepEqual(
     rows(database, 'SELECT count(*) AS c FROM collector_chain_txs'),
     [{ c: 0 }],
@@ -534,7 +556,12 @@ void test('a run that lost its lease reports only what it persisted', async () =
       return rpc.signatures(address, range);
     },
   };
-  const run = await runChainIndex(database, endpoints(takeover), 1000);
+  const run = await runChainIndex(
+    database,
+    endpoints(takeover),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.equal(run.listed, 0);
   assert.equal(run.cursor.newest, null);
   assert.equal(run.backlog, true);
@@ -555,7 +582,7 @@ void test('a lease-lost run stops account reads and completes normally', async (
       return rpc.signatures(address, range);
     },
   };
-  await runChainIndex(database, endpoints(takeover), 1000);
+  await runChainIndex(database, endpoints(takeover), 1000, DEVNET_CHAIN);
   assert.equal(calls.accounts, 0);
 });
 
@@ -575,5 +602,7 @@ void test('a lease-lost run still throws its primary read failure', async () => 
     },
     transaction: () => Promise.reject(new ChainRpcError('boom')),
   };
-  await assert.rejects(runChainIndex(database, endpoints(takeover), 1000));
+  await assert.rejects(
+    runChainIndex(database, endpoints(takeover), 1000, DEVNET_CHAIN),
+  );
 });

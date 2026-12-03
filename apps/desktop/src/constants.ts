@@ -50,7 +50,6 @@ export const AGENT_CLIENT = {
   CLAUDE_CODE: 'Claude Code',
   OTHER: 'Other tool',
 } as const;
-export const DESKTOP_AGENT_SERVER_NOT_RUNNING = 'ERR_SERVER_NOT_RUNNING';
 export const PAYMENT_METHOD = {
   USDC: 'usdc',
 } as const;
@@ -132,6 +131,11 @@ export const LOCAL_NODE = {
   POLL_MS: 600,
 } as const;
 
+// Local activity is descriptive metadata, never payment authority.
+export const DESKTOP_ACTIVITY = {
+  DISPLAY_ID_CHARACTERS: 6,
+} as const;
+
 export const CHAT_STORAGE = {
   VERSION: 1,
   LOAD_CHANNEL: 'desktop:conversations:load',
@@ -146,6 +150,7 @@ export const CHAT_STORAGE = {
   POLL_MS: 500,
   LOAD_TIMEOUT_MS: 2000,
   ID_PATTERN: /^[A-Za-z0-9._:-]{1,128}$/,
+  PAYMENT_SESSION_ID_PATTERN: /^[a-f0-9]{64}$/,
 } as const;
 export const CHAT_STORAGE_STATE = {
   LOADING: 'loading',

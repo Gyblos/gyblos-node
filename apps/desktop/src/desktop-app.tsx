@@ -5,7 +5,7 @@ import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
-import { WINDOW_CHROME } from './constants';
+import { PAYMENT_METHOD, WINDOW_CHROME, type PaymentMethod } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
@@ -18,10 +18,11 @@ import {
   automaticOffersAvailable,
 } from './ui/announced-models';
 import { Applications } from './ui/Applications';
-import { AddBuyerFunds } from './ui/BuyerFunding';
+import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
 import { ChatController } from './ui/chat-controller';
+import { ChatPaymentSelector } from './ui/ChatPaymentSelector';
 import {
   BUTTON_VARIANT,
   MAIN_NAV,
@@ -137,6 +138,9 @@ export function DesktopApp() {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    PAYMENT_METHOD.USDC,
+  );
   const x402 = useX402();
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
@@ -237,7 +241,7 @@ export function DesktopApp() {
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
-  }, [view, chatBusy]);
+  }, [view, paymentMethod, chatBusy]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), DEMO_ACCOUNT.TOAST_MS);
@@ -246,7 +250,7 @@ export function DesktopApp() {
   const autoAttempt = useRef(0);
   useEffect(() => {
     autoAttempt.current++;
-  }, [x402.state.policy?.policyId, view]);
+  }, [x402.state.policy?.policyId, view, paymentMethod]);
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -346,6 +350,24 @@ export function DesktopApp() {
     setCredits(result.credits);
     return result.status;
   }
+  function paymentSelector() {
+    return (
+      <ChatPaymentSelector
+        value={paymentMethod}
+        locked={chatBusy}
+        onChange={changePaymentMethod}
+        onManage={() => navigate(UI_VIEW.PAYMENTS)}
+      />
+    );
+  }
+  function changePaymentMethod(next: PaymentMethod) {
+    if (next !== paymentMethod && chatBusy) {
+      setToast('Finish the current response before switching payment methods.');
+      return false;
+    }
+    setPaymentMethod(next);
+    return true;
+  }
   return (
     <div
       style={frameStyle}
@@ -367,7 +389,7 @@ export function DesktopApp() {
         onBack={goBack}
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
-      ></WindowTitlebar>
+      />
       <BuyerSidebar
         view={view}
         collapsed={sidebarCollapsed}
@@ -409,6 +431,8 @@ export function DesktopApp() {
               storageState={conversationStorage}
               active={view === UI_VIEW.CHAT}
               showToolbar={false}
+              paymentMethod={paymentMethod}
+              paymentControl={paymentSelector()}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
               onBusyChange={setChatBusy}
@@ -448,13 +472,14 @@ export function DesktopApp() {
               }
             />
           )}
-          {view === UI_VIEW.CONNECT && (
-            <UsdcApiKeys
-              contextOpen={contextOpen}
-              onCloseContext={() => setContextOpen(false)}
-              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
-            />
-          )}
+          {view === UI_VIEW.CONNECT &&
+            paymentMethod === PAYMENT_METHOD.USDC && (
+              <UsdcApiKeys
+                contextOpen={contextOpen}
+                onCloseContext={() => setContextOpen(false)}
+                onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+              />
+            )}
           {view === UI_VIEW.TOOLS && <Applications />}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
@@ -476,6 +501,7 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
+              onPaymentMethod={changePaymentMethod}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
@@ -521,9 +547,10 @@ export function DesktopApp() {
       </MotionPresence>
       <MotionPresence>
         {modal === UI_DIALOG.ADD_FUNDS && (
-          <Modal title="Add funds · Testnet" close={() => setModal(null)}>
-            <AddBuyerFunds payer={x402.state.policy?.payer} />
-          </Modal>
+          <AddFundsDialog
+            payer={x402.state.policy?.payer}
+            close={() => setModal(null)}
+          />
         )}
       </MotionPresence>
       <MotionPresence>

@@ -480,6 +480,13 @@ export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
   phase: 'write',
   code: 'BUYER_KEY_LEDGER_WRITE_FAILED',
 } as const;
+
+export const BUYER_WITHDRAW_DIAGNOSTICS = {
+  component: 'buyer-withdraw',
+  operation: 'withdraw',
+  setupPhase: 'setup',
+  unknownCode: 'BUYER_WITHDRAW_FAILED',
+} as const;
 // Bounded private delegated-key ledger; it never contains inference content or signed payments.
 export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 

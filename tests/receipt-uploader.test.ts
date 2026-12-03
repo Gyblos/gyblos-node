@@ -16,7 +16,7 @@ import {
   RECEIPT_UPLOAD_PLATFORMS,
 } from '@gyblos/protocol/receipt-upload';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import { receiptUploadFixture } from './support/receipt-upload-fixture';
 
 const URL_BASE = 'https://collector.test/v1';
@@ -33,6 +33,7 @@ function collectorFetch(
 ) {
   const memory = createMemoryStorage();
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: memory.storage,
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),

@@ -1,5 +1,13 @@
-import { HISTORY } from './history-constants';
+// Pure local-history selection and financial summaries. Never performs payments or invents records.
+import {
+  HISTORY,
+  HISTORY_METHOD,
+  type HistoryMethod,
+} from './history-constants';
 
+export function referenceHeading(method: HistoryMethod) {
+  return method === HISTORY_METHOD.USDC ? 'Tx hash' : 'Reference';
+}
 export function shortReference(value: string) {
   return value.length > HISTORY.REFERENCE_LENGTH
     ? value.slice(0, HISTORY.REFERENCE_PREFIX) +
@@ -13,14 +21,4 @@ export function historyDate(at: number) {
     month: 'short',
     day: 'numeric',
   }).format(at);
-}
-
-export function activityDate(value: number) {
-  if (!Number.isFinite(new Date(value).getTime())) return 'Date unavailable';
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(value);
 }

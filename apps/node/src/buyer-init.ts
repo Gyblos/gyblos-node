@@ -3,8 +3,11 @@ import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 
 import { BUYER_INIT_FLAGS, BUYER_INIT_INPUT } from '@gyblos/buyer/constants';
-import { DEVNET_USDC, FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
 import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import {
   buildBuyerInit,
   buyerInitDefaults,
@@ -12,6 +15,7 @@ import {
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
   checkBuyerInit,
+  checkBuyerRpc,
   initializeBuyer,
   validateBuyerInitField,
   type BuyerInitAnswers,
@@ -25,6 +29,7 @@ import {
 } from '@gyblos/node/buyer-init-constants';
 import { atomicToUsdc } from '@gyblos/node/node-config';
 import { setupRole } from '@gyblos/node/roles';
+import type { GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export interface BuyerInitTerminal {
@@ -98,7 +103,7 @@ const FIELDS: readonly {
   },
   {
     key: BUYER_INIT_FIELDS.RPC_URL,
-    label: '8004 devnet RPC URL',
+    label: '8004 registry RPC URL',
     hint: 'Use HTTPS, or loopback HTTP, without credentials, query or fragment.',
   },
 ];
@@ -154,6 +159,7 @@ function isConfirmation(value: string | undefined) {
 export async function runBuyerInit(
   terminal: BuyerInitTerminal,
   mode: BuyerInitMode = BUYER_INIT_MODES.SHORT,
+  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
 ): Promise<void> {
   const fields = buyerInitFields(mode);
   const preflight = await terminal.preflight();
@@ -164,9 +170,9 @@ export async function runBuyerInit(
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
   }
   terminal.write(
-    'Configure a devnet buyer. Nothing is sent to a seller or chain.\nLeave the seller empty to use any seller registered in the index (free answers), or name one seller you trust.\nDefaults accept free quotes only.\nPress Enter to accept the value in brackets. Use --advanced to configure the model, limits, or endpoints.\n',
+    `Configure a ${network} buyer. Nothing is sent to a seller or chain.\n${network === SOLANA_NETWORKS.MAINNET ? `Mainnet pays in real USDC; each payment channel holds at most ${atomicToUsdc(BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC))} USDC.\n` : ''}Leave the seller empty to use any seller registered in the index (free answers), or name one seller you trust.\nDefaults accept free quotes only.\nPress Enter to accept the value in brackets. Use --advanced to configure the model, limits, or endpoints.\n`,
   );
-  const answers = buyerInitDefaults();
+  const answers = buyerInitDefaults(network);
   for (const field of FIELDS.filter((field) => fields.includes(field.key))) {
     // Without a NodeId the buyer uses any registered seller, so there is no owner to ask for.
     if (field.key === BUYER_INIT_FIELDS.SELLER_OWNER && !answers.sellerNodeId)
@@ -186,7 +192,7 @@ export async function runBuyerInit(
     }
     answers[field.key] = value;
   }
-  const plan = buildBuyerInit(answers);
+  const plan = buildBuyerInit(answers, network);
   terminal.write(
     `\nModel: ${plan.request.selection.modelId}; reasoning: ${plan.request.reasoning}.\nVariant: ${answers.variant || `[${BUYER_INIT_INPUT.EMPTY_LABEL}]`}; Quantization: ${answers.quantization || `[${BUYER_INIT_INPUT.EMPTY_LABEL}]`}.\nMaximum output tokens: ${answers.maxTokens}.\nBudget ceiling: ${answers.maxUsdc} USDC per request. Prices: ${answers.inputUsdcPerMtok} input / ${answers.outputUsdcPerMtok} output USDC per million tokens.\nChannel deposit: ${atomicToUsdc(BigInt(plan.session.depositAtomic))} USDC. Channel lifetime: ${plan.session.lifetimeMs / MILLISECONDS_PER_MINUTE} minutes.\nSellers: ${plan.sellers.length ? plan.sellers[0]!.nodeId : plan.discovery.paidAuto ? 'Auto: registered sellers within the displayed price and spending limits' : 'any seller registered in the index, free answers only'}.\nFree signed quotes cause no payment transactions, including with a positive ceiling.\n8004 identity verification remains enabled. Existing settings will be refused.\n`,
   );
@@ -199,7 +205,7 @@ export async function runBuyerInit(
   }
   await terminal.initialize(answers);
   terminal.write(
-    'Buyer settings saved privately. Start with: gyblos buyer chat\nUse GYBLOS_RELAYS if your seller uses another approved relay.\nPositive-price execution also needs its existing funded devnet wallet and verified tokenizer; this command prepares neither funds nor downloads.\n',
+    `Buyer settings saved privately. Start with: gyblos buyer chat\nUse GYBLOS_RELAYS if your seller uses another approved relay.\nPositive-price execution also needs its existing funded ${network} wallet and verified tokenizer; this command prepares neither funds nor downloads.\n`,
   );
 }
 const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
@@ -209,6 +215,8 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
     'Existing settings were preserved. Edit selection.json to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+  [BUYER_INIT_CODES.NETWORK]:
+    'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
 };
 export function buyerInitMessage(error: unknown) {
   if (!(error instanceof BuyerInitError))
@@ -219,20 +227,61 @@ export function buyerInitMessage(error: unknown) {
     : INITIALIZATION_HINTS[error.code];
   return `${error.code}: ${hint}`;
 }
+export function terminalInitialize(
+  network: SolanaNetwork,
+  signal?: AbortSignal,
+  genesis: GenesisReader = async (url) =>
+    (await import('@gyblos/node/seller-chain')).readGenesis(url),
+) {
+  return (answers: BuyerInitAnswers) =>
+    initializeBuyer(answers, {
+      environment: process.env,
+      network,
+      signal,
+      genesis,
+      prepareRole: () =>
+        setupRole({
+          role: P2P_ROLES.BUYER,
+          mint: solanaChain(network).usdc,
+          checkRpc: (rpcUrl) => checkBuyerRpc(rpcUrl, network, genesis),
+        }),
+    });
+}
+function initNetwork(args: readonly string[]) {
+  const rest: string[] = [];
+  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] !== BUYER_INIT_FLAGS.NETWORK) {
+      rest.push(args[index]!);
+      continue;
+    }
+    const value = Object.values(SOLANA_NETWORKS).find(
+      (name) => name === args[index + 1],
+    );
+    if (!value) return undefined;
+    network = value;
+    index++;
+  }
+  return rest.every((argument) =>
+    [BUYER_INIT_FLAGS.ADVANCED, BUYER_INIT_FLAGS.HELP].some(
+      (flag) => flag === argument,
+    ),
+  )
+    ? network
+    : undefined;
+}
 export async function main(args: string[]) {
-  if (
-    args.some(
-      (argument) =>
-        !Object.values(BUYER_INIT_FLAGS).some((flag) => flag === argument),
-    )
-  ) {
-    console.error('Usage: gyblos buyer init [--advanced] [--help]');
+  const network = initNetwork(args);
+  if (!network) {
+    console.error(
+      'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--help]',
+    );
     process.exitCode = 1;
     return;
   }
   if (args.includes(BUYER_INIT_FLAGS.HELP)) {
     stdout.write(
-      'Usage: gyblos buyer init [--advanced]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\nInteractive devnet setup. Existing buyer settings are never overwritten.\n',
+      'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\nInteractive setup. Existing buyer settings are never overwritten.\n',
     );
     return;
   }
@@ -262,17 +311,12 @@ export async function main(args: string[]) {
         write: (text) => {
           stdout.write(text);
         },
-        initialize: (answers) =>
-          initializeBuyer(answers, {
-            environment: process.env,
-            signal: controller.signal,
-            prepareRole: () =>
-              setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
-          }),
+        initialize: terminalInitialize(network, controller.signal),
       },
       args.includes(BUYER_INIT_FLAGS.ADVANCED)
         ? BUYER_INIT_MODES.ADVANCED
         : BUYER_INIT_MODES.SHORT,
+      network,
     );
   } catch (error) {
     console.error(buyerInitMessage(error));

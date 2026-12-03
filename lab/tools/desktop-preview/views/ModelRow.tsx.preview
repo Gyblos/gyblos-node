@@ -29,8 +29,8 @@ function pick(sellers: PreviewSeller[], strategy: Strategy) {
   if (strategy === 'Most reliable') return by((s) => -s.uptime);
   return by((s) => (s.input + s.output) * 10 + s.latency / 100 - s.uptime);
 }
-function ModelRow({ model, selected, onSelect }: {
-  model: CatalogModel; selected: string; onSelect(model: CatalogModel): void;
+function ModelRow({ model, selected, canSelect, onSelect }: {
+  model: CatalogModel; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [open, setOpen] = useState(false);
   const [review, setReview] = useState(false);
@@ -49,7 +49,7 @@ function ModelRow({ model, selected, onSelect }: {
     modelChoice.set(model.id, next);
     setChoice(next);
   };
-  const current = selected === model.id;
+  const current = canSelect && selected === model.id;
   const mode = choice.pinned ? 'Pinned' : choice.strategy;
   return (
     <div className="preview-model-item" data-current={current}>
@@ -83,7 +83,7 @@ function ModelRow({ model, selected, onSelect }: {
             <div className="preview-model-head-line">
               {!model.free && <Button onClick={() => {setOpen(false); setReview(true);}}>Check payment channel</Button>}
               <span className="ui-help-text">{model.family + ' · ' + model.context + ' context · ' + sellers.length + ' sellers'}</span>
-              {!current && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(model); }}>Use this model</Button>}
+              {canSelect && !current && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(model); }}>Use this model</Button>}
             </div>
             <div
               className="preview-strategy"
@@ -306,8 +306,8 @@ function ChannelReview({ model, initial, close }: { model: string; initial: Chan
     </Modal>
   );
 }
-function PreviewCatalog({ query, filter, selected, onSelect }: {
-  query: string; filter: ModelFilter; selected: string; onSelect(model: CatalogModel): void;
+function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
+  query: string; filter: ModelFilter; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [channel, setChannel] = useState(channelExample);
   const [lab, setLab] = useState(ALL_LABS);
@@ -348,7 +348,7 @@ function PreviewCatalog({ query, filter, selected, onSelect }: {
       <List label="Model catalog">
         {rows.length ? (
           rows.slice((current - 1) * size, current * size).map((model) => (
-            <ModelRow key={model.id} model={model} selected={selected} onSelect={onSelect} />
+            <ModelRow key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
           ))
         ) : (
           <p className="ui-list-empty">No models match your search.</p>

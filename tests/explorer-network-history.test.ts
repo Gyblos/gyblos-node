@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
 import {
   sellersOnlinePoints,
@@ -90,7 +90,7 @@ const lastDays = (days: readonly unknown[]) => (buckets: Bucket[]) =>
     ...(days[index - buckets.length + days.length] ?? finalDay),
   }));
 
-const history = () => getSellersOnlineHistory(NOW, ZONE);
+const history = () => getSellersOnlineHistory(NOW, ZONE, NETWORKS.devnet);
 
 void test('asks the discovery index for the last 90 days cut at local midnight', async () => {
   const urls = serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
@@ -99,7 +99,7 @@ void test('asks the discovery index for the last 90 days cut at local midnight',
   const url = new URL(urls[0]!);
   assert.equal(
     `${url.origin}${url.pathname}`,
-    `${DISCOVERY_URL}/network/history`,
+    `${NETWORKS.devnet.discoveryUrl}/network/history`,
   );
   assert.deepEqual([...url.searchParams.keys()], ['start', 'end', 'cuts']);
   const buckets = bucketsOf(urls[0]!);
@@ -125,7 +125,7 @@ void test('asks the discovery index for the last 90 days cut at local midnight',
 
 void test('in UTC the days are cut at UTC midnight', async () => {
   const urls = serve(lastDays([]));
-  await getSellersOnlineHistory(NOW, 'UTC');
+  await getSellersOnlineHistory(NOW, 'UTC', NETWORKS.devnet);
   const buckets = bucketsOf(urls[0]!);
   assert.equal(buckets.at(-1)?.start, Date.UTC(2026, 10, 26));
   assert.equal(buckets[0]?.start, Date.UTC(2026, 10, 26) - 89 * DAY);

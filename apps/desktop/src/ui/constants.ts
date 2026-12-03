@@ -48,7 +48,6 @@ export const CONNECTION_TOOLS = [
   AGENT_CLIENT.PI,
   AGENT_CLIENT.OTHER,
 ] as const;
-export const CONNECTION_PRESET = { GENERIC: 'Other app / API' } as const;
 
 export const CHAT_ROLE = { USER: 'user', ASSISTANT: 'assistant' } as const;
 export const BUTTON_VARIANT = {
@@ -98,7 +97,6 @@ export const CHAT_PREVIEW = {
   INPUT_MIN_HEIGHT: 48,
   FOLLOW_THRESHOLD: 72,
   TITLE_LENGTH: 52,
-  SESSION_ID_LENGTH: 6,
   STREAM_CHUNK: 28,
 } as const;
 export const MENU_GEOMETRY = {

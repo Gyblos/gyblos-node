@@ -7,6 +7,7 @@ import {
   type ChatArchiveSave,
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { LOCAL_NODE_STATE } from '@gyblos/desktop/node-status';
 import {
   RESPONSE_COST_KIND,
@@ -47,6 +48,7 @@ import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
+import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog } from './seller-listings';
 
 export function createPreviewHost(
@@ -110,19 +112,25 @@ export function createPreviewHost(
   function exampleChat(title: string, receiptId: string) {
     const conversationId = conversations.getSnapshot().activeId;
     seeded.push(conversationId);
-    conversations.startBuyer(title, chatModel, receiptId, sessionId);
-    conversations.completeBuyer(conversationId, receiptId, answer, chatModel, {
-      inputTokens: 86,
-      outputTokens: 144,
-      firstTokenMs: null,
-      generationMs: null,
-      responseMs: 1840,
-      cost: {
-        amount: '0',
-        unit: RESPONSE_COST_UNIT.USDC,
-        kind: RESPONSE_COST_KIND.SETTLED,
+    conversations.startPayment(title, chatModel, receiptId, sessionId);
+    conversations.completePayment(
+      conversationId,
+      receiptId,
+      answer,
+      chatModel,
+      {
+        inputTokens: 86,
+        outputTokens: 144,
+        firstTokenMs: null,
+        generationMs: null,
+        responseMs: 1840,
+        cost: {
+          amount: '0',
+          unit: RESPONSE_COST_UNIT.USDC,
+          kind: RESPONSE_COST_KIND.SETTLED,
+        },
       },
-    });
+    );
     recordFreeReply(
       receiptId,
       tenChats
@@ -360,7 +368,7 @@ export function createPreviewHost(
         const tool =
           Object.values(AGENT_TOOLS).find((tool) => tool === request.tool) ??
           AGENT_TOOLS.OPENCODE;
-        setup = { tool, text: agentExamples[tool], models: [model] };
+        setup = { tool, text: agentExamples.usdc[tool], models: [model] };
         if (request.action === USDC_API_ACTION.COPY_AGENT)
           await navigator.clipboard.writeText(setup.text);
         if (request.action === USDC_API_ACTION.WRITE_AGENT)
@@ -375,6 +383,8 @@ export function createPreviewHost(
 
   return {
     desktopFunding: previewFunding(payer),
+    desktopNetwork: previewNetwork(),
+    desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,
     desktopWallet,

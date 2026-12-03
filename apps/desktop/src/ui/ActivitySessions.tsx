@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChatCircle, Stack } from '@phosphor-icons/react';
+import { ArrowUpRight, ChatCircle, Code, Stack } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { PAYMENT_METHOD } from '../constants';
@@ -26,6 +26,7 @@ import {
   usageReport,
   type UsageEvent,
   type UsagePeriod,
+  type UsageSource,
 } from './usage-period';
 import type { X402View } from './useX402';
 
@@ -45,6 +46,9 @@ export function ActivitySessions({
   x402?: X402View;
   onOpenChat(id: string): void;
 }) {
+  const [source, setSource] = useState<'All sources' | UsageSource>(
+    'All sources',
+  );
   const [period, setPeriod] = useState<UsagePeriod>(USAGE_PERIOD.MONTH);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -84,11 +88,14 @@ export function ActivitySessions({
   const now = Date.now();
   const { rows, start, totals } = usageReport(events, period, now);
   const previous = previousUsageTotals(events, period, now);
+  const apiAvailable = period === USAGE_PERIOD.ALL;
   const chatAvailable = x402?.state.summary.available === true;
-  const count = totals.Chat;
+  const count = totals.Chat + totals.API;
   const needle = query.trim().toLowerCase();
-  const filtered = rows.filter((row) =>
-    row.title.toLowerCase().includes(needle),
+  const filtered = rows.filter(
+    (row) =>
+      (source === 'All sources' || row.source === source) &&
+      row.title.toLowerCase().includes(needle),
   );
   const current = Math.min(
     page,
@@ -129,7 +136,7 @@ export function ActivitySessions({
               chatAvailable,
               count && !totals.measured ? null : totals.tokens,
               previous &&
-                previous.measured === previous.Chat &&
+                previous.measured === previous.Chat + previous.API &&
                 totals.measured === count
                 ? previous.tokens
                 : null,
@@ -145,6 +152,12 @@ export function ActivitySessions({
               previous?.Chat ?? null,
             )}
           />
+          <StatCard
+            label="Recorded API requests"
+            help="Select All time to see recorded API requests."
+            icon={Code}
+            {...measuredMetric(apiAvailable, totals.API, previous?.API ?? null)}
+          />
         </StatGrid>
         {totals.measured < count && (
           <small className="ui-help-text">
@@ -156,10 +169,20 @@ export function ActivitySessions({
       <div className="ui-toolbar">
         <SearchField
           label="Search activity"
-          placeholder="Search chats"
+          placeholder="Search chats or sessions"
           value={query}
           onValueChange={(value) => {
             setQuery(value);
+            setPage(1);
+          }}
+        />
+        <ChoiceMenu
+          label="Usage source"
+          options={['All sources', 'Chat', 'API']}
+          value={source}
+          onChange={(value) => {
+            if (value === 'Chat' || value === 'API' || value === 'All sources')
+              setSource(value);
             setPage(1);
           }}
         />
@@ -172,21 +195,18 @@ export function ActivitySessions({
           Refresh
         </Button>
       </div>
-      {x402 && !x402.state.summary.available && (
-        <p role="status">Usage is unavailable.</p>
-      )}
       <ScrollTable
         regionLabel="Usage history table"
-        caption="Recorded chat replies"
+        caption="Recorded chat replies and API requests"
         headings={[
-          'Chat',
+          'Chat or session',
           'Source',
           'Requests',
           'Tokens',
           'Last activity',
           'Details',
         ]}
-        resetKey={[query, period, current, size].join('|')}
+        resetKey={[query, source, period, current, size].join('|')}
       >
         {filtered.slice((current - 1) * size, current * size).map((row) => (
           <TableRow key={row.source + row.id}>

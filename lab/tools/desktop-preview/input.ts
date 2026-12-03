@@ -7,4 +7,6 @@ export function requestObject(input: unknown): Record<string, unknown> {
     : {};
 }
 
-export type AgentExamples = Record<AgentTool, string>;
+export type AgentExamples = {
+  usdc: Record<AgentTool, string>;
+};

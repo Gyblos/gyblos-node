@@ -9,8 +9,8 @@ export const model = {
 };
 export function conversation() {
   const chat = new ChatController('first', () => 123);
-  chat.startBuyer('Synthetic question', model, 'paid', 'a'.repeat(64));
-  chat.completeBuyer('first', 'paid', 'Synthetic answer', model);
+  chat.startPayment('Synthetic question', model, 'paid', 'a'.repeat(64));
+  chat.completePayment('first', 'paid', 'Synthetic answer', model);
   chat.setDraft('Unsent draft');
   return chat;
 }

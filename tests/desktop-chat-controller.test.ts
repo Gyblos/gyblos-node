@@ -7,11 +7,8 @@ import {
   ChatController,
   type ChatScheduler,
 } from '@gyblos/desktop/chat-controller';
-import {
-  CHAT_PHASE,
-  MESSAGE_STATE,
-  PAYMENT_METHOD,
-} from '@gyblos/desktop/chat-state';
+import { CHAT_PHASE, MESSAGE_STATE } from '@gyblos/desktop/chat-state';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 
 const model = {
@@ -269,17 +266,17 @@ void test('choosing a free model clears paid blockers but preserves unrelated no
   assert.equal(session(chat, 'b').draft, 'Draft b');
 });
 
-void test('one conversation retains its draft and both payment methods in send order', () => {
+void test('one conversation retains its draft and both preview and paid replies in send order', () => {
   const { chat, clock } = setup();
   start(chat, 'preview');
   clock.advance(10000);
   chat.setDraft('A paid question');
-  const origin = chat.startBuyer('A paid question', model, 'paid');
+  const origin = chat.startPayment('A paid question', model, 'paid');
   assert.equal(origin, 'a');
   assert.equal(clock.pending, 0);
   assert.equal(session(chat, 'a').messages.length, 4);
   chat.setDraft('Next draft');
-  chat.completeBuyer('a', 'paid', 'Real service answer', model);
+  chat.completePayment('a', 'paid', 'Real service answer', model);
   assert.equal(session(chat, 'a').draft, 'Next draft');
   assert.equal(
     session(chat, 'a').messages[1]?.paymentMethod,
@@ -298,10 +295,10 @@ void test('one conversation retains its draft and both payment methods in send o
 
 void test('paid responses remain with their originating conversation and cannot complete twice', () => {
   const { chat } = setup();
-  chat.startBuyer('Question', model, 'paid');
+  chat.startPayment('Question', model, 'paid');
   chat.newChat('b', 'Other draft');
-  chat.completeBuyer('a', 'paid', 'Received answer', model);
-  chat.completeBuyer('a', 'paid', 'Duplicate answer', model);
+  chat.completePayment('a', 'paid', 'Received answer', model);
+  chat.completePayment('a', 'paid', 'Duplicate answer', model);
   assert.equal(chat.getSnapshot().activeId, 'b');
   assert.equal(session(chat, 'a').messages.at(-1)?.text, 'Received answer');
   assert.equal(session(chat, 'a').messages.length, 2);
@@ -311,16 +308,16 @@ void test('paid responses remain with their originating conversation and cannot 
 
 void test('a paid run is never advanced, stopped or duplicated by preview controls', () => {
   const { chat, clock } = setup();
-  chat.startBuyer('Question', model, 'paid');
+  chat.startPayment('Question', model, 'paid');
   chat.stop();
   chat.setOnline(false);
   clock.advance(10000);
-  assert.equal(session(chat, 'a').buyerRun?.id, 'paid');
+  assert.equal(session(chat, 'a').paymentRun?.id, 'paid');
   assert.equal(
     session(chat, 'a').messages.at(-1)?.state,
     MESSAGE_STATE.PENDING,
   );
-  assert.equal(chat.startBuyer('Duplicate', model, 'other'), null);
+  assert.equal(chat.startPayment('Duplicate', model, 'other'), null);
   assert.equal(start(chat, 'preview'), false);
   assert.equal(clock.pending, 0);
 });
@@ -328,14 +325,14 @@ void test('a paid run is never advanced, stopped or duplicated by preview contro
 void test('failed paid sends preserve newer drafts and reject late completion', () => {
   const { chat } = setup();
   chat.setDraft('Original');
-  chat.startBuyer('Original', model, 'one');
-  chat.failBuyer('a', 'one', 'Review in Payments');
+  chat.startPayment('Original', model, 'one');
+  chat.failPayment('a', 'one', 'Review in Payments');
   assert.equal(session(chat, 'a').draft, 'Original');
   assert.equal(session(chat, 'a').messages.at(-1)?.state, MESSAGE_STATE.FAILED);
-  chat.startBuyer('Original', model, 'two');
+  chat.startPayment('Original', model, 'two');
   chat.setDraft('Newer draft');
-  chat.failBuyer('a', 'two', 'Unavailable');
-  chat.completeBuyer('a', 'two', 'Late answer', model);
+  chat.failPayment('a', 'two', 'Unavailable');
+  chat.completePayment('a', 'two', 'Late answer', model);
   assert.equal(session(chat, 'a').draft, 'Newer draft');
   assert.equal(session(chat, 'a').messages.at(-1)?.text, '');
   assert.equal(session(chat, 'a').notice, 'Unavailable');
@@ -350,9 +347,9 @@ void test('user message send times are captured once and survive history and pay
   assert.equal(session(chat, 'a').messages[0]?.sentAt, firstTime);
   chat.stop();
   now = secondTime;
-  chat.startBuyer('Paid question', model, 'paid');
+  chat.startPayment('Paid question', model, 'paid');
   assert.equal(session(chat, 'a').messages[2]?.sentAt, secondTime);
-  chat.completeBuyer('a', 'paid', 'Received later', model);
+  chat.completePayment('a', 'paid', 'Received later', model);
   chat.newChat('b');
   chat.openChat('a');
   chat.setDraft('Edited draft');

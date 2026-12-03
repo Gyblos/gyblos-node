@@ -13,8 +13,6 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
-
 import { payoutParts } from './aggregate-chain';
 import {
   asInteger,
@@ -26,6 +24,7 @@ import {
   PAYING,
   SETTLING,
 } from './aggregate-chain-sql';
+import type { CollectorChain } from './constants';
 import {
   createD1Orm,
   type CollectorDatabase,
@@ -101,6 +100,7 @@ function pageKeys(
 function settleIncrements(
   orm: CollectorDatabase,
   page: ReturnType<typeof pageKeys>,
+  chain: CollectorChain,
 ) {
   const pageChannels = orm
     .select({ channel: page.channel })
@@ -139,7 +139,7 @@ function settleIncrements(
         inArray(ins.kind, SETTLING),
         isNotNull(ins.cumulativeAtomic),
         isNotNull(chainTxs.blockTime),
-        eq(chainChannels.mint, DEVNET_USDC),
+        eq(chainChannels.mint, chain.usdc),
         inArray(ins.channel, pageChannels),
         lte(chainTxs.slot, newestSlot),
       ),
@@ -147,21 +147,26 @@ function settleIncrements(
     .as('settles');
 }
 
-const usdcMint = (instruction: string, channel: string) =>
-  sql`coalesce(${col(channel, chainChannels.mint)}, ${col(instruction, ins.mint)}) = ${DEVNET_USDC}`;
+const usdcMint = (
+  instruction: string,
+  channel: string,
+  chain: CollectorChain,
+) =>
+  sql`coalesce(${col(channel, chainChannels.mint)}, ${col(instruction, ins.mint)}) = ${chain.usdc}`;
 
 function payoutSplits(
   orm: CollectorDatabase,
   page: ReturnType<typeof pageKeys>,
+  chain: CollectorChain,
 ) {
   const deltas = alias(chainTokenDeltas, 'd');
-  const parts = payoutParts();
+  const parts = payoutParts(chain);
   const paying = orm
     .select({ signature: page.signature })
     .from(page)
     .where(inArray(page.kind, PAYING));
   const channels = sql`(select count(distinct ${col('n', ins.channel)}) from ${from(ins, 'n')} ${channelJoin('n', 'nc')}
-    where ${col('n', ins.signature)} = ${parts.signature} and ${col('n', ins.kind)} in ${kinds(PAYING)} and ${usdcMint('n', 'nc')})`;
+    where ${col('n', ins.signature)} = ${parts.signature} and ${col('n', ins.kind)} in ${kinds(PAYING)} and ${usdcMint('n', 'nc', chain)})`;
   return orm
     .select({
       signature: sql<string>`${parts.signature}`.as('split_signature'),
@@ -176,7 +181,7 @@ function payoutSplits(
     .where(
       and(
         inArray(deltas.signature, paying),
-        eq(deltas.mint, DEVNET_USDC),
+        eq(deltas.mint, chain.usdc),
         gt(parts.amount, 0),
         sql`not exists ${parts.otherChannelPaid}`,
       ),
@@ -189,21 +194,22 @@ function payoutFields(
   page: ReturnType<typeof pageKeys>,
   splits: ReturnType<typeof payoutSplits>,
   recipient: string | null,
+  chain: CollectorChain,
 ) {
   const sameRecipient = recipient
     ? sql` and json_extract(${col('ec', chainChannels.recipientsJson)}, '$[0].owner') = ${recipient}`
     : sql``;
   const firstPaying = sql`not exists (select 1 from ${from(ins, 'e')} ${channelJoin('e', 'ec')}
-    where ${col('e', ins.signature)} = ${page.signature} and ${usdcMint('e', 'ec')}
+    where ${col('e', ins.signature)} = ${page.signature} and ${usdcMint('e', 'ec', chain)}
       and ${col('e', ins.kind)} in ${kinds(PAYING)} and ${col('e', ins.instructionIndex)} < ${page.instructionIndex}${sameRecipient})`;
-  const balanced = payoutParts().balanced({
+  const balanced = payoutParts(chain).balanced({
     g: sql`${splits.gyblosFees}`,
     pt: sql`${splits.programTreasury}`,
     r: sql`${splits.refunded}`,
     o: sql`${splits.paidOut}`,
     outflow: sql`${splits.vault}`,
   });
-  const paying = sql`${page.mint} is ${DEVNET_USDC} and ${page.kind} in ${kinds(PAYING)}`;
+  const paying = sql`${page.mint} is ${chain.usdc} and ${page.kind} in ${kinds(PAYING)}`;
   const when = sql`${paying} and ${firstPaying} and ${balanced}`;
   const shown = (value: SQL | SQL.Aliased) =>
     sql<
@@ -225,9 +231,10 @@ function amountOf(
   page: ReturnType<typeof pageKeys>,
   settles: ReturnType<typeof settleIncrements>,
   payout: ReturnType<typeof payoutFields>,
+  chain: CollectorChain,
 ) {
   return sql<string | null>`case
-    when ${page.mint} is not ${DEVNET_USDC} then null
+    when ${page.mint} is not ${chain.usdc} then null
     when ${page.kind} in ${kinds(DEPOSITING)} then ${page.depositAtomic}
     when ${page.kind} in ${kinds(SETTLING)} then cast(cast(${settles.increment} as integer) as text)
     when ${page.kind} = ${literal(K.DISTRIBUTE)} then ${payout.paidOut}
@@ -238,12 +245,13 @@ function amountOf(
 function transactionRows(
   orm: CollectorDatabase,
   query: ChainTxPageQuery,
+  chain: CollectorChain,
   offset = 0,
 ) {
   const page = pageKeys(orm, query, offset);
-  const settles = settleIncrements(orm, page);
-  const splits = payoutSplits(orm, page);
-  const payout = payoutFields(page, splits, query.recipient);
+  const settles = settleIncrements(orm, page, chain);
+  const splits = payoutSplits(orm, page, chain);
+  const payout = payoutFields(page, splits, query.recipient, chain);
   return orm
     .with(page)
     .select({
@@ -255,7 +263,7 @@ function transactionRows(
       channel: page.channel,
       payee: page.payee,
       recipientsJson: page.recipientsJson,
-      amountAtomic: amountOf(page, settles, payout),
+      amountAtomic: amountOf(page, settles, payout, chain),
       splitPaidOut: payout.paidOut.as('split_paid_out'),
       splitGyblosFees: payout.gyblosFees.as('split_gyblos_fees'),
       splitProgramTreasury: payout.programTreasury.as('split_program_treasury'),
@@ -280,7 +288,10 @@ function transactionRows(
     );
 }
 
-export function chainTxReader(database: D1Database): ChainTxReader {
+export function chainTxReader(
+  database: D1Database,
+  chain: CollectorChain,
+): ChainTxReader {
   const orm = createD1Orm(database);
   const numbered = async (query: ChainTxQuery, page: number) => {
     const { recipient, limit } = query;
@@ -295,6 +306,7 @@ export function chainTxReader(database: D1Database): ChainTxReader {
         transactionRows(
           orm,
           { before: null, recipient, rows: limit + 1 },
+          chain,
           (position - 1) * limit,
         ),
       ]);
@@ -306,7 +318,8 @@ export function chainTxReader(database: D1Database): ChainTxReader {
     return { rows: firstRows, total: firstCount[0]!.total, page: 1 };
   };
   return {
+    solana: chain,
     numberedTransactions: numbered,
-    transactions: (query) => transactionRows(orm, query),
+    transactions: (query) => transactionRows(orm, query, chain),
   };
 }

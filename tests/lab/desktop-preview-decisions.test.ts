@@ -163,8 +163,8 @@ void test('preview Models screen keeps one selectable row per model', async () =
     transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
     (await readFile(file, 'utf8'));
   assert.doesNotMatch(models, /<NetworkSellerMenu/);
-  assert.match(models, /<PreviewCatalog[^>]*onSelect=\{onSelect\}/);
-  assert.doesNotMatch(models, /canSelect/);
+  assert.match(models, /<PreviewCatalog[^>]*\bcanSelect onSelect=/);
+  assert.doesNotMatch(models, /canSelect=\{false\}/);
 });
 
 void test('preview model rows keep one synthetic seller at the listed price', async () => {
@@ -199,7 +199,7 @@ void test('preview free fallback applies only when a free model exists', async (
     await import('../../lab/tools/desktop-preview/funds-build');
   assert.ok(
     CHAT_FUNDS_REWRITES.some(([, to]) =>
-      to.includes('usePreviewFunds(model, usingX402, models)'),
+      to.includes('usePreviewFunds(model, true, models)'),
     ),
   );
 });
@@ -384,4 +384,14 @@ void test('account spending limit form uses the shared number field', async () =
   const x402 = await view('X402Payments.tsx.preview');
   assert.match(x402, /<CompactAmount id="account-budget"/);
   assert.doesNotMatch(x402, /<FormInput id="account-budget"/);
+});
+
+void test('preview payment labels hide the network for both devnet and mainnet USDC', async () => {
+  const { transformBrand } =
+    await import('../../lab/tools/desktop-preview/brand-build');
+  const file = 'apps/desktop/src/x402-model.ts';
+  const model =
+    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ?? '';
+  assert.match(model, /Unsupported payment network/);
+  assert.doesNotMatch(model, /USDC · (devnet|mainnet)/);
 });

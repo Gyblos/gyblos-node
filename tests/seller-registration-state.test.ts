@@ -72,23 +72,42 @@ void test('registration state is private, locked and retains one asset across re
   }
 });
 
-void test('registration state refuses the mainnet registry until mainnet registration opens', async () => {
+void test('registration state opens for the mainnet registry and refuses a registry of no configured network', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyb-register-networks-'));
   const environment = { GYBLOS_HOME: root };
   const identity = {
     owner: '11111111111111111111111111111112',
     nodeId: '01'.repeat(32),
   };
+  const mainnet = identityRegistry(SOLANA_CHAINS.mainnet);
   try {
-    await assert.rejects(
-      openSellerRegistrationState(
-        environment,
-        identity,
-        identityRegistry(SOLANA_CHAINS.mainnet),
-      ),
-      { code: NODE_ERROR_CODES.SELLER_REGISTRATION_STATE_UNAVAILABLE },
-    );
+    for (const registry of [
+      { ...mainnet, network: 'solana:unknown' },
+      { ...mainnet, collection: DEVNET_IDENTITY_REGISTRY.collection },
+      { ...DEVNET_IDENTITY_REGISTRY, program: mainnet.program },
+    ])
+      await assert.rejects(
+        openSellerRegistrationState(environment, identity, registry),
+        { code: NODE_ERROR_CODES.SELLER_REGISTRATION_STATE_UNAVAILABLE },
+      );
     await assert.rejects(stat(join(root, 'seller')), { code: 'ENOENT' });
+    const state = await openSellerRegistrationState(
+      environment,
+      identity,
+      mainnet,
+    );
+    assert.equal(await state.read(), undefined);
+    const key = generateKeyPairSync('ed25519').privateKey.export({
+      format: 'jwk',
+    });
+    assert.ok(key.d && key.x);
+    const secret = [
+      ...Buffer.from(key.d, 'base64url'),
+      ...Buffer.from(key.x, 'base64url'),
+    ];
+    await state.create(secret);
+    assert.deepEqual((await state.read())?.assetSecret, secret);
+    await state.close();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

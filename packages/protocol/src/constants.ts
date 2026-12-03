@@ -263,14 +263,8 @@ export const FREE_CHAT_ROLES = {
 export type FreeChatRole =
   (typeof FREE_CHAT_ROLES)[keyof typeof FREE_CHAT_ROLES];
 export const AGENT_CHAT = {
-  ROLES: { ...FREE_CHAT_ROLES, DEVELOPER: 'developer', TOOL: 'tool' },
-  FUNCTION: 'function',
-  FINISH: { ...ENGINE_DONE_REASONS, TOOL_CALLS: 'tool_calls' },
-  COMPLETION: 'chat.completion',
   CHUNK: 'chat.completion.chunk',
   STREAM_DONE: '[DONE]',
-  LIST: 'list',
-  MODEL: 'model',
 } as const;
 export const FREE_EXECUTION_CODES = {
   INVALID: 'INVALID_FREE_EXECUTION',

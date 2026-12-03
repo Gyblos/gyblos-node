@@ -103,23 +103,23 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
 
-Chat has one transcript and draft. Only user messages
+Chat has one transcript and draft across payment methods. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
 use the page background without a model/payment heading. Preserve the Gyblos
 progress signal. Each live turn has a keyboard-accessible Activity disclosure. Waiting dots
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking and tools choices;
+app session. The composer owns model, thinking, tools and payment choices;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
-prefills the draft. Navigation never sends a request.
+prefills the draft. Navigation and method selection never send a request.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
 values stay “—”; zero is a known measurement. Buffered replies report observed
 round-trip time, never fabricated first-token latency or engine throughput.
-Reported token usage is bounded by the buyer policy. x402 cost comes from the
-already validated settlement and keeps the actual asset unit. Optional telemetry never
+Reported token usage is bounded by the buyer policy. x402 cost comes from the already
+validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
 Connections gives API key and Base URL priority. Model is not a connection form
@@ -145,11 +145,11 @@ the release page and never installs anything.
 Payments prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content.
-Preserve all existing uncertain-payment guards. Visiting
+never a key, path or file content. Spending filters are independent from Chat's selected payment method.
+Preserve all existing checkout, capture and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements. Payment records retain their transaction references.
+Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.
@@ -168,6 +168,8 @@ its container is 600 px or narrower.
   x402 uses the selected buyer role wallet, explicitly identified in Payments.
   Its verified per-inference receipts are separate from protected-wallet data.
   Simulated historical replies are never counted as payments.
+- Tables abbreviate references and label the column Tx hash for USDC payments. Row-level
+  Copy buttons are omitted; details show the full reference and Copy action.
 - A real x402 payment record includes its actual transaction hash and
   network. Its abbreviated hash must open an allowlisted explorer through a
   host-owned action. Never accept arbitrary renderer URLs or fabricate a hash.

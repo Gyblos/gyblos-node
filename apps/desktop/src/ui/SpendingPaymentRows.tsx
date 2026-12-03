@@ -1,12 +1,11 @@
 import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
-
+import { usdcMint } from '../network/model';
 import {
   X402_ACTION,
   x402Amount,
   x402Asset,
-  x402Explorer,
+  x402PolicyExplorer,
   type X402Record,
 } from '../x402-model';
 import { DataCell } from './DataTable';
@@ -44,7 +43,7 @@ export function UsdcPaymentRow({
       <DataCell label="Method">
         <span className="preview-method">
           <CurrencyCircleDollar size={16} />
-          {record.policy.mint === DEVNET_USDC ? 'USDC' : 'x402'}
+          {usdcMint(record.policy.mint) ? 'USDC' : 'x402'}
         </span>
       </DataCell>
       <DataCell label="Amount">
@@ -64,7 +63,7 @@ export function UsdcPaymentRow({
       <DataCell label="Payment ID">
         {record.transaction && !buyer.busy ? (
           <a
-            href={x402Explorer(record.transaction)}
+            href={x402PolicyExplorer(record.transaction, record.policy)}
             aria-label="View transaction in explorer"
             onClick={(event) => {
               event.preventDefault();

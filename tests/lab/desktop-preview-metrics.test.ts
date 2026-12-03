@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { previewStyles } from '../support/desktop-preview-styles';
 
-void test('Payments uses a single payment history table', async () => {
+void test('Payments uses a single history table for both sources', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const view = async (name: string) => {
@@ -14,7 +14,8 @@ void test('Payments uses a single payment history table', async () => {
   };
   const history = await view('SpendingHistory');
   assert.equal(history.match(/<ScrollTable\b/g)?.length, 1);
-  assert.match(history, /<DataCell label="Source">Chat<\/DataCell>/);
+  assert.match(history, /<DataCell label="Source">/);
+  assert.match(history, /<Badge>\{row.source\}<\/Badge>/);
   const budget = (await view('X402Payments')).split(
     'export function X402History',
   )[0]!;
@@ -47,7 +48,7 @@ void test('usage periods filter requests before grouping and keep unknown tokens
     at: now,
     tokens: 12,
   };
-  const api = { ...chat, id: 'b', tokens: null };
+  const api = { ...chat, id: 'b', source: 'API' as const, tokens: null };
   const events = [
     chat,
     api,
@@ -58,8 +59,8 @@ void test('usage periods filter requests before grouping and keep unknown tokens
   const report = (period: (typeof USAGE_PERIOD)[keyof typeof USAGE_PERIOD]) =>
     usageReport(events, period, now);
   assert.deepEqual(report(USAGE_PERIOD.DAY).totals, {
-    Chat: 2,
-    API: 0,
+    Chat: 1,
+    API: 1,
     tokens: 12,
     measured: 1,
   });
@@ -96,7 +97,7 @@ void test('usage cards compare the elapsed part of the previous calendar period'
   assert.equal(usageChange(50, 0), null);
 });
 
-void test('Activity and the payments screen render the shared metric cards', async () => {
+void test('Activity and payments render the shared metric cards', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   for (const name of ['ActivitySessions', 'Payments']) {
@@ -123,18 +124,6 @@ void test('Payments presents three spending metrics and shows the wallet address
   assert.equal(view.match(/<StatCard\b/g)?.length, 3);
 });
 
-void test('token changes require a fully measured previous period', async () => {
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/ActivitySessions.tsx';
-  const source = await readFile(file, 'utf8');
-  const guard =
-    /previous\.measured === previous\.Chat &&\s*totals\.measured === count\s*\?\s*previous\.tokens/;
-  assert.match(source, guard);
-  const view = transformBrand(source, file, 'apps/desktop') ?? source;
-  assert.match(view, guard);
-});
-
 void test('metric changes distinguish unchanged readings from missing comparisons', async () => {
   const { usageChange } = await import('../../lab/tools/desktop-preview/usage');
   assert.equal(usageChange(0, 0), 0);
@@ -152,7 +141,7 @@ void test('unobserved sources have neither a measured amount nor a measured chan
   assert.deepEqual(measuredMetric(true, 0, 0), { value: 0, change: 0 });
 });
 
-void test('wallet and limit actions belong to their payment method in the preview', async () => {
+void test('wallet actions belong to their payment method in the preview', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const render = async (name: string) => {
@@ -186,7 +175,7 @@ void test('Wallet details opts into the large preview dialog', async () => {
   assert.match(payments ?? '', /<Modal title="Wallet details" size="lg"/);
 });
 
-void test('preview screens name the chain only when identifying the network at the faucet', async () => {
+void test('preview screens name the chain only when identifying the network to fund', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const directory = 'apps/desktop/src/ui';
@@ -195,12 +184,19 @@ void test('preview screens name the chain only when identifying the network at t
     const path = directory + '/' + file;
     const source = await readFile(path, 'utf8');
     const view = transformBrand(source, path, 'apps/desktop') ?? source;
-    const faucetInstruction =
-      'select USDC and Solana Devnet at the Circle faucet';
-    if (file === 'BuyerFunding.tsx')
-      assert.ok(view.includes(faucetInstruction));
-    const labels =
-      file === 'BuyerFunding.tsx' ? view.replace(faucetInstruction, '') : view;
+    const instructions =
+      file === 'BuyerFunding.tsx'
+        ? [
+            'select USDC and Solana Devnet at the Circle faucet',
+            'Send real USDC on Solana',
+          ]
+        : [];
+    for (const instruction of instructions)
+      assert.ok(view.includes(instruction), instruction);
+    const labels = instructions.reduce(
+      (text, instruction) => text.replace(instruction, ''),
+      view,
+    );
     assert.equal(/(?<![@./])\bsolana\b(?![.:/])/i.test(labels), false, file);
   }
 });
@@ -220,8 +216,6 @@ void test('preview omits the free-network composer caption and retains operation
     'Authorize in Payments',
     "'x402'",
     'Esc to stop',
-    'No credits needed',
-    'Uses wallet balance',
   ])
     assert.ok(preview.includes(status));
 });

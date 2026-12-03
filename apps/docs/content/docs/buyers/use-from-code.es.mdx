@@ -56,8 +56,8 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 1. En la app, abre **Connections**. Si te pide conectar tu comprador, elige **Open Usage & payments** y
    arráncalo ahí.
 2. Elige **Create your first API key** o **New API key**, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
-   límite es el total que puede gastar esta key, en USDC de devnet. Nunca se reinicia y no se puede
-   subir después. Un límite de `0` permite solo modelos gratis.
+   límite es el total que puede gastar esta key, en USDC de la red elegida: USDC de prueba en Testnet y USDC
+   real en Mainnet. Nunca se reinicia y no se puede subir después. Un límite de `0` permite solo modelos gratis.
 3. Elige **Copy API key** y **Copy Base URL**. La app mantiene la key oculta en pantalla; pégala
    directamente en tu herramienta.
 
@@ -84,6 +84,12 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 ```
 
 Reemplaza `YOUR_API_KEY` por la key que copiaste.
+
+La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
+contrario, cada sesión nueva haría una petición cobrada extra. Las variables copiadas de Claude Code eliminan
+`ANTHROPIC_API_KEY` en esa terminal, para que una credencial de Anthropic ya presente no entre en conflicto
+con el bearer token de Gyblos, y usan el menor contexto servido para que la compactación empiece a tiempo con
+cada modelo configurado.
 
 Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
@@ -126,7 +132,9 @@ Primero lista los modelos que puedes usar:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key.
+Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key. Un cliente puede
+enviar la misma key en `Authorization: Bearer` y en `x-api-key`; enviar dos credenciales distintas en una
+misma petición es rechazado.
 
 ### SDK de OpenAI [#sdk-de-openai]
 
@@ -188,7 +196,7 @@ console.log(message.content[0].text);
 | OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                          |
 | `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                   |
 | Ofertas gratis                                                            | Sí                                                            |
-| Ofertas con precio (USDC de devnet)                                       | Sí, dentro del límite de gasto de la key                      |
+| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                      |
 | Herramientas (function calling), ambos formatos, completas y en streaming | Sí, en ofertas gratis; consulta [Herramientas](#herramientas) |
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |

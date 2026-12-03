@@ -23,8 +23,8 @@ Every node has a **NodeId**, its public network identity. A seller also has an *
 seller registers its NodeId and owner in the **8004 agent registry** on Solana devnet, so buyers can
 check who they talk to.
 
-The **discovery index** at `discovery.gyblos.com` lists sellers and their offers. A seller moves through
-three states:
+The **discovery index** lists sellers and their offers. Each network has its own: `discovery.gyblos.com`
+on devnet and `discovery-mainnet.gyblos.com` on mainnet. A seller moves through three states:
 
 1. **Running**: the seller node is up. Nobody can find it yet.
 2. **Registered**: an invite code admitted this identity to the index. It may now publish.
@@ -69,7 +69,7 @@ session**, where one deposit pays for many answers, works with sellers that publ
 
 ## Receipts and network statistics [#receipts]
 
-Release builds upload signed receipts to the Gyblos **metrics collector**, `collector.gyblos.com`. It keeps
+Release builds upload signed receipts to the Gyblos **metrics collector**, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer). It keeps
 raw rows private and publishes only aggregate network statistics. See
 [Data and privacy](/en/reference/data-and-privacy) for what each role sends.
 

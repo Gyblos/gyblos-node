@@ -15,7 +15,7 @@ import type { NetworkStats } from '@gyblos/metrics-collector/stats';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -66,7 +66,7 @@ void test('requests are split by the buyer application that reported them', asyn
     );
   // A disputed receipt is not a headline request.
   insertReceipt(database, { buyer: buyerId(30), status: 'disputed' });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     rows(
       database,
@@ -119,7 +119,7 @@ void test('paid origins count wallets, and a receipt from both applications coun
       insertReceipt(database, { buyer, paid: true, payer: 'wallet-a' }),
       'buyer',
     );
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     rows(
       database,
@@ -161,7 +161,7 @@ void test('failures are split by side, application, event and reason', async () 
   });
   // Completed work is not a failure.
   insertObservation(database, seller, { type: 'completed', at: AT });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     rows(
       database,
@@ -224,10 +224,11 @@ void test('the network answer withholds every breakdown row below the buyer mini
     });
   }
   insertReceipt(database, { buyer: buyerId(99) });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
@@ -280,14 +281,14 @@ void test('a buyer report arriving after aggregation re-marks the receipt day', 
   const key = insertReceipt(database, { status: 'seller-only' });
   const seller = insertEnvelope(database, 'seller', AT);
   insertReport(database, seller, key, 'seller');
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     rows(database, 'SELECT client_kind FROM collector_agg_origin_daily'),
     [{ client_kind: 'unknown' }],
   );
   const buyer = insertEnvelope(database, 'buyer', NOW + 1);
   insertReport(database, buyer, key, 'buyer', NOW + 1);
-  await runAggregation(database, NOW + 2);
+  await runAggregation(database, NOW + 2, DEVNET_CHAIN);
   assert.deepEqual(
     rows(database, 'SELECT client_kind FROM collector_agg_origin_daily'),
     [{ client_kind: 'buyer-desktop' }],

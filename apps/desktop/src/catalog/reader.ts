@@ -1,7 +1,8 @@
 // Projects verified listings. Paid offers retain a main-process binding to one seller and price pair.
 import { createHash } from 'node:crypto';
 
-import { DEVNET, DEVNET_USDC, DISCOVERY_INDEX_URL } from '@gyblos/config';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   fetchModels,
   fetchSellers,
@@ -16,6 +17,7 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
+import { usdcNetwork } from '../network/model';
 import {
   CATALOG_DIAGNOSTICS,
   CATALOG_STATE,
@@ -33,34 +35,46 @@ const isFree = (pricing: Pricing) =>
   pricing.inputAtomicPerMtok === '0' && pricing.outputAtomicPerMtok === '0';
 
 // A paid listing is shown only when its price is in an asset this app can show and pay.
-const isShown = (pricing: Pricing) =>
+const isShown = (pricing: Pricing, network: SolanaNetwork) =>
   isFree(pricing) ||
-  (pricing.network === DEVNET && pricing.asset === DEVNET_USDC);
+  usdcNetwork({ network: pricing.network, mint: pricing.asset }) === network;
 
 export { CATALOG_DIAGNOSTICS } from './constants';
 export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
 
+function shownUntil(
+  seller: DiscoveredSeller,
+  model: DiscoveredSeller['catalog']['models'][number],
+  modelId: string,
+  checkedAt: number,
+  network: SolanaNetwork,
+) {
+  const expiresAt = Math.min(
+    seller.catalog.expiresAt,
+    seller.presence.expiresAt,
+  );
+  return model.modelId !== modelId ||
+    expiresAt <= checkedAt ||
+    !isShown(model.pricing, network)
+    ? null
+    : expiresAt;
+}
 function project(
   sellers: DiscoveredSeller[],
   modelId: string,
   checkedAt: number,
+  network: SolanaNetwork,
   choices?: Map<string, CatalogSellerChoice>,
+  listed?: Set<string>,
 ) {
   const models = new Map<string, AnnouncedModel>();
   let truncated = false;
   for (const seller of sellers) {
     const seen = new Set<string>();
     for (const model of seller.catalog.models) {
-      const expiresAt = Math.min(
-        seller.catalog.expiresAt,
-        seller.presence.expiresAt,
-      );
-      if (
-        model.modelId !== modelId ||
-        expiresAt <= checkedAt ||
-        !isShown(model.pricing)
-      )
-        continue;
+      const expiresAt = shownUntil(seller, model, modelId, checkedAt, network);
+      if (expiresAt === null) continue;
+      listed?.add(seller.catalog.nodeId);
       const key = JSON.stringify([
         model.modelId,
         model.variant,
@@ -125,9 +139,11 @@ export async function readAnnouncements(
   model: string,
   now: () => number,
   signal: AbortSignal,
+  network: SolanaNetwork,
   choices?: Map<string, CatalogSellerChoice>,
   followPages = false,
   sink?: DiagnosticSink,
+  listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -142,7 +158,7 @@ export async function readAnnouncements(
   ]);
   const read = (cursor?: string) =>
     fetchSellers({
-      baseUrl: DISCOVERY_INDEX_URL,
+      baseUrl: DISCOVERY_INDEX_URLS[network],
       model,
       fetch,
       now,
@@ -178,7 +194,14 @@ export async function readAnnouncements(
     }
   }
   const checkedAt = now();
-  const result = project([...sellers.values()], model, checkedAt, choices);
+  const result = project(
+    [...sellers.values()],
+    model,
+    checkedAt,
+    network,
+    choices,
+    listed,
+  );
   return {
     state: result.models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
     query: model,
@@ -193,9 +216,11 @@ export async function browseAnnouncements(
   now: () => number,
   signal: AbortSignal,
   choices: Map<string, CatalogSellerChoice>,
+  network: SolanaNetwork,
+  listed?: Set<string>,
 ): Promise<NetworkCatalog> {
   const names = await fetchModels({
-    baseUrl: DISCOVERY_INDEX_URL,
+    baseUrl: DISCOVERY_INDEX_URLS[network],
     fetch,
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
@@ -213,7 +238,19 @@ export async function browseAnnouncements(
       offset + NETWORK_CATALOG.PAGE_CONCURRENCY,
     );
     const pages = await Promise.allSettled(
-      batch.map((name) => readAnnouncements(fetch, name, now, signal, choices)),
+      batch.map((name) =>
+        readAnnouncements(
+          fetch,
+          name,
+          now,
+          signal,
+          network,
+          choices,
+          false,
+          undefined,
+          listed,
+        ),
+      ),
     );
     for (const page of pages) {
       if (page.status === 'rejected') {

@@ -4,6 +4,9 @@ import {
   DEVNET,
   DEVNET_GENESIS,
   IDENTITY_REGISTRY_DEVNET,
+  IDENTITY_REGISTRY_MAINNET,
+  MAINNET,
+  MAINNET_GENESIS,
 } from '@gyblos/config';
 
 export interface IdentityRegistry {
@@ -38,4 +41,10 @@ export const DEVNET_IDENTITY_REGISTRY = identityRegistry({
   caip2: DEVNET,
   genesis: DEVNET_GENESIS,
   identityRegistry: IDENTITY_REGISTRY_DEVNET,
+});
+
+export const MAINNET_IDENTITY_REGISTRY = identityRegistry({
+  caip2: MAINNET,
+  genesis: MAINNET_GENESIS,
+  identityRegistry: IDENTITY_REGISTRY_MAINNET,
 });

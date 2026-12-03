@@ -8,16 +8,16 @@ fondos necesita cada uno.
 
 ## Alcance de la beta [#qué-puedes-hacer-hoy]
 
-| Tarea                           | Durante la beta                                                                                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                       |
-| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                     |
-| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                    |
-| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                          |
-| Cobrar por la inferencia        | Canales de pago reutilizables en devnet, pagadas en USDC de devnet. Consulta [Cobrar](/es/sellers/get-paid).                                                  |
-| Registrarte y publicar          | Necesitas un código de invitación. Registrarte en el registro de agentes 8004 cuesta un poco de SOL de devnet.                                                |
-| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                           |
-| Mainnet                         | No está abierta. `network = "mainnet"` se acepta para el [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que abre solo cuando Gyblos lo anuncie. |
+| Tarea                           | Durante la beta                                                                                                                                                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                                            |
+| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                          |
+| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                         |
+| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                               |
+| Cobrar por la inferencia        | Canales de pago reutilizables en devnet, pagadas en USDC de devnet. Consulta [Cobrar](/es/sellers/get-paid).                                                                                                                                       |
+| Registrarte y publicar          | Necesitas un código de invitación. Registrarte en el registro de agentes 8004 cuesta un poco de SOL de devnet.                                                                                                                                     |
+| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                                |
+| Mainnet                         | El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) abre el 2026-12-09, con vendedores aprobados y como máximo 1 USDC por canal de pago. Los compradores usan [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet). |
 
 El SOL y el USDC de devnet no tienen valor de mercado. La electricidad, el alojamiento e internet sí
 cuestan, y un motor remoto puede cobrarte aunque la oferta sea gratuita.
@@ -68,7 +68,7 @@ inferencia. El instalador muestra ambas direcciones. Nunca uses fondos ni claves
 ## Datos que salen de tu equipo [#datos-que-salen-de-tu-equipo]
 
 Las versiones publicadas del vendedor y de la app de escritorio suben recibos firmados y sin contenido al
-recolector de métricas de Gyblos, `collector.gyblos.com`. Los recibos no se pueden desactivar. También
+recolector de métricas de Gyblos, `collector.gyblos.com` (`collector-mainnet.gyblos.com` para un vendedor o comprador en mainnet). Los recibos no se pueden desactivar. También
 suben observaciones de telemetría sin contenido, que `GYBLOS_OBSERVATIONS=off` desactiva. Ninguno incluye
 mensajes ni respuestas. Consulta [Datos y privacidad](/es/reference/data-and-privacy) para la lista
 completa.

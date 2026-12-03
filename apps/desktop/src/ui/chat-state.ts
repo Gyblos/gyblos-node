@@ -23,7 +23,6 @@ import type { ToolId } from './tools';
 export type { ChatModel } from './model-types';
 
 export { CHAT_PHASE, MESSAGE_STATE } from './constants';
-export { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 
 export type ChatPhase = (typeof CHAT_PHASE)[keyof typeof CHAT_PHASE];
 export type MessageState = (typeof MESSAGE_STATE)[keyof typeof MESSAGE_STATE];
@@ -43,7 +42,7 @@ export type ChatMessage = {
   reasoning?: ReasoningLevel;
   metrics?: ResponseMetrics;
 };
-export type BuyerChatRun = {
+export type PaymentChatRun = {
   id: string;
   prompt: string;
   draftRevision: number;
@@ -67,7 +66,7 @@ export type ChatSession = {
   blocked: DemoAuthorizationStatus | null;
   messages: ChatMessage[];
   run: ChatRun | null;
-  buyerRun: BuyerChatRun | null;
+  paymentRun: PaymentChatRun | null;
 };
 export type ChatSnapshot = { sessions: ChatSession[]; activeId: string };
 export function createSession(id: string): ChatSession {
@@ -80,7 +79,7 @@ export function createSession(id: string): ChatSession {
     blocked: null,
     messages: [],
     run: null,
-    buyerRun: null,
+    paymentRun: null,
   };
 }
 export function sampleReply(prompt: string, tools: readonly ToolId[]) {
@@ -99,10 +98,11 @@ export function startRun(
   sentAt: number | null = null,
   reasoning?: ReasoningLevel,
 ): ChatSession {
-  if (session.run || session.buyerRun || !prompt.trim()) return session;
+  if (session.run || session.paymentRun || !prompt.trim()) return session;
   const text = prompt.trim();
   const choice = chatReasoningChoice(
     model,
+    PAYMENT_METHOD.USDC,
     reasoning ? { modelId: model.id, level: reasoning } : null,
   );
   const settings = choice ? { reasoning: choice.value } : {};
@@ -205,7 +205,7 @@ export function toggleToolSelection(
 }
 
 export function restoredPaidDraft(session: ChatSession) {
-  const run = session.buyerRun;
+  const run = session.paymentRun;
   return run && session.draftRevision === run.draftRevision
     ? run.prompt
     : session.draft;
@@ -222,7 +222,7 @@ export function failPaidRun(
   failureReason: ChatFailureReason | undefined,
   now: () => number,
 ): ChatSession {
-  if (session.buyerRun?.id !== id) {
+  if (session.paymentRun?.id !== id) {
     if (failureReason !== CHAT_FAILURE.NOT_SENT) return session;
     const stopped = session.messages.find(
       (message) =>
@@ -242,7 +242,7 @@ export function failPaidRun(
   return {
     ...session,
     draft: restoredPaidDraft(session),
-    buyerRun: null,
+    paymentRun: null,
     notice,
     noticeIsTurnFailure: true,
     messages: session.messages.map((message) =>

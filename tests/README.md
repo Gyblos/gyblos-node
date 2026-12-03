@@ -13,6 +13,10 @@ plus opt-in acceptance runs that compose real processes over native transport.
 | `pnpm test:all`     | Product, standalone package and lab tests.                                                                                                       |
 | `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                                                                            |
 
+The three suites run twice the machine's available parallelism, capped at 16.
+Most files wait on child processes and sockets rather than compute, so keeping
+more of them in flight finishes sooner than one file per core.
+
 Run one file, or only the tests in it whose name matches `PATTERN`:
 
 ```sh

@@ -64,7 +64,9 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
         }),
       ]),
     );
-  const examples = forModel('qwen3-0.6b');
+  const examples = {
+    usdc: forModel('qwen3-0.6b'),
+  };
   await build({
     root: desktop,
     publicDir: false,

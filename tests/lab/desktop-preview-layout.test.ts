@@ -48,8 +48,9 @@ void test('the sidebar splits into an icon rail and a conversation panel with pi
   assert.doesNotMatch(kit, /preview-agents-entry" aria-current/);
   const activity = await read('views/ActivitySessions.tsx.preview');
   assert.match(activity, /!previewConversationRemoved\(match\.chat\.id\)/);
-  const history = await read('views/SpendingHistory.tsx.preview');
-  assert.match(history, /previewConversationRemoved\(/);
+  for (const file of ['views/SpendingHistory.tsx.preview']) {
+    assert.match(await read(file), /previewConversationRemoved\(/, file);
+  }
   assert.match(kit, /'\[aria-label="Search conversations"\]'/);
 });
 

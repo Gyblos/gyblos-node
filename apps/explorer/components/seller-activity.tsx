@@ -14,6 +14,7 @@ import { count, pricePerMtok, usdcDecimal } from '../lib/format';
 import type { CatalogModels } from '../lib/model-catalog';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
 import { displayRange } from '../lib/range';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import {
   modelsNote,
@@ -318,14 +319,21 @@ export async function SellerActivity({
   query: ExplorerQuery;
 }) {
   const days = rangeOf(query, 'activity');
+  const { network } = await requestNetwork();
   const [range, snapshot, utc] = await Promise.all([
     requestWindow(days),
     getDiscovery(),
-    getSellerUtcDays(nodeId, days),
+    getSellerUtcDays(nodeId, days, network),
   ]);
   const { format } = range;
   const unit = range.window.unit;
-  const stats = await getSellerStats(nodeId, range.window, range.slots);
+  const stats = await getSellerStats(
+    nodeId,
+    range.window,
+    range.slots,
+    true,
+    network,
+  );
   const offers = snapshot.error ? [] : sellerProfile(nodeId, snapshot).offers;
   const totals = sellerTotals(stats.days);
   return (

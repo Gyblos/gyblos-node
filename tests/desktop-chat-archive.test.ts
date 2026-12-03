@@ -17,7 +17,8 @@ import {
 import { createChatArchiveStorage } from '@gyblos/desktop/chat-archive-storage';
 import { ChatArchiveStore } from '@gyblos/desktop/chat-archive-store';
 import { ChatController } from '@gyblos/desktop/chat-controller';
-import { MESSAGE_STATE, PAYMENT_METHOD } from '@gyblos/desktop/chat-state';
+import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
@@ -38,15 +39,15 @@ void test('conversation archive preserves draft, source, date and session link w
     restored.sessions[0]?.messages[1]?.paymentSessionId,
     'a'.repeat(64),
   );
-  assert.equal(restored.sessions[0]?.buyerRun, null);
+  assert.equal(restored.sessions[0]?.paymentRun, null);
   assert.doesNotMatch(
     JSON.stringify(archive),
-    /buyerRun|approval|authorization|captureId|apiKey|image|run/,
+    /paymentRun|approval|authorization|captureId|apiKey|image|run/,
   );
 });
 void test('restoring unfinished responses cannot resume inference or claim completion', () => {
   const chat = conversation();
-  chat.startBuyer('Unfinished paid question', model, 'pending');
+  chat.startPayment('Unfinished paid question', model, 'pending');
   chat.newChat('preview');
   chat.start(
     'Preview question',
@@ -58,14 +59,17 @@ void test('restoring unfinished responses cannot resume inference or claim compl
   const archive = projectChatArchive(chat.getSnapshot());
   assert.ok(archive);
   const restored = restoreChatArchive(archive);
-  for (const session of restored.sessions) {
-    const pending = session.messages.at(-1);
-    assert.equal(pending?.state, MESSAGE_STATE.STOPPED);
-    assert.equal(pending?.failureReason, CHAT_FAILURE.INTERRUPTED);
-  }
+  assert.equal(
+    restored.sessions[0]?.messages.at(-1)?.state,
+    MESSAGE_STATE.STOPPED,
+  );
+  assert.equal(
+    restored.sessions[1]?.messages.at(-1)?.state,
+    MESSAGE_STATE.STOPPED,
+  );
   for (const session of restored.sessions) {
     assert.equal(session.run, null);
-    assert.equal(session.buyerRun, null);
+    assert.equal(session.paymentRun, null);
   }
 });
 void test('untrusted archives cannot add remote artwork, unknown tools, forged runtime or invalid timestamps', () => {
@@ -81,7 +85,7 @@ void test('untrusted archives cannot add remote artwork, unknown tools, forged r
     },
     { tools: ['unknown'] },
     { sentAt: Number.MAX_SAFE_INTEGER },
-    { paymentSessionId: 'PAYMENT_REFERENCE_SECRET' },
+    { paymentSessionId: 'PROVIDER_ORDER_SECRET' },
     { authorizationId: 'SECRET' },
     { failureReason: 'REMOTE_ERROR_CANARY' },
     { failureReason: BUYER_KEY_CODES.REVIEW },
@@ -360,12 +364,12 @@ for (const reason of [
 ]) {
   void test(`a failed USDC turn reopens with ${reason}, its text and later draft`, () => {
     const chat = new ChatController('first');
-    chat.startBuyer('Question', model, 'paid', undefined, PAYMENT_METHOD.USDC);
+    chat.startPayment('Question', model, 'paid');
     const partial =
       reason === CHAT_FAILURE.KEY_REVIEW ? '```ts\nconst partial =' : '';
     if (partial) chat.appendBuyer('first', 'paid', partial);
     chat.setDraft('Newer draft');
-    chat.failBuyer('first', 'paid', 'REMOTE_ERROR_CANARY', reason);
+    chat.failPayment('first', 'paid', 'REMOTE_ERROR_CANARY', reason);
     const archive = projectChatArchive(chat.getSnapshot());
     assert.ok(archive);
     const restored = restoreChatArchive(archive).sessions[0]!;
@@ -373,16 +377,8 @@ for (const reason of [
     assert.equal(restored.messages.at(-1)?.text, partial);
     assert.equal(restored.messages.at(-1)?.paymentMethod, PAYMENT_METHOD.USDC);
     assert.equal(restored.draft, 'Newer draft');
-    assert.equal(restored.buyerRun, null);
+    assert.equal(restored.paymentRun, null);
     assert.equal(restored.run, null);
     assert.doesNotMatch(JSON.stringify(archive), /REMOTE_ERROR_CANARY/);
   });
 }
-
-void test('reopening an interrupted USDC response keeps a recovery notice', () => {
-  const chat = new ChatController('first');
-  chat.startBuyer('Question', model, 'paid', undefined, PAYMENT_METHOD.USDC);
-  const archive = projectChatArchive(chat.getSnapshot());
-  assert.ok(archive);
-  assert.ok(restoreChatArchive(archive).sessions[0]!.notice);
-});

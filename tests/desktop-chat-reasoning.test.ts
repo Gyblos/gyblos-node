@@ -12,6 +12,7 @@ import {
   chatReasoningChoice,
   reasoningLabel,
 } from '@gyblos/desktop/chat-reasoning';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 import { MODEL_IDS, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
@@ -25,8 +26,8 @@ const qwen = {
 const oss = { ...qwen, id: 'oss', catalogId: MODEL_IDS.GPT_OSS_20B };
 
 void test('preview reasoning uses binary and graded catalog capabilities and their defaults', () => {
-  const binary = chatReasoningChoice(qwen, null)!;
-  const graded = chatReasoningChoice(oss, null)!;
+  const binary = chatReasoningChoice(qwen, PAYMENT_METHOD.USDC, null)!;
+  const graded = chatReasoningChoice(oss, PAYMENT_METHOD.USDC, null)!;
   assert.deepEqual(binary.support.levels, [
     REASONING_LEVELS.OFF,
     REASONING_LEVELS.HIGH,
@@ -46,25 +47,25 @@ void test('reasoning hides unknown and non-thinking models', () => {
     { ...qwen, catalogId: MODEL_IDS.LLAMA_3_3_70B },
     { ...qwen, catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH },
   ])
-    assert.equal(chatReasoningChoice(model, null), null);
+    assert.equal(chatReasoningChoice(model, PAYMENT_METHOD.USDC, null), null);
 });
 void test('a model change cannot carry an unsupported reasoning level into the next model', () => {
   assert.equal(
-    chatReasoningChoice(qwen, {
+    chatReasoningChoice(qwen, PAYMENT_METHOD.USDC, {
       modelId: qwen.id,
       level: REASONING_LEVELS.MEDIUM,
     })?.value,
     REASONING_LEVELS.OFF,
   );
   assert.equal(
-    chatReasoningChoice(oss, {
+    chatReasoningChoice(oss, PAYMENT_METHOD.USDC, {
       modelId: qwen.id,
       level: REASONING_LEVELS.HIGH,
     })?.value,
     REASONING_LEVELS.LOW,
   );
   assert.equal(
-    chatReasoningChoice(oss, {
+    chatReasoningChoice(oss, PAYMENT_METHOD.USDC, {
       modelId: oss.id,
       level: REASONING_LEVELS.HIGH,
     })?.value,

@@ -18,7 +18,7 @@ import type { ChainStats } from '@gyblos/metrics-collector/stats-chain';
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import {
   insertReceipt,
   NOW,
@@ -46,8 +46,9 @@ import {
 
 function collector(database: SqliteD1, now: number) {
   return createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
@@ -67,20 +68,20 @@ void test('a new settle marks only its own day; an older one read later marks th
   tx(database, 's3', DAY1 + 3 * DAY_MS, 1, { slot: 400 });
   instruction(database, 's3', 0, 'settle', 'S', { cumulative: '80' });
   const first = DAY1 + 10 * DAY_MS;
-  await runAggregation(database, first);
+  await runAggregation(database, first, DEVNET_CHAIN);
 
   // Forward: a newer settle re-marks nothing older.
   const forward = first + 4 * AGGREGATES.scanOverlapMs;
   tx(database, 's4', DAY1 + 4 * DAY_MS, forward, { slot: 500 });
   instruction(database, 's4', 0, 'settle', 'S', { cumulative: '90' });
-  const newer = await runAggregation(database, forward + 1);
+  const newer = await runAggregation(database, forward + 1, DEVNET_CHAIN);
   assert.deepEqual(newer.chain.days, [day(DAY1 + 4 * DAY_MS)]);
 
   // History: an older settle changes every later day of the channel.
   const backfill = forward + 4 * AGGREGATES.scanOverlapMs;
   tx(database, 's1', DAY1 + DAY_MS, backfill, { slot: 200 });
   instruction(database, 's1', 0, 'settle', 'S', { cumulative: '20' });
-  const older = await runAggregation(database, backfill + 1);
+  const older = await runAggregation(database, backfill + 1, DEVNET_CHAIN);
   assert.deepEqual(older.chain.days, [
     day(DAY1 + 4 * DAY_MS),
     day(DAY1 + 3 * DAY_MS),
@@ -99,7 +100,7 @@ void test('a chain day that fails never holds back the receipt aggregates', asyn
   tx(database, 'c1', NOW - 1000, 1);
   instruction(database, 'c1', 0, 'open', 'C1', { amount: '1' });
   database.raw.exec('DROP TABLE collector_agg_chain_daily');
-  const result = await runAggregation(database, NOW);
+  const result = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     [result.days, result.failed, result.chain.failed],
     [[RECEIPT_DAY], [], [day(NOW - 1000)]],
@@ -121,7 +122,7 @@ void test('a late open or Gyblos claim recomputes the channel days already aggre
   // Indexed well before the first run, so the next scan no longer sees it as new.
   tx(database, 's1', DAY1 + DAY_MS, later - 2 * AGGREGATES.scanOverlapMs);
   instruction(database, 's1', 0, 'settle', 'D', { cumulative: '30' });
-  await runAggregation(database, later);
+  await runAggregation(database, later, DEVNET_CHAIN);
   // Not a Gyblos channel yet: no Gyblos row.
   assert.deepEqual(chainRows(database, 'gyblos'), []);
 
@@ -136,7 +137,7 @@ void test('a late open or Gyblos claim recomputes the channel days already aggre
   });
   tx(database, 'o1', DAY1, next);
   instruction(database, 'o1', 0, 'open', 'D', { amount: '90' });
-  const result = await runAggregation(database, next + 1);
+  const result = await runAggregation(database, next + 1, DEVNET_CHAIN);
   assert.deepEqual(result.chain.days, [day(DAY1 + DAY_MS), day(DAY1)]);
   assert.deepEqual(
     chainRows(database, 'gyblos').map((row) => [
@@ -162,7 +163,11 @@ void test('days indexed before the first chain scan are all aggregated', async (
       'INSERT INTO collector_agg_state (id, scanned_at, formula_version) VALUES (1, ?, ?)',
     )
     .run(DAY1 + 10 * DAY_MS, AGGREGATES.formulaVersion);
-  const result = await runAggregation(database, DAY1 + 10 * DAY_MS + 1);
+  const result = await runAggregation(
+    database,
+    DAY1 + 10 * DAY_MS + 1,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(result.chain.days, [day(DAY1)]);
   assert.equal(chainRows(database, 'gyblos').length, 1);
 });
@@ -171,7 +176,7 @@ void test('a failing chain scan never stops the receipt aggregates', async () =>
   const database = createCollectorD1();
   insertReceipt(database);
   database.raw.exec('DROP TABLE collector_agg_chain_dirty_days');
-  const result = await runAggregation(database, NOW);
+  const result = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
     [result.days, result.failed, result.chain.scanFailed],
     [[RECEIPT_DAY], [], true],
@@ -180,7 +185,7 @@ void test('a failing chain scan never stops the receipt aggregates', async () =>
 
 void test('every chain mark reads through an index, never a whole chain table', async () => {
   const database = createCollectorD1();
-  await runAggregation(database, DAY1);
+  await runAggregation(database, DAY1, DEVNET_CHAIN);
   const marks = database.log.filter((entry) =>
     entry.sql.startsWith('insert into "collector_agg_chain_dirty_days"'),
   );
@@ -207,12 +212,12 @@ void test('a top-up read later raises the cap of the channel earlier settles', a
   tx(database, 't1', DAY1 + 1, 1, { slot: 2 });
   instruction(database, 't1', 0, 'settle', 'T', { cumulative: '150' });
   const first = DAY1 + 10 * DAY_MS;
-  await runAggregation(database, first);
+  await runAggregation(database, first, DEVNET_CHAIN);
   assert.equal(chainRows(database, 'gyblos')[0]!.settled_atomic, '100');
   const later = first + 4 * AGGREGATES.scanOverlapMs;
   tx(database, 't2', DAY1 + DAY_MS, later, { slot: 3 });
   instruction(database, 't2', 0, 'top_up', 'T', { amount: '100' });
-  const result = await runAggregation(database, later + 1);
+  const result = await runAggregation(database, later + 1, DEVNET_CHAIN);
   assert.deepEqual(result.chain.days, [day(DAY1 + DAY_MS), day(DAY1)]);
   assert.equal(chainRows(database, 'gyblos')[0]!.settled_atomic, '150');
 });
@@ -234,13 +239,13 @@ void test('the chain scan cost follows new transactions, not a channel history',
   }
   database.raw.exec('COMMIT');
   const first = DAY1 + 10 * DAY_MS;
-  await runAggregation(database, first);
+  await runAggregation(database, first, DEVNET_CHAIN);
   // A new settle on the same long channel, then an unrelated transaction.
   const later = first + 4 * AGGREGATES.scanOverlapMs;
   tx(database, 'new', DAY1 + 5 * DAY_MS, later, { slot: 10_000 });
   instruction(database, 'new', 0, 'settle', 'L', { cumulative: '6000' });
   const started = performance.now();
-  const result = await runAggregation(database, later + 1);
+  const result = await runAggregation(database, later + 1, DEVNET_CHAIN);
   assert.equal(result.chain.scanFailed, false);
   assert.deepEqual(result.chain.days, [day(DAY1 + 5 * DAY_MS)]);
   // A quadratic scan took seconds here; the bound leaves room for slow machines.
@@ -253,8 +258,9 @@ void test('GET /v1/stats/chain answers every day with program counts, Gyblos det
     database,
     endpoints(fakeChainRpc(lifecycle(DEVNET_USDC)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  await runAggregation(database, 2000);
+  await runAggregation(database, 2000, DEVNET_CHAIN);
   const app = collector(database, Date.UTC(2026, 10, 3, 12));
   const response = await app.request(
     'https://collector.test/v1/stats/chain?from=2026-11-01&to=2026-11-03',

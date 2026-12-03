@@ -5,7 +5,7 @@ function shellLiteral(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export function usdcApiExample(connection: { url: string; model: string }) {
+export function apiExample(connection: { url: string; model: string }) {
   const endpoint = new URL(ROUTES.inference, connection.url).href;
   const body = JSON.stringify({
     model: connection.model,

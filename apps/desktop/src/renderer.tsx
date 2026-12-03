@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CompatibilityView } from './compatibility-view';
 import { STARTUP_WINDOW } from './constants';
 import { DesktopApp } from './desktop-app';
+import { DesktopNetworkProvider } from './ui/DesktopNetworkState';
 import { restoreInterfaceFont } from './ui/interface-font';
 import { StartupSplash } from './ui/StartupSplash';
 import { DesktopWalletProvider } from './ui/WalletState';
@@ -21,7 +22,9 @@ createRoot(root).render(
     <CompatibilityView />
   ) : (
     <DesktopWalletProvider>
-      <DesktopApp />
+      <DesktopNetworkProvider>
+        <DesktopApp />
+      </DesktopNetworkProvider>
     </DesktopWalletProvider>
   ),
 );

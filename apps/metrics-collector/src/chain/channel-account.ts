@@ -1,7 +1,6 @@
 // Owns how a payment channel account (from getMultipleAccounts) is read: its status, deposit, settled
 // cumulative amount and payout watermark. A missing account was reclaimed (closed); an account another
 // program owns, or of another size, holds no channel (unknown). Never throws on chain content.
-import { CHANNEL_PROGRAM } from '@gyblos/config/network';
 
 import {
   CHAIN_CHANNEL_CLOSED,
@@ -24,10 +23,12 @@ const withoutAmounts = (status: string): ChannelState => ({
   payoutAtomic: null,
 });
 
-export function channelState(account: ChainAccount | null): ChannelState {
+export function channelState(
+  account: ChainAccount | null,
+  program: string,
+): ChannelState {
   if (account === null) return withoutAmounts(CHAIN_CHANNEL_CLOSED);
-  if (account.owner !== CHANNEL_PROGRAM)
-    return withoutAmounts(CHAIN_CHANNEL_UNKNOWN);
+  if (account.owner !== program) return withoutAmounts(CHAIN_CHANNEL_UNKNOWN);
   let bytes: Uint8Array;
   try {
     bytes = Uint8Array.from(atob(account.data), (char) => char.charCodeAt(0));
