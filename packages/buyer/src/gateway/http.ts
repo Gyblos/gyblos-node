@@ -214,6 +214,7 @@ async function dispatch(
     await forwardGateway({
       socket,
       onStatus,
+      onGatewayRefusal: (code) => options.evidence.refused(digest, code),
       port: options.upstreamPort,
       request,
       response,

@@ -65,10 +65,12 @@ metadata, not content capture.
 What the gateway keeps, through its content-free diagnostics and in memory for
 `status`:
 
-- per key digest prefix: requests accepted, refusals by gateway or buyer code,
-  rate and concurrency refusals, peak in-flight requests, first and last seen;
+- per key digest prefix: requests accepted, refusals by gateway or buyer status
+  class, rate and concurrency refusals, peak in-flight requests, first and last
+  seen (implemented as process-local status evidence);
 - upstream outcomes by class (completed, terminal failure, timeout), and every
-  `BUYER_KEY_*` code seen;
+  `BUYER_KEY_*` code seen (future evidence design only: the edge does not parse
+  response bodies, so exact buyer-code breakdown remains undecided);
 - probe and lifecycle events with their codes.
 
 What it never keeps: bodies, prompts, output, key secrets, raw paths with query

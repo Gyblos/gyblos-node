@@ -358,8 +358,10 @@ whenever the desktop app or the docs show how to share one:
   create no lasting rows. They are exposed only through the owner-only `status`
   report. Because the edge never parses response bodies, upstream outcomes are
   counted by status class rather than exact `BUYER_KEY_*` body code; upstream
-  5xx failures are not buyer refusals. The counters are not a request database
-  and restart with the process.
+  5xx failures are not buyer refusals. If host clock movement makes a row's time
+  order inconsistent, status fails closed rather than presenting corrupt
+  evidence. The counters are not a request database and restart with the
+  process.
 - The buyer behind the gateway is unchanged: its receipts, telemetry and
   diagnostics behave as for local clients and carry no prompts.
 
