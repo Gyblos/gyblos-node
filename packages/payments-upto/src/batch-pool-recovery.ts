@@ -170,7 +170,7 @@ async function hintChannelIds(paths: BatchPaths): Promise<string[]> {
         .map((entry) => entry.channelId),
     ];
   } catch {
-    return [];
+    return [''];
   }
 }
 
