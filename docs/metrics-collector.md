@@ -195,9 +195,9 @@ before it is uploaded.
   CAIP-2 network it is configured for (the buyer's comes from its selection
   config), and `uploadNetwork` in
   `packages/node/src/receipt-uploader-startup.ts` maps it; a network that is not
-  a known Solana network uploads nothing. That covers CLI builds with
-  `GYBLOS_VERSION` and the packaged desktop app, which passes its version to the
-  buyer it runs.
+  a known Solana network uploads nothing, unless `GYBLOS_COLLECTOR_URL` is set.
+  That covers CLI builds with `GYBLOS_VERSION` and the packaged desktop app,
+  which passes its version to the buyer it runs.
 - Receipts have no opt-out.
 - Observations are on by default. Set `GYBLOS_OBSERVATIONS=off` to stop sending
   them; the packaged desktop app passes this setting to its buyer.

@@ -908,7 +908,7 @@
   "packages/node/src/receipt-upload-state.ts": 1,
   "packages/node/src/receipt-upload-storage.ts": 2,
   "packages/node/src/receipt-upload-types.ts": 1,
-  "packages/node/src/receipt-uploader-startup.ts": 9,
+  "packages/node/src/receipt-uploader-startup.ts": 5,
   "packages/node/src/receipt-uploader.ts": 30,
   "packages/node/src/receipt-work.ts": 2,
   "packages/node/src/receipts.ts": 1,

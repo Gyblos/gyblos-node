@@ -1,5 +1,3 @@
-// Composes the receipt uploader for a role's startup: release builds always upload to the collector;
-// builds without GYBLOS_VERSION upload only when GYBLOS_COLLECTOR_URL is set (tests and development).
 import {
   COLLECTOR_URLS,
   LOOPBACK_HOST_NAMES,
@@ -56,8 +54,6 @@ function validCollectorUrl(value: string): string | undefined {
   return url.toString().replace(/\/+$/, '');
 }
 
-// The collector URL for this process, or undefined when uploading is off (non-release without a URL,
-// or a configured URL that is not https or loopback http).
 export function collectorUrl(
   environment: NodeJS.ProcessEnv,
   network: SolanaNetwork | undefined,
@@ -69,7 +65,9 @@ export function collectorUrl(
     : undefined;
 }
 
-export const uploadNetwork = (caip2: string) => chainForCaip2(caip2)?.network;
+export function uploadNetwork(caip2: string) {
+  return chainForCaip2(caip2)?.network;
+}
 
 // The desktop app runs the shared buyer inside Electron; anything else is the CLI or the seller daemon.
 export function uploadClient(
