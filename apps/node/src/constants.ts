@@ -3,6 +3,9 @@
 // Rendering lives in service.ts and the CLIs in cli-service.ts, cli-init.ts, cli-status.ts and cli-rpc.ts. The unit and
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
+import { DIAGNOSTICS } from '@gyblos/config';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+
 // 130 is the shell's code for a run stopped with Ctrl-C.
 export const EXIT = { ok: 0, failure: 1, interrupted: 130 } as const;
 
@@ -75,6 +78,26 @@ export const SERVICE = {
   // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
   pipeFile: 'service-pipe',
   pipeSecretBytes: 16,
+} as const;
+
+export const SELLER_SERVICE = {
+  name: P2P_ROLES.SELLER,
+  unit: SERVICE.unit,
+  label: SERVICE.label,
+  description: SERVICE.description,
+  start: SERVICE.start,
+  stopTimeoutSeconds: SERVICE.stopTimeoutSeconds,
+  repeatStop: true,
+  minimumMemoryBytes:
+    DIAGNOSTICS.minimumCgroupHeadroomBytes + SERVICE.sellerBaselineBytes,
+  environmentFile: 'sellerEnvironment',
+  logFile: 'serviceLog',
+  taskName: SERVICE.taskName,
+  taskFile: SERVICE.taskFile,
+  taskScript: SERVICE.taskScript,
+  supervisorCommand: SERVICE.run,
+  pipePrefix: SERVICE.pipePrefix,
+  pipeFile: SERVICE.pipeFile,
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's
