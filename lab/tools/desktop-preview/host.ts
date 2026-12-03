@@ -8,7 +8,6 @@ import {
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { LOCAL_NODE_STATE } from '@gyblos/desktop/node-status';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
 import {
   RESPONSE_COST_KIND,
   RESPONSE_COST_UNIT,
@@ -48,7 +47,6 @@ import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
-import { createPaypalPreview } from './paypal';
 import { previewDesktopCatalog } from './seller-listings';
 
 export function createPreviewHost(
@@ -112,14 +110,8 @@ export function createPreviewHost(
   function exampleChat(title: string, receiptId: string) {
     const conversationId = conversations.getSnapshot().activeId;
     seeded.push(conversationId);
-    conversations.startPaypal(
-      title,
-      chatModel,
-      receiptId,
-      sessionId,
-      PAYMENT_METHOD.USDC,
-    );
-    conversations.completePaypal(conversationId, receiptId, answer, chatModel, {
+    conversations.startBuyer(title, chatModel, receiptId, sessionId);
+    conversations.completeBuyer(conversationId, receiptId, answer, chatModel, {
       inputTokens: 86,
       outputTokens: 144,
       firstTokenMs: null,
@@ -368,7 +360,7 @@ export function createPreviewHost(
         const tool =
           Object.values(AGENT_TOOLS).find((tool) => tool === request.tool) ??
           AGENT_TOOLS.OPENCODE;
-        setup = { tool, text: agentExamples.usdc[tool], models: [model] };
+        setup = { tool, text: agentExamples[tool], models: [model] };
         if (request.action === USDC_API_ACTION.COPY_AGENT)
           await navigator.clipboard.writeText(setup.text);
         if (request.action === USDC_API_ACTION.WRITE_AGENT)
@@ -392,6 +384,5 @@ export function createPreviewHost(
     desktopX402,
     previewAccountBudget: { current: accountBudget, baseline: accountBudget() },
     desktopUsdcApiKeys,
-    ...createPaypalPreview(ready, answer, now, agentExamples.paypal),
   };
 }

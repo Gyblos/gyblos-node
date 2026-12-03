@@ -1,23 +1,8 @@
 // Canonical labels and bounds for the buyer's local financial views.
-export const HISTORY_METHOD = {
-  ALL: 'All methods',
-  USDC: 'USDC',
-  PAYPAL: 'PayPal',
-} as const;
 export const HISTORY_PERIOD = {
   WEEK: 'Last 7 days',
   MONTH: 'Last 30 days',
   ALL: 'All time',
-} as const;
-export const HISTORY_SOURCE = {
-  ALL: 'All usage',
-  CHAT: 'Chat',
-  AGENTS: 'Agents',
-} as const;
-export const HISTORY_KIND = {
-  PAYMENT: 'Payment',
-  USAGE: 'Usage',
-  AUTHORIZATION: 'Authorization',
 } as const;
 export const FINANCIAL_TONE = {
   NEUTRAL: 'neutral',
@@ -40,11 +25,7 @@ export const HISTORY = {
   REFERENCE_SUFFIX: 4,
   REFERENCE_LENGTH: 14,
 } as const;
-export type HistoryMethod =
-  (typeof HISTORY_METHOD)[keyof typeof HISTORY_METHOD];
 export type HistoryPeriod =
   (typeof HISTORY_PERIOD)[keyof typeof HISTORY_PERIOD];
-export type HistorySource =
-  (typeof HISTORY_SOURCE)[keyof typeof HISTORY_SOURCE];
 export type FinancialTone =
   (typeof FINANCIAL_TONE)[keyof typeof FINANCIAL_TONE];

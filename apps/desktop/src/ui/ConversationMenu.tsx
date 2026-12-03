@@ -86,7 +86,7 @@ export function ConversationMenu({
               <Button onClick={() => setDialog(null)}>Cancel</Button>
               <Button
                 className="preview-destructive"
-                disabled={!!session.run || !!session.paypalRun}
+                disabled={!!session.run || !!session.buyerRun}
                 onClick={remove}
               >
                 Delete
@@ -161,7 +161,7 @@ function ConversationActions({
             }}
           />
           <MenuItem
-            disabled={!!session.run || !!session.paypalRun}
+            disabled={!!session.run || !!session.buyerRun}
             label="Delete…"
             leading={<Trash size={16} aria-hidden="true" />}
             onClick={() => {

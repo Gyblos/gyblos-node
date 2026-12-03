@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { previewStyles } from '../support/desktop-preview-styles';
 
-void test('Payments uses a single history table for both sources', async () => {
+void test('Payments uses a single payment history table', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const view = async (name: string) => {
@@ -14,8 +14,7 @@ void test('Payments uses a single history table for both sources', async () => {
   };
   const history = await view('SpendingHistory');
   assert.equal(history.match(/<ScrollTable\b/g)?.length, 1);
-  assert.match(history, /<DataCell label="Source">/);
-  assert.match(history, /<Badge>\{row.source\}<\/Badge>/);
+  assert.match(history, /<DataCell label="Source">Chat<\/DataCell>/);
   const budget = (await view('X402Payments')).split(
     'export function X402History',
   )[0]!;
@@ -48,7 +47,7 @@ void test('usage periods filter requests before grouping and keep unknown tokens
     at: now,
     tokens: 12,
   };
-  const api = { ...chat, id: 'b', source: 'API' as const, tokens: null };
+  const api = { ...chat, id: 'b', tokens: null };
   const events = [
     chat,
     api,
@@ -59,8 +58,8 @@ void test('usage periods filter requests before grouping and keep unknown tokens
   const report = (period: (typeof USAGE_PERIOD)[keyof typeof USAGE_PERIOD]) =>
     usageReport(events, period, now);
   assert.deepEqual(report(USAGE_PERIOD.DAY).totals, {
-    Chat: 1,
-    API: 1,
+    Chat: 2,
+    API: 0,
     tokens: 12,
     measured: 1,
   });
@@ -97,10 +96,10 @@ void test('usage cards compare the elapsed part of the previous calendar period'
   assert.equal(usageChange(50, 0), null);
 });
 
-void test('Activity and both payment methods render the shared metric cards', async () => {
+void test('Activity and the payments screen render the shared metric cards', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  for (const name of ['ActivitySessions', 'Payments', 'PaypalSessionPanel']) {
+  for (const name of ['ActivitySessions', 'Payments']) {
     const file = 'apps/desktop/src/ui/' + name + '.tsx';
     const source = await readFile(file, 'utf8');
     const view = transformBrand(source, file, 'apps/desktop') ?? source;
@@ -124,6 +123,18 @@ void test('Payments presents three spending metrics and shows the wallet address
   assert.equal(view.match(/<StatCard\b/g)?.length, 3);
 });
 
+void test('token changes require a fully measured previous period', async () => {
+  const { transformBrand } =
+    await import('../../lab/tools/desktop-preview/brand-build');
+  const file = 'apps/desktop/src/ui/ActivitySessions.tsx';
+  const source = await readFile(file, 'utf8');
+  const guard =
+    /previous\.measured === previous\.Chat &&\s*totals\.measured === count\s*\?\s*previous\.tokens/;
+  assert.match(source, guard);
+  const view = transformBrand(source, file, 'apps/desktop') ?? source;
+  assert.match(view, guard);
+});
+
 void test('metric changes distinguish unchanged readings from missing comparisons', async () => {
   const { usageChange } = await import('../../lab/tools/desktop-preview/usage');
   assert.equal(usageChange(0, 0), 0);
@@ -141,7 +152,7 @@ void test('unobserved sources have neither a measured amount nor a measured chan
   assert.deepEqual(measuredMetric(true, 0, 0), { value: 0, change: 0 });
 });
 
-void test('wallet and PayPal actions belong to their payment method in the preview', async () => {
+void test('wallet and limit actions belong to their payment method in the preview', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const render = async (name: string) => {
@@ -160,7 +171,6 @@ void test('wallet and PayPal actions belong to their payment method in the previ
     payments + (await render('X402Payments')),
     /account (budget|spending limit)/i,
   );
-  assert.match(payments, /aria-label="PayPal"[\s\S]*?onClick=\{openPaypal\}/);
   assert.doesNotMatch(await render('SpendingHistory'), /action=\{actions\}/);
 });
 
@@ -209,9 +219,9 @@ void test('preview omits the free-network composer caption and retains operation
     'Generating…',
     'Authorize in Payments',
     "'x402'",
-    'PayPal Sandbox',
-    'Set up in Payments',
     'Esc to stop',
+    'No credits needed',
+    'Uses wallet balance',
   ])
     assert.ok(preview.includes(status));
 });

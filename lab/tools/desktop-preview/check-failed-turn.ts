@@ -4,7 +4,6 @@ export async function checkFailedTurn(
   examples: typeof PREVIEW_FAILURE,
   sendAction: string,
   reviewAction: string,
-  paypalSend: string,
 ) {
   const maxAttempts = 80;
   const pollMs = 50;
@@ -248,21 +247,7 @@ export async function checkFailedTurn(
         ),
       'Recovery did not open the correct page',
     );
-  } else if (
-    example === examples.DECLINED ||
-    example === examples.EXPIRED ||
-    example === examples.PAYPAL_PROMPT
-  ) {
-    if (example === examples.PAYPAL_PROMPT) {
-      const status = document.querySelector(
-        '.chat-answer [role=status]',
-      )?.textContent;
-      if (
-        !status?.includes('reserved model control markers') ||
-        !status.includes('No charge was made for this turn.')
-      )
-        throw new Error('Missing local prompt correction');
-    }
+  } else if (example === examples.DECLINED || example === examples.EXPIRED) {
     if (example === examples.EXPIRED) {
       const status = document.querySelector(
         '.chat-answer [role=status]',
@@ -305,64 +290,6 @@ export async function checkFailedTurn(
     }
     if (!saved) throw new Error('The newer draft was overwritten');
   } else {
-    if (example === examples.PAYPAL) {
-      buttons('button[aria-label="Choose payment method"]')[0]?.click();
-      await wait(
-        () =>
-          buttons('[role=menuitemradio]').some((el) =>
-            el.textContent?.includes('PayPal'),
-          ),
-        'Missing PayPal option after picker',
-      );
-      const option = buttons('[role=menuitemradio]').find((el) =>
-        el.textContent?.includes('PayPal'),
-      );
-      if (!option) throw new Error('Missing PayPal method');
-      option.click();
-      await wait(
-        () =>
-          !buttons('[role=menuitemradio]').some((el) =>
-            el.textContent?.includes('PayPal'),
-          ),
-        'Payment menu open',
-      );
-      if (
-        alerts().filter((el) => /interrupted/i.test(el.textContent ?? ''))
-          .length !== 1
-      )
-        throw new Error('Duplicate PayPal failure announcement');
-      const paypal = window.desktopPaypal;
-      if (!paypal) throw new Error('Missing PayPal bridge');
-      const run = paypal.run;
-      const expectedTurns = 2;
-      let sends = 0;
-      paypal.run = async (request) => {
-        if (request.action === paypalSend) {
-          sends++;
-          throw new Error('SYNTHETIC_PAYPAL_FAILURE_CANARY');
-        }
-        return run(request);
-      };
-      await wait(
-        () => buttons('button[type=submit]').some((el) => !el.disabled),
-        'Missing enabled PayPal send',
-      );
-      buttons('button[type=submit]')
-        .find((el) => !el.disabled)!
-        .click();
-      await wait(
-        () =>
-          sends === 1 &&
-          document.querySelectorAll('.chat-answer [role=status]').length ===
-            expectedTurns,
-        'Missing new failed PayPal turn',
-      );
-      if (
-        document.querySelector('.paypal-chat-alert') ||
-        document.body.innerText.includes('SYNTHETIC_PAYPAL_FAILURE_CANARY')
-      )
-        throw new Error('The new PayPal failure repeated outside its turn');
-    }
     if (example === examples.SHARED) {
       const check = button('.chat-answer button', 'Check status');
       if (!check) throw new Error('Missing key ledger check');
