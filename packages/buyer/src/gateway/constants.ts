@@ -230,6 +230,9 @@ export const GATEWAY_HEADERS = {
 export const GATEWAY_SHARING_NOTICE =
   'Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.';
 
+export const GATEWAY_TUNNEL_NOTICE =
+  'Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.';
+
 export const GATEWAY_DIAGNOSTICS = {
   ...GATEWAY_DIAGNOSTIC_FORMAT,
   phases: {
@@ -265,3 +268,25 @@ export const GATEWAY_DIAGNOSTICS = {
   },
   statusDivisor: 100,
 } as const;
+
+export const GATEWAY_SCOPE = {
+  LOOPBACK: 'loopback',
+  ANY: 'any',
+  PRIVATE: 'private',
+  PUBLIC: 'public',
+  NAME: 'name',
+} as const;
+
+export const GATEWAY_EXPOSURE_MODE = {
+  LOCAL: 'local',
+  LAN: 'lan',
+  PUBLIC: GATEWAY_SCOPE.PUBLIC,
+} as const;
+
+export const PRIVATE_IPV4_RANGES = [
+  [10, 0, 255],
+  [172, 16, 31],
+  [192, 168, 168],
+  [169, 254, 254],
+  [100, 64, 127],
+] as const;
