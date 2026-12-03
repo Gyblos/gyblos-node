@@ -276,7 +276,7 @@ function BuyerWallet({
         </div>
         <Button
           variant={BUTTON_VARIANT.PRIMARY}
-          disabled={!funding || busy}
+          disabled={busy}
           onClick={onAddFunds}
         >
           <Plus size={16} aria-hidden="true" /> Add funds

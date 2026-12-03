@@ -88,7 +88,10 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     },
   ]) {
     const result = await run(input);
-    assert.match(result.error ?? '', /Unable to start the local buyer/, 
-      `${String(input.action)} must not fall through to the generic error`);
+    assert.match(
+      result.error ?? '',
+      /Unable to start the local buyer/,
+      `${String(input.action)} must not fall through to the generic error`,
+    );
   }
 });
