@@ -8,10 +8,12 @@ import { getAddressDecoder } from '@solana/kit';
 
 import { desktopRecoveryPaths } from '@gyblos/config/home-desktop';
 import { desktopDiagnostics } from '@gyblos/desktop/desktop-diagnostics';
+import { NETWORK_DIAGNOSTICS } from '@gyblos/desktop/network-channels';
 import { networkFailure } from '@gyblos/desktop/network-diagnostics';
 import {
   RECOVERY_CODE_LEVELS,
   RECOVERY_CODES,
+  RECOVERY_DIAGNOSTICS,
   RECOVERY_PHASES,
   type RecoveryCode,
 } from '@gyblos/desktop/recovery-constants';
@@ -27,6 +29,8 @@ import { PaidSellerLimitError } from '@gyblos/desktop/x402-model';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
+import { BUYER_WITHDRAW_DIAGNOSTICS } from '@gyblos/node/constants';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { writePrivateFile } from '@gyblos/runtime/private-file';
 
@@ -77,6 +81,7 @@ function source() {
   };
 }
 const waiting = { startedAt: NOW, readyAt: NOW, requested: true as const };
+const started = { startedAt: NOW, readyAt: NOW };
 
 void test('a busy buyer or a missing paying key adds no intent for a new withdraw and retries a resumed one in 30 seconds', async () => {
   const fresh = await rig();
@@ -97,7 +102,7 @@ void test('a busy buyer or a missing paying key adds no intent for a new withdra
 });
 
 void test('a failing withdraw backs off exponentially up to a cap and starts over after a step completes', async () => {
-  const run = await rig({ [channelId]: waiting });
+  const run = await rig({ [channelId]: started });
   for (let index = 0; index < 8; index++) run.steps.push(new Error(CANARY));
   for (let index = 0; index < 8; index++)
     await run.runner.run(channelId, payer);
@@ -105,7 +110,7 @@ void test('a failing withdraw backs off exponentially up to a cap and starts ove
     run.scheduled,
     [30, 60, 120, 240, 480, 960, 1800, 1800].map((seconds) => seconds * 1000),
   );
-  assert.deepEqual(await run.intents.read(), { [channelId]: waiting });
+  assert.deepEqual(await run.intents.read(), { [channelId]: started });
   run.steps.push(
     { step: WITHDRAW_STEPS.WAITING, retryAfterSeconds: 5 },
     new Error(CANARY),
@@ -122,7 +127,7 @@ void test('a withdraw that returns no result is recorded as failed and not retri
   run.steps.push(null);
   await run.runner.run(channelId, payer);
   assert.deepEqual(await run.intents.read(), {
-    [channelId]: { startedAt: NOW, readyAt: NOW + 30_000 },
+    [channelId]: { startedAt: NOW, readyAt: NOW + 30_000, halted: true },
   });
   assert.deepEqual(run.scheduled, []);
   assert.deepEqual(run.reported, [RECOVERY_CODES.NO_RESULT]);
@@ -132,8 +137,38 @@ void test('a refused step of a resumed withdraw keeps its intent', async () => {
   const run = await rig({ [channelId]: waiting });
   run.steps.push({ step: WITHDRAW_STEPS.REFUSED, retryAfterSeconds: null });
   await run.runner.run(channelId, payer);
-  assert.deepEqual(await run.intents.read(), { [channelId]: waiting });
+  assert.deepEqual(await run.intents.read(), {
+    [channelId]: { ...waiting, halted: true },
+  });
   assert.deepEqual(run.reported, [RECOVERY_CODES.REFUSED]);
+});
+
+void test('a refused, empty or failed step is not resumed after a restart, and only Start runs it again', async () => {
+  for (const outcome of [
+    { step: WITHDRAW_STEPS.REFUSED, retryAfterSeconds: null },
+    null,
+    { step: WITHDRAW_STEPS.FAILED, retryAfterSeconds: null },
+  ]) {
+    const run = await rig({ [channelId]: started });
+    run.steps.push(outcome);
+    await run.runner.run(channelId, payer);
+    const held = await run.intents.read();
+    run.runner.resume(held, new Set([channelId]));
+    assert.deepEqual(run.scheduled, []);
+    assert.equal(
+      recoveryRows({
+        channels: [source()],
+        listed: null,
+        intents: held,
+        solLamports: null,
+      })[0]?.resumesAfterRestart,
+      false,
+    );
+    run.steps.push({ step: WITHDRAW_STEPS.WAITING, retryAfterSeconds: 9 });
+    await run.runner.run(channelId, payer);
+    assert.deepEqual(run.scheduled, [9_000]);
+    assert.equal((await run.intents.read())[channelId]?.halted, undefined);
+  }
 });
 
 void test('the fee counts the close transaction until the close was actually requested', async () => {
@@ -211,8 +246,7 @@ void test('recovery diagnostics carry only fixed codes, and a failing sink never
     },
   ]) {
     const report = desktopDiagnostics({
-      component: 'desktop-recovery',
-      operation: 'withdraw',
+      ...RECOVERY_DIAGNOSTICS,
       phases: Object.values(RECOVERY_PHASES),
       codes: Object.values(RECOVERY_CODES),
       sink,
@@ -245,24 +279,33 @@ void test('recovery diagnostics carry only fixed codes, and a failing sink never
       now: () => NOW,
       failed: (phase) => {
         failed.push(phase);
-        report(phase, RECOVERY_CODES.HANDLER_FAILED, 'error');
+        report(phase, RECOVERY_CODES.HANDLER_FAILED, DIAGNOSTIC_LEVELS.ERROR);
       },
     });
     const event = { sender: {}, senderFrame: {} };
     assert.equal(await handlers.list(event, []), null);
     assert.equal(await handlers.start(event, [channelId, payer]), null);
     assert.equal(await handlers.openTransaction(event, [channelId]), false);
-    assert.deepEqual(failed, ['list', 'start', 'open']);
-    networkFailure(sink)('save');
+    assert.deepEqual(failed, [
+      RECOVERY_PHASES.LIST,
+      RECOVERY_PHASES.START,
+      RECOVERY_PHASES.OPEN,
+    ]);
+    networkFailure(sink)(NETWORK_DIAGNOSTICS.phases.SAVE);
   }
+  const recovery = RECOVERY_DIAGNOSTICS.component;
   assert.deepEqual(
     records.map((record) => [record.component, record.phase, record.code]),
     [
-      ['desktop-recovery', 'step', RECOVERY_CODES.STEP_FAILED],
-      ['desktop-recovery', 'list', RECOVERY_CODES.HANDLER_FAILED],
-      ['desktop-recovery', 'start', RECOVERY_CODES.HANDLER_FAILED],
-      ['desktop-recovery', 'open', RECOVERY_CODES.HANDLER_FAILED],
-      ['desktop-network', 'save', 'NETWORK_SAVE_FAILED'],
+      [recovery, RECOVERY_PHASES.STEP, RECOVERY_CODES.STEP_FAILED],
+      [recovery, RECOVERY_PHASES.LIST, RECOVERY_CODES.HANDLER_FAILED],
+      [recovery, RECOVERY_PHASES.START, RECOVERY_CODES.HANDLER_FAILED],
+      [recovery, RECOVERY_PHASES.OPEN, RECOVERY_CODES.HANDLER_FAILED],
+      [
+        NETWORK_DIAGNOSTICS.component,
+        NETWORK_DIAGNOSTICS.phases.SAVE,
+        NETWORK_DIAGNOSTICS.codes.SAVE_FAILED,
+      ],
     ],
   );
   assert.ok(!JSON.stringify(records).includes(CANARY));
@@ -280,7 +323,7 @@ void test('the desktop withdraw records a content-free failure, and a failing si
     },
   ])
     await assert.rejects(
-      buyerChannelWithdraw(undefined, undefined, sink)(
+      buyerChannelWithdraw({ diagnostics: sink })(
         { GYBLOS_HOME: home },
         async () => {
           throw failure;
@@ -291,7 +334,13 @@ void test('the desktop withdraw records a content-free failure, and a failing si
     );
   assert.deepEqual(
     records.map((record) => [record.component, record.phase, record.code]),
-    [['buyer-withdraw', 'setup', 'BUYER_WITHDRAW_FAILED']],
+    [
+      [
+        BUYER_WITHDRAW_DIAGNOSTICS.component,
+        BUYER_WITHDRAW_DIAGNOSTICS.setupPhase,
+        BUYER_WITHDRAW_DIAGNOSTICS.unknownCode,
+      ],
+    ],
   );
   assert.ok(!JSON.stringify(records).includes(CANARY));
   assert.ok(!JSON.stringify(records).includes(home));

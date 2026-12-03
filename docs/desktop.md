@@ -89,13 +89,14 @@ resumes after a restart while its channel is still in the buyer's pool; finished
 withdraws of channels that left the pool are pruned from that file. A busy buyer
 or an unavailable paying key retries a started withdraw after 30 seconds. A step
 that fails retries after 30 seconds, doubling up to 30 minutes. A step that is
-refused, returns no result or fails on chain is not retried on its own; the row
-shows when it can be started again. Each remaining transaction is estimated at
-5000 lamports, shown next to the paying wallet's SOL balance. Recovery applies
-the same checks as `pnpm buyer:withdraw:paid`, records failures as content-free
-local diagnostics, and leaves every other channel untouched. A channel
-generation retired after its seller settled early is not listed; its deposit
-returns through the seller's close.
+refused, returns no result or fails on chain is not retried on its own, and a
+restart does not resume it; only Start runs it again, and the row shows when it
+can be started. Each remaining transaction is estimated at 5000 lamports, shown
+next to the paying wallet's SOL balance. Recovery applies the same checks as
+`pnpm buyer:withdraw:paid`, records failures as content-free local diagnostics,
+and leaves every other channel untouched. A channel generation retired after its
+seller settled early is not listed; its deposit returns through the seller's
+close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is

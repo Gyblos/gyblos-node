@@ -62,7 +62,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
 }
 
 async function pagedOffer() {
-  const { createCatalogSession, createOfferResolver } =
+  const { createOfferResolver } =
     await import('@gyblos/desktop/network-catalog-session');
   const expiring = await seller(1_000);
   let later = [await expiring('26000', 1)];

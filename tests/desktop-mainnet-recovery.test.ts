@@ -219,7 +219,7 @@ void test('a refused first step clears its intent and an unreadable one waits wi
   result = { step: 'unknown', retryAfterSeconds: null };
   await runner.run(channelId, payer);
   assert.deepEqual(await intents.read(), {
-    [channelId]: { startedAt: NOW, readyAt: NOW + 30_000 },
+    [channelId]: { startedAt: NOW, readyAt: NOW + 30_000, halted: true },
   });
   assert.deepEqual(scheduled, []);
   assert.deepEqual(reported, [

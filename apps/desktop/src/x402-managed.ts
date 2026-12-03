@@ -5,7 +5,7 @@ import {
   NODE_ENVIRONMENT,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   BUYER_SIDECAR,
   isBuyerSessionConfigFailure,

@@ -1,5 +1,5 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 

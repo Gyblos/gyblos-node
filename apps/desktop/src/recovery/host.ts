@@ -50,7 +50,7 @@ function recoverySchedule(
   intents: ReturnType<typeof recoveryIntentStore>,
   report: Report,
 ) {
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let closed = false;
   const runner = recoveryRunner({
     intents,
@@ -61,9 +61,10 @@ function recoverySchedule(
   });
   function schedule(at: number, channelId: string) {
     if (closed) return;
+    clearTimeout(timers.get(channelId));
     const timer = setTimeout(
       () => {
-        timers.delete(timer);
+        timers.delete(channelId);
         const payer = options.policy()?.payer;
         if (!payer) return schedule(retryAt(), channelId);
         void runner.run(channelId, payer).then((started) => {
@@ -72,14 +73,14 @@ function recoverySchedule(
       },
       Math.max(0, at - Date.now()),
     );
-    timers.add(timer);
+    timers.set(channelId, timer);
   }
   return {
     runner,
     schedule,
     close() {
       closed = true;
-      for (const timer of timers) clearTimeout(timer);
+      for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     },
   };

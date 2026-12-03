@@ -29,11 +29,15 @@ export async function withdrawBuyerChannel(
     await lock.release();
   }
 }
-export function buyerChannelWithdraw(
-  genesis: GenesisReader = readGenesis,
-  batchRpc?: BatchRecoveryOptions['rpc'],
-  diagnostics?: DiagnosticSink,
-) {
+export function buyerChannelWithdraw({
+  genesis = readGenesis,
+  batchRpc,
+  diagnostics,
+}: {
+  genesis?: GenesisReader;
+  batchRpc?: BatchRecoveryOptions['rpc'];
+  diagnostics?: DiagnosticSink;
+} = {}) {
   const channel = buyerWithdrawDiagnostics(diagnostics);
   return (
     environment: HomeEnvironment,

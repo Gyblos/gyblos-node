@@ -2,7 +2,7 @@ import { address } from '@solana/kit';
 import { uptoTokenAccount } from 'x402-upto-metered';
 
 import { chainForMint } from '@gyblos/config/chain';
-import { COMMITMENT, DEVNET_USDC } from '@gyblos/config/network';
+import { COMMITMENT } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 

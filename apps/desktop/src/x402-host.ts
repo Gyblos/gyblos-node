@@ -11,7 +11,6 @@ import {
   type BrowserWindow,
 } from 'electron';
 
-import { solanaChain } from '@gyblos/config/chain';
 import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';

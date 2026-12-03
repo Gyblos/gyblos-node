@@ -18,6 +18,7 @@ export interface RecoveryIntent {
   readyAt?: number;
   signature?: string;
   requested?: true;
+  halted?: true;
   done?: true;
 }
 export type RecoveryIntents = Record<string, RecoveryIntent>;
@@ -27,12 +28,13 @@ function parseIntent(value: unknown): RecoveryIntent {
     value !== null && typeof value === 'object' && Object.hasOwn(value, key);
   const row = controlObject(value, [
     'startedAt',
-    ...['readyAt', 'signature', 'requested', 'done'].filter(present),
+    ...['readyAt', 'signature', 'requested', 'halted', 'done'].filter(present),
   ]);
   if (
     (row.signature !== undefined &&
       (typeof row.signature !== 'string' || !x402Signature(row.signature))) ||
     (row.requested !== undefined && row.requested !== true) ||
+    (row.halted !== undefined && row.halted !== true) ||
     (row.done !== undefined && row.done !== true)
   )
     throw new Error('Invalid recovery intent');
@@ -43,6 +45,7 @@ function parseIntent(value: unknown): RecoveryIntent {
     }),
     ...(typeof row.signature === 'string' && { signature: row.signature }),
     ...(row.requested === true && { requested: true as const }),
+    ...(row.halted === true && { halted: true as const }),
     ...(row.done === true && { done: true as const }),
   };
 }

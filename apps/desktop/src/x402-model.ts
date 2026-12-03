@@ -4,7 +4,6 @@ import { isSignature } from '@solana/kit';
 import {
   DEVNET,
   DEVNET_USDC,
-  MAINNET,
   SOLANA_NETWORKS,
   type SolanaNetwork,
 } from '@gyblos/config/network';

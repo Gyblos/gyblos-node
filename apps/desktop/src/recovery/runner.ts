@@ -142,35 +142,44 @@ export function recoveryRunner(ports: RunnerPorts) {
   let running = false;
   const { backoff, failed, clear } = retries(ports);
   async function attempt(channelId: string, payer: string) {
-    const held = (await ports.intents.read())[channelId];
-    if (held?.done) return;
-    const intent = held ?? { startedAt: ports.now() };
-    await ports.intents.update(channelId, intent);
+    const stored = (await ports.intents.read())[channelId];
+    if (stored?.done) return;
+    const { halted: _halted, ...held } = stored ?? {};
+    const intent = stored ? { ...held, startedAt: stored.startedAt } : null;
+    const current = intent ?? { startedAt: ports.now() };
+    await ports.intents.update(channelId, current);
     let value: unknown;
     try {
       value = await ports.step(channelId, payer);
     } catch (error) {
-      return failed(channelId, held, error);
+      return failed(channelId, intent ?? undefined, error);
     }
     clear(channelId);
     const result = parseRecoveryStep(value);
     if (result?.step === WITHDRAW_STEPS.REFUSED) {
       ports.report(RECOVERY_CODES.REFUSED);
-      return ports.intents.update(channelId, held ?? null);
+      return ports.intents.update(
+        channelId,
+        intent && { ...intent, halted: true },
+      );
     }
     if (!result) {
       ports.report(
         value === null ? RECOVERY_CODES.NO_RESULT : RECOVERY_CODES.UNREADABLE,
       );
       return ports.intents.update(channelId, {
-        ...intent,
+        ...current,
         readyAt: later(ports.now(), DESKTOP_RECOVERY.RETRY_SECONDS),
+        halted: true,
       });
     }
-    const next = nextIntent(intent, result, ports.now());
-    await ports.intents.update(channelId, next);
-    if (result.step === WITHDRAW_STEPS.FAILED)
-      ports.report(RECOVERY_CODES.WITHDRAW_FAILED);
+    const next = nextIntent(current, result, ports.now());
+    const failedStep = result.step === WITHDRAW_STEPS.FAILED;
+    await ports.intents.update(
+      channelId,
+      failedStep ? { ...next, halted: true } : next,
+    );
+    if (failedStep) ports.report(RECOVERY_CODES.WITHDRAW_FAILED);
     else if (next.readyAt !== undefined)
       ports.schedule(next.readyAt, channelId);
   }
@@ -190,7 +199,7 @@ export function recoveryRunner(ports: RunnerPorts) {
     },
     resume(intents: RecoveryIntents, live: ReadonlySet<string>) {
       for (const [channelId, intent] of Object.entries(intents))
-        if (!intent.done && live.has(channelId))
+        if (!intent.done && !intent.halted && live.has(channelId))
           ports.schedule(intent.readyAt ?? ports.now(), channelId);
     },
   };

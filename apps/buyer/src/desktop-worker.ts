@@ -32,11 +32,7 @@ async function recoverChannel(
   channelId: string,
 ) {
   const diagnostics = createLocalDiagnostics(process.env, P2P_ROLES.BUYER);
-  const withdraw = buyerChannelWithdraw(
-    undefined,
-    undefined,
-    diagnostics.write,
-  );
+  const withdraw = buyerChannelWithdraw({ diagnostics: diagnostics.write });
   await runBuyerRecovery(
     port,
     (key) =>

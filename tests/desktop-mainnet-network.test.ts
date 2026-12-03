@@ -18,13 +18,9 @@ import {
   DEVNET,
   DEVNET_USDC,
   MAINNET,
-  MAINNET_GENESIS,
   MAINNET_USDC,
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
-import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
-import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
-import { parseBuyerFunding } from '@gyblos/desktop/funding-model';
 import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
 import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import {
@@ -44,12 +40,9 @@ import {
   x402PolicyExplorer,
   x402StatAmount,
 } from '@gyblos/desktop/x402-model';
-import { localFundingRole } from '@gyblos/node/buyer-funding';
-import { buyerSolBalance } from '@gyblos/payments-upto/buyer-funding';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
-import { setupBuyer } from './support/buyer-home';
 import { home, role } from './support/buyer-init';
 import { devnetClient, devnetEnvironment } from './support/desktop-network';
 import { budget, policy, token } from './support/desktop-paid-chat';
@@ -198,7 +191,7 @@ void test('the buyer utility learns its network from the desktop and mints that 
     'devnet',
   );
   assert.equal(desktopBuyerNetwork(environment), SOLANA_NETWORKS.MAINNET);
-  assert.equal(desktopBuyerNetwork({}), SOLANA_NETWORKS.DEVNET);
+  assert.throws(() => desktopBuyerNetwork({}));
   assert.throws(() =>
     desktopBuyerNetwork({ [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: 'testnet' }),
   );

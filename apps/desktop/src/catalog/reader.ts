@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   fetchModels,
   fetchSellers,

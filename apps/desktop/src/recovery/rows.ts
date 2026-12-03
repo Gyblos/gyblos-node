@@ -61,7 +61,7 @@ export function recoveryRows(input: {
           ),
       solLamports: input.solLamports,
       ...(intent?.signature !== undefined && { signature: intent.signature }),
-      resumesAfterRestart: intent !== undefined && !done,
+      resumesAfterRestart: intent !== undefined && !done && !intent.halted,
     });
   }
   return rows.slice(0, RECOVERY_LIMITS.maxChannels);

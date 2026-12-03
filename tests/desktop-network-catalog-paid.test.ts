@@ -143,8 +143,6 @@ void test('paid listings that charge zero on opposite sides stay separate, never
 });
 
 void test('an offer handle resolves only to its live seller and terms in the main process', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const first = await priced('10', '20');
   const second = await priced('10', '20');
   let now = DISCOVERY_NOW;
@@ -198,8 +196,6 @@ void test('the buyer validates the selected seller and rejects expired terms bef
 });
 
 void test('opening chat discovers free and paid sellers of the same model without a lookup', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const { announcedModels, chatNetworkOptions, networkModelGroups } =
     await import('@gyblos/desktop/announced-models');
   const free = await priced('0', '0');
@@ -239,8 +235,6 @@ void test('opening chat discovers free and paid sellers of the same model withou
 });
 
 void test('an exact-model lookup retains a verified paid seller from a later page and binds its funding inspection', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const expensive = await priced('100001', '200000');
   const affordable = await priced('100000', '200000');
   const controller = new AbortController();
@@ -274,8 +268,6 @@ void test('an exact-model lookup retains a verified paid seller from a later pag
 });
 
 void test('a repeated cursor cannot discard or double-count a signed listing or allow an endless model lookup', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const free = await priced('0', '0');
   let pages = 0;
   const stop = new AbortController();
@@ -298,8 +290,6 @@ void test('a repeated cursor cannot discard or double-count a signed listing or 
 });
 
 void test('the registered Auto IPC channel retains a visible manual search offer for a different model', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const manual = await priced('1', '2', 'synthetic-manual-model');
   const automatic = await priced('3', '4');
   const stop = new AbortController();
@@ -361,8 +351,6 @@ void test('the registered Auto IPC channel retains a visible manual search offer
 });
 
 void test('failed continuation pages keep verified listings and emit one content-free failure even if the sink fails', async () => {
-  const { createCatalogSession } =
-    await import('@gyblos/desktop/network-catalog-session');
   const found = await priced('1', '2');
   const stop = new AbortController();
   const records: string[] = [];

@@ -89,16 +89,20 @@ settings for its local payment-channel records.
   The printed per-channel JSON reports the same boundary in `failurePhase`; the
   record itself holds no channel, wallet or endpoint values. The desktop app's
   single-channel withdraw writes the same records from its utility process.
-- **Desktop recovery and network switch.** The desktop app records into the
-  profile's buyer diagnostics file. Component `desktop-recovery`, operation
-  `withdraw`: phase `step` records a busy buyer (`RECOVERY_BUSY`), an
+- **Desktop recovery and network switch.** The desktop main process records into
+  `<userData>/buyer/diagnostics` on both networks. The buyer utility that runs a
+  withdraw step records its `buyer-withdraw` failures in the selected network's
+  buyer home: `<userData>/mainnet/buyer/diagnostics` on mainnet and
+  `<userData>/buyer/diagnostics` on devnet. Component `desktop-recovery`,
+  operation `withdraw`: phase `step` records a busy buyer (`RECOVERY_BUSY`), an
   unavailable paying key (`RECOVERY_PAYER_MISSING`), a failed or timed-out
   utility (`RECOVERY_STEP_FAILED`), a missing or unreadable result
   (`RECOVERY_NO_RESULT`, `RECOVERY_STEP_UNREADABLE`), a refused or failed
   withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
-  withdraw state (`RECOVERY_STATE_FAILED`); phases `list`, `start` and `open`
-  record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`, operation
-  `switch`, records `NETWORK_SAVE_FAILED` (phase `save`) and
+  withdraw state (`RECOVERY_STATE_FAILED`); phase `list` records unreadable
+  withdraw state (`RECOVERY_STATE_FAILED`), and phases `list`, `start` and
+  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`,
+  operation `switch`, records `NETWORK_SAVE_FAILED` (phase `save`) and
   `NETWORK_OPEN_FAILED` (phase `open`). Records hold no channel, wallet, path or
   error message, and a diagnostics failure never changes the withdraw or the
   switch.

@@ -2,7 +2,6 @@
 import { clipboard, ipcMain, shell, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { DEVNET_USDC } from '@gyblos/config/network';
 import {
   buyerSolBalance,
   buyerUsdcBalance,
