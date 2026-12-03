@@ -73,6 +73,7 @@ void test('an expiring key keeps its instant across restart, refuses new reserva
     () => restored.operation(created.id),
     new RegExp(BUYER_KEY_CODES.EXPIRED),
   );
+  assert.equal(restored.authenticate(created.secret), created.id);
   assert.equal((await restored.snapshot()).keys[0]?.reservedAtomic, '0');
   await restored.close();
 });
