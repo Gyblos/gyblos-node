@@ -15,7 +15,7 @@ what is optional.
 | [Signed receipts](#receipts)              | The metrics collector, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer) | Release builds, about once a minute                                                     | No                                                                                        |
 | [Telemetry observations](#observations)   | The metrics collector                                                                                        | Release builds, with the receipts                                                       | Yes: `GYBLOS_OBSERVATIONS=off`                                                            |
 | [Public seller records](#discovery)       | The discovery index of your network                                                                          | While a seller is listed; the network list and the price history longer                 | Partly: set `publish = false`                                                             |
-| [Registration](#discovery)                | The discovery index and Solana devnet                                                                        | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
+| [Registration](#discovery)                | The discovery index and the seller's Solana network                                                          | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                    | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                          | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
 | [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller: on `status`                          | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
@@ -185,7 +185,7 @@ two-letter country of the request. It does not store your IP address. The invite
 contact you gave Gyblos (an email address or Telegram handle). The index keeps that contact with the
 invite, so Gyblos operators can link it to your NodeId, owner address and country. The contact is never
 published. Registering also writes a public
-entry in the 8004 agent registry on Solana devnet.
+entry in the 8004 agent registry on the seller's configured Solana network.
 
 The index's public network list (`/v1/network`) shows every registered NodeId, since the 8004 registry
 already makes it public, and any other seller the index saw in the last 30 days. For each one it shows

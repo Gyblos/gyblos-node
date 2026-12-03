@@ -479,8 +479,9 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 `@gyblos/config/chain`: the CAIP-2 network, USDC mint and default RPC (taken
 from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
-`devnet`. Buyers, `gyblos buyer init` and the desktop app stay on devnet for
-now, and `gyblos setup` still defaults a new role's RPC to devnet.
+`devnet`. Devnet is the default for buyers and the desktop app;
+`gyblos buyer init --network mainnet` and the desktop network switch select
+mainnet. `gyblos setup` still defaults a new role's RPC to devnet.
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |

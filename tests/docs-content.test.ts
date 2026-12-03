@@ -83,6 +83,10 @@ const MAINNET_AUDIT_WARNING = {
   en: 'Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel.',
   es: 'Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago.',
 } as const;
+const MAINNET_WALLET_WARNING = {
+  en: 'Keep only what you need in a mainnet wallet.',
+  es: 'Guarda en una billetera de mainnet solo lo que necesitas.',
+} as const;
 const MAINNET_AUDIT_PAGES = [
   ['sellers/get-paid.mdx', 'en'],
   ['sellers/get-paid.es.mdx', 'es'],
@@ -288,11 +292,15 @@ void test('docs: mainnet pilot pages state the audit and risk limits in both lan
       text.includes(MAINNET_AUDIT_WARNING[locale]),
       `${name}: audit warning`,
     );
+    assert.ok(
+      text.includes(MAINNET_WALLET_WARNING[locale]),
+      `${name}: mainnet wallet warning`,
+    );
   }
 });
 
 void test('docs: the security policy describes the unaudited mainnet pilot and key limits', async () => {
-  const text = await read('SECURITY.md');
+  const text = (await read('SECURITY.md')).replace(/\s+/g, ' ');
   assert.doesNotMatch(text, /devnet-only/);
   assert.ok(text.includes('has not completed an independent security audit'));
   assert.ok(text.includes('real USDC and real SOL'));
@@ -312,8 +320,12 @@ void test('docs: known limitations match the implemented mainnet pilot', async (
 });
 
 void test('docs: seller registration follows the configured network in both languages', async () => {
-  const english = await readFile(join(CONTENT, 'reference/cli.mdx'), 'utf8');
-  const spanish = await readFile(join(CONTENT, 'reference/cli.es.mdx'), 'utf8');
+  const english = (
+    await readFile(join(CONTENT, 'reference/cli.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  const spanish = (
+    await readFile(join(CONTENT, 'reference/cli.es.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
   assert.doesNotMatch(english, /submits a devnet registration/);
   assert.ok(
     english.includes(
@@ -326,4 +338,70 @@ void test('docs: seller registration follows the configured network in both lang
       'un registro que cuesta SOL en la red configurada del vendedor',
     ),
   );
+});
+
+void test('docs: mainnet buyer and pilot wording no longer implies devnet only', async () => {
+  const payments = (await read('docs/payments.md')).replace(/\s+/g, ' ');
+  const configuration = (await read('docs/configuration.md')).replace(
+    /\s+/g,
+    ' ',
+  );
+  assert.ok(!payments.includes('the desktop app stays on devnet'));
+  assert.ok(!configuration.includes('the desktop app stay on devnet for now'));
+  assert.ok(payments.includes('the desktop network switch selects mainnet'));
+  assert.ok(
+    configuration.includes('the desktop network switch select mainnet'),
+  );
+  const howItWorks = (
+    await readFile(join(CONTENT, 'getting-started/how-it-works.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  const howItWorksEs = (
+    await readFile(join(CONTENT, 'getting-started/how-it-works.es.mdx'), 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.ok(!howItWorks.includes('every payment uses **devnet USDC**'));
+  assert.ok(!howItWorksEs.includes('todos los pagos usan **USDC de devnet**'));
+  assert.ok(
+    howItWorks.includes(
+      'The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
+    ),
+  );
+  assert.ok(
+    howItWorksEs.includes(
+      'El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
+    ),
+  );
+  assert.ok(howItWorks.includes('8004 agent registry** on Solana,'));
+  assert.ok(howItWorksEs.includes('registro de agentes 8004** de Solana,'));
+  assert.ok(howItWorks.includes('payment channel** on Solana.'));
+  assert.ok(howItWorksEs.includes('canal de pago** en Solana.'));
+  for (const [name, text] of [
+    [
+      'glossary.mdx',
+      '8004 agent registry | The on-chain registry on Solana where',
+    ],
+    [
+      'glossary.es.mdx',
+      'Registro de agentes 8004 | El registro en cadena de Solana donde',
+    ],
+  ] as const) {
+    const glossary = (
+      await readFile(join(CONTENT, 'getting-started', name), 'utf8')
+    ).replace(/\s+/g, ' ');
+    assert.ok(glossary.includes(text), name);
+  }
+  const readme = (await read('README.md')).replace(/\s+/g, ' ');
+  assert.ok(readme.includes('mainnet pilot'));
+  assert.ok(readme.includes('unique, minimally funded keys'));
+  const limitations = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
+  assert.ok(
+    limitations.includes(
+      '`gyblos buyer` and the desktop app can be set up for mainnet',
+    ),
+  );
+  const sessions = (await read('docs/payment-sessions.md')).replace(
+    /\s+/g,
+    ' ',
+  );
+  assert.ok(sessions.includes('mainnet pilot'));
+  assert.ok(sessions.includes('at most 1 USDC per channel'));
 });
