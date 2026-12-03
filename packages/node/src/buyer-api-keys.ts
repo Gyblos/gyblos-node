@@ -64,7 +64,6 @@ export class BuyerApiKeys {
   private closed = false;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly active = new Map<string, AbortController>();
-  private readonly retiredKeys = new Map<string, BuyerKeyRecord>();
   private readonly diagnostics;
   constructor(
     private state: BuyerKeyState,
@@ -98,9 +97,6 @@ export class BuyerApiKeys {
   private async save(next: BuyerKeyState) {
     this.writable();
     const retired = retireBuyerKeys(next);
-    const remaining = new Set(retired.keys.map((key) => key.id));
-    for (const key of next.keys)
-      if (!remaining.has(key.id)) this.retiredKeys.set(key.id, key);
     try {
       await this.files.write(JSON.stringify(retired));
       this.state = retired;
@@ -112,9 +108,7 @@ export class BuyerApiKeys {
     }
   }
   private key(id: string) {
-    const key =
-      this.state.keys.find((entry) => entry.id === id) ??
-      this.retiredKeys.get(id);
+    const key = this.state.keys.find((entry) => entry.id === id);
     if (!key) return buyerKeyFail(BUYER_KEY_CODES.UNAUTHORIZED);
     return key;
   }

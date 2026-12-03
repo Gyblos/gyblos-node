@@ -18,15 +18,14 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
   `approvedAtomic`, `reservedAtomic` and `revoked`. The snapshot adds the
-  ledger's scope (`network`, `mint`, `payer`) and whether it is `blocked`.
+  ledger's scope (`network`, `mint`, `payer`), whether it is `blocked`, and the
+  aggregate `retired` record.
 - Limits are lifetime: no reset, no raise, no expiry, no rename, no delete. A
   limit of `0` means free models only.
 - Revocation marks the key and aborts its active operations; its usage and
   unresolved reservations stay exact. Once a revoked key has no unresolved
   reservation it retires into the ledger aggregate and no longer occupies one of
   the 32 active slots ([capacity](buyer-sharing-capacity.md#2-key-capacity)).
-- Command-line buyers can manage keys with `gyblos buyer keys`; desktop buyers
-  use the desktop app.
 
 ## 1. Provisioning credential
 

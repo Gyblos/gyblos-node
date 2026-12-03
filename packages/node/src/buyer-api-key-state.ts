@@ -156,6 +156,13 @@ export function buyerKeyState(
         BigInt(key.reservedAtomic)
       )
         return buyerKeyFail();
+    if (
+      hasRetired &&
+      keys.some(
+        (key) => key.revoked && !pending.some((item) => item.keyId === key.id),
+      )
+    )
+      return buyerKeyFail();
     return retireBuyerKeys({
       version: row.version,
       scope: savedScope,

@@ -177,13 +177,12 @@ to break one is rejected, not adjusted:
 
 ## Proposed buyer-side issues
 
-These are proposals for the founder to accept or reject; none is opened by this
-note.
+C1 is implemented; the remaining items are proposals for the founder to accept
+or reject.
 
-- **C1. Key ledger: retire revoked, settled keys.** Move a revoked key with no
-  unresolved reservation into an aggregate record so its slot frees up, keeping
-  totals monotonic and the ledger's rollback protections. Behavior change with
-  ledger-format migration and tests.
+- **C1. Key ledger: retire revoked, settled keys.** Implemented: a revoked key
+  with no unresolved reservation moves into an aggregate record so its slot
+  frees up, keeping totals monotonic and the ledger's rollback protections.
 - **C2. Isolate review to the uncertain channel in pool mode.** Block only the
   uncertain channel and its bound reservations; other channels and keys
   continue. Payment-session work under the payment-session workflow, with
