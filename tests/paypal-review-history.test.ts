@@ -9,7 +9,6 @@ import {
   paypalSandboxPaths,
   paypalSandboxReviewPaths,
 } from '@gyblos/config/home-paypal';
-import { parsePaypalResult } from '@gyblos/desktop/paypal-model';
 import {
   PAYPAL_SESSION_PHASE,
   PAYPAL_SESSION_REVIEW_ACTOR,
@@ -101,15 +100,6 @@ void test('old reviewed terms remain verifiable before a new order can start', a
     assert.equal(next.status().limitCents, 200);
     assert.equal(next.status().spentCents, 150);
     assert.equal(next.status().remainingAttempts, 24);
-    const { orderId: _orderId, ...status } = next.status();
-    const parsed = parsePaypalResult({
-      status: { ...status, approvalLinkAvailable: false },
-      model: 'synthetic-model',
-      answer: null,
-      error: null,
-    });
-    assert.equal(parsed.status?.limitCents, 200);
-    assert.equal(parsed.status?.spentCents, 150);
     await next.create();
     await reopened.close();
   } finally {

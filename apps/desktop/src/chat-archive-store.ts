@@ -1,5 +1,6 @@
 // Holds descriptive conversations and coalesces private writes; never restores live operations.
 import {
+  hasLegacyPaypalMessages,
   parseChatArchive,
   parseChatArchiveSave,
   type ChatArchive,
@@ -60,6 +61,17 @@ export class ChatArchiveStore {
               this.pinsReadFailed = true;
               this.pinsUnavailable = true;
             }
+          }
+          if (this.archive && hasLegacyPaypalMessages(value)) {
+            this.pending = {
+              archive: this.archive,
+              pins: this.archive.sessions
+                .filter((session) => session.pinned)
+                .map((session) => session.id),
+              sequence: 0,
+              generation: this.generation,
+            };
+            this.drain();
           }
         }
       } catch {

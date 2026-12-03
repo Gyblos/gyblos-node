@@ -95,7 +95,7 @@ void test('response metadata survives a local archive without resuming work or c
   assert.ok(parsed);
   const restored = restoreChatArchive(parsed);
   assert.deepEqual(restored.sessions[0]?.messages[1]?.metrics, metrics);
-  assert.equal(restored.sessions[0]?.paypalRun, null);
+  assert.equal(restored.sessions[0]?.buyerRun, null);
   assert.ok(parseChatArchive(archive), 'legacy messages remain readable');
 });
 void test('archives reject malformed telemetry and telemetry attached to user messages', () => {
@@ -128,12 +128,12 @@ void test('archives reject malformed telemetry and telemetry attached to user me
 });
 void test('only the matching live response receives metrics and stale completions cannot replace them', () => {
   const chat = new ChatController('one');
-  chat.startPaypal('Synthetic question', model, 'request');
+  chat.startBuyer('Synthetic question', model, 'request');
   chat.newChat('two');
-  chat.completePaypal('two', 'request', 'Wrong conversation', model, metrics);
-  chat.completePaypal('one', 'other', 'Wrong request', model, metrics);
-  chat.completePaypal('one', 'request', 'Answer', model, metrics);
-  chat.completePaypal('one', 'request', 'Duplicate', model, {
+  chat.completeBuyer('two', 'request', 'Wrong conversation', model, metrics);
+  chat.completeBuyer('one', 'other', 'Wrong request', model, metrics);
+  chat.completeBuyer('one', 'request', 'Answer', model, metrics);
+  chat.completeBuyer('one', 'request', 'Duplicate', model, {
     ...metrics,
     outputTokens: 99,
   });

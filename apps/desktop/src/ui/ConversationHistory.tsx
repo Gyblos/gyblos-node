@@ -55,7 +55,7 @@ function useUnread(
   useEffect(() => {
     const next = new Set(
       sessions
-        .filter((session) => session.run || session.paypalRun)
+        .filter((session) => session.run || session.buyerRun)
         .map((session) => session.id),
     );
     const finished = [...running.current].filter(
@@ -183,16 +183,16 @@ function HistoryGroups({
                       : session.draft.trim()}
                   </span>
                   {(session.run ||
-                    session.paypalRun ||
+                    session.buyerRun ||
                     unread.has(session.id)) && (
                     <span
                       className="preview-chat-state"
                       data-state={
-                        session.run || session.paypalRun ? 'running' : 'unread'
+                        session.run || session.buyerRun ? 'running' : 'unread'
                       }
                       role="img"
                       aria-label={
-                        session.run || session.paypalRun
+                        session.run || session.buyerRun
                           ? 'Answering'
                           : 'New answer'
                       }

@@ -6,9 +6,10 @@ import { restoreChatArchive, type ChatArchive } from '../chat-archive-model';
 import {
   CHAT_FAILURE,
   CHAT_STORAGE,
+  PAYMENT_METHOD,
   type ChatFailureReason,
+  type PaymentMethod,
 } from '../constants';
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
 import { parseResponseMetrics } from '../response-metrics';
 import {
   advanceRun,
@@ -116,7 +117,7 @@ export class ChatController {
   }
   deleteChat(id: string, replacement: string) {
     const current = this.snapshot.sessions.find((session) => session.id === id);
-    if (this.restoring || !current || current.run || current.paypalRun) return;
+    if (this.restoring || !current || current.run || current.buyerRun) return;
     const sessions = this.snapshot.sessions.filter(
       (session) => session.id !== id,
     );
@@ -186,7 +187,7 @@ export class ChatController {
     const session = this.snapshot.sessions.find(
       (item) => item.id === this.snapshot.activeId,
     )!;
-    if (session.run || session.paypalRun || !text.trim()) return false;
+    if (session.run || session.buyerRun || !text.trim()) return false;
     const status = this.online ? authorize() : DEMO_AUTH.OFFLINE;
     if (status !== DEMO_AUTH.APPROVED) {
       this.updateActive((item) => ({
@@ -204,19 +205,18 @@ export class ChatController {
     }));
     return true;
   }
-  // Records display state only. The PayPal coordinator retains all payment guards.
-  startPaypal(
+  startBuyer(
     prompt: string,
     model: ChatModel,
     id: string,
     paymentSessionId?: string,
-    method: PaymentMethod = PAYMENT_METHOD.PAYPAL,
+    method: PaymentMethod = PAYMENT_METHOD.USDC,
   ) {
     if (this.restoring) return null;
     const session = this.snapshot.sessions.find(
       (item) => item.id === this.snapshot.activeId,
     )!;
-    if (session.run || session.paypalRun || !prompt.trim()) return null;
+    if (session.run || session.buyerRun || !prompt.trim()) return null;
     this.updateActive((item) => ({
       ...item,
       title: item.messages.length
@@ -225,7 +225,7 @@ export class ChatController {
       draft: '',
       notice: '',
       blocked: null,
-      paypalRun: { id, prompt, draftRevision: item.draftRevision },
+      buyerRun: { id, prompt, draftRevision: item.draftRevision },
       messages: [
         ...item.messages,
         {
@@ -255,7 +255,7 @@ export class ChatController {
     }));
     return session.id;
   }
-  completePaypal(
+  completeBuyer(
     sessionId: string,
     id: string,
     text: string,
@@ -263,9 +263,9 @@ export class ChatController {
     observations?: unknown,
   ) {
     const metrics = parseResponseMetrics(observations);
-    this.updatePaypal(sessionId, id, (session) => ({
+    this.updateBuyer(sessionId, id, (session) => ({
       ...session,
-      paypalRun: null,
+      buyerRun: null,
       messages: session.messages.map((message) =>
         message.id === `${id}-assistant`
           ? {
@@ -282,11 +282,10 @@ export class ChatController {
   }
   appendBuyer(sessionId: string, id: string, text: string) {
     if (!text) return;
-    this.updatePaypal(sessionId, id, (session) => ({
+    this.updateBuyer(sessionId, id, (session) => ({
       ...session,
       messages: session.messages.map((message) =>
-        message.id === `${id}-assistant` &&
-        message.paymentMethod === PAYMENT_METHOD.USDC
+        message.id === `${id}-assistant`
           ? {
               ...message,
               text: message.text + text,
@@ -303,33 +302,29 @@ export class ChatController {
     }));
   }
   stopBuyer(sessionId: string, id: string) {
-    this.updatePaypal(sessionId, id, (session) =>
-      session.messages.at(-1)?.paymentMethod !== PAYMENT_METHOD.USDC
-        ? session
-        : {
-            ...session,
-            draft: restoredPaidDraft(session),
-            paypalRun: null,
-            messages: session.messages.map((message) =>
-              message.id === `${id}-assistant`
-                ? {
-                    ...message,
-                    state: MESSAGE_STATE.STOPPED,
-                    failureReason: CHAT_FAILURE.INTERRUPTED,
-                    ...endActivity(message, this.activityClock),
-                  }
-                : message,
-            ),
-          },
-    );
+    this.updateBuyer(sessionId, id, (session) => ({
+      ...session,
+      draft: restoredPaidDraft(session),
+      buyerRun: null,
+      messages: session.messages.map((message) =>
+        message.id === `${id}-assistant`
+          ? {
+              ...message,
+              state: MESSAGE_STATE.STOPPED,
+              failureReason: CHAT_FAILURE.INTERRUPTED,
+              ...endActivity(message, this.activityClock),
+            }
+          : message,
+      ),
+    }));
   }
-  failPaypal(
+  failBuyer(
     sessionId: string,
     id: string,
     notice: string,
     failureReason?: ChatFailureReason,
   ) {
-    this.updatePaypal(
+    this.updateBuyer(
       sessionId,
       id,
       (session) =>
@@ -337,7 +332,7 @@ export class ChatController {
       true,
     );
   }
-  private updatePaypal(
+  private updateBuyer(
     sessionId: string,
     id: string,
     update: (session: ChatSession) => ChatSession,
@@ -347,7 +342,7 @@ export class ChatController {
       ...this.snapshot,
       sessions: this.snapshot.sessions.map((session) =>
         session.id === sessionId &&
-        (includeStopped || session.paypalRun?.id === id)
+        (includeStopped || session.buyerRun?.id === id)
           ? update(session)
           : session,
       ),

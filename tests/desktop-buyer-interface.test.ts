@@ -5,12 +5,8 @@ import { test } from 'node:test';
 
 const buyerScreens = [
   'apps/desktop/src/desktop-app.tsx',
-  'apps/desktop/src/ui/PaypalSessionPanel.tsx',
-  'apps/desktop/src/ui/PaypalAgentConnection.tsx',
-  'apps/desktop/src/ui/PaypalAgentSetup.tsx',
   'apps/desktop/src/ui/Connections.tsx',
   'apps/desktop/src/ui/Chat.tsx',
-  'apps/desktop/src/ui/ChatPaymentSelector.tsx',
   'apps/desktop/src/ui/SpendingHistory.tsx',
 ];
 
@@ -25,17 +21,6 @@ void test('buyer screens keep content visible without accordions', async () => {
         screen,
       );
     }
-  }
-});
-
-void test('session explanations do not substitute current defaults for restored terms', async () => {
-  for (const screen of [
-    'apps/desktop/src/ui/Chat.tsx',
-    'apps/desktop/src/ui/PaypalSessionPanel.tsx',
-    'apps/desktop/src/ui/PaypalAgentConnection.tsx',
-  ]) {
-    const source = await readFile(screen, 'utf8');
-    assert.equal(source.includes('PAYPAL_SANDBOX.'), false, screen);
   }
 });
 
@@ -64,22 +49,10 @@ void test('the model picker alone shows the approved chat selector caret', async
     picker,
     /<CaretDown\s+size=\{12\}\s+weight="bold"\s+className="preview-trigger-caret"/,
   );
-  for (const screen of [
-    'apps/desktop/src/ui/ChatTools.tsx',
-    'apps/desktop/src/ui/ChatPaymentSelector.tsx',
-  ]) {
+  for (const screen of ['apps/desktop/src/ui/ChatTools.tsx']) {
     const source = await readFile(screen, 'utf8');
     assert.doesNotMatch(source, /CaretDown/, screen);
   }
-});
-
-void test('the agents screen cannot create a PayPal connection while USDC is selected', async () => {
-  const source = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
-  assert.match(
-    source,
-    /<PaypalAgentConnection\s+onlyConnected=\{paymentMethod !== PAYMENT_METHOD\.PAYPAL\}/,
-  );
-  assert.match(source, /onPayments=\{reviewPaypalPayments\}/);
 });
 
 void test('every searchable desktop menu shows an empty state when nothing matches', async () => {
@@ -254,8 +227,8 @@ void test('usage remains accessible after a send error and payment links select 
   assert.doesNotMatch(sessions, /!x402.state.error/);
   assert.match(sessions, /X402_ACTION.STATUS/);
   const payments = await readFile(ui + 'Payments.tsx', 'utf8');
-  assert.match(payments, /setTab\('activity'\);\s*props.onActivity/);
-  assert.match(payments, /manage=\{\(\) => openUsdc\(props.onConnections\)\}/);
+  assert.match(payments, /\{tab === 'activity' && props\.usage\}/);
+  assert.match(payments, /manage=\{props\.onConnections\}/);
 });
 
 void test('both payment wallet views use the same payer-scoped observation', async () => {

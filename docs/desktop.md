@@ -16,7 +16,7 @@ until then they are unsigned.
 
 | Screen           | What it does                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------ |
-| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
+| Chat             | Saved conversations and drafts; the composer picks model, thinking and tools                     |
 | Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
@@ -48,14 +48,11 @@ resident utility process with the loopback-only Iroh binder and
 and no operational configuration or wallet; the sidebar's system status reads
 its fixed, sanitized states.
 
-Real inference needs the local buyer ([Chat with x402](#chat-with-x402)) or a
-[PayPal Sandbox session](paypal-sandbox.md).
+Real inference needs the local buyer ([Chat with x402](#chat-with-x402)).
 
 ## Chat with x402
 
-Chat has two independent payment methods: a local x402 buyer and the opt-in
-[PayPal Sandbox session](paypal-sandbox.md). Switching method keeps the
-conversation and draft and never starts a payment.
+Chat pays through the local x402 buyer.
 
 ### The local buyer
 
@@ -163,11 +160,11 @@ mint is labelled USDC; other assets show atomic units.
 ## Local history
 
 Conversations and drafts are saved privately in the persistent desktop profile,
-with model and payment labels and opaque PayPal or x402 session links. Failed
-turns can record a fixed reason such as an unresolved API key reservation or a
-seller refusal. The archive omits remote error text. Credentials and signed
-payment payloads are excluded. Storage is local, not synchronized, and
-conversation content is not encrypted.
+with model and payment labels and opaque x402 session links. Failed turns can
+record a fixed reason such as an unresolved API key reservation or a seller
+refusal. The archive omits remote error text. Credentials and signed payment
+payloads are excluded. Storage is local, not synchronized, and conversation
+content is not encrypted.
 
 - Restoring history never resumes inference, acknowledges a response or
   authorizes spending. An incomplete response reopens as interrupted. The turn
@@ -186,15 +183,16 @@ conversation content is not encrypted.
   evidence. When the original session is unavailable, review the payment history
   in Payments.
 - A verified channel refusal links to Payments for channel status or to Models
-  for changed seller terms or a replacement. A PayPal question rejected by local
-  prompt validation can be edited from its turn.
+  for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
   file. Reopen it with the newer desktop version to recover the conversations.
+- A readable archive from before a payment method was removed is cleaned on
+  load: messages using the removed method are filtered out and the sanitized
+  archive replaces the file.
 - x402 history holds verified references and amounts, or an explicit free result
   with no hash. Uncertain values never appear as confirmed spending or available
   balance.
-- PayPal's session history is separate from its financial journal.
 - Local dates are when this device observed a record, not the chain's block
   time.
 
@@ -224,7 +222,6 @@ The renderer has no network access. The host process makes these contacts:
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                             | The buyer's payment and identity checks                                                                  |                                                                        |
 | Solana devnet explorer                        | Only when you open a payment reference                                                                   |                                                                        |
-| PayPal Sandbox                                | Only during a PayPal Sandbox session                                                                     |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is

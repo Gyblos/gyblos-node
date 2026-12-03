@@ -33,12 +33,6 @@ export const DESKTOP_ACTIVITY_FILES = {
   state: 'desktop-activity-v1.json',
   lock: 'desktop-activity-v1.lock',
 } as const;
-export function desktopActivityPaths(sandboxDirectory: string) {
-  return {
-    state: join(sandboxDirectory, DESKTOP_ACTIVITY_FILES.state),
-    lock: join(sandboxDirectory, DESKTOP_ACTIVITY_FILES.lock),
-  };
-}
 
 export const DESKTOP_CHAT_FILES = {
   directory: 'conversations',

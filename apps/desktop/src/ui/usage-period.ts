@@ -10,7 +10,7 @@ export const USAGE_PERIOD = {
 } as const;
 
 export type UsagePeriod = (typeof USAGE_PERIOD)[keyof typeof USAGE_PERIOD];
-export type UsageSource = 'Chat' | 'API';
+export type UsageSource = 'Chat';
 export type UsageEvent = {
   id: string;
   title: string;
