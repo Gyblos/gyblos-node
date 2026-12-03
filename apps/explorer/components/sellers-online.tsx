@@ -1,5 +1,6 @@
 import { SELLERS_ONLINE } from '../lib/constants';
 import { getSellersOnlineHistory } from '../lib/network-history';
+import { requestNetwork } from '../lib/request-network';
 import { requestNow } from '../lib/request-now';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { SellersOnlineChart } from './sellers-online-chart';
@@ -11,7 +12,12 @@ const HELP =
 
 export async function SellersOnlineHistory() {
   const { format } = await requestTimeZone();
-  const history = await getSellersOnlineHistory(requestNow(), format.zone);
+  const { network } = await requestNetwork();
+  const history = await getSellersOnlineHistory(
+    requestNow(),
+    format.zone,
+    network,
+  );
   if (history.error)
     return <Unavailable title={TITLE} anchors={[SELLERS_ONLINE.anchor]} />;
   return (

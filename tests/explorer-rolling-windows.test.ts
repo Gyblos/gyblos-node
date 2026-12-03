@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { queryHref, readQuery } from '@gyblos/explorer/paging';
 import * as range from '@gyblos/explorer/range';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
@@ -135,7 +136,12 @@ void test('a request received today shows in the last 24 hours', async () => {
   }) as typeof fetch;
   const window = range.rollingWindow(1, now, SANTIAGO);
   const slots = range.windowSlots(window, SANTIAGO, now);
-  const network = await collector.getWindowNetwork(window, slots);
+  const network = await collector.getWindowNetwork(
+    window,
+    slots,
+    true,
+    NETWORKS.devnet,
+  );
   assert.ok(network);
   const today = network.days.find((row) => row.day === '2026-11-28 02:00');
   assert.equal(today?.free?.requests.headline, 1);
