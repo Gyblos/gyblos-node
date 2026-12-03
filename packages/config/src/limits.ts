@@ -151,11 +151,6 @@ export const INFERENCE_REQUEST_LIMITS = {
   maxPromptCharacters: 4000,
 } as const;
 
-export const SANDBOX_AGENT_LIMITS = {
-  contextTokens: 16384,
-  maxOutputTokens: 512,
-} as const;
-
 // A free answer's longest length in tokens: a seller's offer default, and the most any offer or buyer
 // may set. Free output text is at most 256 KiB; a token is at least a byte, and answers average several.
 export const FREE_OUTPUT_TOKENS = {

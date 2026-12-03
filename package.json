@@ -87,7 +87,6 @@
     "@gyblos/metrics-collector": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/node-app": "workspace:*",
-    "@gyblos/payments-paypal": "workspace:*",
     "@gyblos/payments-upto": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/model-verifier": "workspace:*",
