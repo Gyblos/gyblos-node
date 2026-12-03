@@ -5,6 +5,7 @@ import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import {
   BUYER_KEY_CODES,
   type BuyerApiKeySummary,
+  type BuyerKeyCode,
 } from '@gyblos/protocol/buyer-api-keys';
 import {
   BUYER_KEY_SELF,
@@ -24,7 +25,7 @@ function reply(response: ServerResponse, status: number, data: unknown) {
     })
     .end(JSON.stringify(data));
 }
-function refusal(response: ServerResponse, status: number, code: string) {
+function refusal(response: ServerResponse, status: number, code: BuyerKeyCode) {
   reply(response, status, { error: { code } });
 }
 export async function handleBuyerKeySelf(

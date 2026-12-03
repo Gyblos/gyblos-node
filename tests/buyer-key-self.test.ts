@@ -9,7 +9,7 @@ import {
   BUYER_KEY_SELF,
   parseBuyerKeySelfRead,
 } from '@gyblos/protocol/buyer-key-self';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 import vector from '@gyblos/protocol/vectors/buyer-key-self-v1.json' with { type: 'json' };
 
 const scope = {
@@ -51,7 +51,7 @@ void test('GET /v1/key returns only the caller key usage with cache-control no-s
     async () => ({
       text: 'unused',
       usage: { inputTokens: 1, outputTokens: 1 },
-      finishReason: 'stop',
+      finishReason: ENGINE_DONE_REASONS.STOP,
     }),
     {
       selection: {
