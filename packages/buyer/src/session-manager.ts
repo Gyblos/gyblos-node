@@ -31,7 +31,6 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import {
-  observeChannelAt,
   paidChannelEligibility,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
@@ -52,11 +51,12 @@ import {
   sessionMeter,
   type BuyerStartupOptions,
 } from './session-requirements';
+import * as retiring from './session-retirement';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Options = BuyerStartupOptions;
 type Winner = Awaited<ReturnType<typeof selectWinner>>;
-export interface SessionState {
+export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<
@@ -206,8 +206,7 @@ function pickerChannel(
   state: SessionState,
 ) {
   const config = context.prepared.config;
-  const observe =
-    options.observeChannel ?? observeChannelAt(context.role.rpcUrl);
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
@@ -246,8 +245,7 @@ function checkSelectedChannel(
   state: SessionState,
 ) {
   const { config } = context.prepared;
-  const observe =
-    options.observeChannel ?? observeChannelAt(context.role.rpcUrl);
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -350,7 +348,7 @@ export function makeManager(
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
-    checkReusableChannel: checkChannel,
+    ...retiring.channels(state, checkChannel),
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
@@ -374,7 +372,7 @@ export function makeManager(
   );
   return {
     ...manager,
-    checkChannel,
+    checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
     confirmKeyCharge: keyProof(
       context,

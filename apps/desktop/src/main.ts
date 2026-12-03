@@ -1,5 +1,3 @@
-// Hosts the local protected wallet and an opt-in PayPal Sandbox inference service.
-// The renderer receives public metadata only; smoke never creates a wallet or PayPal service.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +8,6 @@ import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
 import { registerDesktopNode } from './node-host';
-import { createDesktopQuitCoordinator } from './paypal-close-guard';
-import { registerDesktopPaypal } from './paypal-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { cleanupDesktopSession } from './session-cleanup';
@@ -22,7 +18,11 @@ import { BRAND_COLORS } from './theme';
 import { registerDesktopUpdate } from './update-host';
 import { WALLET } from './wallet/constants';
 import { registerDesktopWallet } from './wallet/host';
-import { focusExistingWindow, prepareWalletProfile } from './wallet/lifecycle';
+import {
+  focusExistingWindow,
+  prepareWalletProfile,
+  waitForWalletBeforeQuit,
+} from './wallet/lifecycle';
 import { windowChrome } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
@@ -101,7 +101,6 @@ async function loadDesktopWindows(
 type DesktopServices = {
   wallet: ReturnType<typeof registerDesktopWallet> | undefined;
   node: ReturnType<typeof registerDesktopNode> | null;
-  paypal: ReturnType<typeof registerDesktopPaypal> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
 };
@@ -109,7 +108,6 @@ function createDesktopServices(): DesktopServices {
   return {
     wallet: undefined,
     node: null,
-    paypal: null,
     chats: null,
     x402: null,
   };
@@ -132,7 +130,6 @@ function installDesktopServices(
   if (!smoke) {
     const resolveOffer = registerNetworkCatalog(window, signal);
     registerDesktopUpdate(window, signal);
-    services.paypal = registerDesktopPaypal(window);
     services.chats = registerChatArchive(window, app.getPath('userData'));
     services.x402 = registerDesktopX402(
       window,
@@ -152,15 +149,13 @@ function registerDesktopQuit(
 ) {
   app.on(
     'before-quit',
-    createDesktopQuitCoordinator(
-      (event) => services().paypal?.guard(event) ?? false,
+    waitForWalletBeforeQuit(
       async () => {
         controller.abort();
-        const { wallet, node, paypal, chats, x402 } = services();
+        const { wallet, node, chats, x402 } = services();
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),
-          paypal?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
         ]);

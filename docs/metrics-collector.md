@@ -1,7 +1,9 @@
 # Metrics collector Worker
 
 `apps/metrics-collector` (`@gyblos/metrics-collector`) is the metrics collector:
-a Cloudflare Worker at `https://collector.gyblos.com`, built with Hono and D1.
+a Cloudflare Worker built with Hono and D1, deployed once per Solana network
+([networks](#networks)): `https://collector.gyblos.com` for devnet and
+`https://collector-mainnet.gyblos.com` for mainnet.
 
 - **What it receives.** Release builds of the seller node, the buyer CLI and the
   desktop app upload their signed receipts and content-free telemetry
@@ -19,6 +21,35 @@ Every verification goes through `@gyblos/protocol`
 (`classifyPublicReceipt`); the app keeps no copy of the signing or receipt
 rules. The local receipt receiver for private testing is a different app
 (`apps/receipt-collector`); see [receipts.md](receipts.md).
+
+## Networks
+
+Each deployment serves one Solana network, named by the `COLLECTOR_NETWORK`
+Worker variable: `devnet` or `mainnet` (`SOLANA_NETWORKS` in `@gyblos/config`).
+Without the variable the deployment serves devnet. The network picks its entry
+of `COLLECTOR_CHAINS` in `apps/metrics-collector/src/constants.ts` (selected by
+`src/network.ts`): the network's chain facts from `SOLANA_CHAINS` in
+`@gyblos/config` (a test keeps them equal), namely the CAIP-2 id, the genesis
+hash every RPC endpoint must answer, the public RPC, the USDC mint amounts
+count, the channel program and the Gyblos fee treasury, plus the program's own
+treasury. Any other value fails closed: every route answers
+`503 COLLECTOR_UNAVAILABLE`, and the scheduled run does nothing else. The Worker
+logs `COLLECTOR_NETWORK_INVALID` (never the value) when it sets up the app for
+its first request and on each scheduled run.
+
+| Deployment | Worker                     | D1 database                | Host                           |
+| ---------- | -------------------------- | -------------------------- | ------------------------------ |
+| devnet     | `gyblos-collector`         | `gyblos-collector`         | `collector.gyblos.com`         |
+| mainnet    | `gyblos-collector-mainnet` | `gyblos-collector-mainnet` | `collector-mainnet.gyblos.com` |
+
+The mainnet deployment is the `mainnet` environment of
+`apps/metrics-collector/wrangler.jsonc` (`wrangler deploy --env mainnet`). Both
+deployments run the same code and the same migrations, each in its own database,
+with their own rate limiters, secrets and Cron Trigger. Raw rows and aggregates
+of one network are never in the other's database, so the stats API of each host
+answers for its network only: an upload with a paid receipt priced in another
+network or asset than the deployment's CAIP-2 id and USDC mint is refused with
+`UPLOAD_POLICY`, and the chain index reads the deployment's network only.
 
 ## Endpoints
 
@@ -99,7 +130,7 @@ Errors are `{ "error": "<CODE>" }` with a static code; input is never echoed.
 | 400    | `INVALID_UPLOAD`           | Not JSON content, invalid UTF-8 or JSON, nesting deeper than 32, a malformed envelope, or an implausible receipt (see [Order of checks](#order-of-checks)). |
 | 400    | `UNSUPPORTED_VERSION`      | An unknown envelope or receipt version.                                                                                                                     |
 | 400    | `INVALID_SIGNATURE`        | The envelope signature or a receipt's node signature does not verify.                                                                                       |
-| 400    | `UPLOAD_POLICY`            | The uploader is not party to a receipt, or an offer is below the signed amount.                                                                             |
+| 400    | `UPLOAD_POLICY`            | The uploader is not party to a receipt, an offer is below the signed amount, or a paid receipt is priced in another network or asset than the deployment's. |
 | 400    | `INCONSISTENT_DISPUTE`     | A buyer's disputed fields contradict its own observations.                                                                                                  |
 | 404    | `NOT_FOUND`                | Unknown route.                                                                                                                                              |
 | 409    | `STALE_UPLOAD`             | `sentAt` is more than 10 minutes from the collector's clock. The body adds `serverTime`.                                                                    |
@@ -158,9 +189,15 @@ before it is uploaded.
 
 **When it uploads:**
 
-- Every release build uploads to `https://collector.gyblos.com/v1`. That covers
-  CLI builds with `GYBLOS_VERSION` and the packaged desktop app, which passes
-  its version to the buyer it runs.
+- Every release build uploads to its network's collector, `COLLECTOR_URLS` in
+  `@gyblos/config/collector`: `https://collector.gyblos.com/v1` for devnet and
+  `https://collector-mainnet.gyblos.com/v1` for mainnet. Each role passes the
+  CAIP-2 network it is configured for (the buyer's comes from its selection
+  config), and `uploadNetwork` in
+  `packages/node/src/receipt-uploader-startup.ts` maps it; a network that is not
+  a known Solana network uploads nothing, unless `GYBLOS_COLLECTOR_URL` is set.
+  That covers CLI builds with `GYBLOS_VERSION` and the packaged desktop app,
+  which passes its version to the buyer it runs.
 - Receipts have no opt-out.
 - Observations are on by default. Set `GYBLOS_OBSERVATIONS=off` to stop sending
   them; the packaged desktop app passes this setting to its buyer.
@@ -619,12 +656,13 @@ earlier `start`.
 ### Chain stats
 
 `GET /v1/stats/chain` takes the same range and envelope, plus `network` (the
-CAIP-2 devnet id), `programId`, `mint` (devnet USDC) and `index`. The index
-reports its configured history start (`historyFloorMs`, epoch milliseconds),
-whether it finished reading back to that start (`backfillDone`), and when the
-index last moved (`updatedAt`). The index is `null` before its first run. Until
-`backfillDone`, older days may still be missing. `days` lists every day of the
-range with `program` and `gyblosClaimed`, each `null` without activity that day:
+CAIP-2 id of the deployment's network), `programId`, `mint` (that network's
+USDC) and `index`. The index reports its configured history start
+(`historyFloorMs`, epoch milliseconds), whether it finished reading back to that
+start (`backfillDone`), and when the index last moved (`updatedAt`). The index
+is `null` before its first run. Until `backfillDone`, older days may still be
+missing. `days` lists every day of the range with `program` and `gyblosClaimed`,
+each `null` without activity that day:
 
 - `program` (anyone's traffic, from the signature list only): `transactions`
   (successful and failed) and `failed`;
@@ -717,7 +755,7 @@ of `open`, `settle`, `top_up`, `settle_and_seal`, `request_close`, `seal`,
 fee payer, not a recipient of money) and `recipients` the owners of its split
 recipients as opened, in order (for Gyblos sessions the seller's payout address,
 then the fee treasury); `payee` is `null` and `recipients` empty when the open
-was not read. `amountAtomic` is devnet USDC as a decimal string:
+was not read. `amountAtomic` is the network's USDC as a decimal string:
 
 - `open` and `top_up`: the deposit added;
 - `settle` and `settle_and_seal`: the voucher's cumulative amount above the
@@ -738,27 +776,27 @@ The mint of a row is the channel's mint, or the instruction's own mint when the
 channel's open was never read (its mint is not recorded).
 
 `split` is set only on the transaction's first `distribute` or `reclaim`
-instruction in devnet USDC, and `null` on every other row. With `recipient`, it
-is set on the transaction's first such instruction among the channels that match
-the filter, still with the whole transaction's values, so a seller's payout
-keeps its breakdown when another channel's instruction comes first. It
-classifies the transaction's positive devnet USDC changes exactly as the daily
-aggregate's payout totals do (the two share the same SQL): `gyblosFees` (the
-Gyblos fee treasury), `programTreasury` (the program's own treasury: rounding
-remainders, or a recipient's share the program could not deliver; not a Gyblos
-fee), `refunded` (a payer of a channel the transaction names, or the payer a
-`distribute` or `reclaim` names itself) and `paidOut` (that channel's payee or a
-distribute recipient), as decimal strings; `channels`, how many USDC channels
-the transaction pays (with more than one, the split is the transaction's total,
-not one channel's); and `unclassified`, the USDC that left the channels' vaults
-to no party the transaction names. The aggregate accepts such a remainder (it
-only refuses parts that exceed the outflow), so the list shows it instead of
-hiding it; it is `0` when every unit is accounted for. Like the aggregate, a
-transaction whose parts exceed what left its channels' vaults (a transfer
-bundled with the payout), or that also pays a channel that is not Gyblos, gets
-no split.
+instruction in the network's USDC, and `null` on every other row. With
+`recipient`, it is set on the transaction's first such instruction among the
+channels that match the filter, still with the whole transaction's values, so a
+seller's payout keeps its breakdown when another channel's instruction comes
+first. It classifies the transaction's positive USDC changes exactly as the
+daily aggregate's payout totals do (the two share the same SQL): `gyblosFees`
+(the Gyblos fee treasury), `programTreasury` (the program's own treasury:
+rounding remainders, or a recipient's share the program could not deliver; not a
+Gyblos fee), `refunded` (a payer of a channel the transaction names, or the
+payer a `distribute` or `reclaim` names itself) and `paidOut` (that channel's
+payee or a distribute recipient), as decimal strings; `channels`, how many USDC
+channels the transaction pays (with more than one, the split is the
+transaction's total, not one channel's); and `unclassified`, the USDC that left
+the channels' vaults to no party the transaction names. The aggregate accepts
+such a remainder (it only refuses parts that exceed the outflow), so the list
+shows it instead of hiding it; it is `0` when every unit is accounted for. Like
+the aggregate, a transaction whose parts exceed what left its channels' vaults
+(a transfer bundled with the payout), or that also pays a channel that is not
+Gyblos, gets no split.
 
-`batched` is `true` on a devnet USDC `distribute` or `reclaim` that is not its
+`batched` is `true` on a USDC `distribute` or `reclaim` that is not its
 transaction's first such instruction (with `recipient`, the first among the
 matching channels): that transaction's split and amount are on its first paying
 row (a total over its channels, which may be another seller's channel), so this
@@ -770,8 +808,8 @@ transaction without a block time is listed but belongs to no day.
 
 `amountAtomic` is `null` when:
 
-- the row's mint is not devnet USDC, or is unknown because neither the channel's
-  open nor the instruction recorded one;
+- the row's mint is not the network's USDC, or is unknown because neither the
+  channel's open nor the instruction recorded one;
 - the kind is `request_close` or `seal`;
 - a settle carries no voucher, or its transaction has no block time;
 - a `distribute` or `reclaim` has no `split`: it is not the transaction's first
@@ -797,9 +835,10 @@ skipped.
 transactions a day, bursts of tens of thousands), so the index reads in full
 only what concerns Gyblos and spends as few RPC calls as possible:
 
-- It runs on the free public devnet RPC (`DEVNET_RPC_URL`), one call at a time
-  (no JSON-RPC batches, which are billed and limited per call anyway), at least
-  500 ms apart, at most 80 calls per run.
+- It runs on the network's free public RPC (`rpcUrl` in `COLLECTOR_CHAINS`; on
+  devnet `DEVNET_RPC_URL`), one call at a time (no JSON-RPC batches, which are
+  billed and limited per call anyway), at least 500 ms apart, at most 80 calls
+  per run.
 - Keyed RPCs are optional secrets, tried in order only when the endpoint before
   fails the run: `COLLECTOR_SOLANA_RPC_URL` (for example Helius, free tier),
   then `COLLECTOR_SOLANA_RPC_FALLBACK_URL` (for example Alchemy). Each is https
@@ -809,19 +848,21 @@ only what concerns Gyblos and spends as few RPC calls as possible:
   code), a server error (5xx) or a transport failure; an answer the index cannot
   read, or a transaction the RPC lists but cannot return yet, stops the run
   instead.
-- The index reads devnet only. A key set to a known provider's mainnet host is
-  read on that provider's devnet host with the same path and key
-  (`CHAIN_DEVNET_HOSTS`: Helius and Alchemy). Before an endpoint's first call
-  each run asks its genesis hash (`getGenesisHash`); an endpoint of another
-  network (`DEVNET_GENESIS` differs) is refused as a wrong network for the rest
-  of the run, never counted as a rate limit, and the run moves to the next
-  endpoint (on the last one it fails), so another network's signatures are never
-  stored. The check is one more request per endpoint and run, not counted in the
-  call budgets or the logged calls. A check that fails otherwise moves the run
-  on or stops it like any call, and is asked again next run.
+- The index reads the deployment's network only. On devnet, a key set to a known
+  provider's mainnet host is read on that provider's devnet host with the same
+  path and key (`CHAIN_DEVNET_HOSTS`: Helius and Alchemy); on mainnet keys are
+  used as set. Before an endpoint's first call each run asks its genesis hash
+  (`getGenesisHash`); an endpoint of another network (its genesis differs from
+  the network's `genesis` in `COLLECTOR_CHAINS`) is refused as a wrong network
+  for the rest of the run, never counted as a rate limit, and the run moves to
+  the next endpoint (on the last one it fails), so another network's signatures
+  are never stored. The check is one more request per endpoint and run, not
+  counted in the call budgets or the logged calls. A check that fails otherwise
+  moves the run on or stops it like any call, and is asked again next run.
 - The public devnet RPC answers Cloudflare Workers with HTTP 403 (measured
   2026-11-18), so in production each run spends one public call and moves to the
-  first key.
+  first key. The public mainnet RPC is not measured from Workers yet; the
+  mainnet deployment needs a keyed RPC.
 - Every run logs `COLLECTOR_CHAIN_INDEX_RUN` with the calls, refusals and
   wrong-network refusals of the public endpoint and of the keys together
   (`publicWrongNetwork`, `paidWrongNetwork`), whether it moved on and to which
@@ -841,7 +882,7 @@ storage or a limiter) and headers, and it spends the per-address upload budget
 `COLLECTOR_ADMIN_TOKEN` secret is set to at least 32 random characters (only the
 length is checked) and the request carries `Authorization: Bearer <token>`
 matching it (compared by SHA-256 digest in constant time); otherwise it is the
-same `404 NOT_FOUND` as an unknown path. It calls the public devnet RPC, then
+same `404 NOT_FOUND` as an unknown path. It calls the network's public RPC, then
 `COLLECTOR_SOLANA_RPC_URL`, then `COLLECTOR_SOLANA_RPC_FALLBACK_URL`, each even
 when an earlier one failed, with two requests each: the genesis check, then one
 page of the program's signature list (`before=<signature>` pages back; any other
@@ -1028,9 +1069,9 @@ activity that day has no row.
   `undecodable`: read transactions with a program instruction the decoder could
   not read (such a transaction is also in `transactions` when another of its
   instructions was read).
-- **Amounts** count channels in the devnet USDC mint only, as decimal strings.
-  `deposited`: open deposits plus top-ups. `settled`: each settle's signed
-  cumulative, capped at the channel's deposits, above the highest one the
+- **Amounts** count channels in the network's USDC mint only, as decimal
+  strings. `deposited`: open deposits plus top-ups. `settled`: each settle's
+  signed cumulative, capped at the channel's deposits, above the highest one the
   channel settled before it, in chain order (a channel address derives from its
   open slot, so it is never reopened): alternating vouchers never add twice, and
   a self-signed cumulative never settles money the channel never held.
@@ -1054,10 +1095,10 @@ activity that day has no row.
   so they are not counted.
 
 The explorer reads these aggregates through `GET /v1/stats/chain` (see
-[Chain stats](#chain-stats)). The collector reads devnet only, so it does not
-count the mainnet fee treasury (see
-[the network facts](configuration.md#network)), and nothing reconciles paid
-receipts against settled amounts: no node signs paid receipt v2.
+[Chain stats](#chain-stats)). Each deployment counts its own network's fee and
+program treasuries (see [the network facts](configuration.md#network)), and
+nothing reconciles paid receipts against settled amounts: no node signs paid
+receipt v2.
 
 ## Order of checks
 
@@ -1173,6 +1214,7 @@ Cloudflare counts it per location, so it is approximate.
 | Aggregation | `src/aggregate*.ts`, `src/sql-primitives.ts`                                                                                                                                                                                |
 | Stats reads | `src/stats-store.ts` (port), `src/stats-read*.ts`, `src/stats-window*-read.ts`, `src/stats-reader.ts` (both combined) and `src/stats-coverage.ts` (D1); `src/windows.ts` (hour-grid windows); `src/stats-chain-txs-read.ts` |
 | Chain index | `src/chain/`: the scheduled read (`indexer.ts`, `list.ts`, `follow.ts`), call budgets and fallback (`endpoints.ts`), the RPC client, decoding and writes; `src/schema-chain.ts`                                             |
+| Network     | `src/network.ts`: the `COLLECTOR_NETWORK` value to its `COLLECTOR_CHAINS` entry, or none (fail closed)                                                                                                                      |
 | Values      | `src/constants.ts`, `src/errors.ts`                                                                                                                                                                                         |
 
 ## Cost
@@ -1222,10 +1264,12 @@ worker running this version is deployed: an older worker would poll the
 re-enabled closed channels indefinitely, since their accounts are never read
 again. Recovery is at the mercy of endpoint retention — a ledger that has purged
 a victim's tail cannot return it. The resource names, bindings and Cron Trigger
-are in `apps/metrics-collector/wrangler.jsonc`. To check the deployed collector:
+are in `apps/metrics-collector/wrangler.jsonc`, the mainnet ones in its
+`mainnet` environment. To check the deployed collectors:
 
 ```sh
 curl -s https://collector.gyblos.com/v1/health
+curl -s https://collector-mainnet.gyblos.com/v1/health
 ```
 
 The output is similar to the following:

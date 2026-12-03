@@ -1,9 +1,14 @@
 # Recovery and reconciliation
 
 Stop the buyer and keep its original home. Run `pnpm buyer:withdraw:paid` with
-that home to recover reusable channels on devnet. The buyer signs the recovery
-transactions and pays their network fees. Exit code 2 means another step is
-needed. Wait for the reported delay before invoking the command again.
+that home to recover reusable channels on the network of the buyer's role:
+mainnet for a mainnet USDC buyer, devnet otherwise. The role's RPC must serve
+that network (checked by its genesis hash). The buyer signs the recovery
+transactions and pays their network fees. On mainnet the command first asks for
+confirmation in an interactive terminal; `--yes` skips the question, and without
+either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
+another step is needed. Wait for the reported delay before invoking the command
+again.
 
 ## Reusable batch recovery
 

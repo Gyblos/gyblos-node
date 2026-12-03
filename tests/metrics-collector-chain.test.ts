@@ -22,6 +22,7 @@ import {
 } from '@gyblos/metrics-collector/chain/rpc';
 import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   fakeChainRpc,
   plainTx,
@@ -46,12 +47,16 @@ const rowsOf = (
   database: ReturnType<typeof createCollectorD1>,
   query: string,
 ) => database.rows(query).map((row) => ({ ...row }));
-const signatureOf = (tx: unknown) => decodeTransaction(tx).signature;
+const signatureOf = (tx: unknown) =>
+  decodeTransaction(tx, DEVNET_CHAIN.channelProgram).signature;
 const lifecycle = () =>
   [RECLAIM, SETTLE, OPEN].map((tx) => ({ signature: signatureOf(tx), tx }));
 
 void test('real devnet transactions decode to the channel lifecycle', () => {
-  const [open] = decodeTransaction(OPEN).instructions;
+  const [open] = decodeTransaction(
+    OPEN,
+    DEVNET_CHAIN.channelProgram,
+  ).instructions;
   assert.deepEqual(
     [open!.kind, open!.channel, open!.payer, open!.amountAtomic, open!.salt],
     ['open', CHANNEL, PAYER, 10_000n, '3025764848692434101'],
@@ -60,7 +65,7 @@ void test('real devnet transactions decode to the channel lifecycle', () => {
     { owner: 'BJxYKSkMQmySQNNDSWcYNFdYWecGJpj7qnhtGc87Rga5', bps: 9709 },
     { owner: '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy', bps: 291 },
   ]);
-  const settle = decodeTransaction(SETTLE);
+  const settle = decodeTransaction(SETTLE, DEVNET_CHAIN.channelProgram);
   assert.deepEqual(
     settle.instructions.map((entry) => [entry.kind, entry.cumulativeAtomic]),
     [
@@ -78,10 +83,15 @@ void test('real devnet transactions decode to the channel lifecycle', () => {
     ],
   );
   assert.deepEqual(
-    decodeTransaction(RECLAIM).instructions.map((entry) => entry.kind),
+    decodeTransaction(RECLAIM, DEVNET_CHAIN.channelProgram).instructions.map(
+      (entry) => entry.kind,
+    ),
     ['reclaim'],
   );
-  const v1 = decodeTransaction(fixture('v1-settle'));
+  const v1 = decodeTransaction(
+    fixture('v1-settle'),
+    DEVNET_CHAIN.channelProgram,
+  );
   assert.deepEqual(
     v1.instructions.map((entry) => entry.kind),
     ['settle_and_seal', 'distribute'],
@@ -118,9 +128,10 @@ void test('a voucher counts only when adjacent, for its channel, and when the se
     accounts: ['Payee', CHANNEL, 'Sysvar'],
   });
   const cumulative = (instructions: unknown[]) =>
-    decodeTransaction(plainTx('sig', instructions)).instructions.map(
-      (entry) => entry.cumulativeAtomic,
-    );
+    decodeTransaction(
+      plainTx('sig', instructions),
+      DEVNET_CHAIN.channelProgram,
+    ).instructions.map((entry) => entry.cumulativeAtomic);
   assert.deepEqual(cumulative([ed25519, settle]), [777n]);
   assert.deepEqual(cumulative([ed25519, memo, settle]), [null]);
   assert.deepEqual(cumulative([ed25519, seal(1)]), [777n]);
@@ -138,12 +149,16 @@ void test('failed or unreadable program instructions never stop decoding', () =>
   };
   const failed = decodeTransaction(
     plainTx('failed', [garbage], { err: 'boom' }),
+    DEVNET_CHAIN.channelProgram,
   );
   assert.deepEqual(
     [failed.failed, failed.instructions.length, failed.undecodable],
     [true, 0, 0],
   );
-  const unreadable = decodeTransaction(plainTx('ok', [garbage]));
+  const unreadable = decodeTransaction(
+    plainTx('ok', [garbage]),
+    DEVNET_CHAIN.channelProgram,
+  );
   assert.deepEqual(
     [unreadable.failed, unreadable.instructions.length, unreadable.undecodable],
     [false, 0, 1],
@@ -179,7 +194,10 @@ void test('zeroed accounts are detected whatever the key source, including looku
       },
     },
   };
-  assert.deepEqual(decodeTransaction(tx).zeroedAccounts, ['lut-channel']);
+  assert.deepEqual(
+    decodeTransaction(tx, DEVNET_CHAIN.channelProgram).zeroedAccounts,
+    ['lut-channel'],
+  );
 });
 
 void test('a channel account is read only when the program owns it', () => {
@@ -190,35 +208,53 @@ void test('a channel account is read only when the program owns it', () => {
   view.setBigUint64(20, 145n, true);
   view.setBigUint64(28, 100n, true);
   const data = btoa(String.fromCharCode(...bytes));
-  assert.deepEqual(channelState({ owner: PROGRAM, data }), {
-    status: 'sealed',
-    depositAtomic: 10_000n,
-    settledAtomic: 145n,
-    payoutAtomic: 100n,
-  });
-  assert.equal(channelState({ owner: 'Other', data }).status, 'unknown');
+  assert.deepEqual(
+    channelState({ owner: PROGRAM, data }, DEVNET_CHAIN.channelProgram),
+    {
+      status: 'sealed',
+      depositAtomic: 10_000n,
+      settledAtomic: 145n,
+      payoutAtomic: 100n,
+    },
+  );
   assert.equal(
-    channelState({ owner: PROGRAM, data: btoa('short') }).status,
+    channelState({ owner: 'Other', data }, DEVNET_CHAIN.channelProgram).status,
     'unknown',
   );
-  assert.equal(channelState(null).status, 'closed');
+  assert.equal(
+    channelState(
+      { owner: PROGRAM, data: btoa('short') },
+      DEVNET_CHAIN.channelProgram,
+    ).status,
+    'unknown',
+  );
+  assert.equal(
+    channelState(null, DEVNET_CHAIN.channelProgram).status,
+    'closed',
+  );
 });
 
 void test('only an https (or loopback http) RPC URL without credentials is used', () => {
-  assert.equal(chainRpcUrl('https://rpc.example/'), 'https://rpc.example/');
+  assert.equal(
+    chainRpcUrl('https://rpc.example/', DEVNET_CHAIN),
+    'https://rpc.example/',
+  );
   // A known provider's mainnet host is read on its devnet host with the same path and key.
   assert.equal(
-    chainRpcUrl('https://mainnet.helius-rpc.com/?api-key=k1'),
+    chainRpcUrl('https://mainnet.helius-rpc.com/?api-key=k1', DEVNET_CHAIN),
     'https://devnet.helius-rpc.com/?api-key=k1',
   );
   assert.equal(
-    chainRpcUrl('https://solana-mainnet.g.alchemy.com/v2/k2'),
+    chainRpcUrl('https://solana-mainnet.g.alchemy.com/v2/k2', DEVNET_CHAIN),
     'https://solana-devnet.g.alchemy.com/v2/k2',
   );
-  assert.equal(chainRpcUrl('http://127.0.0.1:8899'), 'http://127.0.0.1:8899/');
+  assert.equal(
+    chainRpcUrl('http://127.0.0.1:8899', DEVNET_CHAIN),
+    'http://127.0.0.1:8899/',
+  );
   // Providers such as Helius carry the key in the query; the URL is never logged.
   assert.equal(
-    chainRpcUrl('https://devnet.helius-rpc.example/?api-key=k'),
+    chainRpcUrl('https://devnet.helius-rpc.example/?api-key=k', DEVNET_CHAIN),
     'https://devnet.helius-rpc.example/?api-key=k',
   );
   for (const bad of [
@@ -228,7 +264,7 @@ void test('only an https (or loopback http) RPC URL without credentials is used'
     'nope',
     42,
   ])
-    assert.equal(chainRpcUrl(bad), undefined, String(bad));
+    assert.equal(chainRpcUrl(bad, DEVNET_CHAIN), undefined, String(bad));
 });
 
 void test('the RPC client never follows a redirect, in a form Workers accepts', async () => {

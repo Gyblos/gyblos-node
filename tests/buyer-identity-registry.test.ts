@@ -25,8 +25,9 @@ import {
   IDENTITY_TRUST_SOURCES,
 } from '@gyblos/core/identity-policy';
 import { IDENTITY_RPC_LIMITS } from '@gyblos/identity/constants';
+import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import {
-  IDENTITY_RESOLUTION_SCOPE,
+  identityResolutionScope,
   readRegistryIdentity,
 } from '@gyblos/identity/resolution';
 import { BUYER_IDENTITY, IDENTITY_STATE } from '@gyblos/node/constants';
@@ -288,7 +289,7 @@ void test('buyer startup admits fresh identities after 64 historical floors and 
     }));
     const bytes = JSON.stringify({
       schemaVersion: IDENTITY_STATE.schemaVersion,
-      scope: IDENTITY_RESOLUTION_SCOPE,
+      scope: identityResolutionScope(DEVNET_IDENTITY_REGISTRY),
       rows,
     });
     // Canonical metadata is synthetic, and no payment or external RPC is possible in this fixture.

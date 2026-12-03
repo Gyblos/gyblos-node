@@ -6,6 +6,7 @@ import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 import type { NetworkStats } from '@gyblos/metrics-collector/stats';
 import type { NetworkWindowStats } from '@gyblos/metrics-collector/stats-window';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -44,7 +45,7 @@ void test('a network window sums the hourly receipt totals per side into the req
   for (const at of [5, 22, 25, 29].map((hours) => DAY_START + hours * HOUR))
     insertReceipt(database, { receivedAt: at });
   insertReceipt(database, { receivedAt: NOW - 10 * MINUTE, paid: true });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const start = NEXT_HOUR - 24 * HOUR;
   const santiagoMidnight = DAY_START + 27 * HOUR;
@@ -82,7 +83,7 @@ void test('a network window sums the hourly receipt totals per side into the req
 void test('a network window publishes only receipt totals: no buyers, sellers, models served, conflicts, observations, demand or breakdowns', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
 
   const answer = await get<Record<string, unknown>>(
@@ -120,7 +121,7 @@ void test('a network window publishes only receipt totals: no buyers, sellers, m
 void test('each bucket says whether it is unknown, final, pending or partial from the aggregation state of the days it overlaps', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, DAY_START + 26 * HOUR);
+  await runAggregation(database, DAY_START + 26 * HOUR, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const query = network(
     windowQuery(DAY_START - 24 * HOUR, NEXT_HOUR, [
@@ -162,7 +163,7 @@ void test('each bucket says whether it is unknown, final, pending or partial fro
 void test('an in-progress bucket is pending while a past day it spans is dirty or was counted before that day ended', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, DAY_START + 20 * HOUR);
+  await runAggregation(database, DAY_START + 20 * HOUR, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const state = async (start: number) =>
     (await get<NetworkWindowStats>(network(windowQuery(start, NEXT_HOUR)))).body
@@ -170,7 +171,7 @@ void test('an in-progress bucket is pending while a past day it spans is dirty o
 
   assert.equal(await state(DAY_START + 12 * HOUR), 'pending');
 
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.equal(await state(DAY_START + 12 * HOUR), 'partial');
   assert.equal(await state(DAY_START + 27 * HOUR), 'partial');
   database.raw
@@ -182,7 +183,7 @@ void test('an in-progress bucket is pending while a past day it spans is dirty o
 void test('a window from the epoch with range=all reads and covers only from the first captured day', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
 
   const answer = await get<NetworkWindowStats>(
@@ -223,7 +224,7 @@ void test('a UTC-day-aligned window answers the same per-side totals as the dail
     receivedAt: nextDay + 9 * HOUR,
   });
   const now = DAY_START + 50 * HOUR;
-  await runAggregation(database, now);
+  await runAggregation(database, now, DEVNET_CHAIN);
   const get = windowCollector(database, now);
   const nextDayText = new Date(nextDay).toISOString().slice(0, 10);
 
@@ -252,7 +253,7 @@ void test('a UTC-day-aligned window answers the same per-side totals as the dail
 void test('every network window answer is one batch over the hourly aggregate key', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + 25 * HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const before = database.log.length;
 
@@ -290,7 +291,7 @@ void test('every network window answer is one batch over the hourly aggregate ke
 void test('all time lifts the span limit, never the bucket cap', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const get = windowCollector(database, NOW);
   const longAgo = DAY_START - (AGGREGATES.maxRangeDays + 10) * 24 * HOUR;
 
