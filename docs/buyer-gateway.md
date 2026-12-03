@@ -962,6 +962,7 @@ writes a synthetic stream event, because it does not track event boundaries.
 | `PAID_BUYER_UNAUTHORIZED`           | 401                                               | A well-formed key the buyer does not know or has revoked; counts toward the address failure limit |
 | `BUYER_KEY_LIMIT_REACHED`           | 400                                               | Nothing was sent                                                                                  |
 | `BUYER_KEY_REVOKED`                 | 403                                               | The key was revoked after this request was admitted; nothing was sent                             |
+| `BUYER_KEY_EXPIRED`                 | 403                                               | The key reached its fixed expiry before reservation; nothing was sent                             |
 | `BUYER_KEY_NEEDS_REVIEW`            | 503 (Chat Completions, Messages), 400 (Responses) | `x-should-retry: false`; see below                                                                |
 | `FREE_BUYER_BUSY`                   | 429, `retry-after: 1`                             | The buyer's slots are also used by the owner's own clients                                        |
 | `PAID_BUYER_PAYER_LOCKED`           | As the buyer sends it                             | The desktop wallet is locked; the owner must unlock it                                            |
