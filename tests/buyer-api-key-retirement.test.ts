@@ -139,3 +139,42 @@ void test('legacy ledgers migrate revoked settled keys and inconsistent aggregat
     new RegExp(BUYER_KEY_CODES.REVIEW),
   );
 });
+
+void test('a ledger with an aggregate and a retirement-eligible key fails closed', async () => {
+  const mixed = storage(
+    JSON.stringify({
+      version: BUYER_API_KEYS.VERSION,
+      scope,
+      keys: [record('00000000-0000-4000-8000-000000000001', '100', '30', true)],
+      pending: [],
+      retired: {
+        count: 1,
+        limitAtomic: '100',
+        spentAtomic: '30',
+        settledAtomic: '30',
+        approvedAtomic: '0',
+      },
+    }),
+  );
+  await assert.rejects(
+    createBuyerApiKeys({ files: mixed, scope }),
+    new RegExp(BUYER_KEY_CODES.REVIEW),
+  );
+});
+
+void test('a retired key id is unauthorized consistently instead of reopening a tombstone', async () => {
+  const files = storage();
+  const keys = await createBuyerApiKeys({ files, scope });
+  const created = await keys.create('Retired synthetic', '100');
+  await keys.revoke(created.id);
+  assert.equal((await keys.snapshot()).keys.length, 0);
+  await assert.rejects(
+    keys.revoke(created.id),
+    new RegExp(BUYER_KEY_CODES.UNAUTHORIZED),
+  );
+  assert.throws(
+    () => keys.operation(created.id),
+    new RegExp(BUYER_KEY_CODES.UNAUTHORIZED),
+  );
+  await keys.close();
+});
