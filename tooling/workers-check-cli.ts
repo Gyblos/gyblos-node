@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKERS = [
-  { path: 'apps/metrics-collector', env: [] },
-  { path: 'apps/metrics-collector', env: ['--env', 'mainnet'] },
-  { path: 'apps/discovery-index', env: [] },
+  { dir: 'apps/metrics-collector', env: '' },
+  { dir: 'apps/metrics-collector', env: 'mainnet' },
+  { dir: 'apps/discovery-index', env: '' },
+  { dir: 'apps/discovery-index', env: 'mainnet' },
 ] as const;
 
 const CLOUDFLARE_CREDENTIALS = [
@@ -33,7 +34,7 @@ const out = mkdtempSync(join(tmpdir(), 'gyblos-workers-'));
 const noEnv = join(out, 'none.env');
 try {
   writeFileSync(noEnv, '');
-  for (const { path: worker, env } of WORKERS) {
+  for (const { dir, env } of WORKERS) {
     const run = spawnSync(
       process.execPath,
       [
@@ -41,13 +42,13 @@ try {
         'deploy',
         '--dry-run',
         '--outdir',
-        join(out, worker, ...env),
+        join(out, dir, env),
         '--env-file',
         noEnv,
-        ...env,
+        `--env=${env}`,
       ],
       {
-        cwd: join(ROOT, worker),
+        cwd: join(ROOT, dir),
         stdio: 'inherit',
         env: {
           ...withoutCloudflareCredentials(process.env),
@@ -61,7 +62,7 @@ try {
     );
     if (run.status !== 0) {
       console.error(
-        `${[worker, ...env].join(' ')}: the Worker does not bundle.`,
+        `${env ? `${dir} --env ${env}` : dir}: the Worker does not bundle.`,
       );
       process.exitCode = 1;
     }

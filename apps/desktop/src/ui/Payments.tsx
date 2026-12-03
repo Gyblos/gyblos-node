@@ -1,24 +1,15 @@
-// Composes wallet metadata and the guarded shared PayPal session. Navigation never starts a payment.
 import { useState, type ReactNode } from 'react';
 
-import {
-  managePaypal,
-  PAYMENT_METHOD,
-  type PaymentMethod,
-} from '../paypal-model';
+import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import type { ChatController } from './chat-controller';
-import { FormActions } from './Form';
 import { Modal } from './Modal';
-import { PaypalSummary, WalletOverview } from './PaymentMethods';
+import { WalletOverview } from './PaymentMethods';
 import { TabBar, type Tab } from './PaymentTabs';
-import { PaypalSessionPanel } from './PaypalSessionPanel';
 import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
 import { SpendingOverview } from './SpendingOverview';
-import { Button, PagePanel } from './UI';
-import type { ActivityView } from './useActivity';
+import { PagePanel } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
-import type { PaypalSessionView } from './usePaypalSession';
 import type { X402View } from './useX402';
 import { WalletDetails } from './WalletDetails';
 
@@ -28,13 +19,8 @@ type Props = {
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
-  session: PaypalSessionView;
-  activity: ActivityView;
-  managePaypal: boolean;
-  onManagePaypal(open: boolean): void;
   onChat(): void;
   onConnections(): void;
-  onActivity(id?: string): void;
   onBackup(): void;
   onAddFunds(): void;
   onPaymentMethod(method: PaymentMethod): boolean;
@@ -83,14 +69,6 @@ export function Payments(props: Props) {
                   onAddFunds={props.onAddFunds}
                   onDetails={() => setWalletOpen(true)}
                 />
-                <PaypalSummary
-                  session={props.session}
-                  onManage={() => {
-                    managePaypal(props.onPaymentMethod, () =>
-                      props.onManagePaypal(true),
-                    );
-                  }}
-                />
               </ul>
             </section>
           </>
@@ -100,15 +78,9 @@ export function Payments(props: Props) {
             buyer={props.x402}
             chat={props.chat}
             onChat={props.onOpenChat}
-            activity={props.activity}
-            onActivity={(id) => {
-              setTab('activity');
-              props.onActivity(id);
-            }}
           />
         )}
       </div>
-      <PaypalManagement {...props} />
       {walletOpen && (
         <PaymentWallet
           observation={observation}
@@ -117,34 +89,6 @@ export function Payments(props: Props) {
         />
       )}
     </PagePanel>
-  );
-}
-
-function PaypalManagement(props: Props) {
-  return (
-    <>
-      {props.managePaypal && (
-        <Modal title="PayPal session" close={() => props.onManagePaypal(false)}>
-          <PaypalSessionPanel
-            session={props.session}
-            onChat={() => {
-              props.onManagePaypal(false);
-              props.onChat();
-            }}
-          />
-          <FormActions align="start">
-            <Button
-              onClick={() => {
-                props.onManagePaypal(false);
-                props.onConnections();
-              }}
-            >
-              Connect a tool
-            </Button>
-          </FormActions>
-        </Modal>
-      )}
-    </>
   );
 }
 
