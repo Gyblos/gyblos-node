@@ -24,7 +24,14 @@ import {
   refreshedNetworks,
   requestedNetwork,
 } from '@gyblos/explorer/config';
-import { DISCOVERY, NETWORK, PAGES, RANGE } from '@gyblos/explorer/constants';
+import {
+  CHAIN_TXS,
+  DISCOVERY,
+  NETWORK,
+  PAGES,
+  PAGING,
+  RANGE,
+} from '@gyblos/explorer/constants';
 import {
   loadSnapshot,
   refreshDiscovery,
@@ -36,6 +43,7 @@ import {
   networkSwitchHref,
   readQuery,
 } from '@gyblos/explorer/paging';
+import { scheduled } from '@gyblos/explorer/scheduled';
 import { V2_PRICING } from '@gyblos/protocol/constants';
 
 import { fakeIndex, fakeKv } from './support/explorer-discovery';
@@ -263,4 +271,61 @@ void test('a network switch from a model or seller page keeps the range its list
     PAGES.transactions,
   );
   assert.equal(networkSwitchHref('/stats', models), null);
+});
+
+void test('a network switch drops the transaction cursor and table pages and keeps the range', () => {
+  const href = (path: string, query: Record<string, string>) =>
+    networkSwitchHref(path, new URLSearchParams(query));
+  assert.equal(
+    href(PAGES.transactions, {
+      [CHAIN_TXS.param]: 'cursor',
+      [PAGING.params.transactions]: '3',
+    }),
+    PAGES.transactions,
+  );
+  assert.equal(
+    href(PAGES.network, {
+      [RANGE.param]: '30',
+      [CHAIN_TXS.param]: 'cursor',
+      [PAGING.params.sellers]: '2',
+    }),
+    `${PAGES.network}?${RANGE.param}=30`,
+  );
+  assert.equal(href(PAGES.stats, { [RANGE.param]: '30' }), null);
+  assert.equal(href('/addresses/address', {}), null);
+});
+
+void test('the scheduled run refreshes mainnet only after the devnet run settles', async () => {
+  mock.method(console, 'error', () => undefined);
+  const { kv } = fakeKv();
+  fakeIndex({ models: { a: ['n1'] } });
+  const answer = globalThis.fetch;
+  const hosts: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  globalThis.fetch = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const requested = new URL(String(input)).host;
+    hosts.push(requested);
+    if (requested === host(NETWORKS.devnet.discoveryUrl)) await gate;
+    return answer(input, init);
+  }) as typeof fetch;
+  const runs: Promise<unknown>[] = [];
+  scheduled(
+    null,
+    { DISCOVERY: kv, [NETWORK.mainnetVariable]: NETWORK.mainnetOn },
+    { waitUntil: (run) => runs.push(run) },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([...new Set(hosts)], [host(NETWORKS.devnet.discoveryUrl)]);
+  release();
+  await Promise.all(runs);
+  assert.deepEqual(
+    [...new Set(hosts)],
+    [host(NETWORKS.devnet.discoveryUrl), host(NETWORKS.mainnet.discoveryUrl)],
+  );
 });
