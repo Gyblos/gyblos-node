@@ -1256,10 +1256,14 @@ gyblos buyer gateway status [--json]
   releases its lock. Each dispatch has one total backstop of about 29 minutes. A
   second stop signal forces the connections closed and can leave payments under
   review.
-- `status` reads the status file and asks the running edge's `/healthz`; it
-  prints `{"running":false}` or the port, the upstream port and whether the edge
-  is ready. `/healthz` answers without a key and reveals no version or
-  configuration. Stopping a gateway from another process is not supported:
+- `status` checks for a fresh update from the gateway instance in its private
+  state file. It reports the port, upstream port, readiness, draining state and
+  requests in flight. A legacy snapshot or a missing snapshot with a gateway
+  lock also indicates unknown activity. If updates stop, JSON status returns
+  `{"running":null}` and omits the count. Wait for a fresh count before
+  stopping. State writes are coalesced to one per second, so counts may lag.
+  During a drain the process still holds its lock. `/healthz` reveals no version
+  or configuration. Stopping a gateway from another process is not supported:
   Windows has no signal one process can send another to stop it gracefully.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
@@ -1273,6 +1277,13 @@ gyblos buyer gateway status [--json]
   (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.
   One home runs one gateway; the lock does not stop a second gateway with
   another home in front of the same buyer.
+
+Use `--client-address-mode forwarded` (default) when the front sets or appends
+the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
+sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6
+clients share limits within a /64. Status reports when the gateway has seen a
+request without a usable address. The gateway admits three concurrent inference
+calls, at most two per key. Each gateway maintains its limits in memory.
 
 Startup codes, each printed as `CODE: hint` on standard error:
 `GATEWAY_OPTIONS_INVALID`, `GATEWAY_STATE_UNAVAILABLE`,

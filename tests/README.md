@@ -246,3 +246,16 @@ uses the same conversation and key after the fixture republishes the model. The
 driver checks six generations, five paid approvals, two deposits including the
 initial one, and no remaining reservation. Finality and offer availability are
 controlled.
+
+### Buyer gateway
+
+`buyer-gateway-e2e.test.ts` runs the CLI as a child process on loopback with a
+temporary gateway home. `support/buyer-gateway-process.ts` owns the child and
+its cleanup. `support/buyer-gateway-upstream.ts` supplies synthetic paid, free
+and silent buyers, records received bytes in memory, and lets a test control
+when headers, chunks, completion or a socket reset reach the gateway.
+
+Run `node --import tsx --test tests/buyer-gateway*.test.ts` for the process,
+listener, CLI, admission and privacy cases. The streaming check waits for the
+client to receive the first chunk before allowing the buyer to finish. That
+ordering detects whole-response buffering without a machine-speed threshold.

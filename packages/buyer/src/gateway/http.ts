@@ -1,23 +1,27 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http';
+import { type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, LOCALHOST, UNITS } from '@gyblos/config';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import { verifiedGatewaySocket } from '../gateway-connect';
+import type { gatewayDiagnostics } from '../gateway-diagnostics';
 import { forwardGateway } from '../gateway-forward';
+import { gatewayAddress } from '../gateway-identity';
+import { gatewayDigest, gatewayLimits } from '../gateway-limits';
 import {
+  bodyCapacity,
   gatewayBody,
   gatewayCredential,
   gatewayRoute,
 } from '../gateway-request';
+import { GatewayServer } from '../gateway-server';
 import {
   GATEWAY_CODES,
   GATEWAY_HEADERS,
   GATEWAY_HEALTH,
+  GATEWAY_LIMITS,
   GATEWAY_STARTUP_CODES,
+  type GatewayAddressMode,
   type GatewayTiming,
 } from './constants';
 import { replyGatewayError } from './errors';
@@ -28,6 +32,11 @@ export interface GatewayListenerOptions {
   port: number;
   timing: GatewayTiming;
   upstreamPort: number;
+  addressMode: GatewayAddressMode;
+  diagnostics: ReturnType<typeof gatewayDiagnostics>;
+  unidentified: () => void;
+  verified: (ready: boolean) => void;
+  activity: (inFlight: number, stopping: boolean) => void;
 }
 
 const asksHealth = (request: IncomingMessage) =>
@@ -56,6 +65,35 @@ interface GatewayState {
   ready: boolean;
   verify: () => Promise<boolean>;
   forceStop: AbortController;
+  limits: ReturnType<typeof gatewayLimits>;
+}
+
+function initialRefusal(
+  path: string | undefined,
+  health: boolean,
+  request: IncomingMessage,
+  key: string | undefined,
+) {
+  if (!path && !health) return GATEWAY_CODES.NOT_FOUND;
+  if (request.headers.origin !== undefined)
+    return GATEWAY_CODES.BROWSER_REFUSED;
+  if (!key && !health) return GATEWAY_CODES.UNAUTHORIZED;
+  return undefined;
+}
+function rateDecision(
+  refusal: ReturnType<typeof initialRefusal>,
+  health: boolean,
+  rates: { unverified: () => number; verified: () => number },
+  keyRate?: () => number,
+) {
+  const wait = (
+    !refusal && !health && keyRate ? rates.verified : rates.unverified
+  )();
+  if (wait) return { code: GATEWAY_CODES.RATE_LIMITED, retry: wait };
+  const keyWait = !health && keyRate ? keyRate() : 0;
+  if (refusal) return { code: refusal };
+  if (keyWait) return { code: GATEWAY_CODES.RATE_LIMITED, retry: keyWait };
+  return undefined;
 }
 
 async function handle(
@@ -69,21 +107,82 @@ async function handle(
   const health = asksHealth(request);
   if (state.stopping)
     return replyGatewayError(response, GATEWAY_CODES.SHUTTING_DOWN, path);
-  if (!path && !health)
-    return replyGatewayError(response, GATEWAY_CODES.NOT_FOUND);
-  if (request.headers.origin !== undefined)
-    return replyGatewayError(response, GATEWAY_CODES.BROWSER_REFUSED, path);
-  if (!path) return replyHealth(request, response, state.ready);
-  const key = gatewayCredential(request);
-  if (!key)
-    return replyGatewayError(response, GATEWAY_CODES.UNAUTHORIZED, path);
-  const body = await gatewayBody(request, options.timing.requestMs, () => {
-    if (request.headers.expect?.toLowerCase() === '100-continue')
-      response.writeContinue();
-  });
-  if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
-  if (!state.ready)
-    return replyGatewayError(response, GATEWAY_CODES.UPSTREAM_UNVERIFIED, path);
+  const identity = gatewayAddress(request.headers, options.addressMode);
+  if (!identity && !health) options.unidentified();
+  const address = state.limits.address(identity);
+  if (address.retry !== undefined)
+    return replyGatewayError(
+      response,
+      GATEWAY_CODES.RATE_LIMITED,
+      path,
+      address.retry,
+    );
+  let releaseBody: (() => void) | undefined;
+  try {
+    const key = gatewayCredential(request);
+    const digest = key && gatewayDigest(key);
+    const refusal = rateDecision(
+      initialRefusal(path, health, request, key),
+      health,
+      address.rates,
+      digest ? state.limits.keyRate(digest) : undefined,
+    );
+    if (refusal)
+      return replyGatewayError(response, refusal.code, path, refusal.retry);
+    if (!path || !key || !digest)
+      return replyHealth(request, response, state.ready);
+    const capacity = bodyCapacity(request);
+    if (capacity > FREE_EXECUTION.requestBytes)
+      return replyGatewayError(response, GATEWAY_CODES.REQUEST_TOO_LARGE, path);
+    releaseBody = state.limits.reserveBody(capacity);
+    if (!releaseBody)
+      return replyGatewayError(response, GATEWAY_CODES.BUSY, path);
+    const body = await gatewayBody(request, options.timing.requestMs, () => {
+      if (request.headers.expect?.toLowerCase() === '100-continue')
+        response.writeContinue();
+    });
+    if (!Buffer.isBuffer(body)) return replyGatewayError(response, body, path);
+    const release = route?.inference
+      ? state.limits.admission(digest)
+      : undefined;
+    if (typeof release === 'string')
+      return replyGatewayError(response, release, path);
+    try {
+      if (!state.ready)
+        return replyGatewayError(
+          response,
+          GATEWAY_CODES.UPSTREAM_UNVERIFIED,
+          path,
+        );
+      await dispatch(
+        options,
+        state,
+        request,
+        response,
+        path,
+        key,
+        body,
+        (status) => state.limits.authenticate(address.identity, digest, status),
+      );
+    } finally {
+      release?.();
+    }
+  } finally {
+    releaseBody?.();
+    address.release();
+  }
+}
+
+async function dispatch(
+  options: GatewayListenerOptions,
+  state: GatewayState,
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+  key: string,
+  body: Buffer,
+  onStatus: (status: number) => void,
+) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   response.once('close', abort);
@@ -112,6 +211,7 @@ async function handle(
   }
   await forwardGateway({
     socket,
+    onStatus,
     port: options.upstreamPort,
     request,
     response,
@@ -122,10 +222,35 @@ async function handle(
   });
 }
 
+async function bindGateway(server: GatewayServer, port: number) {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      reject(
+        new BuyerGatewayStartupError(
+          error.code === 'EADDRINUSE'
+            ? GATEWAY_STARTUP_CODES.PORT_IN_USE
+            : GATEWAY_STARTUP_CODES.UNKNOWN,
+        ),
+      ),
+    );
+    server.listen(port, LOCALHOST, () => {
+      server.removeAllListeners('error');
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    server.close();
+    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
+  }
+  return address.port;
+}
+
 function gatewayState(options: GatewayListenerOptions) {
   let generation = 0;
   let applied = 0;
   const state: GatewayState = {
+    limits: gatewayLimits(),
     stopping: false,
     ready: true,
     async verify() {
@@ -137,7 +262,10 @@ function gatewayState(options: GatewayListenerOptions) {
       const verified = outcome === PROBE_OUTCOMES.VERIFIED;
       if (version >= applied) {
         applied = version;
+        if (state.ready && !verified)
+          options.diagnostics.lifecycle(GATEWAY_CODES.UPSTREAM_UNVERIFIED);
         state.ready = verified;
+        options.verified(verified);
       }
       return verified && state.ready;
     },
@@ -150,13 +278,18 @@ export async function listenGateway(options: GatewayListenerOptions) {
   const state = gatewayState(options);
   const pending = new Set<Promise<void>>();
   const onRequest = (request: IncomingMessage, response: ServerResponse) => {
+    options.diagnostics.observe(request, response);
     const work = handle(options, state, request, response).catch(() =>
       replyGatewayError(response, GATEWAY_CODES.INTERNAL),
     );
     pending.add(work);
-    void work.then(() => pending.delete(work));
+    options.activity(pending.size, state.stopping);
+    void work.then(() => {
+      pending.delete(work);
+      options.activity(pending.size, state.stopping);
+    });
   };
-  const server = createServer(
+  const server = new GatewayServer(
     {
       maxHeaderSize: options.timing.maxHeaderBytes,
       headersTimeout: options.timing.headersMs,
@@ -172,26 +305,10 @@ export async function listenGateway(options: GatewayListenerOptions) {
   server.maxHeadersCount = 0;
   server.on('checkContinue', onRequest);
   server.on('checkExpectation', onRequest);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', (error: NodeJS.ErrnoException) =>
-      reject(
-        new BuyerGatewayStartupError(
-          error.code === 'EADDRINUSE'
-            ? GATEWAY_STARTUP_CODES.PORT_IN_USE
-            : GATEWAY_STARTUP_CODES.UNKNOWN,
-        ),
-      ),
-    );
-    server.listen(options.port, LOCALHOST, () => {
-      server.removeAllListeners('error');
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    server.close();
-    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
-  }
+  server.transportReport = options.diagnostics.transport;
+  server.maxConnections = GATEWAY_LIMITS.connections;
+  const port = await bindGateway(server, options.port);
+  const stopExpiry = state.limits.startExpiry();
   let verifying = false;
   const check = setInterval(() => {
     if (verifying) return;
@@ -201,13 +318,14 @@ export async function listenGateway(options: GatewayListenerOptions) {
     });
   }, options.timing.verifyMs);
   return {
-    port: address.port,
+    port,
     force() {
       state.forceStop.abort();
       server.closeAllConnections();
     },
     async close() {
       state.stopping = true;
+      options.activity(pending.size, true);
       clearInterval(check);
       const closed = new Promise<void>((resolve) =>
         server.close(() => resolve()),
@@ -215,6 +333,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       await Promise.all(pending);
       server.closeAllConnections();
       await closed;
+      stopExpiry();
     },
   };
 }

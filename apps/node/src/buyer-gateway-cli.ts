@@ -1,6 +1,9 @@
+import { EventEmitter } from 'node:events';
+import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
 import {
+  GATEWAY_ADDRESS_MODES,
   GATEWAY_COMMANDS,
   GATEWAY_DEFAULTS,
   GATEWAY_SHARING_NOTICE,
@@ -13,9 +16,12 @@ import {
   startBuyerGateway,
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
+import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
 interface Output {
+  writableNeedDrain?: boolean;
   write(text: string): unknown;
 }
 export interface GatewayCliIo {
@@ -28,7 +34,7 @@ type Shutdown = (force: () => void) => {
   dispose(): void;
 };
 
-const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--json]
+const USAGE = `Usage: gyblos buyer gateway ${GATEWAY_COMMANDS.START} [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
        gyblos buyer gateway ${GATEWAY_COMMANDS.STATUS} [--json]
 `;
 
@@ -72,6 +78,7 @@ function parseFlags(args: readonly string[]) {
     args: [...args],
     options: {
       port: { type: 'string' },
+      'client-address-mode': { type: 'string' },
       'upstream-port': { type: 'string' },
       json: { type: 'boolean' },
     },
@@ -84,7 +91,15 @@ function parseFlags(args: readonly string[]) {
       throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
     return Number(text);
   };
+  const mode = values['client-address-mode'];
+  if (
+    mode !== undefined &&
+    mode !== GATEWAY_ADDRESS_MODES.FORWARDED &&
+    mode !== GATEWAY_ADDRESS_MODES.CLOUDFLARE
+  )
+    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.OPTIONS);
   return {
+    addressMode: mode,
     json: values.json === true,
     port: port(values.port),
     upstreamPort: port(values['upstream-port']),
@@ -96,14 +111,23 @@ async function start(
   io: GatewayCliIo,
   shutdown: Shutdown,
 ) {
+  const log = createDiagnosticLog(
+    buyerGatewayLayout(io.environment).diagnostics,
+  );
   let gateway: Awaited<ReturnType<typeof startBuyerGateway>>;
   try {
     gateway = await startBuyerGateway({
       environment: io.environment,
       port: flags.port,
+      addressMode: flags.addressMode,
+      diagnosticSink: log.write,
+      operatorLine: (line) => {
+        if (!io.err.writableNeedDrain) io.err.write(line + '\n');
+      },
       upstreamPort: flags.upstreamPort,
     });
   } catch (error) {
+    await log.close();
     return fail(io, flags.json, startupCode(error));
   }
   const stopping = shutdown(gateway.force);
@@ -124,6 +148,7 @@ async function start(
     return EXIT.failure;
   } finally {
     stopping.dispose();
+    await log.close();
   }
 }
 
@@ -135,10 +160,12 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
     return fail(io, flags.json, startupCode(error));
   }
   if (flags.json) io.out.write(`${JSON.stringify(current)}\n`);
+  else if (current.running === null)
+    io.out.write('Buyer gateway: activity unknown (private status is stale)\n');
   else if (!current.running) io.out.write('Buyer gateway: not running\n');
   else
     io.out.write(
-      `Buyer gateway: running on port ${current.port} (${current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}\n`,
+      `Buyer gateway: running on port ${current.port} (${current.draining ? 'draining' : current.ready ? 'ready' : 'upstream unavailable'}), upstream buyer port ${current.upstreamPort}${current.inFlight === undefined ? '' : ', in flight: ' + current.inFlight}${current.unidentified ? ' (requests with no usable client address)' : ''}\n`,
     );
   return EXIT.ok;
 }
@@ -148,6 +175,56 @@ export async function run(
   io: GatewayCliIo,
   shutdown: Shutdown = shutdownSignal,
 ): Promise<number> {
+  let failed = false;
+  let pending = 0;
+  let closed = false;
+  const disable = () => {
+    failed = true;
+  };
+  const stream = io.err;
+  const cleanup = () => {
+    if (closed && !pending && stream instanceof EventEmitter)
+      stream.off('error', disable);
+  };
+  if (stream instanceof EventEmitter) stream.on('error', disable);
+  const err: Output = {
+    get writableNeedDrain() {
+      return stream.writableNeedDrain;
+    },
+    write(text) {
+      if (failed) return;
+      try {
+        if (stream instanceof Writable) {
+          pending++;
+          try {
+            stream.write(text, (error) => {
+              if (error) disable();
+              pending--;
+              setImmediate(cleanup);
+            });
+          } catch {
+            pending--;
+            disable();
+          }
+        } else stream.write(text);
+      } catch {
+        disable();
+      }
+    },
+  };
+  try {
+    return await commandLine(args, { ...io, err }, shutdown);
+  } finally {
+    closed = true;
+    setImmediate(cleanup);
+  }
+}
+
+async function commandLine(
+  args: readonly string[],
+  io: GatewayCliIo,
+  shutdown: Shutdown,
+) {
   const [command, ...rest] = args;
   if (command === '--help' || command === '-h') {
     io.out.write(USAGE);
@@ -164,7 +241,11 @@ export async function run(
     return fail(io, rest.includes('--json'), GATEWAY_STARTUP_CODES.OPTIONS);
   }
   if (command === GATEWAY_COMMANDS.STATUS) {
-    if (flags.port !== undefined || flags.upstreamPort !== undefined)
+    if (
+      flags.port !== undefined ||
+      flags.upstreamPort !== undefined ||
+      flags.addressMode !== undefined
+    )
       return fail(io, flags.json, GATEWAY_STARTUP_CODES.OPTIONS);
     return status(flags, io);
   }

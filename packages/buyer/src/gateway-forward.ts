@@ -4,11 +4,17 @@ import type { Socket } from 'node:net';
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 
 import { FREE_BUYER, PAID_BUYER } from './constants';
-import { GATEWAY_CODES, type GatewayTiming } from './gateway/constants';
+import { gatewayEvent } from './gateway-diagnostics';
+import {
+  GATEWAY_DIAGNOSTICS as diag,
+  GATEWAY_CODES,
+  type GatewayTiming,
+} from './gateway/constants';
 import { replyGatewayError } from './gateway/errors';
 import { loopbackHost } from './gateway/upstream';
 
 export interface GatewayDispatch {
+  onStatus: (status: number) => void;
   socket: Socket;
   port: number;
   timing: GatewayTiming;
@@ -28,6 +34,34 @@ const responseHeaders = [
   'content-length',
 ] as const;
 
+function outgoingHeaders(
+  port: number,
+  key: string,
+  client: IncomingMessage,
+  size: number,
+) {
+  const headers: Record<string, string> = {
+    host: loopbackHost(port),
+    authorization: PAID_BUYER.authScheme + ' ' + key,
+  };
+  if (client.method === 'POST') {
+    if (client.headers['content-type'] !== undefined)
+      headers['content-type'] = client.headers['content-type'];
+    headers['content-length'] = String(size);
+  }
+  return headers;
+}
+
+function sendHeaders(response: ServerResponse, received: IncomingMessage) {
+  if (response.destroyed) return;
+  for (const name of responseHeaders) {
+    const value = received.headers[name];
+    if (value !== undefined) response.setHeader(name, value);
+  }
+  response.writeHead(received.statusCode ?? HTTP_STATUS.badGateway);
+  response.flushHeaders();
+}
+
 function downstreamWriter(response: ServerResponse, stallMs: number) {
   let paused: IncomingMessage | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -38,10 +72,15 @@ function downstreamWriter(response: ServerResponse, stallMs: number) {
     paused = undefined;
   }
   function stalled() {
+    gatewayEvent(response, diag.phases.transport, diag.codes.stall);
     response.destroy();
   }
   response.once('finish', resume);
-  response.once('close', resume);
+  response.once('close', () => {
+    if (!response.writableFinished)
+      gatewayEvent(response, diag.phases.transport, diag.codes.disconnect);
+    resume();
+  });
   return {
     write(source: IncomingMessage, chunk: Buffer) {
       if (response.destroyed || response.write(chunk)) return;
@@ -59,6 +98,7 @@ function downstreamWriter(response: ServerResponse, stallMs: number) {
 export function forwardGateway(options: GatewayDispatch) {
   const {
     socket,
+    onStatus,
     port,
     timing,
     request: client,
@@ -67,49 +107,52 @@ export function forwardGateway(options: GatewayDispatch) {
     key,
     body,
   } = options;
-  const headers: Record<string, string> = {
-    host: loopbackHost(port),
-    authorization: PAID_BUYER.authScheme + ' ' + key,
-  };
-  if (client.method === 'POST') {
-    if (client.headers['content-type'] !== undefined)
-      headers['content-type'] = client.headers['content-type'];
-    headers['content-length'] = String(body.length);
-  }
   const upstream = request({
     host: LOCALHOST,
     port,
     method: client.method,
     path,
-    headers,
+    headers: outgoingHeaders(port, key, client, body.length),
     createConnection: () => socket,
   });
   const completion = new Promise<void>((resolve) => {
     const downstream = downstreamWriter(response, timing.writeStallMs);
+    let expired = false;
     const backstop = setTimeout(() => {
+      expired = true;
       replyGatewayError(response, GATEWAY_CODES.UPSTREAM_TIMEOUT, path);
       upstream.destroy();
     }, timing.backstopMs);
-    upstream.once('error', () =>
-      replyGatewayError(response, GATEWAY_CODES.UPSTREAM_FAILED, path),
-    );
+    upstream.once('error', () => {
+      if (!expired)
+        replyGatewayError(response, GATEWAY_CODES.UPSTREAM_FAILED, path);
+    });
     upstream.once('close', () => {
       clearTimeout(backstop);
       downstream.upstreamClosed();
       resolve();
     });
     upstream.once('response', (received) => {
-      if (!response.destroyed) {
-        for (const name of responseHeaders) {
-          const value = received.headers[name];
-          if (value !== undefined) response.setHeader(name, value);
-        }
-        response.writeHead(received.statusCode ?? HTTP_STATUS.badGateway);
-        response.flushHeaders();
-      }
+      if (received.statusCode !== undefined) onStatus(received.statusCode);
+      sendHeaders(response, received);
       received.on('data', (chunk: Buffer) => downstream.write(received, chunk));
-      received.once('end', () => response.end());
-      received.once('error', () => response.destroy());
+      received.once('end', () => {
+        gatewayEvent(
+          response,
+          diag.phases.relay,
+          diag.codes.forwarded,
+          received.statusCode,
+        );
+        response.end();
+      });
+      received.once('error', () => {
+        gatewayEvent(
+          response,
+          diag.phases.relay,
+          GATEWAY_CODES.UPSTREAM_FAILED,
+        );
+        response.destroy();
+      });
     });
   });
   upstream.end(client.method === 'POST' ? body : undefined);

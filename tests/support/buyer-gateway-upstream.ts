@@ -58,9 +58,15 @@ export async function syntheticBuyer(
   options: { mode?: UpstreamMode; port?: number } = {},
 ) {
   const received: UpstreamRequest[] = [];
+  let started = 0;
   let mode: UpstreamMode = options.mode ?? UPSTREAM_MODES.PAID;
   let handler: UpstreamHandler = echo;
   const server = createServer((request, response) => {
+    if (
+      request.headers.authorization !== undefined ||
+      request.headers['x-api-key'] !== undefined
+    )
+      started++;
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.once('end', () => {
@@ -96,6 +102,9 @@ export async function syntheticBuyer(
   return {
     port,
     received,
+    get started() {
+      return started;
+    },
     forwarded: () => received.filter((item) => item.headers.authorization),
     setMode(next: UpstreamMode) {
       mode = next;

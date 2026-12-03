@@ -6,15 +6,21 @@ import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import {
   acquireProcessLock,
   ensurePrivateDirectory,
-  writePrivateFile,
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import {
+  gatewayDiagnostics,
+  type GatewayDiagnosticOptions,
+} from '../gateway-diagnostics';
+import { gatewayStateFile } from '../gateway-state';
+import {
+  GATEWAY_ADDRESS_MODES,
   GATEWAY_DEFAULTS,
+  GATEWAY_DIAGNOSTICS,
   GATEWAY_STARTUP_CODES,
-  GATEWAY_STATE,
   GATEWAY_TIMING,
+  type GatewayAddressMode,
   type GatewayTiming,
 } from './constants';
 import { listenGateway } from './http';
@@ -23,11 +29,12 @@ import { PROBE_OUTCOMES, probeWhileRefused } from './upstream';
 
 export { BuyerGatewayStartupError } from './startup-error';
 
-export interface BuyerGatewayOptions {
+export interface BuyerGatewayOptions extends GatewayDiagnosticOptions {
   environment: HomeEnvironment;
   port?: number;
   upstreamPort?: number;
   timing?: Partial<GatewayTiming>;
+  addressMode?: GatewayAddressMode;
 }
 
 const validPort = (value: unknown, allowEphemeral: boolean) =>
@@ -41,6 +48,8 @@ function gatewaySettings(options: BuyerGatewayOptions) {
   const upstreamPort = options.upstreamPort ?? GATEWAY_DEFAULTS.upstreamPort;
   const timing: GatewayTiming = { ...GATEWAY_TIMING, ...options.timing };
   if (
+    (options.addressMode !== undefined &&
+      !Object.values(GATEWAY_ADDRESS_MODES).includes(options.addressMode)) ||
     !validPort(port, true) ||
     !validPort(upstreamPort, false) ||
     !Object.values(timing).every(
@@ -70,75 +79,117 @@ export class BuyerGatewayCloseError extends Error {
   }
 }
 
+async function requireBuyer(settings: ReturnType<typeof gatewaySettings>) {
+  const probe = await probeWhileRefused(settings.upstreamPort, settings.timing);
+  if (probe !== PROBE_OUTCOMES.VERIFIED)
+    throw new BuyerGatewayStartupError(
+      probe === PROBE_OUTCOMES.UNVERIFIED
+        ? GATEWAY_STARTUP_CODES.UPSTREAM_UNVERIFIED
+        : GATEWAY_STARTUP_CODES.UPSTREAM_ABSENT,
+    );
+}
+
 export async function startBuyerGateway(options: BuyerGatewayOptions) {
-  const settings = gatewaySettings(options);
-  const layout = buyerGatewayLayout(options.environment);
+  const diagnostics = gatewayDiagnostics(options);
+  try {
+    return await start(options, diagnostics);
+  } catch (error) {
+    diagnostics.lifecycle(
+      error instanceof BuyerGatewayStartupError
+        ? error.code
+        : GATEWAY_STARTUP_CODES.UNKNOWN,
+    );
+    throw error;
+  }
+}
+
+async function lockHome(
+  layout: ReturnType<typeof buyerGatewayLayout>,
+): Promise<ProcessLock> {
   await guardedStep(
     () => ensurePrivateDirectory(layout.root),
     GATEWAY_STARTUP_CODES.STATE,
   );
-  const lock: ProcessLock = await guardedStep(
+  return guardedStep(
     () => acquireProcessLock(layout.lock),
     GATEWAY_STARTUP_CODES.RUNNING,
   );
+}
+
+async function start(
+  options: BuyerGatewayOptions,
+  diagnostics: ReturnType<typeof gatewayDiagnostics>,
+) {
+  const settings = gatewaySettings(options);
+  const layout = buyerGatewayLayout(options.environment);
+  const state = gatewayStateFile(layout.state, settings.upstreamPort, () =>
+    diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.writeFailed),
+  );
+  const lock = await lockHome(layout);
   let listener: Awaited<ReturnType<typeof listenGateway>> | undefined;
+
   try {
-    const probe = await probeWhileRefused(
-      settings.upstreamPort,
-      settings.timing,
-    );
-    if (probe !== PROBE_OUTCOMES.VERIFIED)
-      throw new BuyerGatewayStartupError(
-        probe === PROBE_OUTCOMES.UNVERIFIED
-          ? GATEWAY_STARTUP_CODES.UPSTREAM_UNVERIFIED
-          : GATEWAY_STARTUP_CODES.UPSTREAM_ABSENT,
-      );
+    await requireBuyer(settings);
     listener = await guardedStep(
       () =>
         listenGateway({
           port: settings.port,
+          diagnostics,
+          addressMode: options.addressMode ?? GATEWAY_ADDRESS_MODES.FORWARDED,
+          unidentified: () => {
+            if (state.unidentified())
+              diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.unidentified);
+          },
+          verified: state.verified,
+          activity: state.activity,
           timing: settings.timing,
           upstreamPort: settings.upstreamPort,
         }),
       GATEWAY_STARTUP_CODES.UNKNOWN,
     );
     const port = listener.port;
-    await guardedStep(
-      () =>
-        writePrivateFile(
-          layout.state,
-          JSON.stringify({
-            version: GATEWAY_STATE.version,
-            pid: process.pid,
-            port,
-            upstreamPort: settings.upstreamPort,
-          }),
-          GATEWAY_STATE.maxBytes,
-        ),
-      GATEWAY_STARTUP_CODES.STATE,
-    );
+    await guardedStep(() => state.start(port), GATEWAY_STARTUP_CODES.STATE);
   } catch (error) {
-    await listener?.close().catch(() => undefined);
-    await lock.release().catch(() => undefined);
+    await state.stop();
+    await listener
+      ?.close()
+      .catch(() =>
+        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.closeFailed),
+      );
+    await lock
+      .release()
+      .catch(() =>
+        diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.releaseFailed),
+      );
     throw error;
   }
+  diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.started);
   const running = listener;
   let closing: Promise<void> | undefined;
   return {
     url: `http://${LOCALHOST}:${running.port}`,
     port: running.port,
     upstreamPort: settings.upstreamPort,
-    force: running.force,
+    force() {
+      diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.forced);
+      running.force();
+    },
     close() {
       closing ??= (async () => {
         let failed = false;
         await running.close();
+        await state.stop();
         await unlink(layout.state).catch(() => {
           failed = true;
         });
         await lock.release().catch(() => {
           failed = true;
         });
+        diagnostics.lifecycle(
+          failed
+            ? GATEWAY_STARTUP_CODES.STOP
+            : GATEWAY_DIAGNOSTICS.codes.stopped,
+        );
         if (failed) throw new BuyerGatewayCloseError();
       })();
       return closing;

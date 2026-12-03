@@ -1,21 +1,24 @@
-import { get } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { readPrivateFile } from '@gyblos/runtime/private-file';
 
-import {
-  GATEWAY_HEALTH,
-  GATEWAY_STARTUP_CODES,
-  GATEWAY_STATE,
-} from './constants';
+import { GATEWAY_STARTUP_CODES, GATEWAY_STATE } from './constants';
 import { BuyerGatewayStartupError } from './startup-error';
-import { loopbackHost } from './upstream';
 
 export type BuyerGatewayStatus =
+  | { running: null }
   | { running: false }
-  | { running: true; ready: boolean; port: number; upstreamPort: number };
+  | {
+      running: true;
+      ready: boolean;
+      unidentified?: true;
+      inFlight?: number;
+      draining?: boolean;
+      port: number;
+      upstreamPort: number;
+    };
 
 const isPort = (value: unknown): value is number =>
   Number.isSafeInteger(value) && typeof value === 'number' && value > 0;
@@ -33,49 +36,95 @@ function parseState(text: string) {
       'upstreamPort' in value &&
       isPort(value.upstreamPort)
     )
-      return { port: value.port, upstreamPort: value.upstreamPort };
+      return {
+        snapshot:
+          'instance' in value &&
+          typeof value.instance === 'string' &&
+          'sequence' in value &&
+          typeof value.sequence === 'number' &&
+          Number.isSafeInteger(value.sequence) &&
+          'writtenAt' in value &&
+          typeof value.writtenAt === 'number' &&
+          'pid' in value &&
+          isPort(value.pid) &&
+          'draining' in value &&
+          typeof value.draining === 'boolean' &&
+          'inFlight' in value &&
+          typeof value.inFlight === 'number' &&
+          Number.isSafeInteger(value.inFlight) &&
+          value.inFlight >= 0 &&
+          'ready' in value &&
+          typeof value.ready === 'boolean'
+            ? {
+                instance: value.instance,
+                sequence: value.sequence,
+                writtenAt: value.writtenAt,
+                draining: value.draining,
+                inFlight: value.inFlight,
+                ready: value.ready,
+              }
+            : undefined,
+        port: value.port,
+        upstreamPort: value.upstreamPort,
+        ...('unidentified' in value && value.unidentified === true
+          ? { unidentified: true as const }
+          : {}),
+      };
   } catch {
     return undefined;
   }
   return undefined;
 }
 
-function health(port: number) {
-  return new Promise<number | undefined>((resolve) => {
-    const outgoing = get({
-      host: LOCALHOST,
-      port,
-      path: GATEWAY_HEALTH.path,
-      agent: false,
-      headers: { host: loopbackHost(port) },
-      timeout: GATEWAY_STATE.statusMs,
-    });
-    outgoing.once('timeout', () => outgoing.destroy());
-    outgoing.once('error', () => resolve(undefined));
-    outgoing.once('response', (incoming) => {
-      incoming.resume();
-      incoming.once('end', () => resolve(incoming.statusCode));
-      incoming.once('error', () => resolve(undefined));
-    });
-  });
+async function missingSnapshot(lock: string): Promise<BuyerGatewayStatus> {
+  const owner = await readPrivateFile(lock, GATEWAY_STATE.maxBytes).catch(
+    () => null,
+  );
+  return owner === undefined ? { running: false } : { running: null };
 }
 
 export async function buyerGatewayStatus(
   environment: HomeEnvironment,
 ): Promise<BuyerGatewayStatus> {
-  let text: string | undefined;
-  try {
-    text = await readPrivateFile(
-      buyerGatewayLayout(environment).state,
+  const layout = buyerGatewayLayout(environment);
+  const deadline = performance.now() + GATEWAY_STATE.statusMs;
+  let initial: { instance: string; sequence: number } | undefined;
+  for (;;) {
+    const text = await readPrivateFile(
+      layout.state,
       GATEWAY_STATE.maxBytes,
-    );
-  } catch {
-    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+    ).catch(() => null);
+    if (text === undefined) return missingSnapshot(layout.lock);
+    if (text !== null) {
+      const state = parseState(text);
+      if (!state)
+        throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+      const { snapshot, ...endpoint } = state;
+      if (
+        !snapshot ||
+        Math.abs(Date.now() - snapshot.writtenAt) > GATEWAY_STATE.statusMs
+      )
+        return { running: null };
+      if (
+        initial?.instance === snapshot.instance &&
+        snapshot.sequence > initial.sequence
+      ) {
+        return {
+          running: true,
+          ...endpoint,
+          ready: snapshot.ready,
+          draining: snapshot.draining,
+          inFlight: snapshot.inFlight,
+        };
+      }
+      initial = snapshot;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      if (text === null)
+        throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
+      return { running: null };
+    }
+    await delay(Math.min(GATEWAY_STATE.pollMs, remaining));
   }
-  if (text === undefined) return { running: false };
-  const state = parseState(text);
-  if (!state) throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.STATE);
-  const status = await health(state.port);
-  if (status === undefined) return { running: false };
-  return { running: true, ready: status === HTTP_STATUS.ok, ...state };
 }

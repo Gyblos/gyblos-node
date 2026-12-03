@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +13,7 @@ import { run, type GatewayCliIo } from '@gyblos/node-app/buyer-gateway-cli';
 import { STOP_MESSAGE } from '@gyblos/runtime/process';
 
 import {
+  gatewayLatch,
   syntheticBuyer,
   UPSTREAM_MODES,
 } from './support/buyer-gateway-upstream';
@@ -22,7 +24,9 @@ const EXECUTABLE = fileURLToPath(
 );
 
 async function home(t: test.TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-gateway-cli-'));
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyblos-gateway-cli-'),
+  );
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -214,5 +218,106 @@ void test('the gyblos executable routes the gateway commands and stops on reques
   assert.equal(code, 0);
   assert.equal(stdout.trim().split('\n').length, 1);
   assert.doesNotMatch(stdout + stderr, /canary/);
-  assert.deepEqual(await readdir(join(directory, 'buyer-gateway')), []);
+  assert.deepEqual(await readdir(join(directory, 'buyer-gateway')), [
+    'diagnostics',
+  ]);
+});
+
+void test('an async stderr failure disables that output while an upstream request finishes', async (t) => {
+  const directory = await home(t);
+  const lines: string[] = [];
+  const pipeWrite = gatewayLatch<(error: Error) => void>();
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString());
+      pipeWrite.resolve(callback);
+    },
+  });
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const stopping = controlledShutdown();
+  const ready = gatewayLatch<string>();
+  const active = gatewayLatch<void>();
+  const finish = gatewayLatch<void>();
+  upstream.setHandler(async (_req, res) => {
+    active.resolve();
+    await finish.promise;
+    res.end('done');
+  });
+  const completion = run(
+    [
+      'start',
+      '--json',
+      '--port',
+      '0',
+      '--upstream-port',
+      String(upstream.port),
+    ],
+    {
+      environment: { GYBLOS_HOME: directory },
+      out: { write: (line) => ready.resolve(line) },
+      err: stream,
+    },
+    stopping.shutdown,
+  );
+  const parsed: unknown = JSON.parse(await ready.promise);
+  assert.ok(
+    parsed &&
+      typeof parsed === 'object' &&
+      'url' in parsed &&
+      typeof parsed.url === 'string',
+  );
+  const call = fetch(parsed.url + '/v1/models', {
+    headers: { 'x-api-key': 'gyb_' + 'K'.repeat(43) },
+  });
+  await active.promise;
+  const before = lines.length;
+  try {
+    assert.ok(stream.listenerCount('error') > 0);
+    const errored = new Promise<void>((resolve) =>
+      stream.once('close', resolve),
+    );
+    (await pipeWrite.promise)(new Error('synthetic pipe failure'));
+    await errored;
+  } finally {
+    finish.resolve();
+    stopping.stop();
+    await completion;
+  }
+  assert.equal(await (await call).text(), 'done');
+  assert.equal(lines.length, before);
+});
+
+void test('a healthy backpressured stderr queues the sharing disclosure exactly once', async (t) => {
+  const directory = await home(t);
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const control = controlledShutdown();
+  const ready = gatewayLatch<void>();
+  const unblock = gatewayLatch<void>();
+  const lines: string[] = [];
+  const stream = new Writable({
+    highWaterMark: 1,
+    write(chunk: Buffer, _enc, callback) {
+      lines.push(chunk.toString());
+      void unblock.promise.then(() => callback());
+    },
+  });
+  stream.write('prior output');
+  assert.equal(stream.writableNeedDrain, true);
+  const completion = run(
+    ['start', '--port', '0', '--upstream-port', String(upstream.port)],
+    {
+      environment: { GYBLOS_HOME: directory },
+      out: { write: () => ready.resolve() },
+      err: stream,
+    },
+    control.shutdown,
+  );
+  await ready.promise;
+  unblock.resolve();
+  await new Promise<void>((resolve) => stream.end(resolve));
+  control.stop();
+  assert.equal(await completion, 0);
+  assert.equal(lines.filter((line) => line.startsWith('Sharing:')).length, 1);
 });

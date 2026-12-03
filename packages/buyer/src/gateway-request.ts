@@ -28,16 +28,23 @@ export function gatewayCredential(request: IncomingMessage) {
   return key && BUYER_API_KEYS.TOKEN_PATTERN.test(key) ? key : undefined;
 }
 
+export function bodyCapacity(request: IncomingMessage) {
+  return request.headers['transfer-encoding']
+    ? FREE_EXECUTION.requestBytes
+    : Number(request.headers['content-length'] ?? 0);
+}
+
 export function gatewayBody(
   request: IncomingMessage,
   timeoutMs: number,
   proceed?: () => void,
 ): Promise<Buffer | GatewayCode> {
-  if (Number(request.headers['content-length']) > FREE_EXECUTION.requestBytes)
+  const capacity = bodyCapacity(request);
+  if (capacity > FREE_EXECUTION.requestBytes)
     return Promise.resolve(GATEWAY_CODES.REQUEST_TOO_LARGE);
   proceed?.();
   return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
+    const storage = Buffer.alloc(capacity);
     let size = 0;
     const timer = setTimeout(
       () => finish(GATEWAY_CODES.REQUEST_TIMEOUT),
@@ -53,12 +60,11 @@ export function gatewayBody(
     }
     function data(bytes: Buffer) {
       size += bytes.length;
-      if (size > FREE_EXECUTION.requestBytes)
-        finish(GATEWAY_CODES.REQUEST_TOO_LARGE);
-      else chunks.push(bytes);
+      if (size > capacity) finish(GATEWAY_CODES.REQUEST_TOO_LARGE);
+      else bytes.copy(storage, size - bytes.length);
     }
     function end() {
-      finish(Buffer.concat(chunks, size));
+      finish(storage.subarray(0, size));
     }
     function closed() {
       finish(GATEWAY_CODES.REQUEST_TIMEOUT);

@@ -3,6 +3,8 @@ import { ClientRequest } from 'node:http';
 import test from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
+import * as buyerCatalog from '@gyblos/buyer/constants';
+
 import {
   gatewayListenerFixture as fixture,
   stallFinalWrite,
@@ -12,6 +14,16 @@ import { gatewayLatch } from './buyer-gateway-upstream';
 const size = Buffer.poolSize;
 const key = 'gyb_' + 'D'.repeat(43);
 void test('buyer completion releases dispatch capacity and permits drain with a pending final client write', async (t) => {
+  const prior = { ...buyerCatalog.GATEWAY_LIMITS };
+  Object.assign(buyerCatalog.GATEWAY_LIMITS, {
+    keyInflight: 1,
+    edgeInflight: 1,
+    addressInflight: 1,
+    bodyBytes: size,
+  });
+  t.after(() => {
+    Object.assign(buyerCatalog.GATEWAY_LIMITS, prior);
+  });
   const { gateway, upstream } = await fixture(t, 30000, {
     writeStallMs: 60000,
   });

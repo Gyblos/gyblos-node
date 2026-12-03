@@ -1,4 +1,7 @@
 import { HTTP_STATUS, PORTS, ROUTES } from '@gyblos/config';
+import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { GATEWAY_DIAGNOSTIC_FORMAT } from '@gyblos/runtime/constants';
 
 import {
   CHAT_ROUTES,
@@ -68,6 +71,7 @@ export const GATEWAY_STATE = {
   version: 1,
   maxBytes: 4096,
   statusMs: 2_000,
+  pollMs: 250,
 } as const;
 
 export const GATEWAY_STARTUP_CODES = {
@@ -83,6 +87,34 @@ export const GATEWAY_STARTUP_CODES = {
 export type GatewayStartupCode =
   (typeof GATEWAY_STARTUP_CODES)[keyof typeof GATEWAY_STARTUP_CODES];
 
+export const GATEWAY_ADDRESS_MODES = {
+  FORWARDED: 'forwarded',
+  CLOUDFLARE: 'cloudflare',
+} as const;
+export type GatewayAddressMode =
+  (typeof GATEWAY_ADDRESS_MODES)[keyof typeof GATEWAY_ADDRESS_MODES];
+const maxConnections = 256;
+export const GATEWAY_LIMITS = {
+  secondsPerMinute: 60,
+  ipv6Groups: 8,
+  prefixGroups: 4,
+  connections: maxConnections,
+  bodyBytes: maxConnections * FREE_EXECUTION.requestBytes,
+  addressInflight: 8,
+  keyInflight: 2,
+  edgeInflight: FREE_BUYER.maxHttpRequests - 1,
+  unauthenticated: { burst: 10, perMinute: 30 },
+  authenticated: { burst: 60, perMinute: 300 },
+  key: { burst: 30, perMinute: 120 },
+  addressEntries: 10_000,
+  keyEntries: 2 * BUYER_API_KEYS.MAX_KEYS,
+  idleMs: 900_000,
+  failureWindowMs: 600_000,
+  failures: 10,
+  lockMs: 900_000,
+  stateWriteMs: 1_000,
+} as const;
+
 export const GATEWAY_CODES = {
   UNAUTHORIZED: 'GATEWAY_UNAUTHORIZED',
   BROWSER_REFUSED: 'GATEWAY_BROWSER_REFUSED',
@@ -92,6 +124,9 @@ export const GATEWAY_CODES = {
   UPSTREAM_UNAVAILABLE: 'GATEWAY_UPSTREAM_UNAVAILABLE',
   UPSTREAM_FAILED: 'GATEWAY_UPSTREAM_FAILED',
   UPSTREAM_TIMEOUT: 'GATEWAY_UPSTREAM_TIMEOUT',
+  RATE_LIMITED: 'GATEWAY_RATE_LIMITED',
+  CONCURRENCY_LIMITED: 'GATEWAY_CONCURRENCY_LIMITED',
+  BUSY: 'GATEWAY_BUSY',
   NOT_FOUND: 'GATEWAY_NOT_FOUND',
   SHUTTING_DOWN: 'GATEWAY_SHUTTING_DOWN',
   INTERNAL: 'GATEWAY_INTERNAL',
@@ -149,6 +184,24 @@ export const GATEWAY_REPLIES: Readonly<
     noRetry: true,
     neverSent: false,
   },
+  [GATEWAY_CODES.RATE_LIMITED]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
+  },
+  [GATEWAY_CODES.CONCURRENCY_LIMITED]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
+  },
+  [GATEWAY_CODES.BUSY]: {
+    status: HTTP_STATUS.tooManyRequests,
+    noRetry: false,
+    neverSent: true,
+    retryAfterSeconds: 1,
+  },
   [GATEWAY_CODES.NOT_FOUND]: {
     status: HTTP_STATUS.notFound,
     noRetry: true,
@@ -176,3 +229,39 @@ export const GATEWAY_HEADERS = {
 
 export const GATEWAY_SHARING_NOTICE =
   'Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.';
+
+export const GATEWAY_DIAGNOSTICS = {
+  ...GATEWAY_DIAGNOSTIC_FORMAT,
+  phases: {
+    lifecycle: 'lifecycle',
+    admission: 'admission',
+    relay: 'relay',
+    transport: 'transport',
+  },
+  operations: {
+    lifecycle: 'lifecycle',
+    unknown: 'unknown',
+    chat: 'chat',
+    responses: 'responses',
+    messages: 'messages',
+    tokens: 'count-tokens',
+    models: 'models',
+    health: 'health',
+  },
+  codes: {
+    started: 'GATEWAY_STARTED',
+    writeFailed: 'GATEWAY_STATE_WRITE_FAILED',
+    closeFailed: 'GATEWAY_LISTENER_CLOSE_FAILED',
+    releaseFailed: 'GATEWAY_LOCK_RELEASE_FAILED',
+    headersTooLarge: 'GATEWAY_HEADERS_TOO_LARGE',
+    headerTimeout: 'GATEWAY_HEADER_TIMEOUT',
+    connectionLimit: 'GATEWAY_CONNECTION_LIMITED',
+    stopped: 'GATEWAY_STOPPED',
+    forwarded: 'GATEWAY_FORWARDED',
+    stall: 'GATEWAY_CLIENT_WRITE_STALL',
+    disconnect: 'GATEWAY_CLIENT_DISCONNECTED',
+    unidentified: 'GATEWAY_ADDRESS_UNIDENTIFIED',
+    forced: 'GATEWAY_FORCED_STOP',
+  },
+  statusDivisor: 100,
+} as const;
