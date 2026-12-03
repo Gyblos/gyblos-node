@@ -38,13 +38,15 @@ void test('a channel with thousands of settles still answers a page quickly and 
   assert.ok(elapsed < 3000, `${elapsed} ms`);
 });
 
-void test('a page without settles reads no settle history of its channels', async () => {
+void test('a page without settles computes no settle increment for its channels', async () => {
   const database = createCollectorD1();
-  let settleRowsRead = 0;
-  database.raw.function('min', { deterministic: true }, (left, right) => {
-    settleRowsRead += 1;
+  let settleIncrements = 0;
+  database.raw.function('min', (left, right) => {
+    settleIncrements += 1;
     if (left === null || right === null) return null;
-    return Math.min(Number(left), Number(right));
+    if (typeof left !== 'number' || typeof right !== 'number')
+      throw new TypeError('unexpected settle increment operand');
+    return left <= right ? left : right;
   });
   channel(database, 'G', { mint: DEVNET_USDC });
   tx(database, sig('Open'), 1000, 1, { slot: 1 });
@@ -56,25 +58,32 @@ void test('a page without settles reads no settle history of its channels', asyn
       cumulative: String(i),
     });
   }
+  tx(database, sig('TopUp1'), 41000, 1, { slot: 40002 });
+  instruction(database, sig('TopUp1'), 0, 'top_up', 'G', { amount: '1000' });
+  tx(database, sig('TopUp2'), 41001, 1, { slot: 40003 });
+  instruction(database, sig('TopUp2'), 0, 'top_up', 'G', { amount: '1000' });
   database.raw.exec('COMMIT');
   const { app } = collector(database);
   const reads = async (query: string) => {
-    settleRowsRead = 0;
+    settleIncrements = 0;
     database.log.length = 0;
     const answer = await get(app, query);
-    return { ...answer, settleRowsRead, statements: database.log.length };
+    return { ...answer, settleIncrements, statements: database.log.length };
   };
-  const newest = await reads('?limit=2');
+  const settles = await reads(`?before=40002-${sig('TopUp1')}-0&limit=2`);
   assert.deepEqual(
-    newest.body.transactions.map((row) => row.amountAtomic),
+    settles.body.transactions.map((row) => row.amountAtomic),
     ['1', '1'],
   );
-  assert.equal(newest.statements, 1);
-  assert.ok(newest.settleRowsRead > 0, 'the probe sees settle history read');
-  const deposits = await reads(`?before=2-${sig('S1')}-0`);
-  assert.deepEqual(summary(deposits.body.transactions), [
-    [sig('Open'), 0, 'open', 'G', '100000000'],
+  assert.equal(settles.statements, 1);
+  assert.ok(
+    settles.settleIncrements >= 40000,
+    `${settles.settleIncrements} settle increments`,
+  );
+  const page = await reads('?limit=1');
+  assert.deepEqual(summary(page.body.transactions), [
+    [sig('TopUp2'), 0, 'top_up', 'G', '1000'],
   ]);
-  assert.equal(deposits.statements, 1);
-  assert.equal(deposits.settleRowsRead, 0, 'settle rows read');
+  assert.equal(page.statements, 1);
+  assert.equal(page.settleIncrements, 0, 'settle increments computed');
 });
