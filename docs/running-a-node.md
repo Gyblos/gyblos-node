@@ -1403,13 +1403,14 @@ turns a successful answer into a failure. Each role keeps its receipts in
 hold signed metadata, not prompts, responses or keys.
 
 Release builds (`GYBLOS_VERSION` set) upload receipts to the metrics collector
-at `https://collector.gyblos.com/v1`; there is no opt-out for receipts. They
-also send telemetry observations unless `GYBLOS_OBSERVATIONS=off`. A build
-without `GYBLOS_VERSION`, such as a checkout, uploads only when
-`GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's owner address, and
-the collector sees the uploader's IP address. Construction, storage bounds and
-the upload cursor are in [receipts.md](receipts.md); the collector is described
-in [metrics-collector.md](metrics-collector.md).
+of the seller's network: `https://collector.gyblos.com/v1` on devnet,
+`https://collector-mainnet.gyblos.com/v1` on mainnet. There is no opt-out for
+receipts. They also send telemetry observations unless
+`GYBLOS_OBSERVATIONS=off`. A build without `GYBLOS_VERSION`, such as a checkout,
+uploads only when `GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's
+owner address, and the collector sees the uploader's IP address. Construction,
+storage bounds and the upload cursor are in [receipts.md](receipts.md); the
+collector is described in [metrics-collector.md](metrics-collector.md).
 
 ## Other settings
 
