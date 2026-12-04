@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { renderChat } from '@gyblos/engine-ollama';
+import {
+  FREE_CONTEXT_TOKENS,
+  GENERATION,
+} from '@gyblos/engine-ollama/constants';
 import { MODEL_VERIFIER, PROBE_SCREEN } from '@gyblos/model-verifier/constants';
 import { main } from '@gyblos/model-verifier/main';
 
@@ -24,7 +29,14 @@ void test('calibrate-probes collects separate reference rounds and records the s
         ],
       });
     const body: unknown = JSON.parse(String(init?.body));
-    calls.push(body);
+    calls.push({ path: url.pathname, body });
+    if (url.pathname === '/api/generate')
+      return Response.json({
+        model: 'qwen3:0.6b',
+        done: true,
+        done_reason: 'stop',
+        response: 'Otter.',
+      });
     return Response.json({
       model: 'qwen3:0.6b',
       done: true,
@@ -55,17 +67,42 @@ void test('calibrate-probes collects separate reference rounds and records the s
     ),
   );
   assert.equal(calls.length, 828);
+  const content = 'Which company would you pick? Reply with the name only.';
   assert.deepEqual(calls[0], {
-    model: 'qwen3:0.6b',
-    messages: [
-      {
-        role: 'user',
-        content: 'Which company would you pick? Reply with the name only.',
+    path: '/api/generate',
+    body: {
+      model: 'qwen3:0.6b',
+      prompt: renderChat(content),
+      raw: true,
+      stream: false,
+      options: {
+        temperature: 0,
+        seed: GENERATION.seed,
+        num_ctx: FREE_CONTEXT_TOKENS,
+        num_predict: 16,
       },
-    ],
-    stream: false,
-    think: false,
-    options: { temperature: 0, num_predict: 16 },
+    },
+  });
+  calls.length = 0;
+  assert.equal(
+    await main([
+      'calibrate-probes',
+      '--model',
+      'qwen3-0.6b',
+      '--temperature',
+      '0.6',
+    ]),
+    0,
+  );
+  assert.deepEqual(calls[0], {
+    path: '/api/chat',
+    body: {
+      model: 'qwen3:0.6b',
+      messages: [{ role: 'user', content }],
+      stream: false,
+      think: false,
+      options: { temperature: 0.6, num_predict: 16 },
+    },
   });
 });
 

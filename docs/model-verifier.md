@@ -356,7 +356,10 @@ claimed model, at least one close sibling, and each genuine deployment condition
 you intend to cover. An alternate tag must match the catalog model and its
 reported quantization suffix. Verify the weights behind each tag. Match the
 seller's sampling settings where known, including temperature zero for the
-deterministic adapter. Use a fresh file per profile in an owner-only directory.
+deterministic adapter. At temperature zero with reasoning off, calibration uses the
+seller's raw Qwen3 template, fixed seed and default free-offer context. Other
+sampling settings use Ollama chat. Use a fresh file per profile in an owner-only
+directory.
 
 ```sh
 umask 077

@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto';
 
 import { ROUTES } from '@gyblos/config';
 import { isJsonFields } from '@gyblos/core/engine-provider';
+import {
+  FREE_CONTEXT_TOKENS,
+  GENERATION,
+} from '@gyblos/engine-ollama/constants';
+import { renderChat } from '@gyblos/engine-ollama/model';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   ENGINE_DONE_REASONS,
@@ -147,6 +152,28 @@ async function deployment(url: URL, tag: string) {
   return { digest: model.digest, quantization };
 }
 
+function rawAnswer(reply: Record<string, unknown>) {
+  if (
+    typeof reply.response !== 'string' ||
+    (reply.thinking !== undefined && reply.thinking !== '')
+  )
+    throw unavailable();
+  return reply.response;
+}
+
+function chatAnswer(reply: Record<string, unknown>, thinking: boolean) {
+  const message = reply.message;
+  if (
+    !isJsonFields(message) ||
+    message.role !== FREE_CHAT_ROLES.ASSISTANT ||
+    typeof message.content !== 'string' ||
+    (message.thinking !== undefined && typeof message.thinking !== 'string') ||
+    thinking !== Boolean(message.thinking?.trim())
+  )
+    throw unavailable();
+  return message.content;
+}
+
 export async function collectProbeProfile(
   base: string,
   model: string,
@@ -161,37 +188,48 @@ export async function collectProbeProfile(
   const tags = new URL(ROUTES.ollamaTags, base);
   const reference = await deployment(tags, tag);
   checkTag(modelId, tag, reference.quantization);
-  const url = new URL(ROUTES.ollamaChat, base);
+  const deterministic = !thinking && temperature === GENERATION.temperature;
+  const url = new URL(
+    deterministic ? ROUTES.ollamaGenerate : ROUTES.ollamaChat,
+    base,
+  );
   const rounds: ProbeProfile['rounds'] = [];
   for (let i = 0; i < totalRounds; i++) {
     const row: (string | null)[] = [];
     for (const content of PUBLISHED_PROBES) {
-      const reply = await callReference(fetch, url, {
-        model: tag,
-        messages: [{ role: FREE_CHAT_ROLES.USER, content }],
-        stream: false,
-        think: thinking,
-        options: {
-          temperature,
-          num_predict: thinking
-            ? PROBE_SCREEN.thinkingTokens
-            : PROBE_SCREEN.maxTokens,
-        },
-      });
-      const message = reply.message;
-      if (
-        reply.model !== tag ||
-        reply.done !== true ||
-        !isJsonFields(message) ||
-        message.role !== FREE_CHAT_ROLES.ASSISTANT ||
-        typeof message.content !== 'string' ||
-        (message.thinking !== undefined && typeof message.thinking !== 'string')
-      )
-        throw unavailable();
-      if (thinking !== Boolean(message.thinking?.trim())) throw unavailable();
+      const body = deterministic
+        ? {
+            model: tag,
+            prompt: renderChat(content),
+            raw: true,
+            stream: false,
+            options: {
+              temperature,
+              seed: GENERATION.seed,
+              num_ctx: FREE_CONTEXT_TOKENS,
+              num_predict: PROBE_SCREEN.maxTokens,
+            },
+          }
+        : {
+            model: tag,
+            messages: [{ role: FREE_CHAT_ROLES.USER, content }],
+            stream: false,
+            think: thinking,
+            options: {
+              temperature,
+              num_predict: thinking
+                ? PROBE_SCREEN.thinkingTokens
+                : PROBE_SCREEN.maxTokens,
+            },
+          };
+      const reply = await callReference(fetch, url, body);
+      if (reply.model !== tag || reply.done !== true) throw unavailable();
+      const answer = deterministic
+        ? rawAnswer(reply)
+        : chatAnswer(reply, thinking);
       row.push(
         reply.done_reason === ENGINE_DONE_REASONS.STOP
-          ? category(message.content)
+          ? category(answer)
           : null,
       );
     }
