@@ -138,7 +138,17 @@ function launchTunnelConnector(
     listenerDescriptor,
   );
   void connector.exited.then(() => {
-    if (connectorOnline && !stopping()) stop();
+    if (!connectorOnline || stopping()) return;
+    connectorOnline = false;
+    if (connectorReady) {
+      connectorReady = false;
+      if (announced)
+        port.postMessage({
+          kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+          ready: false,
+        });
+    }
+    stop();
   });
   return {
     connector,

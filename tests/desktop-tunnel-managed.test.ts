@@ -171,7 +171,6 @@ void test('saved configuration and crash reconciliation use the lifecycle error 
   const retry = tunnel.enable({
     publicUrl: 'https://first.example.com',
   });
-  assert.equal(managed.starts.length, 1);
   assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(managed.starts.length, 2);
 });
@@ -218,6 +217,74 @@ void test('a failed replacement becomes the saved retry origin', async () => {
     'https://replacement.example.com',
   );
 });
+void test('a cancelled replacement cannot save its origin without replacing its credential', async () => {
+  const managed = new ManagedDouble();
+  let saved: string | undefined;
+  const writes: string[] = [];
+  let release = () => {};
+  const store = {
+    writes,
+    async read() {
+      return saved;
+    },
+    async write(url: string) {
+      writes.push(url);
+      if (url === 'https://replacement.example.com')
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      saved = url;
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://first.example.com' });
+  await tunnel.disable();
+  const replacement = tunnel.enable({
+    publicUrl: 'https://replacement.example.com',
+    token: 'replacement-token-canary',
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  await tunnel.disable();
+  release();
+  await replacement;
+  assert.equal(managed.starts.length, 2);
+  assert.deepEqual(managed.starts.at(-1), {
+    publicUrl: 'https://replacement.example.com',
+    token: 'replacement-token-canary',
+  });
+  const retry = await tunnel.enable();
+  assert.equal(retry.url, 'https://replacement.example.com');
+  assert.equal(retry.state, REMOTE_ACCESS_STATE.ONLINE);
+});
+void test('a cancelled retry cannot clear the next retry startup guard', async () => {
+  const managed = new ManagedDouble();
+  const reads: Array<(value: string | undefined) => void> = [];
+  const store = {
+    writes: [] as string[],
+    read: () =>
+      new Promise<string | undefined>((resolve) => {
+        reads.push(resolve);
+      }),
+    async write() {},
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://first.example.com' });
+  managed.state = GATEWAY_STATES.FAILED;
+  managed.stop = async () => {};
+  const first = tunnel.enable();
+  await new Promise((resolve) => setImmediate(resolve));
+  await tunnel.disable();
+  const second = tunnel.enable();
+  await new Promise((resolve) => setImmediate(resolve));
+  reads[0]?.('https://saved.example.com');
+  await first;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
+  reads[1]?.('https://saved.example.com');
+  assert.equal((await second).state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(managed.starts.length, 2);
+});
+
 void test('loss of connector readiness withdraws the copyable URL without hiding the process state', async () => {
   const managed = new ManagedDouble();
   const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');

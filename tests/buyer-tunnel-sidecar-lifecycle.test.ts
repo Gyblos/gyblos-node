@@ -194,7 +194,10 @@ void test('a post-ready connector crash finishes the gateway drain before publis
     check();
   });
   await draining;
-  assert.equal(port.posted.length, 1);
+  assert.deepEqual(port.posted.at(-1), {
+    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    ready: false,
+  });
   releaseDrain();
   await running;
   assert.deepEqual(order, ['drain', 'connector-stop', 'close']);

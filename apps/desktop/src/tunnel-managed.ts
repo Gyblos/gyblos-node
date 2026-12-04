@@ -97,12 +97,17 @@ export class ManagedTunnel {
     try {
       const publicUrl = input.publicUrl ?? (await this.store.read());
       if (!publicUrl) throw new Error('Missing remote access configuration');
-      if (input.publicUrl) await this.store.write(publicUrl);
       if (!current()) return this.status();
-      await this.gateway.start(this.home, {
+      const opening = this.gateway.start(this.home, {
         publicUrl,
         ...(input.token !== undefined ? { token: input.token } : {}),
       });
+      if (input.publicUrl) await this.store.write(publicUrl);
+      if (!current()) {
+        await opening.catch(() => {});
+        return this.status();
+      }
+      await opening;
       if (!current()) return this.status();
       this.url = publicUrl;
       this.connectorReady = true;
@@ -116,7 +121,7 @@ export class ManagedTunnel {
           ? REMOTE_ACCESS_STATE.BINARY_MISSING
           : REMOTE_ACCESS_STATE.ERROR;
     } finally {
-      this.starting = false;
+      if (generation === this.generation) this.starting = false;
     }
     return this.status();
   }
