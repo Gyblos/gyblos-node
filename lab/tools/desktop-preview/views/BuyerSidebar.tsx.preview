@@ -28,7 +28,7 @@ export function BuyerSidebar(props: Props) {
           props.navigate(view);
         }}
       >
-        {icon}
+        <span className="preview-rail-tile" aria-hidden="true">{icon}</span>
         <span className="preview-rail-label">{label}</span>
       </button>
     ) : (
@@ -47,11 +47,16 @@ export function BuyerSidebar(props: Props) {
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
       <nav aria-label="Main navigation" className="preview-rail">
-        {crew && <h2 className="preview-rail-caption">Crew</h2>}
-        {items.map((item) =>
-          crew
-            ? rail(UI_VIEW.TOOLS, item.label, item.icon, undefined, (item as { section: CrewSection }).section)
-            : rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined),
+        {crew && <h2 className="preview-rail-caption">Share</h2>}
+        {items.map((item, index) =>
+          crew ? (
+            <Fragment key={item.label}>
+              {index === 1 && <h2 className="preview-rail-caption">Review</h2>}
+              {rail(UI_VIEW.TOOLS, item.label, item.icon, undefined, (item as { section: CrewSection }).section)}
+            </Fragment>
+          ) : (
+            rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined)
+          ),
         )}
         <span className="preview-rail-spacer" />
         {rail(UI_VIEW.SETTINGS, 'Settings', <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />)}

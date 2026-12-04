@@ -124,11 +124,13 @@ Ledger key records keep their exact wire shape; the holder kind and usage
 aggregates are owner-assigned fixture metadata joined by key id.
 
 Without the conversation panel the rail's bare icons are unreadable, so Crew's
-navigation is a slim labeled rail: a small muted mode caption, then compact
-rows pairing icon plus destination name in the same vertical rhythm as Solo's
-nav rows, with Settings pinned to the bottom. Since Crew has no panel width
-to reclaim, the sidebar toggle hides the entire rail instead and the content
-takes the full width; Solo keeps the icon rail and its collapse behavior.
+navigation is a labeled rail with real presence: wider than Solo's icon strip,
+it groups its destinations under small muted section captions (Share, Review)
+and composes each row as an icon tile plus destination name with generous
+vertical rhythm, matching the visual weight Solo's rail and panel carry, with
+Settings pinned to the bottom. Since Crew has no panel width to reclaim, the
+sidebar toggle hides the entire rail instead and the content takes the full
+width; Solo keeps the icon rail and its collapse behavior.
 Crew screen notices follow the calm-notice discipline: supporting availability
 facts are small dotted lines, not stat values or emphasis boxes.
 

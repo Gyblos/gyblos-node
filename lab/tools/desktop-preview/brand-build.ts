@@ -114,7 +114,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Key, Pulse } from '@phosphor-icons/react';\nimport { CREW_SECTION, type CrewSection } from '../../../../lab/tools/desktop-preview/constants';\nimport type { ReactNode } from 'react';\n" +
+      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Key, Pulse } from '@phosphor-icons/react';\nimport { CREW_SECTION, type CrewSection } from '../../../../lab/tools/desktop-preview/constants';\nimport { Fragment, type ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
