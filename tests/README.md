@@ -36,7 +36,8 @@ scheduling the measured files, new paths use the middle observed weight for
 their suite. Deleted paths drop out automatically. The weights in
 `tooling/ci-shard-durations.json` are median per-file process times in
 nanoseconds from comparable green Linux runs. Refresh them from file lifetimes
-including startup, since individual test cases can overlap.
+including startup, since individual test cases can overlap. Every lab test file
+needs a weight: `pnpm tooling:test` fails when one is missing.
 
 ## Layout
 
