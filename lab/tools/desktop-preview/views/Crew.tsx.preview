@@ -66,7 +66,7 @@ const REMOTE_COPY = {
   spending:
     "Anyone with this URL and an API key can spend up to that key's limit.",
   privacy:
-    'You see request counts and spending per key on this computer — never what they ask or what they receive.',
+    'The dashboard shows request counts and spending per key — never what they ask or what they receive. The sharing computer and answering sellers can technically read traffic.',
 };
 const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
   [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
@@ -262,7 +262,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         Keys work only while this computer is on, awake and online
       </p>
       <Notice tone={TONE.INFO}>
-        {'The relay reports counts and flags only: it does not know which person or key a request belongs to, and prompt content never appears here.'}
+        {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
       </Notice>
     </section>
   );
@@ -300,7 +300,7 @@ function CrewSharing() {
             </div>
             <p className="ui-help-text">
               {active.length === 0
-                ? 'No active keys yet — nothing can use this URL.'
+                ? 'No active keys yet — the URL stays reachable, but inference needs a key.'
                 : active.length +
                   (active.length === 1
                     ? ' active key works through this URL. '
@@ -415,9 +415,10 @@ function MaskedCopy({ secret }: { secret: string | undefined }) {
       className="preview-key-copy"
       aria-label="Copy API key"
       onClick={() => {
-        void navigator.clipboard.writeText(secret);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
+        void navigator.clipboard.writeText(secret).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        });
       }}
     >
       {copied ? <Check size={12} weight="bold" /> : <Copy size={12} />}
@@ -636,6 +637,9 @@ function CrewKeys() {
               <EditKeyLimit
                 scope={scope}
                 currentAtomic={key.limitAtomic}
+                floorAtomic={String(
+                  BigInt(key.spentAtomic) + BigInt(key.reservedAtomic),
+                )}
                 disabled={locked}
                 save={(limitAtomic) => {
                   close();
@@ -679,7 +683,8 @@ function CrewKeys() {
                         action: USDC_API_ACTION.COPY_KEY,
                         id: key.id,
                       }).then((result) => {
-                        if (!result?.error) showPreviewToast('API key copied');
+                        if (result && !result.error)
+                          showPreviewToast('API key copied');
                       })
                     }
                   />
@@ -803,7 +808,7 @@ function CrewUsage() {
             ))}
           </ScrollTable>
           <Notice tone={TONE.INFO}>
-            {'The relay reports counts and flags only: it does not know which person or key a request belongs to, and prompt content never appears here.'}
+            {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
           </Notice>
         </section>
       </div>

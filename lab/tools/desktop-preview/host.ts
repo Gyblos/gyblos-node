@@ -346,7 +346,12 @@ export function createPreviewHost(
         request.action === USDC_API_ACTION.CREATE &&
         typeof request.name === 'string' &&
         typeof request.limitAtomic === 'string'
-      )
+      ) {
+        if (keys.length >= BUYER_API_KEYS.MAX_KEYS)
+          return {
+            ...apiState(),
+            error: 'Key limit reached. Revoke a key before creating another.',
+          };
         keys = [
           ...keys,
           {
@@ -361,6 +366,7 @@ export function createPreviewHost(
             digestPrefix: 'c0ffee00c0de',
           },
         ];
+      }
       if (request.action === USDC_API_ACTION.REVOKE)
         keys = keys.map((key) =>
           key.id === request.id ? { ...key, revoked: true } : key,
@@ -368,12 +374,24 @@ export function createPreviewHost(
       if (
         request.action === PREVIEW_USDC_ACTION.UPDATE_LIMIT &&
         typeof request.limitAtomic === 'string'
-      )
+      ) {
+        const target = keys.find((key) => key.id === request.id);
+        if (
+          target &&
+          BigInt(target.spentAtomic) + BigInt(target.reservedAtomic) >
+            BigInt(request.limitAtomic)
+        )
+          return {
+            ...apiState(),
+            error:
+              'The limit cannot go below what this key has already spent or reserved.',
+          };
         keys = keys.map((key) =>
           key.id === request.id
             ? { ...key, limitAtomic: request.limitAtomic as string }
             : key,
         );
+      }
       if (request.action === USDC_API_ACTION.COPY_KEY)
         await navigator.clipboard.writeText('PREVIEW_ONLY_NOT_A_VALID_API_KEY');
       if (request.action === USDC_API_ACTION.COPY_URL)

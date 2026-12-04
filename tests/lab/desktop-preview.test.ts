@@ -335,6 +335,65 @@ void test('preview closing Chat spending permission retains the observed payment
   assert.equal(after.summary.sessionId, before.summary.sessionId);
   assert.equal(after.summary.limitAtomic, before.summary.limitAtomic);
 });
+void test('preview rejects a key limit below spent and reserved without corrupting the ledger', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const read = async () =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.COPY_URL,
+      }),
+    );
+  const initial = await read();
+  const target = initial.snapshot?.keys.find(
+    (key) =>
+      !key.revoked && BigInt(key.spentAtomic) + BigInt(key.reservedAtomic) > 0n,
+  );
+  assert.ok(target);
+  const result = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', {
+      action: 'update-limit',
+      id: target.id,
+      limitAtomic: '0',
+    }),
+  );
+  assert.ok(result.error);
+  const after = await read();
+  assert.equal(after.error, null);
+  assert.equal(
+    after.snapshot?.keys.find((key) => key.id === target.id)?.limitAtomic,
+    target.limitAtomic,
+  );
+});
+void test('preview rejects key creation beyond the wire cap without corrupting the ledger', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const read = async () =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.COPY_URL,
+      }),
+    );
+  const initial = await read();
+  const count = initial.snapshot?.keys.length ?? 0;
+  for (let index = count; index < 32; index += 1)
+    await call('desktopUsdcApiKeys', 'run', {
+      action: USDC_API_ACTION.CREATE,
+      name: 'Cap probe',
+      limitAtomic: '1000000',
+    });
+  const atCap = await read();
+  assert.equal(atCap.snapshot?.keys.length, 32);
+  const rejected = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', {
+      action: USDC_API_ACTION.CREATE,
+      name: 'One too many',
+      limitAtomic: '1000000',
+    }),
+  );
+  assert.ok(rejected.error);
+  const after = await read();
+  assert.equal(after.error, null);
+  assert.equal(after.snapshot?.keys.length, 32);
+});
 void test('preview copies the requested PayPal URL instead of its sample key', async () => {
   const call = await fixture();
   assert.equal(

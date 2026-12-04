@@ -114,8 +114,9 @@ void test('the crew surface discloses availability, spending, privacy and edge e
   assert.match(crew, /Anyone with this URL and an API key can spend up to/);
   assert.match(crew, /never what they ask or what they receive/);
   assert.doesNotMatch(crew, /sees the prompts/);
-  assert.match(crew, /counts and flags only/);
-  assert.match(crew, /does not know which person or key/);
+  assert.match(crew, /counts and flags are grouped by key, never by person/);
+  assert.match(crew, /can technically read traffic/);
+  assert.match(crew, /the URL stays reachable, but inference needs a key/);
   assert.match(crew, /<Switch\b/);
   assert.doesNotMatch(
     crew,

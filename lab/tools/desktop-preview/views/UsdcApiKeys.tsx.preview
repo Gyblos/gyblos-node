@@ -111,11 +111,13 @@ export function NewKey({
 export function EditKeyLimit({
   currentAtomic,
   disabled,
+  floorAtomic,
   save,
   scope,
 }: {
   scope: BuyerKeyScope;
   currentAtomic: string;
+  floorAtomic: string;
   save: (limit: string) => void;
   disabled: boolean;
 }) {
@@ -123,7 +125,8 @@ export function EditKeyLimit({
     amount(currentAtomic, scope).split(' ')[0] ?? '0',
   );
   const atomic = keyLimit(limit, scope);
-  const valid = atomic !== null;
+  const belowFloor = atomic !== null && BigInt(atomic) < BigInt(floorAtomic);
+  const valid = atomic !== null && !belowFloor;
   return (
     <div className="ui-form ui-form--limited">
       <AmountEditor
@@ -140,8 +143,16 @@ export function EditKeyLimit({
         }}
         format={(value) => amount(String(value), scope).split(' ')[0] ?? ''}
         step={BigInt(keyLimit('0.01', scope) ?? '1')}
-        error={atomic === null ? 'Enter an amount with up to 6 decimals.' : ''}
-        help="Total for this key, inside your spending limit. Usage already spent stays counted; lowering the limit below it stops new paid requests."
+        error={
+          atomic === null
+            ? 'Enter an amount with up to 6 decimals.'
+            : belowFloor
+              ? 'The limit cannot go below what this key has already spent or reserved (' +
+                amount(floorAtomic, scope) +
+                ').'
+              : ''
+        }
+        help="Total for this key, inside your spending limit. Usage already spent or reserved stays counted."
       />
       <FormActions align="start">
         <Button
