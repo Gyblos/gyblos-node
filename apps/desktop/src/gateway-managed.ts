@@ -1,15 +1,23 @@
+import { LOCALHOST } from '@gyblos/config';
 import { GATEWAY_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 export const GATEWAY_MANAGED = {
   START_MS: 60_000,
-  STOP_MS: 15_000,
-  MAX_PORT: 65_535,
+  STOP_MS: 2_100_000,
 } as const;
+export const GATEWAY_STATES = {
+  STOPPED: 'stopped',
+  STARTING: 'starting',
+  RUNNING: 'running',
+  FAILED: 'failed',
+} as const;
+export type GatewayState = (typeof GATEWAY_STATES)[keyof typeof GATEWAY_STATES];
 
 export interface GatewayWorker {
   on(event: 'spawn', callback: () => void): unknown;
   on(event: 'message', callback: (message: unknown) => void): unknown;
   on(event: 'exit', callback: (code: number) => void): unknown;
+  on(event: 'error', callback: () => void): unknown;
   postMessage(message: unknown): void;
   kill(): unknown;
 }
@@ -17,65 +25,70 @@ export interface GatewayConnection {
   url: string;
   port: number;
 }
-export type GatewayState = 'stopped' | 'starting' | 'running' | 'failed';
 interface Running {
   exit: Promise<void>;
   stop(): void;
 }
-function readyConnection(message: unknown): GatewayConnection | null {
-  if (!message || typeof message !== 'object') return null;
+const ERROR_CODE = /^GATEWAY_[A-Z0-9_]{1,48}$/;
+function handshake(message: unknown) {
+  if (!message || typeof message !== 'object')
+    return { kind: 'invalid' as const };
   const value = message as Record<string, unknown>;
   if (
+    value.kind === GATEWAY_SIDECAR.ERROR &&
+    typeof value.code === 'string' &&
+    ERROR_CODE.test(value.code)
+  )
+    return { kind: 'error' as const, code: value.code };
+  if (
     value.kind !== GATEWAY_SIDECAR.READY ||
-    typeof value.url !== 'string' ||
-    !value.url ||
-    value.url.length > GATEWAY_SIDECAR.MAX_URL ||
-    /[\r\n]/.test(value.url) ||
     typeof value.port !== 'number' ||
     !Number.isSafeInteger(value.port) ||
     value.port < 1 ||
-    value.port > GATEWAY_MANAGED.MAX_PORT
+    value.port > GATEWAY_SIDECAR.MAX_PORT ||
+    typeof value.url !== 'string' ||
+    value.url !== `http://${LOCALHOST}:${value.port}`
   )
-    return null;
-  return { url: value.url, port: value.port };
+    return { kind: 'invalid' as const };
+  return {
+    kind: 'ready' as const,
+    connection: { url: value.url, port: value.port },
+  };
 }
-function errorCode(message: unknown): string | null {
-  if (!message || typeof message !== 'object') return null;
-  const value = message as Record<string, unknown>;
-  if (
-    value.kind !== GATEWAY_SIDECAR.ERROR ||
-    typeof value.code !== 'string' ||
-    !value.code ||
-    value.code.length > GATEWAY_SIDECAR.MAX_MESSAGE ||
-    /[\r\n]/.test(value.code)
-  )
-    return null;
-  return value.code;
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
 }
 function supervise(
   worker: GatewayWorker,
-  onExit: () => void,
+  onExit: (code: number | null) => void,
   startMs: number,
   stopMs: number,
 ) {
   let spawned = false;
   let stopping = false;
+  let terminal = false;
   let exited = false;
   let accepted = false;
-  let finish!: () => void;
-  const exit = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  let resolveReady = (_connection: GatewayConnection) => {};
-  let rejectReady = (_reason: Error) => {};
-  const ready = new Promise<GatewayConnection>((resolve, reject) => {
-    resolveReady = resolve;
-    rejectReady = reject;
-  });
+  const exiting = deferred<void>();
+  const readiness = deferred<GatewayConnection>();
+  const exit = exiting.promise;
+  const ready = readiness.promise;
+  const kill = () => {
+    try {
+      worker.kill();
+    } catch {}
+  };
   const fail = (error = new Error('Local gateway could not start')) => {
-    if (exited) return;
-    rejectReady(error);
-    worker.kill();
+    if (exited || terminal) return;
+    terminal = true;
+    readiness.reject(error);
+    kill();
   };
   let timer = setTimeout(fail, startMs);
   const requestStop = () => {
@@ -87,30 +100,32 @@ function supervise(
   };
   worker.on('spawn', () => {
     spawned = true;
+    if (terminal) return kill();
     if (stopping) requestStop();
   });
+  worker.on('error', () => fail(new Error('Local gateway failed')));
   worker.on('message', (message) => {
-    if (exited || stopping || accepted) return;
-    const connection = readyConnection(message);
-    if (connection) {
-      accepted = true;
-      clearTimeout(timer);
-      resolveReady(connection);
+    if (exited || stopping || terminal || accepted) {
+      if (accepted && !exited && !terminal) fail();
       return;
     }
-    const code = errorCode(message);
-    fail(
-      code
-        ? new Error(`Local gateway could not start: ${code}`)
-        : new Error('Local gateway could not start'),
-    );
+    const outcome = handshake(message);
+    if (outcome.kind === 'ready') {
+      accepted = true;
+      clearTimeout(timer);
+      readiness.resolve(outcome.connection);
+      return;
+    }
+    const suffix = outcome.kind === 'error' ? `: ${outcome.code}` : '';
+    fail(new Error(`Local gateway could not start${suffix}`));
   });
-  worker.on('exit', () => {
+  worker.on('exit', (exitCode) => {
+    const code = typeof exitCode === 'number' ? exitCode : null;
     exited = true;
     clearTimeout(timer);
-    rejectReady(new Error('Local gateway exited'));
-    onExit();
-    finish();
+    readiness.reject(new Error('Local gateway exited'));
+    onExit(code);
+    exiting.resolve();
   });
   return {
     ready,
@@ -119,8 +134,11 @@ function supervise(
       if (exited || stopping) return;
       stopping = true;
       clearTimeout(timer);
-      rejectReady(new Error('Local gateway is stopping'));
-      timer = setTimeout(fail, stopMs);
+      readiness.reject(new Error('Local gateway is stopping'));
+      timer = setTimeout(() => {
+        terminal = true;
+        kill();
+      }, stopMs);
       if (spawned) requestStop();
     },
   };
@@ -128,7 +146,8 @@ function supervise(
 export class ManagedGateway {
   private running: Running | null = null;
   private closed = false;
-  private state: GatewayState = 'stopped';
+  private requested = false;
+  private state: GatewayState = GATEWAY_STATES.STOPPED;
   constructor(
     private readonly fork: (home: string) => GatewayWorker,
     private readonly onExit: () => void,
@@ -141,12 +160,23 @@ export class ManagedGateway {
   async start(home: string) {
     if (this.closed || this.running)
       throw new Error('A gateway is already running');
-    this.state = 'starting';
+    this.state = GATEWAY_STATES.STARTING;
+    let worker: GatewayWorker;
+    try {
+      worker = this.fork(home);
+    } catch (error) {
+      this.state = GATEWAY_STATES.FAILED;
+      throw error;
+    }
     const operation = supervise(
-      this.fork(home),
-      () => {
-        if (this.state !== 'failed') this.state = 'stopped';
+      worker,
+      (code) => {
         this.running = null;
+        this.state =
+          this.requested && code === 0
+            ? GATEWAY_STATES.STOPPED
+            : GATEWAY_STATES.FAILED;
+        this.requested = false;
         this.onExit();
       },
       this.startMs,
@@ -155,10 +185,12 @@ export class ManagedGateway {
     this.running = operation;
     try {
       const connection = await operation.ready;
-      this.state = 'running';
+      if (this.running !== operation) throw new Error('Local gateway exited');
+      this.state = GATEWAY_STATES.RUNNING;
       return connection;
     } catch (error) {
-      this.state = 'failed';
+      if (this.state === GATEWAY_STATES.STARTING)
+        this.state = GATEWAY_STATES.FAILED;
       throw error;
     }
   }
@@ -168,8 +200,10 @@ export class ManagedGateway {
   }
   async stop() {
     const running = this.running;
+    if (running) this.requested = true;
     running?.stop();
     await running?.exit;
-    if (!this.running) this.state = 'stopped';
+    if (!this.running && this.state !== GATEWAY_STATES.FAILED)
+      this.state = GATEWAY_STATES.STOPPED;
   }
 }

@@ -53,6 +53,7 @@ export const GATEWAY_SIDECAR = {
   ERROR: 'gateway-error',
   MAX_URL: 128,
   MAX_MESSAGE: 256,
+  MAX_PORT: 65_535,
 } as const;
 
 export function isBuyerSessionConfigFailure(
