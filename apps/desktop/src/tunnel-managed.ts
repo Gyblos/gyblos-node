@@ -44,6 +44,7 @@ export class ManagedTunnel {
   private url: string | null = null;
   private draining = false;
   private connectorReady = false;
+  private connectorObserved = false;
   private starting = false;
   private generation = 0;
   constructor(
@@ -76,7 +77,13 @@ export class ManagedTunnel {
     };
   }
   connectorReadiness(ready: boolean) {
-    if (this.state === REMOTE_ACCESS_STATE.ONLINE) this.connectorReady = ready;
+    if (
+      this.state === REMOTE_ACCESS_STATE.STARTING ||
+      this.state === REMOTE_ACCESS_STATE.ONLINE
+    ) {
+      this.connectorReady = ready;
+      this.connectorObserved = true;
+    }
   }
   async enable(input: Partial<TunnelStartInput> = {}) {
     this.reconcile();
@@ -92,6 +99,7 @@ export class ManagedTunnel {
     this.state = REMOTE_ACCESS_STATE.STARTING;
     this.url = null;
     this.connectorReady = false;
+    this.connectorObserved = false;
     this.draining = false;
     this.starting = true;
     let opening: Promise<unknown> | undefined;
@@ -112,7 +120,7 @@ export class ManagedTunnel {
       await opening;
       if (!current()) return this.status();
       this.url = publicUrl;
-      this.connectorReady = true;
+      if (!this.connectorObserved) this.connectorReady = true;
       this.state = REMOTE_ACCESS_STATE.ONLINE;
     } catch (error) {
       if (!current()) return this.status();

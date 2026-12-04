@@ -397,3 +397,23 @@ void test('a failed origin write stops the replacement it already launched', asy
   assert.equal(managed.starts.length, 1);
   assert.equal(managed.stops, 1);
 });
+
+void test('a readiness withdrawal during startup is not overwritten by completion', async () => {
+  const managed = new ManagedDouble();
+  let release = () => {};
+  managed.start = async function (home, input) {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return ManagedDouble.prototype.start.call(this, home, input);
+  };
+  const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
+  const opening = tunnel.enable({ publicUrl: 'https://gateway.example.com' });
+  await new Promise((resolve) => setImmediate(resolve));
+  tunnel.connectorReadiness(false);
+  release();
+  const status = await opening;
+  assert.equal(status.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(status.ready, false);
+  assert.equal(status.url, null);
+});
