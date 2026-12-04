@@ -16,17 +16,20 @@ TLS termination keeps a separate tunnel provider out of this path.
    validation and service. Restrict administrative access to your management
    network or VPN. Keep buyer, gateway and Caddy administration ports
    inaccessible from public IPv4 and IPv6.
-2. Use a dedicated, unprivileged account for Gyblos. Keep its data directory
-   owner-only (0700) and its environment file separate (0600). Run Caddy under
-   its packaged service account without access to the buyer home or wallet.
-   Store no delegated key or connector token in the Caddyfile. Keep
-   request/access logging, debug logging and header capture off. The reference
-   suppresses HTTP request-error and proxy logs on this dedicated instance
-   because errors can include request context.
-3. Start and fund the authenticated buyer using the
-   [buyer instructions](running-a-node.md). A free unauthenticated buyer cannot
-   be used here. In another terminal, under the same Gyblos account and home,
-   start `gyblos buyer gateway start`. The default address mode is `forwarded`.
+2. Run the authenticated buyer and the gateway under separate unprivileged
+   accounts, each with its own private Gyblos home (0700). Keep each service's
+   environment in a separate owner-only file (0600). Run Caddy under its
+   packaged service account. Neither the gateway nor Caddy needs permission to
+   read the buyer's wallet or keys. Store no delegated key or connector token in
+   the Caddyfile. Keep request/access logging, debug logging and header capture
+   off. The reference suppresses HTTP request-error and proxy logs on this
+   dedicated instance because errors can include request context.
+3. Start the authenticated buyer using the
+   [buyer instructions](running-a-node.md). Fund it if you intend to route paid
+   requests. The unauthenticated free-mode buyer cannot be used here. Under the
+   gateway account, set `GYBLOS_HOME` to that account's own private home and run
+   `gyblos buyer gateway start`. Run gateway status and service commands under
+   that same gateway account and home. The default address mode is `forwarded`.
    If using a desktop buyer on this host, select its upstream port with
    `--upstream-port 4033`. Check `gyblos buyer gateway status --json` and the
    local gateway's `/healthz` before enabling Caddy.
@@ -113,10 +116,10 @@ connection.
 ## Verify and recover
 
 - From outside the host, request `https://gateway.example.com/v1/models`
-  **without a key**. Expect 401 from the gateway. A 200 on the keyless request
-  warrants disabling the public route and checking that it points to the
-  authenticated gateway. Local status cannot verify an independently configured
-  proxy, certificate or DNS route.
+  **without a key**. Require HTTP 401 with the JSON `error.code` value
+  `GATEWAY_UNAUTHORIZED`. If either differs, suspend the public route and verify
+  that Caddy targets the gateway port. Local status cannot verify an
+  independently configured proxy, certificate or DNS route.
 - Verify streaming without a paid request using a staging setup with an unfunded
   synthetic buyer that accepts a synthetic delegated key. Have it emit an SSE
   event, wait for confirmation from the client, then emit the final event. Send
@@ -131,11 +134,17 @@ connection.
   Caddy's certificate storage. A 502 points first to gateway availability and
   the configured loopback port. A 401 with a key calls for checking the
   recipient's key locally. A 429 calls for checking gateway limits. If a paid
-  POST loses its response after dispatch, inspect the buyer's local state before
-  another call.
-- Share only the HTTPS base URL ending in `/v1` and that recipient's limited key
-  via a private channel. The owner pays. To remove access, revoke the key at the
-  buyer. A key label identifies a delegation; it cannot prove who held the key.
+  POST loses its response after dispatch, reconcile any uncertain payment on the
+  buyer before making another call.
+- Have recipients disable automatic retries for HTTP and streams. Send the HTTPS
+  base URL ending in `/v1` and the recipient's limited key through a private
+  channel, together with this notice. To remove access, revoke the key at the
+  buyer.
+
+> This endpoint is run by the person who gave you this key. Your prompts and
+> responses pass through their computer and can technically be read by them and
+> by the seller that answers. If the endpoint uses a tunnel provider, the
+> provider can technically see them too, and your key.
 
 Sharing: requests through this gateway pass through this computer. You can
 technically read their prompts and responses. Tell the people you give a key to.

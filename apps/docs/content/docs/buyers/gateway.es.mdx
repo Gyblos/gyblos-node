@@ -5,47 +5,18 @@ description: Conecta herramientas de confianza al comprador con una clave limita
 
 La pasarela del comprador es una vista previa posterior al lanzamiento, disponible en la rama de integración de la pasarela. Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. Crea una clave con límite de gasto para cada destinatario o servicio. Entrégale la clave en privado junto con la URL base pública, por ejemplo `https://gateway.example.com/v1`. El destinatario introduce ambas en su propia herramienta. Puedes revocar cada clave por separado. Consulta los comandos de claves en la [guía del comprador por terminal](/es/buyers/command-line).
 
+Pide al destinatario que [desactive los reintentos automáticos de solicitudes y de streaming](/es/buyers/use-from-code) antes del primer uso. Incluye este aviso al entregar la URL y la clave:
+
+> Este endpoint lo administra la persona que te dio la clave. Tus instrucciones y las respuestas pasan por su equipo. Tanto esa persona como el vendedor que responde pueden técnicamente leerlas. Si el endpoint usa un proveedor de túneles, ese proveedor también puede verlas, al igual que tu clave.
+
 Las solicitudes pasan por este equipo. Quien lo administra técnicamente puede leer las instrucciones y las respuestas. Explícaselo a quienes reciban una clave.
 
 Gyblos registra recuentos, gasto por clave e indicadores de estado. La pasarela nunca registra las instrucciones ni las respuestas. El vendedor que responde puede leer la solicitud. La etiqueta que asigna el propietario identifica la delegación en sus registros.
 
 ## HTTPS directo en tu VPS
 
-Con Caddy en el VPS del comprador, la conexión TLS del cliente termina en tu servidor. Usa un registro DNS que apunte directamente al VPS y un certificado para ese nombre. Una CDN que termine TLS cambia quién puede leer el tráfico. Inicia el comprador autenticado con `gyblos buyer start` y, en otra terminal, ejecuta `gyblos buyer gateway start`. La pasarela escucha en `127.0.0.1:4034` y verifica el comprador en el puerto 4031. Mantén ambos puertos privados. El nombre público apunta a Caddy en el puerto 443.
+Con HTTPS directo, la conexión cifrada del cliente termina en el servidor Caddy de quien administra la pasarela. En un VPS, usa cuentas y directorios privados distintos para el comprador y la pasarela. Caddy usa su propia cuenta. Una CDN que termine TLS también puede leer el tráfico. Consulta la [guía de despliegue para operadores](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-gateway-api/docs/buyer-gateway-caddy.md).
 
-Sustituye el nombre de ejemplo en este Caddyfile. El bloque global se aplica a una instancia dedicada de Caddy.
-
-```text
-{
-	log default {
-		exclude http.log http.handlers.reverse_proxy
-	}
-	servers {
-		timeouts {
-			read_header 10s
-		}
-	}
-}
-
-gateway.example.com {
-	header Strict-Transport-Security "max-age=31536000"
-	request_header -CF-Connecting-IP
-	request_header -X-Forwarded-For
-	request_header -Forwarded
-
-	reverse_proxy 127.0.0.1:4034 {
-		flush_interval -1
-		lb_try_duration 5s
-		lb_try_interval 250ms
-		lb_retry_match method GET
-		transport http {
-			dial_timeout 1s
-			keepalive off
-		}
-	}
-}
-```
-
-Caddy obtiene y renueva un certificado para el nombre público. Elimina las cabeceras de reenvío recibidas y envía en `X-Forwarded-For` la dirección que observó. Usa el modo de direcciones `forwarded`, predeterminado en la pasarela. Los eventos de una respuesta en streaming se entregan a medida que llegan. La ventana de cinco segundos permite reintentar una conexión rechazada antes del envío; el balanceador no repite un POST de inferencia que falle después de establecer la conexión. Comprueba el endpoint sin clave: `GET /v1/models` debe devolver 401. Comparte la URL pública y la clave limitada cuando la comprobación tenga éxito.
+Antes de entregar una clave, verifica que Caddy apunte al puerto de la pasarela (4034 por defecto). Solicita `GET /v1/models` al origen HTTPS público sin enviar credenciales. Comprueba que el estado sea 401 y que el campo JSON `error.code` sea `GATEWAY_UNAUTHORIZED`. Si recibes otro resultado, revisa la ruta antes de compartir la clave.
 
 Si prefieres un túnel con nombre, consulta las [instrucciones de configuración](/es/buyers/command-line#vista-previa-del-túnel-con-nombre). El proveedor del túnel termina la conexión cifrada antes de que llegue a este equipo. Por tanto, técnicamente puede ver el tráfico y las claves de API que envían los clientes. Consulta [Datos y privacidad](/es/reference/data-and-privacy).

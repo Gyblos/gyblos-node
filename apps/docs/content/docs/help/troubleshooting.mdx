@@ -221,4 +221,4 @@ Desktop checks the selected seller against the running buyer before sending. If 
 
 ## Public buyer gateway
 
-Check the public hostname without a key. A 401 on `GET /v1/models` is the expected challenge. If Caddy returns 502, check that the gateway is listening and that the proxy targets the gateway port. If tokens arrive in a batch at the end, check `flush_interval -1` and any buffering in the client. After a failed inference POST, check the owner’s local buyer before retrying. [Share through a gateway](/en/buyers/gateway).
+Check the public hostname without a key. On `GET /v1/models`, require HTTP 401 and JSON `error.code` equal to `GATEWAY_UNAUTHORIZED`. If Caddy returns 502, check that the gateway is listening and that the proxy targets the gateway port. If tokens arrive in a batch at the end, check `flush_interval -1` and any buffering in the client. Disable automatic HTTP and stream retries. Following a failed inference POST after dispatch, the owner must reconcile any uncertain payment before another call. [Share through a gateway](/en/buyers/gateway).

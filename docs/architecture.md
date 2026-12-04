@@ -298,6 +298,8 @@ of the environment or of a directory their caller passes. No other module builds
 `.local/...` paths. `home.ts` holds the homes, the role directories and their
 file names and the lab home; the other files hold one area each:
 
+- `home-gateway.ts`: private gateway diagnostics, lock and status, plus the
+  managed tunnel’s credential, verified executable and supervisor state.
 - `home-payments.ts`: receipts stay in the private per-role receipt directory.
   The seller's durable upto payment ledger and the buyer's journal of the
   channels it authorized stay in the private per-role payments directory. Each
@@ -324,6 +326,10 @@ file names and the lab home; the other files hold one area each:
 $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
   seller.env, service.log   the seller service's private environment and log
+  buyer-gateway.env, buyer-gateway.log   private gateway service settings and platform service log
+  buyer-gateway/       gateway.lock, gateway.json, diagnostics/
+    tunnel/            supervisor.lock, status.json, private connector token and configuration,
+                       digest-keyed executable and instance-specific stop requests
   buyer/     role.json, node.key, selection.json, api-keys.json,
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements

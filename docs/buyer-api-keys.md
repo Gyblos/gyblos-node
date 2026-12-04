@@ -288,7 +288,6 @@ refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
 escrow requires replacement authorization.
 
-A delegated key can be used through the owner’s
-[HTTPS gateway](buyer-gateway-caddy.md). Give each recipient the public base URL
-and their limited key privately. The buyer enforces the spending limit. The
-operator can technically read requests passing through the host.
+The buyer also enforces delegated-key limits through a public HTTPS gateway. The
+[deployment guide](buyer-gateway-caddy.md#verify-and-recover) includes the
+endpoint check and the privacy notice that accompanies a key.
