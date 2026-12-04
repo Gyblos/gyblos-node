@@ -55,6 +55,7 @@ export const chainTxs = sqliteTable(
   (table) => [
     index('collector_chain_txs_by_time').on(table.blockTime),
     index('collector_chain_txs_by_indexed').on(table.indexedAt),
+    index('collector_chain_txs_by_slot').on(table.slot),
   ],
 );
 
