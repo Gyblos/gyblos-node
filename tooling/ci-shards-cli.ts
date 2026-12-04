@@ -6,6 +6,7 @@ import { spec } from 'node:test/reporters';
 
 import history from './ci-shard-durations.json' with { type: 'json' };
 import { assignShards } from './ci-shards';
+import { testConcurrency } from './test-suites';
 
 const [selection, ...patterns] = process.argv.slice(2);
 const [index, count] = (selection ?? '').split('/').map(Number);
@@ -32,7 +33,7 @@ if (!selected) throw new Error('Invalid shard');
 if (selected.length) {
   const results = run({
     files: selected,
-    concurrency: Math.max(1, availableParallelism() - 1),
+    concurrency: testConcurrency(availableParallelism()),
   });
   results.on('test:summary', (summary) => {
     if (!summary.success) process.exitCode = 1;
