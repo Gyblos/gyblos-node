@@ -435,6 +435,7 @@ export function DesktopApp() {
   return (
     <div
       style={frameStyle}
+      data-mode={mode}
       className={
         'app desktop-frame ' +
         (light ? 'light ' : '') +

@@ -180,7 +180,7 @@ export function BuyerSidebar(props: Props) {
           <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />
         </IconButton>
       </nav>
-      <ConversationList {...props} />
+      {!crew && <ConversationList {...props} />}
     </aside>
   );
 }
