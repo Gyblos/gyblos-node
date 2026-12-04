@@ -9,8 +9,11 @@ import {
   type KnownSeller,
   type SellerSelectionResult,
 } from '@gyblos/core/seller-selection';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
-import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import type {
+  ModelSelection,
+  SignedPublicV2,
+} from '@gyblos/protocol/control-types';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 
 import {
@@ -141,20 +144,14 @@ async function selectOnce(
     );
     if (signal?.aborted)
       return { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER };
-    const selected = selectSellers({
-      request: config.request,
-      sellers: snapshots.filter((item) => item !== undefined),
-      stats: dependencies.stats,
-      pinnedNodeId: config.pinnedNodeId,
-      previousSeller: config.previousSeller,
-      now: now(),
-      random:
-        dependencies.random ??
-        (() =>
-          randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
-    });
-    if (!selected.ok)
-      return unselected(selected, recalled, dependencies, stale);
+    const selected = chooseSellers(
+      config,
+      snapshots,
+      dependencies,
+      recalled,
+      stale,
+    );
+    if (!selected.ok) return selected;
     const winner = await raceCandidates(
       selected.candidates,
       { clients, stale, recalled, settling, dials: new Map() },
@@ -193,22 +190,63 @@ async function selectOnce(
     if (signal?.aborted) await Promise.allSettled(settling);
   }
 }
+function chooseSellers(
+  config: BuyerSelectionConfig,
+  snapshots: readonly (KnownSeller | undefined)[],
+  dependencies: VerifiedSelectionDependencies,
+  recalled: Map<string, SignedPublicV2>,
+  stale: Set<string>,
+): SellerSelectionResult {
+  const selected = selectSellers({
+    request: config.request,
+    sellers: snapshots.filter((item) => item !== undefined),
+    stats: dependencies.stats,
+    pinnedNodeId: config.pinnedNodeId,
+    previousSeller: config.previousSeller,
+    now: (dependencies.now ?? Date.now)(),
+    random:
+      dependencies.random ??
+      (() =>
+        randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
+  });
+  if (!selected.ok)
+    return unselected(
+      selected,
+      recalled,
+      dependencies,
+      stale,
+      config.request.selection,
+    );
+  return selected;
+}
 function unselected(
   selected: Exclude<SellerSelectionResult, { ok: true }>,
   recalled: Map<string, SignedPublicV2>,
   dependencies: VerifiedSelectionDependencies,
   stale: Set<string>,
+  selection: ModelSelection,
 ): Exclude<SellerSelectionResult, { ok: true }> {
   if (
     recalled.size &&
     (selected.code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
-      selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED)
+      selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) &&
+    [...recalled.values()].some((signed) => !listsModel(signed, selection))
   )
     for (const nodeId of recalled.keys()) {
       dependencies.snapshots?.drop(nodeId);
       stale.add(nodeId);
     }
   return selected;
+}
+function listsModel(signed: SignedPublicV2, selection: ModelSelection) {
+  const record = signed.record;
+  if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return true;
+  return record.models.some(
+    (item) =>
+      item.modelId === selection.modelId &&
+      item.variant === selection.variant &&
+      item.quantization === selection.quantization,
+  );
 }
 
 // Every configured seller's verified catalog and presence for `config`, without asking any for a quote

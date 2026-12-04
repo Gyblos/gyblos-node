@@ -20,7 +20,13 @@ import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
 } from './selection-config';
-import { connectBefore, recordQuote } from './selection-snapshots';
+import {
+  aborted,
+  closeUnclaimed,
+  openCandidate,
+  startDials,
+} from './selection-dials';
+import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
   reportSellerFailure,
@@ -141,7 +147,7 @@ export async function raceCandidates(
 ) {
   const queries: Promise<unknown>[] = [];
   try {
-    await dialRecalled(candidates, race, config, dependencies, signal);
+    startDials(candidates, race, config, dependencies, signal);
     return await raceAll(
       candidates,
       race,
@@ -153,53 +159,8 @@ export async function raceCandidates(
     );
   } finally {
     await Promise.allSettled(queries);
+    closeUnclaimed(race, dependencies);
   }
-}
-function aborted(signal: AbortSignal): Promise<never> {
-  return new Promise((_resolve, reject) => {
-    if (signal.aborted) reject(signal.reason);
-    else
-      signal.addEventListener('abort', () => reject(signal.reason), {
-        once: true,
-      });
-  });
-}
-async function dialRecalled(
-  candidates: readonly SellerCandidate[],
-  race: RaceState,
-  config: BuyerSelectionConfig,
-  dependencies: VerifiedSelectionDependencies,
-  signal?: AbortSignal,
-) {
-  const pending = candidates.filter(
-    (candidate) =>
-      race.recalled.has(candidate.nodeId) &&
-      !race.clients.has(candidate.nodeId),
-  );
-  if (!pending.length) return;
-  const bound = (ms: number) =>
-    AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]);
-  const deadline = bound(dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs);
-  const window = bound(
-    config.quoteWindowMs ?? dependencies.windowMs ?? BUYER_SELECTION.windowMs,
-  );
-  const dials = pending.map((candidate) => {
-    const dial = openCandidate(
-      candidate,
-      race,
-      config,
-      dependencies,
-      deadline,
-      signal,
-    );
-    race.dials.set(candidate.nodeId, dial);
-    void dial.catch(() => undefined);
-    return dial;
-  });
-  await Promise.race([
-    Promise.allSettled(dials),
-    aborted(window).catch(() => undefined),
-  ]);
 }
 function raceAll(
   candidates: readonly SellerCandidate[],
@@ -210,6 +171,11 @@ function raceAll(
   queries: Promise<unknown>[],
   signal?: AbortSignal,
 ) {
+  // The operator's selection.json wins over the caller's default.
+  const windowMs =
+    config.quoteWindowMs ?? dependencies.windowMs ?? BUYER_SELECTION.windowMs;
+  const outerMs =
+    (dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs) + windowMs;
   return raceControlOffers(
     candidates,
     (candidate, querySignal) => {
@@ -220,6 +186,7 @@ function raceAll(
         dependencies,
         now,
         querySignal,
+        windowMs,
         signal,
       );
       queries.push(query);
@@ -227,8 +194,7 @@ function raceAll(
     },
     {
       signal,
-      // The operator's selection.json wins over the caller's default.
-      windowMs: config.quoteWindowMs ?? dependencies.windowMs,
+      windowMs: outerMs,
       ...(config.previousSeller ? { preferred: config.previousSeller } : {}),
       // A seller silent for the whole window is cooled down like one that refused.
       onExpired: (pending) => {
@@ -256,28 +222,6 @@ function raceAll(
 
 // The candidate's connection: the one its snapshot was fetched on, or, for a snapshot remembered from an
 // earlier request, a new one that starts from that verified catalog.
-async function openCandidate(
-  candidate: SellerCandidate,
-  race: RaceState,
-  config: BuyerSelectionConfig,
-  dependencies: VerifiedSelectionDependencies,
-  deadline: AbortSignal,
-  signal?: AbortSignal,
-) {
-  const seller = config.sellers.find(
-    (item) =>
-      item.nodeId === candidate.nodeId && item.owner === candidate.owner,
-  );
-  if (!seller) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  deadline.throwIfAborted();
-  return await connectBefore(
-    dependencies.connect(seller),
-    deadline,
-    race.settling,
-    signal,
-    (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
-  );
-}
 async function candidateClient(
   candidate: SellerCandidate,
   race: RaceState,
@@ -300,6 +244,7 @@ async function candidateClient(
     client = await Promise.race([dial, aborted(querySignal)]);
   } catch (error) {
     if (!querySignal.aborted) throw error;
+    race.dials.delete(candidate.nodeId);
     const closing = dial.then(
       (late) => late.close().catch(() => undefined),
       () => undefined,
@@ -319,13 +264,15 @@ async function requestCandidate(
   dependencies: VerifiedSelectionDependencies,
   now: () => number,
   querySignal: AbortSignal,
+  windowMs: number,
   // The caller's own signal: a cancelled request still waits for every connection it opened.
   signal?: AbortSignal,
 ) {
-  const { clients, stale } = race;
+  const { stale } = race;
   const start = now();
   const request = config.request;
   let remembered = false;
+  let quoteSignal: AbortSignal | undefined;
   try {
     const opened = await candidateClient(
       candidate,
@@ -336,6 +283,7 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
+    quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
     const quote = await requestSized(
       opened.client,
       {
@@ -349,9 +297,9 @@ async function requestCandidate(
         asset: request.asset,
         ...(request.tools ? { tools: true as const } : {}),
       },
-      { config, nodeId: candidate.nodeId, signal: querySignal },
+      { config, nodeId: candidate.nodeId, signal: quoteSignal },
     );
-    if (querySignal.aborted)
+    if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
     recordQuote(
       dependencies.stats,
@@ -372,24 +320,61 @@ async function requestCandidate(
       throw error;
     }
     releaseInBackground(race, candidate.nodeId, config, dependencies, signal);
-    if (!querySignal.aborted) {
-      // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
-      // that only lost the race keeps its snapshot.
-      dependencies.snapshots?.drop(candidate.nodeId);
-      const code = quoteFailureCode(error, request.tools === true);
-      const retryAt = coolAfterQuote(code, candidate.nodeId, {
+    if (!querySignal.aborted)
+      recordQuoteFailure(
+        error,
+        candidate.nodeId,
+        config,
         dependencies,
-        elapsedMs: now() - start,
-        now: now(),
+        now,
+        start,
+        quoteSignal,
         signal,
-      });
-      reportSellerFailure(dependencies.onSellerFailure, {
-        nodeId: candidate.nodeId,
-        phase: SELLER_FAILURE_PHASES.QUOTE,
-        code,
-        ...(retryAt ? { retryAt } : {}),
-      });
-    }
+      );
     throw error;
   }
+}
+function recordQuoteFailure(
+  error: unknown,
+  nodeId: string,
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  now: () => number,
+  start: number,
+  quoteSignal: AbortSignal | undefined,
+  signal?: AbortSignal,
+) {
+  // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
+  // that only lost the race keeps its snapshot.
+  dependencies.snapshots?.drop(nodeId);
+  if (quoteSignal?.aborted) {
+    const retryAt = recordQuote(
+      dependencies.stats,
+      nodeId,
+      false,
+      0,
+      now(),
+      dependencies.backoff,
+    );
+    reportSellerFailure(dependencies.onSellerFailure, {
+      nodeId,
+      phase: SELLER_FAILURE_PHASES.TIMEOUT,
+      code: ERROR_DIAGNOSTICS.TIMEOUT,
+      ...(retryAt ? { retryAt } : {}),
+    });
+    return;
+  }
+  const code = quoteFailureCode(error, config.request.tools === true);
+  const retryAt = coolAfterQuote(code, nodeId, {
+    dependencies,
+    elapsedMs: now() - start,
+    now: now(),
+    signal,
+  });
+  reportSellerFailure(dependencies.onSellerFailure, {
+    nodeId,
+    phase: SELLER_FAILURE_PHASES.QUOTE,
+    code,
+    ...(retryAt ? { retryAt } : {}),
+  });
 }

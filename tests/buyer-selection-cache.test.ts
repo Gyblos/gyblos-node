@@ -26,6 +26,7 @@ async function rig(t: test.TestContext) {
   let expiredControlNext = false;
   let staleCatalogs = 0;
   let connects = 0;
+  let closes = 0;
   let dialDelayMs = 0;
   let offerDelayMs = 0;
   const dependencies = {
@@ -41,7 +42,12 @@ async function rig(t: test.TestContext) {
       );
       const original = client.requestOffer.bind(client);
       const catalog = client.getCatalog.bind(client);
+      const close = client.close.bind(client);
       return Object.assign(client, {
+        close: () => {
+          closes++;
+          return close();
+        },
         getCatalog: (...args: Parameters<typeof catalog>) => {
           if (staleCatalogs > 0) {
             staleCatalogs--;
@@ -105,6 +111,7 @@ async function rig(t: test.TestContext) {
     },
     dependencies,
     connects: () => connects,
+    closes: () => closes,
   };
 }
 
@@ -271,6 +278,57 @@ void test('a request for a newly listed model refreshes a remembered catalog tha
   };
   const warm = await selectVerifiedBuyerQuote(request, host.dependencies);
   assert.equal(warm.ok, true);
+});
+
+void test('a cancelled request closes a remembered seller connection that is still dialing', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  host.delayDial(300);
+  let expectedConnects = 1;
+  let expectedCloses = 1;
+  for (const abortAtMs of [50, 290]) {
+    expectedConnects++;
+    expectedCloses++;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), abortAtMs);
+    const began = Date.now();
+    const result = await selectVerifiedBuyerQuote(
+      host.run.config,
+      host.dependencies,
+      controller.signal,
+    );
+    clearTimeout(timer);
+    const elapsed = Date.now() - began;
+    assert.equal(result.ok, false);
+    assert.equal(host.connects(), expectedConnects);
+    assert.equal(host.closes(), expectedCloses);
+    assert.ok(elapsed < 2000, `the cancelled request took ${elapsed} ms`);
+  }
+});
+
+void test('a warm request whose dial outlasts the snapshot deadline stays bounded', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  host.delayDial(1500);
+  const dependencies = { ...host.dependencies, snapshotMs: 300, windowMs: 100 };
+  const began = Date.now();
+  const result = await selectVerifiedBuyerQuote(host.run.config, dependencies);
+  const elapsed = Date.now() - began;
+  assert.equal(result.ok, false);
+  assert.ok(elapsed < 1000, `the warm request took ${elapsed} ms`);
+});
+
+void test('a remembered snapshot is not refetched when the rejection is not about the catalog', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  const request = {
+    ...host.run.config,
+    request: { ...host.run.config.request, maxTokens: 10_000_000 },
+  };
+  const before = host.run.wire.queries;
+  const rejected = await selectVerifiedBuyerQuote(request, host.dependencies);
+  assert.equal(rejected.ok, false);
+  assert.equal(host.run.wire.queries - before, 0);
 });
 
 void test('a full memory forgets expired sellers before the current ones', () => {
