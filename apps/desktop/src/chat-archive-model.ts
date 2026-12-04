@@ -92,6 +92,31 @@ function parseModel(value: unknown): Omit<ChatModel, 'image'> | null {
     ? { id: item.id, name: item.name, free: item.free }
     : null;
 }
+function unsupportedPaymentMethodMessage(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'paymentMethod' in value &&
+    typeof value.paymentMethod === 'string' &&
+    !Object.values(PAYMENT_METHOD).some(
+      (entry) => entry === value.paymentMethod,
+    )
+  );
+}
+export function hasUnsupportedPaymentMethodMessages(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('sessions' in value))
+    return false;
+  const sessions: unknown = value.sessions;
+  if (!Array.isArray(sessions)) return false;
+  return sessions.some(
+    (session) =>
+      typeof session === 'object' &&
+      session !== null &&
+      'messages' in session &&
+      Array.isArray(session.messages) &&
+      session.messages.some(unsupportedPaymentMethodMessage),
+  );
+}
 function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
     value,
@@ -179,6 +204,7 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     return null;
   const messages: ArchivedMessage[] = [];
   for (const value of item.messages) {
+    if (unsupportedPaymentMethodMessage(value)) continue;
     const message = parseMessage(value);
     if (!message || messages.some((entry) => entry.id === message.id))
       return null;
@@ -207,6 +233,15 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
   let characters = 0;
   let messages = 0;
   for (const value of item.sessions) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'messages' in value &&
+      Array.isArray(value.messages)
+    ) {
+      messages += value.messages.length;
+      if (messages > CHAT_STORAGE.MAX_MESSAGES) return null;
+    }
     const session = parseConversation(value);
     if (!session || sessions.some((entry) => entry.id === session.id))
       return null;
@@ -217,7 +252,6 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
         (total, message) => total + message.text.length,
         0,
       );
-    messages += session.messages.length;
     if (
       characters > CHAT_STORAGE.MAX_BYTES ||
       messages > CHAT_STORAGE.MAX_MESSAGES
