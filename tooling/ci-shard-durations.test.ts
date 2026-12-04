@@ -10,6 +10,7 @@ void test('every lab test file has a duration weight', () => {
     .flatMap((pattern) =>
       globSync(pattern, { exclude: (name) => name === 'node_modules' }),
     )
+    .map((file) => file.replaceAll('\\', '/'))
     .sort();
   assert.ok(files.length > 0);
   assert.deepEqual(
