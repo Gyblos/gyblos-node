@@ -15,6 +15,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
@@ -50,35 +51,11 @@ for (const expired of [false, true])
       const generations = host.engine.attempts();
       for (const restart of [false, true]) {
         if (restart) await host.restartBuyer();
-        const policy = parseBuyerApiPolicy(
-          await (
-            await owner(new URL(BUYER_API.STATUS_PATH, host.buyer().url))
-          ).json(),
+        const eligibility = await probeChannelEligibility(
+          host,
+          owner,
+          existing.terms,
         );
-        const choice = {
-          nodeId: existing.terms.sellerNodeId,
-          owner: existing.terms.owner,
-          modelId: policy.model,
-          variant: null,
-          quantization: null,
-          contextTokens: 2048,
-          expiresAt: Date.now() + 60000,
-          inputAtomicPerMtok: '1',
-          outputAtomicPerMtok: '1',
-        };
-        const checked = await owner(
-          new URL(BUYER_API.CHANNEL_ELIGIBILITY_PATH, host.buyer().url),
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'if-match': '"' + policy.policyId + '"',
-            },
-            body: JSON.stringify(choice),
-          },
-        );
-        assert.equal(checked.status, 200, await checked.clone().text());
-        const eligibility = await checked.json();
         assert.equal(
           eligibility.blocker,
           expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,

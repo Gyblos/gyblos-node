@@ -9,20 +9,18 @@ import {
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 
-import { batchDeferred } from '../support/batch-deferred';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
+import { depositGate } from '../support/session-deposit-gate';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
 async function fundedChannel(t: TestContext) {
   const request = globalThis.fetch;
-  const opening = batchDeferred<void>();
-  const release = batchDeferred<void>();
+  const gate = depositGate(2);
   const deadline = AbortSignal.timeout(60000);
-  let deposited = 0;
   const host = await sessionProductHost(
     undefined,
     undefined,
@@ -31,12 +29,7 @@ async function fundedChannel(t: TestContext) {
     {
       depositAtomic: '10000',
       renewalBudgetAtomic: '30000',
-      beforeDeposit: async () => {
-        if (++deposited === 2) {
-          opening.resolve();
-          await bounded(release.promise, deadline);
-        }
-      },
+      beforeDeposit: gate.beforeDeposit,
     },
   );
   t.after(host.close);
@@ -44,7 +37,14 @@ async function fundedChannel(t: TestContext) {
   const first = await client.ask(64, deadline);
   assert.equal(first.status, 200);
   await first.arrayBuffer();
-  return { host, request, client, opening, release, deadline };
+  return {
+    host,
+    request,
+    client,
+    opening: gate.opening,
+    release: gate.release,
+    deadline,
+  };
 }
 
 void test(
