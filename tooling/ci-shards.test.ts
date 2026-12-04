@@ -42,10 +42,10 @@ void test('dispatches the heaviest file first inside each shard', () => {
   ]);
 });
 
-void test('breaks equal weights by path and weighs an unmeasured file as the median', () => {
-  const files = ['b', 'c', 'a', 'd'];
-  const weights = new Map(Object.entries({ a: 9, c: 9 }));
-  assert.deepEqual(assignShards(files, weights, 1), [['a', 'b', 'c', 'd']]);
+void test('weighs an unmeasured file as the median and breaks ties by path', () => {
+  const files = ['a', 'b', 'c'];
+  const weights = new Map(Object.entries({ a: 4, c: 10 }));
+  assert.deepEqual(assignShards(files, weights, 1), [['b', 'c', 'a']]);
 });
 
 void test('ordinary PRs omit only the retired buyer crash scenarios before balancing', () => {
