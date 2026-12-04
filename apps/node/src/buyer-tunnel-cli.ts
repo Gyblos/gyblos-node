@@ -1,3 +1,4 @@
+import { write } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import {
@@ -31,6 +32,14 @@ Gyblos records and displays structural counts, spending per key and status flags
 ${GATEWAY_TUNNEL_NOTICE}
 `;
 
+function out(line: string) {
+  write(process.stdout.fd, line, () => {});
+}
+
+function err(line: string) {
+  write(process.stderr.fd, line, () => {});
+}
+
 function port(raw: string | undefined, fallback: number) {
   if (raw === undefined) return fallback;
   if (
@@ -48,7 +57,7 @@ export async function main(args: readonly string[]) {
     return;
   }
   if (args.length === 1 && ['-h', '--help'].includes(args[0]!)) {
-    process.stdout.write(HELP);
+    out(HELP);
     return;
   }
   try {
@@ -83,8 +92,8 @@ export async function main(args: readonly string[]) {
         },
         {
           environment: process.env,
-          out: (line) => process.stdout.write(line),
-          err: (line) => process.stderr.write(line),
+          out,
+          err,
         },
         launchConnector,
       );
@@ -96,25 +105,22 @@ export async function main(args: readonly string[]) {
       const state = await readTunnelState(layout);
       if (state) {
         const { instance: _instance, ...report } = state;
-        process.stdout.write(
+        out(
           values.json
             ? JSON.stringify({ running: true, ...report }) + '\n'
             : `Connector ${state.ready ? 'ready' : 'starting or reconnecting'} · configured public URL ${state.publicUrl}\n`,
         );
-      } else
-        process.stdout.write(
-          values.json ? '{"running":false}\n' : 'Tunnel stopped.\n',
-        );
+      } else out(values.json ? '{"running":false}\n' : 'Tunnel stopped.\n');
       return;
     }
     if (command === TUNNEL_COMMANDS.STOP && !values.json) {
       await stopTunnel(layout);
-      process.stdout.write('Tunnel stopped.\n');
+      out('Tunnel stopped.\n');
       return;
     }
     throw new Error(TUNNEL_CODES.OPTIONS);
   } catch (error) {
-    process.stderr.write(tunnelCode(error) + '\n');
+    err(tunnelCode(error) + '\n');
     process.exitCode = 1;
   }
 }

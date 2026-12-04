@@ -187,3 +187,48 @@ void test('a failed private snapshot read is retried before reporting a healthy 
   await publish();
   assert.equal((await result)?.ready, true);
 });
+
+void test('a closed output pipe does not terminate the tunnel CLI', async () => {
+  const { spawn } = await import('node:child_process');
+  const entry = fileURLToPath(
+    new URL('../apps/node/src/bin.ts', import.meta.url),
+  );
+  const child = spawn(
+    process.execPath,
+    ['--import', 'tsx', entry, 'buyer', 'tunnel', '--help'],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  child.stdout.destroy();
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.once('exit', resolve);
+    child.once('error', reject);
+  });
+  assert.equal(status, 0);
+});
+
+void test('gateway status retains gateway activity when managed tunnel exposure is indeterminate', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-gateway-unknown-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { ensurePrivatePaymentPaths, writePrivateFile } =
+    await import('@gyblos/runtime/private-file');
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
+  await ensurePrivatePaymentPaths({
+    directory: layout.root,
+    lock: layout.lock,
+  });
+  await writePrivateFile(layout.state, '{}', 4096);
+  const entry = fileURLToPath(
+    new URL('../apps/node/src/bin.ts', import.meta.url),
+  );
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', entry, 'buyer', 'gateway', 'status', '--json'],
+    { encoding: 'utf8', env: { ...process.env, GYBLOS_HOME: home } },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.running, false);
+  assert.equal(report.exposure.mode, 'unknown');
+  assert.equal(report.exposure.reachableFromInternet, null);
+});

@@ -12,6 +12,7 @@ import {
   TUNNEL_CODES,
   type TunnelCode,
 } from '@gyblos/buyer/gateway-tunnel-constants';
+import { readTunnelState } from '@gyblos/buyer/gateway-tunnel-state';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 
 import {
@@ -236,13 +237,34 @@ void test('tunnel status reports the starting supervisor while the gateway verif
     () => {
       throw new Error('unexpected connector startup');
     },
-  ).catch(() => {});
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  const ended = result.then((error) => {
+    throw error ?? new Error('unexpected supervisor exit');
+  });
   try {
-    while (!upstream.received.length) await delay(10);
-    const state = await command(home, ['status', '--json']);
-    assert.equal(JSON.parse(state).running, true);
-    assert.equal(JSON.parse(state).ready, false);
+    const deadline = performance.now() + 5000;
+    while (!upstream.received.length) {
+      assert.ok(
+        performance.now() < deadline,
+        'buyer verification did not start',
+      );
+      await Promise.race([ended, delay(10)]);
+    }
+    const state = await Promise.race([
+      ended,
+      readTunnelState(buyerTunnelLayout(environment)),
+    ]);
+    assert.ok(
+      state,
+      'expected an advancing heartbeat during buyer verification',
+    );
+    assert.equal(state.draining, false);
+    assert.equal(state.ready, false);
   } finally {
-    await result;
+    await ended.catch(() => {});
+    assert.match(String(await result), /GATEWAY_UPSTREAM_UNVERIFIED/);
   }
 });

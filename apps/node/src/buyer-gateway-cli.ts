@@ -214,7 +214,6 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   const tunnel = await readTunnelState(buyerTunnelLayout(io.environment)).catch(
     () => null,
   );
-  if (tunnel === null) return fail(io, flags.json, GATEWAY_STARTUP_CODES.STATE);
   const matched =
     current.running === true &&
     tunnel?.port === current.port &&
@@ -224,7 +223,7 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   const exposure = configuredExposure(
     io.environment,
     matched?.publicUrl,
-    matched?.ready,
+    tunnel === null ? null : matched?.ready,
   );
   if (flags.json)
     io.out.write(`${JSON.stringify({ ...current, service, exposure })}\n`);
