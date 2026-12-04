@@ -575,40 +575,6 @@ html .app.desktop-frame .pk-segmented-control button:focus-visible {
 html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
-html .app.desktop-frame .pk-public-access {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--panel);
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}
-html .app.desktop-frame .pk-public-access:hover {
-  color: var(--ink);
-  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
-}
-.desktop-frame .pk-public-access-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  flex: none;
-}
-html .app.desktop-frame .pk-public-access[data-state='on'] {
-  color: var(--ink);
-  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
-  background: color-mix(in srgb, var(--ink) 5%, var(--panel));
-}
-.desktop-frame .pk-public-access[data-state='on'] .pk-public-access-dot {
-  background: var(--success, #3fb950);
-}
 .desktop-frame .pk-mode-switch {
   flex: none;
 }
@@ -631,37 +597,6 @@ html .app.desktop-frame .pk-mode-switch button {
   }
 }
 
-.desktop-frame .preview-sharing-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  margin: 12px 16px 0;
-  width: fit-content;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--panel);
-}
-html .app.desktop-frame .preview-sharing-tabs button {
-  height: 24px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-html .app.desktop-frame .preview-sharing-tabs button:hover {
-  color: var(--ink);
-}
-html .app.desktop-frame .preview-sharing-tabs button[aria-selected='true'] {
-  background: var(--preview-button-hover);
-  border-color: color-mix(in srgb, var(--ink) 20%, transparent);
-  color: var(--ink);
-}
-
 .desktop-frame .preview-crew-page {
   display: grid;
   gap: 20px;
@@ -682,10 +617,6 @@ html[data-density] .app.desktop-frame .preview-network button {
 html .app.desktop-frame[data-mode='crew'] {
   --compact-navigation-width: 216px;
 }
-html .app.desktop-frame[data-shell='rail'] {
-  --navigation-rail-width: 176px;
-  --compact-navigation-width: 416px;
-}
 html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -699,8 +630,7 @@ html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
   min-width: 0;
   visibility: hidden;
 }
-html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail,
-html .app.desktop-frame .sidebar[data-mode='rail'] .preview-rail {
+html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
   align-items: stretch;
   gap: 3px;
   padding: var(--space-3);

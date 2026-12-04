@@ -95,10 +95,7 @@ export function createPreviewHost(
   let selectedHome = ready;
   let keys = exampleKeys(
     query.get('keys') ??
-      (query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ||
-      query.get(PREVIEW_QUERY.SHELL) === 'rail'
-        ? 'crew'
-        : null),
+      (query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ? 'crew' : null),
   );
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
