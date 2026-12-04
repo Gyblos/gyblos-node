@@ -232,3 +232,82 @@ void test('gateway status retains gateway activity when managed tunnel exposure 
   assert.equal(report.exposure.mode, 'unknown');
   assert.equal(report.exposure.reachableFromInternet, null);
 });
+
+void test(
+  'a delayed pipe reader receives the full status and error output',
+  { skip: process.platform === 'win32', timeout: 20000 },
+  async (t) => {
+    const { spawn, execFileSync } = await import('node:child_process');
+    const { constants } = await import('node:fs');
+    const { open } = await import('node:fs/promises');
+    const { once } = await import('node:events');
+    const { setTimeout: delay } = await import('node:timers/promises');
+    const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-pipe-'));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const entry = fileURLToPath(
+      new URL('../apps/node/src/bin.ts', import.meta.url),
+    );
+    for (const error of [false, true]) {
+      const path = join(home, error ? 'stderr' : 'stdout');
+      execFileSync('mkfifo', [path]);
+      const reader = await open(
+        path,
+        constants.O_RDONLY | constants.O_NONBLOCK,
+      );
+      const writer = await open(
+        path,
+        constants.O_WRONLY | constants.O_NONBLOCK,
+      );
+      try {
+        const buffer = Buffer.alloc(4096, 32);
+        let filled = 0;
+        for (const size of [buffer.length, 1]) {
+          try {
+            for (;;)
+              filled += (await writer.write(buffer, 0, size)).bytesWritten;
+          } catch (cause) {
+            assert.ok(
+              cause instanceof Error &&
+                'code' in cause &&
+                cause.code === 'EAGAIN',
+            );
+          }
+        }
+        const child = spawn(
+          process.execPath,
+          [
+            '--import',
+            'tsx',
+            entry,
+            'buyer',
+            'tunnel',
+            ...(error ? ['--unknown'] : ['status', '--json']),
+          ],
+          {
+            env: { ...process.env, GYBLOS_HOME: home },
+            stdio: [
+              'ignore',
+              error ? 'ignore' : writer.fd,
+              error ? writer.fd : 'ignore',
+            ],
+          },
+        );
+        const exited = once(child, 'exit');
+        await delay(1000);
+        while (filled)
+          filled -= (
+            await reader.read(buffer, 0, Math.min(filled, buffer.length))
+          ).bytesRead;
+        assert.equal((await exited)[0], error ? 1 : 0);
+        await writer.close();
+        assert.equal(
+          (await reader.readFile('utf8')).trim(),
+          error ? 'TUNNEL_OPTIONS_INVALID' : '{"running":false}',
+        );
+      } finally {
+        await writer.close();
+        await reader.close();
+      }
+    }
+  },
+);

@@ -1,4 +1,3 @@
-import { write } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import {
@@ -32,12 +31,21 @@ Gyblos records and displays structural counts, spending per key and status flags
 ${GATEWAY_TUNNEL_NOTICE}
 `;
 
+function ignoreOutputError() {}
+
+function writeLine(stream: NodeJS.WriteStream, line: string) {
+  if (stream.destroyed) return;
+  if (!stream.listeners('error').includes(ignoreOutputError))
+    stream.once('error', ignoreOutputError);
+  stream.write(line);
+}
+
 function out(line: string) {
-  write(process.stdout.fd, line, () => {});
+  writeLine(process.stdout, line);
 }
 
 function err(line: string) {
-  write(process.stderr.fd, line, () => {});
+  writeLine(process.stderr, line);
 }
 
 function port(raw: string | undefined, fallback: number) {
