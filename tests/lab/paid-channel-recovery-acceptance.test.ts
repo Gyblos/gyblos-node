@@ -5,54 +5,65 @@ import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { batchSessionPathsIn } from '@gyblos/config';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
-import {
-  BATCH_CHANNEL_STATUS,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
-import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
-import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  MODEL_IDS,
+  P2P_ROLES,
+} from '@gyblos/protocol/constants';
 import {
   controlAtomic,
   controlObject,
 } from '@gyblos/protocol/control-validation';
+import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  type SessionCode,
+} from '@gyblos/protocol/payment-session';
 
-import { batchDeferred } from '../support/batch-deferred';
+import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
+import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
+import { retireChannelAsAdvanced } from '../support/retire-channel-advanced';
+import { depositGate } from '../support/session-deposit-gate';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-const SKIPPED_SCENARIOS =
-  'isolated synthetic fixtures only; the real Desktop and OpenCode binaries and any live network run are skipped';
 const deadline = () => AbortSignal.timeout(30000);
 const paths = () => batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
 
 type Host = Awaited<ReturnType<typeof sessionProductHost>>;
 type Owner = (url: URL, init?: RequestInit) => Promise<Response>;
+type Conversation = Parameters<typeof sessionProductHost>[2];
 
 async function twoClients(
   t: TestContext,
-  budget?: {
-    depositAtomic: string;
-    renewalBudgetAtomic: string;
-    beforeDeposit?: () => Promise<void>;
+  options?: {
+    budget?: {
+      depositAtomic: string;
+      renewalBudgetAtomic: string;
+      beforeDeposit?: () => Promise<void>;
+    };
+    conversation?: Conversation;
   },
 ) {
   const request = globalThis.fetch;
   const host = await sessionProductHost(
     undefined,
     undefined,
+    options?.conversation,
     undefined,
-    undefined,
-    budget,
+    options?.budget,
   );
   t.after(host.close);
   const first = await buyerClient(host, request, '50000');
@@ -97,56 +108,44 @@ function paymentOf(value: unknown) {
   return { payment, session };
 }
 
-async function refuseUnsent(response: Response, code: string) {
+async function refuseUnsent(response: Response, code: SessionCode) {
   assert.equal(response.status, 400, await response.clone().text());
   const reply = await response.json();
   assert.equal(reply.error?.code, code);
   assert.equal(reply.error?.[BUYER_API.NEVER_SENT_FIELD], true);
 }
 
-async function channelBlocker(
-  host: Host,
-  owner: Owner,
-  stored: NonNullable<Awaited<ReturnType<typeof inspectBatchSession>>>,
-) {
-  const policy = parseBuyerApiPolicy(
-    await (
-      await owner(new URL(BUYER_API.STATUS_PATH, host.buyer().url))
-    ).json(),
-  );
-  const checked = await owner(
-    new URL(BUYER_API.CHANNEL_ELIGIBILITY_PATH, host.buyer().url),
-    {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'if-match': '"' + policy.policyId + '"',
-      },
-      body: JSON.stringify({
-        nodeId: stored.terms.sellerNodeId,
-        owner: stored.terms.owner,
-        modelId: policy.model,
-        variant: null,
-        quantization: null,
-        contextTokens: 2048,
-        expiresAt: Date.now() + 60000,
-        inputAtomicPerMtok: '1',
-        outputAtomicPerMtok: '1',
-      }),
-    },
-  );
-  assert.equal(checked.status, 200, await checked.clone().text());
-  return (await checked.json()).blocker;
-}
-
 void test(
-  `issue #586 paid-channel recovery acceptance, ${SKIPPED_SCENARIOS}: a healthy baseline funds one channel for two buyer-endpoint clients with per-key attribution and no abandoned reservations`,
+  'healthy baseline shares one channel between two endpoint clients with per-key attribution and no abandoned reservations',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
-    const { host, first, second } = await twoClients(t);
+    let served = 0;
+    const { host, first, second } = await twoClients(t, {
+      conversation: {
+        meter: paidAcceptanceMeter,
+        observe: () => {},
+        generate: async (input: EngineInput): Promise<EngineResult> => {
+          served++;
+          const text = served === 1 ? PAID_ACCEPTANCE.text : 'brief';
+          await input.onText?.(text);
+          return {
+            text,
+            finishReason: ENGINE_DONE_REASONS.STOP,
+            usage: {
+              inputTokens: 2,
+              outputTokens: [...text].length,
+              inputDurationNs: 0,
+              outputDurationNs: 0,
+              totalDurationNs: 0,
+              loadDurationNs: 0,
+            },
+          };
+        },
+      },
+    });
     const one = await first.ask(64, deadline());
     assert.equal(one.status, 200, await one.clone().text());
-    const two = await second.ask(64, deadline());
+    const two = await second.ask(128, deadline());
     assert.equal(two.status, 200, await two.clone().text());
     const paidOne = paymentOf(await one.json());
     const paidTwo = paymentOf(await two.json());
@@ -162,8 +161,12 @@ void test(
       BigInt(controlAtomic(paidTwo.session.cumulativeAtomic)) >=
         BigInt(controlAtomic(paidOne.session.cumulativeAtomic)),
     );
+    assert.notEqual(
+      paidTwo.session.approvedAtomic,
+      paidOne.session.approvedAtomic,
+    );
     assert.deepEqual(host.finance.calls, ['deposit']);
-    assert.equal(host.engine.attempts(), 2);
+    assert.equal(served, 2);
     const snapshot = await keysSnapshot(host, first.owner);
     assert.equal(snapshot.blocked, false);
     assert.equal(snapshot.keys.length, 2);
@@ -177,7 +180,7 @@ void test(
 );
 
 void test(
-  `issue #586 paid-channel recovery acceptance, ${SKIPPED_SCENARIOS}: a channel settled between turns refuses both clients unsent with the evidenced reason, zero new deposits or dispatches, across restart`,
+  'a channel settled between turns refuses both clients unsent with the evidenced reason and no new deposits or dispatches, across restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const { host, first, second } = await twoClients(t);
@@ -195,7 +198,7 @@ void test(
       transaction: 'syntheticIndependentClose',
     });
     assert.equal(
-      await channelBlocker(host, first.owner, stored),
+      (await probeChannelEligibility(host, first.owner, stored.terms)).blocker,
       SESSION_CODES.CLOSED,
     );
     const calls = [...host.finance.calls];
@@ -203,9 +206,10 @@ void test(
     await refuseUnsent(await second.ask(64, deadline()), SESSION_CODES.CLOSED);
     await host.restartBuyer();
     assert.equal(
-      await channelBlocker(host, first.owner, stored),
+      (await probeChannelEligibility(host, first.owner, stored.terms)).blocker,
       SESSION_CODES.CLOSED,
     );
+    await refuseUnsent(await second.ask(64, deadline()), SESSION_CODES.CLOSED);
     await refuseUnsent(await first.ask(64, deadline()), SESSION_CODES.CLOSED);
     assert.deepEqual(host.finance.calls, calls);
     assert.equal(host.engine.attempts(), attempts);
@@ -216,7 +220,7 @@ void test(
 );
 
 void test(
-  `issue #586 paid-channel recovery acceptance, ${SKIPPED_SCENARIOS}: an uncertain outcome keeps the spending block on both clients with no automatic paid replay, across restart`,
+  'an uncertain outcome keeps the spending block on both clients with no automatic paid replay, across restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const { host, first, second } = await twoClients(t);
@@ -228,6 +232,7 @@ void test(
     const lost = await uncertain.json();
     assert.equal(lost.error?.code, PAID_EXECUTION_CODES.INTERNAL);
     assert.equal(lost.error?.[BUYER_API.NEVER_SENT_FIELD], false);
+    assert.deepEqual(host.finance.calls, ['deposit']);
     const calls = [...host.finance.calls];
     const attempts = host.engine.attempts();
     assert.equal(attempts, 2);
@@ -248,8 +253,11 @@ void test(
     assert.equal(host.engine.attempts(), attempts);
     const snapshot = await keysSnapshot(host, first.owner);
     assert.equal(snapshot.blocked, true);
+    assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
     assert.equal(
-      snapshot.keys.filter((key) => key.reservedAtomic === '10000').length,
+      snapshot.keys.filter(
+        (key) => key.reservedAtomic === PAID_ACCEPTANCE.maxAtomic,
+      ).length,
       1,
       'the uncertain reservation is retained at its full ceiling',
     );
@@ -257,40 +265,25 @@ void test(
 );
 
 void test(
-  `issue #586 paid-channel recovery acceptance, ${SKIPPED_SCENARIOS}: concurrent sends under one replacement authorization fund at most one channel and dispatch each question once`,
+  'concurrent sends under one replacement authorization fund one replacement channel and refuse the other racer unsent',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
-    const opening = batchDeferred<void>();
-    const release = batchDeferred<void>();
-    let deposited = 0;
+    const gate = depositGate(2);
     const { host, request, first, second } = await twoClients(t, {
-      depositAtomic: '10000',
-      renewalBudgetAtomic: '30000',
-      beforeDeposit: async () => {
-        if (++deposited === 2) {
-          opening.resolve();
-          await bounded(release.promise, AbortSignal.timeout(60000));
-        }
+      budget: {
+        depositAtomic: '10000',
+        renewalBudgetAtomic: '30000',
+        beforeDeposit: gate.beforeDeposit,
       },
     });
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
+    const openedPaid = paymentOf(await opened.json());
     const stored = await inspectBatchSession(paths());
     assert.ok(stored?.snapshot.channelId);
     const retired = stored.snapshot.channelId;
-    const advanced = new Set([retired]);
-    const original = host.finance.observeChannel;
-    host.finance.observeChannel = async (...args) =>
-      advanced.has(args[2]) ? BATCH_CHANNEL_STATUS.ADVANCED : original(...args);
-    host.finance.settled.set(retired, {
-      channelId: retired,
-      chargedAtomic: stored.snapshot.cumulativeAtomic,
-      refundedAtomic: String(
-        BigInt(stored.terms.depositAtomic) -
-          BigInt(stored.snapshot.cumulativeAtomic),
-      ),
-      transaction: 'syntheticConfirmedClose',
-    });
+    const retire = retireChannelAsAdvanced(host);
+    retire(stored);
     await host.restartBuyer();
     const askMarked = (secret: string, marker: string) =>
       request(host.buyer().url, {
@@ -307,29 +300,32 @@ void test(
           max_completion_tokens: 64,
         }),
       });
-    const probes = ['client-a', 'client-b'].map((marker) => ({
+    const racers = [
+      { client: first, marker: 'client-a' },
+      { client: second, marker: 'client-b' },
+    ];
+    const probes = racers.map(({ marker }) => ({
       marker,
       probe: httpMultiHttpObservation(host, marker),
     }));
-    const racing = Promise.all([
-      askMarked(first.delegated, 'client-a').then(async (response) => ({
-        status: response.status,
-        body: await response.json(),
-      })),
-      askMarked(second.delegated, 'client-b').then(async (response) => ({
-        status: response.status,
-        body: await response.json(),
-      })),
-    ]);
+    const racing = Promise.all(
+      racers.map(({ client, marker }) =>
+        askMarked(client.delegated, marker).then(async (response) => ({
+          marker,
+          status: response.status,
+          body: await response.json(),
+        })),
+      ),
+    );
     try {
       await bounded(
         Promise.all([
-          opening.promise,
+          gate.opening.promise,
           ...probes.map(({ probe }) => probe.arrived),
         ]),
         AbortSignal.timeout(60000),
       );
-      release.resolve();
+      gate.release.resolve();
       const outcomes = await racing;
       const served = outcomes.filter((outcome) => outcome.status === 200);
       const refused = outcomes.filter((outcome) => outcome.status !== 200);
@@ -337,31 +333,44 @@ void test(
       assert.equal(refused.length, 1);
       assert.equal(refused[0]?.body.error?.code, SESSION_CODES.CLOSED);
       assert.equal(refused[0]?.body.error?.[BUYER_API.NEVER_SENT_FIELD], true);
-      assert.equal(
-        served[0]?.body[PAID_BUYER.paymentField]?.verdict,
-        SESSION_VERDICTS.APPROVED,
+      const payment = paymentOf(served[0]?.body);
+      assert.equal(payment.payment.verdict, SESSION_VERDICTS.APPROVED);
+      const servedMarker = served[0]?.marker;
+      const refusedMarker = refused[0]?.marker;
+      const snapshot = await keysSnapshot(host, first.owner);
+      assert.equal(snapshot.blocked, false);
+      const openedAtomic = BigInt(
+        controlAtomic(openedPaid.session.approvedAtomic),
       );
+      const servedAtomic = BigInt(
+        controlAtomic(payment.session.approvedAtomic),
+      );
+      assert.ok(servedAtomic > 0n);
+      for (const racer of racers) {
+        const index = racer.client === first ? 0 : 1;
+        const key = snapshot.keys[index];
+        assert.equal(key?.reservedAtomic, '0');
+        const expected =
+          (racer.client === first ? openedAtomic : 0n) +
+          (racer.marker === servedMarker ? servedAtomic : 0n);
+        assert.equal(key?.spentAtomic, String(expected));
+        if (racer.marker === refusedMarker && racer.client === second)
+          assert.equal(key?.spentAtomic, '0');
+      }
     } finally {
-      release.resolve();
+      gate.release.resolve();
       await Promise.allSettled([racing]);
       for (const { probe } of probes) probe.dispose();
     }
     assert.equal(
       host.finance.calls.filter((call) => call === 'deposit').length,
       2,
-      'the concurrent sends fund exactly one replacement channel',
+      'one replacement deposit on top of the original channel',
     );
     assert.equal(host.engine.attempts(), 2);
     const replaced = await inspectBatchSession(paths());
     assert.ok(replaced?.snapshot.channelId);
     assert.notEqual(replaced.snapshot.channelId, retired);
     assert.equal(replaced.priorSpentAtomic, stored.snapshot.cumulativeAtomic);
-    const snapshot = await keysSnapshot(host, first.owner);
-    assert.equal(snapshot.blocked, false);
-    assert.equal(
-      snapshot.keys.filter((key) => BigInt(key.spentAtomic) > 0n).length,
-      1,
-    );
-    for (const key of snapshot.keys) assert.equal(key.reservedAtomic, '0');
   },
 );
