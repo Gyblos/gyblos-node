@@ -41,11 +41,7 @@ export function WalletOverview({
         </span>
       </div>
       <div className="preview-method-actions">
-        <Button
-          variant={BUTTON_VARIANT.PRIMARY}
-          disabled={!funding}
-          onClick={onAddFunds}
-        >
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onAddFunds}>
           Add funds
         </Button>
         <Button
