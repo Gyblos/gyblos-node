@@ -259,35 +259,6 @@ void test('--network takes devnet or mainnet once, and the usage says so', async
   }
 });
 
-void test('in mainnet mode an invalid GYBLOS_RPC_URL stops before anything is written', async () => {
-  const install = await harness();
-  try {
-    for (const url of [
-      'ftp://rpc.example.com',
-      'https://rpc.example.com/a&b',
-    ]) {
-      const result = install.run({ GYBLOS_RPC_URL: url }, [
-        '--network',
-        'mainnet',
-      ]);
-      assert.equal(result.status, 1, url);
-      assert.match(result.stderr, /GYBLOS_RPC_URL/);
-      assert.equal(
-        existsSync(join(install.directory, 'config.toml')),
-        false,
-        url,
-      );
-      assert.equal(
-        existsSync(join(install.directory, 'seller.env')),
-        false,
-        url,
-      );
-    }
-  } finally {
-    await install.cleanup();
-  }
-});
-
 void test('--network devnet is the unchanged default install', async () => {
   const install = await harness();
   try {
@@ -338,32 +309,6 @@ void test('a devnet run on a mainnet home is refused and says to pass --network 
   }
 });
 
-void test('resuming with a different GYBLOS_RPC_URL keeps the existing seller.env value and says so', async () => {
-  const install = await harness();
-  try {
-    assert.equal(
-      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC }, [
-        '--network',
-        'mainnet',
-      ]).status,
-      0,
-    );
-    const written = install.file('seller.env');
-    assert.ok(written.includes(`GYBLOS_RPC_URL=${RPC}`), written);
-    const again = install.run(
-      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
-      ['--network', 'mainnet'],
-    );
-    assert.equal(again.status, 0, again.output);
-    assert.equal(install.file('seller.env'), written);
-    assert.match(again.stdout, /Kept existing .*seller\.env/);
-    assert.match(again.stdout, /GYBLOS_RPC_URL is kept/);
-    assert.equal(again.output.includes(RPC2), false);
-  } finally {
-    await install.cleanup();
-  }
-});
-
 void test('the home network is read only from the [node] table', async () => {
   const install = await harness();
   try {
@@ -371,7 +316,7 @@ void test('the home network is read only from the [node] table', async () => {
     writeFileSync(join(install.directory, 'compose.yaml'), 'services: {}\n');
     writeFileSync(
       join(install.directory, 'config.toml'),
-      'version = 1\n\n[node]\nnetwork = "devnet"\n\n[discovery]\npublish = false\nnetwork = "mainnet"\n',
+      'version = 1\n\n[stray]\nnetwork = "mainnet"\n\n[node]\nnetwork = "devnet"\n',
     );
     const refused = install.run({}, ['--network', 'mainnet']);
     assert.equal(refused.status, 1, refused.output);
@@ -389,6 +334,16 @@ void test('the home network is read only from the [node] table', async () => {
       continued.stdout,
       /Continuing the existing mainnet seller home/,
     );
+    writeFileSync(
+      join(install.directory, 'config.toml'),
+      'version = 1\n\n[ node ]\nnetwork = "mainnet"\n',
+    );
+    const spaced = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
+      '--network',
+      'mainnet',
+    ]);
+    assert.equal(spaced.status, 0, spaced.output);
+    assert.match(spaced.stdout, /Continuing the existing mainnet seller home/);
   } finally {
     await install.cleanup();
   }

@@ -155,7 +155,8 @@ When you join, the seller works like this:
 
 The installer can run this setup for you: `sh install.sh --network mainnet` needs a new, empty seller home (it
 refuses a home that is not already mainnet, and continues in one whose `config.toml` already says
-`network = "mainnet"`, so a failed install resumes there), writes `network = "mainnet"` and sets up fresh keys
+`network = "mainnet"`, so a failed install resumes there; a plain devnet run on a mainnet home is refused and
+tells you to pass `--network mainnet`), writes `network = "mainnet"` and sets up fresh keys
 with the mainnet USDC mint above before any key exists, and states that a dependable mainnet RPC is required:
 set `GYBLOS_RPC_URL` in the environment for the run (the installer writes it into the private `seller.env` in
 both modes, and the packaged seller's setup also reads it directly), or run `gyblos seller rpc set` later. Registration, funding and every signing step stay interactive and explicit,

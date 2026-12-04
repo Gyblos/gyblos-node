@@ -328,7 +328,13 @@ write_environment() {
   refuse_symlink seller.env
   if [ -e seller.env ]; then
     if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
-      say "Kept existing $dir/seller.env; its GYBLOS_RPC_URL is kept (change it later with $(seller_typed 'seller rpc set'))."
+      if grep -Eq '^GYBLOS_RPC_URL=' seller.env; then
+        say "Kept existing $dir/seller.env; its GYBLOS_RPC_URL is kept (change it later with $(seller_typed 'seller rpc set'))."
+      else
+        { cat seller.env; printf 'GYBLOS_RPC_URL=%s\n' "$GYBLOS_RPC_URL"; } |
+          install_file seller.env 600
+        say "Added GYBLOS_RPC_URL to $dir/seller.env (mode 0600)."
+      fi
     else
       say "Kept existing $dir/seller.env"
     fi
@@ -902,6 +908,7 @@ config_network() {
         table = $0
         sub(/^[[:space:]]*\[/, "", table)
         sub(/\].*$/, "", table)
+        gsub(/[[:space:]]/, "", table)
         next
       }
       table == "node" && $0 ~ /^[[:space:]]*network[[:space:]]*=[[:space:]]*"(mainnet|devnet)"[[:space:]]*(#.*)?$/ {
