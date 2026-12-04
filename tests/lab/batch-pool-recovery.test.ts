@@ -11,13 +11,18 @@ import {
 import {
   createBatchBuyer,
   createBatchSeller,
+  inspectBatchSession,
   openBatchBuyerBackend,
   openBatchBuyerPool,
   openBatchSellerBackend,
   recoverBatchPool,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import { batchRecoveryRig } from '../support/batch-recovery';
 
@@ -244,4 +249,94 @@ void test('pool recovery reconciles a journal from the chain when the catalog cl
     committedAtomic: '0',
     availableAtomic: '2000',
   });
+});
+
+void test('a catalog gap beyond the retired watermark is refused instead of credited', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const usedBuyer = await createBatchBuyer(rig.financial.buyerOptions);
+  const usedSeller = await createBatchSeller(rig.financial.sellerOptions);
+  const request = {
+    requestId: '12'.repeat(16),
+    requestDigest: '34'.repeat(32),
+    maxAtomic: '200',
+  };
+  await usedBuyer.begin(request);
+  await usedSeller.reserve(request, rig.financial.terms.buyerNodeId);
+  const bill = await usedSeller.finish(request.requestId, '40');
+  const voucher = await usedBuyer.approve(bill, '40');
+  await usedSeller.accept(bill, voucher, rig.financial.terms.buyerNodeId);
+  await usedBuyer.acknowledge(request.requestId);
+  await usedBuyer.dispose();
+  await usedSeller.dispose();
+  const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const renewed: PaymentSessionTerms = {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 3_600_000,
+  };
+  const backend = await openBatchBuyerBackend({ ...rig.options });
+  assert.ok(backend.renew);
+  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  const buyer = await backend.create(renewed);
+  const payload = await buyer.open();
+  const seller = await openBatchSellerBackend({
+    ...rig.options,
+    paths: batchSessionPathsIn(
+      { GYBLOS_HOME: join(rig.financial.root, 'replacement') },
+      'seller',
+    ),
+    feePayer: rig.financial.vm.feePayer,
+    authorizer: rig.financial.vm.authorizer,
+    signer: rig.financial.vm.signer,
+  }).create(renewed, payload);
+  await seller.open(payload);
+  await buyer.dispose();
+  await seller.dispose();
+  const poolOptions = {
+    paths,
+    totalDepositAtomic: '2000',
+    now: rig.options.now,
+    backend: async () =>
+      assert.fail('budget inspection must not open a backend'),
+  };
+  const pool = await openBatchBuyerPool(poolOptions);
+  await pool.begin(renewed.sellerNodeId, '56'.repeat(16));
+  await pool.dispose();
+  const withdraw = () =>
+    recoverBatchPool({ ...rig.options, paths, channelId: retired.channelId });
+  const requested = await withdraw();
+  assert.equal(
+    requested.find((result) => result.channelId === retired.channelId)
+      ?.settlement,
+    null,
+  );
+  const catalog = JSON.parse(await readFile(paths.state, 'utf8'));
+  catalog.entries[0].priorSpentAtomic = '1040';
+  await writeFile(paths.state, JSON.stringify(catalog));
+  await assert.rejects(
+    openBatchBuyerPool(poolOptions),
+    (error: unknown) =>
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.UNVERIFIED,
+  );
+  rig.grace();
+  await withdraw();
+  const done = await withdraw();
+  assert.equal(
+    done.find((result) => result.channelId === retired.channelId)?.settlement
+      ?.chargedAtomic,
+    '0',
+  );
+  const after = JSON.parse(await readFile(paths.state, 'utf8'));
+  assert.equal(
+    after.entries[0].priorSpentAtomic,
+    '1040',
+    'only the proven difference may be credited',
+  );
+  await assert.rejects(
+    openBatchBuyerPool(poolOptions),
+    (error: unknown) =>
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.UNVERIFIED,
+  );
 });

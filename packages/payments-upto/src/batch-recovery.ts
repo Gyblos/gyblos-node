@@ -2,12 +2,14 @@
 import type { createSolanaRpc } from '@solana/kit';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
 import {
+  UPTO_CHANNEL_ACCOUNT,
   UPTO_ERROR_CODES,
   UPTO_WITHDRAW,
   uptoError,
   type UptoWithdrawResult,
 } from 'x402-upto-metered';
 
+import { batchGenerationScanPath } from '@gyblos/config/home-payments';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
@@ -42,6 +44,7 @@ import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
   paths: BatchPaths;
+  generationChannelId?: string;
   payer: BatchBuyerOptions['payer'];
   rpcUrl: string;
   rpc?: ReturnType<typeof createSolanaRpc>;
@@ -63,11 +66,22 @@ export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
 }
 
 export async function recoverBatchBuyer(
-  input: BatchRecoveryOptions,
+  provided: BatchRecoveryOptions,
 ): Promise<BatchRecoveryResult | undefined> {
+  const generationChannelId = provided.generationChannelId;
+  const input = {
+    ...provided,
+    paths:
+      generationChannelId === undefined
+        ? provided.paths
+        : {
+            ...provided.paths,
+            scan: batchGenerationScanPath(provided.paths, generationChannelId),
+          },
+  };
   const record = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
     input.signal?.throwIfAborted();
-    return readBatchRecord(input.paths);
+    return readBatchRecord(input.paths, generationChannelId);
   });
   if (!record) return undefined;
   if (input.payer.address !== record.terms.buyer)
@@ -84,13 +98,17 @@ export async function recoverBatchBuyer(
     now: input.now ?? Date.now,
   };
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    openBatchStore(common, record, true),
+    openBatchStore(common, record, true, generationChannelId),
   );
   try {
     const opened = await resolveRecoveryOpening(input, record, common, store);
     if (opened) return opened;
     const observer = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      batchSessionObserver({ ...input, terms: record.terms }),
+      batchSessionObserver({
+        ...input,
+        terms: record.terms,
+        generationChannelId,
+      }),
     );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
@@ -112,7 +130,7 @@ export async function recoverBatchBuyer(
         input.signal,
       ),
     );
-    return await withdrawBatch(input, store, observer);
+    return await withdrawBatch(input, store, observer, status);
   } finally {
     await recoveryBoundary(WITHDRAW_PHASES.POOL, () => store.dispose());
   }
@@ -175,6 +193,7 @@ async function withdrawBatch(
   input: BatchRecoveryOptions,
   store: BatchStore,
   observer: ReturnType<typeof batchSessionObserver>,
+  status: number,
 ): Promise<BatchRecoveryResult> {
   const channelId = store.read().channelId;
   const checkpoint = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
@@ -225,31 +244,34 @@ async function withdrawBatch(
     input.signal?.throwIfAborted();
     return observer.settlement(channelId);
   });
-  return settled
-    ? await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-        acceptRecoverySettlement(store, settled),
-      )
-    : {
-        ...outcome,
-        channelId,
-        settlement: null,
-        confirmed:
-          outcome.step === WITHDRAW_STEPS.DISTRIBUTED
-            ? false
-            : outcome.confirmed,
-        retryAfterSeconds:
-          outcome.step === WITHDRAW_STEPS.DISTRIBUTED
-            ? UPTO_WITHDRAW.recheckSeconds
-            : outcome.retryAfterSeconds,
-        failure:
-          outcome.step === WITHDRAW_STEPS.DISTRIBUTED
-            ? SESSION_CODES.UNVERIFIED
-            : null,
-        failurePhase:
-          outcome.step === WITHDRAW_STEPS.DISTRIBUTED
-            ? WITHDRAW_PHASES.OBSERVATION
-            : null,
-      };
+  if (settled)
+    return await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+      acceptRecoverySettlement(store, settled),
+    );
+  return unfinishedWithdrawal(outcome, channelId, status);
+}
+
+function unfinishedWithdrawal(
+  outcome: UptoWithdrawResult,
+  channelId: string,
+  status: number,
+): BatchRecoveryResult {
+  const undecoded =
+    outcome.step === WITHDRAW_STEPS.NOTHING &&
+    status === UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED;
+  const unverified = outcome.step === WITHDRAW_STEPS.DISTRIBUTED || undecoded;
+  return {
+    ...outcome,
+    channelId,
+    settlement: null,
+    confirmed: unverified ? false : outcome.confirmed,
+    retryAfterSeconds:
+      outcome.step === WITHDRAW_STEPS.DISTRIBUTED || undecoded
+        ? UPTO_WITHDRAW.recheckSeconds
+        : outcome.retryAfterSeconds,
+    failure: unverified ? SESSION_CODES.UNVERIFIED : null,
+    failurePhase: unverified ? WITHDRAW_PHASES.OBSERVATION : null,
+  };
 }
 
 function withdrawalRpc(

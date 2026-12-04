@@ -61,6 +61,55 @@ export function retirableGeneration(record: BatchRecord) {
     Object.values(record.blocks ?? {}).every((progress) => !progress.pending)
   );
 }
+
+export function retiredBatchGeneration(
+  record: BatchRecord,
+  channelId: string,
+): BatchRecord {
+  const entry = record.history?.find(
+    (generation) => generation.retired && generation.channelId === channelId,
+  );
+  if (!entry) return sessionFail(SESSION_CODES.UNVERIFIED);
+  const { retired: _retired, ...generation } = entry;
+  return generation;
+}
+function retiredRecoveryPending(record: BatchRecord) {
+  return Object.entries(record.pending).every(
+    ([key, requestId]) =>
+      (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
+        !Object.hasOwn(record.requests, requestId)) ||
+      key === BATCH_BUYER_CHECKPOINTS.WITHDRAWAL ||
+      key === BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
+  );
+}
+export function recoverableRetiredGeneration(record: BatchRecord) {
+  const inactive =
+    record.channelId !== '' &&
+    record.opening !== null &&
+    record.closing === null &&
+    Object.values(record.requests).every((request) => request.accepted) &&
+    Object.values(record.blocks ?? {}).every((progress) => !progress.pending) &&
+    retiredRecoveryPending(record);
+  if (
+    record.state === SESSION_STATES.OPEN ||
+    record.state === SESSION_STATES.CLOSING
+  )
+    return inactive && record.settlement === null;
+  return (
+    inactive &&
+    record.state === SESSION_STATES.CLOSED &&
+    record.settlement !== null
+  );
+}
+export function batchGenerationChannelIds(record: BatchRecord): string[] {
+  return [
+    record.channelId,
+    ...(record.history ?? [])
+      .filter((entry) => entry.retired)
+      .map((entry) => entry.channelId),
+  ];
+}
+
 export function parseBatchHistory(
   value: unknown,
   terms: PaymentSessionTerms,
@@ -100,7 +149,7 @@ export function parseBatchHistory(
       ((entry.state !== SESSION_STATES.CLOSED || !entry.settlement) &&
         !batchOpeningAbsent(entry) &&
         !entry.retired) ||
-      (entry.retired && !retirableGeneration(entry)) ||
+      (entry.retired && !recoverableRetiredGeneration(entry)) ||
       !entry.channelId ||
       channels.has(entry.channelId) ||
       entry.terms.expiresAt <= expiresAt ||

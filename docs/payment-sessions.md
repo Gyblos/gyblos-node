@@ -231,10 +231,13 @@ Hiding a retirement is best effort when two requests to the same seller overlap
 at the moment it is detected: one of them can fail unsent with
 `BUYER_ROUTING_BUSY` or `PAYMENT_SESSION_STATUS_UNKNOWN`.
 
-The unspent part of the deposit returns to the wallet only when that seller
-closes the channel. A seller that never closes it keeps it locked until the
-buyer can recover retired channels itself. An uncertain payment on that channel
-still blocks every request until it is reconciled; it is never retired.
+The unspent part of the deposit returns to the wallet when the seller closes the
+channel or when buyer withdrawal force-closes the retired generation after the
+withdrawal grace. Until final settlement is independently verified, the retired
+generation's signed usage counts as spent; after verification, only the proven
+charge counts and the difference returns to spending authority. An uncertain
+payment on that channel still blocks every request until it is reconciled; it is
+never retired.
 
 ### Multiple sellers and shared authority
 
@@ -650,9 +653,13 @@ downgrade.
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.
-- A retired channel stays in the journal history with a `retired` marker.
-  Binaries without retirement refuse to read that journal: don't downgrade a
-  buyer after it retired a channel.
+- A retired channel stays in the journal history with a `retired` marker,
+  including while buyer recovery records its close and final settlement there.
+  The journal remains version 3. Binaries without retirement refuse to read that
+  journal: don't downgrade a buyer after it retired a channel. Binaries that
+  know about retirement but predate retired-generation recovery also refuse the
+  journal once withdrawal has recorded progress in a retired entry: don't
+  downgrade after running withdrawal.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.

@@ -10,16 +10,20 @@ either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
 another step is needed. Wait for the reported delay before invoking the command
 again.
 
-The desktop app runs the same recovery for one channel at a time; see
+The desktop app lists and recovers only current generations, one channel at a
+time; a retired generation is recovered by `gyblos buyer withdraw`; see
 [The local buyer](desktop.md#the-local-buyer).
 
 ## Reusable batch recovery
 
-`pnpm buyer:withdraw:paid` recovers the batch catalog and each of its channels,
-including a single channel created before the catalog existed. The command takes
-the buyer's runtime lock, then the catalog lock, then one channel lock. A
-running buyer is refused. Recovery signs control transactions and spends buyer
-fees.
+`pnpm buyer:withdraw:paid` recovers the batch catalog and each current or
+retired generation of its channels, including a single channel created before
+the catalog existed. Retired generations are the earlier channels archived by
+renewal. Recovery writes one JSON line per recovered generation, so one seller
+journal can produce both a retired-generation line and its replacement's line.
+The command takes the buyer's runtime lock, then the catalog lock, then one
+channel lock. A running buyer is refused. Recovery signs control transactions
+and spends buyer fees.
 
 A failed run names the boundary that stopped it, followed by the payment-session
 code: `PAID_WITHDRAW_JOURNAL` for the local payment journal,
@@ -50,7 +54,14 @@ release the deposit reservation. Recovery independently verifies the original
 opening and final token transfers, checks the charge against the buyer's
 cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
-in the catalog. Missing evidence keeps the channel blocked.
+in the catalog. For a retired generation, the signed watermark remains spent
+until that proof; the proven settled charge then replaces it, so only the
+difference returns to spending authority. A seller close is reconciled without
+sending another buyer transaction. Finalized evidence outside the normal
+settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
+the observation boundary. Missing evidence keeps the channel blocked. A crash
+between settling a retired generation and crediting it in the catalog leaves the
+buyer blocked until `gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable

@@ -118,9 +118,11 @@ gyblos buyer withdraw
 
 A paid answer keeps a deposit in a payment channel with the seller. The seller normally closes the channel and
 the unspent part returns to your wallet. If the seller stops answering and never closes it, stop the buyer and
-run `gyblos buyer withdraw`. Each run moves every open channel one step toward the refund: it asks to close the
-channel, then, after a wait of about 15 minutes, sends the unspent deposit back to your wallet. While the command
-exits with code 2, run it again after the delay it prints (`retryAfterSeconds`).
+run `gyblos buyer withdraw`. Each run moves every open or retired channel generation one step toward the refund:
+it asks to close the channel, then, after a wait of about 15 minutes, sends the unspent deposit back to your
+wallet. A retired generation is an earlier channel archived when renewal opened its replacement. The command
+prints one JSON line for each recovered generation. While it exits with code 2, run it again after the delay it
+prints (`retryAfterSeconds`).
 
 It signs transactions with the buyer's wallet and pays their fees in SOL. On mainnet it asks before it signs
 anything. In a script, add `--yes` to skip the question.

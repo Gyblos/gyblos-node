@@ -47,6 +47,7 @@ import { verifyPaymentNetwork } from './seller-network';
 export interface BatchObserverOptions {
   terms: PaymentSessionTerms;
   paths: BatchPaths;
+  generationChannelId?: string;
   rpcUrl: string;
   rpc?: ReturnType<typeof createSolanaRpc>;
 }
@@ -97,7 +98,10 @@ async function context(state: ObserverState, external?: AbortSignal) {
     ...(external ? [external] : []),
   ]);
   await verifyPaymentNetwork(rpc, terms.network);
-  const record = await readBatchRecord(options.paths);
+  const record = await readBatchRecord(
+    options.paths,
+    options.generationChannelId,
+  );
   if (!record?.opening || canonicalJson(record.terms) !== canonicalJson(terms))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
