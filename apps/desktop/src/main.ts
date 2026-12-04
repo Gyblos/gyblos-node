@@ -146,6 +146,7 @@ function installDesktopServices(
     );
     services.node = registerDesktopNode(window, __dirname, signal);
     services.gateway = registerDesktopGateway(
+      window,
       __dirname,
       app.getPath('userData'),
     );

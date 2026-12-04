@@ -23,6 +23,7 @@ import {
 } from './paypal-agent-model';
 import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
+import { parseRemoteAccessStatus, REMOTE_ACCESS } from './remote-access-model';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
@@ -74,6 +75,12 @@ contextBridge.exposeInMainWorld('desktopConversations', {
   status: async () =>
     parseChatArchiveStatus(
       await ipcRenderer.invoke(CHAT_STORAGE.STATUS_CHANNEL),
+    ),
+});
+contextBridge.exposeInMainWorld('desktopRemoteAccess', {
+  run: async (request: unknown) =>
+    parseRemoteAccessStatus(
+      await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
     ),
 });
 contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
