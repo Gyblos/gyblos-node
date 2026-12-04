@@ -25,3 +25,86 @@ void test('tunnel status on a fresh home reports stopped without acquiring a con
   assert.deepEqual(JSON.parse(result.stdout), { running: false });
   assert.deepEqual(await readdir(home), []);
 });
+
+void test('tunnel stop refuses to report stopped while the supervisor holds a lock without a snapshot', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-lock-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { ensurePrivateDirectory, acquireProcessLock } =
+    await import('@gyblos/runtime/private-file');
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
+  await ensurePrivateDirectory(layout.root);
+  const lock = await acquireProcessLock(layout.lock);
+  try {
+    const entry = fileURLToPath(
+      new URL('../apps/node/src/bin.ts', import.meta.url),
+    );
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', entry, 'buyer', 'tunnel', 'stop'],
+      {
+        env: { ...process.env, GYBLOS_HOME: home },
+        encoding: 'utf8',
+        timeout: 10000,
+      },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /TUNNEL_STATE_UNAVAILABLE/);
+  } finally {
+    await lock.release();
+  }
+});
+
+void test('an unrecognized flag is an options error', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-options-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const entry = fileURLToPath(
+    new URL('../apps/node/src/bin.ts', import.meta.url),
+  );
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', entry, 'buyer', 'tunnel', 'start', '--unknown'],
+    { env: { ...process.env, GYBLOS_HOME: home }, encoding: 'utf8' },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /TUNNEL_OPTIONS_INVALID/);
+});
+
+void test('a fresh but frozen snapshot naming a live unrelated PID cannot prove the connector is running', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-stale-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { ensurePrivateDirectory, writePrivateFile } =
+    await import('@gyblos/runtime/private-file');
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
+  await ensurePrivateDirectory(layout.root);
+  await writePrivateFile(
+    layout.state,
+    JSON.stringify({
+      instance: '01234567-1234-1234-1234-0123456789ab',
+      pid: process.pid,
+      updatedAt: Date.now(),
+      startedAt: Date.now(),
+      publicUrl: 'https://gateway.example.invalid',
+      port: 4100,
+      upstreamPort: 4101,
+      ready: true,
+      draining: false,
+    }),
+    4096,
+  );
+  const entry = fileURLToPath(
+    new URL('../apps/node/src/bin.ts', import.meta.url),
+  );
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', entry, 'buyer', 'tunnel', 'status', '--json'],
+    {
+      env: { ...process.env, GYBLOS_HOME: home },
+      encoding: 'utf8',
+      timeout: 10000,
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /TUNNEL_STATE_UNAVAILABLE/);
+});

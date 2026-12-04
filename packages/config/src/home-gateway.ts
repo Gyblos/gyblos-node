@@ -9,8 +9,8 @@ export const BUYER_GATEWAY_PATHS = {
   state: 'gateway.json',
   tunnel: 'tunnel',
   connector: 'cloudflared',
-  windowsConnector: 'cloudflared.exe',
   token: 'connector-token',
+  connectorConfig: 'connector-config.yml',
   tunnelState: 'status.json',
   tunnelLock: 'supervisor.lock',
 } as const;
@@ -35,13 +35,13 @@ export function buyerTunnelLayout(environment: HomeEnvironment) {
   );
   return {
     root,
-    executable: join(
-      root,
-      process.platform === 'win32'
-        ? BUYER_GATEWAY_PATHS.windowsConnector
-        : BUYER_GATEWAY_PATHS.connector,
-    ),
+    executable: (digest: string) =>
+      join(
+        root,
+        `${BUYER_GATEWAY_PATHS.connector}-${digest}${process.platform === 'win32' ? '.exe' : ''}`,
+      ),
     token: join(root, BUYER_GATEWAY_PATHS.token),
+    config: join(root, BUYER_GATEWAY_PATHS.connectorConfig),
     state: join(root, BUYER_GATEWAY_PATHS.tunnelState),
     lock: join(root, BUYER_GATEWAY_PATHS.tunnelLock),
     staging: join(root, '.download-'),

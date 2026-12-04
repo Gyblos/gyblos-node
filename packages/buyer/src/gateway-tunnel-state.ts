@@ -8,7 +8,7 @@ import {
 } from '@gyblos/runtime/private-file';
 import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 
-import { TUNNEL, TUNNEL_CODES } from './buyer-tunnel-constants';
+import { TUNNEL, TUNNEL_CODES } from './gateway-tunnel-constants';
 
 export type TunnelLayout = ReturnType<typeof buyerTunnelLayout>;
 
@@ -44,9 +44,16 @@ export async function readTunnelFile(
   return text;
 }
 
-export async function readTunnelState(layout: TunnelLayout) {
+async function snapshot(layout: TunnelLayout, observed = false) {
   const raw = await readTunnelFile(layout, layout.state, TUNNEL.maxState);
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    if (
+      !observed &&
+      (await readTunnelFile(layout, layout.lock, TUNNEL.maxState)) !== undefined
+    )
+      throw new Error(TUNNEL_CODES.STATE);
+    return undefined;
+  }
   const value: unknown = JSON.parse(raw);
   if (
     typeof value !== 'object' ||
@@ -86,6 +93,7 @@ export async function readTunnelState(layout: TunnelLayout) {
   return {
     instance: value.instance,
     pid: value.pid,
+    updatedAt: value.updatedAt,
     publicUrl: httpsOrigin(value.publicUrl),
     startedAt: value.startedAt,
     port: value.port,
@@ -94,6 +102,23 @@ export async function readTunnelState(layout: TunnelLayout) {
     ready: value.ready && !value.draining,
     draining: value.draining,
   };
+}
+
+export async function readTunnelState(layout: TunnelLayout) {
+  const initial = await snapshot(layout);
+  if (!initial) return undefined;
+  const deadline = performance.now() + TUNNEL.sampleMs * 2 + TUNNEL.pollMs;
+  while (performance.now() < deadline) {
+    await delay(TUNNEL.pollMs);
+    const current = await snapshot(layout, true);
+    if (!current) return undefined;
+    if (
+      current.instance === initial.instance &&
+      current.updatedAt > initial.updatedAt
+    )
+      return current;
+  }
+  throw new Error(TUNNEL_CODES.STATE);
 }
 
 export async function stopTunnel(layout: TunnelLayout) {
@@ -106,7 +131,7 @@ export async function stopTunnel(layout: TunnelLayout) {
   );
   const deadline = performance.now() + TUNNEL.stopMs;
   while (performance.now() < deadline) {
-    const current = await readTunnelState(layout);
+    const current = await snapshot(layout, true);
     if (current?.instance !== state.instance) return;
     await delay(TUNNEL.pollMs);
   }

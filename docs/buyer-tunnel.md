@@ -35,6 +35,14 @@ path serves.
    stops. Stopping the tunnel preserves the buyer, delegated keys and saved
    connector token.
 
+On macOS and Linux, if the connector's guardian exits abruptly while the CLI is
+running, the CLI terminates the isolated connector process group. On Windows the
+CLI attempts to identify and terminate the matching child, but cannot guarantee
+cleanup after a crash. If the Cloudflare dashboard still shows the connector
+online after a crash, disable the published route and stop the remaining
+connector in Task Manager before reusing the gateway port. Until then, a new
+listener on that port could receive forwarded traffic and API keys.
+
 Sharing: requests through this gateway pass through this computer. You can
 technically read their prompts and responses. Tell the people you give a key to.
 

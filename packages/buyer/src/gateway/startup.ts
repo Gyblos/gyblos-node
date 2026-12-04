@@ -196,6 +196,7 @@ async function start(
     url: `http://${LOCALHOST}:${running.port}`,
     port: running.port,
     upstreamPort: settings.upstreamPort,
+    drain: running.drain,
     force() {
       diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.forced);
       running.force();

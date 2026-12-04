@@ -54,7 +54,12 @@
     "./gateway-exposure": "./src/gateway-exposure.ts",
     "./gateway-upstream": "./src/gateway/upstream.ts",
     "./gateway-startup": "./src/gateway/startup.ts",
-    "./gateway-status": "./src/gateway/status.ts"
+    "./gateway-status": "./src/gateway/status.ts",
+    "./gateway-tunnel": "./src/gateway-tunnel.ts",
+    "./gateway-tunnel-connector": "./src/gateway-tunnel-connector.ts",
+    "./gateway-tunnel-artifact": "./src/gateway-tunnel-artifact.ts",
+    "./gateway-tunnel-constants": "./src/gateway-tunnel-constants.ts",
+    "./gateway-tunnel-state": "./src/gateway-tunnel-state.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

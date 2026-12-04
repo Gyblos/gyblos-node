@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
-import { connectorWorker } from '@gyblos/node-app/buyer-tunnel-connector';
+import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
+import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
 import { isMain } from '@gyblos/runtime/process';
 
 async function main() {
@@ -20,10 +23,24 @@ async function main() {
     await writeFile(join(home, 'connector-pid'), String(process.pid));
     return;
   }
+  if (action === 'bad-download') {
+    process.exitCode = await connectorWorker(async () => {
+      throw new Error('synthetic-download-diagnostic-canary');
+    });
+    return;
+  }
   if (!home) throw new Error('missing synthetic home');
+  await ensurePrivateDirectory(buyerTunnelLayout({ GYBLOS_HOME: home }).root);
   process.exitCode = await connectorWorker(
     async () => process.execPath,
     (file, args, options) => {
+      const config = args[args.indexOf('--config') + 1];
+      if (
+        !config ||
+        readFileSync(config, 'utf8').trim() !== '{}' ||
+        args[args.indexOf('--loglevel') + 1] !== 'error'
+      )
+        throw new Error('connector configuration isolation');
       const metrics = args.indexOf('--metrics');
       const port = args[metrics + 1]?.split(':')[1];
       if (

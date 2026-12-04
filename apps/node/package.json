@@ -27,13 +27,11 @@
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-gateway-service-constants": "./src/buyer-gateway-service-constants.ts",
     "./buyer-gateway-cli": "./src/buyer-gateway-cli.ts",
-    "./buyer-tunnel-cli": "./src/buyer-tunnel-cli.ts",
-    "./buyer-tunnel-connector": "./src/buyer-tunnel-connector.ts",
-    "./buyer-tunnel-artifact": "./src/buyer-tunnel-artifact.ts",
     "./buyer-keys-cli": "./src/buyer-keys-cli.ts",
     "./buyer-init": "./src/buyer-init.ts",
     "./buyer-setup": "./src/buyer-setup.ts",
-    "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts"
+    "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts",
+    "./buyer-tunnel-worker": "./src/buyer-tunnel-worker.ts"
   },
   "dependencies": {
     "@gyblos/buyer": "workspace:*",

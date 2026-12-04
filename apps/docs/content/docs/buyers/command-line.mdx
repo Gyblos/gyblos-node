@@ -128,7 +128,7 @@ To run the gateway in the background, start the authenticated buyer and run `gyb
 
 On Linux, the service can write only to the gateway directory within the Gyblos home. On macOS and Windows, it inherits your account’s access to buyer files.
 
-Status also describes the configured exposure. Use `gyblos buyer gateway status --json` for the same report in the `exposure` field. The current gateway configures only a loopback listener. A separately managed proxy or tunnel can still expose it. Status never contacts the internet to check.
+Status also describes the configured exposure. Use `gyblos buyer gateway status --json` for the same report in the `exposure` field. The gateway listens on loopback. Status reports public exposure when the matching managed tunnel is ready. An independently configured proxy can also expose the gateway. Status never contacts the internet to check.
 
 Before sharing a delegated key, tell its holder that disconnecting after dispatch allows the buyer to finish and charge for the output. An uncertain payment pauses inference until the owner reconciles it locally in **Connect agents → Review payments**.
 

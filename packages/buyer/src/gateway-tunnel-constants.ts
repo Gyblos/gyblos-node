@@ -1,3 +1,7 @@
+import { TIMEOUTS } from '@gyblos/config';
+
+import { GATEWAY_REQUEST_BACKSTOP_MS } from './gateway/constants';
+
 export const TUNNEL = {
   version: '2026.12.0',
   provider: 'cloudflare',
@@ -7,7 +11,7 @@ export const TUNNEL = {
   maxToken: 8192,
   downloadMs: 90000,
   startupMs: 45000,
-  stopMs: 120000,
+  stopMs: GATEWAY_REQUEST_BACKSTOP_MS + TIMEOUTS.stop + TIMEOUTS.stop,
   pollMs: 250,
   sampleMs: 2000,
   maxSilenceMs: 15000,
@@ -54,3 +58,5 @@ export const TUNNEL_CODES = {
   EXIT: 'TUNNEL_CONNECTOR_EXITED',
   STOP: 'TUNNEL_STOP_FAILED',
 } as const;
+
+export type TunnelCode = (typeof TUNNEL_CODES)[keyof typeof TUNNEL_CODES];

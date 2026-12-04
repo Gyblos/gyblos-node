@@ -17,7 +17,11 @@ import type { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 import { hasPrivateMode } from '@gyblos/runtime/private-mode';
 import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 
-import { TUNNEL, TUNNEL_ASSETS, TUNNEL_CODES } from './buyer-tunnel-constants';
+import {
+  TUNNEL,
+  TUNNEL_ASSETS,
+  TUNNEL_CODES,
+} from './gateway-tunnel-constants';
 
 const TAR = { sizeStart: 124, sizeEnd: 136, header: 512 } as const;
 
@@ -119,20 +123,22 @@ export async function prepareConnector(
   asset: Asset,
   request: typeof fetch,
 ) {
-  if (await cached(layout.executable, asset.executableDigest ?? asset.digest))
-    return layout.executable;
+  const digest = asset.executableDigest ?? asset.digest;
+  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error(TUNNEL_CODES.ACQUIRE);
+  const path = layout.executable(digest);
+  if (await cached(path, digest)) return path;
   const bytes = await download(asset, signal, request);
   const staging = await mkdtemp(layout.staging);
   try {
-    const file = join(staging, basename(layout.executable));
+    const file = join(staging, basename(path));
     await writeFile(file, bytes, {
       flag: 'wx',
       mode: FILE_MODES.privateDirectory,
     });
     await chmod(file, FILE_MODES.privateDirectory);
-    await rename(file, layout.executable);
+    await rename(file, path);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
-  return layout.executable;
+  return path;
 }

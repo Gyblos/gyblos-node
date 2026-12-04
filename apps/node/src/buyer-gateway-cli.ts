@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 
@@ -13,18 +12,21 @@ import {
   type GatewayCommand,
   type GatewayStartupCode,
 } from '@gyblos/buyer/gateway-constants';
-import { gatewayExposure } from '@gyblos/buyer/gateway-exposure';
 import {
   BuyerGatewayStartupError,
   startBuyerGateway,
 } from '@gyblos/buyer/gateway-startup';
 import { buyerGatewayStatus } from '@gyblos/buyer/gateway-status';
-import { LOCALHOST } from '@gyblos/config';
+import { readTunnelState } from '@gyblos/buyer/gateway-tunnel-state';
 import { homeLayout } from '@gyblos/config/home';
-import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
+import {
+  buyerGatewayLayout,
+  buyerTunnelLayout,
+} from '@gyblos/config/home-gateway';
 import { shutdownSignal } from '@gyblos/runtime';
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
+import { configuredExposure } from './buyer-gateway-exposure';
 import { BUYER_GATEWAY_SERVICE } from './buyer-gateway-service-constants';
 import type { ServiceSystem } from './cli-service';
 import { SERVICE_COMMANDS, SERVICE_STATES } from './constants';
@@ -139,24 +141,6 @@ function parseFlags(args: readonly string[]) {
   };
 }
 
-function configuredExposure(environment: GatewayCliIo['environment']) {
-  const linux = process.platform === 'linux';
-  return gatewayExposure({
-    listenHost: LOCALHOST,
-    facts: {
-      platform: process.platform,
-      systemd:
-        linux &&
-        (Boolean(environment.INVOCATION_ID) ||
-          existsSync('/run/systemd/system')),
-      container:
-        linux &&
-        (Boolean(environment.KUBERNETES_SERVICE_HOST) ||
-          existsSync('/.dockerenv')),
-    },
-  });
-}
-
 async function start(
   flags: ReturnType<typeof parseFlags>,
   io: GatewayCliIo,
@@ -227,7 +211,21 @@ async function status(flags: ReturnType<typeof parseFlags>, io: GatewayCliIo) {
   );
   const service =
     manager === SERVICE_STATES.NOT_INSTALLED ? undefined : manager;
-  const exposure = configuredExposure(io.environment);
+  const tunnel = await readTunnelState(buyerTunnelLayout(io.environment)).catch(
+    () => null,
+  );
+  if (tunnel === null) return fail(io, flags.json, GATEWAY_STARTUP_CODES.STATE);
+  const matched =
+    current.running === true &&
+    tunnel?.port === current.port &&
+    tunnel.upstreamPort === current.upstreamPort
+      ? tunnel
+      : undefined;
+  const exposure = configuredExposure(
+    io.environment,
+    matched?.publicUrl,
+    matched?.ready,
+  );
   if (flags.json)
     io.out.write(`${JSON.stringify({ ...current, service, exposure })}\n`);
   else if (current.running === null)

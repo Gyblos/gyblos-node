@@ -326,16 +326,23 @@ export async function listenGateway(options: GatewayListenerOptions) {
       verifying = false;
     });
   }, options.timing.verifyMs);
+  function beginDrain() {
+    state.stopping = true;
+    options.activity(pending.size, true);
+    clearInterval(check);
+  }
   return {
+    async drain() {
+      beginDrain();
+      await Promise.all(pending);
+    },
     port,
     force() {
       state.forceStop.abort();
       server.closeAllConnections();
     },
     async close() {
-      state.stopping = true;
-      options.activity(pending.size, true);
-      clearInterval(check);
+      beginDrain();
       const closed = new Promise<void>((resolve) =>
         server.close(() => resolve()),
       );

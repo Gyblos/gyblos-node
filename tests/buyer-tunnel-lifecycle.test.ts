@@ -7,8 +7,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
+import {
+  TUNNEL_CODES,
+  type TunnelCode,
+} from '@gyblos/buyer/gateway-tunnel-constants';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
-import { superviseTunnel } from '@gyblos/node-app/buyer-tunnel-cli';
 
 import {
   gatewayLatch,
@@ -20,10 +24,17 @@ const entry = fileURLToPath(
   new URL('../apps/node/src/bin.ts', import.meta.url),
 );
 const canary = 'synthetic-connector-secret';
-async function command(home: string, args: string[]) {
+async function command(home: string, args: string[], subcommand = 'tunnel') {
   const child = spawn(
     process.execPath,
-    ['--import', import.meta.resolve('tsx'), entry, 'buyer', 'tunnel', ...args],
+    [
+      '--import',
+      import.meta.resolve('tsx'),
+      entry,
+      'buyer',
+      subcommand,
+      ...args,
+    ],
     {
       env: { ...process.env, GYBLOS_HOME: home },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -61,7 +72,7 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
   const layout = buyerTunnelLayout(environment);
   for (let run = 0; run < 2; run++) {
     const started = gatewayLatch<(ready: boolean) => void>();
-    const stopped = gatewayLatch<boolean>();
+    const stopped = gatewayLatch<TunnelCode>();
     const lines: string[] = [];
     let port = 0;
     const supervisor = superviseTunnel(
@@ -81,8 +92,10 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
         return {
           exited: stopped.promise,
           async stop() {
-            await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`));
-            stopped.resolve(true);
+            const refusing = await fetch(`http://127.0.0.1:${port}/healthz`);
+            assert.equal(refusing.status, 503);
+            assert.match(await refusing.text(), /GATEWAY_SHUTTING_DOWN/);
+            stopped.resolve(TUNNEL_CODES.EXIT);
           },
         };
       },
@@ -98,6 +111,14 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
       assert.equal(JSON.parse(before).ready, false);
       ready(true);
       await delay(500);
+      const gatewayStatus = JSON.parse(
+        await command(home, ['status', '--json'], 'gateway'),
+      );
+      assert.equal(gatewayStatus.exposure.mode, 'public');
+      assert.match(
+        await command(home, ['status'], 'gateway'),
+        /Exposure: public/,
+      );
       const report: unknown = JSON.parse(
         await command(home, ['status', '--json']),
       );
@@ -121,7 +142,7 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
       });
       assert.ok(!lines.join('').includes(canary));
     } finally {
-      stopped.resolve(true);
+      stopped.resolve(TUNNEL_CODES.EXIT);
       await supervisor.catch(() => {});
     }
     delete environment.GYBLOS_CLOUDFLARE_TUNNEL_TOKEN;
@@ -207,6 +228,9 @@ void test('tunnel status reports the starting supervisor while the gateway verif
       err: (text) => {
         output.push(text);
       },
+    },
+    () => {
+      throw new Error('unexpected connector startup');
     },
   ).catch(() => {});
   try {
