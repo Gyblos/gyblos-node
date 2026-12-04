@@ -29,6 +29,10 @@ import {
   parseUsdcApiState,
   USDC_API,
 } from './usdc-api-model';
+import {
+  parseRemoteAccessState,
+  REMOTE_ACCESS,
+} from './remote-access-model';
 import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
 import {
@@ -82,6 +86,12 @@ contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
   reveal: async (request: unknown) =>
     parseUsdcApiSecret(
       await ipcRenderer.invoke(USDC_API.REVEAL_CHANNEL, request),
+    ),
+});
+contextBridge.exposeInMainWorld('desktopRemoteAccess', {
+  run: async (request: unknown) =>
+    parseRemoteAccessState(
+      await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
     ),
 });
 contextBridge.exposeInMainWorld('desktopFunding', {

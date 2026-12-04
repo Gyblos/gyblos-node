@@ -13,6 +13,7 @@ import { registerDesktopGateway } from './gateway-host';
 import { registerDesktopNode } from './node-host';
 import { createDesktopQuitCoordinator } from './paypal-close-guard';
 import { registerDesktopPaypal } from './paypal-host';
+import { registerRemoteAccess } from './remote-access-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { cleanupDesktopSession } from './session-cleanup';
@@ -106,6 +107,7 @@ type DesktopServices = {
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
   gateway: ReturnType<typeof registerDesktopGateway> | null;
+  remote: ReturnType<typeof registerRemoteAccess> | null;
 };
 function createDesktopServices(): DesktopServices {
   return {
@@ -115,6 +117,7 @@ function createDesktopServices(): DesktopServices {
     chats: null,
     x402: null,
     gateway: null,
+    remote: null,
   };
 }
 function installDesktopServices(
@@ -149,6 +152,7 @@ function installDesktopServices(
       __dirname,
       app.getPath('userData'),
     );
+    services.remote = registerRemoteAccess(window);
   }
   return Promise.resolve();
 }
@@ -163,7 +167,8 @@ function registerDesktopQuit(
       (event) => services().paypal?.guard(event) ?? false,
       async () => {
         controller.abort();
-        const { wallet, node, paypal, chats, x402, gateway } = services();
+        const { wallet, node, paypal, chats, x402, gateway, remote } =
+          services();
         await (gateway?.close() ?? Promise.resolve()).catch(() => undefined);
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
@@ -171,6 +176,7 @@ function registerDesktopQuit(
           paypal?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
+          Promise.resolve(remote?.close()),
         ]);
       },
       () => app.quit(),
