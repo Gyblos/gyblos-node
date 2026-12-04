@@ -40,7 +40,7 @@ import {
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import { rememberedWork, type SnapshotCache } from './selection-cache';
+import { rememberedSelection, type SnapshotCache } from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -60,7 +60,7 @@ export function freeBuyerDependencies(
   const admission = freeAdmission(options.parallel ?? 1);
   const sticky = stickySellers(BUYER_SELECTION.stickyConversations);
   const now = options.now ?? Date.now;
-  const remembered = rememberedWork(options);
+  const remembered = rememberedSelection(prepared, options);
   const policy = prepared.config;
   requireReasoningOff(policy);
   const sellers = new Map(
@@ -282,7 +282,7 @@ export async function selectWinner(
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
   const stats = new Map(before);
-  const backoff = options.backoff?.fork();
+  const backoff = rememberedSelection(prepared, options).backoff.fork();
   if (route?.waitingFor && route.waitingFor === route.pinnedNodeId) {
     const prior = stats.get(route.waitingFor);
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
@@ -301,7 +301,7 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, options, now),
-      ...(options.snapshots ? { snapshots: options.snapshots } : {}),
+      snapshots: rememberedSelection(prepared, options).snapshots,
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
