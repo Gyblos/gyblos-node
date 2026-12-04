@@ -9,11 +9,13 @@ import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { FreeExecutionStop } from '@gyblos/protocol/free-execution';
 
 import type { ChatErrorBody } from './chat-api';
+import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, RESPONSES_CODES } from './constants';
 import { contextFull } from './context-full';
 import {
   executionFields,
   paymentFields,
+  type ChatErrorCode,
   type ChatPayment,
   type ChatResult,
   type ChatStreamFormat,
@@ -141,7 +143,7 @@ const callEvents = (event: Emit, item: CallItem, index: number) =>
 // readable message; the Gyblos code rides along.
 const failed = (
   base: ReturnType<typeof shell>,
-  code: string,
+  code: ChatErrorCode,
   stop: FreeExecutionStop,
   payment: ChatPayment | undefined,
 ) => ({
@@ -150,7 +152,9 @@ const failed = (
   output: [],
   error: {
     code: RESPONSES_CODES.stopped,
-    message: slowSellerMessage(stop) ?? RESPONSES_CODES.stoppedMessage(code),
+    message:
+      slowSellerMessage(stop) ??
+      RESPONSES_CODES.stoppedMessage(code, chatErrorReason(code)),
     [RESPONSES_CODES.field]: code,
     ...(stop.reason ? { reason: stop.reason } : {}),
   },

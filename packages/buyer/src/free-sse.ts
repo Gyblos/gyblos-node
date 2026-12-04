@@ -23,6 +23,7 @@ import type {
 import type { PaidExecutionCode } from '@gyblos/protocol/paid/constants';
 import type { SessionCode } from '@gyblos/protocol/payment-session';
 
+import { chatErrorReason } from './chat-error-reason';
 import { openAiCallsOut } from './chat-tools';
 import {
   BUYER_EXECUTION_FIELD,
@@ -249,7 +250,7 @@ export function openAiStream(
     error: (code, stop, payment) =>
       sse({
         error: {
-          message: slowSellerMessage(stop) ?? code,
+          message: slowSellerMessage(stop) ?? chatErrorReason(code) ?? code,
           type: FREE_BUYER.errorType,
           param: null,
           code,

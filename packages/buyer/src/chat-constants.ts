@@ -292,8 +292,8 @@ export const RESPONSES_CHAT = {
 export const RESPONSES_CODES = {
   contextFull: BUYER_API.CONTEXT_LENGTH_EXCEEDED,
   stopped: 'invalid_prompt',
-  stoppedMessage: (code: string) =>
-    `The request may have been sent (${code}). It will not be retried automatically.`,
+  stoppedMessage: (code: string, reason?: string) =>
+    `${reason ?? `The request may have been sent (${code}).`} It will not be retried automatically.`,
   field: BUYER_API.ERROR_CODE_FIELD,
 } as const;
 

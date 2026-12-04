@@ -226,7 +226,7 @@ void test('free HTTP ends a stream with the stop reason and delivered usage when
     const last = text.trim().split('\n\n').at(-1) ?? '';
     assert.deepEqual(JSON.parse(last.replace(/^data: /, '')), {
       error: {
-        message: FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
+        message: 'The seller could not continue the answer.',
         type: 'gyblos_error',
         param: null,
         code: FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
