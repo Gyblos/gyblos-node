@@ -73,6 +73,7 @@ import {
   HISTORY_KEY,
   historyShortcut,
   navigate as navigateState,
+  resetAt,
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
@@ -496,7 +497,13 @@ export function DesktopApp() {
           value={mode}
           onChange={(next) => {
             setMode(next);
-            navigate(next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+            const landing =
+              next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
+            animateChange(
+              () => setRoute(resetAt(landing)),
+              SLIDE_DIRECTION.FORWARD,
+              SLIDE_SURFACE.WORKSPACE,
+            );
           }}
           options={[
             { value: APP_MODE.SOLO, label: 'Solo', icon: User },

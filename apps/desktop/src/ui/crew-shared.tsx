@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 
 import {
+  isRemoteAccessLive,
   REMOTE_ACCESS_ACTION,
   REMOTE_ACCESS_STATE,
   type RemoteAccessAction,
   type RemoteAccessStatus,
 } from '../remote-access-model';
+import { USDC_API_ACTION, type UsdcApiState } from '../usdc-api-model';
+import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
+import { StatePanel } from './Management';
+import { Button } from './UI';
 
 declare global {
   interface Window {
@@ -53,16 +58,16 @@ export function useRemoteAccess() {
   useEffect(() => {
     void run(REMOTE_ACCESS_ACTION.STATUS);
   }, []);
-  const starting = status?.state === REMOTE_ACCESS_STATE.STARTING;
+  const live = !!status && isRemoteAccessLive(status.state);
   useEffect(() => {
-    if (!starting) return;
+    if (!live) return;
     const timer = window.setInterval(() => {
       void window.desktopRemoteAccess
         ?.run({ action: REMOTE_ACCESS_ACTION.STATUS })
         .then(setStatus);
     }, CREW_REMOTE_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [starting]);
+  }, [live]);
   return { status, busy, run };
 }
 export type RemoteController = ReturnType<typeof useRemoteAccess>;
@@ -76,6 +81,32 @@ export function RemoteUrlField({ remote }: { remote: RemoteController }) {
       actionLabel="Copy public Base URL"
       disabled={!remote.status?.url}
       onCopy={() => void remote.run(REMOTE_ACCESS_ACTION.COPY_URL)}
+    />
+  );
+}
+
+export function CrewReviewPanel({
+  run,
+  totals,
+}: {
+  run: (input: unknown) => Promise<UsdcApiState | null>;
+  totals?: boolean;
+}) {
+  const review = () =>
+    void run({ action: USDC_API_ACTION.CHECK_PAYMENTS }).then(() => {});
+  return (
+    <StatePanel
+      title="Spending needs review"
+      description={
+        totals
+          ? 'Resolve the pending operation before trusting these totals.'
+          : 'Resolve the pending operation to use your keys.'
+      }
+      action={
+        <Button variant={BUTTON_VARIANT.TONAL} onClick={review}>
+          Review payments
+        </Button>
+      }
     />
   );
 }

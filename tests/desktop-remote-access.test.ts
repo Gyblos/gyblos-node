@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  isRemoteAccessLive,
   parseRemoteAccessState,
   REMOTE_ACCESS_ACTION,
   REMOTE_ACCESS_STATE,
@@ -50,6 +51,9 @@ void test('public URLs reject loopback, plain http, credentials, query, hash and
     'https://user@synthetic-name.trycloudflare.com/v1',
     'https://synthetic-name.trycloudflare.com/v1?x=1',
     'https://synthetic-name.trycloudflare.com/v1#x',
+    'https://synthetic-name.trycloudflare.com/v1?',
+    'https://synthetic-name.trycloudflare.com/v1#',
+    'https://synthetic-name.trycloudflare.com/v1?#',
     'https://203.0.113.9/v1',
     'https://synthetic-name.trycloudflare.com/other',
     'https://synthetic-name.trycloudflare.com/',
@@ -110,4 +114,12 @@ void test('the remote action catalog covers exactly the approved contract', () =
     Object.values(REMOTE_ACCESS_ACTION).sort(),
     ['copy-url', 'disable', 'enable', 'retry', 'status'].sort(),
   );
+});
+
+void test('live remote states keep the renderer observing the tunnel', () => {
+  assert.equal(isRemoteAccessLive(REMOTE_ACCESS_STATE.STARTING), true);
+  assert.equal(isRemoteAccessLive(REMOTE_ACCESS_STATE.ONLINE), true);
+  assert.equal(isRemoteAccessLive(REMOTE_ACCESS_STATE.OFF), false);
+  assert.equal(isRemoteAccessLive(REMOTE_ACCESS_STATE.ERROR), false);
+  assert.equal(isRemoteAccessLive(REMOTE_ACCESS_STATE.BINARY_MISSING), false);
 });

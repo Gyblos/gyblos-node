@@ -8,6 +8,7 @@ import {
   forward,
   historyShortcut,
   navigate,
+  resetAt,
   UI_VIEW,
 } from '@gyblos/desktop/navigation-state';
 
@@ -63,4 +64,16 @@ void test('revisiting a route preserves chronological visits instead of discardi
   const payments = navigate(createNavigation(), UI_VIEW.PAYMENTS);
   const chat = navigate(payments, UI_VIEW.CHAT);
   assert.equal(back(chat).current, UI_VIEW.PAYMENTS);
+});
+
+void test('a mode-switch reset leaves no route from the other workspace', () => {
+  const chat = createNavigation();
+  const payments = navigate(chat, UI_VIEW.PAYMENTS);
+  const crewLanding = resetAt(UI_VIEW.TOOLS);
+  assert.equal(crewLanding.current, UI_VIEW.TOOLS);
+  assert.equal(back(crewLanding), crewLanding);
+  assert.equal(forward(crewLanding), crewLanding);
+  assert.deepEqual(crewLanding.history, []);
+  assert.deepEqual(crewLanding.future, []);
+  assert.notEqual(back(crewLanding).current, payments.current);
 });

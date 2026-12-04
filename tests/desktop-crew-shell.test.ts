@@ -62,7 +62,9 @@ void test('key copy controls never write secrets implicitly on row render', asyn
 });
 
 void test('usage groups by key only and carries the no-person notice', async () => {
-  const source = await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8');
+  const source = (
+    await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8')
+  ).replace(/\s+/g, ' ');
   assert.match(source, /never by person/);
   assert.match(source, /prompt content never appears/);
   const headings = source.slice(

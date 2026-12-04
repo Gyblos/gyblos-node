@@ -78,9 +78,21 @@ export function createRemoteAccessHandlers(options: {
         throw new Error('Unsupported remote access request');
       const before = compute();
       if (before.state !== REMOTE_ACCESS_STATE.BINARY_MISSING) {
-        if (action === REMOTE_ACCESS_ACTION.ENABLE) supervision.enable();
-        if (action === REMOTE_ACCESS_ACTION.DISABLE) supervision.disable();
-        if (action === REMOTE_ACCESS_ACTION.RETRY) supervision.retry();
+        if (
+          action === REMOTE_ACCESS_ACTION.ENABLE &&
+          before.state === REMOTE_ACCESS_STATE.OFF
+        )
+          supervision.enable();
+        if (
+          action === REMOTE_ACCESS_ACTION.RETRY &&
+          before.state === REMOTE_ACCESS_STATE.ERROR
+        )
+          supervision.retry();
+        if (
+          action === REMOTE_ACCESS_ACTION.DISABLE &&
+          before.state !== REMOTE_ACCESS_STATE.OFF
+        )
+          supervision.disable();
         if (
           action === REMOTE_ACCESS_ACTION.COPY_URL &&
           before.state === REMOTE_ACCESS_STATE.ONLINE &&

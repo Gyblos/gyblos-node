@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { REMOTE_ACCESS_STATE } from '../remote-access-model';
 import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
 import { BUTTON_VARIANT } from './constants';
-import { useRemoteAccess } from './crew-shared';
+import type { CrewKeysController } from './Crew';
+import { CrewReviewPanel, useRemoteAccess } from './crew-shared';
 import {
   HandoffOffline,
   HandoffOnline,
@@ -23,7 +24,6 @@ import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
 import { RevokeConfirmation } from './UsdcApiKeyDetails';
-import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 function KeyRow({
   item,
@@ -37,7 +37,7 @@ function KeyRow({
   scope: KeyScope;
   copyable: boolean;
   locked: boolean;
-  copyKey: (id: string) => void;
+  copyKey: (id: string) => Promise<boolean>;
   open: (view: 'share' | 'revoke', item: KeyEntry) => void;
 }) {
   return (
@@ -52,7 +52,7 @@ function KeyRow({
       </DataCell>
       <DataCell label="API key">
         {!item.revoked && copyable ? (
-          <SessionCopy copy={() => copyKey(item.id)} />
+          <SessionCopy copy={() => copyKey(item.id)} disabled={locked} />
         ) : (
           <span className="ui-help-text">—</span>
         )}
@@ -138,7 +138,7 @@ function KeysInventory({
   scope: KeyScope;
   copyable: (id: string) => boolean;
   locked: boolean;
-  copyKey: (id: string) => void;
+  copyKey: (id: string) => Promise<boolean>;
   open: (view: 'share' | 'revoke', item: KeyEntry) => void;
   onCreate: () => void;
 }) {
@@ -190,8 +190,8 @@ function KeysInventory({
       )}
       {revokedCount > 0 && (
         <p className="ui-help-text">
-          Revoked keys stay listed as history: their consumption and pending
-          reservations stay recorded in the ledger.
+          Revoked keys stay listed while a reservation is pending; once settled
+          they retire into the ledger's aggregate retired totals.
         </p>
       )}
     </section>
@@ -215,12 +215,12 @@ function KeysModals({
   view: KeysView;
   target: KeyEntry | undefined;
   scope: KeyScope;
-  snapshot: NonNullable<ReturnType<typeof useUsdcApiKeys>['state']['snapshot']>;
+  snapshot: NonNullable<CrewKeysController['state']['snapshot']>;
   online: boolean;
   locked: boolean;
   close: () => void;
-  run: ReturnType<typeof useUsdcApiKeys>['run'];
-  copyKey: (id: string) => void;
+  run: CrewKeysController['run'];
+  copyKey: (id: string) => Promise<boolean>;
   copyable: (id: string) => boolean;
   remote: ReturnType<typeof useRemoteAccess>;
   onCreated: (id: string, share: boolean) => void;
@@ -273,8 +273,8 @@ function KeysModals({
     </>
   );
 }
-export function CrewKeys() {
-  const { state, run, busy } = useUsdcApiKeys();
+export function CrewKeys({ keys: controller }: { keys: CrewKeysController }) {
+  const { state, run, busy } = controller;
   const remote = useRemoteAccess();
   const [view, setView] = useState<KeysView>('list');
   const [id, setId] = useState('');
@@ -294,8 +294,10 @@ export function CrewKeys() {
     setId(item.id);
     setView(next);
   };
-  const copyKey = (target: string) =>
-    void run({ action: USDC_API_ACTION.COPY_KEY, id: target });
+  const copyKey = async (target: string) => {
+    const result = await run({ action: USDC_API_ACTION.COPY_KEY, id: target });
+    return !!result && !result.error;
+  };
   if (!scope || !snapshot)
     return (
       <PagePanel>
@@ -310,6 +312,7 @@ export function CrewKeys() {
   return (
     <PagePanel>
       <div className="crew-page">
+        {snapshot.blocked && <CrewReviewPanel run={run} />}
         <KeysInventory
           ordered={ordered}
           revokedCount={revoked.length}
@@ -337,6 +340,7 @@ export function CrewKeys() {
             setView(share ? 'share' : 'list');
           }}
         />
+        {state.error && <p role="alert">{state.error}</p>}
       </div>
     </PagePanel>
   );

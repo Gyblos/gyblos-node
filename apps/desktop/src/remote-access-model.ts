@@ -26,6 +26,12 @@ export const REMOTE_ACCESS_STATE = {
 } as const;
 export type RemoteAccessStateName =
   (typeof REMOTE_ACCESS_STATE)[keyof typeof REMOTE_ACCESS_STATE];
+export function isRemoteAccessLive(state: RemoteAccessStateName): boolean {
+  return (
+    state === REMOTE_ACCESS_STATE.STARTING ||
+    state === REMOTE_ACCESS_STATE.ONLINE
+  );
+}
 export interface RemoteAccessStatus {
   state: RemoteAccessStateName;
   url: string | null;
@@ -44,7 +50,9 @@ export function parseRemotePublicUrl(value: unknown): string {
   if (
     typeof value !== 'string' ||
     value.length === 0 ||
-    value.length > REMOTE_ACCESS.MAX_URL
+    value.length > REMOTE_ACCESS.MAX_URL ||
+    value.includes('?') ||
+    value.includes('#')
   )
     throw new Error('Invalid remote access status');
   let url: URL;

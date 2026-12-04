@@ -97,7 +97,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     );
     const unswitched = replaceOnce(
       crewed,
-      '        <SegmentedControl\n          label="App mode"\n          className="crew-mode-switch"\n          iconOnly\n          value={mode}\n          onChange={(next) => {\n            setMode(next);\n            navigate(next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);\n          }}\n          options={[\n            { value: APP_MODE.SOLO, label: \'Solo\', icon: User },\n            { value: APP_MODE.CREW, label: \'Crew\', icon: Users },\n          ]}\n        />\n',
+      '        <SegmentedControl\n          label="App mode"\n          className="crew-mode-switch"\n          iconOnly\n          value={mode}\n          onChange={(next) => {\n            setMode(next);\n            const landing =\n              next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n            animateChange(\n              () => setRoute(resetAt(landing)),\n              SLIDE_DIRECTION.FORWARD,\n              SLIDE_SURFACE.WORKSPACE,\n            );\n          }}\n          options={[\n            { value: APP_MODE.SOLO, label: \'Solo\', icon: User },\n            { value: APP_MODE.CREW, label: \'Crew\', icon: Users },\n          ]}\n        />\n',
       '',
     );
     const framed = replaceOnce(

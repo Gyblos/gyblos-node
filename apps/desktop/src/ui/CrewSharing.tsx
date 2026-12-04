@@ -6,6 +6,7 @@ import {
   type RemoteAccessStateName,
 } from '../remote-access-model';
 import { BUTTON_VARIANT } from './constants';
+import type { CrewKeysController } from './Crew';
 import {
   CREW_SECTION,
   CREW_REMOTE_COPY as REMOTE_COPY,
@@ -22,7 +23,6 @@ import { TONE, type Tone } from './status-tone';
 import { Switch } from './Switch';
 import { Tag } from './Tag';
 import { Button, InlineSpinner, PagePanel } from './UI';
-import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 const REMOTE_TAG: Record<RemoteAccessStateName, { label: string; tone: Tone }> =
   {
@@ -253,8 +253,14 @@ function SharingModals({
   );
 }
 
-export function CrewSharing({ onKeys }: { onKeys: () => void }) {
-  const { state } = useUsdcApiKeys();
+export function CrewSharing({
+  keys,
+  onKeys,
+}: {
+  keys: CrewKeysController;
+  onKeys: () => void;
+}) {
+  const { state } = keys;
   const remote = useRemoteAccess();
   const [view, setView] = useState<'list' | 'remote-on' | 'remote-off'>('list');
   const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];

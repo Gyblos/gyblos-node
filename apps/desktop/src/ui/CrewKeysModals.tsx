@@ -30,16 +30,25 @@ export function sharedAmount(key: KeyEntry) {
       BigInt(key.reservedAtomic),
   );
 }
-export function SessionCopy({ copy }: { copy: () => void }) {
+export function SessionCopy({
+  copy,
+  disabled,
+}: {
+  copy: () => Promise<boolean>;
+  disabled?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <IconButton
       label="Copy API key"
       title={copied ? 'Copied' : 'Copy API key'}
+      disabled={disabled}
       onClick={() => {
-        copy();
-        setCopied(true);
-        setTimeout(() => setCopied(false), CREW_COPIED_MS);
+        void copy().then((done) => {
+          if (!done) return;
+          setCopied(true);
+          setTimeout(() => setCopied(false), CREW_COPIED_MS);
+        });
       }}
     >
       {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
@@ -59,7 +68,7 @@ export function HandoffOnline({
   remote: ReturnType<typeof useRemoteAccess>;
   copyable: boolean;
   locked: boolean;
-  copyKey: (id: string) => void;
+  copyKey: (id: string) => Promise<boolean>;
 }) {
   return (
     <>

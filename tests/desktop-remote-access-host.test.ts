@@ -74,9 +74,51 @@ void test('actions reach the supervision exactly once each', async () => {
   const supervision = fakeSupervision();
   const { host, event } = harness(supervision);
   await host.run(event, [{ action: 'enable' }]);
+  supervision.set({
+    state: 'online',
+    url: 'https://synthetic-name.trycloudflare.com/v1',
+    ready: true,
+  });
   await host.run(event, [{ action: 'disable' }]);
+  supervision.set({ state: 'error', url: null, ready: false });
   await host.run(event, [{ action: 'retry' }]);
   assert.deepEqual(supervision.calls, ['enable', 'disable', 'retry']);
+});
+void test('enable is rejected unless the state machine is off', async () => {
+  for (const state of ['starting', 'online', 'error']) {
+    const supervision = fakeSupervision(state as RemoteAccessStateName);
+    if (state === 'online')
+      supervision.set({
+        url: 'https://synthetic-name.trycloudflare.com/v1',
+        ready: true,
+      });
+    const { host, event } = harness(supervision);
+    await host.run(event, [{ action: 'enable' }]);
+    assert.deepEqual(supervision.calls, [], 'enable from ' + state);
+  }
+});
+void test('retry is rejected unless the state machine errored', async () => {
+  for (const state of ['off', 'starting', 'online']) {
+    const supervision = fakeSupervision(state as RemoteAccessStateName);
+    if (state === 'online')
+      supervision.set({
+        url: 'https://synthetic-name.trycloudflare.com/v1',
+        ready: true,
+      });
+    const { host, event } = harness(supervision);
+    await host.run(event, [{ action: 'retry' }]);
+    assert.deepEqual(supervision.calls, [], 'retry from ' + state);
+  }
+});
+void test('disable reaches the supervision except from the off state', async () => {
+  const offSupervision = fakeSupervision();
+  const offHarness = harness(offSupervision);
+  await offHarness.host.run(offHarness.event, [{ action: 'disable' }]);
+  assert.deepEqual(offSupervision.calls, [], 'disable from off');
+  const supervision = fakeSupervision(REMOTE_ACCESS_STATE.ERROR);
+  const { host, event } = harness(supervision);
+  await host.run(event, [{ action: 'disable' }]);
+  assert.deepEqual(supervision.calls, ['disable'], 'disable from error');
 });
 void test('status polling never enables sharing', async () => {
   const supervision = fakeSupervision();
