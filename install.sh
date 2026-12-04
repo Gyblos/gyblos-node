@@ -327,14 +327,30 @@ TOML
 write_environment() {
   refuse_symlink seller.env
   if [ -e seller.env ]; then
-    if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
-      if grep -Eq '^GYBLOS_RPC_URL=' seller.env; then
-        say "Kept existing $dir/seller.env; its GYBLOS_RPC_URL is kept (change it later with $(seller_typed 'seller rpc set'))."
-      else
-        { cat seller.env; printf 'GYBLOS_RPC_URL=%s\n' "$GYBLOS_RPC_URL"; } |
-          install_file seller.env 600
-        say "Added GYBLOS_RPC_URL to $dir/seller.env (mode 0600)."
+    if [ "$network" = mainnet ] && [ "$mode" = docker ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
+      status=0
+      grep -q '^GYBLOS_RPC_URL=' seller.env || status=$?
+      case "$status" in
+        0) action=Updated ;;
+        1) action=Added ;;
+        *) die "cannot read $dir/seller.env; fix its owner and mode, then run this script again." ;;
+      esac
+      tmp=$(mktemp "./.seller.env.XXXXXX") ||
+        die "cannot create a temporary file in $dir."
+      if ! awk '!/^GYBLOS_RPC_URL=/' seller.env >"$tmp"; then
+        rm -f "$tmp"
+        die "cannot read $dir/seller.env; fix its owner and mode, then run this script again."
       fi
+      printf '\nGYBLOS_RPC_URL=%s\n' "$GYBLOS_RPC_URL" >>"$tmp" ||
+        { rm -f "$tmp"; die "cannot write the temporary seller.env copy."; }
+      chmod 600 "$tmp" ||
+        { rm -f "$tmp"; die "cannot set the mode of the temporary seller.env."; }
+      if ! mv -f "$tmp" seller.env; then
+        rm -f "$tmp"
+        die "cannot replace $dir/seller.env."
+      fi
+      tmp=
+      say "$action GYBLOS_RPC_URL in $dir/seller.env (mode 0600)."
     else
       say "Kept existing $dir/seller.env"
     fi
@@ -342,7 +358,7 @@ write_environment() {
   fi
   token=${GYBLOS_RELAY_TOKEN:-}
   rpc=
-  if [ "$network" = mainnet ]; then
+  if [ "$network" = mainnet ] && [ "$mode" = docker ]; then
     rpc=${GYBLOS_RPC_URL:-}
   fi
   if [ -n "$token" ]; then
@@ -808,10 +824,27 @@ restart_service() {
   fi
 }
 
+account_service_home() {
+  if [ "$target" = darwin-arm64 ]; then
+    unit=$HOME/Library/LaunchAgents/com.gyblos.seller.plist
+    [ -f "$unit" ] || return 0
+    tr -d '\n' <"$unit" |
+      sed -n 's/.*<key>GYBLOS_HOME<\/key>[[:space:]]*<string>\([^<]*\)<\/string>.*/\1/p'
+  else
+    unit=$HOME/.config/systemd/user/gyblos-seller.service
+    [ -f "$unit" ] || return 0
+    sed -n 's/^Environment="GYBLOS_HOME=\(.*\)"$/\1/p' "$unit" | sed -n 1p
+  fi
+}
+
 main_native() {
   trap cleanup EXIT
   trap 'exit 130' INT TERM HUP
   native_target
+  existing_service=$(account_service_home)
+  if [ -n "$existing_service" ] && [ "$existing_service" != "$dir" ]; then
+    die "an account-level seller service already runs for another seller home ($existing_service); it is left untouched. Uninstall it from that home first, or choose a different GYBLOS_HOME."
+  fi
   if [ ! -d "$dir" ]; then
     mkdir -p "$dir"
     chmod 700 "$dir"
@@ -939,6 +972,22 @@ refuse_foreign_home() {
     die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder ($home_var)."
 }
 
+validate_rpc_url() {
+  [ -n "${GYBLOS_RPC_URL:-}" ] || return 0
+  case "$GYBLOS_RPC_URL" in
+    http://* | https://*) ;;
+    *) die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' ;;
+  esac
+  if [ "$mode" = docker ]; then
+    case "$GYBLOS_RPC_URL" in
+      *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}\~]*)
+        die 'GYBLOS_RPC_URL has characters a seller.env line never has.'
+        ;;
+    esac
+  fi
+}
+
+
 check_home_network() {
   if [ "$network" = mainnet ]; then
     refuse_foreign_home
@@ -950,10 +999,12 @@ check_home_network() {
 install() {
   check_home_network
   if [ "$network" = mainnet ]; then
+    validate_rpc_url
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
-    say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env,"
-    say "  with the packaged seller setup reads it directly. Later: $(seller_typed 'seller rpc set')"
+    say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env"
+    say "  (a rerun updates the saved value), with the packaged seller setup reads it from the environment."
+    say "  Later: $(seller_typed 'seller rpc set')"
     say ''
   fi
   if [ "$mode" = native ]; then main_native; else main; fi
@@ -1047,17 +1098,6 @@ if [ "$network" = mainnet ]; then
 else
   mint=$MINT
   sol='devnet SOL'
-fi
-if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
-  case "$GYBLOS_RPC_URL" in
-    http://* | https://*) ;;
-    *) die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' ;;
-  esac
-  case "$GYBLOS_RPC_URL" in
-    *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}~]*)
-      die 'GYBLOS_RPC_URL has characters a seller.env line never has.'
-      ;;
-  esac
 fi
 
 case "${1:-}" in

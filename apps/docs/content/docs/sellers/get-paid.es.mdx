@@ -163,9 +163,9 @@ vendedor nuevo y vacío (rechaza un hogar que no sea ya de mainnet, y continúa 
 `network = "mainnet"`, así que una instalación fallida se reanuda ahí; una ejecución de devnet sobre un hogar de
 mainnet se rechaza y te dice que pases `--network mainnet`), escribe `network = "mainnet"` y configura
 llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace
-falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (el instalador lo escribe en el `seller.env` privado en
-ambos modos, y la configuración del vendedor empaquetado también lo lee directamente), o ejecuta
-`gyblos seller rpc set` después. El registro, la financiación y cada paso de
+falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
+lo escribe en el `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor
+empaquetado lo lee directamente del entorno), o ejecuta `gyblos seller rpc set` después. El registro, la financiación y cada paso de
 firma siguen siendo interactivos y explícitos, con SOL real.
 
 Si el RPC responde como otra red, o un vendedor de mainnet está configurado con otro token, el vendedor se niega

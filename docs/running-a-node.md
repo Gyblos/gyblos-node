@@ -664,12 +664,13 @@ volume, so a reused folder name reuses its keys. The installer writes
 `network = "mainnet"` into `config.toml` and creates fresh seller keys with the
 mainnet USDC mint (`MAINNET_USDC` in `packages/config/src/network.ts`) before
 any key exists, and states that a dependable mainnet RPC is required — set
-`GYBLOS_RPC_URL` in the run's environment (the installer writes it into the
-private `seller.env` in both modes, and the packaged seller's setup also reads
-it directly), or run `gyblos seller rpc set` on the installed seller.
-Registration, funding and every signing step stay interactive and explicit, with
-real SOL instead of the devnet faucet. `update` keeps the network of the install
-it updates. Without the flag, the install is devnet, unchanged.
+`GYBLOS_RPC_URL` in the run's environment (with Docker the installer writes it
+into the private `seller.env`, updating the saved value on a rerun; the packaged
+seller's setup reads it from the environment directly), or run
+`gyblos seller rpc set` on the installed seller. Registration, funding and every
+signing step stay interactive and explicit, with real SOL instead of the devnet
+faucet. `update` keeps the network of the install it updates. Without the flag,
+the install is devnet, unchanged.
 
 With Docker, it:
 

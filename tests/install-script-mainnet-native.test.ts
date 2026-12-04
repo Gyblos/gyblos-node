@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -75,6 +75,99 @@ void test('native: a home with role keys but no config.toml is refused', async (
       /does not reuse or convert an existing seller home/,
     );
     assert.match(refused.stderr, /GYBLOS_HOME/);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('native: an account-level seller service for another home is refused before anything is touched', async () => {
+  const install = await nativeHarness();
+  try {
+    const unit = join(
+      install.root,
+      '.config/systemd/user/gyblos-seller.service',
+    );
+    mkdirSync(join(install.root, '.config/systemd/user'), { recursive: true });
+    writeFileSync(
+      unit,
+      '[Service]\nEnvironment="GYBLOS_HOME=/some/other/home"\n',
+    );
+    const result = install.run({}, ['--network', 'mainnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /another seller home/);
+    assert.equal(
+      readFileSync(unit, 'utf8'),
+      '[Service]\nEnvironment="GYBLOS_HOME=/some/other/home"\n',
+    );
+    assert.equal(existsSync(join(install.home, 'config.toml')), false);
+    assert.equal(existsSync(join(install.home, 'app')), false);
+    assert.deepEqual(install.gyblos(), []);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('native: a service for the same home does not block the install', async () => {
+  const install = await nativeHarness();
+  try {
+    const unit = join(
+      install.root,
+      '.config/systemd/user/gyblos-seller.service',
+    );
+    mkdirSync(join(install.root, '.config/systemd/user'), { recursive: true });
+    writeFileSync(
+      unit,
+      `[Service]\nEnvironment="GYBLOS_HOME=${install.home}"\n`,
+    );
+    const result = install.run({}, ['--network', 'mainnet']);
+    assert.equal(result.status, 0, result.output);
+    assert.ok(install.gyblos().includes('seller service install'));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('native: a launchd agent for another home is refused too', async () => {
+  const install = await nativeHarness();
+  try {
+    const plist = join(
+      install.root,
+      'Library/LaunchAgents/com.gyblos.seller.plist',
+    );
+    mkdirSync(join(install.root, 'Library/LaunchAgents'), { recursive: true });
+    writeFileSync(
+      plist,
+      '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n  <key>EnvironmentVariables</key>\n  <dict>\n    <key>GYBLOS_HOME</key>\n    <string>/some/other/home</string>\n  </dict>\n</dict>\n</plist>\n',
+    );
+    const result = install.run(
+      { FAKE_UNAME_S: 'Darwin', FAKE_UNAME_M: 'arm64' },
+      ['--network', 'mainnet'],
+    );
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /another seller home/);
+    assert.deepEqual(install.gyblos(), []);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('native: a GYBLOS_RPC_URL with & reaches setup unchanged and is not written to seller.env', async () => {
+  const install = await nativeHarness();
+  try {
+    const url = 'https://rpc.example.com/?key=abc&region=us';
+    const result = install.run({ GYBLOS_RPC_URL: url }, [
+      '--network',
+      'mainnet',
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.ok(
+      install.gyblos().includes(`setup rpc=${url}`),
+      install.gyblos().join('\n'),
+    );
+    assert.doesNotMatch(
+      readFileSync(join(install.home, 'seller.env'), 'utf8'),
+      /GYBLOS_RPC_URL/,
+    );
   } finally {
     await install.cleanup();
   }

@@ -22,6 +22,10 @@ export const NATIVE_OWNER = '11111111111111111111111111111112';
 const FAKE_GYBLOS = `#!/bin/sh
 case "$*" in
   doctor) printf 'doctor token=%s\\n' "\${GYBLOS_RELAY_TOKEN:+set}" >>"$FAKE_GYBLOS_LOG" ;;
+  'setup --role seller --mint '*)
+    printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG"
+    [ -z "\${GYBLOS_RPC_URL:-}" ] || printf 'setup rpc=%s\\n' "$GYBLOS_RPC_URL" >>"$FAKE_GYBLOS_LOG"
+    ;;
   *) printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG" ;;
 esac
 case "$*" in

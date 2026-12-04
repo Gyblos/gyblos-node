@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -40,33 +46,35 @@ void test('in mainnet mode an invalid GYBLOS_RPC_URL stops before anything is wr
   }
 });
 
-void test('resuming with a different GYBLOS_RPC_URL keeps the existing seller.env value and says so', async () => {
+void test('a rerun with a corrected GYBLOS_RPC_URL replaces the saved value after a rejected setup', async () => {
   const install = await harness();
   try {
-    assert.equal(
-      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC }, [
-        '--network',
-        'mainnet',
-      ]).status,
-      0,
+    const failed = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, FAKE_SETUP_EXIT: '1', GYBLOS_RPC_URL: RPC },
+      ['--network', 'mainnet'],
     );
-    const written = install.file('seller.env');
-    assert.ok(written.includes(`GYBLOS_RPC_URL=${RPC}`), written);
+    assert.equal(failed.status, 1, failed.output);
+    assert.ok(install.file('seller.env').includes(`GYBLOS_RPC_URL=${RPC}`));
     const again = install.run(
       { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
       ['--network', 'mainnet'],
     );
     assert.equal(again.status, 0, again.output);
-    assert.equal(install.file('seller.env'), written);
-    assert.match(again.stdout, /Kept existing .*seller\.env/);
-    assert.match(again.stdout, /GYBLOS_RPC_URL is kept/);
+    const after = install.file('seller.env');
+    assert.ok(after.includes(`GYBLOS_RPC_URL=${RPC2}`), after);
+    assert.ok(!after.includes(`GYBLOS_RPC_URL=${RPC}`), after);
+    assert.match(again.stdout, /Updated GYBLOS_RPC_URL/);
     assert.equal(again.output.includes(RPC2), false);
+    assert.equal(
+      statSync(join(install.directory, 'seller.env')).mode & 0o777,
+      0o600,
+    );
   } finally {
     await install.cleanup();
   }
 });
 
-void test('resuming a mainnet home whose seller.env lacks GYBLOS_RPC_URL adds it, mode 0600, unprinted', async () => {
+void test('resuming a mainnet home whose seller.env lacks GYBLOS_RPC_URL adds it on a new line, mode 0600, unprinted', async () => {
   const install = await harness();
   try {
     assert.equal(
@@ -74,22 +82,53 @@ void test('resuming a mainnet home whose seller.env lacks GYBLOS_RPC_URL adds it
         .status,
       0,
     );
-    const before = install.file('seller.env');
-    assert.doesNotMatch(before, /GYBLOS_RPC_URL/);
+    writeFileSync(
+      join(install.directory, 'seller.env'),
+      '# settings without a trailing newline',
+    );
     const again = install.run(
       { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
       ['--network', 'mainnet'],
     );
     assert.equal(again.status, 0, again.output);
     const after = install.file('seller.env');
-    assert.ok(after.startsWith(before), after);
-    assert.ok(after.includes(`GYBLOS_RPC_URL=${RPC2}`), after);
+    assert.match(after, /^# settings without a trailing newline$/m, after);
+    assert.match(
+      after,
+      new RegExp(`^GYBLOS_RPC_URL=${RPC2.replaceAll('?', '\\?')}$`, 'm'),
+      after,
+    );
+    assert.ok(!after.includes('newlineGYBLOS_RPC_URL'), after);
     assert.equal(
       statSync(join(install.directory, 'seller.env')).mode & 0o777,
       0o600,
     );
     assert.match(again.stdout, /Added GYBLOS_RPC_URL/);
     assert.equal(again.output.includes(RPC2), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('an unreadable seller.env is never replaced on a mainnet rerun', async () => {
+  const install = await harness();
+  try {
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, ['--network', 'mainnet'])
+        .status,
+      0,
+    );
+    const path = join(install.directory, 'seller.env');
+    const original = readFileSync(path, 'utf8');
+    chmodSync(path, 0o000);
+    const rerun = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
+      ['--network', 'mainnet'],
+    );
+    chmodSync(path, 0o600);
+    assert.equal(rerun.status, 1, rerun.output);
+    assert.match(rerun.stderr, /cannot read .*seller\.env/);
+    assert.equal(readFileSync(path, 'utf8'), original);
   } finally {
     await install.cleanup();
   }

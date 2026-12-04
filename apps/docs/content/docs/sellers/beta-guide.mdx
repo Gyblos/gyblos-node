@@ -47,8 +47,9 @@ and continues only in a home whose `config.toml` already says `network = "mainne
 there. The reverse is refused too: a plain devnet run on a mainnet home stops and tells you to pass
 `--network mainnet`. It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
 mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
-environment before the run (the installer writes it into the private `seller.env` in both modes, and the
-packaged seller's setup also reads it directly), or run `gyblos seller rpc set` on the installed seller — the
+environment before the run (with Docker the installer writes it into the private `seller.env`, updating the
+saved value on a rerun; the packaged seller's setup reads it from the environment directly), or run
+`gyblos seller rpc set` on the installed seller — the
 public mainnet RPC is rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. The
 pilot limits what is at risk: approved sellers only, at most 1 USDC per payment channel, and Gyblos has not had an
 independent security audit.
