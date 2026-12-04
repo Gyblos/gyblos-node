@@ -89,7 +89,9 @@ function monitor(
     let updated = 0;
     while (!finished) {
       const snapshot = JSON.stringify(state);
-      if (last !== snapshot || performance.now() - updated >= TUNNEL.sampleMs) {
+      const heartbeat =
+        state.ready || state.draining ? TUNNEL.sampleMs : TUNNEL.pollMs;
+      if (last !== snapshot || performance.now() - updated >= heartbeat) {
         await writePrivateFile(
           layout.state,
           JSON.stringify({ ...state, updatedAt: Date.now() }),

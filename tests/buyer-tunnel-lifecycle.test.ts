@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -56,7 +56,7 @@ async function command(home: string, args: string[], subcommand = 'tunnel') {
 }
 
 void test('a supervised tunnel reports connector readiness, reuses the token and closes the gateway before the connector', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-'));
+  const home = await mkdtemp(join(await realpath(tmpdir()), 'gyblos-tunnel-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const upstream = await syntheticBuyer();
   t.after(() => upstream.close());
@@ -150,7 +150,9 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
 });
 
 void test('the connector waits for readiness beyond process survival and exits on parent IPC loss', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-ipc-'));
+  const home = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyblos-tunnel-ipc-'),
+  );
   t.after(() => rm(home, { recursive: true, force: true }));
   const worker = fileURLToPath(
     new URL('./support/buyer-tunnel-worker.ts', import.meta.url),
@@ -205,7 +207,9 @@ void test('the connector waits for readiness beyond process survival and exits o
 });
 
 void test('tunnel status reports the starting supervisor while the gateway verifies its buyer', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-starting-'));
+  const home = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyblos-tunnel-starting-'),
+  );
   t.after(() => rm(home, { recursive: true, force: true }));
   const upstream = await syntheticBuyer({ mode: UPSTREAM_MODES.SILENT });
   t.after(() => upstream.close());
