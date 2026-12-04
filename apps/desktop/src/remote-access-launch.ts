@@ -13,6 +13,7 @@ export function tunnelWorkerEnvironment(
   return {
     ...(environment.PATH ? { PATH: environment.PATH } : {}),
     ...(environment.HOME ? { HOME: environment.HOME } : {}),
+    ...(environment.TMPDIR ? { TMPDIR: environment.TMPDIR } : {}),
     GYBLOS_HOME: profile,
     ...(input.token
       ? { [GATEWAY_TUNNEL_SIDECAR.TOKEN_ENVIRONMENT]: input.token }

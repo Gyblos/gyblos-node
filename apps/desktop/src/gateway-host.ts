@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { clipboard, ipcMain, utilityProcess } from 'electron';
 
 import { GATEWAY_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -11,6 +13,7 @@ import {
 import { REMOTE_ACCESS } from './remote-access-model';
 import { remoteAccessStore } from './remote-access-storage';
 import { ManagedTunnel, type TunnelStartInput } from './tunnel-managed';
+import { DESKTOP_X402 } from './x402/constants';
 
 type WindowOwner = {
   webContents: { mainFrame: unknown; isDestroyed(): boolean };
@@ -23,13 +26,13 @@ export function registerDesktopGateway(
   const managed = new ManagedGateway<TunnelStartInput>(
     (profile, input) =>
       utilityProcess.fork(
-        directory,
+        join(directory, DESKTOP_X402.SERVICE_FILE),
         input
           ? tunnelWorkerArguments(input)
           : [GATEWAY_TUNNEL_SIDECAR.MODE, ''],
         {
           cwd: profile,
-          serviceName: 'gyblos-buyer-gateway',
+          stdio: 'ignore',
           env: tunnelWorkerEnvironment(profile, input ?? { publicUrl: '' }),
         },
       ),
