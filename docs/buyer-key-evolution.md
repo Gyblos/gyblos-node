@@ -129,8 +129,8 @@ them never decreasing:
   reconciliation. Charging it to its original period can push a closed period
   over its cap after the fact; charging it to the current period charges someone
   for an old request.
-- **Precedent.** Antseed implements periodic budgets with holds at its edge, the
-  second-authority design the gateway rejects.
+- **Precedent.** A comparable gateway implementation uses periodic budgets with
+  holds at its edge, the second-authority design the gateway rejects.
 
 **Instead:** periodic allowances by issuance. An owner, or later an automation
 holding a key manager credential, creates a key with this period's allowance and

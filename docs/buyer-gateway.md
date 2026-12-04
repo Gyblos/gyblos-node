@@ -85,12 +85,13 @@ third-party hosted service remain future work (see
   become a full buyer: wallet signer, Iroh endpoint, receipts, selection and
   journals. A defect in public request handling would then sit in the same
   process as the keys that sign payments. Rejected.
-- **Thin edge plus a supervised buyer that the edge controls (Antseed).**
-  Antseed's edge is not thin: it issues its own credentials, keeps budgets,
-  holds and a spend ledger, and replicates the buyer's spending through a feed.
-  That creates a second financial authority with its own failure modes (boot
-  identifiers, cursors, dropped events, in-memory holds that do not survive a
-  restart). Rejected; the buyer's ledger is the only one.
+- **Thin edge plus a supervised buyer that the edge controls.** In the gateway
+  of a comparable P2P inference network, the edge is not thin: it issues its own
+  credentials, keeps budgets, holds and a spend ledger, and replicates the
+  buyer's spending through a feed. That creates a second financial authority
+  with its own failure modes (boot identifiers, cursors, dropped events,
+  in-memory holds that do not survive a restart). Rejected; the buyer's ledger
+  is the only one.
 - **A generic LLM gateway (LiteLLM, Bifrost, Kong).** None of them can tell a
   paid request that may already have been sent from one that was not. Their
   retry, failover, caching and body-logging features, some on by default and
@@ -141,10 +142,9 @@ Rules:
   edge.
 
 **Rejected alternative: gateway-issued credentials.** A gateway-side store that
-maps remote credentials to buyer keys (the Antseed model) is a second identity
-and spending authority. It brings back the class of defects the thin design
-avoids and is rejected for this project. Multi-user identity is exploration work
-(#864, #865).
+maps remote credentials to buyer keys is a second identity and spending
+authority. It brings back the class of defects the thin design avoids and is
+rejected for this project. Multi-user identity is exploration work (#864, #865).
 
 ### 3. Free-mode refusal
 
@@ -367,10 +367,10 @@ whenever the desktop app or the docs show how to share one:
 
 **Rejected:** opt-in content logging, unbounded default retention, and stream
 resume that keeps the output after a disconnect, spills it to disk and replays
-it to a retry (Antseed). Each conflicts with the privacy posture, and replaying
-output also conflicts with payment-uncertainty semantics. The edge's
-read-and-discard rule (T10) is not resume: it lets the buyer finish and record
-the request, and keeps no byte of the output.
+it to a retry. Each conflicts with the privacy posture, and replaying output
+also conflicts with payment-uncertainty semantics. The edge's read-and-discard
+rule (T10) is not resume: it lets the buyer finish and record the request, and
+keeps no byte of the output.
 
 ### 7. Scope boundaries
 
@@ -821,8 +821,8 @@ No request is ever served before the first successful probe.
   wanted later, it is defined in `packages/protocol` with golden vectors as part
   of the local operator API (target architecture step 7), loopback only, and
   authenticated by the operator token or a new least-privilege credential.
-- **Periodic route previews (Antseed).** They exist to check a privileged
-  protocol, which version 1 does not have.
+- **Periodic route previews.** They exist to check a privileged protocol, which
+  version 1 does not have.
 
 ### 2. No retry except a refused connection
 
@@ -849,9 +849,9 @@ the client left ([T10](#threats-and-decisions)).
 - **Retrying idempotent `GET` routes.** `GET /v1/models` is free, but one retry
   rule for every route keeps the forwarding path simple and testable; clients
   retry `GET` on their own.
-- **Antseed's 120-second hold.** A buyer restart takes seconds; holding a
-  request for two minutes keeps client connections and buffered bodies for
-  little benefit. The hold is 30 seconds.
+- **A 120-second hold used by a comparable gateway implementation.** A buyer
+  restart takes seconds; holding a request for two minutes keeps client
+  connections and buffered bodies for little benefit. The hold is 30 seconds.
 
 ### 3. Version skew
 
@@ -1005,9 +1005,9 @@ disconnects or stalls does not, because of the read-and-discard rule
 
 ### 6. Not designed here
 
-- **Shared-secret control routes on the buyer** (`/_antseed/*` style): version 1
-  has no privileged edge operation. A later design starts from the local
-  operator API in `packages/protocol`.
+- **Shared-secret control routes on the buyer under a privileged path prefix:**
+  version 1 has no privileged edge operation. A later design starts from the
+  local operator API in `packages/protocol`.
 - **Header-based sub-attribution** (`x-gyblos-client` and the like): one key is
   one client identity. Multi-tenant accounting is exploration work (#865).
 - **Key provisioning through the edge:** creating a key needs the operator token
@@ -1104,12 +1104,12 @@ this page decides:
 - **#843, gateway home:** the gateway uses `GYBLOS_HOME` with its own gateway
   directory; on a server it runs as its own OS user with its own home
   ([Part 1, section 4](#4-code-placement-and-boundaries)).
-- **#843, #846, shutdown drain:** no fixed drain window (#843 cites Antseed's 60
-  seconds). Every forwarded request is allowed to finish, bounded by the request
-  backstop, because cutting it can put a paid key under review; a second stop
-  signal, or an OS stop that ends the process, forces an immediate close. #852
-  sets service stop timeouts to at least the backstop where the platform allows
-  it.
+- **#843, #846, shutdown drain:** no fixed drain window (#843 discusses a
+  60-second precedent). Every forwarded request is allowed to finish, bounded by
+  the request backstop, because cutting it can put a paid key under review; a
+  second stop signal, or an OS stop that ends the process, forces an immediate
+  close. #852 sets service stop timeouts to at least the backstop where the
+  platform allows it.
 - **#845, credentials:** duplicates are detected in `request.rawHeaders`,
   because Node keeps only one `authorization` value; the `Bearer` scheme is
   matched without regard to case, as the buyer does.
@@ -1134,8 +1134,9 @@ this page decides:
 - **#845, `Origin`:** refused with 403 `GATEWAY_BROWSER_REFUSED` rather than
   stripped, so the edge keeps the buyer's browser posture. `referer` and
   `sec-fetch-*` are dropped by the allowlist.
-- **#848, refused-connection hold:** 30 seconds rather than Antseed's 120, and a
-  probe must pass on the new connection before a held request is forwarded.
+- **#848, refused-connection hold:** 30 seconds rather than the 120-second
+  precedent, and a probe must pass on the new connection before a held request
+  is forwarded.
 - **#843, listen address:** version 1 has no flag for a wider bind; exposure is
   the front's job.
 - **#847, one edge per buyer:** the gateway lock is per gateway home, so it
@@ -1172,5 +1173,3 @@ this page decides:
   `packages/buyer/src/free-http.ts`, `packages/buyer/src/chat-admission.ts`,
   `packages/buyer/src/chat-errors.ts`, `packages/runtime/src/loopback-host.ts`,
   `packages/config/src/hosts.ts`, `tooling/boundaries/config.ts`
-- Antseed gateway (`github.com/AntSeed/antseed`, `apps/cli/src/gateway/`), the
-  reference studied for mechanisms and anti-patterns

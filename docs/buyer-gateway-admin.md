@@ -53,9 +53,9 @@ minimum that RFC covers:
 - an extension of the
   [threat model](buyer-gateway.md#part-2-threat-model-and-abuse-controls).
 
-Antseed's console implements all of this, and it became a large share of its
-gateway and the reason its edge grew into a monolith. That cost is why the
-default answer is no.
+A comparable gateway implementation's console implements all of this; it became
+a large share of the gateway and the reason its edge grew into a monolith. That
+cost is why the default answer is no.
 
 ## 4. Audit and abuse evidence
 
