@@ -325,10 +325,13 @@ void test('batch verification commits an early seller whose read completed befor
     const siblingRead = new Promise<void>((resolve) => {
       releaseSiblingRead = resolve;
     });
-    f.rpc.state.holdForCall = (method, wire) =>
-      method === 'getMultipleAccounts' && wire.includes(extra.asset)
-        ? siblingRead
-        : undefined;
+    let heldSiblingReads = 0;
+    f.rpc.state.holdForCall = (method, wire) => {
+      if (method !== 'getMultipleAccounts' || !wire.includes(extra.asset))
+        return undefined;
+      heldSiblingReads += 1;
+      return siblingRead;
+    };
     const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
     const statePath = join(
       homeLayout(f.environment).roles.buyer,
@@ -348,20 +351,26 @@ void test('batch verification commits an early seller whose read completed befor
     );
     assert.ok(pending);
     void pending.catch(() => {});
-    const commitDeadline = Date.now() + 5000;
+    const commitDeadline = performance.now() + 5000;
     while (
-      !(await committedNodeIds()).includes(f.subject.nodeId) &&
-      Date.now() < commitDeadline
+      (heldSiblingReads === 0 ||
+        !(await committedNodeIds()).includes(f.subject.nodeId)) &&
+      performance.now() < commitDeadline
     )
       await delay(10);
     const committedBeforeAbort = await committedNodeIds();
+    assert.equal(
+      heldSiblingReads,
+      1,
+      'the sibling registry read was never held',
+    );
     controller.abort();
     releaseSiblingRead();
     await assert.rejects(pending);
     assert.deepEqual(
       committedBeforeAbort,
       [f.subject.nodeId],
-      'the early seller read and commit did not complete before the sibling abort',
+      'the early seller alone must be committed when the sibling read aborts',
     );
     assert.deepEqual(await committedNodeIds(), committedBeforeAbort);
   } finally {

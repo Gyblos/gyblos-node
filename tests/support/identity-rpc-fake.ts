@@ -348,6 +348,7 @@ export async function startFakeRpc(
     state,
     close: async () => {
       server.close();
+      server.closeAllConnections();
       await once(server, 'close');
     },
   };
