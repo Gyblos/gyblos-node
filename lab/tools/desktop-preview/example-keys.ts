@@ -16,7 +16,7 @@ export function exampleKeys(kind: string | null) {
     return [
       {
         ...sampleKey,
-        name: 'Ana · laptop',
+        name: 'Ana',
         spentAtomic: '3200',
         settledAtomic: '3000',
         approvedAtomic: '200',
@@ -25,7 +25,7 @@ export function exampleKeys(kind: string | null) {
       {
         ...sampleKey,
         id: '00000000-0000-4000-8000-000000000003',
-        name: 'Rafa · desktop',
+        name: 'Rafa',
         digestPrefix: '1a2b3c4d5e6f',
         limitAtomic: '5000',
         spentAtomic: '800',
