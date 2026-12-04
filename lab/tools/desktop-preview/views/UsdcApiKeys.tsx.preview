@@ -108,6 +108,55 @@ export function NewKey({
     </section>
   );
 }
+export function EditKeyLimit({
+  currentAtomic,
+  disabled,
+  save,
+  scope,
+}: {
+  scope: BuyerKeyScope;
+  currentAtomic: string;
+  save: (limit: string) => void;
+  disabled: boolean;
+}) {
+  const [limit, setLimit] = useState<string>(
+    amount(currentAtomic, scope).split(' ')[0] ?? '0',
+  );
+  const atomic = keyLimit(limit, scope);
+  const valid = atomic !== null;
+  return (
+    <div className="ui-form ui-form--limited">
+      <AmountEditor
+        id="usdc-key-edit-limit"
+        label="New limit for this key"
+        unit={x402Asset(scope)}
+        value={limit}
+        onChange={setLimit}
+        disabled={disabled}
+        presets={KEY_PRESETS}
+        parse={(value) => {
+          const parsed = keyLimit(value, scope);
+          return parsed === null ? null : BigInt(parsed);
+        }}
+        format={(value) => amount(String(value), scope).split(' ')[0] ?? ''}
+        step={BigInt(keyLimit('0.01', scope) ?? '1')}
+        error={atomic === null ? 'Enter an amount with up to 6 decimals.' : ''}
+        help="Total for this key, inside your spending limit. Usage already spent stays counted; lowering the limit below it stops new paid requests."
+      />
+      <FormActions align="start">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={disabled || !valid}
+          onClick={() => {
+            if (valid && atomic !== null) save(atomic);
+          }}
+        >
+          Save limit
+        </Button>
+      </FormActions>
+    </div>
+  );
+}
 function UsdcKeyContext({
   onPayments,
   scope,

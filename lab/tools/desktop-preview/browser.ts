@@ -1,7 +1,12 @@
 // Installs synthetic browser-only host adapters explicitly; importing this module has no side effects.
 import { UI_VIEW } from '@gyblos/desktop/catalog-state';
 
-import { PREVIEW, PREVIEW_DENSITY, PREVIEW_MODE, PREVIEW_QUERY } from './constants';
+import {
+  PREVIEW,
+  PREVIEW_DENSITY,
+  PREVIEW_MODE,
+  PREVIEW_QUERY,
+} from './constants';
 import { createPreviewHost } from './host';
 import type { AgentExamples } from './input';
 
@@ -47,5 +52,8 @@ export function startPreview(examples: AgentExamples) {
     window.previewNavigate(target);
     if (calls >= PREVIEW.routePollCalls) window.clearInterval(poll);
   }, PREVIEW.routePollMs);
-  window.setTimeout(() => window.clearInterval(poll), PREVIEW.routePollTimeoutMs);
+  window.setTimeout(
+    () => window.clearInterval(poll),
+    PREVIEW.routePollTimeoutMs,
+  );
 }

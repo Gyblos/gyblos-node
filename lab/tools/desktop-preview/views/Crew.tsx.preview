@@ -1,4 +1,15 @@
-import { Check, Copy, Plus, ShareNetwork } from '@phosphor-icons/react';
+import {
+  Check,
+  Copy,
+  HardDrives,
+  PencilSimple,
+  Plus,
+  Robot,
+  ShareNetwork,
+  Trash,
+  User,
+  Users,
+} from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
@@ -16,6 +27,7 @@ import { MotionPresence } from './Motion';
 import {
   Notice,
   PreviewInlineSpinner,
+  setCrewSection,
   showPreviewToast,
   Switch,
   Tag,
@@ -25,13 +37,15 @@ import {
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
 import { Button, IconButton, PagePanel } from './UI';
-import { NewKey } from './UsdcApiKeys';
+import { EditKeyLimit, NewKey } from './UsdcApiKeys';
+import { RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import {
   CREW_SECTION,
   PREVIEW,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
+  PREVIEW_USDC_ACTION,
 } from '../../../../lab/tools/desktop-preview/constants';
 import { CREW_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
 import type {
@@ -52,7 +66,7 @@ const REMOTE_COPY = {
   spending:
     "Anyone with this URL and an API key can spend up to that key's limit.",
   privacy:
-    'Whoever runs this computer sees the prompts sent through this URL. Tell the people you share it with.',
+    'You see request counts and spending per key on this computer — never what they ask or what they receive.',
 };
 const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
   [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
@@ -262,40 +276,14 @@ function sharedAmount(key: {
     BigInt(key.limitAtomic) - BigInt(key.spentAtomic) - BigInt(key.reservedAtomic),
   );
 }
-type CrewView = 'list' | 'new' | 'share' | 'remote-on' | 'remote-off';
+type CrewView = 'list' | 'remote-on' | 'remote-off';
 function CrewSharing() {
-  const { state, run, busy } = useUsdcApiKeys();
+  const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const [view, setView] = useState<CrewView>('list');
-  const [id, setId] = useState('');
-  const snapshot = state.snapshot;
-  const key = snapshot?.keys.find((item) => item.id === id);
-  const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
-  const locked = busy || !!state.error || !!snapshot?.blocked;
+  const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
   const close = () => setView('list');
-  const secretField = (
-    item: NonNullable<typeof key>,
-    fieldId: string,
-    onCopied?: () => void,
-  ) => (
-    <CopyField
-      label="API key"
-      id={fieldId}
-      secret
-      value="Preview key"
-      actionLabel="Copy API key"
-      disabled={locked || item.revoked || !state.copyable.includes(item.id)}
-      onCopy={() =>
-        void run({ action: USDC_API_ACTION.COPY_KEY, id: item.id }).then(
-          (result) => {
-            if (!result?.error) onCopied?.();
-          },
-        )
-      }
-    />
-  );
-  const scope: BuyerKeyScope | undefined = snapshot?.scope;
   return (
     <PagePanel>
       <div className="preview-crew-page">
@@ -305,94 +293,27 @@ function CrewSharing() {
           onDisable={() => setView('remote-off')}
         />
         <ExposureFacts remote={remote} />
-        {online && scope && (
+        {online && (
           <section className="ui-section" aria-labelledby="preview-crew-keys">
             <div className="ui-section-title">
-              <h2 id="preview-crew-keys">Keys that work through this URL</h2>
-              <Button disabled={locked} onClick={() => setView('new')}>
-                <Plus size={16} />
-                New key to share
-              </Button>
+              <h2 id="preview-crew-keys">Keys through this URL</h2>
             </div>
             <p className="ui-help-text">
-              The name is how you remember who holds each key. Usage counts come
-              from this computer's ledger.
+              {active.length === 0
+                ? 'No active keys yet — nothing can use this URL.'
+                : active.length +
+                  (active.length === 1
+                    ? ' active key works through this URL. '
+                    : ' active keys work through this URL. ')}
+              Keys are created, adjusted, handed off and revoked in Keys.
             </p>
-            {active.length > 0 && (
-              <ScrollTable
-                regionLabel="Keys that work remotely"
-                resetKey="crew-keys"
-                caption="Keys that work through the public URL"
-                headings={['Name', 'State', 'Used / limit', 'Actions']}
-              >
-                {active.map((item) => (
-                  <TableRow role="row" key={item.id}>
-                    <DataCell label="Name">
-                      <div className="preview-table-identity">
-                        <strong>{item.name}</strong>
-                      </div>
-                    </DataCell>
-                    <DataCell label="State">
-                      <Tag tone={TONE.SUCCESS} dot>
-                        Active
-                      </Tag>
-                    </DataCell>
-                    <DataCell label="Used / limit">
-                      {amount(item.spentAtomic, scope).split(' ')[0]}
-                      {' / '}
-                      {amount(item.limitAtomic, scope)}
-                    </DataCell>
-                    <DataCell label="Actions">
-                      <div className="ui-inline-actions">
-                        <IconButton
-                          label={'Share ' + item.name}
-                          disabled={locked}
-                          onClick={() => {
-                            setId(item.id);
-                            setView('share');
-                          }}
-                        >
-                          <ShareNetwork size={14} aria-hidden="true" />
-                        </IconButton>
-                      </div>
-                    </DataCell>
-                  </TableRow>
-                ))}
-              </ScrollTable>
-            )}
-            {active.length === 0 && (
-              <p className="ui-help-text">
-                No active keys yet. Create one for each person you share with.
-              </p>
-            )}
+            <FormActions align="start">
+              <Button onClick={() => setCrewSection(CREW_SECTION.KEYS)}>
+                Open Keys
+              </Button>
+            </FormActions>
           </section>
         )}
-        <MotionPresence>
-          {view === 'new' && scope && (
-            <Modal title="Create an API key" close={close}>
-              <NewKey
-                scope={scope}
-                disabled={locked}
-                create={(name, limitAtomic) => {
-                  void run({
-                    action: USDC_API_ACTION.CREATE,
-                    name,
-                    limitAtomic,
-                  }).then((result) => {
-                    const created = result?.snapshot?.keys.find(
-                      (candidate) =>
-                        !snapshot?.keys.some((old) => old.id === candidate.id),
-                    );
-                    if (created && !result?.error) {
-                      setId(created.id);
-                      setView(remote.status?.url ? 'share' : 'list');
-                    }
-                  });
-                }}
-              />
-            </Modal>
-          )}
-        </MotionPresence>
         <MotionPresence>
           {view === 'remote-on' && (
             <Modal title="Share through a public URL?" size="sm" close={close}>
@@ -444,43 +365,21 @@ function CrewSharing() {
             </Modal>
           )}
         </MotionPresence>
-        <MotionPresence>
-          {key && view === 'share' && !key.revoked && scope && (
-            <Modal title={'Share ' + key.name} close={close}>
-              <p className="ui-help-text">
-                Send both values privately. They work as the Base URL and API
-                key in any coding tool.
-              </p>
-              <RemoteUrlField remote={remote} />
-              {secretField(key, 'preview-crew-share-secret', () =>
-                showPreviewToast('API key copied'),
-              )}
-              <Notice>
-                {'Anyone with both can spend up to ' +
-                  amount(sharedAmount(key), scope) +
-                  ' more with this key. ' +
-                  REMOTE_COPY.availability}
-              </Notice>
-              <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
-              <FormActions>
-                <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>
-                  Done
-                </Button>
-              </FormActions>
-            </Modal>
-          )}
-        </MotionPresence>
       </div>
     </PagePanel>
   );
 }
 
-const HOLDER_GROUPS = [
-  { type: 'person', label: 'People' },
-  { type: 'team', label: 'Teams' },
-  { type: 'agents', label: 'Agents' },
-  { type: 'backend', label: 'Backends' },
-] as const;
+const HOLDER_KIND_ORDER = ['person', 'team', 'agents', 'backend'] as const;
+const HOLDER_KIND: Record<
+  string,
+  { label: string; icon: typeof User }
+> = {
+  person: { label: 'Person', icon: User },
+  team: { label: 'Team', icon: Users },
+  agents: { label: 'Agents', icon: Robot },
+  backend: { label: 'Backend', icon: HardDrives },
+};
 function lastUseLabel(minutes: number) {
   if (minutes < 60) return minutes + ' min ago';
   if (minutes < 60 * 24) return Math.round(minutes / 60) + ' h ago';
@@ -499,6 +398,9 @@ type HolderKey = {
 };
 function withMeta(item: { id: string }): Partial<HolderKey> {
   return CREW_KEY_META[item.id] ?? {};
+}
+function holderTypeOf(item: HolderKey) {
+  return withMeta(item).holderType ?? 'person';
 }
 function maskSecret(secret: string | undefined) {
   if (!secret) return 'gyb_\u2026';
@@ -522,10 +424,43 @@ function MaskedCopy({ secret }: { secret: string | undefined }) {
     </button>
   );
 }
+function KindIcon({ type }: { type: string }) {
+  const kind = HOLDER_KIND[type] ?? HOLDER_KIND.person;
+  const Icon = kind.icon;
+  return (
+    <span className="preview-key-kind" title={kind.label}>
+      <Icon size={15} aria-hidden="true" />
+    </span>
+  );
+}
+type KeysView = 'list' | 'new' | 'share' | 'limit' | 'revoke';
 function CrewKeys() {
-  const { state } = useUsdcApiKeys();
-  const scope = state.snapshot?.scope;
-  const keys = (state.snapshot?.keys ?? []) as HolderKey[];
+  const { state, run, busy } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const [view, setView] = useState<KeysView>('list');
+  const [id, setId] = useState('');
+  const snapshot = state.snapshot;
+  const scope = snapshot?.scope;
+  const keys = (snapshot?.keys ?? []) as HolderKey[];
+  const key = keys.find((item) => item.id === id);
+  const locked = busy || !!state.error || !!snapshot?.blocked;
+  const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
+  const kindRank = (item: HolderKey) => {
+    const rank = HOLDER_KIND_ORDER.indexOf(
+      holderTypeOf(item) as (typeof HOLDER_KIND_ORDER)[number],
+    );
+    return rank < 0 ? HOLDER_KIND_ORDER.length : rank;
+  };
+  const active = keys
+    .filter((item) => !item.revoked)
+    .sort((a, b) => kindRank(a) - kindRank(b));
+  const revoked = keys.filter((item) => item.revoked);
+  const ordered = [...active, ...revoked];
+  const close = () => setView('list');
+  const open = (next: KeysView, item: HolderKey) => {
+    setId(item.id);
+    setView(next);
+  };
   if (!scope) return null;
   return (
     <PagePanel>
@@ -533,100 +468,306 @@ function CrewKeys() {
         <section className="ui-section" aria-labelledby="preview-crew-keys-title">
           <div className="ui-section-title">
             <h2 id="preview-crew-keys-title">Keys</h2>
+            {ordered.length > 0 && (
+              <Button
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={locked}
+                onClick={() => setView('new')}
+              >
+                <Plus size={16} />
+                Create access key
+              </Button>
+            )}
           </div>
           <p className="ui-help-text">
             Each key names who holds it: a person, your team, your agents or a
             backend you run. The name and the holder kind are your own labels;
-            usage counts come from this computer's ledger.
+            usage counts come from this computer's ledger. Whoever holds a key
+            can spend up to its limit while sharing is on.
           </p>
-          {HOLDER_GROUPS.map((group) => {
-            const rows = keys.filter((item) => withMeta(item).holderType === group.type);
-            if (rows.length === 0) return null;
-            return (
-              <div key={group.type} className="preview-crew-group">
-                <h3 className="preview-crew-group-title">{group.label}</h3>
-                <ScrollTable
-                  regionLabel={group.label + ' keys'}
-                  resetKey={'crew-keys-' + group.type}
-                  caption={'Keys held by ' + group.label.toLowerCase()}
-                  headings={['Key', 'State', 'Spending limit', 'Last use']}
+          {ordered.length === 0 && (
+            <div className="preview-crew-empty">
+              <p>
+                No keys yet. Create one for each person, team, agent or backend
+                that should reach your models — each with its own spending
+                limit.
+              </p>
+              <FormActions align="start">
+                <Button
+                  variant={BUTTON_VARIANT.PRIMARY}
+                  disabled={locked}
+                  onClick={() => setView('new')}
                 >
-                  {rows.map((item) => (
-                    <TableRow role="row" key={item.id}>
-                      <DataCell label="Key">
-                        <div className="preview-table-identity">
-                          <strong>{item.name}</strong>
-                          <span className="preview-key-masked">
-                            <code>{maskSecret(withMeta(item).secret)}</code>
-                            <MaskedCopy secret={withMeta(item).secret} />
-                          </span>
-                        </div>
-                      </DataCell>
-                      <DataCell label="State">
-                        {item.revoked ? (
-                          <Tag tone={TONE.NEUTRAL}>Revoked</Tag>
-                        ) : (
-                          <Tag tone={TONE.SUCCESS} dot>
-                            Active
-                          </Tag>
+                  <Plus size={16} />
+                  Create access key
+                </Button>
+              </FormActions>
+            </div>
+          )}
+          {ordered.length > 0 && (
+            <ScrollTable
+              regionLabel="Access keys"
+              resetKey="crew-keys"
+              caption="Access keys and who holds them"
+              headings={['Key', 'State', 'Spending limit', 'Last use', 'Actions']}
+            >
+              {ordered.map((item) => (
+                <TableRow
+                  role="row"
+                  key={item.id}
+                  className={item.revoked ? 'preview-key-revoked' : undefined}
+                >
+                  <DataCell label="Key">
+                    <div className="preview-table-identity">
+                      <strong className="preview-key-name">
+                        <KindIcon type={holderTypeOf(item)} />
+                        {item.name}
+                      </strong>
+                      <span className="preview-key-masked">
+                        <code>{maskSecret(withMeta(item).secret)}</code>
+                        {!item.revoked && (
+                          <MaskedCopy secret={withMeta(item).secret} />
                         )}
-                      </DataCell>
-                      <DataCell label="Spending limit">
-                        <div className="preview-table-identity">
-                          <strong>{amount(item.limitAtomic, scope)}</strong>
-                          <small className="preview-key-used">
-                            {amount(item.spentAtomic, scope).split(' ')[0]} used
-                          </small>
-                        </div>
-                      </DataCell>
-                      <DataCell label="Last use">
-                        {typeof withMeta(item).lastUseMinutesAgo === 'number'
-                          ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
-                          : '—'}
-                      </DataCell>
-                    </TableRow>
-                  ))}
-                </ScrollTable>
-              </div>
-            );
-          })}
+                      </span>
+                    </div>
+                  </DataCell>
+                  <DataCell label="State">
+                    {item.revoked ? (
+                      <Tag tone={TONE.NEUTRAL}>Revoked</Tag>
+                    ) : (
+                      <Tag tone={TONE.SUCCESS} dot>
+                        Active
+                      </Tag>
+                    )}
+                  </DataCell>
+                  <DataCell label="Spending limit">
+                    <div className="preview-table-identity">
+                      <strong>{amount(item.limitAtomic, scope)}</strong>
+                      <small className="preview-key-used">
+                        {amount(item.spentAtomic, scope).split(' ')[0]} used
+                      </small>
+                    </div>
+                  </DataCell>
+                  <DataCell label="Last use">
+                    {typeof withMeta(item).lastUseMinutesAgo === 'number'
+                      ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
+                      : '—'}
+                  </DataCell>
+                  <DataCell label="Actions">
+                    {!item.revoked && (
+                      <div className="ui-inline-actions">
+                        <IconButton
+                          label={'Adjust limit of ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('limit', item)}
+                        >
+                          <PencilSimple size={14} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          label={'Hand off ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('share', item)}
+                        >
+                          <ShareNetwork size={14} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          label={'Revoke ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('revoke', item)}
+                        >
+                          <Trash size={14} aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    )}
+                  </DataCell>
+                </TableRow>
+              ))}
+            </ScrollTable>
+          )}
+          {revoked.length > 0 && (
+            <p className="ui-help-text">
+              Revoked keys stay listed as history: their consumption and
+              pending reservations stay recorded in the ledger.
+            </p>
+          )}
         </section>
+        <MotionPresence>
+          {view === 'new' && (
+            <Modal title="Create an access key" close={close}>
+              <NewKey
+                scope={scope}
+                disabled={locked}
+                create={(name, limitAtomic) => {
+                  void run({
+                    action: USDC_API_ACTION.CREATE,
+                    name,
+                    limitAtomic,
+                  }).then((result) => {
+                    const created = result?.snapshot?.keys.find(
+                      (candidate) =>
+                        !snapshot?.keys.some((old) => old.id === candidate.id),
+                    );
+                    if (created && !result?.error) {
+                      setId(created.id);
+                      setView(online ? 'share' : 'list');
+                      if (!online) showPreviewToast('Access key created');
+                    }
+                  });
+                }}
+              />
+            </Modal>
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'limit' && !key.revoked && (
+            <Modal title={'Spending limit · ' + key.name} size="sm" close={close}>
+              <EditKeyLimit
+                scope={scope}
+                currentAtomic={key.limitAtomic}
+                disabled={locked}
+                save={(limitAtomic) => {
+                  close();
+                  void run({
+                    action: PREVIEW_USDC_ACTION.UPDATE_LIMIT,
+                    id: key.id,
+                    limitAtomic,
+                  }).then((result) => {
+                    if (result && !result.error)
+                      showPreviewToast('Spending limit updated');
+                  });
+                }}
+              />
+            </Modal>
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'revoke' && !key.revoked && (
+            <RevokeConfirmation id={key.id} close={close} run={run} />
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'share' && !key.revoked && (
+            <Modal title={'Hand off ' + key.name} close={close}>
+              {online ? (
+                <>
+                  <p className="ui-help-text">
+                    Send both values privately. They work as the Base URL and
+                    API key in any coding tool.
+                  </p>
+                  <RemoteUrlField remote={remote} />
+                  <CopyField
+                    label="API key"
+                    id="preview-crew-share-secret"
+                    secret
+                    value="Preview key"
+                    actionLabel="Copy API key"
+                    disabled={locked}
+                    onCopy={() =>
+                      void run({
+                        action: USDC_API_ACTION.COPY_KEY,
+                        id: key.id,
+                      }).then((result) => {
+                        if (!result?.error) showPreviewToast('API key copied');
+                      })
+                    }
+                  />
+                  <Notice>
+                    {'Anyone with both can spend up to ' +
+                      amount(sharedAmount(key), scope) +
+                      ' more with this key. ' +
+                      REMOTE_COPY.availability}
+                  </Notice>
+                  <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+                  <FormActions>
+                    <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>
+                      Done
+                    </Button>
+                  </FormActions>
+                </>
+              ) : (
+                <>
+                  <p className="ui-help-text">
+                    Handing off pairs this key with your public URL, and
+                    sharing is off — there is no public URL yet.
+                  </p>
+                  <Notice tone={TONE.INFO}>
+                    Start sharing first; the handoff then shows the Base URL
+                    and this key together.
+                  </Notice>
+                  <FormActions>
+                    <Button onClick={close}>Cancel</Button>
+                    <Button
+                      variant={BUTTON_VARIANT.PRIMARY}
+                      onClick={() => {
+                        close();
+                        setCrewSection(CREW_SECTION.SHARING);
+                      }}
+                    >
+                      Open Sharing
+                    </Button>
+                  </FormActions>
+                </>
+              )}
+            </Modal>
+          )}
+        </MotionPresence>
       </div>
     </PagePanel>
   );
 }
-function CrewActivity() {
+function CrewUsage() {
   const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const keys = (state.snapshot?.keys ?? []) as HolderKey[];
   const total = keys.reduce((sum, item) => sum + (withMeta(item).requests ?? 0), 0);
+  const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
   const inFlight = remote.status?.inFlight ?? null;
   return (
     <PagePanel>
       <div className="preview-crew-page">
-        <section className="ui-section" aria-labelledby="preview-crew-activity-title">
+        <section className="ui-section" aria-labelledby="preview-crew-usage-title">
           <div className="ui-section-title">
-            <h2 id="preview-crew-activity-title">Activity</h2>
+            <h2 id="preview-crew-usage-title">Usage</h2>
           </div>
           <p className="ui-help-text">
-            Aggregate counts from this computer's ledger and the relay. No
-            prompt, response or person is ever visible here.
+            Aggregate counts only, each labeled with its scope and measurement
+            window. No prompt, response or person is ever visible here.
           </p>
-          <Facts>
-            <Pair label="Requests through your URL" value={String(total)} />
-            <Pair
-              label="In flight now"
-              value={inFlight === null ? '—' : String(inFlight)}
-            />
-            <Pair
-              label="Keys with usage"
-              value={String(keys.filter((item) => (withMeta(item).requests ?? 0) > 0).length)}
-            />
-          </Facts>
-          <h3 className="preview-crew-group-title">Per key</h3>
+          {total === 0 ? (
+            <Facts>
+              <Pair
+                label="Requests through your URL · all keys, since each key was created"
+                value="No history yet"
+              />
+              <Pair
+                label="In flight now · live relay signal"
+                value={online && inFlight !== null ? String(inFlight) : 'No live signal'}
+              />
+            </Facts>
+          ) : (
+            <Facts>
+              <Pair
+                label="Requests through your URL · all keys, since each key was created"
+                value={String(total)}
+              />
+              <Pair
+                label="In flight now · live relay signal"
+                value={
+                  !online || inFlight === null ? 'No live signal' : String(inFlight)
+                }
+              />
+              <Pair
+                label="Keys with usage · all time"
+                value={String(
+                  keys.filter((item) => (withMeta(item).requests ?? 0) > 0).length,
+                )}
+              />
+            </Facts>
+          )}
+          <h3 className="preview-crew-group-title">Per key · since each key was created</h3>
           <ScrollTable
             regionLabel="Usage per key"
-            resetKey="crew-activity"
+            resetKey="crew-usage"
             caption="Aggregate request counts per key"
             headings={['Key', 'Requests', 'Last use']}
           >
@@ -634,7 +775,10 @@ function CrewActivity() {
               <TableRow role="row" key={item.id}>
                 <DataCell label="Key">
                   <div className="preview-table-identity">
-                    <strong>{item.name}</strong>
+                    <strong className="preview-key-name">
+                      <KindIcon type={holderTypeOf(item)} />
+                      {item.name}
+                    </strong>
                   </div>
                 </DataCell>
                 <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
@@ -657,6 +801,6 @@ function CrewActivity() {
 export function Crew() {
   const section = useCrewSection();
   if (section === CREW_SECTION.KEYS) return <CrewKeys />;
-  if (section === CREW_SECTION.ACTIVITY) return <CrewActivity />;
+  if (section === CREW_SECTION.ACTIVITY) return <CrewUsage />;
   return <CrewSharing />;
 }

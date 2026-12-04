@@ -724,7 +724,40 @@ html
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
 }
-html .app.desktop-frame .preview-key-copy {
+html .app.desktop-frame .preview-key-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.desktop-frame .preview-key-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.desktop-frame .preview-key-revoked {
+  opacity: 0.55;
+}
+.desktop-frame .preview-key-revoked strong {
+  font-weight: 500;
+}
+.desktop-frame .preview-crew-empty {
+  padding: 18px 0 8px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.desktop-frame .preview-crew-empty p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 52ch;
+}
+.desktop-frame .preview-key-copy {
   display: inline-flex;
   align-items: center;
   justify-content: center;

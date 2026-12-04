@@ -49,6 +49,7 @@ import {
   PREVIEW_FAILURE,
   PREVIEW_MODE,
   PREVIEW_QUERY,
+  PREVIEW_USDC_ACTION,
 } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
@@ -362,6 +363,15 @@ export function createPreviewHost(
       if (request.action === USDC_API_ACTION.REVOKE)
         keys = keys.map((key) =>
           key.id === request.id ? { ...key, revoked: true } : key,
+        );
+      if (
+        request.action === PREVIEW_USDC_ACTION.UPDATE_LIMIT &&
+        typeof request.limitAtomic === 'string'
+      )
+        keys = keys.map((key) =>
+          key.id === request.id
+            ? { ...key, limitAtomic: request.limitAtomic as string }
+            : key,
         );
       if (request.action === USDC_API_ACTION.COPY_KEY)
         await navigator.clipboard.writeText('PREVIEW_ONLY_NOT_A_VALID_API_KEY');

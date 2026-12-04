@@ -112,7 +112,8 @@ void test('the crew surface discloses availability, spending, privacy and edge e
   assert.match(crew, /window\.desktopRemoteAccess/);
   assert.match(crew, /stops when Gyblos closes or this computer sleeps/);
   assert.match(crew, /Anyone with this URL and an API key can spend up to/);
-  assert.match(crew, /sees the prompts/);
+  assert.match(crew, /never what they ask or what they receive/);
+  assert.doesNotMatch(crew, /sees the prompts/);
   assert.match(crew, /counts and flags only/);
   assert.match(crew, /does not know which person or key/);
   assert.match(crew, /<Switch\b/);
@@ -144,13 +145,8 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     layout,
-    /<\/nav>(\\n|\n)\s*<PreviewShellChrome \/>/,
-    'the shell chrome joins the leading cluster right after the navigation arrows',
-  );
-  assert.match(
-    kit,
-    /PreviewShellChrome[\s\S]*PreviewPublicAccess[\s\S]*PreviewModeSwitch/,
-    'the shell chrome chooses between the public access control and the mode switch',
+    /<\/nav>(\\n|\n)\s*<PreviewModeSwitch \/>/,
+    'the mode switch joins the leading cluster right after the navigation arrows',
   );
   const browser = await readFile(
     'lab/tools/desktop-preview/browser.ts',
@@ -171,11 +167,21 @@ void test('the shell mode switch is a shared scalable segmented control with a c
     'utf8',
   );
   assert.match(crew, /useCrewSection/);
-  assert.match(crew, /HOLDER_GROUPS/);
-  assert.match(crew, /person.*label: 'People'/);
-  assert.match(crew, /agents.*label: 'Agents'/);
-  assert.match(crew, /backend.*label: 'Backends'/);
+  assert.match(crew, /HOLDER_KIND/);
+  assert.match(crew, /person: \{ label: 'Person', icon: User \}/);
+  assert.match(crew, /agents: \{ label: 'Agents', icon: Robot \}/);
+  assert.match(crew, /backend: \{ label: 'Backend', icon: HardDrives \}/);
+  assert.match(crew, /Create access key/);
+  assert.match(crew, /Adjust limit of /);
+  assert.match(crew, /Hand off /);
+  assert.match(crew, /RevokeConfirmation/);
+  assert.match(crew, /PREVIEW_USDC_ACTION\.UPDATE_LIMIT/);
   assert.match(crew, /prompt content never appears here/);
+  assert.doesNotMatch(
+    crew,
+    /HOLDER_GROUPS/,
+    'the keys inventory is one actionable table, not per-kind grouped tables',
+  );
   const keysFixture = await readFile(
     'lab/tools/desktop-preview/example-keys.ts',
     'utf8',

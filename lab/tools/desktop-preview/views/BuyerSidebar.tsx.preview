@@ -7,7 +7,7 @@ const RAIL = [
 const CREW_RAIL = [
   { section: CREW_SECTION.SHARING, label: 'Sharing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
   { section: CREW_SECTION.KEYS, label: 'Keys', icon: <Key size={16} /> },
-  { section: CREW_SECTION.ACTIVITY, label: 'Activity', icon: <Pulse size={16} /> },
+  { section: CREW_SECTION.ACTIVITY, label: 'Usage', icon: <Pulse size={16} /> },
 ] as const;
 
 

@@ -16,6 +16,10 @@ export const PREVIEW_QUERY = {
   MODE: 'mode',
   SECTION: 'section',
 } as const;
+export const PREVIEW_USDC_ACTION = {
+  UPDATE_LIMIT: 'update-limit',
+} as const;
+
 export const PREVIEW_MODE = {
   SOLO: 'solo',
   CREW: 'crew',

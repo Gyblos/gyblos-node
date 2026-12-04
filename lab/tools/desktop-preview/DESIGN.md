@@ -115,13 +115,26 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 The shell has exactly two modes. Solo holds chat, models, connections, usage
 and payments; Crew is a three-destination sharing surface plus the global
 Settings, and the conversation panel is hidden. Crew's rail destinations are
-Sharing (the exposure and activation screen), Keys (every shared key grouped
-by holder kind: person, team, agents or backend, with limit state and last-use
-aggregates) and Activity (privacy-honest aggregate counts per key, never
-content). Key lifecycle stays in Solo > Connections: Crew shows keys and their
-usage but is not a management console, and opening it never starts sharing.
-Ledger key records keep their exact wire shape; the holder kind and usage
-aggregates are owner-assigned fixture metadata joined by key id.
+Sharing, Keys and Usage. Sharing owns the endpoint alone: exposure state,
+start and stop, the public URL, and a one-line key summary that links into
+Keys. Keys is the single actionable inventory — one table ordered by holder
+kind (person, team, agents or backend, each with its own glyph), every row
+carrying the masked key with copy, state, first-class spending limit with
+usage demoted, last use, and the actions at point of need: adjust the limit,
+hand off the credentials, revoke. Create is the screen's one primary action;
+the empty state owns it instead when no keys exist. Revoke confirms with the
+shared destructive dialog that states consequences, and revoked keys stay
+listed as dimmed history because their consumption stays recorded in the
+ledger. Handoff pairs the key with the public URL while sharing is on and
+honestly redirects to Sharing when it is off. Usage holds privacy-honest
+aggregates only, each metric labeled with its scope and measurement window,
+distinguishing no history yet from no live signal. Key lifecycle copy never
+claims the owner can see prompts or responses: the owner sees request counts
+and spending per key, nothing more. Adjusting a limit runs the preview-only
+`update-limit` action, a proposed product capability the synthetic host
+mutates in memory. Ledger key records keep their exact wire shape; the holder
+kind and usage aggregates are owner-assigned fixture metadata joined by key
+id.
 
 Without the conversation panel the rail's bare icons are unreadable, so Crew's
 navigation is a labeled rail with real presence: wider than Solo's icon strip,
