@@ -136,6 +136,7 @@ void test('the worker launch keeps the connector token out of argv and inside th
     PATH: '/synthetic-bin',
     HOME: '/synthetic-user',
     GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'outer-token-canary',
+    SystemRoot: 'C:\\Windows',
   });
   assert.equal(args.includes('synthetic-token-canary'), false);
   assert.equal(JSON.stringify(args).includes('synthetic-token-canary'), false);
@@ -144,6 +145,7 @@ void test('the worker launch keeps the connector token out of argv and inside th
     'synthetic-token-canary',
   );
   assert.equal(environment.GYBLOS_HOME, '/synthetic-home');
+  assert.equal(environment.SystemRoot, 'C:\\Windows');
   assert.equal(
     Object.values(environment).includes('outer-token-canary'),
     false,

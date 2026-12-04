@@ -154,3 +154,49 @@ void test('a connector exit before readiness fails startup with the owned tunnel
     { kind: GATEWAY_SIDECAR.ERROR, code: TUNNEL_CODES.EXIT },
   ]);
 });
+
+void test('startup cleanup failures are diagnosed and error publication follows cleanup', async (t) => {
+  const directory = await home(t);
+  const port = new Port();
+  const records: DiagnosticRecord[] = [];
+  const order: string[] = [];
+  const post = port.postMessage.bind(port);
+  port.postMessage = (message: unknown) => {
+    order.push('error');
+    post(message);
+  };
+  await runTunnelGatewaySidecar(
+    port,
+    {
+      GYBLOS_HOME: directory,
+      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
+    },
+    'https://gateway.example.com',
+    () => {},
+    {
+      start: async () => ({
+        url: 'http://127.0.0.1:4040',
+        port: 4040,
+        upstreamPort: 4033,
+        force() {},
+        async drain() {},
+        async close() {
+          order.push('close');
+        },
+      }),
+      launch: () => ({
+        exited: Promise.resolve(TUNNEL_CODES.READY),
+        async stop() {
+          throw new Error('synthetic cleanup failure');
+        },
+      }),
+      diagnosticSink: (record) => {
+        records.push(record);
+      },
+    },
+  );
+  assert.ok(records.some((record) => record.code === TUNNEL_CODES.STOP));
+  assert.equal(order.includes('close'), true);
+  assert.equal(port.posted.length, 1);
+  assert.equal(order[0], 'close');
+});

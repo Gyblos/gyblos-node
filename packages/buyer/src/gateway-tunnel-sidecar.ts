@@ -65,6 +65,7 @@ async function openTunnel(
   sink: DiagnosticSink | undefined,
   stopping: () => boolean,
   stop: () => void,
+  cleanupFailed: () => void,
 ) {
   if (!httpsOrigin(publicUrl)) throw new Error(TUNNEL_CODES.OPTIONS);
   const layout = buyerTunnelLayout(environment);
@@ -130,10 +131,10 @@ async function openTunnel(
       });
     return { lock, gateway, connector };
   } catch (error) {
-    await gateway?.drain().catch(() => undefined);
-    await connector?.stop().catch(() => undefined);
-    await gateway?.close().catch(() => undefined);
-    await lock.release().catch(() => undefined);
+    await gateway?.drain().catch(cleanupFailed);
+    await connector?.stop().catch(cleanupFailed);
+    await gateway?.close().catch(cleanupFailed);
+    await lock.release().catch(cleanupFailed);
     throw error;
   }
 }
@@ -170,6 +171,10 @@ export async function runTunnelGatewaySidecar(
   }).start();
   let opened: Awaited<ReturnType<typeof openTunnel>> | undefined;
   let primaryFailure = false;
+  let failureCode: string | undefined;
+  const cleanupFailure = () => {
+    diagnostic.report({ phase: 'lifecycle', code: TUNNEL_CODES.STOP });
+  };
   try {
     opened = await openTunnel(
       port,
@@ -179,6 +184,7 @@ export async function runTunnelGatewaySidecar(
       dependencies.diagnosticSink ?? log?.write,
       () => stopping,
       stop,
+      cleanupFailure,
     );
     await stopped;
     if (!stopping && opened.connector) {
@@ -189,20 +195,15 @@ export async function runTunnelGatewaySidecar(
     primaryFailure = true;
     code = 1;
     diagnostic.report({ phase: 'lifecycle', code: tunnelCode(error) });
-    try {
-      port.postMessage({
-        kind: GATEWAY_SIDECAR.ERROR,
-        code:
-          error instanceof BuyerGatewayStartupError
-            ? error.code
-            : tunnelCode(error),
-      });
-    } catch {}
+    failureCode =
+      error instanceof BuyerGatewayStartupError
+        ? error.code
+        : tunnelCode(error);
   } finally {
     let cleanupFailed = false;
     const failed = () => {
       cleanupFailed = true;
-      diagnostic.report({ phase: 'lifecycle', code: TUNNEL_CODES.STOP });
+      cleanupFailure();
     };
     await opened?.gateway.drain().catch(failed);
     await opened?.connector?.stop().catch(failed);
@@ -210,6 +211,10 @@ export async function runTunnelGatewaySidecar(
     await opened?.lock.release().catch(failed);
     await log?.close().catch(failed);
     if (cleanupFailed && !primaryFailure) code = 1;
+    if (failureCode)
+      try {
+        port.postMessage({ kind: GATEWAY_SIDECAR.ERROR, code: failureCode });
+      } catch {}
     exit(code);
   }
 }
