@@ -59,8 +59,8 @@ function UsageTable({
         )}
       </ScrollTable>
       <Notice tone={TONE.INFO}>
-        Live counts and flags are grouped by key, never by person, and prompt
-        content never appears here.
+        Live counts and flags are grouped by key, and prompt or response content
+        never appears here.
       </Notice>
     </>
   );
@@ -126,7 +126,7 @@ export function CrewUsage({ keys: controller }: { keys: CrewKeysController }) {
           </div>
           <p className="ui-help-text">
             Aggregate amounts only, each labeled with its scope and measurement
-            window. No prompt, response or person is ever visible here.
+            window. No prompt or response content is ever visible here.
           </p>
           {state.error && (
             <StatePanel

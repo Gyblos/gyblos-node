@@ -73,8 +73,8 @@ export function HandoffOnline({
   return (
     <>
       <p className="ui-help-text">
-        Send both values privately. They work as the Base URL and API key in any
-        coding tool.
+        These work as the Base URL and API key in any coding tool. The address
+        is public; the key is the secret — send it privately.
       </p>
       <RemoteUrlField remote={remote} />
       {copyable ? (
@@ -93,6 +93,13 @@ export function HandoffOnline({
           it. Create a new key to hand off access.
         </Notice>
       )}
+      <Notice tone={TONE.INFO}>
+        Include this when you hand off the key: “This endpoint is run by the
+        person who gave you this key. Your prompts and responses pass through
+        their computer and can technically be read by them and by the seller
+        that answers. If the endpoint uses a tunnel provider, the provider can
+        technically see them too, and your key.”
+      </Notice>
       <Notice>
         {'Anyone with both can spend up to ' +
           amount(sharedAmount(item), scope) +

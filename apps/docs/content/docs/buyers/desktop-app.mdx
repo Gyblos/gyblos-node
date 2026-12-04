@@ -119,17 +119,19 @@ shows that state and sharing cannot start.
 **Keys** is the inventory of who can reach your models. Create one key per person, team, agent or
 backend, each with its own lifetime spending limit. A key's secret can be copied only in the app
 session that created it; afterwards the inventory shows its state and spending, and **Hand off**
-pairs the key with the public address so you can send both privately. Revoking stops new requests
-from every tool using that key, while its consumption and pending reservations stay recorded —
-revoked keys remain listed as history.
+pairs the key with the public address. The address is public; the key is the secret — send the
+key privately. Revoking stops new requests from every tool using that key; a revoked key stays
+listed while a reservation is pending, then retires into the ledger's aggregate retired totals.
 
 **Usage** shows aggregate amounts per key from this computer's ledger, each labeled with its
-scope and measurement window. Counts are grouped by key, never by person, and prompt or response
-content never appears there.
+scope and measurement window. Counts are grouped by key, and prompt or response content never
+appears there.
 
 Anyone with the public address and one of your keys can spend up to that key's limit while
-sharing is on, so treat both as secrets. The sharing computer and the sellers that answer can
-technically read the traffic that passes through them; see
+sharing is on. The public address is not a secret — tunnel names can be enumerated — so the key
+is what protects your buyer: keep it private. The sharing computer and the sellers that answer
+can technically read the traffic that passes through them, and the tunnel provider can see it
+too, including the keys; see
 [Data and privacy](/en/reference/data-and-privacy).
 
 ## Payments [#payments]

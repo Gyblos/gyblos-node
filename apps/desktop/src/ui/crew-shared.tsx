@@ -36,7 +36,7 @@ export const CREW_REMOTE_COPY = {
   spending:
     "Anyone with this URL and an API key can spend up to that key's limit.",
   privacy:
-    'The dashboard shows request counts and spending per key — never what they ask or what they receive. The sharing computer and answering sellers can technically read traffic.',
+    'The dashboard shows request counts and spending per key — never what they ask or what they receive. This computer and answering sellers can technically read traffic. Cloudflare ends the encrypted connection before it reaches this computer, so it can technically see this traffic too, including the API keys people send.',
 };
 export const CREW_REMOTE_POLL_MS = 1000;
 export const CREW_COPIED_MS = 1200;

@@ -72,6 +72,9 @@ export function parseRemotePublicUrl(value: unknown): string {
     url.hostname.startsWith('[') ||
     url.hostname === 'localhost' ||
     url.hostname.endsWith('.localhost') ||
+    /(?:^|\.)(local|lan|internal|invalid|test|example|home\.arpa)$/.test(
+      url.hostname,
+    ) ||
     !url.hostname.includes('.') ||
     !url.hostname.split('.').every(hostLabel) ||
     url.pathname !== ROUTES.agentBase ||

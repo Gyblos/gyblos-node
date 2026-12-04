@@ -60,6 +60,13 @@ void test('public URLs reject loopback, plain http, credentials, query, hash and
     'https://synthetic-name.trycloudflare.com',
     'https://synthetic-name.trycloudflare.com/v1/extra',
     'https://synthetic_name.trycloudflare.com/v1',
+    'https://printer.local/v1',
+    'https://nas.lan/v1',
+    'https://service.internal/v1',
+    'https://gw.home.arpa/v1',
+    'https://example-tunnel.invalid/v1',
+    'https://probe.test/v1',
+    'https://tunnel.example/v1',
     'https://-bad.trycloudflare.com/v1',
     'ftp://synthetic-name.trycloudflare.com/v1',
   ];

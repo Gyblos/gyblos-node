@@ -183,8 +183,8 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         Keys work only while this computer is on, awake and online
       </p>
       <Notice tone={TONE.INFO}>
-        Live counts and flags are grouped by key, never by person, and prompt
-        content never appears here.
+        Live counts and flags are grouped by key, and prompt or response content
+        never appears here.
       </Notice>
     </section>
   );

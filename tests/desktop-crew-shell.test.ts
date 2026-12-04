@@ -65,8 +65,8 @@ void test('usage groups by key only and carries the no-person notice', async () 
   const source = (
     await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8')
   ).replace(/\s+/g, ' ');
-  assert.match(source, /never by person/);
-  assert.match(source, /prompt content never appears/);
+  assert.match(source, /grouped by key/);
+  assert.match(source, /prompt or response\s+content never appears/);
   const headings = source.slice(
     source.indexOf('headings={['),
     source.indexOf(']}', source.indexOf('headings={[')),
