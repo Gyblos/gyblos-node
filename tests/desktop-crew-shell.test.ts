@@ -1,0 +1,76 @@
+// Contract pins for the approved Solo/Crew shell port: mode switch semantics,
+// explicit-start rule, honest key inventory and rail behavior.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+void test('the mode switch is a radiogroup with roving tabindex and arrow movement', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/SegmentedControl.tsx',
+    'utf8',
+  );
+  assert.match(source, /role="radiogroup"/);
+  assert.match(source, /role="radio"/);
+  assert.match(source, /aria-checked={active}/);
+  assert.match(source, /tabIndex={active \? 0 : -1}/);
+  assert.match(source, /ArrowRight/);
+  assert.match(source, /ArrowLeft/);
+});
+
+void test('the crew rail hides the conversation list in crew mode', async () => {
+  const source = await readFile('apps/desktop/src/ui/BuyerSidebar.tsx', 'utf8');
+  assert.match(source, /!crew && <ConversationList/);
+  assert.match(source, /data-mode={props\.mode \?\? 'solo'}/);
+});
+
+void test('sharing renders no enable call outside explicit user actions', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewSharing.tsx', 'utf8');
+  const enableRuns = source.match(/REMOTE_ACCESS_ACTION\.ENABLE/g) ?? [];
+  assert.equal(enableRuns.length, 1, 'exactly one enable call site');
+  const hook = await readFile('apps/desktop/src/ui/crew-shared.tsx', 'utf8');
+  assert.doesNotMatch(hook, /REMOTE_ACCESS_ACTION\.ENABLE/);
+  const initialEffect = hook.slice(
+    hook.indexOf('useEffect(() => {'),
+    hook.indexOf('}, []);'),
+  );
+  assert.match(initialEffect, /REMOTE_ACCESS_ACTION\.STATUS/);
+});
+
+void test('the keys inventory keeps exactly the approved columns', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const headings = source.indexOf('headings={[');
+  assert.notEqual(headings, -1);
+  const block = source.slice(headings, source.indexOf(']}', headings));
+  for (const column of [
+    'Holder',
+    'API key',
+    'State',
+    'Spending limit',
+    'Actions',
+  ]) {
+    assert.match(block, new RegExp("'" + column + "'"), column);
+  }
+  assert.doesNotMatch(block, /Last use|Limit edit|Adjust/);
+});
+
+void test('key copy controls never write secrets implicitly on row render', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const rowStart = source.indexOf('function KeyRow(');
+  const rowEnd = source.indexOf('function EmptyKeys(', rowStart);
+  const row = source.slice(rowStart, rowEnd);
+  assert.doesNotMatch(row, /copyKey\(item\.id\)(?!\s*\})/);
+  const masked = row.match(/copyable/g) ?? [];
+  assert.ok(masked.length > 0, 'row still gates on session copyability');
+});
+
+void test('usage groups by key only and carries the no-person notice', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8');
+  assert.match(source, /never by person/);
+  assert.match(source, /prompt content never appears/);
+  const headings = source.slice(
+    source.indexOf('headings={['),
+    source.indexOf(']}', source.indexOf('headings={[')),
+  );
+  assert.doesNotMatch(headings, /Holder|Person|Who/);
+  assert.match(headings, /'Key'/);
+});
