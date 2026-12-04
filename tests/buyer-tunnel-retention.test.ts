@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { fork, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -9,6 +9,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
+import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
 import { readTunnelState } from '@gyblos/buyer/gateway-tunnel-state';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 
@@ -130,3 +132,78 @@ void test(
     }
   },
 );
+
+void test('unconfirmed connector cleanup leaves a private snapshot so status remains indeterminate', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-cleanup-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const environment = {
+    GYBLOS_HOME: home,
+    GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token',
+  };
+  const layout = buyerTunnelLayout(environment);
+  await assert.rejects(
+    superviseTunnel(
+      {
+        port: 0,
+        upstreamPort: upstream.port,
+        publicUrl: 'https://fixture.invalid',
+      },
+      { environment, out: () => {}, err: () => {} },
+      () => ({
+        exited: Promise.resolve(TUNNEL_CODES.EXIT),
+        async stop() {
+          throw new Error('synthetic cleanup failure');
+        },
+      }),
+    ),
+    /TUNNEL_CONNECTOR_EXITED/,
+  );
+  const unresolved = await readFile(layout.state, 'utf8');
+  const entry = fileURLToPath(
+    new URL('../apps/node/src/bin.ts', import.meta.url),
+  );
+  const retry = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      import.meta.resolve('tsx'),
+      entry,
+      'buyer',
+      'tunnel',
+      'start',
+      '--public-url',
+      'https://retry.invalid',
+    ],
+    {
+      env: {
+        ...process.env,
+        ...environment,
+        GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: '!',
+      },
+      encoding: 'utf8',
+      timeout: 10000,
+    },
+  );
+  assert.equal(retry.status, 1);
+  assert.match(retry.stderr, /TUNNEL_TOKEN_UNAVAILABLE/);
+  assert.equal(await readFile(layout.state, 'utf8'), unresolved);
+  await assert.rejects(
+    superviseTunnel(
+      {
+        port: 0,
+        upstreamPort: upstream.port,
+        publicUrl: 'https://retry.invalid',
+      },
+      { environment, out: () => {}, err: () => {} },
+      () => ({
+        exited: Promise.resolve(TUNNEL_CODES.ACQUIRE),
+        async stop() {},
+      }),
+    ),
+    /TUNNEL_ACQUISITION_FAILED/,
+  );
+  assert.equal(await readFile(layout.state, 'utf8'), unresolved);
+  await assert.rejects(readTunnelState(layout), /TUNNEL_STATE_UNAVAILABLE/);
+});
