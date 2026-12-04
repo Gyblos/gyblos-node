@@ -108,7 +108,9 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   glyph for Solo, group glyph for Crew) in the top bar's leading cluster,
   immediately after the sidebar toggle and navigation arrows. Both the mode
   switch and the network switch use the app's standard control radius with
-  nested segment corners, sharing border, height and fill language.
+  nested segment corners, sharing border, height and fill language. The
+  selected segment reads unmistakably as a bordered raised card in the app's
+  selected-button fill; unselected segments stay flat with muted icons.
 
 The shell has exactly two modes. Solo holds chat, models, connections, usage
 and payments; Crew is a three-destination sharing surface plus the global

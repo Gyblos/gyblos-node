@@ -198,6 +198,11 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     css,
+    /pk-segmented-control button\[aria-checked='true'\] \{[^}]*background: var\(--preview-button-hover\)[^}]*border-color: var\(--line\)/,
+    'the selected segment reads unmistakably as a bordered raised card',
+  );
+  assert.match(
+    css,
     /\.desktop-frame\[data-mode='crew'\]\.sidebar-collapsed \{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
     'collapsing in crew mode hides the whole rail so content takes the full width',
   );

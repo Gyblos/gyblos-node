@@ -546,8 +546,9 @@ html .app.desktop-frame .pk-segmented-control button {
   gap: 6px;
   height: 22px;
   padding: 0 10px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: calc(var(--radius-control) - 2px);
+  color: var(--muted);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -561,7 +562,8 @@ html .app.desktop-frame .pk-segmented-control button:hover {
   color: var(--ink);
 }
 html .app.desktop-frame .pk-segmented-control button[aria-checked='true'] {
-  background: var(--raised);
+  background: var(--preview-button-hover);
+  border-color: var(--line);
   color: var(--ink);
 }
 html .app.desktop-frame .pk-segmented-control button:focus-visible {
