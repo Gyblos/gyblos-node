@@ -285,6 +285,18 @@ export function DesktopApp() {
         chatRef.current?.newChat();
       } else if (/^[1-9]$/.test(key) && Number(key) <= navigation.length) {
         event.preventDefault();
+        if (mode === 'crew') {
+          const sections = [
+            CREW_SECTION.SHARING,
+            CREW_SECTION.KEYS,
+            CREW_SECTION.USAGE,
+          ];
+          const section = sections[Number(key) - 1];
+          if (!section) return;
+          setCrewSection(section);
+          navigate(UI_VIEW.TOOLS);
+          return;
+        }
         const destination = navigation[Number(key) - 1]?.name;
         if (!destination) return;
         navigate(destination);
@@ -292,7 +304,7 @@ export function DesktopApp() {
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
-  }, [view, paymentMethod, chatBusy]);
+  }, [view, paymentMethod, chatBusy, mode]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), DEMO_ACCOUNT.TOAST_MS);
