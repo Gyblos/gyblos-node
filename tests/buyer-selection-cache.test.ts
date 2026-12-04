@@ -3,13 +3,16 @@
 // remembered. Loopback control seller; no network.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { createBuyerControlClient, SellerRefusal } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import type { PublicCatalogV2 } from '@gyblos/protocol/control-types';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -23,12 +26,15 @@ async function rig(t: test.TestContext) {
   let expiredControlNext = false;
   let staleCatalogs = 0;
   let connects = 0;
+  let dialDelayMs = 0;
+  let offerDelayMs = 0;
   const dependencies = {
     ...run.dependencies,
     snapshots,
     // A fresh connection per request, as in production: nothing carries over but the cache.
     connect: async () => {
       connects++;
+      if (dialDelayMs) await delay(dialDelayMs);
       const client = createBuyerControlClient(
         { ...run.wire.transport, remoteNodeId: run.catalog.nodeId },
         { ...run.trust(), now: run.context.now },
@@ -62,6 +68,7 @@ async function rig(t: test.TestContext) {
             expiredControlNext = false;
             controlFail(CONTROL_CODES.EXPIRED);
           }
+          if (offerDelayMs) await delay(offerDelayMs);
           return original(...args);
         },
       });
@@ -89,6 +96,12 @@ async function rig(t: test.TestContext) {
     },
     expiredControlOnce: () => {
       expiredControlNext = true;
+    },
+    delayDial: (ms: number) => {
+      dialDelayMs = ms;
+    },
+    delayOffer: (ms: number) => {
+      offerDelayMs = ms;
     },
     dependencies,
     connects: () => connects,
@@ -218,6 +231,46 @@ void test('a non-refusal EXPIRED on a remembered catalog is not retried and cool
   assert.equal(host.run.wire.queries - before, 0);
   const seller = host.run.config.sellers[0]!.nodeId;
   assert.ok((host.dependencies.stats.get(seller)?.cooldownUntil ?? 0) > 0);
+});
+
+void test('a warm quote is not timed out by a dial that a cold request pays under the snapshot deadline', async (t) => {
+  const host = await rig(t);
+  host.delayDial(400);
+  host.delayOffer(200);
+  const dependencies = { ...host.dependencies, windowMs: 500 };
+  const cold = await selectVerifiedBuyerQuote(host.run.config, dependencies);
+  assert.equal(cold.ok, true);
+  const warm = await selectVerifiedBuyerQuote(host.run.config, dependencies);
+  assert.equal(warm.ok, true);
+});
+
+void test('a request for a newly listed model refreshes a remembered catalog that lacks it', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  const source = host.run;
+  const selection = {
+    ...host.run.config.request.selection,
+    modelId: 'fresh-model',
+  };
+  const catalog: PublicCatalogV2 = {
+    ...source.catalog,
+    sequence: 10,
+    models: [
+      ...source.catalog.models,
+      { ...source.catalog.models[0]!, modelId: selection.modelId },
+    ],
+  };
+  source.context.catalog = await signPublicV2(catalog, source.nodeSigner);
+  source.context.models = [
+    ...source.context.models,
+    { ...source.context.models[0]!, selection },
+  ];
+  const request = {
+    ...host.run.config,
+    request: { ...host.run.config.request, selection },
+  };
+  const warm = await selectVerifiedBuyerQuote(request, host.dependencies);
+  assert.equal(warm.ok, true);
 });
 
 void test('a full memory forgets expired sellers before the current ones', () => {

@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_READINESS } from '@gyblos/config';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   selectSellers,
   type KnownSeller,
@@ -152,10 +153,11 @@ async function selectOnce(
         (() =>
           randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
     });
-    if (!selected.ok) return selected;
+    if (!selected.ok)
+      return unselected(selected, recalled, dependencies, stale);
     const winner = await raceCandidates(
       selected.candidates,
-      { clients, stale, recalled, settling },
+      { clients, stale, recalled, settling, dials: new Map() },
       config,
       dependencies,
       now,
@@ -190,6 +192,23 @@ async function selectOnce(
     // connections retired before the caller cancelled. Admission stays held until they settle.
     if (signal?.aborted) await Promise.allSettled(settling);
   }
+}
+function unselected(
+  selected: Exclude<SellerSelectionResult, { ok: true }>,
+  recalled: Map<string, SignedPublicV2>,
+  dependencies: VerifiedSelectionDependencies,
+  stale: Set<string>,
+): Exclude<SellerSelectionResult, { ok: true }> {
+  if (
+    recalled.size &&
+    (selected.code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
+      selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED)
+  )
+    for (const nodeId of recalled.keys()) {
+      dependencies.snapshots?.drop(nodeId);
+      stale.add(nodeId);
+    }
+  return selected;
 }
 
 // Every configured seller's verified catalog and presence for `config`, without asking any for a quote

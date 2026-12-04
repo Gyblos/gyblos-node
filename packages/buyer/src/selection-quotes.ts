@@ -5,6 +5,7 @@ import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
+  BUYER_SELECTION,
   BUYER_SELECTION_CODES,
   ERROR_DIAGNOSTICS,
   SELLER_FAILURE_PHASES,
@@ -37,6 +38,7 @@ export interface RaceState {
   stale: Set<string>;
   // The remembered signed catalog of each seller whose snapshot came from memory.
   recalled: Map<string, SignedPublicV2>;
+  dials: Map<string, Promise<BuyerControlClient>>;
 }
 const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
@@ -139,6 +141,7 @@ export async function raceCandidates(
 ) {
   const queries: Promise<unknown>[] = [];
   try {
+    await dialRecalled(candidates, race, config, dependencies, signal);
     return await raceAll(
       candidates,
       race,
@@ -151,6 +154,52 @@ export async function raceCandidates(
   } finally {
     await Promise.allSettled(queries);
   }
+}
+function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      });
+  });
+}
+async function dialRecalled(
+  candidates: readonly SellerCandidate[],
+  race: RaceState,
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  signal?: AbortSignal,
+) {
+  const pending = candidates.filter(
+    (candidate) =>
+      race.recalled.has(candidate.nodeId) &&
+      !race.clients.has(candidate.nodeId),
+  );
+  if (!pending.length) return;
+  const bound = (ms: number) =>
+    AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]);
+  const deadline = bound(dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs);
+  const window = bound(
+    config.quoteWindowMs ?? dependencies.windowMs ?? BUYER_SELECTION.windowMs,
+  );
+  const dials = pending.map((candidate) => {
+    const dial = openCandidate(
+      candidate,
+      race,
+      config,
+      dependencies,
+      deadline,
+      signal,
+    );
+    race.dials.set(candidate.nodeId, dial);
+    void dial.catch(() => undefined);
+    return dial;
+  });
+  await Promise.race([
+    Promise.allSettled(dials),
+    aborted(window).catch(() => undefined),
+  ]);
 }
 function raceAll(
   candidates: readonly SellerCandidate[],
@@ -207,32 +256,59 @@ function raceAll(
 
 // The candidate's connection: the one its snapshot was fetched on, or, for a snapshot remembered from an
 // earlier request, a new one that starts from that verified catalog.
+async function openCandidate(
+  candidate: SellerCandidate,
+  race: RaceState,
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  deadline: AbortSignal,
+  signal?: AbortSignal,
+) {
+  const seller = config.sellers.find(
+    (item) =>
+      item.nodeId === candidate.nodeId && item.owner === candidate.owner,
+  );
+  if (!seller) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  deadline.throwIfAborted();
+  return await connectBefore(
+    dependencies.connect(seller),
+    deadline,
+    race.settling,
+    signal,
+    (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
+  );
+}
 async function candidateClient(
   candidate: SellerCandidate,
-  { clients, recalled, settling }: RaceState,
+  race: RaceState,
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
   querySignal: AbortSignal,
   signal?: AbortSignal,
 ) {
-  const open = clients.get(candidate.nodeId);
-  if (open) return { client: open, remembered: false };
-  const seller = config.sellers.find(
-    (item) =>
-      item.nodeId === candidate.nodeId && item.owner === candidate.owner,
-  );
-  const catalog = recalled.get(candidate.nodeId);
-  if (!seller || !catalog)
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  querySignal.throwIfAborted();
-  const client = await connectBefore(
-    dependencies.connect(seller),
-    querySignal,
-    settling,
-    signal,
-    (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
-  );
-  clients.set(candidate.nodeId, client);
+  const open = race.clients.get(candidate.nodeId);
+  if (open)
+    return { client: open, remembered: race.recalled.has(candidate.nodeId) };
+  const catalog = race.recalled.get(candidate.nodeId);
+  if (!catalog) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  const dial =
+    race.dials.get(candidate.nodeId) ??
+    openCandidate(candidate, race, config, dependencies, querySignal, signal);
+  race.dials.set(candidate.nodeId, dial);
+  let client: BuyerControlClient;
+  try {
+    client = await Promise.race([dial, aborted(querySignal)]);
+  } catch (error) {
+    if (!querySignal.aborted) throw error;
+    const closing = dial.then(
+      (late) => late.close().catch(() => undefined),
+      () => undefined,
+    );
+    race.settling.push(closing);
+    dependencies.snapshots?.retire(candidate.nodeId, closing);
+    throw error;
+  }
+  race.clients.set(candidate.nodeId, client);
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
