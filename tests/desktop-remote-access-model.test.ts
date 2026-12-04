@@ -111,6 +111,12 @@ void test('remote access requests admit lifecycle actions and bound setup input'
   assert.throws(() =>
     parseRemoteAccessRequest({
       action: REMOTE_ACCESS_ACTION.ENABLE,
+      token: 'synthetic-token-canary ',
+    }),
+  );
+  assert.throws(() =>
+    parseRemoteAccessRequest({
+      action: REMOTE_ACCESS_ACTION.ENABLE,
       token: 'x'.repeat(8193),
     }),
   );

@@ -10,7 +10,7 @@ export const TUNNEL = {
   tokenEnvironment: GATEWAY_TUNNEL_SIDECAR.TOKEN_ENVIRONMENT,
   maxArtifact: 100_663_296,
   maxState: 16384,
-  maxToken: 8192,
+  maxToken: GATEWAY_TUNNEL_SIDECAR.MAX_TOKEN,
   downloadMs: 90000,
   startupMs: 45000,
   stopMs: GATEWAY_REQUEST_BACKSTOP_MS + TIMEOUTS.stop + TIMEOUTS.stop,

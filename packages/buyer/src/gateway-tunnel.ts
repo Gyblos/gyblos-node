@@ -6,6 +6,7 @@ import {
   buyerGatewayLayout,
   buyerTunnelLayout,
 } from '@gyblos/config/home-gateway';
+import { GATEWAY_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
 import {
   createDiagnosticLog,
   createDiagnostics,
@@ -52,7 +53,7 @@ export async function tunnelCredential(
   const token = environment[TUNNEL.tokenEnvironment] ?? saved;
   if (
     !token ||
-    !/^[A-Za-z0-9+/_=-]+$/.test(token) ||
+    !GATEWAY_TUNNEL_SIDECAR.TOKEN_PATTERN.test(token) ||
     token.length > TUNNEL.maxToken
   )
     throw new Error(TUNNEL_CODES.TOKEN);
