@@ -25,6 +25,15 @@ async function bindAndRelease(port: number) {
   return address.port;
 }
 
+function killFixture(pid: number) {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH'))
+      throw error;
+  }
+}
+
 void test(
   'a managed connector retains the gateway port across abrupt POSIX supervisor loss until it exits',
   { skip: process.platform === 'win32', timeout: 20000 },
@@ -65,7 +74,9 @@ void test(
         'pid' in record &&
         typeof record.pid === 'number' &&
         'guardian' in record &&
-        typeof record.guardian === 'number',
+        typeof record.guardian === 'number' &&
+        'metricsPort' in record &&
+        typeof record.metricsPort === 'number',
     );
     const pid = record.pid;
     const guardian = record.guardian;
@@ -75,7 +86,6 @@ void test(
         'socket' in record && record.socket === true,
         'connector has no inherited socket reservation',
       );
-      process.kill(pid, 'SIGSTOP');
       supervisor.kill('SIGKILL');
       await exited;
       await assert.rejects(
@@ -83,18 +93,23 @@ void test(
         /TUNNEL_STATE_UNAVAILABLE/,
       );
       await assert.rejects(bindAndRelease(port), { code: 'EADDRINUSE' });
-    } finally {
-      process.kill(guardian, 'SIGCONT');
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch (error) {
-        if (!(
-          error instanceof Error &&
-          'code' in error &&
-          error.code === 'ESRCH'
-        ))
-          throw error;
+      process.kill(guardian, 'SIGKILL');
+      const metrics = `http://127.0.0.1:${record.metricsPort}/ready`;
+      for (let attempt = 0; ; attempt++) {
+        const response = await fetch(metrics, {
+          signal: AbortSignal.timeout(2000),
+        });
+        if (Number(await response.text()) !== guardian) break;
+        assert.ok(
+          attempt < 100,
+          'synthetic connector still belongs to guardian',
+        );
+        await delay(25);
       }
+      await assert.rejects(bindAndRelease(port), { code: 'EADDRINUSE' });
+    } finally {
+      killFixture(pid);
+      killFixture(guardian);
     }
     for (let attempt = 0; ; attempt++) {
       try {

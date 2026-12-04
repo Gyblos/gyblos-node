@@ -19,12 +19,16 @@ async function main() {
     } catch {}
     await writeFile(
       join(upstream, 'fixture-child'),
-      JSON.stringify({ pid: process.pid, guardian: process.ppid, socket }),
+      JSON.stringify({
+        pid: process.pid,
+        guardian: process.ppid,
+        metricsPort: Number(port),
+        socket,
+      }),
     );
-    createServer((_request, response) => response.end()).listen(
-      Number(port),
-      '127.0.0.1',
-    );
+    createServer((_request, response) =>
+      response.end(String(process.ppid)),
+    ).listen(Number(port), '127.0.0.1');
   } else if (action === 'buyer' && home) {
     process.exitCode = await connectorWorker(
       async () => process.execPath,

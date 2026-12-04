@@ -85,7 +85,9 @@ function monitor(
   const stopFile = layout.stopRequest(instance);
   let finished = false;
   let failure = false;
+  let previous: string | undefined;
   async function run() {
+    previous = await readTunnelFile(layout, layout.state, TUNNEL.maxState);
     let last = '';
     let updated = 0;
     while (!finished) {
@@ -126,10 +128,14 @@ function monitor(
       state.draining = true;
       state.ready = false;
     },
-    async finish() {
+    async finish(completed: boolean, confirmed: boolean) {
       finished = true;
       await done;
       if (failure) throw new Error(TUNNEL_CODES.STATE);
+      if (!confirmed) return;
+      if (!completed && previous !== undefined)
+        await writePrivateFile(layout.state, previous, TUNNEL.maxState);
+      else await rm(layout.state, { force: true });
     },
   };
 }
@@ -188,12 +194,8 @@ export async function superviseTunnel(
       `${GATEWAY_SHARING_NOTICE}\nGyblos records only structural aggregates and flags.\n${GATEWAY_TUNNEL_NOTICE}\n`,
     );
     lifecycle.state.port = gateway.port;
-    connector = launch(
-      token,
-      io.environment,
-      lifecycle.readiness,
-      gateway.listenerDescriptor(),
-    );
+    const descriptor = gateway.listenerDescriptor();
+    connector = launch(token, io.environment, lifecycle.readiness, descriptor);
     let exited: TunnelCode | undefined;
     void connector.exited.then((code) => {
       exited = code;
@@ -220,8 +222,9 @@ export async function superviseTunnel(
       failed();
     });
     await gateway?.close().catch(failed);
-    await lifecycle.finish().catch(failed);
-    if (connectorStopped) await rm(layout.state, { force: true }).catch(failed);
+    await lifecycle
+      .finish(connector !== undefined && !primaryFailure, connectorStopped)
+      .catch(failed);
     await rm(stopFile, { force: true }).catch(failed);
     await lock.release().catch(failed);
     shutdown.dispose();
