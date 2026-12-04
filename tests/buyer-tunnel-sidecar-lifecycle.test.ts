@@ -112,7 +112,9 @@ void test('the production gateway factory uses a distinct gateway listener forwa
     const ready = port.posted[0] as Record<string, unknown>;
     assert.equal(ready.kind, GATEWAY_SIDECAR.READY);
     assert.notEqual(ready.port, upstream.port);
-    assert.equal(typeof listenerDescriptor, 'number');
+    if (process.platform === 'win32')
+      assert.equal(listenerDescriptor, undefined);
+    else assert.equal(typeof listenerDescriptor, 'number');
     const key = 'gyb_' + 'K'.repeat(43);
     const response = await fetch(String(ready.url) + '/v1/messages', {
       method: 'POST',
