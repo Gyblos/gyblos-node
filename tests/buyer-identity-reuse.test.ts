@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { getAddressEncoder } from '@solana/kit';
 
@@ -305,6 +306,7 @@ void test('batch verification reads registries concurrently and commits durable 
 
 void test('batch verification commits an early seller whose read completed before a later sibling abort', async () => {
   const f = await fixture();
+  let releaseSiblingRead = () => {};
   try {
     const extra = {
       node: await fixedSigner(54),
@@ -320,11 +322,25 @@ void test('batch verification commits an early seller whose read completed befor
       asset: extra.asset,
       sequence: 1n,
     });
-    f.rpc.state.delayForCall = (method, wire) => {
-      if (method === 'getGenesisHash') return 30;
-      return wire.includes(extra.asset) ? 120 : 5;
-    };
+    const siblingRead = new Promise<void>((resolve) => {
+      releaseSiblingRead = resolve;
+    });
+    f.rpc.state.holdForCall = (method, wire) =>
+      method === 'getMultipleAccounts' && wire.includes(extra.asset)
+        ? siblingRead
+        : undefined;
     const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const statePath = join(
+      homeLayout(f.environment).roles.buyer,
+      ROLE_FILES.identityState,
+    );
+    const committedNodeIds = async () => {
+      const bytes = await readFile(statePath, 'utf8').catch(() => undefined);
+      if (bytes === undefined) return [];
+      return (
+        JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+      ).rows.map((row) => row.binding.nodeId);
+    };
     const controller = new AbortController();
     const pending = verifier.verifyBatch?.(
       [f.subject, { nodeId: nodeId2, owner: extra.owner }],
@@ -332,20 +348,24 @@ void test('batch verification commits an early seller whose read completed befor
     );
     assert.ok(pending);
     void pending.catch(() => {});
-    setTimeout(() => controller.abort(), 90);
+    const commitDeadline = Date.now() + 5000;
+    while (
+      !(await committedNodeIds()).includes(f.subject.nodeId) &&
+      Date.now() < commitDeadline
+    )
+      await delay(10);
+    const committedBeforeAbort = await committedNodeIds();
+    controller.abort();
+    releaseSiblingRead();
     await assert.rejects(pending);
-    const bytes = await readFile(
-      join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
-      'utf8',
-    );
-    const rows = (
-      JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
-    ).rows;
     assert.deepEqual(
-      rows.map((row) => row.binding.nodeId),
+      committedBeforeAbort,
       [f.subject.nodeId],
+      'the early seller read and commit did not complete before the sibling abort',
     );
+    assert.deepEqual(await committedNodeIds(), committedBeforeAbort);
   } finally {
+    releaseSiblingRead();
     await f.close();
   }
 });
