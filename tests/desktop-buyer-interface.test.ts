@@ -233,7 +233,8 @@ void test('usage remains accessible after a send error and limits management ope
   assert.doesNotMatch(sessions, /!x402.state.error/);
   assert.match(sessions, /X402_ACTION.STATUS/);
   const payments = await readFile(ui + 'Payments.tsx', 'utf8');
-  assert.match(payments, /manage=\{\(\) => openUsdc\(props.onConnections\)\}/);
+  assert.match(payments, /manage=\{props\.onConnections\}/);
+  assert.doesNotMatch(payments, /openUsdc|onPaymentMethod/);
 });
 
 void test('both payment wallet views use the same payer-scoped observation', async () => {

@@ -65,7 +65,7 @@ workspace align to that inset. Internal sections add no second page gutter.
 The header owns the route title; do not repeat the same heading or a route icon
 in the body. Back and Forward retain chronological screen visits, including
 sidebar navigation. Alt+Left/Right follows the same history. These actions do
-not replay messages or reopen payment checkouts. A new destination clears the
+not replay messages or start payment operations. A new destination clears the
 forward history; repeated selection of the current screen is inert.
 
 The titlebar replaces the separate native title and app header. Keep native
@@ -103,16 +103,16 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
 
-Chat has one transcript and draft across payment methods. Only user messages
+Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
 use the page background without a model/payment heading. Preserve the Gyblos
 progress signal. Each live turn has a keyboard-accessible Activity disclosure. Waiting dots
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking, tools and payment choices;
+app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
-prefills the draft. Navigation and method selection never send a request.
+prefills the draft. Navigation and composer selection never submit a chat turn.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
@@ -145,8 +145,8 @@ the release page and never installs anything.
 Payments prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content. Spending filters are independent from Chat's selected payment method.
-Preserve all existing checkout, capture and uncertain-payment guards. Visiting
+never a key, path or file content. Spending filters do not alter Chat payment state.
+Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
 Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts.
@@ -162,7 +162,7 @@ its container is 600 px or narrower.
 
 - Incoming funds use green and a plus sign; paid outgoing amounts use neutral
   ink and a minus sign. Pending/review uses amber. Red denotes failures.
-- Recorded consumption and authorization limits are not captured payments.
+- Recorded consumption and authorization limits are not settled payments.
   Unknown or uncertain amounts remain unknown. Keep USD and USDC separate.
 - The protected desktop wallet has public metadata but no live balance source.
   x402 uses the selected buyer role wallet, explicitly identified in Payments.

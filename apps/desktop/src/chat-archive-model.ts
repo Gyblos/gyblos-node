@@ -151,11 +151,9 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     ('failureReason' in item &&
       (!failureReason ||
         role !== CHAT_ROLE.ASSISTANT ||
-        (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED) ||
-        (method !== PAYMENT_METHOD.USDC &&
-          failureReason !== CHAT_FAILURE.INTERRUPTED))) ||
+        (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED))) ||
     ('metrics' in item && (!metrics || role !== CHAT_ROLE.ASSISTANT)) ||
-    ('reasoning' in item && (!reasoning || method !== PAYMENT_METHOD.USDC)) ||
+    ('reasoning' in item && !reasoning) ||
     !text(item.text) ||
     !Array.isArray(item.tools) ||
     item.tools.length > TOOLS.length ||
