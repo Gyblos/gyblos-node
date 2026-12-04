@@ -46,13 +46,13 @@ export class ManagedTunnel {
   private connectorReady = false;
   private generation = 0;
   constructor(
-    private readonly process: ManagedTunnelProcess,
+    private readonly gateway: ManagedTunnelProcess,
     private readonly store: TunnelStore,
     private readonly home: string,
   ) {}
   private reconcile() {
     if (
-      this.process.status().state === GATEWAY_STATES.FAILED &&
+      this.gateway.status().state === GATEWAY_STATES.FAILED &&
       (this.state === REMOTE_ACCESS_STATE.STARTING ||
         this.state === REMOTE_ACCESS_STATE.ONLINE)
     ) {
@@ -96,7 +96,7 @@ export class ManagedTunnel {
       if (!publicUrl) throw new Error('Missing remote access configuration');
       if (input.publicUrl) await this.store.write(publicUrl);
       if (!current()) return this.status();
-      await this.process.start(this.home, {
+      await this.gateway.start(this.home, {
         publicUrl,
         ...(input.token !== undefined ? { token: input.token } : {}),
       });
@@ -125,11 +125,11 @@ export class ManagedTunnel {
       return this.status();
     this.draining = true;
     try {
-      await this.process.stop();
+      await this.gateway.stop();
     } finally {
       this.draining = false;
     }
-    if (this.process.status().state === GATEWAY_STATES.FAILED) {
+    if (this.gateway.status().state === GATEWAY_STATES.FAILED) {
       this.state = REMOTE_ACCESS_STATE.ERROR;
     } else {
       this.state = REMOTE_ACCESS_STATE.OFF;
@@ -142,7 +142,7 @@ export class ManagedTunnel {
     this.generation++;
     this.draining = true;
     try {
-      await this.process.close();
+      await this.gateway.close();
     } finally {
       this.draining = false;
     }
