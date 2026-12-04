@@ -48,7 +48,7 @@ export function referenceTag(modelId: string): string {
   return catalogModel(modelId).tag;
 }
 
-async function call(
+export async function callReference(
   fetchImpl: typeof fetch,
   url: URL,
   body?: unknown,
@@ -142,7 +142,7 @@ export async function openReference(
   const tag = referenceTag(modelId);
   const tagsUrl = new URL(ROUTES.ollamaTags, base);
   const digestOf = async () => {
-    const tags = await call(fetchImpl, tagsUrl);
+    const tags = await callReference(fetchImpl, tagsUrl);
     const listed = Array.isArray(tags.models)
       ? tags.models.map(record).find((model) => model.name === tag)
       : undefined;
@@ -176,7 +176,7 @@ export async function openReference(
       for (let attempt = 1; ; attempt++) {
         try {
           return parseCandidates(
-            await call(fetchImpl, generate, body),
+            await callReference(fetchImpl, generate, body),
             topLogprobs,
           );
         } catch (error) {

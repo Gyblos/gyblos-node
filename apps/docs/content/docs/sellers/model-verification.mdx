@@ -69,3 +69,9 @@ lose the new directory or leave incomplete artifacts. If you pass `--out`, choos
 exist. The evidence keeps the prompts, the answers and every check, plus any reply that could not be scored and
 why, so someone else can review how the verdict was reached. `check` also rejects a result whose evidence counts
 cannot fit the published challenge set before printing its verdict.
+
+## Short checks against related models
+
+An operator can also screen an eligible Qwen3 free offer with up to four short, published questions. The verifier chooses questions that distinguish the declared model from related models across the reference deployments the operator measured. It requests reasoning off. A missing or unrepresented quantization, a named variant, an unusable answer or overlapping results can make the check inconclusive.
+
+The operator sees a local, unsigned signal. `compatible` supports the declaration relative to the sampled alternatives. `review` calls for the signed audit. `inconclusive` means the short check could not distinguish the claim. [Operator guide](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#four-question-sibling-screen)

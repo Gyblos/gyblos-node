@@ -21,6 +21,7 @@ import {
   MODEL_VERIFIER_CODES,
   MODEL_VERIFIER_PHASES,
 } from '@gyblos/model-verifier/constants';
+import { probePoolDigest } from '@gyblos/model-verifier/probes';
 import { verifyModelVerification } from '@gyblos/protocol/model-verification';
 import {
   DIAGNOSTIC_CAUSES,
@@ -31,7 +32,8 @@ import { referenceGenerate } from './support/verifier-reference';
 
 const scoredAnswer = 'first scored';
 const seller = `export function parseSellerTarget(value) { return value; }
-export async function openSeller() {
+export async function openSeller(_endpoint, _target, modelId) {
+  if(modelId==="qwen3-0.6b") return {selection:{modelId,variant:null,quantization:"Q4_K_M"},async ask(){return "cat";},async close(){}};
   let answers = 0;
   return { selection: { modelId: 'qwen3-1.7b', variant: null, quantization: null },
     async ask() { return answers++ === 0 ? ${JSON.stringify(scoredAnswer)} : ''; }, async close() {} };
@@ -397,3 +399,43 @@ void test(
     });
   },
 );
+
+void test('screen reads private reference panels and returns an unsigned compatibility signal via the CLI', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-screen-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const log = t.mock.method(console, 'log', () => {});
+  const sellerFile = join(home, 'seller.json');
+  await writeFile(sellerFile, '{}');
+  const options = ['screen', '--seller', sellerFile, '--model', 'qwen3-0.6b'];
+  for (const [modelId, digit, answer] of [
+    ['qwen3-0.6b', 'a', 'cat'],
+    ['qwen3-1.7b', 'b', 'fox'],
+  ] as const) {
+    const path = join(home, modelId);
+    const panel = {
+      poolDigest: probePoolDigest(),
+      modelId,
+      tag: modelId.replace('qwen3-', 'qwen3:'),
+      digest: digit.repeat(64),
+      quantization: 'q4_k_m',
+      thinking: false,
+      temperature: 0,
+      rounds: Array.from({ length: 24 }, () =>
+        Array.from({ length: 12 }, () => answer),
+      ),
+    };
+    await writeFile(path, JSON.stringify(panel), { mode: 0o600 });
+    options.push('--profile', path);
+  }
+  assert.equal(await main(options), 0);
+  const result: unknown = JSON.parse(String(log.mock.calls[0]?.arguments[0]));
+  assert.deepEqual(result, {
+    ok: true,
+    selection: { modelId: 'qwen3-0.6b', quantization: 'Q4_K_M', variant: null },
+    signal: 'compatible',
+    queries: 4,
+    probes: [0, 1, 2, 3],
+    genuineP: 1,
+    siblingP: 0.05,
+  });
+});

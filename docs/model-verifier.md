@@ -338,3 +338,74 @@ exception details.
 - **One verifier.** A result is evidence from one verifier key, not a network
   decision. How results reach the discovery index, the router or the public
   metrics is a follow-up.
+
+## Four-question sibling screen
+
+Use `screen` to decide whether a free offer warrants the signed audit. It
+negotiates reasoning off and asks at most four short questions, with a limit of
+16 visible output tokens each. Its JSON signal is local and unsigned. Use
+`verify` for a signed result. Public questions can be recognized and a seller
+can route them separately.
+
+### Prepare reference profiles
+
+Use installations whose model identity, quantization and serving settings you
+trust. The current screen supports the catalog Qwen3 family with the pinned
+template, tokenizer and an Ollama alias. Collect a separate profile for the
+claimed model, at least one close sibling, and each genuine deployment condition
+you intend to cover. An override tag is the operator's assertion that it serves
+that model. Check the weights before assigning it. Match the seller's sampling
+settings where known, including temperature zero for the deterministic adapter.
+Use a fresh file per profile in an owner-only directory.
+
+```sh
+umask 077
+pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --temperature 0 > q4.json
+pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --tag qwen3:0.6b-q8_0 --temperature 0 > q8.json
+pnpm --silent model-verifier calibrate-probes --model qwen3-1.7b --temperature 0 > sibling.json
+pnpm --silent model-verifier screen --seller seller.json --model qwen3-0.6b --profile q4.json --profile q8.json --profile sibling.json
+```
+
+On Windows use a private folder restricted to your account and UTF-8 output.
+Calibration contacts the same loopback Ollama origin as the signed verifier and
+accepts the same explicit remote-reference option. Every profile requires 288
+reference requests, made once for reuse. Each contains the pool digest, model
+ID, reference tag and digest, quantization, requested reasoning mode,
+temperature and normalized answer categories. Keep it private. Recollect
+profiles after changing the weights, runtime or serving configuration. Add a
+second temperature or a `--thinking` profile of a genuine deployment to measure
+sensitivity. Reasoning calibration allows 512 generated tokens to reach a
+visible answer. The collector discards reasoning text and checks that the
+endpoint honored the requested mode.
+
+### How to interpret the signal
+
+The first five rounds estimate one categorical distribution per question and
+deployment. Among twelve published ModelUN questions, the screen selects the
+four with the largest positive margin. Each margin is the smallest
+Jensen–Shannon divergence between a target and sibling deployment minus the
+largest divergence between genuine target deployments. Missing selection samples
+disqualify a question. Ties use the published pool order. Changing the claimed
+model or the sibling panel can change the four questions.
+
+Up to 64 other rounds per deployment calibrate the sum of log-smoothed answer
+counts over the selected questions. The lower-tail rank includes ties and the
+observed run, so its smallest possible value is 0.05. Incomplete calibration
+rounds count in the lower tail. Each side retains the largest p-value among its
+deployments. At the 0.05 cutoff, `compatible` means only the target side remains
+plausible, `review` means only the sibling side remains plausible, and
+`inconclusive` covers every other outcome. The p-values describe compatibility
+with the sampled deployments under exchangeability of complete calibration and
+audit rounds. They do not estimate model-identity probabilities or a
+network-wide false-alarm rate.
+
+A missing or unmatched declared quantization, a named variant, insufficiently
+separated probes, or an incomplete or unscorable seller answer produces
+`inconclusive`. The signal reports the number of requests attempted and the
+zero-based indices of the selected questions. A failed quote or execution also
+reports its phase and safe error code. Check the seller with the signed audit
+when a decision requires stronger evidence.
+
+The pool uses twelve published prompts from Tapan Parikh's ModelUN dataset under
+CC BY 4.0.
+[Source and attribution](third-party-notices.md#model-verification-questions)

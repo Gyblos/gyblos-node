@@ -9,12 +9,9 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { isIPv4 } from 'node:net';
 import { basename, dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
 
 import { modelVerifierLayout } from '@gyblos/config/home-model-verifier';
-import { LOOPBACK_HOST_NAMES } from '@gyblos/config/hosts';
 import {
   verifyModelVerification,
   type SignedModelVerification,
@@ -26,7 +23,9 @@ import {
   createDiagnostics,
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
+import { readPrivateFile } from '@gyblos/runtime/private-file';
 
+import { parseArguments, usage, validateReferenceEndpoint } from './arguments';
 import { CHALLENGE_SET, challengeSetDigest } from './challenge-set';
 import {
   MODEL_VERIFIER,
@@ -34,48 +33,20 @@ import {
   MODEL_VERIFIER_COMMANDS,
   MODEL_VERIFIER_OUTPUT_DIAGNOSTICS,
   ModelVerifierError,
+  PROBE_SCREEN,
   SECRET_BYTES,
   type ModelVerifierCode,
 } from './constants';
 import { loadVerifierKey } from './key';
+import { collectProbeProfile, parseProbeProfile } from './probe-profile';
+import { screenProbes } from './probes';
 import { catalogModelId, openReference } from './reference';
-import { runVerification, type VerificationOutput } from './verify';
-
-const OPTIONS = {
-  seller: { type: 'string' },
-  model: { type: 'string' },
-  ollama: { type: 'string' },
-  'allow-remote-ollama': { type: 'boolean' },
-  out: { type: 'string' },
-} as const;
-
-const usage = () => new ModelVerifierError(MODEL_VERIFIER_CODES.USAGE);
-
-function loopbackHost(hostname: string) {
-  if (LOOPBACK_HOST_NAMES.some((name) => name === hostname)) return true;
-  return isIPv4(hostname) && hostname.startsWith('127.');
-}
-
-function validateReferenceEndpoint(value: string, allowRemote: boolean) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw usage();
-  }
-  if (
-    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-    url.hostname === '' ||
-    url.username !== '' ||
-    url.password !== '' ||
-    url.pathname !== '/' ||
-    url.search !== '' ||
-    url.hash !== ''
-  )
-    throw usage();
-  if (!allowRemote && !loopbackHost(url.hostname))
-    throw new ModelVerifierError(MODEL_VERIFIER_CODES.REMOTE_REFERENCE);
-}
+import type { SellerTarget } from './seller';
+import {
+  runVerification,
+  type VerificationOutput,
+  type VerifiedSeller,
+} from './verify';
 
 async function readJson(path: string, code: ModelVerifierCode) {
   try {
@@ -210,8 +181,7 @@ async function verify(values: {
   if (!values.seller || !values.model || values.out === '') throw usage();
   const ollama = values.ollama ?? MODEL_VERIFIER.defaultOllamaUrl;
   validateReferenceEndpoint(ollama, values['allow-remote-ollama'] === true);
-  const { openSeller, parseSellerTarget } = await import('./seller');
-  const { bindEndpoint } = await import('@gyblos/transport-iroh/endpoint');
+  const { parseSellerTarget } = await import('./seller');
   const modelId = catalogModelId(values.model);
   const target = parseSellerTarget(
     await readJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
@@ -222,43 +192,91 @@ async function verify(values: {
   const paths = modelVerifierLayout(process.env);
   const key = await loadVerifierKey(paths.key, true);
   const reference = await openReference(ollama, values.model);
+  return withSeller(target, modelId, async (seller) => {
+    const outcome = await runVerification({
+      target,
+      seller,
+      reference,
+      set: CHALLENGE_SET,
+      key,
+      now: Date.now,
+      outputTokens,
+      onAnswer: (index, failure) =>
+        console.error(
+          JSON.stringify({
+            challenge: index + 1,
+            answered: failure === undefined,
+            ...(failure ? { code: failure } : {}),
+          }),
+        ),
+    });
+    const out =
+      values.out ??
+      join(paths.results, `${outcome.signed.result.issuedAt}-${target.nodeId}`);
+    await publishOutput(out, outcome);
+    return { ...summary(outcome.signed), out };
+  });
+}
+
+async function withSeller<R>(
+  target: SellerTarget,
+  modelId: string,
+  run: (seller: VerifiedSeller) => Promise<R>,
+) {
+  const { openSeller } = await import('./seller');
+  const { bindEndpoint } = await import('@gyblos/transport-iroh/endpoint');
   const endpoint = await bindEndpoint([...randomBytes(SECRET_BYTES)], {
     http: false,
   });
   try {
     const seller = await openSeller(endpoint, target, modelId);
     try {
-      const outcome = await runVerification({
-        target,
-        seller,
-        reference,
-        set: CHALLENGE_SET,
-        key,
-        now: Date.now,
-        outputTokens,
-        onAnswer: (index, failure) =>
-          console.error(
-            JSON.stringify({
-              challenge: index + 1,
-              answered: failure === undefined,
-              ...(failure ? { code: failure } : {}),
-            }),
-          ),
-      });
-      const out =
-        values.out ??
-        join(
-          paths.results,
-          `${outcome.signed.result.issuedAt}-${target.nodeId}`,
-        );
-      await publishOutput(out, outcome);
-      return { ...summary(outcome.signed), out };
+      return await run(seller);
     } finally {
       await seller.close();
     }
   } finally {
     await endpoint.close();
   }
+}
+
+async function screen(values: {
+  seller?: string;
+  model?: string;
+  profile?: string[];
+}) {
+  if (
+    !values.model ||
+    !values.seller ||
+    !values.profile ||
+    values.profile.length < 2 ||
+    values.profile.length > PROBE_SCREEN.maxProfiles
+  )
+    throw usage();
+  const modelId = catalogModelId(values.model);
+  const profiles = await Promise.all(
+    values.profile.map(async (path) => {
+      try {
+        const data = await readPrivateFile(path, PROBE_SCREEN.profileBytes);
+        return parseProbeProfile(data ? JSON.parse(data) : null);
+      } catch {
+        throw new ModelVerifierError(
+          MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE,
+        );
+      }
+    }),
+  );
+  const { parseSellerTarget } = await import('./seller');
+  const target = parseSellerTarget(
+    await readJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
+  );
+  const { outputTokenCounter } = await import('./tokenizer');
+  const outputTokens = await outputTokenCounter(process.env);
+  return withSeller(target, modelId, async (seller) => ({
+    ok: true,
+    selection: seller.selection,
+    ...(await screenProbes(profiles, seller, outputTokens)),
+  }));
 }
 
 function publishedRule({ result }: SignedModelVerification) {
@@ -292,19 +310,6 @@ async function check(path: string | undefined) {
   return summary(signed);
 }
 
-function parseArguments(argv: string[]) {
-  try {
-    return parseArgs({
-      args: argv,
-      options: OPTIONS,
-      allowPositionals: true,
-      strict: true,
-    });
-  } catch {
-    throw usage();
-  }
-}
-
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   try {
     const { positionals, values } = parseArguments(argv);
@@ -314,7 +319,40 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     )
       throw usage();
     let output: object;
-    if (command === MODEL_VERIFIER_COMMANDS.VERIFY)
+    if (
+      (values.profile && command !== MODEL_VERIFIER_COMMANDS.SCREEN) ||
+      ((values.tag !== undefined ||
+        values.thinking !== undefined ||
+        values.temperature !== undefined) &&
+        command !== MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES)
+    )
+      throw usage();
+    if (command === MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES) {
+      if (
+        !values.model ||
+        !values.temperature?.trim() ||
+        values.seller !== undefined ||
+        values.out !== undefined
+      )
+        throw usage();
+      const base = values.ollama ?? MODEL_VERIFIER.defaultOllamaUrl;
+      validateReferenceEndpoint(base, values['allow-remote-ollama'] === true);
+      output = await collectProbeProfile(
+        base,
+        values.model,
+        values.tag,
+        values.thinking ?? false,
+        Number(values.temperature),
+      );
+    } else if (command === MODEL_VERIFIER_COMMANDS.SCREEN) {
+      if (
+        values.out !== undefined ||
+        values.ollama !== undefined ||
+        values['allow-remote-ollama'] !== undefined
+      )
+        throw usage();
+      output = await screen(values);
+    } else if (command === MODEL_VERIFIER_COMMANDS.VERIFY)
       output = await verify(values);
     else if (command === MODEL_VERIFIER_COMMANDS.CHECK)
       output = await check(file);
