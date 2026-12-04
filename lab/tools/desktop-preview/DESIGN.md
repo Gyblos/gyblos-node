@@ -47,7 +47,7 @@ in the same change. Agents load this through the
 [`gyblos-desktop-ui` skill](../../../.agents/skills/gyblos-desktop-ui/SKILL.md).
 
 This table governs the mockup. The preview and desktop share the shipped `Notice` component. `CodeBlock`, `DetailSummary`, `Tag`,
-`statusTone`, `FilterChips`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
+`statusTone`, `FilterChips`, `SegmentedControl`, `PreviewModeSwitch`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
 `Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
@@ -66,6 +66,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Chat model menu funds action      | compact footer actions in the model picker; the composer tab owns the balance                                                                                                                      | duplicated balance rows in pickers                     |
 | Pick one value from a list        | `Dropdown` + `MenuItem role="menuitemradio"`                                                                                                                                                       | native `<select>`                                      |
 | Pick among 2-5 visible options    | `FilterChips` (counts) or `ChoiceCard` (`./UI`)                                                                                                                                                    | ad-hoc pill rows                                       |
+| Switch the shell between modes    | `SegmentedControl` (`PreviewModeSwitch` in the top bar)                                                                                                                                            | one-off toggle groups, tabs                            |
 | Turn a global setting on or off   | `Switch` in a settings row                                                                                                                                                                         | checkbox or custom toggle                              |
 | Text field, label, help, error    | `FormField` + `FormInput` (`./Form`)                                                                                                                                                               | bare `<input>` and `<label>`                           |
 | Add funds dialog                  | `PreviewFundsDialog` with a `FUNDS_HOST`, opened by `openPreviewFunds(host)`; faucet on Testnet only                                                                                               | per-view Add funds modals                              |
@@ -98,6 +99,57 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - `SegmentedBar`: one bar split by source with a text legend (the legend carries
   the values for assistive technology).
 - `FilterChips`: single-choice filter with counts; one Tab stop, arrow keys move.
+- `SegmentedControl`: one-of-N mode or view switch in a single track; one
+  Tab stop, arrow keys move, and further segments join without layout changes.
+  Segments may carry a monochrome phosphor icon, and `iconOnly` hides the
+  visible label: the name then surfaces through the shared anchored tooltip
+  on hover and focus while `aria-label` keeps the segment readable.
+  `PreviewModeSwitch` uses it icon-only for the Solo/Crew shell modes (person
+  glyph for Solo, group glyph for Crew) in the top bar's leading cluster,
+  immediately after the sidebar toggle and navigation arrows. Both the mode
+  switch and the network switch use the app's standard control radius with
+  nested segment corners, sharing border, height and fill language. The
+  selected segment reads unmistakably as a bordered raised card in the app's
+  selected-button fill; unselected segments stay flat with muted icons.
+
+The shell has exactly two modes. Solo holds chat, models, connections, usage
+and payments; Crew is a three-destination sharing surface plus the global
+Settings, and the conversation panel is hidden. Crew's rail destinations are
+Sharing, Keys and Usage. Sharing owns the endpoint alone: exposure state,
+start and stop, the public URL, and a one-line key summary that links into
+Keys. Keys is the single actionable inventory — one table ordered by holder
+kind (person, team, agents or backend, each with its own glyph), every row
+carrying the masked key with copy, state, first-class spending limit with
+usage demoted, last use, and the actions at point of need: adjust the limit,
+hand off the credentials, revoke. Create is the screen's one primary action;
+the empty state owns it instead when no keys exist. Revoke confirms with the
+shared destructive dialog that states consequences, and revoked keys stay
+listed as dimmed history because their consumption stays recorded in the
+ledger. Handoff pairs the key with the public URL while sharing is on and
+honestly redirects to Sharing when it is off. Usage holds privacy-honest
+aggregates only, each metric labeled with its scope and measurement window,
+distinguishing no history yet from no live signal. Key lifecycle copy never
+claims the owner can see prompts or responses: the owner sees request counts
+and spending per key, nothing more. Adjusting a limit runs the preview-only
+`update-limit` action, a proposed product capability the synthetic host
+mutates in memory. Ledger key records keep their exact wire shape; the holder
+kind and usage aggregates are owner-assigned fixture metadata joined by key
+id.
+
+Without the conversation panel the rail's bare icons are unreadable, so Crew's
+navigation is a labeled rail with real presence: wider than Solo's icon strip,
+it groups its destinations under small muted section captions (Share, Review)
+and composes each row as a flat icon plus destination name with generous
+vertical rhythm — the label carries the row, so the expanded rail keeps icons
+free of tile chrome; bordered icon tiles belong to icon-only rails, where they
+are what gives bare icons presence — matching the visual weight Solo's rail
+and panel carry, with
+Settings pinned to the bottom. Since Crew has no panel width to reclaim, the
+sidebar toggle hides the entire rail instead and the content takes the full
+width; Solo keeps the icon rail and its collapse behavior.
+Crew screen notices follow the calm-notice discipline: supporting availability
+facts are small dotted lines, not stat values or emphasis boxes.
+
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,

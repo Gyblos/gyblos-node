@@ -52,18 +52,21 @@ function object(input: unknown): Record<string, unknown> {
 async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
-  const window: Record<string, unknown> = { setTimeout, clearTimeout };
+  const window: Record<string, unknown> = {
+    setTimeout,
+    clearTimeout,
+    setInterval: () => {
+      observations.push(true);
+      return 0;
+    },
+    clearInterval: () => undefined,
+  };
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
       title: '',
       documentElement: { dataset: {} },
       querySelectorAll: () => [],
-    },
-    MutationObserver: class {
-      observe() {
-        observations.push(true);
-      }
     },
     location: { search },
     crypto: webcrypto,
@@ -122,6 +125,27 @@ void test('preview exposes bounded synthetic API key metadata without a credenti
   assert.doesNotMatch(
     JSON.stringify(result),
     /PREVIEW_ONLY_NOT_A_VALID_API_KEY/,
+  );
+});
+void test('preview crew mode names keys after their holders within the same contract', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const result = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', { action: 'status' }),
+  );
+  assert.equal(result.error, null);
+  assert.equal(result.snapshot?.keys.length, 6);
+  assert.match(result.snapshot?.keys[0]?.name ?? '', /Ana/);
+  const names = (result.snapshot?.keys ?? []).map((key) => key.name).join(' ');
+  assert.match(names, /Design team/);
+  assert.match(names, /Coding agents/);
+  assert.match(names, /Staging backend/);
+  assert.equal(
+    result.snapshot?.keys.every(
+      (key) =>
+        BigInt(key.spentAtomic) ===
+        BigInt(key.settledAtomic) + BigInt(key.approvedAtomic),
+    ),
+    true,
   );
 });
 void test('the optional chat budget excludes API keys and preserves individual limits', async () => {
@@ -310,6 +334,65 @@ void test('preview closing Chat spending permission retains the observed payment
   assert.deepEqual(after.summary.records, before.summary.records);
   assert.equal(after.summary.sessionId, before.summary.sessionId);
   assert.equal(after.summary.limitAtomic, before.summary.limitAtomic);
+});
+void test('preview rejects a key limit below spent and reserved without corrupting the ledger', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const read = async () =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.COPY_URL,
+      }),
+    );
+  const initial = await read();
+  const target = initial.snapshot?.keys.find(
+    (key) =>
+      !key.revoked && BigInt(key.spentAtomic) + BigInt(key.reservedAtomic) > 0n,
+  );
+  assert.ok(target);
+  const result = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', {
+      action: 'update-limit',
+      id: target.id,
+      limitAtomic: '0',
+    }),
+  );
+  assert.ok(result.error);
+  const after = await read();
+  assert.equal(after.error, null);
+  assert.equal(
+    after.snapshot?.keys.find((key) => key.id === target.id)?.limitAtomic,
+    target.limitAtomic,
+  );
+});
+void test('preview rejects key creation beyond the wire cap without corrupting the ledger', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const read = async () =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.COPY_URL,
+      }),
+    );
+  const initial = await read();
+  const count = initial.snapshot?.keys.length ?? 0;
+  for (let index = count; index < 32; index += 1)
+    await call('desktopUsdcApiKeys', 'run', {
+      action: USDC_API_ACTION.CREATE,
+      name: 'Cap probe',
+      limitAtomic: '1000000',
+    });
+  const atCap = await read();
+  assert.equal(atCap.snapshot?.keys.length, 32);
+  const rejected = parseUsdcApiState(
+    await call('desktopUsdcApiKeys', 'run', {
+      action: USDC_API_ACTION.CREATE,
+      name: 'One too many',
+      limitAtomic: '1000000',
+    }),
+  );
+  assert.ok(rejected.error);
+  const after = await read();
+  assert.equal(after.error, null);
+  assert.equal(after.snapshot?.keys.length, 32);
 });
 void test('preview copies the requested PayPal URL instead of its sample key', async () => {
   const call = await fixture();

@@ -82,15 +82,29 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const statusBar = replaceEach(footer, [
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { Crew } from './ui/Crew';\nimport { PREVIEW_MODE, PreviewChatDetails, PreviewStatusBar, usePreviewMode } from './ui/PreviewKit';\n",
       ],
     ]);
     const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
-    return replaceOnce(
+    const crewed = replaceOnce(
       replaceOnce(
         funded,
+        '{view === UI_VIEW.TOOLS && <Applications />}',
+        '{view === UI_VIEW.TOOLS && (previewMode === PREVIEW_MODE.CREW ? <Crew /> : <Applications />)}',
+      ),
+      '}, [view, paymentMethod, chatBusy]);',
+      '}, [view, paymentMethod, chatBusy, previewMode]);',
+    );
+    const framed = replaceOnce(
+      crewed,
+      '      style={frameStyle}\n',
+      '      style={frameStyle}\n      data-mode={previewMode}\n',
+    );
+    return replaceOnce(
+      replaceOnce(
+        framed,
         '  const navigation = MAIN_NAV;\n',
-        '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
+        '  const previewMode = usePreviewMode();\n  const navigation = previewMode === PREVIEW_MODE.CREW ? MAIN_NAV.filter((item) => item.name === UI_VIEW.TOOLS) : MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
       ),
       'const [light, setLight] = useState(prefersLightTheme)',
       "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
@@ -100,7 +114,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Key, Pulse } from '@phosphor-icons/react';\nimport { CREW_SECTION, type CrewSection } from '../../../../lab/tools/desktop-preview/constants';\nimport { Fragment, type ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
@@ -111,7 +125,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/WindowTitlebar.tsx`)
     return replaceEach(
       replaceOnce(
-        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, usePreviewConversationTitle, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
+        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, PreviewModeSwitch, useCrewSection, usePreviewConversationTitle, usePreviewMode, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { CREW_SECTION, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
           source +
           readFileSync(
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
@@ -185,12 +199,24 @@ export function reviewBrand(desktop: string): Plugin {
           from === `${moduleId(desktop)}/src/desktop-app.tsx`)
       )
         return `${desktop}/src/ui/PreviewKit.tsx`;
+      if (
+        (source === './Crew' &&
+          from.startsWith(`${moduleId(desktop)}/src/ui/`)) ||
+        (source === './ui/Crew' &&
+          from === `${moduleId(desktop)}/src/desktop-app.tsx`)
+      )
+        return `${desktop}/src/ui/Crew.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
       return null;
     },
     load(id) {
+      if (moduleId(id) === `${moduleId(desktop)}/src/ui/Crew.tsx`)
+        return readFileSync(
+          new URL('./views/Crew.tsx.preview', import.meta.url),
+          'utf8',
+        );
       if (moduleId(id) !== `${moduleId(desktop)}/src/ui/PreviewKit.tsx`)
         return null;
       return readFileSync(

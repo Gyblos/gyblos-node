@@ -29,11 +29,10 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { agentCodeLanguage, AmountEditor, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
+import { agentCodeLanguage, AmountEditor, CodeBlock, DetailSummary, Tag, TONE, type Tone } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
-
 type Controller = ReturnType<typeof useUsdcApiKeys>;
 function keyLimit(value: string, scope: BuyerKeyScope) {
   try {
@@ -49,7 +48,7 @@ const KEY_PRESETS = [
   { value: '0.1', label: '0.1' },
   { value: '1', label: '1' },
 ];
-function NewKey({
+export function NewKey({
   create,
   disabled,
   scope,
@@ -109,6 +108,66 @@ function NewKey({
     </section>
   );
 }
+export function EditKeyLimit({
+  currentAtomic,
+  disabled,
+  floorAtomic,
+  save,
+  scope,
+}: {
+  scope: BuyerKeyScope;
+  currentAtomic: string;
+  floorAtomic: string;
+  save: (limit: string) => void;
+  disabled: boolean;
+}) {
+  const [limit, setLimit] = useState<string>(
+    amount(currentAtomic, scope).split(' ')[0] ?? '0',
+  );
+  const atomic = keyLimit(limit, scope);
+  const belowFloor = atomic !== null && BigInt(atomic) < BigInt(floorAtomic);
+  const valid = atomic !== null && !belowFloor;
+  return (
+    <div className="ui-form ui-form--limited">
+      <AmountEditor
+        id="usdc-key-edit-limit"
+        label="New limit for this key"
+        unit={x402Asset(scope)}
+        value={limit}
+        onChange={setLimit}
+        disabled={disabled}
+        presets={KEY_PRESETS}
+        parse={(value) => {
+          const parsed = keyLimit(value, scope);
+          return parsed === null ? null : BigInt(parsed);
+        }}
+        format={(value) => amount(String(value), scope).split(' ')[0] ?? ''}
+        step={BigInt(keyLimit('0.01', scope) ?? '1')}
+        error={
+          atomic === null
+            ? 'Enter an amount with up to 6 decimals.'
+            : belowFloor
+              ? 'The limit cannot go below what this key has already spent or reserved (' +
+                amount(floorAtomic, scope) +
+                ').'
+              : ''
+        }
+        help="Total for this key, inside your spending limit. Usage already spent or reserved stays counted."
+      />
+      <FormActions align="start">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={disabled || !valid}
+          onClick={() => {
+            if (valid && atomic !== null) save(atomic);
+          }}
+        >
+          Save limit
+        </Button>
+      </FormActions>
+    </div>
+  );
+}
 function UsdcKeyContext({
   onPayments,
   scope,
@@ -129,8 +188,7 @@ function UsdcKeyContext({
       <section className="ui-context-section">
         <h3>Access</h3>
         <p className="ui-help-text">
-          This computer · Keep Gyblos open. The key permission and consumption
-          survive a restart.
+          This computer · Keep Gyblos open. The key permission and consumption survive a restart.
         </p>
       </section>
     </>

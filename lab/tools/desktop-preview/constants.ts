@@ -13,7 +13,24 @@ export const PREVIEW_QUERY = {
   NETWORK_MAINNET: 'mainnet',
   TESTNET: 'testnet',
   TESTNET_HIDDEN: 'hidden',
+  MODE: 'mode',
+  SECTION: 'section',
 } as const;
+export const PREVIEW_USDC_ACTION = {
+  UPDATE_LIMIT: 'update-limit',
+} as const;
+
+export const PREVIEW_MODE = {
+  SOLO: 'solo',
+  CREW: 'crew',
+} as const;
+export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
+export const CREW_SECTION = {
+  SHARING: 'sharing',
+  KEYS: 'keys',
+  ACTIVITY: 'activity',
+} as const;
+export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
 
 export const PREVIEW_FUNDING = {
   READY: 'ready',
@@ -58,6 +75,28 @@ export const PREVIEW = {
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
+  remoteStartMs: 2500,
+  remotePollMs: 500,
+  remoteUrl: 'https://example-tunnel.invalid/v1',
+  remoteInFlight: 2,
+  routePollMs: 200,
+  routePollCalls: 5,
+  routePollTimeoutMs: 10000,
+} as const;
+
+export const PREVIEW_REMOTE = {
+  OFF: 'off',
+  STARTING: 'starting',
+  ONLINE: 'online',
+  ERROR: 'error',
+  BINARY_MISSING: 'binary-missing',
+} as const;
+export const PREVIEW_REMOTE_ACTION = {
+  STATUS: 'status',
+  ENABLE: 'enable',
+  DISABLE: 'disable',
+  RETRY: 'retry',
+  COPY_URL: 'copy-url',
 } as const;
 
 export const PREVIEW_FAILURE = {

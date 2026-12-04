@@ -4,38 +4,76 @@ const RAIL = [
   { view: UI_VIEW.CONNECT, label: 'Connections', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Usage & payments', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
 ] as const;
+const CREW_RAIL = [
+  { section: CREW_SECTION.SHARING, label: 'Sharing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
+  { section: CREW_SECTION.KEYS, label: 'Keys', icon: <Key size={16} /> },
+  { section: CREW_SECTION.ACTIVITY, label: 'Usage', icon: <Pulse size={16} /> },
+] as const;
+
 
 export function BuyerSidebar(props: Props) {
+  const mode = usePreviewMode();
+  const crew = mode === PREVIEW_MODE.CREW;
   const current = props.view === UI_VIEW.ACTIVITY ? UI_VIEW.PAYMENTS : props.view;
-  const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) => (
-    <IconButton
-      key={view}
-      className="preview-rail-item"
-      label={label}
-      title={shortcut && previewCompact() ? label + ' ' + previewShortcut(shortcut).label : undefined}
-      aria-keyshortcuts={shortcut && previewCompact() ? previewShortcut(shortcut).aria : undefined}
-      aria-current={current === view ? 'page' : undefined}
-      onClick={() => props.navigate(view)}
-    >
-      {icon}
-    </IconButton>
-  );
+  const items = crew ? CREW_RAIL : RAIL;
+  const crewSection = useCrewSection();
+  const labeled = crew;
+  const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT], section?: CrewSection) =>
+    labeled ? (
+      <button
+        key={label}
+        type="button"
+        className="preview-rail-item preview-rail-labeled"
+        aria-current={current === view && (section === undefined || crewSection === section) ? 'page' : undefined}
+        onClick={() => {
+          if (section) setCrewSection(section);
+          props.navigate(view);
+        }}
+      >
+        <span className="preview-rail-icon" aria-hidden="true">{icon}</span>
+        <span className="preview-rail-label">{label}</span>
+      </button>
+    ) : (
+      <IconButton
+        key={view}
+        className="preview-rail-item"
+        label={label}
+        title={shortcut && previewCompact() ? label + ' ' + previewShortcut(shortcut).label : undefined}
+        aria-keyshortcuts={shortcut && previewCompact() ? previewShortcut(shortcut).aria : undefined}
+        aria-current={current === view ? 'page' : undefined}
+        onClick={() => props.navigate(view)}
+      >
+        {icon}
+      </IconButton>
+    );
   return (
-    <aside id="app-sidebar" className="sidebar buyer-sidebar">
+    <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
       <nav aria-label="Main navigation" className="preview-rail">
-        {RAIL.map((item) => rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined))}
+        {crew && <h2 className="preview-rail-caption">Share</h2>}
+        {items.map((item, index) =>
+          crew ? (
+            <Fragment key={item.label}>
+              {index === 1 && <h2 className="preview-rail-caption">Review</h2>}
+              {rail(UI_VIEW.TOOLS, item.label, item.icon, undefined, (item as { section: CrewSection }).section)}
+            </Fragment>
+          ) : (
+            rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined)
+          ),
+        )}
         <span className="preview-rail-spacer" />
         {rail(UI_VIEW.SETTINGS, 'Settings', <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />)}
       </nav>
-      <PreviewConversationPanel
-        chat={props.chat}
-        view={props.view}
-        collapsed={props.collapsed}
-        loading={props.storageState === CHAT_STORAGE_STATE.LOADING}
-        onNewChat={props.onNewChat}
-        onOpenChat={props.onOpenChat}
-        onConnect={() => props.navigate(UI_VIEW.CONNECT)}
-      />
+      {!crew && (
+        <PreviewConversationPanel
+          chat={props.chat}
+          view={props.view}
+          collapsed={props.collapsed}
+          loading={props.storageState === CHAT_STORAGE_STATE.LOADING}
+          onNewChat={props.onNewChat}
+          onOpenChat={props.onOpenChat}
+          onConnect={() => props.navigate(UI_VIEW.CONNECT)}
+        />
+      )}
     </aside>
   );
 }
