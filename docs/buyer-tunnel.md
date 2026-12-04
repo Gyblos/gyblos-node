@@ -44,8 +44,10 @@ releases the reservation when the last holder exits.
 
 After abrupt CLI loss or an unconfirmed connector stop, status can report
 `TUNNEL_STATE_UNAVAILABLE`. Disable the published route and confirm that the
-connector has exited before restarting. The Windows crash limitation is
-described below.
+connector has exited before restarting. A stop request targets the current
+supervisor. If a replacement stops before becoming ready, its stop command can
+succeed while status still reports the previous uncertainty. The Windows crash
+limitation is described below.
 
 Foreground notices are best effort. A blocked output consumer can miss a notice.
 Use a second terminal for `tunnel status` or `tunnel stop`. Heartbeat and normal

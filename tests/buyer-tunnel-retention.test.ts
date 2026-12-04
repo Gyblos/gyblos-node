@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +43,9 @@ void test(
   'a managed connector retains the gateway port across abrupt POSIX supervisor loss until it exits',
   { skip: process.platform === 'win32', timeout: 20000 },
   async (t) => {
-    const home = await mkdtemp(join(tmpdir(), 'gyblos-retention-'));
+    const home = await mkdtemp(
+      join(await realpath(tmpdir()), 'gyblos-retention-'),
+    );
     t.after(() => rm(home, { recursive: true, force: true }));
     const upstream = await syntheticBuyer();
     t.after(() => upstream.close());
@@ -137,7 +139,9 @@ void test(
 );
 
 void test('unconfirmed connector cleanup leaves a private snapshot so status remains indeterminate', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-cleanup-'));
+  const home = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyblos-tunnel-cleanup-'),
+  );
   t.after(() => rm(home, { recursive: true, force: true }));
   const upstream = await syntheticBuyer();
   t.after(() => upstream.close());
@@ -148,7 +152,27 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
   const layout = buyerTunnelLayout(environment);
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
-  await assert.rejects(promisify(execFile)(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('./support/buyer-tunnel-retention.ts', import.meta.url)), 'unconfirmed', '0', String(upstream.port)], { encoding: 'utf8', env: { ...process.env, ...environment }, timeout: 10000 }), { code: 1, stderr: /TUNNEL_CONNECTOR_EXITED/ });
+  await assert.rejects(
+    promisify(execFile)(
+      process.execPath,
+      [
+        '--import',
+        import.meta.resolve('tsx'),
+        fileURLToPath(
+          new URL('./support/buyer-tunnel-retention.ts', import.meta.url),
+        ),
+        'unconfirmed',
+        '0',
+        String(upstream.port),
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, ...environment },
+        timeout: 10000,
+      },
+    ),
+    { code: 1, stderr: /TUNNEL_CONNECTOR_EXITED/ },
+  );
   const unresolved = await readFile(layout.state, 'utf8');
   const entry = fileURLToPath(
     new URL('../apps/node/src/bin.ts', import.meta.url),
@@ -215,7 +239,11 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
   );
   try {
     await Promise.race([launched.promise, restarting]);
-    for (let sample = 0; (await readFile(layout.state, 'utf8')) === unresolved; sample++) {
+    for (
+      let sample = 0;
+      (await readFile(layout.state, 'utf8')) === unresolved;
+      sample++
+    ) {
       assert.ok(sample < 100, 'replacement has not published its instance');
       await delay(25);
     }

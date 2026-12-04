@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import { superviseTunnel, tunnelCode } from '@gyblos/buyer/gateway-tunnel';
-import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
 import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
+import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
 import { launchConnector } from '@gyblos/node-app/buyer-tunnel-worker';
 import { isMain } from '@gyblos/runtime/process';
 
@@ -49,7 +49,11 @@ async function main() {
         );
       },
     );
-  } else if ((action === 'supervise' || action === 'unconfirmed') && port && upstream) {
+  } else if (
+    (action === 'supervise' || action === 'unconfirmed') &&
+    port &&
+    upstream
+  ) {
     await superviseTunnel(
       {
         publicUrl: 'https://example.invalid',
@@ -61,10 +65,14 @@ async function main() {
         out: () => process.send?.('ready'),
         err: () => {},
       },
-      action === 'supervise' ? launchConnector : () => ({
-        exited: Promise.resolve(TUNNEL_CODES.EXIT),
-        async stop() { throw new Error('synthetic cleanup failure'); },
-      }),
+      action === 'supervise'
+        ? launchConnector
+        : () => ({
+            exited: Promise.resolve(TUNNEL_CODES.EXIT),
+            async stop() {
+              throw new Error('synthetic cleanup failure');
+            },
+          }),
     ).catch((error: unknown) => {
       process.stderr.write(tunnelCode(error));
       process.exitCode = 1;
