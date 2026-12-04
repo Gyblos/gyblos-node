@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
 import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
-import { readTunnelState } from '@gyblos/buyer/gateway-tunnel-state';
+import { readTunnelState, stopTunnel } from '@gyblos/buyer/gateway-tunnel-state';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 
-import { syntheticBuyer } from './support/buyer-gateway-upstream';
+import { gatewayLatch, syntheticBuyer } from './support/buyer-gateway-upstream';
 
 async function bindAndRelease(port: number) {
   const server = createServer();
@@ -204,6 +204,27 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
     ),
     /TUNNEL_ACQUISITION_FAILED/,
   );
+  assert.equal(await readFile(layout.state, 'utf8'), unresolved);
+  const launched = gatewayLatch<void>();
+  const workerExit = gatewayLatch<typeof TUNNEL_CODES.ACQUIRE>();
+  const restarting = superviseTunnel(
+    { port: 0, upstreamPort: upstream.port, publicUrl: 'https://retry.invalid' },
+    { environment, out: () => {}, err: () => {} },
+    () => {
+      launched.resolve();
+      return {
+        exited: workerExit.promise,
+        async stop() { workerExit.resolve(TUNNEL_CODES.ACQUIRE); },
+      };
+    },
+  );
+  try {
+    await Promise.race([launched.promise, restarting]);
+    await Promise.all([stopTunnel(layout), restarting]);
+  } finally {
+    workerExit.resolve(TUNNEL_CODES.ACQUIRE);
+    await restarting.catch(() => {});
+  }
   assert.equal(await readFile(layout.state, 'utf8'), unresolved);
   await assert.rejects(readTunnelState(layout), /TUNNEL_STATE_UNAVAILABLE/);
 });
