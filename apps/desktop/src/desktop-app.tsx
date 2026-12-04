@@ -5,7 +5,7 @@ import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
-import { PAYMENT_METHOD, WINDOW_CHROME, type PaymentMethod } from './constants';
+import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
@@ -140,9 +140,6 @@ export function DesktopApp() {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    PAYMENT_METHOD.USDC,
-  );
   const x402 = useX402();
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
@@ -243,7 +240,7 @@ export function DesktopApp() {
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
-  }, [view, paymentMethod, chatBusy]);
+  }, [view, chatBusy]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), DEMO_ACCOUNT.TOAST_MS);
@@ -252,7 +249,7 @@ export function DesktopApp() {
   const autoAttempt = useRef(0);
   useEffect(() => {
     autoAttempt.current++;
-  }, [x402.state.policy?.policyId, view, paymentMethod]);
+  }, [x402.state.policy?.policyId, view]);
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -353,22 +350,7 @@ export function DesktopApp() {
     return result.status;
   }
   function paymentSelector() {
-    return (
-      <ChatPaymentSelector
-        value={paymentMethod}
-        locked={chatBusy}
-        onChange={changePaymentMethod}
-        onManage={() => navigate(UI_VIEW.PAYMENTS)}
-      />
-    );
-  }
-  function changePaymentMethod(next: PaymentMethod) {
-    if (next !== paymentMethod && chatBusy) {
-      setToast('Finish the current response before switching payment methods.');
-      return false;
-    }
-    setPaymentMethod(next);
-    return true;
+    return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
   return (
     <div
@@ -433,7 +415,6 @@ export function DesktopApp() {
               storageState={conversationStorage}
               active={view === UI_VIEW.CHAT}
               showToolbar={false}
-              paymentMethod={paymentMethod}
               paymentControl={paymentSelector()}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
@@ -474,14 +455,13 @@ export function DesktopApp() {
               }
             />
           )}
-          {view === UI_VIEW.CONNECT &&
-            paymentMethod === PAYMENT_METHOD.USDC && (
-              <UsdcApiKeys
-                contextOpen={contextOpen}
-                onCloseContext={() => setContextOpen(false)}
-                onPayments={() => navigate(UI_VIEW.PAYMENTS)}
-              />
-            )}
+          {view === UI_VIEW.CONNECT && (
+            <UsdcApiKeys
+              contextOpen={contextOpen}
+              onCloseContext={() => setContextOpen(false)}
+              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+            />
+          )}
           {view === UI_VIEW.TOOLS && <Applications />}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
@@ -503,7 +483,6 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
-              onPaymentMethod={changePaymentMethod}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
