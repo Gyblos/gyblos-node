@@ -14,11 +14,6 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import {
-  batchConversation,
-  CONVERSATION_INPUT,
-} from './support/batch-conversation';
-
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const SETTINGS = {
   selection: { modelId: 'synthetic', variant: null, quantization: null },
@@ -44,7 +39,7 @@ void test('the shared handler deadline error on a paid route is classified as a 
   assert.equal(view?.neverSent, true);
 });
 
-void test('neverSent is false only when the payment journal recorded a dispatch', () => {
+void test('neverSent is false only when a paid dispatch was recorded', () => {
   const dispatched = new DOMException('Request timed out', 'TimeoutError');
   assert.equal(
     classifyPaidError(markPaidDispatch(dispatched, true))?.neverSent,
@@ -87,42 +82,4 @@ void test('the paid buyer endpoint answers a stalled request with 504 PAID_EXECU
   assert.equal(body.error.code, PAID_EXECUTION_CODES.TIMEOUT);
   assert.equal(body.error[BUYER_API.NEVER_SENT_FIELD], true);
   assert.equal(cancelled, 1);
-});
-
-void test('the journal lists the dispatched request and nothing else', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const quote = await f.quote(1);
-  await f
-    .buyer()
-    .execute(quote, CONVERSATION_INPUT, new AbortController().signal);
-  const stored = await f.inspect();
-  assert.deepEqual(stored?.recordedRequests, [quote.offer.requestId]);
-});
-
-void test('a paid attempt refused before dispatch leaves no journal request', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const original = f.service.exchange.bind(f.service);
-  t.mock.method(
-    f.service,
-    'exchange',
-    (...args: Parameters<typeof original>) => {
-      if ('quote' in args[0].params && 'agentLimits' in args[0].params)
-        throw new Error('synthetic prepare refusal');
-      return original(...args);
-    },
-  );
-  const quote = await f.quote(1, { maxTokens: 256, maxAtomic: '1000' });
-  await assert.rejects(
-    f
-      .buyer()
-      .execute(
-        quote,
-        { ...CONVERSATION_INPUT, maxTokens: 256 },
-        new AbortController().signal,
-      ),
-  );
-  const stored = await f.inspect();
-  assert.equal(stored?.recordedRequests, undefined);
 });

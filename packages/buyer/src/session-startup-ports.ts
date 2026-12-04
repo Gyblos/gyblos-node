@@ -185,7 +185,12 @@ async function executePaidSession(
     string | undefined
   >());
   state.selections.set(id, { ...winner, permission, progress });
-  if (sending) state.sending.set(id, sending);
+  let dispatched = false;
+  if (sending)
+    state.sending.set(id, () => {
+      dispatched = true;
+      sending();
+    });
   let result: Awaited<ReturnType<typeof manager.execute>>;
   try {
     result = await scope.run(openingIntent, () =>
@@ -201,7 +206,7 @@ async function executePaidSession(
       ),
     );
   } catch (error) {
-    throw markPaidDispatch(error, await manager.dispatched(id));
+    throw markPaidDispatch(error, dispatched);
   } finally {
     state.selections.delete(id);
     state.sending.delete(id);
