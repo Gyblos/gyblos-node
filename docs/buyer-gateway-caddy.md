@@ -55,8 +55,26 @@ Replace `gateway.example.com` with the DNS hostname. Use the global options on a
 dedicated Caddy instance; integrating them into a shared instance changes
 logging and header timeouts for its other sites.
 
+For the packaged Linux Caddy service, add this service drop-in with
+`systemctl edit caddy`. Systemd creates a directory owned by the Caddy service
+account at each start and restricts access to that account. The Unix socket
+keeps configuration changes out of reach of the other local service accounts.
+
+```ini
+[Service]
+RuntimeDirectory=caddy-admin
+RuntimeDirectoryMode=0700
+```
+
+Apply the unit change with `systemctl daemon-reload`. Restart Caddy after
+installing the Caddyfile and before sharing any keys. For subsequent changes,
+run
+`caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//run/caddy-admin/admin.sock`
+as the Caddy service account.
+
 ```text
 {
+	admin unix//run/caddy-admin/admin.sock
 	log default {
 		exclude http.log http.handlers.reverse_proxy
 	}
