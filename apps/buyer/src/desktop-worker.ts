@@ -3,6 +3,7 @@ import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import { runGatewaySidecar } from '@gyblos/buyer/gateway-sidecar';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
 import {
@@ -14,6 +15,7 @@ import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
   buyerAtomic,
+  GATEWAY_SIDECAR,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -44,6 +46,10 @@ export async function startBuyerWorker() {
     } finally {
       process.exit(success ? 0 : 1);
     }
+  }
+  if (process.argv[2] === GATEWAY_SIDECAR.MODE) {
+    await runGatewaySidecar(port, process.env, (code) => process.exit(code));
+    return;
   }
   const payer = memoryBuyerPayer(process.env);
   await runBuyerSidecar(

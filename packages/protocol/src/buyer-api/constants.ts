@@ -46,7 +46,6 @@ export const BUYER_SIDECAR = {
   STOP: 'buyer-stop',
 } as const;
 
-// Desktop supervision of the gateway utility process: the parent port contract, never stdout/argv/env.
 export const GATEWAY_SIDECAR = {
   MODE: 'gateway',
   READY: 'gateway-ready',

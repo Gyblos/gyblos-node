@@ -91,7 +91,8 @@
     "./x402-startup": "./src/x402-startup.ts",
     "./payer-sync": "./src/payer-sync.ts",
     "./update-check": "./src/update-check.ts",
-    "./update-session": "./src/update-session.ts"
+    "./update-session": "./src/update-session.ts",
+    "./gateway-managed": "./src/gateway-managed.ts"
   },
   "scripts": {
     "build": "tsx scripts/build.ts",
