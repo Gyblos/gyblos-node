@@ -175,6 +175,32 @@ void test('saved configuration and crash reconciliation use the lifecycle error 
   assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(managed.starts.length, 2);
 });
+void test('an immediate retry status does not cancel a pending replacement', async () => {
+  const managed = new ManagedDouble();
+  let release = (_value: string | undefined) => {};
+  const read = new Promise<string | undefined>((resolve) => {
+    release = resolve;
+  });
+  const store = {
+    writes: [] as string[],
+    read: () => read,
+    async write() {},
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://first.example.com' });
+  managed.state = GATEWAY_STATES.FAILED;
+  const retry = tunnel.enable({ token: 'synthetic-token-canary' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
+  release('https://saved.example.com');
+  assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(managed.starts.length, 2);
+  assert.deepEqual(managed.starts.at(-1), {
+    publicUrl: 'https://saved.example.com',
+    token: 'synthetic-token-canary',
+  });
+});
+
 void test('a failed replacement becomes the saved retry origin', async () => {
   const managed = new ManagedDouble();
   const store = storeDouble();

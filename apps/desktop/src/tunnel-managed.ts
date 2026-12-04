@@ -44,6 +44,7 @@ export class ManagedTunnel {
   private url: string | null = null;
   private draining = false;
   private connectorReady = false;
+  private starting = false;
   private generation = 0;
   constructor(
     private readonly gateway: ManagedTunnelProcess,
@@ -53,6 +54,7 @@ export class ManagedTunnel {
   private reconcile() {
     if (
       this.gateway.status().state === GATEWAY_STATES.FAILED &&
+      !this.starting &&
       (this.state === REMOTE_ACCESS_STATE.STARTING ||
         this.state === REMOTE_ACCESS_STATE.ONLINE)
     ) {
@@ -91,6 +93,7 @@ export class ManagedTunnel {
     this.url = null;
     this.connectorReady = false;
     this.draining = false;
+    this.starting = true;
     try {
       const publicUrl = input.publicUrl ?? (await this.store.read());
       if (!publicUrl) throw new Error('Missing remote access configuration');
@@ -112,6 +115,8 @@ export class ManagedTunnel {
         failureCode(error) === GATEWAY_TUNNEL_SIDECAR.ACQUISITION_ERROR
           ? REMOTE_ACCESS_STATE.BINARY_MISSING
           : REMOTE_ACCESS_STATE.ERROR;
+    } finally {
+      this.starting = false;
     }
     return this.status();
   }
