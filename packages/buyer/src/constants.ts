@@ -20,6 +20,7 @@ export const BUYER_COMMANDS = {
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
   GATEWAY: 'gateway',
+  TUNNEL: 'tunnel',
   KEYS: 'keys',
 } as const;
 export const CHAT_COMMANDS = {

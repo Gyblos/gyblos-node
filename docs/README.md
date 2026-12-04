@@ -108,3 +108,6 @@ is [apps/docs](../apps/docs/README.md).
 
 - [lab/README.md](../lab/README.md): lab devnet checks, the local facilitator,
   synthetic acceptance runs and published evidence.
+
+The [named tunnel runbook](buyer-tunnel.md) covers operator setup, health and
+shutdown.

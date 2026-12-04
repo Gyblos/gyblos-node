@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+import { superviseTunnel } from '@gyblos/node-app/buyer-tunnel-cli';
+
+import {
+  gatewayLatch,
+  syntheticBuyer,
+  UPSTREAM_MODES,
+} from './support/buyer-gateway-upstream';
+
+const entry = fileURLToPath(
+  new URL('../apps/node/src/bin.ts', import.meta.url),
+);
+const canary = 'synthetic-connector-secret';
+async function command(home: string, args: string[]) {
+  const child = spawn(
+    process.execPath,
+    ['--import', import.meta.resolve('tsx'), entry, 'buyer', 'tunnel', ...args],
+    {
+      env: { ...process.env, GYBLOS_HOME: home },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  let output = '';
+  child.stdout.on('data', (data: Buffer) => {
+    output += data.toString();
+  });
+  child.stderr.on('data', (data: Buffer) => {
+    output += data.toString();
+  });
+  const code = await new Promise<number | null>((resolve, reject) => {
+    child.once('close', resolve);
+    child.once('error', reject);
+  });
+  assert.equal(code, 0, output);
+  return output;
+}
+
+void test('a supervised tunnel reports connector readiness, reuses the token and closes the gateway before the connector', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const environment: NodeJS.ProcessEnv = {
+    GYBLOS_HOME: home,
+    GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary,
+  };
+  const options = {
+    publicUrl: 'https://gateway.example.invalid',
+    port: 0,
+    upstreamPort: upstream.port,
+  };
+  const layout = buyerTunnelLayout(environment);
+  for (let run = 0; run < 2; run++) {
+    const started = gatewayLatch<(ready: boolean) => void>();
+    const stopped = gatewayLatch<boolean>();
+    const lines: string[] = [];
+    let port = 0;
+    const supervisor = superviseTunnel(
+      options,
+      {
+        environment,
+        out: (text) => {
+          lines.push(text);
+        },
+        err: (text) => {
+          lines.push(text);
+        },
+      },
+      (token, _env, ready) => {
+        assert.equal(token, canary);
+        started.resolve(ready);
+        return {
+          exited: stopped.promise,
+          async stop() {
+            await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`));
+            stopped.resolve(true);
+          },
+        };
+      },
+    );
+    const ready = await Promise.race([
+      started.promise,
+      supervisor.then(() => {
+        throw new Error('early exit');
+      }),
+    ]);
+    try {
+      const before = await command(home, ['status', '--json']);
+      assert.equal(JSON.parse(before).ready, false);
+      ready(true);
+      await delay(500);
+      const report: unknown = JSON.parse(
+        await command(home, ['status', '--json']),
+      );
+      assert.ok(
+        report &&
+          typeof report === 'object' &&
+          'port' in report &&
+          typeof report.port === 'number',
+      );
+      port = report.port;
+      assert.ok('ready' in report && report.ready === true);
+      assert.ok(
+        'publicUrl' in report && report.publicUrl === options.publicUrl,
+      );
+      assert.ok(!JSON.stringify(report).includes(canary));
+      assert.ok(!(await readFile(layout.state, 'utf8')).includes(canary));
+      await command(home, ['stop']);
+      await supervisor;
+      assert.deepEqual(JSON.parse(await command(home, ['status', '--json'])), {
+        running: false,
+      });
+      assert.ok(!lines.join('').includes(canary));
+    } finally {
+      stopped.resolve(true);
+      await supervisor.catch(() => {});
+    }
+    delete environment.GYBLOS_CLOUDFLARE_TUNNEL_TOKEN;
+  }
+});
+
+void test('the connector waits for readiness beyond process survival and exits on parent IPC loss', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-ipc-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const worker = fileURLToPath(
+    new URL('./support/buyer-tunnel-worker.ts', import.meta.url),
+  );
+  const child = spawn(
+    process.execPath,
+    ['--import', import.meta.resolve('tsx'), worker, 'worker', home],
+    {
+      env: {
+        ...process.env,
+        GYBLOS_HOME: home,
+        GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary,
+      },
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    },
+  );
+  const start = performance.now();
+  const seen: unknown[] = [];
+  let output = '';
+  child.stdout?.on('data', (bytes: Buffer) => {
+    output += bytes.toString();
+  });
+  child.stderr?.on('data', (bytes: Buffer) => {
+    output += bytes.toString();
+  });
+  child.on('message', (message: unknown) => {
+    seen.push(message);
+  });
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once('exit', resolve);
+    child.once('error', reject);
+  });
+  try {
+    await delay(1600);
+    assert.deepEqual(seen, []);
+    while (
+      !seen.length &&
+      child.exitCode === null &&
+      performance.now() - start < 10000
+    )
+      await delay(50);
+    assert.deepEqual(seen, [{ ready: true }]);
+    const pid = Number(await readFile(join(home, 'connector-pid'), 'utf8'));
+    child.disconnect();
+    assert.equal(await closed, 0);
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    assert.equal(output, '');
+  } finally {
+    if (child.connected) child.disconnect();
+    await closed;
+  }
+});
+
+void test('tunnel status reports the starting supervisor while the gateway verifies its buyer', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-starting-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const upstream = await syntheticBuyer({ mode: UPSTREAM_MODES.SILENT });
+  t.after(() => upstream.close());
+  const output: string[] = [];
+  const environment = {
+    GYBLOS_HOME: home,
+    GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary,
+  };
+  const result = superviseTunnel(
+    {
+      publicUrl: 'https://gateway.example.invalid',
+      port: 0,
+      upstreamPort: upstream.port,
+    },
+    {
+      environment,
+      out: (text) => {
+        output.push(text);
+      },
+      err: (text) => {
+        output.push(text);
+      },
+    },
+  ).catch(() => {});
+  try {
+    while (!upstream.received.length) await delay(10);
+    const state = await command(home, ['status', '--json']);
+    assert.equal(JSON.parse(state).running, true);
+    assert.equal(JSON.parse(state).ready, false);
+  } finally {
+    await result;
+  }
+});

@@ -1566,3 +1566,6 @@ Solana addresses, lowercase hex NodeIds, HTTP(S) RPC URLs and canonical positive
 decimal-string amounts (`"10"`, not `"0010"`). They reject unknown fields.
 Validation errors never echo field values, so an RPC URL with provider
 credentials is never printed.
+
+For a supervised named Cloudflare tunnel, follow the
+[buyer tunnel runbook](buyer-tunnel.md).

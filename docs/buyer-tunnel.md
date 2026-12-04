@@ -1,0 +1,64 @@
+# Named Cloudflare tunnel for a buyer
+
+Start an authenticated buyer first. The tunnel command runs its own loopback
+gateway, so stop any separately managed gateway using the same home before
+starting it. Gyblos downloads a pinned cloudflared release on first use, checks
+the SHA-256 of the executable on subsequent starts, and supervises the connector
+while the command runs. Quick tunnels do not support the streaming clients this
+path serves.
+
+1. In your Cloudflare account, create a remotely managed Cloudflare Tunnel for a
+   domain you control. In its published application routes, point the chosen
+   hostname at the HTTP service `http://127.0.0.1:4034`. Substitute the port
+   supplied to `--port` if you change it. The authenticated buyer listens on
+   4031 by default. A desktop buyer uses 4033. The published route must point to
+   the gateway port. Sending it directly to the buyer bypasses gateway controls.
+2. Provide the connector token once in `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` through
+   a private environment or a hidden shell prompt. Keep the token out of
+   terminal commands, shell history and service arguments. In Bash, use
+   `read -rs -p 'Cloudflare tunnel token: ' GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` and
+   then `export GYBLOS_CLOUDFLARE_TUNNEL_TOKEN`. Paste only the token from the
+   dashboard. On subsequent starts Gyblos uses the private saved copy. Supplying
+   a replacement updates it.
+3. Run `gyblos buyer tunnel start --public-url https://gateway.example.com` in
+   the foreground, substituting the HTTPS origin you configured. Add
+   `--upstream-port 4033` for the desktop buyer. Use
+   `gyblos buyer tunnel status --json` from another terminal. The connector's
+   local readiness probe confirms a connection to Cloudflare. The public URL in
+   status is the operator's configured origin. Check your DNS and published
+   route independently if it cannot reach your gateway.
+4. Recipients use the public origin followed by `/v1` and their own limited
+   buyer API key. The tunnel credential is for running the connector and stays
+   with the operator.
+5. Run `gyblos buyer tunnel stop` from another terminal using the same home, or
+   interrupt the foreground process. The gateway drains before the connector
+   stops. Stopping the tunnel preserves the buyer, delegated keys and saved
+   connector token.
+
+Sharing: requests through this gateway pass through this computer. You can
+technically read their prompts and responses. Tell the people you give a key to.
+
+Gyblos records and displays structural counts, spending per key and flags. It
+never records prompts or responses at the gateway.
+
+Sharing: the tunnel provider ends the encrypted connection before this computer,
+so it can technically see this traffic, including the API keys clients send.
+
+If the connector token leaks, rotate it in Cloudflare and replace it locally.
+Rotate keys used through the affected tunnel. Caddy on your own server lets you
+terminate TLS yourself. The URL appears in explicit operator status. Ordinary
+output omits the token, public URL and raw connector logs.
+
+The private tunnel directory lives under `buyer-gateway/tunnel` in the Gyblos
+home. A running instance owns its status and lock. The stop command addresses
+that instance and never signals an arbitrary saved PID. A missing token, unsafe
+private state, bad artifact checksum, unavailable upstream, occupied gateway
+port or failed connector makes startup fail. Check the upstream with
+`gyblos buyer gateway status` only when inspecting an already running gateway.
+If the connector never becomes ready, check the named tunnel, current token and
+outbound connectivity in the Cloudflare dashboard. A direct Caddy deployment
+removes the tunnel provider from the traffic path.
+
+[Cloudflare run parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
+·
+[Pinned connector release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0)

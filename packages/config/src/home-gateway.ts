@@ -7,6 +7,12 @@ export const BUYER_GATEWAY_PATHS = {
   lock: 'gateway.lock',
   servicePipe: 'buyer-gateway-service-pipe',
   state: 'gateway.json',
+  tunnel: 'tunnel',
+  connector: 'cloudflared',
+  windowsConnector: 'cloudflared.exe',
+  token: 'connector-token',
+  tunnelState: 'status.json',
+  tunnelLock: 'supervisor.lock',
 } as const;
 
 export function buyerGatewayLayout(environment: HomeEnvironment) {
@@ -20,4 +26,25 @@ export function buyerGatewayLayout(environment: HomeEnvironment) {
     lock: join(root, BUYER_GATEWAY_PATHS.lock),
     state: join(root, BUYER_GATEWAY_PATHS.state),
   } as const;
+}
+
+export function buyerTunnelLayout(environment: HomeEnvironment) {
+  const root = join(
+    buyerGatewayLayout(environment).root,
+    BUYER_GATEWAY_PATHS.tunnel,
+  );
+  return {
+    root,
+    executable: join(
+      root,
+      process.platform === 'win32'
+        ? BUYER_GATEWAY_PATHS.windowsConnector
+        : BUYER_GATEWAY_PATHS.connector,
+    ),
+    token: join(root, BUYER_GATEWAY_PATHS.token),
+    state: join(root, BUYER_GATEWAY_PATHS.tunnelState),
+    lock: join(root, BUYER_GATEWAY_PATHS.tunnelLock),
+    staging: join(root, '.download-'),
+    stopRequest: (instance: string) => join(root, `stop-${instance}`),
+  };
 }
