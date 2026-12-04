@@ -132,5 +132,6 @@ void test('the remote access contract keeps its closed types and canonical route
     'utf8',
   );
   assert.doesNotMatch(model, /'\/v1'/, 'no second route literal');
-  assert.match(model, /ROUTES\.agentBase/);
+  assert.match(handlers, /ROUTES\.agentBase/);
+  assert.doesNotMatch(handlers, /'\/v1'/, 'no second route literal');
 });

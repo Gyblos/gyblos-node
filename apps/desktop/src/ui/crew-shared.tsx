@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { ROUTES } from '@gyblos/config';
+
 import {
   isRemoteAccessLive,
   REMOTE_ACCESS_ACTION,
@@ -77,7 +79,7 @@ export function RemoteUrlField({ remote }: { remote: RemoteController }) {
     <CopyField
       label="Public Base URL"
       id="crew-remote-url"
-      value={remote.status?.url ?? ''}
+      value={remote.status?.url ? remote.status.url + ROUTES.agentBase : ''}
       actionLabel="Copy public Base URL"
       disabled={!remote.status?.url}
       onCopy={() => void remote.run(REMOTE_ACCESS_ACTION.COPY_URL)}

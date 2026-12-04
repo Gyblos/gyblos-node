@@ -23,7 +23,7 @@ import {
 } from './paypal-agent-model';
 import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
-import { parseRemoteAccessState, REMOTE_ACCESS } from './remote-access-model';
+import { parseRemoteAccessStatus, REMOTE_ACCESS } from './remote-access-model';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
@@ -77,18 +77,18 @@ contextBridge.exposeInMainWorld('desktopConversations', {
       await ipcRenderer.invoke(CHAT_STORAGE.STATUS_CHANNEL),
     ),
 });
+contextBridge.exposeInMainWorld('desktopRemoteAccess', {
+  run: async (request: unknown) =>
+    parseRemoteAccessStatus(
+      await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
+    ),
+});
 contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
   run: async (request: unknown) =>
     parseUsdcApiState(await ipcRenderer.invoke(USDC_API.CHANNEL, request)),
   reveal: async (request: unknown) =>
     parseUsdcApiSecret(
       await ipcRenderer.invoke(USDC_API.REVEAL_CHANNEL, request),
-    ),
-});
-contextBridge.exposeInMainWorld('desktopRemoteAccess', {
-  run: async (request: unknown) =>
-    parseRemoteAccessState(
-      await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
     ),
 });
 contextBridge.exposeInMainWorld('desktopFunding', {

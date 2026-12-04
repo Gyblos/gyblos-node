@@ -9,6 +9,7 @@ import { gatewayLatch } from './support/buyer-gateway-upstream';
 
 void test('terminal interrupts reach the gateway supervisor before reaching its connector group', () => {
   let detached = false;
+  let stdio: unknown;
   assert.throws(
     () =>
       launchConnector(
@@ -18,12 +19,19 @@ void test('terminal interrupts reach the gateway supervisor before reaching its 
         process.platform === 'win32' ? undefined : 0,
         (_program, _args, options) => {
           detached = options?.detached === true;
+          stdio = options?.stdio;
           throw new Error('synthetic spawn');
         },
       ),
     /synthetic spawn/,
   );
   assert.equal(detached, true);
+  assert.deepEqual(
+    stdio,
+    process.platform === 'win32'
+      ? ['ignore', 'ignore', 'ignore', 'ipc']
+      : ['ignore', 'ignore', 'ignore', 'ipc', 0],
+  );
 });
 
 void test('the stop wait allows the gateway request backstop plus connector cleanup', () => {

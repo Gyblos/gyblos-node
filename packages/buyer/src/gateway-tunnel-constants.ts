@@ -1,4 +1,5 @@
 import { TIMEOUTS } from '@gyblos/config';
+import { GATEWAY_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 import { GATEWAY_REQUEST_BACKSTOP_MS } from './gateway/constants';
 
@@ -6,10 +7,10 @@ export const TUNNEL = {
   version: '2026.12.0',
   provider: 'cloudflare',
   guardianListenerDescriptor: 4,
-  tokenEnvironment: 'GYBLOS_CLOUDFLARE_TUNNEL_TOKEN',
+  tokenEnvironment: GATEWAY_TUNNEL_SIDECAR.TOKEN_ENVIRONMENT,
   maxArtifact: 100_663_296,
   maxState: 16384,
-  maxToken: 8192,
+  maxToken: GATEWAY_TUNNEL_SIDECAR.MAX_TOKEN,
   downloadMs: 90000,
   startupMs: 45000,
   stopMs: GATEWAY_REQUEST_BACKSTOP_MS + TIMEOUTS.stop + TIMEOUTS.stop,
@@ -52,7 +53,7 @@ export const TUNNEL_COMMANDS = {
 } as const;
 export const TUNNEL_CODES = {
   OPTIONS: 'TUNNEL_OPTIONS_INVALID',
-  ACQUIRE: 'TUNNEL_ACQUISITION_FAILED',
+  ACQUIRE: GATEWAY_TUNNEL_SIDECAR.ACQUISITION_ERROR,
   TOKEN: 'TUNNEL_TOKEN_UNAVAILABLE',
   STATE: 'TUNNEL_STATE_UNAVAILABLE',
   READY: 'TUNNEL_NOT_READY',

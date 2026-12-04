@@ -7,7 +7,6 @@
     "./api-key-execution": "./src/api-key-execution.ts",
     "./key-management": "./src/key-management.ts",
     "./desktop-service": "./src/desktop-service.ts",
-    "./gateway-sidecar": "./src/gateway-sidecar.ts",
     "./anthropic-chat": "./src/anthropic-chat.ts",
     "./chat-cli-turn": "./src/chat-cli-turn.ts",
     "./chat-owned": "./src/chat-owned.ts",
@@ -60,7 +59,9 @@
     "./gateway-tunnel-connector": "./src/gateway-tunnel-connector.ts",
     "./gateway-tunnel-artifact": "./src/gateway-tunnel-artifact.ts",
     "./gateway-tunnel-constants": "./src/gateway-tunnel-constants.ts",
-    "./gateway-tunnel-state": "./src/gateway-tunnel-state.ts"
+    "./gateway-tunnel-state": "./src/gateway-tunnel-state.ts",
+    "./gateway-tunnel-launcher": "./src/gateway-tunnel-launcher.ts",
+    "./gateway-tunnel-sidecar": "./src/gateway-tunnel-sidecar.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

@@ -47,13 +47,22 @@ export const BUYER_SIDECAR = {
 } as const;
 
 export const GATEWAY_SIDECAR = {
-  MODE: 'gateway',
   READY: 'gateway-ready',
   STOP: 'gateway-stop',
   ERROR: 'gateway-error',
   MAX_URL: 128,
   MAX_MESSAGE: 256,
   MAX_PORT: 65_535,
+} as const;
+
+export const GATEWAY_TUNNEL_SIDECAR = {
+  MODE: 'gateway-tunnel',
+  CONNECTOR_MODE: 'gateway-tunnel-connector',
+  READY_STATE: 'gateway-tunnel-ready-state',
+  TOKEN_ENVIRONMENT: 'GYBLOS_CLOUDFLARE_TUNNEL_TOKEN',
+  MAX_TOKEN: 8192,
+  TOKEN_PATTERN: /^[A-Za-z0-9+/_=-]+$/,
+  ACQUISITION_ERROR: 'TUNNEL_ACQUISITION_FAILED',
 } as const;
 
 export function isBuyerSessionConfigFailure(

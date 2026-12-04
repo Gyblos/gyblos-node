@@ -3,7 +3,7 @@ import { useState } from 'react';
 import {
   REMOTE_ACCESS_ACTION,
   REMOTE_ACCESS_STATE,
-  type RemoteAccessStateName,
+  type RemoteAccessState,
 } from '../remote-access-model';
 import { BUTTON_VARIANT } from './constants';
 import type { CrewKeysController } from './Crew';
@@ -24,17 +24,16 @@ import { Switch } from './Switch';
 import { Tag } from './Tag';
 import { Button, InlineSpinner, PagePanel } from './UI';
 
-const REMOTE_TAG: Record<RemoteAccessStateName, { label: string; tone: Tone }> =
-  {
-    [REMOTE_ACCESS_STATE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
-    [REMOTE_ACCESS_STATE.STARTING]: { label: 'Starting', tone: TONE.INFO },
-    [REMOTE_ACCESS_STATE.ONLINE]: { label: 'Online', tone: TONE.SUCCESS },
-    [REMOTE_ACCESS_STATE.ERROR]: { label: 'Stopped', tone: TONE.DANGER },
-    [REMOTE_ACCESS_STATE.BINARY_MISSING]: {
-      label: 'Unavailable',
-      tone: TONE.WARNING,
-    },
-  };
+const REMOTE_TAG: Record<RemoteAccessState, { label: string; tone: Tone }> = {
+  [REMOTE_ACCESS_STATE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
+  [REMOTE_ACCESS_STATE.STARTING]: { label: 'Starting', tone: TONE.INFO },
+  [REMOTE_ACCESS_STATE.ONLINE]: { label: 'Online', tone: TONE.SUCCESS },
+  [REMOTE_ACCESS_STATE.ERROR]: { label: 'Stopped', tone: TONE.DANGER },
+  [REMOTE_ACCESS_STATE.BINARY_MISSING]: {
+    label: 'Unavailable',
+    tone: TONE.WARNING,
+  },
+};
 function SharingOnboarding() {
   return (
     <div className="crew-onboarding">

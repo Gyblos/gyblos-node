@@ -61,6 +61,11 @@ export function desktopX402Paths(profile: string) {
     lock: join(profile, 'desktop-x402-v1.lock'),
   };
 }
+export function desktopRemoteAccessPaths(profile: string) {
+  return {
+    state: join(profile, 'desktop-remote-access-v1.json'),
+  };
+}
 
 export function desktopOpeningPaths(environment: HomeEnvironment) {
   const directory = rolePathIn(environment, 'buyer', ROLE_FILES.payments);

@@ -1,106 +1,56 @@
+import { ROUTES } from '@gyblos/config';
+
 import {
-  parseRemoteAccessState,
+  parseRemoteAccessRequest,
   REMOTE_ACCESS_ACTION,
-  REMOTE_ACCESS_STATE,
-  type RemoteAccessStateName,
   type RemoteAccessStatus,
 } from './remote-access-model';
+import type { TunnelStartInput } from './tunnel-managed';
 
-export interface SharingSupervision {
-  enable(): void;
-  disable(): void;
-  retry(): void;
-  close(): void | Promise<void>;
-  status(): {
-    state: RemoteAccessStateName;
-    url: string | null;
-    inFlight: number | null;
-    ready: boolean;
-    draining: boolean;
-  };
-}
-export function missingRemoteSupervision(): SharingSupervision {
-  const status = () => ({
-    state: REMOTE_ACCESS_STATE.BINARY_MISSING,
-    url: null,
-    inFlight: null,
-    ready: false,
-    draining: false,
-  });
-  return {
-    enable() {},
-    disable() {},
-    retry() {},
-    close() {},
-    status,
-  };
-}
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
-export function createRemoteAccessHandlers(options: {
-  supervision: SharingSupervision;
-  owner: Owner;
-  copy: (value: string) => void;
-}) {
-  const { supervision, owner, copy } = options;
-  let closed = false;
-  function compute(): RemoteAccessStatus {
-    return parseRemoteAccessState(supervision.status());
-  }
+interface TunnelActions {
+  status(): RemoteAccessStatus;
+  enable(input: Partial<TunnelStartInput>): Promise<RemoteAccessStatus>;
+  disable(): Promise<RemoteAccessStatus>;
+}
+export function createRemoteAccessHandler(
+  owner: Owner,
+  tunnel: TunnelActions,
+  copy: (value: string) => void,
+) {
   function request(event: Sender, args: readonly unknown[]) {
     if (
-      closed ||
       owner.destroyed() ||
       event.sender !== owner.contents ||
       event.senderFrame !== owner.mainFrame() ||
-      args.length !== 1 ||
-      !args[0] ||
-      typeof args[0] !== 'object' ||
-      Array.isArray(args[0])
+      args.length !== 1
     )
-      throw new Error('Unsupported remote access request');
-    return Object.fromEntries(Object.entries(args[0]));
+      throw new Error('Invalid remote access request');
+    return parseRemoteAccessRequest(args[0]);
   }
   return {
-    async close() {
-      closed = true;
-      await supervision.close();
-    },
-    async run(
-      event: Sender,
-      args: readonly unknown[],
-    ): Promise<RemoteAccessStatus> {
+    async run(event: Sender, args: readonly unknown[]) {
       const input = request(event, args);
-      const action = Object.values(REMOTE_ACCESS_ACTION).find(
-        (name) => name === input.action,
-      );
-      if (!action || Object.keys(input).length !== 1)
-        throw new Error('Unsupported remote access request');
-      const before = compute();
-      if (before.state !== REMOTE_ACCESS_STATE.BINARY_MISSING) {
-        if (
-          action === REMOTE_ACCESS_ACTION.ENABLE &&
-          before.state === REMOTE_ACCESS_STATE.OFF
-        )
-          supervision.enable();
-        if (
-          action === REMOTE_ACCESS_ACTION.RETRY &&
-          before.state === REMOTE_ACCESS_STATE.ERROR
-        )
-          supervision.retry();
-        if (
-          action === REMOTE_ACCESS_ACTION.DISABLE &&
-          before.state !== REMOTE_ACCESS_STATE.OFF
-        )
-          supervision.disable();
-        if (
-          action === REMOTE_ACCESS_ACTION.COPY_URL &&
-          before.state === REMOTE_ACCESS_STATE.ONLINE &&
-          before.url
-        )
-          copy(before.url);
+      if (input.action === REMOTE_ACCESS_ACTION.STATUS)
+        return structuredClone(tunnel.status());
+      if (input.action === REMOTE_ACCESS_ACTION.DISABLE)
+        return structuredClone(await tunnel.disable());
+      if (
+        input.action === REMOTE_ACCESS_ACTION.ENABLE ||
+        input.action === REMOTE_ACCESS_ACTION.RETRY
+      ) {
+        void tunnel.enable({
+          ...(input.publicUrl !== undefined
+            ? { publicUrl: input.publicUrl }
+            : {}),
+          ...(input.token !== undefined ? { token: input.token } : {}),
+        });
+        return structuredClone(tunnel.status());
       }
-      return structuredClone(compute());
+      const url = tunnel.status().url;
+      if (url) copy(url + ROUTES.agentBase);
+      return structuredClone(tunnel.status());
     },
   };
 }
