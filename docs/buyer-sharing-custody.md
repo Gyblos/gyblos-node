@@ -22,13 +22,12 @@ on the [capacity](buyer-sharing-capacity.md) and
 - Receipts identify the buyer that paid; buyer data is published only as totals
   ([receipts](receipts.md)).
 
-Antseed, the reference studied for the gateway, goes further: organizations,
-workspaces with their own wallet identities inside one buyer process, budgets at
-key, member and workspace levels, and top-ups that let key holders fund their
-own usage. That model made its gateway a second financial authority with a spend
-feed (boot identifiers, cursors, dropped-event detection, in-memory holds, a
-settlement grace period). Whatever Gyblos does, the accounting stays in the
-buyer.
+A comparable P2P inference network goes further: organizations, workspaces with
+their own wallet identities inside one buyer process, budgets at key, member and
+workspace levels, and top-ups that let key holders fund their own usage. That
+model made its gateway a second financial authority with a spend feed (boot
+identifiers, cursors, dropped-event detection, in-memory holds, a settlement
+grace period). Whatever Gyblos does, the accounting stays in the buyer.
 
 ## 1. Is there a product need?
 
@@ -103,9 +102,9 @@ independent keys, each named for one person, under one owner.
 Where an owner needs separate budgets with separate wallets (for example,
 personal and team spending), the answer is separate buyer homes, each with its
 own wallet, ledger, buyer process and, when shared, its own gateway. That works
-with today's design and keeps each ledger's single scope. Rejected: several
-wallet identities inside one buyer process (Antseed's workspaces), which would
-put multiple payers behind one ledger, one runtime lock and one review block.
+with today's design and keeps each ledger's single scope. Rejected: a workspace
+model with several wallet identities inside one buyer process, which would put
+multiple payers behind one ledger, one runtime lock and one review block.
 
 ## 5. Regulatory and trust boundary
 
