@@ -35,6 +35,15 @@ path serves.
    stops. Stopping the tunnel preserves the buyer, delegated keys and saved
    connector token.
 
+Use the normal stop command or interrupt the foreground CLI to drain the
+gateway. If the CLI is forcibly killed (`kill -9` or an out-of-memory kill), the
+OS releases the gateway port before the guardian finishes terminating
+cloudflared. During that interval another process binding the same loopback port
+could receive forwarded requests, including delegated API keys. Status can be
+indeterminate. Disable the published route and confirm the connector has exited
+before reusing the port. Rotate affected delegated keys if another listener
+received traffic.
+
 On macOS and Linux, if the connector's guardian exits abruptly while the CLI is
 running, the CLI terminates the isolated connector process group. On Windows the
 CLI attempts to identify and terminate the matching child, but cannot guarantee

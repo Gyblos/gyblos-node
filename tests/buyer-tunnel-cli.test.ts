@@ -142,3 +142,48 @@ void test('a dead supervisor snapshot cannot mask a newly acquired tunnel lock',
     await lock.release();
   }
 });
+
+void test('a failed private snapshot read is retried before reporting a healthy supervisor', async (t) => {
+  const { mkdir, rmdir } = await import('node:fs/promises');
+  const { setTimeout: delay } = await import('node:timers/promises');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { ensurePrivatePaymentPaths, writePrivateFile } =
+    await import('@gyblos/runtime/private-file');
+  const { readTunnelState } =
+    await import('@gyblos/buyer/gateway-tunnel-state');
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-read-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
+  await ensurePrivatePaymentPaths({
+    directory: layout.root,
+    lock: layout.lock,
+  });
+  await mkdir(layout.state);
+  const result = readTunnelState(layout).then(
+    (value) => value,
+    () => undefined,
+  );
+  await delay(100);
+  await rmdir(layout.state);
+  const startedAt = Date.now();
+  const publish = () =>
+    writePrivateFile(
+      layout.state,
+      JSON.stringify({
+        instance: '01234567-1234-1234-1234-0123456789ab',
+        pid: process.pid,
+        updatedAt: Date.now(),
+        startedAt,
+        publicUrl: 'https://gateway.example.invalid',
+        port: 4100,
+        upstreamPort: 4101,
+        ready: true,
+        draining: false,
+      }),
+      4096,
+    );
+  await publish();
+  await delay(600);
+  await publish();
+  assert.equal((await result)?.ready, true);
+});

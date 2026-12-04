@@ -45,7 +45,11 @@ export async function readTunnelFile(
 }
 
 async function snapshot(layout: TunnelLayout, observed = false) {
-  const raw = await readTunnelFile(layout, layout.state, TUNNEL.maxState);
+  const read = () => readTunnelFile(layout, layout.state, TUNNEL.maxState);
+  const raw = await read().catch(async () => {
+    await delay(TUNNEL.pollMs);
+    return read();
+  });
   if (raw === undefined) {
     if (
       !observed &&
