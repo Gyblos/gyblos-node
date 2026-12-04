@@ -11,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
 import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
-import { readTunnelState, stopTunnel } from '@gyblos/buyer/gateway-tunnel-state';
+import {
+  readTunnelState,
+  stopTunnel,
+} from '@gyblos/buyer/gateway-tunnel-state';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 
 import { gatewayLatch, syntheticBuyer } from './support/buyer-gateway-upstream';
@@ -208,13 +211,19 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
   const launched = gatewayLatch<void>();
   const workerExit = gatewayLatch<typeof TUNNEL_CODES.ACQUIRE>();
   const restarting = superviseTunnel(
-    { port: 0, upstreamPort: upstream.port, publicUrl: 'https://retry.invalid' },
+    {
+      port: 0,
+      upstreamPort: upstream.port,
+      publicUrl: 'https://retry.invalid',
+    },
     { environment, out: () => {}, err: () => {} },
     () => {
       launched.resolve();
       return {
         exited: workerExit.promise,
-        async stop() { workerExit.resolve(TUNNEL_CODES.ACQUIRE); },
+        async stop() {
+          workerExit.resolve(TUNNEL_CODES.ACQUIRE);
+        },
       };
     },
   );

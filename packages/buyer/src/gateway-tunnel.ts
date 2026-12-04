@@ -85,6 +85,7 @@ function monitor(
   const stopFile = layout.stopRequest(instance);
   let finished = false;
   let failure = false;
+  let previouslyReady = false;
   let previous: string | undefined;
   async function run() {
     previous = await readTunnelFile(layout, layout.state, TUNNEL.maxState);
@@ -123,6 +124,7 @@ function monitor(
           'Cloudflare connector ready. Use tunnel status to inspect the configured address.\n',
         );
       state.ready = ready && !state.draining;
+      previouslyReady ||= state.ready;
     },
     stop() {
       state.draining = true;
@@ -133,7 +135,7 @@ function monitor(
       await done;
       if (failure) throw new Error(TUNNEL_CODES.STATE);
       if (!confirmed) return;
-      if (!completed && previous !== undefined)
+      if ((!completed || !previouslyReady) && previous !== undefined)
         await writePrivateFile(layout.state, previous, TUNNEL.maxState);
       else await rm(layout.state, { force: true });
     },
@@ -222,9 +224,7 @@ export async function superviseTunnel(
       failed();
     });
     await gateway?.close().catch(failed);
-    await lifecycle
-      .finish(connector !== undefined && !primaryFailure, connectorStopped)
-      .catch(failed);
+    await lifecycle.finish(!primaryFailure, connectorStopped).catch(failed);
     await rm(stopFile, { force: true }).catch(failed);
     await lock.release().catch(failed);
     shutdown.dispose();
