@@ -171,14 +171,28 @@ export function BuyerSidebar(props: Props) {
           )
         )}
         {!crew && <span className="preview-rail-spacer" />}
-        <IconButton
-          label="Settings"
-          className="preview-rail-item"
-          aria-current={props.view === UI_VIEW.SETTINGS ? 'page' : undefined}
-          onClick={() => props.navigate(UI_VIEW.SETTINGS)}
-        >
-          <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />
-        </IconButton>
+        {crew ? (
+          <button
+            type="button"
+            className="preview-rail-item preview-rail-labeled"
+            aria-current={props.view === UI_VIEW.SETTINGS ? 'page' : undefined}
+            onClick={() => props.navigate(UI_VIEW.SETTINGS)}
+          >
+            <span className="preview-rail-icon" aria-hidden="true">
+              <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />
+            </span>
+            <span className="preview-rail-label">Settings</span>
+          </button>
+        ) : (
+          <IconButton
+            label="Settings"
+            className="preview-rail-item"
+            aria-current={props.view === UI_VIEW.SETTINGS ? 'page' : undefined}
+            onClick={() => props.navigate(UI_VIEW.SETTINGS)}
+          >
+            <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />
+          </IconButton>
+        )}
       </nav>
       {!crew && <ConversationList {...props} />}
     </aside>

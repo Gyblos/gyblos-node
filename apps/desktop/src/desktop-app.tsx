@@ -458,6 +458,15 @@ export function DesktopApp() {
       <WindowTitlebar
         notify={setToast}
         route={route}
+        title={
+          mode === 'crew' && view === UI_VIEW.TOOLS
+            ? crewSection === CREW_SECTION.KEYS
+              ? 'Keys'
+              : crewSection === CREW_SECTION.USAGE
+                ? 'Usage'
+                : 'Sharing'
+            : undefined
+        }
         onNewChat={() => chatRef.current?.newChat()}
         chat={chatController}
         collapsed={sidebarCollapsed}

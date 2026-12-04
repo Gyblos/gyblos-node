@@ -15,6 +15,7 @@ import {
 } from './CrewKeysModals';
 import { DataCell, TableRow } from './DataTable';
 import { FormActions } from './Form';
+import { StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { ScrollTable } from './ScrollTable';
@@ -295,7 +296,17 @@ export function CrewKeys() {
   };
   const copyKey = (target: string) =>
     void run({ action: USDC_API_ACTION.COPY_KEY, id: target });
-  if (!scope || !snapshot) return null;
+  if (!scope || !snapshot)
+    return (
+      <PagePanel>
+        <div className="crew-page">
+          <StatePanel
+            title="Connect your USDC buyer"
+            description="Start the local buyer in Solo mode to create and review access keys."
+          />
+        </div>
+      </PagePanel>
+    );
   return (
     <PagePanel>
       <div className="crew-page">

@@ -3120,6 +3120,22 @@ html
   .preview-rail-icon {
   color: var(--ink);
 }
+html .app.desktop-frame[data-mode='crew'] {
+  --compact-navigation-width: 216px;
+}
+html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: auto;
+}
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
+  width: 0;
+  min-width: 0;
+  visibility: hidden;
+}
 html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
   align-items: stretch;
   gap: 3px;

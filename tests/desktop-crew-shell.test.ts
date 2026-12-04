@@ -72,3 +72,36 @@ void test('usage groups by key only and carries the no-person notice', async () 
   assert.doesNotMatch(headings, /Holder|Person|Who/);
   assert.match(headings, /'Key'/);
 });
+
+void test('crew mode widens the rail into the approved labeled navigation', async () => {
+  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
+  assert.match(
+    css,
+    /desktop-frame\[data-mode='crew'\]\s*\{[^}]*--compact-navigation-width:\s*216px/,
+  );
+  assert.match(css, /buyer-sidebar\[data-mode='crew'\]/);
+  assert.match(
+    css,
+    /desktop-frame\[data-mode='crew'\]\.sidebar-collapsed\s*\{[^}]*grid-template-columns:\s*0 0/,
+  );
+});
+
+void test('crew screens never blank when the buyer snapshot is unavailable', async () => {
+  const keys = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const usage = await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8');
+  for (const [name, source] of [
+    ['CrewKeys', keys],
+    ['CrewUsage', usage],
+  ] as const) {
+    assert.doesNotMatch(
+      source,
+      /if \(!\w*(scope|snapshot)\w*\) return null/,
+      name + ' must not blank on a missing snapshot',
+    );
+    assert.match(
+      source,
+      /StatePanel/,
+      name + ' renders an honest unavailable state',
+    );
+  }
+});

@@ -2,7 +2,7 @@ import { REMOTE_ACCESS_STATE } from '../remote-access-model';
 import { usdcApiAmount as amount } from '../usdc-api-model';
 import { useRemoteAccess } from './crew-shared';
 import { DataCell, TableRow } from './DataTable';
-import { Facts, Pair } from './Management';
+import { Facts, Pair, StatePanel } from './Management';
 import { Notice } from './Notice';
 import { ScrollTable } from './ScrollTable';
 import { TONE } from './status-tone';
@@ -17,7 +17,17 @@ export function CrewUsage() {
   const online = remote.status?.state === REMOTE_ACCESS_STATE.ONLINE;
   const inFlight = remote.status?.inFlight ?? null;
   const total = keys.reduce((sum, item) => sum + BigInt(item.spentAtomic), 0n);
-  if (!scope) return null;
+  if (!scope)
+    return (
+      <PagePanel>
+        <div className="crew-page">
+          <StatePanel
+            title="Connect your USDC buyer"
+            description="Start the local buyer in Solo mode to review usage."
+          />
+        </div>
+      </PagePanel>
+    );
   return (
     <PagePanel>
       <div className="crew-page">
