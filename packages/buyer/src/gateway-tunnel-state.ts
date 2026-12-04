@@ -44,7 +44,11 @@ export async function readTunnelFile(
   return text;
 }
 
-async function snapshot(layout: TunnelLayout, observed = false) {
+async function snapshot(
+  layout: TunnelLayout,
+  observed = false,
+  requestedInstance?: string,
+) {
   const read = () => readTunnelFile(layout, layout.state, TUNNEL.maxState);
   const raw = await read().catch(async () => {
     await delay(TUNNEL.pollMs);
@@ -85,6 +89,8 @@ async function snapshot(layout: TunnelLayout, observed = false) {
     typeof value.ready !== 'boolean'
   )
     throw new Error(TUNNEL_CODES.STATE);
+  if (requestedInstance !== undefined && value.instance !== requestedInstance)
+    return undefined;
   try {
     process.kill(value.pid, 0);
   } catch (error) {
@@ -135,8 +141,7 @@ export async function stopTunnel(layout: TunnelLayout) {
   );
   const deadline = performance.now() + TUNNEL.stopMs;
   while (performance.now() < deadline) {
-    const current = await snapshot(layout, true);
-    if (current?.instance !== state.instance) return;
+    if (!(await snapshot(layout, true, state.instance))) return;
     await delay(TUNNEL.pollMs);
   }
   throw new Error(TUNNEL_CODES.STOP);
