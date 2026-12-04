@@ -15,6 +15,43 @@ void test('the mode switch is a radiogroup with roving tabindex and arrow moveme
   assert.match(source, /ArrowLeft/);
 });
 
+void test('the mode switch sits in the leading titlebar cluster beside the navigation arrows', async () => {
+  const titlebar = await readFile(
+    'apps/desktop/src/ui/WindowTitlebar.tsx',
+    'utf8',
+  );
+  const navFnStart = titlebar.indexOf('function WindowNavigation');
+  const navFnEnd = titlebar.indexOf('export function WindowTitlebar');
+  assert.ok(navFnStart > 0 && navFnEnd > navFnStart, 'WindowNavigation exists');
+  const navFn = titlebar.slice(navFnStart, navFnEnd);
+  const navigation = navFn.indexOf('ui-window-navigation');
+  const leadingSlot = navFn.indexOf('{props.leading}');
+  assert.ok(
+    leadingSlot > navigation,
+    'leading slot renders after the navigation arrows',
+  );
+  const headerJsx = titlebar.slice(navFnEnd);
+  const leadingClose = headerJsx.indexOf('<div className="top-actions">');
+  assert.ok(leadingClose > 0, 'trailing actions exist');
+  assert.ok(
+    !headerJsx.slice(0, leadingClose).includes('props.leading') ||
+      headerJsx.indexOf('{props.leading}') < leadingClose,
+    'leading slot is not in the trailing actions',
+  );
+  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
+  assert.match(app, /leading=\{/);
+  const leadingProp = app.indexOf('leading={');
+  const switchIndex = app.indexOf('<SegmentedControl');
+  assert.ok(
+    Math.abs(leadingProp - switchIndex) < 400,
+    'the mode switch is passed through the leading slot',
+  );
+  assert.ok(
+    switchIndex < app.indexOf('</WindowTitlebar>'),
+    'switch inside the titlebar',
+  );
+});
+
 void test('the crew rail hides the conversation list in crew mode', async () => {
   const source = await readFile('apps/desktop/src/ui/BuyerSidebar.tsx', 'utf8');
   assert.match(source, /!crew && <ConversationList/);

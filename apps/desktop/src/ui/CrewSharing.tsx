@@ -179,6 +179,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
       <p className="ui-help-text crew-note">
+        <span className="pk-dot" aria-hidden="true" />
         Keys work only while this computer is on, awake and online
       </p>
       <Notice tone={TONE.INFO}>

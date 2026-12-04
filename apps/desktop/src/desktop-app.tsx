@@ -482,6 +482,28 @@ export function DesktopApp() {
         onBack={goBack}
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
+        leading={
+          <SegmentedControl
+            label="App mode"
+            className="crew-mode-switch"
+            iconOnly
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              const landing =
+                next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
+              animateChange(
+                () => setRoute(resetAt(landing)),
+                SLIDE_DIRECTION.FORWARD,
+                SLIDE_SURFACE.WORKSPACE,
+              );
+            }}
+            options={[
+              { value: APP_MODE.SOLO, label: 'Solo', icon: User },
+              { value: APP_MODE.CREW, label: 'Crew', icon: Users },
+            ]}
+          />
+        }
       >
         {paypalBusy &&
           paymentMethod === PAYMENT_METHOD.PAYPAL &&
@@ -490,26 +512,6 @@ export function DesktopApp() {
               PayPal is checking, processing or needs attention.
             </span>
           )}
-        <SegmentedControl
-          label="App mode"
-          className="crew-mode-switch"
-          iconOnly
-          value={mode}
-          onChange={(next) => {
-            setMode(next);
-            const landing =
-              next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
-            animateChange(
-              () => setRoute(resetAt(landing)),
-              SLIDE_DIRECTION.FORWARD,
-              SLIDE_SURFACE.WORKSPACE,
-            );
-          }}
-          options={[
-            { value: APP_MODE.SOLO, label: 'Solo', icon: User },
-            { value: APP_MODE.CREW, label: 'Crew', icon: Users },
-          ]}
-        />
         {paymentMethod === PAYMENT_METHOD.USDC &&
           paypal.chat.hasKnownUnfinishedSession() && (
             <Button

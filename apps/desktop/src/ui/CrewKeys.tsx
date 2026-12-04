@@ -161,9 +161,9 @@ function KeysInventory({
         )}
       </div>
       <p className="ui-help-text">
-        Each key names who holds it. Usage counts come from this computer's
-        ledger. Whoever holds a key can spend up to its limit while sharing is
-        on.
+        Each key names who holds it: a person, your team, your agents or a
+        backend you run. Usage counts come from this computer's ledger. Whoever
+        holds a key can spend up to its limit while sharing is on.
       </p>
       {ordered.length === 0 && (
         <EmptyKeys locked={locked} onCreate={onCreate} />

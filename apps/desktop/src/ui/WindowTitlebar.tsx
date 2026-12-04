@@ -33,6 +33,7 @@ type Props = {
   onContext: () => void;
   notify(message: string): void;
   title?: string;
+  leading?: ReactNode;
   children?: ReactNode;
 };
 function screenLabel(view: View | undefined) {
@@ -121,6 +122,7 @@ function WindowNavigation(props: Props) {
           <ArrowRight size={16} aria-hidden="true" />
         </IconButton>
       </nav>
+      {props.leading}
     </div>
   );
 }
