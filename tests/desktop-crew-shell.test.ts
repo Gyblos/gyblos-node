@@ -18,7 +18,7 @@ void test('the mode switch is a radiogroup with roving tabindex and arrow moveme
 void test('the crew rail hides the conversation list in crew mode', async () => {
   const source = await readFile('apps/desktop/src/ui/BuyerSidebar.tsx', 'utf8');
   assert.match(source, /!crew && <ConversationList/);
-  assert.match(source, /data-mode={props\.mode \?\? 'solo'}/);
+  assert.match(source, /data-mode={props\.mode \?\? APP_MODE\.SOLO}/);
 });
 
 void test('sharing renders no enable call outside explicit user actions', async () => {
