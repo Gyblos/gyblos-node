@@ -46,6 +46,16 @@ export const BUYER_SIDECAR = {
   STOP: 'buyer-stop',
 } as const;
 
+export const GATEWAY_SIDECAR = {
+  MODE: 'gateway',
+  READY: 'gateway-ready',
+  STOP: 'gateway-stop',
+  ERROR: 'gateway-error',
+  MAX_URL: 128,
+  MAX_MESSAGE: 256,
+  MAX_PORT: 65_535,
+} as const;
+
 export function isBuyerSessionConfigFailure(
   kind: unknown,
 ): kind is
