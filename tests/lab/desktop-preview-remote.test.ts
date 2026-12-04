@@ -99,9 +99,9 @@ void test('the starting fixture holds, errors retry and a missing helper never s
   assert.deepEqual(writes, []);
 });
 
-void test('the synthetic public URL is unroutable', () => {
+void test('the synthetic public URL is reserved documentation space', () => {
   assert.equal(new URL(PREVIEW.remoteUrl).protocol, 'https:');
-  assert.match(new URL(PREVIEW.remoteUrl).hostname, /\.invalid$/);
+  assert.match(new URL(PREVIEW.remoteUrl).hostname, /(^|\.)example\.com$/);
 });
 
 void test('the crew surface discloses availability, spending, privacy and edge evidence limits', async () => {

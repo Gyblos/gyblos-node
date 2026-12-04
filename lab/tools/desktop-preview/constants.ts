@@ -85,7 +85,7 @@ export const PREVIEW = {
   port: 5196,
   remoteStartMs: 2500,
   remotePollMs: 500,
-  remoteUrl: 'https://synthetic-name.trycloudflare.com/v1',
+  remoteUrl: 'https://example.com/v1',
   remoteInFlight: 2,
   routePollMs: 200,
   routePollCalls: 5,
