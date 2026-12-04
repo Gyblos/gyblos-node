@@ -579,8 +579,8 @@ html .app.desktop-frame .pk-public-access {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 24px;
-  padding: 0 10px;
+  height: 26px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--panel);
@@ -603,6 +603,8 @@ html .app.desktop-frame .pk-public-access:hover {
 }
 html .app.desktop-frame .pk-public-access[data-state='on'] {
   color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, var(--panel));
 }
 .desktop-frame .pk-public-access[data-state='on'] .pk-public-access-dot {
   background: var(--success, #3fb950);
@@ -677,22 +679,22 @@ html[data-density] .app.desktop-frame .preview-network button {
   gap: 8px;
   margin: 0;
 }
-html .app.desktop-frame[data-mode='crew'],
-html .app.desktop-frame[data-shell='rail'] {
+html .app.desktop-frame[data-mode='crew'] {
   --compact-navigation-width: 216px;
 }
-html .app.desktop-frame > .buyer-sidebar[data-mode='crew'],
-html .app.desktop-frame > .buyer-sidebar[data-mode='rail'] {
+html .app.desktop-frame[data-shell='rail'] {
+  --navigation-rail-width: 176px;
+  --compact-navigation-width: 416px;
+}
+html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   width: auto;
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed,
-html .app.desktop-frame[data-shell='rail'].sidebar-collapsed {
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
   grid-template-columns: 0 0 minmax(0, 1fr);
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar,
-html .app.desktop-frame[data-shell='rail'].sidebar-collapsed > .buyer-sidebar {
+html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
   width: 0;
   min-width: 0;
   visibility: hidden;
