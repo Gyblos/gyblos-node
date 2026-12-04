@@ -485,7 +485,6 @@ export function DesktopApp() {
         leading={
           <SegmentedControl
             label="App mode"
-            className="crew-mode-switch"
             iconOnly
             value={mode}
             onChange={(next) => {

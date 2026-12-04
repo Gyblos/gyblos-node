@@ -34,8 +34,9 @@ void test('the mode switch sits in the leading titlebar cluster beside the navig
   const leadingClose = headerJsx.indexOf('<div className="top-actions">');
   assert.ok(leadingClose > 0, 'trailing actions exist');
   assert.ok(
-    !headerJsx.slice(0, leadingClose).includes('props.leading') ||
-      headerJsx.indexOf('{props.leading}') < leadingClose,
+    !titlebar
+      .slice(titlebar.indexOf('<div className="top-actions">'))
+      .includes('props.leading'),
     'leading slot is not in the trailing actions',
   );
   const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');

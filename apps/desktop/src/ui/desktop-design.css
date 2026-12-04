@@ -3253,7 +3253,3 @@ html .app.desktop-frame .pk-segmented-control button:focus-visible {
 html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
-
-.desktop-frame .crew-mode-switch {
-  margin-inline-start: 8px;
-}
