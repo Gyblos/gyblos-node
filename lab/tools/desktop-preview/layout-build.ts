@@ -1,7 +1,7 @@
 export const TITLEBAR_REWRITES: [string, string][] = [
   [
     '      : screenLabel(props.route.current));\n',
-    '      : previewScreenLabel));\n',
+    '      : previewScreenLabel);\n',
   ],
   [
     '  const title =\n',
