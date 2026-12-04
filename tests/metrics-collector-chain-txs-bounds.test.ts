@@ -22,8 +22,8 @@ import { createCollectorD1 } from './support/metrics-collector-d1';
 void test('a channel with thousands of settles still answers a page quickly and exactly', async () => {
   const database = createCollectorD1();
   channel(database, 'G', { mint: DEVNET_USDC });
-  tx(database, sig('Ab'), 1000, 1, { slot: 1 });
-  instruction(database, sig('Ab'), 0, 'open', 'G', { amount: '100000' });
+  tx(database, sig('Open'), 1000, 1, { slot: 1 });
+  instruction(database, sig('Open'), 0, 'open', 'G', { amount: '100000' });
   const settles = 4000;
   for (let i = 1; i <= settles; i += 1) {
     tx(database, sig(`S${i}`), 1000 + i, 1, { slot: 1 + i });
@@ -52,8 +52,8 @@ void test('a page without settles computes no settle increment for its channels'
     return left <= right ? left : right;
   });
   channel(database, 'G', { mint: DEVNET_USDC });
-  tx(database, sig('Ab'), 1000, 1, { slot: 1 });
-  instruction(database, sig('Ab'), 0, 'open', 'G', { amount: '100000000' });
+  tx(database, sig('Open'), 1000, 1, { slot: 1 });
+  instruction(database, sig('Open'), 0, 'open', 'G', { amount: '100000000' });
   database.raw.exec('BEGIN');
   for (let i = 1; i <= 40000; i += 1) {
     tx(database, sig(`S${i}`), 1000 + i, 1, { slot: 1 + i });
@@ -122,13 +122,16 @@ function cursorFixture() {
   add('S1', 20, 'settle', 'G', { cumulative: '400' });
   add('H1', 25, 'open', 'H', { amount: '5' });
   add('S2', 30, 'settle', 'G', { cumulative: '900' });
+  add('S3', 30, 'settle', 'G', { cumulative: '950' });
   add('F1', 35, 'open', 'G', { amount: '7' }, 1);
   add('Sea', 50, 'settle_and_seal', 'G', { cumulative: '1200' });
   return database;
 }
 
-function slotBound(statement: Pick<D1LogEntry, 'sql' | 'params'>) {
-  const match = /"collector_chain_txs"\."slot" <= \?/.exec(statement.sql);
+function cursorSlotParam(statement: Pick<D1LogEntry, 'sql' | 'params'>) {
+  const match = /"collector_chain_txs"\s*\.\s*"slot"\s*<=\s*\?/.exec(
+    statement.sql,
+  );
   if (!match) return undefined;
   const placeholders = statement.sql.slice(0, match.index).match(/\?/g) ?? [];
   return statement.params[placeholders.length];
@@ -140,10 +143,11 @@ void test('a cursor page bounds its instruction read by the cursor slot and retu
   const cases = [
     { before: `60-${sig('Top')}-0`, slot: 60, offset: 0, length: 2 },
     { before: `50-${sig('Sea')}-0`, slot: 50, offset: 1, length: 2 },
-    { before: `30-${sig('S2')}-0`, slot: 30, offset: 2, length: 3 },
-    { before: `25-${sig('H1')}-1`, slot: 25, offset: 2, length: 2 },
-    { before: `10-${sig('Ab')}-0`, slot: 10, offset: 5, length: 0 },
-    { before: `0-${sig('Ab')}-0`, slot: 0, offset: 5, length: 0 },
+    { before: `30-${sig('S3')}-0`, slot: 30, offset: 2, length: 3 },
+    { before: `30-${sig('S2')}-0`, slot: 30, offset: 3, length: 2 },
+    { before: `25-${sig('H1')}-1`, slot: 25, offset: 3, length: 2 },
+    { before: `10-${sig('Ab')}-0`, slot: 10, offset: 6, length: 0 },
+    { before: `0-${sig('Ab')}-0`, slot: 0, offset: 6, length: 0 },
   ];
   for (const item of cases) {
     const reference = await get(app, '?limit=50');
@@ -161,10 +165,10 @@ void test('a cursor page bounds its instruction read by the cursor slot and retu
     const statement = database.log[0]!;
     assert.match(
       statement.sql,
-      /"collector_chain_txs"\."slot" <= \?/,
+      /"collector_chain_txs"\s*\.\s*"slot"\s*<=\s*\?/,
       `${item.before}: the page read carries no cursor slot bound`,
     );
-    assert.equal(slotBound(statement), item.slot, item.before);
+    assert.equal(cursorSlotParam(statement), item.slot, item.before);
     assert.deepEqual(body.transactions, expected, item.before);
     const last = expected.at(-1);
     assert.equal(
@@ -183,13 +187,18 @@ void test('a cursor page bounds its instruction read by the cursor slot and retu
   );
   assert.match(
     database.log[0]!.sql,
-    /"collector_chain_txs"\."slot" <= \?/,
+    /"collector_chain_txs"\s*\.\s*"slot"\s*<=\s*\?/,
     'recipient page: the page read carries no cursor slot bound',
   );
-  assert.equal(slotBound(database.log[0]!), 50);
+  assert.equal(cursorSlotParam(database.log[0]!), 50);
   assert.deepEqual(
     scoped.body.transactions,
     filtered.body.transactions.slice(1, 4),
+  );
+  const last = scoped.body.transactions.at(-1)!;
+  assert.equal(
+    scoped.body.next,
+    `${last.slot}-${last.signature}-${last.instructionIndex}`,
   );
 });
 
@@ -206,11 +215,11 @@ void test('a cursor walk over the fixture returns every row once with the slot b
     if (query.includes('before=')) {
       assert.match(
         database.log[0]!.sql,
-        /"collector_chain_txs"\."slot" <= \?/,
+        /"collector_chain_txs"\s*\.\s*"slot"\s*<=\s*\?/,
         `${query}: the page read carries no cursor slot bound`,
       );
       assert.equal(
-        slotBound(database.log[0]!),
+        cursorSlotParam(database.log[0]!),
         Number(query.split('before=')[1]!.split('-')[0]),
         query,
       );
