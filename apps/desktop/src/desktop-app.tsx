@@ -45,7 +45,13 @@ import {
   WORKSPACE_BREAKPOINT,
 } from './ui/constants';
 import { ConversationDetails } from './ui/ConversationDetails';
-import { Crew, CREW_SECTION, type CrewSection } from './ui/Crew';
+import { Crew } from './ui/Crew';
+import {
+  APP_MODE,
+  CREW_SECTION,
+  type AppMode,
+  type CrewSection,
+} from './ui/crew-shared';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
@@ -93,7 +99,7 @@ import { WALLET_STATUS } from './wallet/model';
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
   const [route, setRoute] = useState(createNavigation);
-  const [mode, setMode] = useState<'solo' | 'crew'>('solo');
+  const [mode, setMode] = useState<AppMode>(APP_MODE.SOLO);
   const [crewSection, setCrewSection] = useState<CrewSection>(
     CREW_SECTION.SHARING,
   );
@@ -285,7 +291,7 @@ export function DesktopApp() {
         chatRef.current?.newChat();
       } else if (/^[1-9]$/.test(key) && Number(key) <= navigation.length) {
         event.preventDefault();
-        if (mode === 'crew') {
+        if (mode === APP_MODE.CREW) {
           const sections = [
             CREW_SECTION.SHARING,
             CREW_SECTION.KEYS,
@@ -459,7 +465,7 @@ export function DesktopApp() {
         notify={setToast}
         route={route}
         title={
-          mode === 'crew' && view === UI_VIEW.TOOLS
+          mode === APP_MODE.CREW && view === UI_VIEW.TOOLS
             ? crewSection === CREW_SECTION.KEYS
               ? 'Keys'
               : crewSection === CREW_SECTION.USAGE
@@ -490,11 +496,11 @@ export function DesktopApp() {
           value={mode}
           onChange={(next) => {
             setMode(next);
-            navigate(next === 'crew' ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+            navigate(next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
           }}
           options={[
-            { value: 'solo' as const, label: 'Solo', icon: User },
-            { value: 'crew' as const, label: 'Crew', icon: Users },
+            { value: APP_MODE.SOLO, label: 'Solo', icon: User },
+            { value: APP_MODE.CREW, label: 'Crew', icon: Users },
           ]}
         />
         {paymentMethod === PAYMENT_METHOD.USDC &&
@@ -630,8 +636,8 @@ export function DesktopApp() {
               />
             )}
           {view === UI_VIEW.TOOLS &&
-            (mode === 'crew' ? (
-              <Crew section={crewSection} />
+            (mode === APP_MODE.CREW ? (
+              <Crew section={crewSection} onSection={setCrewSection} />
             ) : (
               <Applications />
             ))}

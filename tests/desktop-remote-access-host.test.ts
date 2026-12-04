@@ -6,9 +6,12 @@ import {
   missingRemoteSupervision,
   type SharingSupervision,
 } from '@gyblos/desktop/remote-access-handlers';
-import { REMOTE_ACCESS_STATE } from '@gyblos/desktop/remote-access-model';
+import {
+  REMOTE_ACCESS_STATE,
+  type RemoteAccessStateName,
+} from '@gyblos/desktop/remote-access-model';
 
-function fakeSupervision(initial = 'off') {
+function fakeSupervision(initial: RemoteAccessStateName = 'off') {
   const calls: string[] = [];
   const internal = {
     state: initial,
@@ -142,4 +145,28 @@ void test('foreign senders, frames and malformed inputs are rejected', async () 
   await assert.rejects(() =>
     host.run(event, [{ action: 'status', extra: true }]),
   );
+});
+
+void test('close waits for asynchronous supervision teardown', async () => {
+  const supervision = fakeSupervision();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const order: string[] = [];
+  supervision.close = () => {
+    order.push('close-called');
+    return gate.then(() => {
+      order.push('close-resolved');
+    });
+  };
+  const { host } = harness(supervision);
+  const closing = Promise.resolve(host.close()).then(() => {
+    order.push('host-closed');
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, ['close-called'], 'host close must not settle early');
+  release();
+  await closing;
+  assert.deepEqual(order, ['close-called', 'close-resolved', 'host-closed']);
 });

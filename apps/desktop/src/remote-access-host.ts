@@ -3,12 +3,16 @@ import { clipboard, ipcMain, type BrowserWindow } from 'electron';
 import {
   createRemoteAccessHandlers,
   missingRemoteSupervision,
+  type SharingSupervision,
 } from './remote-access-handlers';
 import { REMOTE_ACCESS } from './remote-access-model';
 
-export function registerRemoteAccess(window: BrowserWindow) {
+export function registerRemoteAccess(
+  window: BrowserWindow,
+  supervision: SharingSupervision = missingRemoteSupervision(),
+) {
   const host = createRemoteAccessHandlers({
-    supervision: missingRemoteSupervision(),
+    supervision,
     owner: {
       contents: window.webContents,
       mainFrame: () => window.webContents.mainFrame,
@@ -20,8 +24,8 @@ export function registerRemoteAccess(window: BrowserWindow) {
     host.run(event, args),
   );
   return {
-    close() {
-      host.close();
+    async close() {
+      await host.close();
       ipcMain.removeHandler(REMOTE_ACCESS.CHANNEL);
     },
   };

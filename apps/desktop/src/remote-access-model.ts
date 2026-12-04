@@ -1,3 +1,4 @@
+import { ROUTES } from '@gyblos/config';
 import { keyObject } from '@gyblos/protocol/buyer-api-keys';
 
 export const REMOTE_ACCESS = {
@@ -32,15 +33,6 @@ export interface RemoteAccessStatus {
   ready: boolean;
   draining: boolean;
 }
-export function emptyRemoteAccess(): RemoteAccessStatus {
-  return {
-    state: REMOTE_ACCESS_STATE.OFF,
-    url: null,
-    inFlight: null,
-    ready: false,
-    draining: false,
-  };
-}
 function hostLabel(label: string) {
   return (
     label.length > 0 &&
@@ -74,7 +66,7 @@ export function parseRemotePublicUrl(value: unknown): string {
     url.hostname.endsWith('.localhost') ||
     !url.hostname.includes('.') ||
     !url.hostname.split('.').every(hostLabel) ||
-    url.pathname !== '/v1' ||
+    url.pathname !== ROUTES.agentBase ||
     url.href !== value
   )
     throw new Error('Invalid remote access status');

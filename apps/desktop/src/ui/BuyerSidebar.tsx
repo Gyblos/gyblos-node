@@ -6,7 +6,12 @@ import type { ChatController } from './chat-controller';
 import { AgentLogos } from './ConnectEntry';
 import { MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
 import { ConversationHistory } from './ConversationHistory';
-import { CREW_SECTION, type CrewSection } from './Crew';
+import {
+  APP_MODE,
+  CREW_SECTION,
+  type AppMode,
+  type CrewSection,
+} from './crew-shared';
 import type { View } from './model-types';
 import { SidebarActionIcon } from './SidebarActionIcon';
 import { SidebarIcon } from './SidebarIcon';
@@ -20,7 +25,7 @@ type Props = {
   navigate: (view: View) => void;
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
-  mode?: 'solo' | 'crew';
+  mode?: AppMode;
   crewSection?: CrewSection;
   onCrewSection?: (section: CrewSection) => void;
 };
@@ -148,12 +153,12 @@ function CrewRail(props: Props) {
   );
 }
 export function BuyerSidebar(props: Props) {
-  const crew = props.mode === 'crew';
+  const crew = props.mode === APP_MODE.CREW;
   return (
     <aside
       id="app-sidebar"
       className="sidebar buyer-sidebar"
-      data-mode={props.mode ?? 'solo'}
+      data-mode={props.mode ?? APP_MODE.SOLO}
     >
       <nav aria-label="Main navigation" className="preview-rail">
         {crew ? (

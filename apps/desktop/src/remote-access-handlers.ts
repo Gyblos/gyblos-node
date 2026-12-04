@@ -2,6 +2,7 @@ import {
   parseRemoteAccessState,
   REMOTE_ACCESS_ACTION,
   REMOTE_ACCESS_STATE,
+  type RemoteAccessStateName,
   type RemoteAccessStatus,
 } from './remote-access-model';
 
@@ -9,9 +10,9 @@ export interface SharingSupervision {
   enable(): void;
   disable(): void;
   retry(): void;
-  close(): void;
+  close(): void | Promise<void>;
   status(): {
-    state: string;
+    state: RemoteAccessStateName;
     url: string | null;
     inFlight: number | null;
     ready: boolean;
@@ -20,7 +21,7 @@ export interface SharingSupervision {
 }
 export function missingRemoteSupervision(): SharingSupervision {
   const status = () => ({
-    state: REMOTE_ACCESS_STATE.BINARY_MISSING as string,
+    state: REMOTE_ACCESS_STATE.BINARY_MISSING,
     url: null,
     inFlight: null,
     ready: false,
@@ -61,9 +62,9 @@ export function createRemoteAccessHandlers(options: {
     return Object.fromEntries(Object.entries(args[0]));
   }
   return {
-    close() {
+    async close() {
       closed = true;
-      supervision.close();
+      await supervision.close();
     },
     async run(
       event: Sender,

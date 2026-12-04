@@ -15,6 +15,11 @@ declare global {
     };
   }
 }
+export const APP_MODE = {
+  SOLO: 'solo',
+  CREW: 'crew',
+} as const;
+export type AppMode = (typeof APP_MODE)[keyof typeof APP_MODE];
 export const CREW_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',

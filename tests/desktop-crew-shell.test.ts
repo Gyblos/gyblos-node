@@ -105,3 +105,30 @@ void test('crew screens never blank when the buyer snapshot is unavailable', asy
     );
   }
 });
+
+void test('the mode switch renders with the approved segmented control styles', async () => {
+  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
+  assert.match(css, /\.pk-segmented-control\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.pk-segmented-control button\[aria-checked='true'\]/);
+});
+
+void test('crew section state has a single owner in the shell', async () => {
+  const crew = await readFile('apps/desktop/src/ui/Crew.tsx', 'utf8');
+  assert.doesNotMatch(crew, /useState/, 'Crew must not copy the section prop');
+  assert.match(crew, /onSection/);
+});
+
+void test('the remote access contract keeps its closed types and canonical routes', async () => {
+  const handlers = await readFile(
+    'apps/desktop/src/remote-access-handlers.ts',
+    'utf8',
+  );
+  assert.doesNotMatch(handlers, /state:\s*string/, 'no string widening');
+  assert.doesNotMatch(handlers, /as string/, 'no string cast');
+  const model = await readFile(
+    'apps/desktop/src/remote-access-model.ts',
+    'utf8',
+  );
+  assert.doesNotMatch(model, /'\/v1'/, 'no second route literal');
+  assert.match(model, /ROUTES\.agentBase/);
+});

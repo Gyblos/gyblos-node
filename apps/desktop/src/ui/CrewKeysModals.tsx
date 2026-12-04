@@ -12,7 +12,7 @@ import { CopyField, FormActions } from './Form';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
 import { TONE } from './status-tone';
-import { Button } from './UI';
+import { Button, IconButton } from './UI';
 import { NewKey } from './UsdcApiKeys';
 import type { useUsdcApiKeys } from './useUsdcApiKeys';
 
@@ -33,18 +33,17 @@ export function sharedAmount(key: KeyEntry) {
 export function SessionCopy({ copy }: { copy: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
-      className="crew-key-copy"
-      aria-label="Copy API key"
+    <IconButton
+      label="Copy API key"
+      title={copied ? 'Copied' : 'Copy API key'}
       onClick={() => {
         copy();
         setCopied(true);
         setTimeout(() => setCopied(false), CREW_COPIED_MS);
       }}
     >
-      {copied ? <Check size={12} weight="bold" /> : <Copy size={12} />}
-    </button>
+      {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+    </IconButton>
   );
 }
 export function HandoffOnline({
