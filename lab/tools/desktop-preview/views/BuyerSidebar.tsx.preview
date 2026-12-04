@@ -28,7 +28,7 @@ export function BuyerSidebar(props: Props) {
           props.navigate(view);
         }}
       >
-        <span className="preview-rail-tile" aria-hidden="true">{icon}</span>
+        <span className="preview-rail-icon" aria-hidden="true">{icon}</span>
         <span className="preview-rail-label">{label}</span>
       </button>
     ) : (

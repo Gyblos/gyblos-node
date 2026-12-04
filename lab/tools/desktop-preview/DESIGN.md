@@ -126,8 +126,11 @@ aggregates are owner-assigned fixture metadata joined by key id.
 Without the conversation panel the rail's bare icons are unreadable, so Crew's
 navigation is a labeled rail with real presence: wider than Solo's icon strip,
 it groups its destinations under small muted section captions (Share, Review)
-and composes each row as an icon tile plus destination name with generous
-vertical rhythm, matching the visual weight Solo's rail and panel carry, with
+and composes each row as a flat icon plus destination name with generous
+vertical rhythm — the label carries the row, so the expanded rail keeps icons
+free of tile chrome; bordered icon tiles belong to icon-only rails, where they
+are what gives bare icons presence — matching the visual weight Solo's rail
+and panel carry, with
 Settings pinned to the bottom. Since Crew has no panel width to reclaim, the
 sidebar toggle hides the entire rail instead and the content takes the full
 width; Solo keeps the icon rail and its collapse behavior.

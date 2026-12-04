@@ -198,7 +198,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     css,
-    /pk-segmented-control button\[aria-checked='true'\] \{[^}]*background: var\(--preview-button-hover\)[^}]*border-color: var\(--line\)/,
+    /pk-segmented-control button\[aria-checked='true'\] \{[^}]*background: var\(--preview-button-hover\)[^}]*border-color: color-mix\(in srgb, var\(--ink\) 34%, transparent\)[^}]*box-shadow/,
     'the selected segment reads unmistakably as a bordered raised card',
   );
   assert.match(

@@ -535,9 +535,10 @@ html .app.desktop-frame .pk-toast svg {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
   border-radius: var(--radius-control);
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 86%, black);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.22);
 }
 html .app.desktop-frame .pk-segmented-control button {
   display: inline-flex;
@@ -563,7 +564,8 @@ html .app.desktop-frame .pk-segmented-control button:hover {
 }
 html .app.desktop-frame .pk-segmented-control button[aria-checked='true'] {
   background: var(--preview-button-hover);
-  border-color: var(--line);
+  border-color: color-mix(in srgb, var(--ink) 34%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color: var(--ink);
 }
 html .app.desktop-frame .pk-segmented-control button:focus-visible {
@@ -661,15 +663,11 @@ html .app.desktop-frame .preview-rail-item.preview-rail-labeled {
   text-align: left;
   cursor: pointer;
 }
-html .app.desktop-frame .preview-rail-tile {
+html .app.desktop-frame .preview-rail-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
   flex-shrink: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--muted);
 }
 html .app.desktop-frame .preview-rail-item.preview-rail-labeled:hover {
@@ -678,7 +676,7 @@ html .app.desktop-frame .preview-rail-item.preview-rail-labeled:hover {
 html
   .app.desktop-frame
   .preview-rail-item.preview-rail-labeled:hover
-  .preview-rail-tile {
+  .preview-rail-icon {
   color: var(--ink);
 }
 html .app.desktop-frame .preview-rail-labeled .preview-rail-label {
@@ -696,8 +694,7 @@ html
 html
   .app.desktop-frame
   .preview-rail-item.preview-rail-labeled[aria-current='page']
-  .preview-rail-tile {
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  .preview-rail-icon {
   color: var(--ink);
 }
 .desktop-frame .preview-crew-group {
