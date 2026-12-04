@@ -123,7 +123,9 @@ void test('the owner copies a newly created delegated secret without exposing it
     );
     const id = state.snapshot?.keys[0]?.id;
     assert.ok(id);
-    assert.doesNotMatch(JSON.stringify(state), /gyb_|digest|secret/);
+    assert.doesNotMatch(JSON.stringify(state), /gyb_|secret/);
+    assert.doesNotMatch(JSON.stringify(state), /[0-9a-f]{64}/);
+    assert.equal(Object.hasOwn(state.snapshot?.keys[0] ?? {}, 'digest'), false);
     assert.equal(state.copyable[0], id);
     await host.run(event, [
       { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
@@ -154,7 +156,11 @@ void test('the owner copies a newly created delegated secret without exposing it
     const revoked = await host.run(event, [
       { action: 'revoke', policyId: policy.policyId, id },
     ]);
-    assert.equal(revoked.snapshot?.keys[0]?.revoked, true);
+    assert.equal(
+      revoked.snapshot?.keys.some((key) => key.id === id),
+      false,
+    );
+    assert.equal(revoked.snapshot?.retired?.count, 1);
     assert.deepEqual(revoked.copyable, []);
     assert.equal(keys.authenticate(secret), undefined);
   } finally {

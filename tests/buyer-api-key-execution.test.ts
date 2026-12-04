@@ -291,7 +291,8 @@ void test('revocation at the reservation boundary releases unsent authority with
   try {
     await assert.rejects(reserveApiKey(op, signed), { name: 'AbortError' });
     assert.equal(op.reserved(), false);
-    assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '0');
+    assert.equal((await f.keys.snapshot()).keys.length, 0);
+    assert.equal((await f.keys.snapshot()).retired?.count, 1);
     assert.equal(f.keys.authenticate(f.key.secret), undefined);
   } finally {
     op.abandon();

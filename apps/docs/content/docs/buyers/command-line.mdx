@@ -1,6 +1,6 @@
 ---
 title: Run the buyer without the app
-description: For developers. Install the gyblos command, start a local buyer from a terminal and connect a coding agent to free models without the desktop app.
+description: For developers. Install the gyblos command, start a local buyer, create delegated API keys and connect a coding agent without the desktop app.
 ---
 
 The [desktop app](/en/buyers/desktop-app) is the simplest way to use Gyblos. This page is for developers who
@@ -14,8 +14,9 @@ Like the desktop app, the released buyer uploads signed receipts and content-fre
 metrics collector. Receipts can't be turned off; observations can, with
 [`GYBLOS_OBSERVATIONS=off`](/en/reference/data-and-privacy#observations).
 
-This page covers free models. For paid models and API keys with a spending limit, use the
-[desktop app's API keys](/en/buyers/use-from-code).
+This page covers free models and the delegated API keys a coding tool uses. A key can also carry a lifetime
+spending limit for paid models. The [desktop app's API keys](/en/buyers/use-from-code) remain the simplest
+way to create and review keys with a graphical interface.
 
 ## Install [#install]
 
@@ -53,20 +54,47 @@ never prints it.
 Anyone who can read that file, or run programs as your user, can use your buyer. Run it only on a machine you
 control. To replace the token, stop the buyer, delete the file and start it again.
 
-## Connect a coding agent [#connect]
+## Create an API key [#create-key]
 
-In the shell where you start your agent, put the token in a variable, then let `gyblos` write the agent's
-configuration:
+Keep `gyblos buyer start` running, then create a delegated key with its lifetime limit in USDC:
 
 ```sh
-export GYBLOS_API_KEY="$(cat ~/.gyblos/buyer/api-token)"
+gyblos buyer keys create "Coding tools" 25
+```
+
+The command reads the buyer's private operator token, calls only the buyer on `127.0.0.1:4031` and prints the
+new key once. Copy the `gyb_...` value immediately; neither the buyer nor the command can show it again. A
+limit of `0` allows free models only. A limit never resets and cannot be raised; create another key for more
+spending.
+
+List and revoke keys while the same buyer is running:
+
+```sh
+gyblos buyer keys list
+gyblos buyer keys revoke <key id>
+```
+
+For automation, add `--json` to any of the three commands. The command writes exactly one JSON document to
+standard output, exits nonzero on failure and never waits for input. A failure document carries a `code` such
+as `BUYER_KEY_INVALID`, `BUYER_KEYS_UNAVAILABLE` or `BUYER_KEYS_OPERATOR_TOKEN_UNAVAILABLE`.
+
+Never put the operator token from `api-token` in a coding tool. It can manage keys and prepare payments up to
+the whole buyer policy. Give the tool only its delegated `gyb_...` key.
+
+## Connect a coding agent [#connect]
+
+In the shell where you start your agent, put the delegated key in a variable, then let `gyblos` write the
+agent's configuration:
+
+```sh
+export GYBLOS_API_KEY="gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:GYBLOS_API_KEY = Get-Content "$HOME\.gyblos\buyer\api-token"
+$env:GYBLOS_API_KEY = "gyb_..."
 gyblos buyer agent codex --write --token-env GYBLOS_API_KEY
 ```
 
@@ -75,7 +103,7 @@ the tool's own configuration file and keeps a copy of the previous file. Without
 configuration instead. Claude Code reads its settings from the shell, so for `claude` the command prints the
 lines to run there.
 
-Other programs that speak the OpenAI or Anthropic API use the same address and token:
+Other programs that speak the OpenAI or Anthropic API use the same address and delegated key:
 
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
@@ -91,3 +119,19 @@ Run it with the buyer stopped, after your first paid answer has funded a channel
 channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
 or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
 `gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
+
+## Buyer gateway preview
+
+The gateway is under development. On the gateway integration branch, `gyblos buyer gateway start` listens on loopback port 4034. It expects an authenticated buyer on port 4031. For a desktop buyer, pass `--upstream-port 4033`. Check readiness with `gyblos buyer gateway status`.
+
+To run the gateway in the background, start the authenticated buyer and run `gyblos buyer gateway service install`. Use `--dry-run` to preview the installation. Check `gyblos buyer gateway status` before using `gyblos buyer gateway service restart` or `gyblos buyer gateway service uninstall`. Linux uses a user service. macOS and Windows start the gateway when you log in.
+
+On Linux, the service can write only to the gateway directory within the Gyblos home. On macOS and Windows, it inherits your account’s access to buyer files.
+
+Status also describes the configured exposure. Use `gyblos buyer gateway status --json` for the same report in the `exposure` field. The current gateway configures only a loopback listener. A separately managed proxy or tunnel can still expose it. Status never contacts the internet to check.
+
+Before sharing a delegated key, tell its holder that disconnecting after dispatch allows the buyer to finish and charge for the output. An uncertain payment pauses inference until the owner reconciles it locally in **Connect agents → Review payments**.
+
+Use `--client-address-mode forwarded` (default) when the front sets or appends the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6 clients share limits within a /64. Status reports when the gateway has seen a request without a usable address. The gateway admits three concurrent inference calls, at most two per key. Each gateway maintains its limits in memory.
+
+Status includes requests in flight, whether the gateway is draining, and process-local evidence for each short key digest prefix after the buyer has first answered one of its requests with a status other than 401: upstream responses below 400, upstream 4xx refusals, gateway-origin refusals, rate and concurrency refusals, peak in-flight requests, and first and last evidence times. `--json` exposes the same counters in `keys`. Random keys that receive 401 create no lasting rows. The counters contain no addresses, prompts, responses or key material, and they restart with the gateway. The gateway does not read response bodies to extract exact buyer error codes, and upstream 5xx failures are not buyer refusals. Counts can lag by a second. If private status stops updating, comes from an older gateway, or is missing while the gateway holds its lock, the command reports unknown activity and omits the count. Wait for a fresh count before stopping.

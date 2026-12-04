@@ -47,6 +47,12 @@ export const DIAGNOSTIC_FORMAT = {
   maxRecords: 1000,
   directoryEntryFactor: 4,
 } as const;
+export const GATEWAY_DIAGNOSTIC_FORMAT = {
+  component: 'buyer-gateway',
+  maxStatusClass: 5,
+  prefixChars: 12,
+  timingBucketMs: 1000,
+} as const;
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 
 export const PRIVATE_LOG_STATES = {

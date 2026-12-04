@@ -522,7 +522,7 @@
   "apps/node/src/cli-register-identity.ts": 5,
   "apps/node/src/cli-register.ts": 13,
   "apps/node/src/cli-rpc.ts": 8,
-  "apps/node/src/cli-service.ts": 30,
+  "apps/node/src/cli-service.ts": 29,
   "apps/node/src/cli-status-github.ts": 3,
   "apps/node/src/cli-status-uptime.ts": 6,
   "apps/node/src/cli-status.ts": 13,

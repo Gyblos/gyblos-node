@@ -1,0 +1,55 @@
+{
+  "vectors": [
+    {
+      "response": {
+        "name": "Coding tools",
+        "limitAtomic": "100",
+        "spentAtomic": "40",
+        "reservedAtomic": "20",
+        "remainingAtomic": "40",
+        "expiresAt": 1800000000000,
+        "network": "synthetic-network",
+        "mint": "11111111111111111111111111111111",
+        "paused": false
+      },
+      "canonicalJson": "{\"expiresAt\":1800000000000,\"limitAtomic\":\"100\",\"mint\":\"11111111111111111111111111111111\",\"name\":\"Coding tools\",\"network\":\"synthetic-network\",\"paused\":false,\"remainingAtomic\":\"40\",\"reservedAtomic\":\"20\",\"spentAtomic\":\"40\"}"
+    },
+    {
+      "response": {
+        "name": "Free tools",
+        "limitAtomic": "0",
+        "spentAtomic": "0",
+        "reservedAtomic": "0",
+        "remainingAtomic": "0",
+        "network": "synthetic-network",
+        "mint": "11111111111111111111111111111111",
+        "paused": true
+      },
+      "canonicalJson": "{\"limitAtomic\":\"0\",\"mint\":\"11111111111111111111111111111111\",\"name\":\"Free tools\",\"network\":\"synthetic-network\",\"paused\":true,\"remainingAtomic\":\"0\",\"reservedAtomic\":\"0\",\"spentAtomic\":\"0\"}"
+    }
+  ],
+  "invalid": [
+    {},
+    {
+      "name": "Coding tools",
+      "limitAtomic": "100",
+      "spentAtomic": "40",
+      "reservedAtomic": "20",
+      "remainingAtomic": "41",
+      "network": "synthetic-network",
+      "mint": "11111111111111111111111111111111",
+      "paused": false
+    },
+    {
+      "name": "Coding tools",
+      "limitAtomic": "100",
+      "spentAtomic": "40",
+      "reservedAtomic": "20",
+      "remainingAtomic": "40",
+      "network": "synthetic-network",
+      "mint": "11111111111111111111111111111111",
+      "payer": "22222222222222222222222222222222",
+      "paused": false
+    }
+  ]
+}

@@ -64,7 +64,8 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 Solo puedes copiar una key en la sesión de la app que la creó. Después de reiniciar, una herramienta que
 ya tiene la key sigue funcionando, pero la app no puede volver a copiarla. La key nunca
 aparece en la configuración guardada del agente ni en el historial del chat. **Revoke key** detiene las
-solicitudes nuevas con esa key; lo que ya gastó queda registrado.
+solicitudes nuevas con esa key. Cuando cada solicitud ligada a ella tiene un resultado conocido, la key se retira de
+la lista activa; lo gastado queda registrado en conjunto y su espacio puede reutilizarse.
 
 El comprador gestionado por la app conserva su Base URL al reiniciar. Un comprador conectado por separado puede usar otra URL. Después de reiniciar, elige otra vez **Copy Base URL**
 y, si cambió, actualiza tu herramienta o elige otra vez **Write configuration**.
@@ -127,6 +128,16 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
 Usa uno de los `id` de la lista como `model`. Listar modelos no gasta del límite de la key.
+
+Lee el uso de la propia key sin exponer ningún otro estado del comprador:
+
+```sh
+curl "$BASE_URL/key" -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+La respuesta indica `cache-control: no-store` y contiene solo el nombre de esa key, el límite atómico, lo gastado y
+reservado, lo restante, su expiración opcional, la red, el activo (`mint`) y si la revisión de pagos está en pausa.
+Nunca lista otras keys, la dirección del pagador, depósitos, estado de canales ni totales de sesiones.
 
 ### SDK de OpenAI [#sdk-de-openai]
 
@@ -318,6 +329,7 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 | 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje y `param` lo nombran                       |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | Lo que queda del límite de la key no cubre esta solicitud; no se envió nada. Crea una key nueva   |
 | 403 `BUYER_KEY_REVOKED`                                                              | La key fue revocada; no se envió nada                                                             |
+| 403 `BUYER_KEY_EXPIRED`                                                              | La key llegó a su vencimiento fijo; no se envió nada                                              |
 | 404                                                                                  | La app no puede usar ese modelo; el mensaje lista los que sí puede                                |
 | 503                                                                                  | No hay vendedores disponibles. `Retry-After` sugiere cuándo reintentar; reintentar es tu decisión |
 | 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | El registro de API keys requiere revisión. Elige **Review payments** en **Connect agents**.       |

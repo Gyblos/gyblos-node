@@ -5,8 +5,15 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { win32 } from 'node:path';
 
-import { SERVICE, SERVICE_ERRORS } from './constants';
-import { ServiceError, type ServiceInput, type ServicePlan } from './service';
+import type { ServiceSystem } from './cli-service';
+import { SELLER_SERVICE, SERVICE, SERVICE_ERRORS } from './constants';
+import {
+  checkServiceRole,
+  ServiceError,
+  type ServiceInput,
+  type ServicePlan,
+  type ServiceRole,
+} from './service';
 
 // A drive path without the characters the task's XML, Task Scheduler (`%` expands variables) or cmd's
 // quoting would misread.
@@ -18,11 +25,30 @@ export function checkWindowsPath(path: string) {
 
 // The supervisor's pipe, named by a random secret kept in the private seller home (service-run.ts):
 // pipe names are machine-wide, and another account that could compute the name could take it first.
-export const pipeName = (secret: string) => `${SERVICE.pipePrefix}${secret}`;
+export const pipeName = (secret: string, role: ServiceRole = SELLER_SERVICE) =>
+  `${role.pipePrefix}${secret}`;
 
 // One task per account, so two accounts on one machine never replace or remove each other's.
-export const taskName = (accountHome: string) =>
-  `${SERVICE.taskName}-${createHash('sha256').update(accountHome.toLowerCase()).digest('hex').slice(0, SERVICE.taskHashCharacters)}`;
+export const taskName = (
+  accountHome: string,
+  role: ServiceRole = SELLER_SERVICE,
+) =>
+  `${role.taskName}-${createHash('sha256').update(accountHome.toLowerCase()).digest('hex').slice(0, SERVICE.taskHashCharacters)}`;
+
+export async function stopGatewayTask(
+  system: ServiceSystem,
+  home: string,
+  role: ServiceRole,
+) {
+  try {
+    if (await system.stopWindowsService(home, role)) return;
+    if (!(await system.windowsTaskRunning(taskName(system.accountHome, role))))
+      return;
+  } catch {
+    throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+  }
+  throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+}
 
 const taskFile = (accountHome: string, file: string) =>
   win32.join(
@@ -31,14 +57,20 @@ const taskFile = (accountHome: string, file: string) =>
     file,
   );
 
-export function taskLocation(accountHome: string) {
+export function taskLocation(
+  accountHome: string,
+  role: ServiceRole = SELLER_SERVICE,
+) {
+  checkServiceRole(role);
   return {
-    path: taskFile(accountHome, SERVICE.taskFile),
-    files: [taskFile(accountHome, SERVICE.taskScript)],
-    disable: [['schtasks.exe', '/Delete', '/TN', taskName(accountHome), '/F']],
+    path: taskFile(accountHome, role.taskFile),
+    files: [taskFile(accountHome, role.taskScript)],
+    disable: [
+      ['schtasks.exe', '/Delete', '/TN', taskName(accountHome, role), '/F'],
+    ],
     reload: [],
     // After the supervisor stops the seller gracefully over its pipe (cli-service.ts).
-    restart: [['schtasks.exe', '/Run', '/TN', taskName(accountHome)]],
+    restart: [['schtasks.exe', '/Run', '/TN', taskName(accountHome, role)]],
   };
 }
 
@@ -50,11 +82,11 @@ const xml = (value: string) =>
 
 // The script the task runs: the launcher's supervisor for this home. A file, because conhost splits and
 // rejoins its command line, which keeps a lone quoted path but not quotes nested inside another.
-function taskScript(input: ServiceInput) {
+function taskScript(input: ServiceInput, role: ServiceRole) {
   return [
     '@echo off',
-    `rem Gyblos seller service, started by the scheduled task ${taskName(input.accountHome)}.`,
-    `"${input.launcher}" ${SERVICE.run} --home "${input.home}" --config "${input.config}"`,
+    `rem ${role.description} service, started by the scheduled task ${taskName(input.accountHome, role)}.`,
+    `"${input.launcher}" ${role.supervisorCommand.join(' ')} --home "${input.home}" --config "${input.config}"`,
     '',
   ].join('\r\n');
 }
@@ -70,10 +102,13 @@ export function taskScriptHome(script: string): string | undefined {
     return undefined;
   }
 }
-export async function installedTaskHome(accountHome: string) {
+export async function installedTaskHome(
+  accountHome: string,
+  role: ServiceRole = SELLER_SERVICE,
+) {
   try {
     return taskScriptHome(
-      await readFile(taskFile(accountHome, SERVICE.taskScript), 'utf8'),
+      await readFile(taskFile(accountHome, role.taskScript), 'utf8'),
     );
   } catch {
     return undefined;
@@ -81,20 +116,20 @@ export async function installedTaskHome(accountHome: string) {
 }
 
 // conhost --headless gives the seller a console without a window.
-function action(input: ServiceInput) {
+function action(input: ServiceInput, role: ServiceRole) {
   return {
     command: '%SystemRoot%\\System32\\conhost.exe',
-    arguments: `--headless cmd.exe /d /c "${taskFile(input.accountHome, SERVICE.taskScript)}"`,
+    arguments: `--headless cmd.exe /d /c "${taskFile(input.accountHome, role.taskScript)}"`,
   };
 }
 
-function taskXml(input: ServiceInput) {
-  const run = action(input);
+function taskXml(input: ServiceInput, role: ServiceRole) {
+  const run = action(input, role);
   const user = xml(input.windowsUser ?? '');
   return [
     '<?xml version="1.0" encoding="UTF-16"?>',
     '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
-    `  <RegistrationInfo><Description>${SERVICE.description}</Description></RegistrationInfo>`,
+    `  <RegistrationInfo><Description>${role.description}</Description></RegistrationInfo>`,
     `  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>`,
     '  <Principals>',
     `    <Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>`,
@@ -121,7 +156,10 @@ function taskXml(input: ServiceInput) {
   ].join('\r\n');
 }
 
-export function taskPlan(input: ServiceInput): ServicePlan {
+export function taskPlan(
+  input: ServiceInput,
+  role: ServiceRole = SELLER_SERVICE,
+): ServicePlan {
   if (input.launcher === undefined || !input.windowsUser)
     throw new ServiceError(SERVICE_ERRORS.PLATFORM_UNSUPPORTED);
   if (!/^S-1-[0-9-]+$/.test(input.windowsUser))
@@ -134,15 +172,15 @@ export function taskPlan(input: ServiceInput): ServicePlan {
     input.logFile,
   ])
     checkWindowsPath(path);
-  const location = taskLocation(input.accountHome);
+  const location = taskLocation(input.accountHome, role);
   return {
     ...location,
-    contents: taskXml(input),
+    contents: taskXml(input, role),
     encoding: 'utf16le',
     extra: [
       {
-        path: taskFile(input.accountHome, SERVICE.taskScript),
-        contents: taskScript(input),
+        path: taskFile(input.accountHome, role.taskScript),
+        contents: taskScript(input, role),
       },
     ],
     enable: [
@@ -150,11 +188,11 @@ export function taskPlan(input: ServiceInput): ServicePlan {
         'schtasks.exe',
         '/Create',
         '/TN',
-        taskName(input.accountHome),
+        taskName(input.accountHome, role),
         '/XML',
         location.path,
       ],
-      ['schtasks.exe', '/Run', '/TN', taskName(input.accountHome)],
+      ['schtasks.exe', '/Run', '/TN', taskName(input.accountHome, role)],
     ],
     notes: [
       `It starts when you log in and runs in the background without a window; its log is ${input.logFile}. Windows has no per-service memory or CPU limit; the startup headroom check still applies.`,

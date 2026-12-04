@@ -39,7 +39,9 @@ use the same operations, on either role.
   and private paths are preserved by every structural step.
 - No hosted gateway design. [Routing and gateways](#routing-and-gateways) fixes
   where a hosted gateway attaches and what it must reuse; its accounts, custody,
-  pricing and data policy are not specified here.
+  pricing and data policy are not specified here. The buyer gateway, a public
+  edge in front of an owner's unchanged buyer, is proposed separately in
+  [buyer-gateway.md](buyer-gateway.md).
 
 ## Today and target
 
@@ -217,15 +219,16 @@ The control contract of a running role. It replaces the desktop-only wiring.
 
 ## Routing and gateways
 
-Three different things are often called a router or a gateway. They sit at
-different places and only one of them is new.
+Several different things are often called a router or a gateway. They sit at
+different places.
 
-| Name           | What it is                                                                                              | Where it runs                       | Status                    |
-| -------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------- |
-| Router         | The selection logic: hard filters, weighted sampling and the offer race. A pure function, today in core | Inside every buyer, local or hosted | Exists (`selectSellers`)  |
-| Local gateway  | The buyer's inference endpoint on loopback: OpenAI and Anthropic compatible, paid by a delegated key    | The buyer's own machine             | Exists                    |
-| Hosted gateway | The buyer package run as a service with a public endpoint, for clients that cannot run a local process  | Gyblos or any third party           | Future; not designed here |
-| Ranking source | A service that returns signed seller recommendations from network-wide data. It never sees a prompt     | Gyblos or any third party           | Future; not designed here |
+| Name           | What it is                                                                                                  | Where it runs                       | Status                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------ |
+| Router         | The selection logic: hard filters, weighted sampling and the offer race. A pure function, today in core     | Inside every buyer, local or hosted | Exists (`selectSellers`)                         |
+| Local gateway  | The buyer's inference endpoint on loopback: OpenAI and Anthropic compatible, paid by a delegated key        | The buyer's own machine             | Exists                                           |
+| Buyer gateway  | A public edge in front of the owner's unchanged loopback buyer, forwarding an allowlist of inference routes | The owner's machine                 | Proposed in [buyer-gateway.md](buyer-gateway.md) |
+| Hosted gateway | The buyer package run as a service with a public endpoint, for clients that cannot run a local process      | Gyblos or any third party           | Future; not designed here                        |
+| Ranking source | A service that returns signed seller recommendations from network-wide data. It never sees a prompt         | Gyblos or any third party           | Future; not designed here                        |
 
 ```mermaid
 flowchart LR
@@ -274,6 +277,16 @@ What a hosted gateway adds that no local buyer has, and that needs its own
 design before any implementation: a public listener (everything else here is
 loopback only), accounts and per-client spending, who holds the funds that pay
 sellers, abuse limits, and a data policy.
+
+[buyer-gateway.md](buyer-gateway.md) proposes the public listener, abuse limits
+and data policy for the buyer gateway, where an owner shares their own buyer: a
+thin edge process that terminates public traffic, forwards an allowlist of
+inference routes to the unchanged loopback buyer, and holds no credentials or
+financial state. The buyer stays the host that composes the buyer package and
+the only financial authority; delegated keys pass through it as each client's
+spending limit. Its data policy discloses that the gateway's operator, and any
+tunnel provider in front of it, can read prompts. Accounts, custody and
+per-client billing for a hosted service are not part of that proposal.
 
 ### Router contract
 
@@ -381,14 +394,15 @@ Steps 5, 2 and 3 give an agent a buyer without a window.
 
 ## Decisions
 
-| Decision                                        | Outcome                                                                                                                                                  |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.                                        |
-| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. Installers reinstall the service; status flags an older definition and restart refuses it. |
-| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                                                        |
-| When to split `packages/node`                   | After the mainnet launch.                                                                                                                                |
-| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                                                        |
-| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                                                            |
+| Decision                                        | Outcome                                                                                                                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How the buyer reaches the released executable   | Through a buyer package that the executable imports (step 5 before step 2), not by bundling two app entry points.                                                                                  |
+| Top-level seller commands                       | Renamed: `gyblos seller start`, with no `gyblos start` alias. Installers reinstall the service; status flags an older definition and restart refuses it.                                           |
+| Where a headless buyer keeps the operator token | A private file in the buyer home.                                                                                                                                                                  |
+| When to split `packages/node`                   | After the mainnet launch.                                                                                                                                                                          |
+| Whether the desktop app can run a seller        | Not for now; it stays buyer-only.                                                                                                                                                                  |
+| How a third-party router takes part             | As a remote service that only recommends. No local plugins; local preferences are data files.                                                                                                      |
+| How a buyer is shared over the internet         | Proposed, pending founder sign-off: a thin edge in front of the unchanged loopback buyer, with pass-through delegated keys and no gateway credential store ([buyer-gateway.md](buyer-gateway.md)). |
 
 One question stays open for the router market design: whether a buyer may choose
 to share its private history with a remote router.

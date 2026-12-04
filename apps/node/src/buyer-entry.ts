@@ -19,6 +19,8 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.EXISTING_CHANNEL} on | off
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
+       gyblos buyer ${BUYER_COMMANDS.GATEWAY}    start | status [--json]  (a public edge in front of this buyer)
+       gyblos buyer ${BUYER_COMMANDS.KEYS}       create <name> <limit USDC> | list | revoke <id> [--json]
 `;
 
 export const BUYER_ROUTES: BuyerRoutes = {
@@ -44,6 +46,10 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-agent-cli')).main([...args]),
   [BUYER_COMMANDS.WITHDRAW]: async () =>
     (await import('./buyer-withdraw-paid')).main(),
+  [BUYER_COMMANDS.GATEWAY]: async (args) =>
+    (await import('./buyer-gateway-cli')).main([...args]),
+  [BUYER_COMMANDS.KEYS]: async (args) =>
+    (await import('./buyer-keys-cli')).main([...args]),
 };
 
 export async function run(

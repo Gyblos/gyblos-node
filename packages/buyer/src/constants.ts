@@ -19,6 +19,8 @@ export const BUYER_COMMANDS = {
   EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
+  GATEWAY: 'gateway',
+  KEYS: 'keys',
 } as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',
@@ -31,6 +33,15 @@ export const CHAT_TURN_STATUSES = {
   REJECTED: 'rejected',
 } as const;
 export const CHAT_INPUT_BYTES = 64_000;
+export const BUYER_KEY_OPERATION_CODES = {
+  UNAVAILABLE: 'BUYER_KEYS_UNAVAILABLE',
+  TOKEN_UNAVAILABLE: 'BUYER_KEYS_OPERATOR_TOKEN_UNAVAILABLE',
+  OPERATOR_UNAUTHORIZED: 'BUYER_KEYS_OPERATOR_UNAUTHORIZED',
+  REPLY_INVALID: 'BUYER_KEYS_REPLY_INVALID',
+} as const;
+export type BuyerKeyOperationCode =
+  (typeof BUYER_KEY_OPERATION_CODES)[keyof typeof BUYER_KEY_OPERATION_CODES];
+export const BUYER_KEY_OPERATION = { timeoutMs: 10_000 } as const;
 
 export const BUYER_SELECTION_CODES = {
   NO_OFFER: 'NO_ACCEPTABLE_CONTROL_OFFER',

@@ -4,8 +4,11 @@
 import { join } from 'node:path';
 
 import { DIAGNOSTICS } from '@gyblos/config';
+import type { homeLayout } from '@gyblos/config/home';
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 
 import {
+  SELLER_SERVICE,
   SERVICE,
   SERVICE_ERRORS,
   SERVICE_KINDS,
@@ -24,9 +27,55 @@ const MEBIBYTE = DIAGNOSTICS.kibibyte * DIAGNOSTICS.kibibyte;
 const MEMORY_UNITS = 'KMGT';
 // Startup refuses to warm an engine with less cgroup headroom than this above the seller itself, so a
 // smaller MemoryMax makes the unit fail at every start. It is also the default.
-const MINIMUM_MEMORY_BYTES =
-  DIAGNOSTICS.minimumCgroupHeadroomBytes + SERVICE.sellerBaselineBytes;
-export const DEFAULT_MEMORY_MAX = `${MINIMUM_MEMORY_BYTES / MEBIBYTE}M`;
+const minimumMemoryBytes = (role: ServiceRole) =>
+  DIAGNOSTICS.minimumCgroupHeadroomBytes + role.baselineBytes;
+export const defaultMemoryMax = (role: ServiceRole) =>
+  `${minimumMemoryBytes(role) / MEBIBYTE}M`;
+export const DEFAULT_MEMORY_MAX = defaultMemoryMax(SELLER_SERVICE);
+
+export interface ServiceRole {
+  stopTimeoutSeconds?: number;
+  privateSettings?: boolean;
+  name: string;
+  unit: string;
+  label: string;
+  description: string;
+  start: readonly string[];
+  baselineBytes: number;
+  environmentFile: keyof ReturnType<typeof homeLayout>['files'];
+  logFile: keyof ReturnType<typeof homeLayout>['files'];
+  taskName: string;
+  taskFile: string;
+  taskScript: string;
+  supervisorCommand: readonly string[];
+  pipePrefix: string;
+  pipeFile: string;
+}
+
+const SERVICE_IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+const SERVICE_ARGV_TOKEN = /^[a-zA-Z0-9._-]+$/;
+const SERVICE_DESCRIPTION = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/;
+
+export function checkServiceRole(role: ServiceRole) {
+  const identifiers = [
+    role.unit,
+    role.label,
+    role.taskFile,
+    role.taskScript,
+    role.pipeFile,
+    ...role.taskName.split('\\'),
+  ];
+  if (
+    !identifiers.every((value) => SERVICE_IDENTIFIER.test(value)) ||
+    !SERVICE_DESCRIPTION.test(role.description) ||
+    role.start.length === 0 ||
+    role.supervisorCommand.length === 0 ||
+    ![...role.start, ...role.supervisorCommand].every((token) =>
+      SERVICE_ARGV_TOKEN.test(token),
+    )
+  )
+    throw new ServiceError(SERVICE_ERRORS.UNSAFE_PATH);
+}
 
 export interface ServiceInput {
   kind: ServiceKind;
@@ -84,7 +133,7 @@ export function memoryBytes(value: string) {
   return Number(match[1]) * DIAGNOSTICS.kibibyte ** exponent;
 }
 
-function checkInput(input: ServiceInput) {
+function checkInput(input: ServiceInput, role: ServiceRole) {
   for (const path of [
     ...(input.launcher === undefined
       ? [input.nodePath, input.repository]
@@ -96,7 +145,7 @@ function checkInput(input: ServiceInput) {
     input.accountHome,
   ])
     checkPath(path);
-  if (memoryBytes(input.memoryMax) < MINIMUM_MEMORY_BYTES)
+  if (memoryBytes(input.memoryMax) < minimumMemoryBytes(role))
     throw new ServiceError(SERVICE_ERRORS.MEMORY_TOO_LOW);
   if (!/^[1-9]\d{0,4}%$/.test(input.cpuQuota))
     throw new ServiceError(SERVICE_ERRORS.CPU_INVALID);
@@ -107,26 +156,26 @@ const nodeBin = (nodePath: string) =>
   nodePath.slice(0, nodePath.lastIndexOf('/'));
 
 // What the service executes, where and with which PATH: the packaged launcher needs no Node on PATH.
-function program(input: ServiceInput) {
+function program(input: ServiceInput, role: ServiceRole) {
   if (input.launcher !== undefined)
     return {
-      argv: [input.launcher, ...SERVICE.start],
+      argv: [input.launcher, ...role.start],
       workingDirectory: input.home,
       path: SERVICE.systemPath,
     };
   return {
-    argv: [input.nodePath, '--import', 'tsx', SERVICE.entry, ...SERVICE.start],
+    argv: [input.nodePath, '--import', 'tsx', SERVICE.entry, ...role.start],
     workingDirectory: input.repository,
     path: `${nodeBin(input.nodePath)}:${SERVICE.systemPath}`,
   };
 }
 
-function systemdUnit(input: ServiceInput) {
-  const run = program(input);
+function systemdUnit(input: ServiceInput, role: ServiceRole) {
+  const run = program(input, role);
   const [executable, ...args] = run.argv;
   return [
     '[Unit]',
-    `Description=${SERVICE.description}`,
+    `Description=${role.description}`,
     'Wants=network-online.target',
     'After=network-online.target',
     `StartLimitIntervalSec=${SERVICE.startLimitIntervalSeconds}`,
@@ -138,19 +187,32 @@ function systemdUnit(input: ServiceInput) {
     `WorkingDirectory=${run.workingDirectory}`,
     // Optional: the relay token and API keys live here, never in the unit. systemd lets it override the
     // Environment= lines below, so install refuses those names in the file.
-    `EnvironmentFile=-${input.environmentFile}`,
+    ...(role.privateSettings
+      ? []
+      : [`EnvironmentFile=-${input.environmentFile}`]),
     `Environment=${quoted(`GYBLOS_HOME=${input.home}`)}`,
     `Environment=${quoted(`GYBLOS_CONFIG=${input.config}`)}`,
     `Environment=${quoted(`PATH=${run.path}`)}`,
     `ExecStart=${quoted(executable!)} ${args.join(' ')}`,
     'KillSignal=SIGINT',
-    `TimeoutStopSec=${SERVICE.stopTimeoutSeconds}`,
+    `TimeoutStopSec=${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}`,
     'Restart=on-failure',
     `RestartSec=${SERVICE.restartSeconds}`,
     `CPUQuota=${input.cpuQuota}`,
     `MemoryMax=${input.memoryMax}`,
     `UMask=${SERVICE.umaskOctal}`,
     'NoNewPrivileges=true',
+    ...(role.privateSettings
+      ? [
+          'PrivateTmp=true',
+          'ProtectSystem=strict',
+          'ProtectHome=read-only',
+          `ReadWritePaths="${buyerGatewayLayout({ GYBLOS_HOME: input.home }).root}"`,
+          'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+          'LockPersonality=true',
+          'CapabilityBoundingSet=',
+        ]
+      : []),
     '',
     '[Install]',
     'WantedBy=default.target',
@@ -171,8 +233,8 @@ const plistString = (value: string) => `<string>${xml(value)}</string>`;
 const LAUNCH_SCRIPT =
   'set -a; if [ -f "$0" ]; then . "$0"; fi; set +a; exec "$@"';
 
-function launchAgent(input: ServiceInput) {
-  const run = program(input);
+function launchAgent(input: ServiceInput, role: ServiceRole) {
+  const run = program(input, role);
   const environment = {
     GYBLOS_HOME: input.home,
     GYBLOS_CONFIG: input.config,
@@ -184,12 +246,13 @@ function launchAgent(input: ServiceInput) {
     '<plist version="1.0">',
     '<dict>',
     '  <key>Label</key>',
-    `  ${plistString(SERVICE.label)}`,
+    `  ${plistString(role.label)}`,
     '  <key>ProgramArguments</key>',
     '  <array>',
-    ...['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv].map(
-      (argument) => `    ${plistString(argument)}`,
-    ),
+    ...(role.privateSettings
+      ? run.argv
+      : ['/bin/sh', '-c', LAUNCH_SCRIPT, input.environmentFile, ...run.argv]
+    ).map((argument) => `    ${plistString(argument)}`),
     '  </array>',
     '  <key>WorkingDirectory</key>',
     `  ${plistString(run.workingDirectory)}`,
@@ -212,7 +275,7 @@ function launchAgent(input: ServiceInput) {
     '  <key>ThrottleInterval</key>',
     `  <integer>${SERVICE.restartSeconds}</integer>`,
     '  <key>ExitTimeOut</key>',
-    `  <integer>${SERVICE.stopTimeoutSeconds}</integer>`,
+    `  <integer>${role.stopTimeoutSeconds ?? SERVICE.stopTimeoutSeconds}</integer>`,
     '  <key>StandardOutPath</key>',
     `  ${plistString(input.logFile)}`,
     '  <key>StandardErrorPath</key>',
@@ -229,13 +292,16 @@ export function serviceLocation(
   kind: ServiceKind,
   accountHome: string,
   uid: number,
+  role: ServiceRole = SELLER_SERVICE,
 ): ServiceLocation {
-  if (kind === SERVICE_KINDS.SCHEDULED_TASK) return taskLocation(accountHome);
+  if (kind === SERVICE_KINDS.SCHEDULED_TASK)
+    return taskLocation(accountHome, role);
+  checkServiceRole(role);
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const path = join(
       checkPath(accountHome),
       SERVICE.launchAgentsDirectory,
-      `${SERVICE.label}.plist`,
+      `${role.label}.plist`,
     );
     return {
       path,
@@ -249,25 +315,29 @@ export function serviceLocation(
     };
   }
   return {
-    path: join(
-      checkPath(accountHome),
-      SERVICE.systemdUserDirectory,
-      SERVICE.unit,
-    ),
-    disable: [['systemctl', '--user', 'disable', '--now', SERVICE.unit]],
+    path: join(checkPath(accountHome), SERVICE.systemdUserDirectory, role.unit),
+    disable: [['systemctl', '--user', 'disable', '--now', role.unit]],
     reload: [['systemctl', '--user', 'daemon-reload']],
-    restart: [['systemctl', '--user', 'restart', SERVICE.unit]],
+    restart: [['systemctl', '--user', 'restart', role.unit]],
   };
 }
 
-export function servicePlan(input: ServiceInput): ServicePlan {
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK) return taskPlan(input);
-  checkInput(input);
-  const location = serviceLocation(input.kind, input.accountHome, input.uid);
+export function servicePlan(
+  input: ServiceInput,
+  role: ServiceRole = SELLER_SERVICE,
+): ServicePlan {
+  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK) return taskPlan(input, role);
+  checkInput(input, role);
+  const location = serviceLocation(
+    input.kind,
+    input.accountHome,
+    input.uid,
+    role,
+  );
   if (input.kind === SERVICE_KINDS.LAUNCHD)
     return {
       ...location,
-      contents: launchAgent(input),
+      contents: launchAgent(input, role),
       enable: [['launchctl', 'bootstrap', `gui/${input.uid}`, location.path]],
       notes: [
         'It runs while you are logged in. macOS has no per-service memory or CPU limit; the startup headroom check still applies.',
@@ -275,10 +345,10 @@ export function servicePlan(input: ServiceInput): ServicePlan {
     };
   return {
     ...location,
-    contents: systemdUnit(input),
+    contents: systemdUnit(input, role),
     enable: [
       ['systemctl', '--user', 'daemon-reload'],
-      ['systemctl', '--user', 'enable', '--now', SERVICE.unit],
+      ['systemctl', '--user', 'enable', '--now', role.unit],
     ],
     notes: [
       'A user service stops when you log out and does not start at boot unless lingering is on: `sudo loginctl enable-linger $USER`.',

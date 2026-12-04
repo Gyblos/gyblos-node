@@ -121,6 +121,7 @@ void test('preview exposes bounded synthetic API key metadata without a credenti
   );
   assert.equal(result.snapshot?.keys[0]?.limitAtomic, '10000');
   assert.equal(result.snapshot?.keys[0]?.spentAtomic, '2000');
+  assert.match(result.snapshot?.keys[0]?.digestPrefix ?? '', /^[0-9a-f]{12}$/);
   assert.doesNotMatch(
     JSON.stringify(result),
     /PREVIEW_ONLY_NOT_A_VALID_API_KEY/,
