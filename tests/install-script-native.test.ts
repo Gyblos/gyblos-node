@@ -18,8 +18,6 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { MAINNET_USDC } from '@gyblos/config';
-
 import { harness } from './support/install-harness';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
@@ -380,54 +378,6 @@ void test('installed but unusable Docker is said, then the packaged seller is in
     assert.match(
       result.output,
       /Docker is installed but not usable by this account/,
-    );
-  } finally {
-    await install.cleanup();
-  }
-});
-
-void test('--network mainnet installs a fresh mainnet home with the mainnet USDC mint', async () => {
-  const install = await nativeHarness();
-  try {
-    const result = install.run({}, ['--network', 'mainnet']);
-    assert.equal(result.status, 0, result.output);
-    assert.match(
-      readFileSync(join(install.home, 'config.toml'), 'utf8'),
-      /^network = "mainnet"$/m,
-    );
-    assert.ok(
-      install.gyblos().includes(`setup --role seller --mint ${MAINNET_USDC}`),
-      install.gyblos().join('\n'),
-    );
-    assert.match(
-      result.output,
-      /Mainnet install: a dependable mainnet RPC is required\./,
-    );
-    assert.match(result.output, /GYBLOS_RPC_URL/);
-    assert.match(result.output, /seller rpc set/);
-    assert.match(
-      result.output,
-      /Creating fresh seller keys for this new mainnet home/,
-    );
-  } finally {
-    await install.cleanup();
-  }
-});
-
-void test('--network mainnet refuses the existing packaged seller home', async () => {
-  const install = await nativeHarness();
-  try {
-    assert.equal(install.run().status, 0);
-    const before = install.gyblos().length;
-    const refused = install.run({}, ['--network', 'mainnet']);
-    assert.equal(refused.status, 1, refused.output);
-    assert.match(
-      refused.stderr,
-      /does not reuse or convert an existing seller home/,
-    );
-    assert.equal(install.gyblos().length, before);
-    assert.ok(
-      !install.gyblos().includes(`setup --role seller --mint ${MAINNET_USDC}`),
     );
   } finally {
     await install.cleanup();

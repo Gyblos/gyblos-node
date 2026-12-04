@@ -331,26 +331,43 @@ write_environment() {
     return
   fi
   token=${GYBLOS_RELAY_TOKEN:-}
-  if [ -z "$token" ]; then
+  rpc=
+  if [ "$network" = mainnet ]; then
+    rpc=${GYBLOS_RPC_URL:-}
+  fi
+  if [ -n "$token" ]; then
+    # An invite code here would be sent to the relay instead of being registered.
+    case "$token" in
+      gyb_*) die 'GYBLOS_RELAY_TOKEN holds the gyb_ invite code. Unset it; enter the invite code later with `gyblos seller register`.' ;;
+    esac
+    # seller.env's grammar (`gyblos seller service install` reads it too): printable, no shell characters.
+    case "$token" in
+      *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}~]*)
+        die 'GYBLOS_RELAY_TOKEN has characters a relay token never has.'
+        ;;
+    esac
+    [ "${#token}" -ge "$RELAY_TOKEN_MIN" ] && [ "${#token}" -le "$RELAY_TOKEN_MAX" ] ||
+      die "GYBLOS_RELAY_TOKEN must have $RELAY_TOKEN_MIN to $RELAY_TOKEN_MAX characters."
+  fi
+  if [ -z "$token" ] && [ -z "$rpc" ]; then
     printf '%s\n' '# Private seller variables (API keys), NAME=value per line. Keep this file private.' |
       install_file seller.env 600
     say "Wrote $dir/seller.env (mode 0600)"
     return
   fi
-  # An invite code here would be sent to the relay instead of being registered.
-  case "$token" in
-    gyb_*) die 'GYBLOS_RELAY_TOKEN holds the gyb_ invite code. Unset it; enter the invite code later with `gyblos seller register`.' ;;
-  esac
-  # seller.env's grammar (`gyblos seller service install` reads it too): printable, no shell characters.
-  case "$token" in
-    *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}~]*)
-      die 'GYBLOS_RELAY_TOKEN has characters a relay token never has.'
-      ;;
-  esac
-  [ "${#token}" -ge "$RELAY_TOKEN_MIN" ] && [ "${#token}" -le "$RELAY_TOKEN_MAX" ] ||
-    die "GYBLOS_RELAY_TOKEN must have $RELAY_TOKEN_MIN to $RELAY_TOKEN_MAX characters."
-  # printf is a shell builtin: the token never appears in a process's arguments.
-  printf 'GYBLOS_RELAY_TOKEN=%s\n' "$token" | install_file seller.env 600
+  if [ -z "$rpc" ]; then
+    # printf is a shell builtin: the token never appears in a process's arguments.
+    printf 'GYBLOS_RELAY_TOKEN=%s\n' "$token" | install_file seller.env 600
+    token=
+    say "Wrote $dir/seller.env (mode 0600)"
+    return
+  fi
+  {
+    printf '%s\n' '# Private seller variables (API keys), NAME=value per line. Keep this file private.'
+    printf 'GYBLOS_RPC_URL=%s\n' "$rpc"
+    [ -z "$token" ] || printf 'GYBLOS_RELAY_TOKEN=%s\n' "$token"
+  } | install_file seller.env 600
+  rpc=
   token=
   say "Wrote $dir/seller.env (mode 0600)"
 }
@@ -796,7 +813,11 @@ main_native() {
   check_ollama
   pull_model
   if [ "$network" = mainnet ]; then
-    say 'Creating fresh seller keys for this new mainnet home…'
+    if [ "$resumed" = 1 ]; then
+      say 'Continuing the existing mainnet seller home…'
+    else
+      say 'Creating fresh seller keys for this new mainnet home…'
+    fi
   else
     say 'Creating the seller keys (kept if they exist)…'
   fi
@@ -870,25 +891,42 @@ choose_mode() {
   }
 }
 
-refuse_existing_home() {
+config_network() {
+  if tr -d '\r' <"$dir/config.toml" |
+    grep -Eq '^[[:space:]]*network[[:space:]]*=[[:space:]]*"mainnet"[[:space:]]*(#.*)?$'; then
+    printf 'mainnet\n'
+  elif tr -d '\r' <"$dir/config.toml" |
+    grep -Eq '^[[:space:]]*network[[:space:]]*=[[:space:]]*"devnet"[[:space:]]*(#.*)?$'; then
+    printf 'devnet\n'
+  fi
+}
+
+refuse_foreign_home() {
+  if [ "$mode" = native ]; then home_var=GYBLOS_HOME; else home_var=GYBLOS_DIR; fi
+  if [ -e "$dir/config.toml" ]; then
+    if [ "$(config_network)" = mainnet ]; then
+      resumed=1
+      return 0
+    fi
+    die "mainnet mode only continues in a seller home whose config.toml says network = \"mainnet\"; $dir/config.toml does not. Start the mainnet seller in an empty folder ($home_var)."
+  fi
   found=
-  for marker in "$docker_dir/compose.yaml" "$docker_dir/config.toml" "$docker_dir/seller.env" \
-    "$native_home/compose.yaml" "$native_home/config.toml" "$native_home/seller.env" "$native_home/app"; do
-    if [ -e "$marker" ]; then
-      found=$marker
+  for marker in compose.yaml seller.env app seller/role.json; do
+    if [ -e "$dir/$marker" ]; then
+      found=$dir/$marker
       break
     fi
   done
   [ -z "$found" ] ||
-    die "mainnet mode does not reuse or convert an existing seller home ($found). Use an empty folder for the mainnet seller: GYBLOS_DIR with Docker, GYBLOS_HOME with the packaged seller."
+    die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder ($home_var)."
 }
 
 install() {
   if [ "$network" = mainnet ]; then
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
-    say '  Set it for this run with GYBLOS_RPC_URL (in seller.env with Docker, in the environment with the packaged seller),'
-    say "  or later on the installed seller with: $(seller_typed 'seller rpc set')"
+    say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env,"
+    say "  with the packaged seller setup reads it directly. Later: $(seller_typed 'seller rpc set')"
     say ''
   fi
   if [ "$mode" = native ]; then main_native; else main; fi
@@ -916,7 +954,11 @@ main() {
   say "Pulling $MODEL into Ollama…"
   docker compose exec -T ollama ollama pull "$MODEL"
   if [ "$network" = mainnet ]; then
-    say 'Creating fresh seller keys for this new mainnet home…'
+    if [ "$resumed" = 1 ]; then
+      say 'Continuing the existing mainnet seller home…'
+    else
+      say 'Creating fresh seller keys for this new mainnet home…'
+    fi
   else
     say 'Creating the seller keys (kept if they exist)…'
   fi
@@ -951,11 +993,16 @@ main() {
 }
 
 network=devnet
+network_seen=0
+resumed=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --network)
       [ "$#" -ge 2 ] ||
         die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      [ "$network_seen" = 0 ] ||
+        die "Repeated --network. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+      network_seen=1
       case "$2" in
         devnet | mainnet) network=$2 ;;
         *)
@@ -974,13 +1021,24 @@ else
   mint=$MINT
   sol='devnet SOL'
 fi
+if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
+  case "$GYBLOS_RPC_URL" in
+    http://* | https://*) ;;
+    *) die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' ;;
+  esac
+  case "$GYBLOS_RPC_URL" in
+    *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}~]*)
+      die 'GYBLOS_RPC_URL has characters a seller.env line never has.'
+      ;;
+  esac
+fi
 
 case "${1:-}" in
   '')
-    if [ "$network" = mainnet ]; then
-      refuse_existing_home
-    fi
     choose_mode
+    if [ "$network" = mainnet ]; then
+      refuse_foreign_home
+    fi
     install
     ;;
   publish | unpublish)
