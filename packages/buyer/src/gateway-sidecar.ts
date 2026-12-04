@@ -1,4 +1,6 @@
+import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
 import { GATEWAY_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
 import { GATEWAY_DEFAULTS, GATEWAY_STARTUP_CODES } from './gateway/constants';
 import { BuyerGatewayStartupError, startBuyerGateway } from './gateway/startup';
@@ -11,6 +13,7 @@ export async function runGatewaySidecar(
   port: ParentPort,
   environment: Readonly<Record<string, string | undefined>>,
   exit: (code: number) => void,
+  start?: typeof startBuyerGateway,
 ) {
   let stopping = false;
   let stop = () => {};
@@ -23,11 +26,15 @@ export async function runGatewaySidecar(
     stop();
   });
   let code = 0;
-  let gateway: Awaited<ReturnType<typeof startBuyerGateway>> | undefined;
+  const log = start
+    ? undefined
+    : createDiagnosticLog(buyerGatewayLayout(environment).diagnostics);
+  let gateway: Awaited<ReturnType<NonNullable<typeof start>>> | undefined;
   try {
-    gateway = await startBuyerGateway({
+    gateway = await (start ?? startBuyerGateway)({
       environment,
       upstreamPort: GATEWAY_DEFAULTS.desktopUpstreamPort,
+      ...(log ? { diagnosticSink: log.write } : {}),
     });
     if (!stopping)
       port.postMessage({
@@ -53,6 +60,7 @@ export async function runGatewaySidecar(
     } catch {
       code = 1;
     }
+    await log?.close().catch(() => undefined);
     exit(code);
   }
 }

@@ -15,14 +15,14 @@ export function registerDesktopGateway(directory: string, home: string) {
     GYBLOS_HOME: home,
   };
   const managed = new ManagedGateway(
-    (_home) =>
+    (profile) =>
       utilityProcess.fork(
         join(directory, DESKTOP_X402.SERVICE_FILE),
         [GATEWAY_SIDECAR.MODE],
         {
-          cwd: home,
+          cwd: profile,
           stdio: 'ignore',
-          env: environment,
+          env: { ...environment, GYBLOS_HOME: profile },
         },
       ),
     () => {},

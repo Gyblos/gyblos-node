@@ -164,13 +164,13 @@ function registerDesktopQuit(
       async () => {
         controller.abort();
         const { wallet, node, paypal, chats, x402, gateway } = services();
+        await (gateway?.close() ?? Promise.resolve()).catch(() => undefined);
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),
           paypal?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
-          gateway?.close() ?? Promise.resolve(),
         ]);
       },
       () => app.quit(),
