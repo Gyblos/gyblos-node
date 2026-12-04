@@ -20,6 +20,7 @@ async function rig(t: test.TestContext) {
   let failNext = false;
   let staleNext = false;
   let expiredNext = false;
+  let expiredControlNext = false;
   let staleCatalogs = 0;
   let connects = 0;
   const dependencies = {
@@ -57,6 +58,10 @@ async function rig(t: test.TestContext) {
             expiredNext = false;
             throw new SellerRefusal(CONTROL_CODES.EXPIRED);
           }
+          if (expiredControlNext) {
+            expiredControlNext = false;
+            controlFail(CONTROL_CODES.EXPIRED);
+          }
           return original(...args);
         },
       });
@@ -81,6 +86,9 @@ async function rig(t: test.TestContext) {
     },
     expiredOnce: () => {
       expiredNext = true;
+    },
+    expiredControlOnce: () => {
+      expiredControlNext = true;
     },
     dependencies,
     connects: () => connects,
@@ -193,6 +201,21 @@ void test('an expired refusal on a freshly fetched snapshot cools the seller dow
   );
   assert.equal(result.ok, false);
   assert.equal(host.run.wire.queries - before, 2);
+  const seller = host.run.config.sellers[0]!.nodeId;
+  assert.ok((host.dependencies.stats.get(seller)?.cooldownUntil ?? 0) > 0);
+});
+
+void test('a non-refusal EXPIRED on a remembered catalog is not retried and cools the seller down', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  host.expiredControlOnce();
+  const before = host.run.wire.queries;
+  const result = await selectVerifiedBuyerQuote(
+    host.run.config,
+    host.dependencies,
+  );
+  assert.equal(result.ok, false);
+  assert.equal(host.run.wire.queries - before, 0);
   const seller = host.run.config.sellers[0]!.nodeId;
   assert.ok((host.dependencies.stats.get(seller)?.cooldownUntil ?? 0) > 0);
 });
