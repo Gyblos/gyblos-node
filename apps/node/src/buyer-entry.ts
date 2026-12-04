@@ -20,10 +20,13 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW}   (withdraws from closed payment channels)
        gyblos buyer ${BUYER_COMMANDS.GATEWAY}    start | status [--json]  (a public edge in front of this buyer)
+       gyblos buyer ${BUYER_COMMANDS.TUNNEL}     start | status | stop (a named Cloudflare tunnel)
        gyblos buyer ${BUYER_COMMANDS.KEYS}       create <name> <limit USDC> | list | revoke <id> [--json]
 `;
 
 export const BUYER_ROUTES: BuyerRoutes = {
+  [BUYER_COMMANDS.TUNNEL]: async (args) =>
+    (await import('./buyer-tunnel-cli')).main(args),
   [BUYER_COMMANDS.START]: async () => {
     const { startBuyer } = await import('@gyblos/buyer/buyer-startup');
     return (await import('./buyer-free-main')).main(startBuyer);

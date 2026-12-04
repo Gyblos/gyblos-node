@@ -283,6 +283,7 @@ export const GATEWAY_SCOPE = {
 } as const;
 
 export const GATEWAY_EXPOSURE_MODE = {
+  UNKNOWN: 'unknown',
   LOCAL: 'local',
   LAN: 'lan',
   PUBLIC: GATEWAY_SCOPE.PUBLIC,

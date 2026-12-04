@@ -1324,16 +1324,18 @@ requests in flight before a planned restart, logout or reboot.
   private named pipe.
 - Human and JSON status include a configuration-only exposure report, even when
   activity is unknown or the gateway is stopped. The JSON `exposure` object
-  contains `mode` (local, lan or public), `listenHost`, optional `publicUrl`,
-  `reachableFromInternet` (true, false or null when unknown), `personalComputer`
-  and an ordered list of `reasons`. The current CLI configures only a loopback
-  listener. A separately managed proxy or tunnel can still publish it. Status
-  does not discover those fronts or test connectivity. In the shared report, a
-  wildcard listener counts as public exposure because it accepts connections on
-  all interfaces. Its internet reachability is unknown. A known-active tunnel
-  counts as reachable even if its published address is missing from
-  configuration. When present, `publicUrl` contains the configured HTTP(S)
-  origin only.
+  contains `mode` (local, lan, public or unknown), `listenHost`, optional
+  `publicUrl`, `reachableFromInternet` (true, false or null when unknown),
+  `personalComputer` and an ordered list of `reasons`. A matching managed tunnel
+  supplies its configured public origin. When its private state cannot be
+  verified, gateway activity remains available, exposure is unknown and
+  reachability is null. The gateway listens on loopback. A separately managed
+  proxy or tunnel can still publish it. Status does not discover those fronts or
+  test connectivity. In the shared report, a wildcard listener counts as public
+  exposure because it accepts connections on all interfaces. Its internet
+  reachability is unknown. A known-active tunnel counts as reachable even if its
+  published address is missing from configuration. When present, `publicUrl`
+  contains the configured HTTP(S) origin only.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It
@@ -1566,3 +1568,6 @@ Solana addresses, lowercase hex NodeIds, HTTP(S) RPC URLs and canonical positive
 decimal-string amounts (`"10"`, not `"0010"`). They reject unknown fields.
 Validation errors never echo field values, so an RPC URL with provider
 credentials is never printed.
+
+For a supervised named Cloudflare tunnel, follow the
+[buyer tunnel runbook](buyer-tunnel.md).

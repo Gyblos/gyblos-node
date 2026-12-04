@@ -287,3 +287,7 @@ El instalador lee estas variables opcionales:
 
 **Relacionado:** [Referencia de configuración](/es/reference/configuration) ·
 [Operación](/es/sellers/operate) · [Solución de problemas](/es/help/troubleshooting).
+
+## Vista previa del túnel del comprador
+
+`gyblos buyer tunnel start --public-url <origen-https>` inicia una pasarela local y un conector de Cloudflare con nombre en primer plano. Las opciones `--port` y `--upstream-port` seleccionan los puertos de la pasarela y del comprador. `gyblos buyer tunnel status [--json]` muestra el estado local del conector y el origen configurado. `gyblos buyer tunnel stop` espera a que termine la parada. Los comandos devuelven 0 si se completan y 1 si fallan. Consulta la [guía de línea de comandos](/es/buyers/command-line).

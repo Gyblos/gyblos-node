@@ -1,0 +1,231 @@
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+  buyerGatewayLayout,
+  buyerTunnelLayout,
+} from '@gyblos/config/home-gateway';
+import {
+  createDiagnosticLog,
+  createDiagnostics,
+} from '@gyblos/runtime/diagnostics';
+import {
+  acquireProcessLock,
+  ensurePrivatePaymentPaths,
+  writePrivateFile,
+} from '@gyblos/runtime/private-file';
+import { shutdownSignal } from '@gyblos/runtime/process';
+
+import {
+  TUNNEL,
+  TUNNEL_CODES,
+  type TunnelCode,
+} from './gateway-tunnel-constants';
+import { readTunnelFile, type TunnelLayout } from './gateway-tunnel-state';
+import {
+  GATEWAY_ADDRESS_MODES,
+  GATEWAY_SHARING_NOTICE,
+  GATEWAY_STARTUP_CODES,
+  GATEWAY_TUNNEL_NOTICE,
+} from './gateway/constants';
+import { startBuyerGateway } from './gateway/startup';
+
+type ConnectorLauncher = (
+  token: string,
+  environment: NodeJS.ProcessEnv,
+  readiness: (ready: boolean) => void,
+) => { exited: Promise<TunnelCode>; stop(): Promise<void> };
+
+interface Options {
+  publicUrl: string;
+  port: number;
+  upstreamPort: number;
+}
+
+async function credential(
+  layout: TunnelLayout,
+  environment: NodeJS.ProcessEnv,
+) {
+  const saved = await readTunnelFile(layout, layout.token, TUNNEL.maxToken);
+  const token = environment[TUNNEL.tokenEnvironment] ?? saved;
+  if (
+    !token ||
+    !/^[A-Za-z0-9+/_=-]+$/.test(token) ||
+    token.length > TUNNEL.maxToken
+  )
+    throw new Error(TUNNEL_CODES.TOKEN);
+  if (saved !== token)
+    await writePrivateFile(layout.token, token, TUNNEL.maxToken);
+  return token;
+}
+
+interface TunnelIo {
+  environment: NodeJS.ProcessEnv;
+  out: (text: string) => void;
+  err: (text: string) => void;
+}
+
+function monitor(
+  options: Options,
+  layout: TunnelLayout,
+  instance: string,
+  io: TunnelIo,
+) {
+  const state = {
+    instance,
+    pid: process.pid,
+    provider: TUNNEL.provider,
+    ...options,
+    startedAt: Date.now(),
+    ready: false,
+    draining: false,
+  };
+  const stopFile = layout.stopRequest(instance);
+  let finished = false;
+  let failure = false;
+  async function run() {
+    let last = '';
+    let updated = 0;
+    while (!finished) {
+      const snapshot = JSON.stringify(state);
+      const heartbeat =
+        state.ready || state.draining ? TUNNEL.sampleMs : TUNNEL.pollMs;
+      if (last !== snapshot || performance.now() - updated >= heartbeat) {
+        await writePrivateFile(
+          layout.state,
+          JSON.stringify({ ...state, updatedAt: Date.now() }),
+          TUNNEL.maxState,
+        );
+        last = snapshot;
+        updated = performance.now();
+      }
+      if (
+        !state.draining &&
+        (await readTunnelFile(layout, stopFile, TUNNEL.maxState)) === instance
+      )
+        state.draining = true;
+      await delay(TUNNEL.pollMs);
+    }
+  }
+  const done = run().catch(() => {
+    failure = true;
+    state.draining = true;
+  });
+  return {
+    state,
+    readiness(ready: boolean) {
+      if (ready && !state.ready && !state.draining)
+        io.out(
+          'Cloudflare connector ready. Use tunnel status to inspect the configured address.\n',
+        );
+      state.ready = ready && !state.draining;
+    },
+    stop() {
+      state.draining = true;
+      state.ready = false;
+    },
+    async finish() {
+      finished = true;
+      await done;
+      if (failure) throw new Error(TUNNEL_CODES.STATE);
+    },
+  };
+}
+
+function tunnelDiagnostics(environment: NodeJS.ProcessEnv) {
+  const log = createDiagnosticLog(buyerGatewayLayout(environment).diagnostics);
+  const diagnostic = createDiagnostics({
+    component: 'buyer-tunnel',
+    operation: 'supervise',
+    phases: ['lifecycle'],
+    codes: [
+      ...Object.values(TUNNEL_CODES),
+      ...Object.values(GATEWAY_STARTUP_CODES),
+    ],
+    sink: log.write,
+  }).start();
+  return { log, diagnostic };
+}
+
+export async function superviseTunnel(
+  options: Options,
+  io: TunnelIo,
+  launch: ConnectorLauncher,
+) {
+  const layout = buyerTunnelLayout(io.environment);
+  await ensurePrivatePaymentPaths({
+    directory: layout.root,
+    lock: layout.lock,
+    state: layout.token,
+    scan: layout.state,
+  });
+  const lock = await acquireProcessLock(layout.lock);
+  const instance = randomUUID();
+  const stopFile = layout.stopRequest(instance);
+  const shutdown = shutdownSignal();
+  const { log, diagnostic } = tunnelDiagnostics(io.environment);
+  let gateway: Awaited<ReturnType<typeof startBuyerGateway>> | undefined;
+  let connector: ReturnType<ConnectorLauncher> | undefined;
+  const lifecycle = monitor(options, layout, instance, io);
+  void shutdown.signalled.then(() => {
+    lifecycle.stop();
+  });
+  let primaryFailure = false;
+  try {
+    const token = await credential(layout, io.environment);
+    if (lifecycle.state.draining) return;
+    gateway = await startBuyerGateway({
+      environment: io.environment,
+      port: options.port,
+      upstreamPort: options.upstreamPort,
+      addressMode: GATEWAY_ADDRESS_MODES.CLOUDFLARE,
+      diagnosticSink: log.write,
+    });
+    if (lifecycle.state.draining) return;
+    io.err(
+      `${GATEWAY_SHARING_NOTICE}\nGyblos records only structural aggregates and flags.\n${GATEWAY_TUNNEL_NOTICE}\n`,
+    );
+    lifecycle.state.port = gateway.port;
+    connector = launch(token, io.environment, lifecycle.readiness);
+    let exited: TunnelCode | undefined;
+    void connector.exited.then((code) => {
+      exited = code;
+    });
+    while (!lifecycle.state.draining) {
+      if (exited) throw new Error(exited);
+      await delay(TUNNEL.pollMs);
+    }
+  } catch (error) {
+    primaryFailure = true;
+    diagnostic.report({ phase: 'lifecycle', code: tunnelCode(error) });
+    throw error;
+  } finally {
+    let cleanupFailed = false;
+    const failed = () => {
+      cleanupFailed = true;
+      diagnostic.report({ phase: 'lifecycle', code: TUNNEL_CODES.STOP });
+    };
+    lifecycle.stop();
+    await gateway?.drain().catch(failed);
+    await connector?.stop().catch(failed);
+    await gateway?.close().catch(failed);
+    await lifecycle.finish().catch(failed);
+    await rm(layout.state, { force: true }).catch(failed);
+    await rm(stopFile, { force: true }).catch(failed);
+    await lock.release().catch(failed);
+    shutdown.dispose();
+    await log.close();
+    if (cleanupFailed && !primaryFailure) throw new Error(TUNNEL_CODES.STOP);
+  }
+}
+
+export function tunnelCode(error: unknown) {
+  return (
+    [
+      ...Object.values(TUNNEL_CODES),
+      ...Object.values(GATEWAY_STARTUP_CODES),
+    ].find((code) => error instanceof Error && error.message === code) ??
+    TUNNEL_CODES.STATE
+  );
+}
