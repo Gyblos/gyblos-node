@@ -465,7 +465,10 @@ function CrewKeys() {
   return (
     <PagePanel>
       <div className="preview-crew-page">
-        <section className="ui-section" aria-labelledby="preview-crew-keys-title">
+        <section
+          className="ui-section preview-keys-inventory"
+          aria-labelledby="preview-crew-keys-title"
+        >
           <div className="ui-section-title">
             <h2 id="preview-crew-keys-title">Keys</h2>
             {ordered.length > 0 && (
@@ -509,7 +512,14 @@ function CrewKeys() {
               regionLabel="Access keys"
               resetKey="crew-keys"
               caption="Access keys and who holds them"
-              headings={['Key', 'State', 'Spending limit', 'Last use', 'Actions']}
+              headings={[
+                'Holder',
+                'API key',
+                'State',
+                'Spending limit',
+                'Last use',
+                'Actions',
+              ]}
             >
               {ordered.map((item) => (
                 <TableRow
@@ -517,19 +527,21 @@ function CrewKeys() {
                   key={item.id}
                   className={item.revoked ? 'preview-key-revoked' : undefined}
                 >
-                  <DataCell label="Key">
+                  <DataCell label="Holder">
                     <div className="preview-table-identity">
                       <strong className="preview-key-name">
                         <KindIcon type={holderTypeOf(item)} />
                         {item.name}
                       </strong>
-                      <span className="preview-key-masked">
-                        <code>{maskSecret(withMeta(item).secret)}</code>
-                        {!item.revoked && (
-                          <MaskedCopy secret={withMeta(item).secret} />
-                        )}
-                      </span>
                     </div>
+                  </DataCell>
+                  <DataCell label="API key">
+                    <span className="preview-key-masked">
+                      <code>{maskSecret(withMeta(item).secret)}</code>
+                      {!item.revoked && (
+                        <MaskedCopy secret={withMeta(item).secret} />
+                      )}
+                    </span>
                   </DataCell>
                   <DataCell label="State">
                     {item.revoked ? (

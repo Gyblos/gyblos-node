@@ -697,21 +697,27 @@ html
   .preview-rail-icon {
   color: var(--ink);
 }
-.desktop-frame .preview-crew-group table {
+.desktop-frame .preview-keys-inventory table {
   table-layout: fixed;
   width: 100%;
 }
-.desktop-frame .preview-crew-group table :is(th, td):nth-child(1) {
-  width: 34%;
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(1) {
+  width: 21%;
 }
-.desktop-frame .preview-crew-group table :is(th, td):nth-child(2) {
-  width: 16%;
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(2) {
+  width: 19%;
 }
-.desktop-frame .preview-crew-group table :is(th, td):nth-child(3) {
-  width: 28%;
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(3) {
+  width: 10%;
 }
-.desktop-frame .preview-crew-group table :is(th, td):nth-child(4) {
-  width: 22%;
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(4) {
+  width: 17%;
+}
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(5) {
+  width: 13%;
+}
+.desktop-frame .preview-keys-inventory table :is(th, td):nth-child(6) {
+  width: 20%;
 }
 .desktop-frame .preview-key-masked {
   display: inline-flex;
