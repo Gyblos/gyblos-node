@@ -46,8 +46,8 @@ between a buyer and a seller, and where local data lives.
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
 to its entry in `pnpm-workspace.yaml`.
 
-The [Caddy deployment reference](buyer-gateway-caddy.md) shows where direct HTTPS
-terminates when the buyer gateway runs on a VPS.
+The [Caddy deployment reference](buyer-gateway-caddy.md) shows where direct
+HTTPS terminates when the buyer gateway runs on a VPS.
 
 ## Apps
 
