@@ -21,8 +21,8 @@ import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import {
-  paidDispatchSent,
-  paidRouteStarted,
+  attemptRouteStarted,
+  dispatchSent,
   type ChatRequestDispatch,
   type RoutedModel,
 } from './model-routes';
@@ -165,8 +165,13 @@ export function executeSingleRoute(
   );
 }
 
-async function executePaidSession(
-  manager: ReturnType<typeof makeManager>,
+type PaidManager = Pick<
+  ReturnType<typeof makeManager>,
+  'preflight' | 'checkChannel' | 'execute'
+>;
+
+export async function executePaidSession(
+  manager: PaidManager,
   state: SessionState,
   winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
   input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
@@ -190,10 +195,10 @@ async function executePaidSession(
     string | undefined
   >());
   state.selections.set(id, { ...winner, permission, progress, dispatch });
-  paidRouteStarted(dispatch);
+  attemptRouteStarted(dispatch, true);
   if (sending)
     state.sending.set(id, () => {
-      paidDispatchSent(dispatch);
+      dispatchSent(dispatch);
       sending();
     });
   let result: Awaited<ReturnType<typeof manager.execute>>;
@@ -227,6 +232,17 @@ async function executePaidSession(
   };
   await recordApiKeyPayment(permission, payment);
   return { ...result.value, payment };
+}
+
+export function freeAttemptSending(
+  model: RoutedModel | undefined,
+  sending?: () => void,
+): () => void {
+  attemptRouteStarted(model?.dispatch, false);
+  return () => {
+    dispatchSent(model?.dispatch);
+    sending?.();
+  };
 }
 
 export function sessionPorts(
@@ -264,6 +280,16 @@ function routePorts({
 }: SessionPortDependencies): BuyerRoutePorts<ChatResult> {
   const config = context.prepared.config;
   const paidInput = withBatchOutputLimit(input);
+  const freeExecution = freeSessionExecution(
+    context,
+    manager,
+    input,
+    permission,
+    onDelta,
+    onUnfit,
+    retries,
+    model?.explicitFree === true,
+  );
   return long.route({
     sellerWait: model?.sellerWait,
     takeFreeResend: retries.takeFreeResend,
@@ -282,16 +308,8 @@ function routePorts({
       onUnfit,
       parseBuyerRoutingPolicy(config.routing),
     ),
-    free: freeSessionExecution(
-      context,
-      manager,
-      input,
-      permission,
-      onDelta,
-      onUnfit,
-      retries,
-      model?.explicitFree === true,
-    ),
+    free: (winner, current, sending) =>
+      freeExecution(winner, current, freeAttemptSending(model, sending)),
     paid: (winner, current, sending, progress) =>
       long.paid(winner.nodeId, async () => {
         if (retries.failure()) throw retries.failure();

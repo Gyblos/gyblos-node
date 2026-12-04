@@ -4,20 +4,42 @@ import test from 'node:test';
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeBuyerError } from '@gyblos/buyer/free-chat';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { ChatResult } from '@gyblos/buyer/free-sse';
 import {
-  paidDispatchSent,
-  paidRouteStarted,
+  attemptRouteStarted,
+  dispatchSent,
+  dispatchWrite,
   type ChatRequestDispatch,
 } from '@gyblos/buyer/model-routes';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import {
+  desktopPermissions,
+  type SessionState,
+} from '@gyblos/buyer/session-manager';
+import {
+  executePaidSession,
+  freeAttemptSending,
+} from '@gyblos/buyer/session-startup-ports';
 import { HTTP_STATUS } from '@gyblos/config';
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import { sessionApproval } from '@gyblos/node/session-accounting';
+import {
+  BATCH_CHANNEL,
+  BATCH_METHODS,
+  BatchChannelError,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import { batchConversation } from './support/batch-conversation';
+import {
+  batchConversation,
+  CONVERSATION_INPUT,
+} from './support/batch-conversation';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const SETTINGS = {
@@ -105,39 +127,93 @@ void test('errors that already say maybe-sent are never raised to unsent', () =>
   assert.equal(view?.neverSent, false);
 });
 
-void test('a post-success abort in quote routing still answers maybe-sent', async (t) => {
+void test('a post-success abort in quote routing still answers maybe-sent through production marking', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   const quote = await f.quote(1);
+  const id = quote.offer.requestId;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
   const controller = new AbortController();
+  const done: ChatResult = {
+    text: 'done',
+    usage: { inputTokens: 1, outputTokens: 1 },
+    finishReason: ENGINE_DONE_REASONS.STOP,
+  };
+  const manager: Parameters<typeof executePaidSession>[0] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (_quote, _input, _signal) => {
+      state.sending.get(id)?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+      return {
+        value: done,
+        approval: sessionApproval({
+          approvedAtomic: '0',
+          cumulativeAtomic: '0',
+          depositAtomic: '10000',
+        }),
+      };
+    },
+  };
   await assert.rejects(
     executeBuyerQuote(
       {
         enter: () => () => {},
         unresolved: async () => false,
-        select: async () => ({ nodeId: '34'.repeat(32), quote }),
+        select: async () => ({ nodeId: quote.offer.nodeId, quote }),
         free: async () => undefined,
-        paid: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 20));
-          controller.abort(
-            new DOMException('Request timed out', 'TimeoutError'),
-          );
-          return { text: 'done' } as never;
-        },
+        paid: async () =>
+          executePaidSession(
+            manager,
+            state,
+            { nodeId: quote.offer.nodeId, quote },
+            CONVERSATION_INPUT,
+            controller.signal,
+            undefined,
+            () => {},
+            undefined,
+            undefined,
+            undefined,
+            dispatch,
+          ),
       },
       controller.signal,
     ),
     (error: unknown) => {
       assert.ok(error instanceof DOMException && error.name === 'TimeoutError');
-      const view = classifyPaidError(error, {
-        paid: true,
-        dispatched: true,
-      } satisfies ChatRequestDispatch);
+      const view = classifyPaidError(error, dispatch);
       assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
       assert.equal(view?.neverSent, false);
       return true;
     },
   );
+  assert.equal(dispatch.paid, true);
+  assert.equal(dispatch.dispatched, true);
+});
+
+void test('a paid attempt rerouted to a free seller that receives the prompt and stalls answers the free code, never_sent false and no-retry', async (t) => {
+  const host = await startFreeBuyerHttp(
+    async (_input, signal, _delta, model) => {
+      attemptRouteStarted(model!.dispatch!, true);
+      freeAttemptSending(model)();
+      await stalled(signal);
+      throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+    },
+    SETTINGS,
+    { port: 0, requestMs: 120, classify: classifyPaidError },
+  );
+  t.after(host.close);
+  const response = await fetch(new URL(ROUTES.completions!.path, host.url), {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: ROUTES.completions!.body,
+  });
+  assert.equal(response.headers.get('x-should-retry'), 'false');
+  const body = await response.json();
+  assert.equal(body.error[BUYER_API.NEVER_SENT_FIELD], false);
+  assert.equal(body.error.code, FREE_BUYER_CODES.TIMEOUT);
 });
 
 async function stalledPaidHost(
@@ -160,8 +236,8 @@ async function stalledPaidHost(
 for (const [name, route] of Object.entries(ROUTES)) {
   void test(`a dispatched paid request that hits the endpoint deadline on ${name} answers never_sent false and no-retry`, async (t) => {
     const host = await stalledPaidHost(t, (dispatch) => {
-      paidRouteStarted(dispatch);
-      paidDispatchSent(dispatch);
+      attemptRouteStarted(dispatch, true);
+      dispatchSent(dispatch);
     });
     const response = await fetch(new URL(route.path, host.url), {
       method: 'POST',
@@ -178,7 +254,7 @@ for (const [name, route] of Object.entries(ROUTES)) {
 
   void test(`a paid request proven never dispatched at the deadline on ${name} answers never_sent true`, async (t) => {
     const host = await stalledPaidHost(t, (dispatch) => {
-      paidRouteStarted(dispatch);
+      attemptRouteStarted(dispatch, true);
     });
     const response = await fetch(new URL(route.path, host.url), {
       method: 'POST',
@@ -191,3 +267,129 @@ for (const [name, route] of Object.entries(ROUTES)) {
     assert.equal(body.error.code, PAID_EXECUTION_CODES.TIMEOUT);
   });
 }
+
+void test('executePaidSession marks the request dispatched when the transport pre-write hook fires, so a later deadline answers never_sent false', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const id = quote.offer.requestId;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const controller = new AbortController();
+  const manager: Parameters<typeof executePaidSession>[0] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (_quote, _input, signal) => {
+      state.sending.get(id)?.();
+      await stalled(signal);
+      throw signal.reason;
+    },
+  };
+  const timeout = new DOMException('Request timed out', 'TimeoutError');
+  setTimeout(() => controller.abort(timeout), 20);
+  await assert.rejects(
+    executePaidSession(
+      manager,
+      state,
+      { nodeId: quote.offer.nodeId, quote },
+      CONVERSATION_INPUT,
+      controller.signal,
+      undefined,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      dispatch,
+    ),
+    (error: unknown) => error === timeout,
+  );
+  assert.equal(dispatch.paid, true);
+  assert.equal(dispatch.dispatched, true);
+  const view = classifyPaidError(timeout, dispatch);
+  assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
+  assert.equal(view?.neverSent, false);
+});
+
+void test('executePaidSession with no seller write leaves never_sent provably true', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const controller = new AbortController();
+  const manager: Parameters<typeof executePaidSession>[0] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (_quote, _input, signal) => {
+      await stalled(signal);
+      throw signal.reason;
+    },
+  };
+  const timeout = new DOMException('Request timed out', 'TimeoutError');
+  setTimeout(() => controller.abort(timeout), 20);
+  await assert.rejects(
+    executePaidSession(
+      manager,
+      state,
+      { nodeId: quote.offer.nodeId, quote },
+      CONVERSATION_INPUT,
+      controller.signal,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      dispatch,
+    ),
+    (error: unknown) => error === timeout,
+  );
+  assert.equal(dispatch.paid, true);
+  assert.equal(dispatch.dispatched, false);
+  const view = classifyPaidError(timeout, dispatch);
+  assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
+  assert.equal(view?.neverSent, true);
+});
+
+void test('beforeInference marks the selected request dispatched', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const id = quote.offer.requestId;
+  const dispatch: ChatRequestDispatch = { paid: true, dispatched: false };
+  const state: SessionState = {
+    selections: new Map([
+      [id, { nodeId: quote.offer.nodeId, quote, dispatch }],
+    ]),
+    sending: new Map(),
+  };
+  await desktopPermissions(state, false).beforeInference?.(
+    id,
+    {
+      channelId: '11'.repeat(16),
+      sellerNodeId: '34'.repeat(32),
+      requestId: id,
+      baseAtomic: '0',
+    },
+    'digest',
+  );
+  assert.equal(dispatch.dispatched, true);
+});
+
+void test('a PREPARE/OPEN write to a seller marks the request dispatched', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const id = quote.offer.requestId;
+  const dispatch: ChatRequestDispatch = { paid: true, dispatched: false };
+  const selections: SessionState['selections'] = new Map([
+    [id, { nodeId: quote.offer.nodeId, quote, dispatch }],
+  ]);
+  const opening: BatchChannelRequest = {
+    version: BATCH_CHANNEL.version,
+    requestId: id,
+    method: BATCH_METHODS.OPEN,
+    params: { payload: 'synthetic opaque opening', quote },
+  };
+  dispatchWrite(selections, opening);
+  assert.equal(dispatch.dispatched, true);
+});

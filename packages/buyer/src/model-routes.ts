@@ -4,6 +4,7 @@
 // Without a `models` list, the request's single selection is the one model, as before.
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
+import type { BatchChannelRequest } from '@gyblos/protocol/batch-channel';
 import { parseModelSelection } from '@gyblos/protocol/control-requests';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import {
@@ -46,12 +47,25 @@ export interface ChatRequestDispatch {
   dispatched: boolean;
 }
 
-export function paidRouteStarted(dispatch: ChatRequestDispatch | undefined) {
-  if (dispatch) dispatch.paid = true;
+export function attemptRouteStarted(
+  dispatch: ChatRequestDispatch | undefined,
+  paid: boolean,
+) {
+  if (dispatch) dispatch.paid = paid;
 }
 
-export function paidDispatchSent(dispatch: ChatRequestDispatch | undefined) {
+export function dispatchSent(dispatch: ChatRequestDispatch | undefined) {
   if (dispatch) dispatch.dispatched = true;
+}
+
+export function dispatchWrite(
+  selections: ReadonlyMap<string, { dispatch?: ChatRequestDispatch }>,
+  request: BatchChannelRequest,
+) {
+  if ('quote' in request.params)
+    dispatchSent(
+      selections.get(request.params.quote.offer.requestId)?.dispatch,
+    );
 }
 
 function routeName(value: unknown): string {
