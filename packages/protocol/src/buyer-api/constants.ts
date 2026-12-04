@@ -46,6 +46,16 @@ export const BUYER_SIDECAR = {
   STOP: 'buyer-stop',
 } as const;
 
+// Desktop supervision of the gateway utility process: the parent port contract, never stdout/argv/env.
+export const GATEWAY_SIDECAR = {
+  MODE: 'gateway',
+  READY: 'gateway-ready',
+  STOP: 'gateway-stop',
+  ERROR: 'gateway-error',
+  MAX_URL: 128,
+  MAX_MESSAGE: 256,
+} as const;
+
 export function isBuyerSessionConfigFailure(
   kind: unknown,
 ): kind is
