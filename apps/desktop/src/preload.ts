@@ -23,16 +23,13 @@ import {
 } from './paypal-agent-model';
 import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
+import { parseRemoteAccessState, REMOTE_ACCESS } from './remote-access-model';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
   parseUsdcApiState,
   USDC_API,
 } from './usdc-api-model';
-import {
-  parseRemoteAccessState,
-  REMOTE_ACCESS,
-} from './remote-access-model';
 import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
 import {
