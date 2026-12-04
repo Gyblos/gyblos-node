@@ -30,7 +30,9 @@
     "./buyer-keys-cli": "./src/buyer-keys-cli.ts",
     "./buyer-init": "./src/buyer-init.ts",
     "./buyer-setup": "./src/buyer-setup.ts",
-    "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts"
+    "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts",
+    "./buyer-tunnel-output": "./src/buyer-tunnel-output.ts",
+    "./buyer-tunnel-worker": "./src/buyer-tunnel-worker.ts"
   },
   "dependencies": {
     "@gyblos/buyer": "workspace:*",

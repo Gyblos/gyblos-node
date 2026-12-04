@@ -191,3 +191,9 @@ Para cada código de error y su solución, consulta
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).
+
+La vista previa del túnel del comprador lee la credencial del conector de Cloudflare de `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` y la guarda de forma privada para los arranques posteriores. Proporciónala mediante un entorno privado. El origen público se indica por separado con `--public-url`.
+
+## Servicio de la pasarela del comprador
+
+La cuenta que ejecuta la pasarela puede configurar el servicio en su archivo privado `buyer-gateway.env`. Los puertos de escucha y del comprador se seleccionan con `GYBLOS_GATEWAY_PORT` y `GYBLOS_GATEWAY_UPSTREAM_PORT`. Usa `GYBLOS_GATEWAY_ADDRESS_MODE=forwarded` para Caddy. `GYBLOS_GATEWAY_PUBLIC_ORIGIN` es el origen HTTPS opcional que se comprueba durante la instalación. Consulta la [guía de la pasarela](/es/buyers/gateway).

@@ -1,0 +1,22 @@
+---
+title: Share your buyer through a gateway
+description: Connect trusted tools to a shared buyer using a limited key, and configure direct HTTPS with Caddy on your VPS.
+---
+
+The buyer gateway is a post-launch preview on the gateway integration branch. As the owner, you fund requests from every tool using your buyer. Create a separate limited key for each recipient or service. Give that recipient the key privately and the public base URL, for example `https://gateway.example.com/v1`. They enter both in their own tool. You can revoke the key independently. See the [buyer command-line guide](/en/buyers/command-line) for key commands.
+
+Ask the recipient to [disable automatic request and stream retries](/en/buyers/use-from-code) before their first call. Include this notice when you send the URL and key:
+
+> This endpoint is run by the person who gave you this key. Your prompts and responses pass through their computer and can technically be read by them and by the seller that answers. If the endpoint uses a tunnel provider, the provider can technically see them too, and your key.
+
+Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.
+
+Gyblos records structural counts, spending per key and status flags. It never records prompts or responses at the gateway. The seller answering the request can read it. A key label is assigned by its owner and identifies the delegation in the owner's records.
+
+## Direct HTTPS on your VPS
+
+With direct HTTPS, the client’s encrypted connection ends on the operator’s Caddy server. On a VPS, use separate accounts and private homes for the buyer and gateway. Caddy runs under its own account. A CDN that terminates TLS can also read the traffic. See the [operator deployment guide](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-gateway-api/docs/buyer-gateway-caddy.md).
+
+Before handing out a key, verify that Caddy points to the gateway port (4034 by default). Request `GET /v1/models` at the public HTTPS origin without credentials. Require HTTP 401 and the JSON `error.code` value `GATEWAY_UNAUTHORIZED`. Check the route before sharing if either differs.
+
+If you use a named tunnel instead, follow the [tunnel setup instructions](/en/buyers/command-line#named-tunnel-preview). Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send. See [Data and privacy](/en/reference/data-and-privacy).

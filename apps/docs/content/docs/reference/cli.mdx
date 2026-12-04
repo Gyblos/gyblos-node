@@ -282,3 +282,19 @@ The installer reads these optional variables:
 
 **Related:** [Configuration reference](/en/reference/configuration) ·
 [Operate and update](/en/sellers/operate) · [Troubleshooting](/en/help/troubleshooting).
+
+## Buyer gateway
+
+Start the loopback gateway in the foreground, read its status or manage its user service. Commands exit with 0 on success and 1 on failure. A successful status query can report a stopped gateway. See the [buyer command-line guide](/en/buyers/command-line).
+
+```text
+gyblos buyer gateway start [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
+gyblos buyer gateway status [--json]
+gyblos buyer gateway service install|restart|uninstall [--dry-run]
+```
+
+## Buyer tunnel preview
+
+`gyblos buyer tunnel start --public-url <https-origin>` runs a loopback gateway and named Cloudflare connector in the foreground. Optional `--port` and `--upstream-port` select gateway and buyer ports. `gyblos buyer tunnel status [--json]` reports local connector readiness and the configured origin. `gyblos buyer tunnel stop` waits for shutdown. Successful commands exit with 0. Failures exit with 1. See the [buyer command-line guide](/en/buyers/command-line).
+
+For direct HTTPS with Caddy on your VPS, see [Share through a gateway](/en/buyers/gateway).

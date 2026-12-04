@@ -1252,11 +1252,12 @@ gyblos buyer gateway service restart
 gyblos buyer gateway service uninstall
 ```
 
-Use a persistent packaged launcher and the account that owns the private Gyblos
-home. The gateway reads the optional `buyer-gateway.env` in that home at each
-managed start. On Unix the file must be owned by you and have mode 0600. On
-Windows keep the home and file private to your account, SYSTEM and
-Administrators. The file accepts only these settings:
+Use a persistent packaged launcher. On a VPS install the gateway service under a
+separate gateway account with its own private Gyblos home. The buyer uses its
+own account and private home. The gateway reads the optional `buyer-gateway.env`
+in that home at each managed start. On Unix the file must be owned by you and
+have mode 0600. On Windows keep the home and file private to your account,
+SYSTEM and Administrators. The file accepts only these settings:
 
 | Setting                        | Meaning                                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -1276,10 +1277,10 @@ Linux enables the systemd user unit `gyblos-buyer-gateway.service`. Boot without
 login requires user lingering. The installer creates or validates the private
 `<GYBLOS_HOME>/buyer-gateway/` directory before enabling the unit. Within the
 Gyblos home, the unit can write only to that directory for its lock, status and
-diagnostics. The buyer's API token, keys and journals remain readable to the
-account but are mounted read-only for the gateway. The unit also has a private
-temporary directory, an empty capability set and restricted socket families. The
-host must support user service namespacing.
+diagnostics. If the gateway shares the buyer’s account and home, the buyer’s API
+token, keys and journals remain readable to that account even with read-only
+mounts. The unit also has a private temporary directory, an empty capability set
+and restricted socket families. The host must support user service namespacing.
 
 macOS loads the `com.gyblos.buyer-gateway` launch agent at login and throttles
 failed starts. Windows schedules a least-privilege task at login. Its supervisor
@@ -1324,16 +1325,18 @@ requests in flight before a planned restart, logout or reboot.
   private named pipe.
 - Human and JSON status include a configuration-only exposure report, even when
   activity is unknown or the gateway is stopped. The JSON `exposure` object
-  contains `mode` (local, lan or public), `listenHost`, optional `publicUrl`,
-  `reachableFromInternet` (true, false or null when unknown), `personalComputer`
-  and an ordered list of `reasons`. The current CLI configures only a loopback
-  listener. A separately managed proxy or tunnel can still publish it. Status
-  does not discover those fronts or test connectivity. In the shared report, a
-  wildcard listener counts as public exposure because it accepts connections on
-  all interfaces. Its internet reachability is unknown. A known-active tunnel
-  counts as reachable even if its published address is missing from
-  configuration. When present, `publicUrl` contains the configured HTTP(S)
-  origin only.
+  contains `mode` (local, lan, public or unknown), `listenHost`, optional
+  `publicUrl`, `reachableFromInternet` (true, false or null when unknown),
+  `personalComputer` and an ordered list of `reasons`. A matching managed tunnel
+  supplies its configured public origin. When its private state cannot be
+  verified, gateway activity remains available, exposure is unknown and
+  reachability is null. The gateway listens on loopback. A separately managed
+  proxy or tunnel can still publish it. Status does not discover those fronts or
+  test connectivity. In the shared report, a wildcard listener counts as public
+  exposure because it accepts connections on all interfaces. Its internet
+  reachability is unknown. A known-active tunnel counts as reachable even if its
+  published address is missing from configuration. When present, `publicUrl`
+  contains the configured HTTP(S) origin only.
 - With a delegated key, the gateway forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It
@@ -1346,6 +1349,9 @@ requests in flight before a planned restart, logout or reboot.
   (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.
   One home runs one gateway; the lock does not stop a second gateway with
   another home in front of the same buyer.
+
+For direct HTTPS on a VPS, use the
+[Caddy deployment reference](buyer-gateway-caddy.md).
 
 Use `--client-address-mode forwarded` (default) when the front sets or appends
 the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
@@ -1566,3 +1572,6 @@ Solana addresses, lowercase hex NodeIds, HTTP(S) RPC URLs and canonical positive
 decimal-string amounts (`"10"`, not `"0010"`). They reject unknown fields.
 Validation errors never echo field values, so an RPC URL with provider
 credentials is never printed.
+
+For a supervised named Cloudflare tunnel, follow the
+[buyer tunnel runbook](buyer-tunnel.md).
