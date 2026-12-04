@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
-import { ManagedGateway } from '@gyblos/desktop/gateway-managed';
+import { GATEWAY_REQUEST_BACKSTOP_MS } from '@gyblos/buyer/gateway-constants';
+import {
+  GATEWAY_MANAGED,
+  ManagedGateway,
+} from '@gyblos/desktop/gateway-managed';
 import { GATEWAY_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 class Worker extends EventEmitter {
@@ -21,6 +25,9 @@ class Worker extends EventEmitter {
     this.emit('spawn');
   }
 }
+void test('the kill deadline outlasts the gateway request backstop plus teardown', () => {
+  assert.ok(GATEWAY_MANAGED.STOP_MS >= GATEWAY_REQUEST_BACKSTOP_MS + 15_000);
+});
 void test('managed gateway cannot start twice and stops with a handshake before exit', async () => {
   const worker = new Worker();
   let disconnected = 0;
