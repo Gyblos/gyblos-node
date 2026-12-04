@@ -1,6 +1,7 @@
 // One bounded private session journal under an exclusive process lock; failed persistence poisons the handle.
 // Financial operations and SDK checkpoints use separate queues so nested SDK writes cannot deadlock.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -14,29 +15,77 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { parseRecord } from './batch-session-checks';
+import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
+import { projectRecord } from './batch-session-state';
 import type { BatchCommonOptions, BatchRecord } from './batch-session-types';
+
+async function initialRecords(
+  options: BatchCommonOptions,
+  initial: BatchRecord,
+  requireExisting: boolean,
+  generationChannelId: string | undefined,
+) {
+  const text = await withBatchState(options.paths, () =>
+    readPrivateFile(options.paths.state, BATCH_SESSION_DEFAULTS.stateBytes),
+  );
+  if (
+    (requireExisting || generationChannelId !== undefined) &&
+    text === undefined
+  )
+    sessionFail(SESSION_CODES.UNAVAILABLE);
+  if (text === undefined) return { current: initial, envelope: undefined };
+  if (generationChannelId === undefined)
+    return {
+      current: parseRecord(JSON.parse(text), options.terms),
+      envelope: undefined,
+    };
+  const envelope = projectRecord(JSON.parse(text));
+  const current = retiredBatchGeneration(envelope, generationChannelId);
+  if (canonicalJson(current.terms) !== canonicalJson(options.terms))
+    sessionFail(SESSION_CODES.BINDING);
+  return { current, envelope };
+}
+
+function writingEnvelope(
+  envelope: BatchRecord | undefined,
+  next: BatchRecord,
+  generationChannelId: string,
+) {
+  if (!envelope) sessionFail(SESSION_CODES.UNAVAILABLE);
+  const root = structuredClone(envelope);
+  const index =
+    root.history?.findIndex(
+      (entry) => entry.retired && entry.channelId === generationChannelId,
+    ) ?? -1;
+  if (index < 0 || !root.history) sessionFail(SESSION_CODES.BINDING);
+  root.history[index] = {
+    ...next,
+    version: root.history[index]!.version,
+    retired: true as const,
+  };
+  return parseRecord(root, envelope.terms);
+}
 
 export async function openBatchStore(
   options: BatchCommonOptions,
   initial: BatchRecord,
   requireExisting = false,
+  generationChannelId?: string,
 ) {
   await ensurePrivatePaymentPaths(options.paths);
   const lock = await acquireProcessLock(options.paths.lock);
   let poisoned = false;
   let disposed = false;
   let current: BatchRecord;
+  let envelope: BatchRecord | undefined;
   try {
-    const text = await withBatchState(options.paths, () =>
-      readPrivateFile(options.paths.state, BATCH_SESSION_DEFAULTS.stateBytes),
-    );
-    if (requireExisting && text === undefined)
-      sessionFail(SESSION_CODES.UNAVAILABLE);
-    current =
-      text === undefined
-        ? initial
-        : parseRecord(JSON.parse(text), options.terms);
+    ({ current, envelope } = await initialRecords(
+      options,
+      initial,
+      requireExisting,
+      generationChannelId,
+    ));
   } catch {
     await lock.release();
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -49,15 +98,21 @@ export async function openBatchStore(
       const draft = structuredClone(current);
       change(draft);
       const next = parseRecord(structuredClone(draft), options.terms);
+      let writingRecord = next;
+      if (generationChannelId !== undefined)
+        writingRecord = writingEnvelope(envelope, next, generationChannelId);
       try {
         await withBatchState(options.paths, () =>
           writePrivateFile(
             options.paths.state,
-            JSON.stringify(next),
+            JSON.stringify(writingRecord),
             BATCH_SESSION_DEFAULTS.stateBytes,
           ),
         );
-        current = next;
+        if (generationChannelId !== undefined) {
+          envelope = writingRecord;
+          current = retiredBatchGeneration(writingRecord, generationChannelId);
+        } else current = next;
       } catch (error) {
         // A full file queue refuses before I/O; it is not an uncertain publication.
         if (

@@ -23,13 +23,23 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
-import { openPoolStore, poolChild, poolPaths } from './batch-pool-store';
+import {
+  openPoolStore,
+  poolChild,
+  poolChildRecovery,
+  poolPaths,
+} from './batch-pool-store';
+import type { PoolRow } from './batch-pool-types';
 import {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
-import { readBatchRecord } from './batch-session-state';
+import {
+  batchGenerationChannelIds,
+  retiredBatchGeneration,
+} from './batch-session-history';
+import { priorBatchSpent, readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
   BATCH_POOL_DIAGNOSTICS,
@@ -51,7 +61,7 @@ export async function recoverBatchPool(
   }
   const discovered = await recoverJournalHints(options);
   try {
-    const results = await recoverPoolEntries(options);
+    const results = await recoverPoolEntries(options, poolChildRecovery);
     const known = new Set(results.map((result) => result.channelId));
     return [
       ...results,
@@ -125,23 +135,35 @@ async function recoverJournalHints(
   for (const hint of hints) {
     try {
       options.signal?.throwIfAborted();
-      const hintId = await hintChannelId(hint);
-      if (options.channelId !== undefined && hintId !== options.channelId)
-        continue;
-      const result = await recoverBatchBuyer({ ...options, paths: hint });
-      if (result) results.push(result);
+      const ids = await hintChannelIds(hint);
+      for (const id of ids) {
+        if (options.channelId !== undefined && id !== options.channelId)
+          continue;
+        try {
+          const result = await recoverBatchBuyer({
+            ...options,
+            paths: hint,
+            ...(id !== ids[0] ? { generationChannelId: id } : {}),
+          });
+          if (result) results.push(result);
+        } catch (error) {
+          results.push(failureFor(error, id));
+        }
+      }
     } catch (error) {
-      results.push(failureFor(error, await hintChannelId(hint)));
+      results.push(failureFor(error));
     }
   }
   return results;
 }
 
-async function hintChannelId(paths: BatchPaths): Promise<string> {
+async function hintChannelIds(paths: BatchPaths): Promise<string[]> {
   try {
-    return (await readBatchRecord(paths))?.channelId ?? '';
+    const record = await readBatchRecord(paths);
+    if (!record) return [];
+    return batchGenerationChannelIds(record);
   } catch {
-    return '';
+    return [''];
   }
 }
 
@@ -188,14 +210,63 @@ function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
   };
 }
 
+async function creditPoolRecovery(
+  paths: BatchPoolPaths,
+  row: PoolRow,
+  target: string,
+  retired: boolean,
+  result: BatchRecoveryResult,
+  store: Awaited<ReturnType<typeof openPoolStore>>,
+) {
+  const verifiedRecord = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+    poolChildRecovery(paths, row),
+  );
+  const verified = retired
+    ? retiredBatchGeneration(verifiedRecord, target)
+    : verifiedRecord;
+  if (
+    result.notCreated
+      ? !batchOpeningAbsent(verified)
+      : verified.state !== SESSION_STATES.CLOSED ||
+        verified.settlement?.transaction !== result.settlement!.transaction
+  )
+    return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
+  if (retired && !store.published) return;
+  await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
+    store.update((state) => {
+      const next = state.entries.find(
+        (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+      );
+      if (!next) return sessionFail(SESSION_CODES.BINDING);
+      if (result.settlement) {
+        if (retired) {
+          const proven =
+            BigInt(verified.cumulativeAtomic) -
+            BigInt(result.settlement.chargedAtomic);
+          const priorSpent = priorBatchSpent(verifiedRecord);
+          const credited = BigInt(next.priorSpentAtomic ?? '0') - proven;
+          const bounded = credited > priorSpent ? credited : priorSpent;
+          if (bounded === 0n) delete next.priorSpentAtomic;
+          else next.priorSpentAtomic = String(bounded);
+        } else next.refundedAtomic = result.settlement.refundedAtomic;
+      }
+      if (!retired) {
+        next.requestId = null;
+        next.uncertain = false;
+      }
+    }),
+  );
+}
+
 async function recoverPoolEntries(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
     paths: BatchPoolPaths;
     channelId?: string;
   },
+  childCheck: typeof poolChild = poolChild,
 ): Promise<BatchRecoveryResult[]> {
   const store = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-    openPoolStore(options.paths, options.now ?? Date.now),
+    openPoolStore(options.paths, options.now ?? Date.now, childCheck),
   );
   const results: BatchRecoveryResult[] = [];
   try {
@@ -203,51 +274,43 @@ async function recoverPoolEntries(
       store.read(),
     );
     for (const row of snapshot.entries) {
-      let channelId = '';
       try {
         const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
           options.signal?.throwIfAborted();
-          return poolChild(options.paths, row);
+          return childCheck(options.paths, row);
         });
-        channelId = child.channelId;
-        if (options.channelId !== undefined && channelId !== options.channelId)
-          continue;
-        const result = await recoverBatchBuyer({
-          ...options,
-          paths: poolPaths(options.paths, row),
-        });
-        if (!result)
-          return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-        if (result.settlement || result.notCreated) {
-          const verified = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-            poolChild(options.paths, row),
-          );
-          if (
-            result.notCreated
-              ? !batchOpeningAbsent(verified)
-              : verified.state !== SESSION_STATES.CLOSED ||
-                verified.settlement?.transaction !==
-                  result.settlement!.transaction
-          )
-            return recoveryFail(WITHDRAW_PHASES.POOL, SESSION_CODES.UNVERIFIED);
-          await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-            store.update((state) => {
-              const next = state.entries.find(
-                (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+        for (const target of batchGenerationChannelIds(child)) {
+          if (options.channelId !== undefined && target !== options.channelId)
+            continue;
+          try {
+            const retired = target !== child.channelId;
+            const result = await recoverBatchBuyer({
+              ...options,
+              paths: poolPaths(options.paths, row),
+              ...(retired ? { generationChannelId: target } : {}),
+            });
+            if (!result)
+              return recoveryFail(
+                WITHDRAW_PHASES.POOL,
+                SESSION_CODES.UNVERIFIED,
               );
-              if (!next) return sessionFail(SESSION_CODES.BINDING);
-              if (result.settlement)
-                next.refundedAtomic = result.settlement.refundedAtomic;
-              next.requestId = null;
-              next.uncertain = false;
-            }),
-          );
+            if (result.settlement || result.notCreated)
+              await creditPoolRecovery(
+                options.paths,
+                row,
+                target,
+                retired,
+                result,
+                store,
+              );
+            results.push(result);
+          } catch (error) {
+            results.push(failureFor(error, target));
+          }
         }
-        results.push(result);
       } catch (error) {
-        if (options.channelId !== undefined && channelId !== options.channelId)
-          continue;
-        results.push(failureFor(error, channelId));
+        if (options.channelId !== undefined) continue;
+        results.push(failureFor(error));
       }
     }
     return results;

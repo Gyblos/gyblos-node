@@ -121,10 +121,11 @@ gyblos buyer withdraw
 
 Una respuesta de pago deja un depósito en un canal de pago con el vendedor. Normalmente el vendedor cierra el
 canal y la parte no gastada vuelve a tu billetera. Si el vendedor deja de responder y nunca lo cierra, detén el
-comprador y ejecuta `gyblos buyer withdraw`. Cada ejecución lleva cada canal abierto un paso más cerca del
-reembolso: pide cerrar el canal y, tras una espera de unos 15 minutos, devuelve el depósito no gastado a tu
-billetera. Mientras el comando termine con el código 2, vuelve a ejecutarlo tras la espera que muestra
-(`retryAfterSeconds`).
+comprador y ejecuta `gyblos buyer withdraw`. Cada ejecución lleva cada generación abierta o retirada del canal un
+paso más cerca del reembolso: pide cerrar el canal y, tras una espera de unos 15 minutos, devuelve el depósito no
+gastado a tu billetera. Una generación retirada es un canal anterior archivado cuando la renovación abrió su
+reemplazo. El comando imprime una línea JSON por cada generación recuperada. Mientras termine con el código 2,
+vuelve a ejecutarlo tras la espera que muestra (`retryAfterSeconds`).
 
 Firma transacciones con la billetera del comprador y paga sus comisiones en SOL. En mainnet pregunta antes de
 firmar nada. En un script, añade `--yes` para saltarte la pregunta.

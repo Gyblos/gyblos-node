@@ -153,6 +153,7 @@ export const BATCH_RENEWAL_STATE = {
   version: 3,
   maxHistory: 16,
   settlementAndPreparationBytes: 4096,
+  retiredWithdrawalBytes: 4096,
 } as const;
 export const BATCH_SCAN_STATE = {
   version: 1,

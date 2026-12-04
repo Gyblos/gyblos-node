@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, unlink, writeFile } from 'node:fs/promises';
+import { chmod, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -7,16 +7,22 @@ import {
   BATCH_POOL_FILES,
   batchPoolChannelPaths,
   batchPoolPathsIn,
+  batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import { WITHDRAW_STEPS } from '@gyblos/payments-upto';
 import {
+  createBatchBuyer,
+  createBatchSeller,
+  inspectBatchSession,
   openBatchBuyerBackend,
   openBatchBuyerPool,
+  openBatchSellerBackend,
   recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
 import {
   PaymentSessionError,
   SESSION_CODES,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
@@ -214,4 +220,142 @@ void test('pool recovery still reconciles the legacy journal when channel enumer
     results.filter((result) => result.step === WITHDRAW_STEPS.FAILED).length,
     2,
   );
+});
+
+void test('a refused catalog still recovers a retired generation when the current generation fails', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const renewed: PaymentSessionTerms = {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 3_600_000,
+  };
+  const backend = await openBatchBuyerBackend({ ...rig.options });
+  assert.ok(backend.renew);
+  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  const buyer = await backend.create(renewed);
+  const payload = await buyer.open();
+  const seller = await openBatchSellerBackend({
+    ...rig.options,
+    paths: batchSessionPathsIn(
+      { GYBLOS_HOME: join(rig.financial.root, 'replacement') },
+      'seller',
+    ),
+    feePayer: rig.financial.vm.feePayer,
+    authorizer: rig.financial.vm.authorizer,
+    signer: rig.financial.vm.signer,
+  }).create(renewed, payload);
+  await seller.open(payload);
+  await buyer.dispose();
+  await seller.dispose();
+  const current = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const pool = await openBatchBuyerPool({
+    paths,
+    totalDepositAtomic: '2000',
+    now: rig.options.now,
+    backend: async () => assert.fail('no backend'),
+  });
+  await pool.dispose();
+  await writeFile(paths.state, '{');
+  const failing = new Proxy(rig.options.rpc, {
+    get(target, prop, recv) {
+      const value = Reflect.get(target, prop, recv);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        if (args.some((arg) => String(arg) === current.channelId))
+          return {
+            send: async () => {
+              throw new Error('current generation RPC down');
+            },
+          };
+        return value.apply(target, args);
+      };
+    },
+  }) as typeof rig.options.rpc;
+  const sends = rig.financial.vm.sends();
+  const results = await recoverBatchPool({
+    ...rig.options,
+    rpc: failing,
+    paths,
+  });
+  const retiredRow = results.find(
+    (result) => result.channelId === retired.channelId,
+  );
+  assert.ok(retiredRow, 'the retired generation is still attempted');
+  assert.equal(retiredRow.failure, null);
+  assert.ok(
+    results.some(
+      (result) =>
+        result.channelId === current.channelId &&
+        result.step === WITHDRAW_STEPS.FAILED,
+    ),
+  );
+  assert.equal(rig.financial.vm.sends(), sends + 1);
+});
+
+void test('a retired credit is not skipped when the same run publishes the catalog', async (t) => {
+  const rig = await batchRecoveryRig(t);
+  const poolPaths = batchPoolPathsIn({ GYBLOS_HOME: rig.financial.root });
+  const usedBuyer = await createBatchBuyer(rig.financial.buyerOptions);
+  const usedSeller = await createBatchSeller(rig.financial.sellerOptions);
+  const request = {
+    requestId: '12'.repeat(16),
+    requestDigest: '34'.repeat(32),
+    maxAtomic: '200',
+  };
+  await usedBuyer.begin(request);
+  await usedSeller.reserve(request, rig.financial.terms.buyerNodeId);
+  const bill = await usedSeller.finish(request.requestId, '40');
+  const voucher = await usedBuyer.approve(bill, '40');
+  await usedSeller.accept(bill, voucher, rig.financial.terms.buyerNodeId);
+  await usedBuyer.acknowledge(request.requestId);
+  await usedBuyer.dispose();
+  await usedSeller.dispose();
+  const retired = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  const renewed: PaymentSessionTerms = {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 3_600_000,
+  };
+  const backend = await openBatchBuyerBackend({ ...rig.options });
+  assert.ok(backend.renew);
+  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  const buyer = await backend.create(renewed);
+  const payload = await buyer.open();
+  const seller = await openBatchSellerBackend({
+    ...rig.options,
+    paths: batchSessionPathsIn(
+      { GYBLOS_HOME: join(rig.financial.root, 'replacement') },
+      'seller',
+    ),
+    feePayer: rig.financial.vm.feePayer,
+    authorizer: rig.financial.vm.authorizer,
+    signer: rig.financial.vm.signer,
+  }).create(renewed, payload);
+  await seller.open(payload);
+  await buyer.dispose();
+  await seller.dispose();
+  const current = (await inspectBatchSession(rig.options.paths))!.snapshot;
+  await assert.rejects(readFile(poolPaths.state), { code: 'ENOENT' });
+  const withdraw = () => recoverBatchPool({ ...rig.options, paths: poolPaths });
+  await withdraw();
+  rig.grace();
+  await withdraw();
+  const done = await withdraw();
+  for (const channelId of [retired.channelId, current.channelId]) {
+    assert.equal(
+      done.find((result) => result.channelId === channelId)?.settlement
+        ?.chargedAtomic,
+      '0',
+    );
+  }
+  const catalog = JSON.parse(await readFile(poolPaths.state, 'utf8'));
+  assert.equal(catalog.entries[0].priorSpentAtomic, undefined);
+  const pool = await openBatchBuyerPool({
+    paths: poolPaths,
+    totalDepositAtomic: '2000',
+    now: rig.options.now,
+    backend: async () => assert.fail('no backend'),
+  });
+  t.after(() => pool.dispose());
+  assert.ok(await pool.budget());
 });
