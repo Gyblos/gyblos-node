@@ -546,3 +546,48 @@ html .app.desktop-frame .pk-toast svg {
     animation: none;
   }
 }
+
+html .app.desktop-frame .preview-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+html .app.desktop-frame .preview-balance:hover {
+  background: var(--raised);
+}
+html .app.desktop-frame .preview-balance:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+html .app.desktop-frame .preview-balance svg {
+  color: var(--muted);
+}
+html .app.desktop-frame .preview-balance-amount {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+html .app.desktop-frame .preview-balance[data-empty='true'] svg,
+html
+  .app.desktop-frame
+  .preview-balance[data-empty='true']
+  .preview-balance-amount {
+  color: var(--warm);
+}
+@media (max-width: 560px) {
+  html .app.desktop-frame .preview-balance {
+    padding: 0 8px;
+  }
+  html .app.desktop-frame .preview-balance svg {
+    display: none;
+  }
+}

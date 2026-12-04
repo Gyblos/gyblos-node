@@ -50,3 +50,40 @@ function PreviewNetwork() {
     </div>
   );
 }
+
+function PreviewBalance() {
+  const atomic = usePreviewBalance();
+  const network = usePreviewNetwork();
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('funding') !== PREVIEW_FUNDING.CHECKING) return;
+    setChecking(true);
+    const timer = setTimeout(() => setChecking(false), PREVIEW.balanceCheckDelayMs);
+    return () => clearTimeout(timer);
+  }, [network]);
+  const amount = fundingAmount(String(atomic));
+  return (
+    <button
+      type="button"
+      className="preview-balance"
+      data-empty={!checking && atomic === 0 ? 'true' : undefined}
+      aria-busy={checking}
+      title={'Wallet balance on ' + network + ' · Add funds'}
+      onClick={() => {
+        window.previewNavigate?.(UI_VIEW.PAYMENTS);
+        openPreviewFunds(FUNDS_HOST.PAYMENTS);
+      }}
+    >
+      <Wallet size={14} aria-hidden="true" />
+      <span className="sr-only">Wallet balance · </span>
+      {checking ? (
+        <>
+          <InlineSpinner />
+          <span className="preview-balance-amount">Checking…</span>
+        </>
+      ) : (
+        <span className="preview-balance-amount">{amount}</span>
+      )}
+    </button>
+  );
+}

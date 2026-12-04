@@ -87,14 +87,14 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/WindowTitlebar.tsx`)
     return replaceEach(
       replaceOnce(
-        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, usePreviewConversationTitle, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
+        "import { Wallet } from '@phosphor-icons/react';\nimport { useEffect, useState } from 'react';\nimport { fundingAmount } from '../funding/model';\nimport { InlineSpinner } from './UI';\nimport { FUNDS_HOST, PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, openPreviewFunds, usePreviewBalance, usePreviewConversationTitle, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { PREVIEW, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
           source +
           readFileSync(
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
             'utf8',
           ),
         '<PaymentNetworkLabel notify={props.notify} />',
-        '<PreviewNetwork />',
+        '<PreviewBalance />\n        <PreviewNetwork />',
       ),
       layout.TITLEBAR_REWRITES,
     );
