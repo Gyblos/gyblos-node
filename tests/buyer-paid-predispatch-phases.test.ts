@@ -10,8 +10,10 @@ import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { selectWinner } from '@gyblos/buyer/free-selection';
 import { prepareBuyerSelection } from '@gyblos/buyer/selection-runtime';
+import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { homeLayout } from '@gyblos/config/home';
-import { CONTROL_METHODS } from '@gyblos/protocol/constants';
+import { parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { CONTROL_METHODS, FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
 
@@ -52,6 +54,7 @@ async function paidRig(t: test.TestContext) {
     }),
   );
   t.after(run.wire.close);
+  t.mock.method(Date, 'now', () => run.context.now());
   const signedCatalog = await run.client.getCatalog();
   const signedPresence = await run.client.getPresence();
   const entry = { catalog: signedCatalog, presence: signedPresence };
@@ -112,18 +115,16 @@ async function paidRig(t: test.TestContext) {
     },
   };
   const discovery = prepared.discovery;
-  const discoveryStats = { observe: 0, observeMany: 0, permits: 0, ms: 0 };
+  const discoveryStats = { observe: 0, observeMany: 0, permits: 0 };
   const timed = async <Args extends unknown[], Result>(
     key: 'observe' | 'observeMany' | 'permits',
     run: (...args: Args) => Promise<Result>,
     ...args: Args
   ): Promise<Result> => {
-    const started = performance.now();
     try {
       return await run(...args);
     } finally {
       discoveryStats[key]++;
-      discoveryStats.ms += performance.now() - started;
     }
   };
   const timedDiscovery = {
@@ -183,8 +184,35 @@ async function paidRig(t: test.TestContext) {
       AbortSignal.timeout(10_000),
       preparedTimed.config.request,
     );
+  const input = {
+    messages: [
+      { role: FREE_CHAT_ROLES.USER, content: 'Synthetic paid request' },
+    ],
+    maxTokens: 16,
+  };
+  const chosenSelect = (choice: ReturnType<typeof parseBuyerSellerChoice>) => {
+    const context = {
+      prepared: preparedTimed,
+      endpoint,
+      relayOnly: false,
+    } as unknown as Parameters<typeof sessionSelection>[0];
+    const selectChosen = sessionSelection(
+      context,
+      {},
+      buyer,
+      () => preparedTimed.config.request,
+      input,
+      undefined,
+      undefined,
+      async () => undefined,
+      choice,
+    );
+    return () =>
+      selectChosen(new Set(), AbortSignal.timeout(10_000), {
+        priceCeilings: preparedTimed.config.request.priceCeilings,
+      });
+  };
   const channel = async () => {
-    const started = performance.now();
     let observes = 0;
     const result = await paidChannelEligibility(
       { GYBLOS_HOME: rig.root },
@@ -202,42 +230,33 @@ async function paidRig(t: test.TestContext) {
       },
       new AbortController().signal,
     );
-    return {
-      ms: performance.now() - started,
-      observes,
-      blocker: result.blocker,
-    };
+    return { observes, blocker: result.blocker };
   };
-  const round = (value: number) => Math.round(value * 100) / 100;
-  const measure = async (request: number) => {
+  const of = (sample: QuerySample[], method: string) =>
+    sample.filter((item) => item.method === method);
+  const measure = async () => {
     const base = {
       queries: queries.length,
       dials,
       fetches: fetchStats.calls,
+      fetchMs: fetchStats.ms,
       rpc: rpc.state.calls.length,
       verify: identityStats.verify,
       verifyBatch: identityStats.verifyBatch,
+      identityMs: identityStats.ms,
       observe: discoveryStats.observe,
       observeMany: discoveryStats.observeMany,
       permits: discoveryStats.permits,
     };
-    const started = performance.now();
     const winner = await select();
-    const selectionMs = performance.now() - started;
     const eligibility = await channel();
     const sample = queries.slice(base.queries);
-    const of = (method: string) =>
-      sample.filter((item) => item.method === method);
-    const msOf = (method: string) =>
-      round(of(method).reduce((total, item) => total + item.ms, 0));
-    const report = {
-      request,
+    return {
       winner: winner.nodeId,
-      selectionMs: round(selectionMs),
       discoveryRefresh: {
         fetches: fetchStats.calls - base.fetches,
+        fetchMs: Math.round((fetchStats.ms - base.fetchMs) * 100) / 100,
         observeMany: discoveryStats.observeMany - base.observeMany,
-        ms: round(fetchStats.ms),
       },
       identityResolution: {
         verify: identityStats.verify - base.verify,
@@ -245,56 +264,89 @@ async function paidRig(t: test.TestContext) {
         getProgramAccounts: rpc.state.calls
           .slice(base.rpc)
           .filter((call) => call === 'getProgramAccounts').length,
-        ms: round(identityStats.ms),
+        ms: Math.round((identityStats.ms - base.identityMs) * 100) / 100,
       },
       sellerSnapshots: {
         dials: dials - base.dials,
-        catalog: of(CONTROL_METHODS.CATALOG).length,
-        presence: of(CONTROL_METHODS.PRESENCE).length,
-        ms: round(
-          msOf(CONTROL_METHODS.CATALOG) + msOf(CONTROL_METHODS.PRESENCE),
-        ),
+        catalog: of(sample, CONTROL_METHODS.CATALOG).length,
+        presence: of(sample, CONTROL_METHODS.PRESENCE).length,
       },
-      quoteRace: {
-        offers: of(CONTROL_METHODS.OFFER).length,
-        ms: msOf(CONTROL_METHODS.OFFER),
-      },
+      quoteRace: { offers: of(sample, CONTROL_METHODS.OFFER).length },
       channelEligibility: eligibility,
     };
-    console.log(`PREADSPATCH ${JSON.stringify(report)}`);
-    return report;
   };
-  return { measure, nodeId: run.catalog.nodeId };
+  return {
+    measure,
+    chosenSelect,
+    select,
+    nodeId: run.catalog.nodeId,
+    now: run.context.now,
+    queriesSince: (from: number) => queries.slice(from),
+    queriesLength: () => queries.length,
+    catalog: run.catalog,
+  };
 }
 
-void test('warm paid predispatch per-phase measurement with an open channel', async (t) => {
+void test('a warm paid request reuses its still-valid verified snapshot and only asks for a fresh quote', async (t) => {
   const rig = await paidRig(t);
-  const first = await rig.measure(1);
-  const second = await rig.measure(2);
+  const first = await rig.measure();
+  const second = await rig.measure();
   assert.equal(first.winner, rig.nodeId);
   assert.equal(second.winner, rig.nodeId);
   assert.equal(first.channelEligibility.blocker, null);
   assert.equal(second.channelEligibility.blocker, null);
-});
-
-void test('a warm paid request reuses its still-valid verified snapshot and only asks for a fresh quote', async (t) => {
-  const rig = await paidRig(t);
-  const first = await rig.measure(1);
-  const second = await rig.measure(2);
   assert.equal(first.sellerSnapshots.catalog, 1);
   assert.equal(first.sellerSnapshots.presence, 1);
   assert.equal(first.quoteRace.offers, 1);
   assert.equal(second.sellerSnapshots.catalog, 0);
   assert.equal(second.sellerSnapshots.presence, 0);
   assert.equal(second.quoteRace.offers, 1);
+  assert.equal(second.sellerSnapshots.dials, 1);
   assert.ok(
     second.identityResolution.verify + second.identityResolution.verifyBatch >
       0,
   );
   assert.ok(
-    second.discoveryRefresh.observeMany +
-      second.discoveryRefresh.fetches +
+    second.discoveryRefresh.fetches +
+      second.discoveryRefresh.observeMany +
       second.channelEligibility.observes >
       0,
+  );
+});
+
+void test('a second chosen-seller paid request does not re-fetch catalog and presence', async (t) => {
+  const rig = await paidRig(t);
+  const winner = await rig.select();
+  const offer = winner.quote.offer;
+  const choice = parseBuyerSellerChoice(
+    {
+      owner: offer.owner,
+      nodeId: offer.nodeId,
+      modelId: offer.selection.modelId,
+      variant: offer.selection.variant,
+      quantization: offer.selection.quantization,
+      contextTokens: offer.model.contextTokens,
+      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
+      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+      expiresAt: rig.now() + 60_000,
+    },
+    rig.now(),
+  );
+  const select = rig.chosenSelect(choice);
+  await select();
+  const mid = rig.queriesLength();
+  await select();
+  const sample = rig.queriesSince(mid);
+  assert.equal(
+    sample.filter((item) => item.method === CONTROL_METHODS.CATALOG).length,
+    0,
+  );
+  assert.equal(
+    sample.filter((item) => item.method === CONTROL_METHODS.PRESENCE).length,
+    0,
+  );
+  assert.equal(
+    sample.filter((item) => item.method === CONTROL_METHODS.OFFER).length,
+    1,
   );
 });

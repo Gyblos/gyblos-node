@@ -41,8 +41,17 @@ export interface RaceState {
 const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
-  CONTROL_CODES.EXPIRED,
 ]);
+function expiredRefusal(error: unknown) {
+  return error instanceof SellerRefusal && error.code === CONTROL_CODES.EXPIRED;
+}
+function catalogChanged(error: unknown, remembered: boolean) {
+  return (
+    staleSellerCatalog(error) ||
+    (remembered &&
+      (CATALOG_CHANGED.has(sellerFailureCode(error)) || expiredRefusal(error)))
+  );
+}
 
 // A seller without tools answered as designed: it is not cooled down for the requests it serves. Any
 // other refused quote cools it down; returns when it is tried again.
@@ -278,11 +287,7 @@ async function requestCandidate(
     );
     return quote;
   } catch (error) {
-    if (
-      !querySignal.aborted &&
-      (staleSellerCatalog(error) ||
-        (remembered && CATALOG_CHANGED.has(sellerFailureCode(error))))
-    ) {
+    if (!querySignal.aborted && catalogChanged(error, remembered)) {
       // A quote for a remembered catalog that the seller refused because it replaced the catalog or no
       // longer lists the model says the memory is out of date, not that the seller failed: it is asked
       // again with a fresh snapshot. Any other refusal counts as usual.

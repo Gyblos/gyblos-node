@@ -104,13 +104,3 @@ export function rememberedFor(owner: object) {
     );
   return remembered;
 }
-export function rememberedSelection<
-  Options extends { snapshots?: SnapshotCache; backoff?: SellerBackoffMemory },
->(owner: object, options: Options) {
-  const remembered = rememberedFor(owner);
-  return {
-    ...options,
-    snapshots: options.snapshots ?? remembered.snapshots,
-    backoff: options.backoff ?? remembered.backoff,
-  };
-}

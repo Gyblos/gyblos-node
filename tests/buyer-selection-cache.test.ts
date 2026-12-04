@@ -55,7 +55,7 @@ async function rig(t: test.TestContext) {
           }
           if (expiredNext) {
             expiredNext = false;
-            controlFail(CONTROL_CODES.EXPIRED);
+            throw new SellerRefusal(CONTROL_CODES.EXPIRED);
           }
           return original(...args);
         },
@@ -181,6 +181,20 @@ void test('a seller whose records expired is asked again in the same request, no
     host.dependencies.stats.get(seller)?.cooldownUntil ?? null,
     null,
   );
+});
+
+void test('an expired refusal on a freshly fetched snapshot cools the seller down without a retry', async (t) => {
+  const host = await rig(t);
+  host.expiredOnce();
+  const before = host.run.wire.queries;
+  const result = await selectVerifiedBuyerQuote(
+    host.run.config,
+    host.dependencies,
+  );
+  assert.equal(result.ok, false);
+  assert.equal(host.run.wire.queries - before, 2);
+  const seller = host.run.config.sellers[0]!.nodeId;
+  assert.ok((host.dependencies.stats.get(seller)?.cooldownUntil ?? 0) > 0);
 });
 
 void test('a full memory forgets expired sellers before the current ones', () => {
