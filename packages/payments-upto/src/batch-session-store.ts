@@ -37,7 +37,7 @@ async function initialRecords(
   if (text === undefined) return { current: initial, envelope: undefined };
   if (generationChannelId === undefined)
     return {
-      current: projectRecord(JSON.parse(text)),
+      current: parseRecord(JSON.parse(text), options.terms),
       envelope: undefined,
     };
   const envelope = projectRecord(JSON.parse(text));

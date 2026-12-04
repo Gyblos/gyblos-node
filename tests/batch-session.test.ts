@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { createBatchBuyer } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  createBatchSeller,
+} from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -361,5 +364,20 @@ void test('record exhaustion does not close the last active inference', async (t
   assert.equal(
     (await rig.seller().finish(rig.request(128).requestId, '1')).chargedAtomic,
     '1',
+  );
+});
+void test('a buyer or seller store refuses a journal bound to other terms', async () => {
+  const rig = await sessionRig();
+  await rig.open();
+  await rig.serve(1, '40');
+  await rig.dispose();
+  const other = { ...rig.terms, expiresAt: rig.terms.expiresAt + 1 };
+  await assert.rejects(
+    createBatchBuyer({ ...rig.buyerOptions, terms: other }),
+    { code: SESSION_CODES.UNAVAILABLE },
+  );
+  await assert.rejects(
+    createBatchSeller({ ...rig.sellerOptions, terms: other }),
+    { code: SESSION_CODES.UNAVAILABLE },
   );
 });
