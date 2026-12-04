@@ -33,6 +33,15 @@ void test('new files fill remaining capacity after assigning the measured files'
   );
 });
 
+void test('dispatches the heaviest file first inside each shard', () => {
+  const files = ['a', 'b', 'c', 'd'];
+  const weights = new Map(Object.entries({ a: 1, b: 2, c: 10, d: 9 }));
+  assert.deepEqual(assignShards(files, weights, 2), [
+    ['c', 'a'],
+    ['d', 'b'],
+  ]);
+});
+
 void test('ordinary PRs omit only the retired buyer crash scenarios before balancing', () => {
   const active = 'tests/lab/batch-recovery-crash.test.ts';
   const historical = [
