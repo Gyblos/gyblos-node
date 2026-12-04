@@ -28,6 +28,7 @@ import {
   httpMultiError,
 } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { retireChannelAsAdvanced } from '../support/retire-channel-advanced';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
@@ -204,27 +205,12 @@ for (const pinned of [false, true])
       const host = await sessionProductHost();
       t.after(host.close);
       const { ask } = await buyerClient(host, request);
+      const retire = retireChannelAsAdvanced(host);
       const settleEarly = async () => {
         const stored = await inspectBatchSession(paths());
         assert.ok(stored?.snapshot.channelId);
-        const { channelId, cumulativeAtomic } = stored.snapshot;
-        advanced.add(channelId);
-        host.finance.settled.set(channelId, {
-          channelId,
-          chargedAtomic: cumulativeAtomic,
-          refundedAtomic: String(
-            BigInt(stored.terms.depositAtomic) - BigInt(cumulativeAtomic),
-          ),
-          transaction: 'syntheticConfirmedClose',
-        });
-        return stored;
+        return retire(stored);
       };
-      const advanced = new Set<string>();
-      const original = host.finance.observeChannel;
-      host.finance.observeChannel = async (...args) =>
-        advanced.has(args[2])
-          ? BATCH_CHANNEL_STATUS.ADVANCED
-          : original(...args);
       const path = rolePathIn(
         process.env,
         P2P_ROLES.BUYER,
