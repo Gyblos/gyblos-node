@@ -89,8 +89,9 @@ function pageKeys(
       .where(
         and(
           inFeed(recipient),
-          before ? earlierThan(before) : undefined,
-          before ? lte(chainTxs.slot, before.slot) : undefined,
+          before
+            ? and(earlierThan(before), lte(chainTxs.slot, before.slot))
+            : undefined,
         ),
       )
       .orderBy(
