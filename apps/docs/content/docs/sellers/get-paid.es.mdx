@@ -158,11 +158,13 @@ Cuando entres, el vendedor funciona así:
 - Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
   mayor o cualquier token que no sea USDC de mainnet.
 
-El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` instala solo en un hogar
-de vendedor nuevo y vacío (rechaza uno existente), escribe `network = "mainnet"` y configura llaves nuevas con
-el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace falta un RPC de
-mainnet fiable (`GYBLOS_RPC_URL` en la ejecución, o `gyblos seller rpc set` después). El registro, la
-financiación y cada paso de firma siguen siendo interactivos y explícitos, con SOL real.
+El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` necesita un hogar de
+vendedor nuevo y vacío (rechaza un hogar que no sea ya de mainnet, y continúa en uno cuyo `config.toml` ya dice
+`network = "mainnet"`, así que una instalación fallida se reanuda ahí), escribe `network = "mainnet"` y configura
+llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace
+falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker se escribe en
+el `seller.env` privado), o ejecuta `gyblos seller rpc set` después. El registro, la financiación y cada paso de
+firma siguen siendo interactivos y explícitos, con SOL real.
 
 Si el RPC responde como otra red, o un vendedor de mainnet está configurado con otro token, el vendedor se niega
 a vender con `SELLER_PAYMENT_NETWORK_MISMATCH` antes de crear cualquier cuenta.

@@ -41,14 +41,16 @@ signature verifies. To verify the image yourself or write each file by hand, see
 ### Mainnet pilot seller [#mainnet-install]
 
 Approved sellers in the [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) can install with
-`sh install.sh --network mainnet`. It installs into a new, empty folder only — it refuses to reuse or convert
-an existing seller home — so point `GYBLOS_DIR` (Docker) or `GYBLOS_HOME` (native) at one. It writes
-`network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC mint before any key
-exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` before the run, or run
-`gyblos seller rpc set` on the installed seller (the public mainnet RPC is rate-limited). Registration,
-funding and every signing step stay interactive and explicit, with real SOL. The pilot limits what is at
-risk: approved sellers only, at most 1 USDC per payment channel, and Gyblos has not had an independent security
-audit.
+`sh install.sh --network mainnet`. A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
+or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
+and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
+there. It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
+mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
+environment before the run (with Docker the installer writes it into the private `seller.env`; the packaged
+seller reads it directly), or run `gyblos seller rpc set` on the installed seller — the public mainnet RPC is
+rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. The
+pilot limits what is at risk: approved sellers only, at most 1 USDC per payment channel, and Gyblos has not had an
+independent security audit.
 
 ### Your own devnet RPC, if you will charge [#own-rpc]
 

@@ -652,17 +652,23 @@ onboarding; `publish` and `unpublish` set `publish` in the installed
 
 `sh install.sh --network mainnet` installs the mainnet pilot seller instead
 (approved sellers only, at most 1 USDC per payment channel, and no independent
-security audit; see [Network](configuration.md#network)). It refuses to reuse or
-convert an existing seller home, so point `GYBLOS_DIR` (Docker) or `GYBLOS_HOME`
-(packaged seller) at an empty folder: it writes `network = "mainnet"` into
-`config.toml` and creates fresh seller keys with the mainnet USDC mint
-(`MAINNET_USDC` in `packages/config/src/network.ts`) before any key exists, and
-states that a dependable mainnet RPC is required — set `GYBLOS_RPC_URL` for the
-run (in `seller.env` with Docker, in the environment with the packaged seller),
-or `gyblos seller rpc set` on the installed seller. Registration, funding and
-every signing step stay interactive and explicit, with real SOL instead of the
-devnet faucet. `update` keeps the network of the install it updates. Without the
-flag, the install is devnet, unchanged.
+security audit; see [Network](configuration.md#network)). Mainnet mode never
+reuses or converts a home that is not already mainnet: it refuses a devnet,
+foreign or partial home, and continues only in a home whose `config.toml`
+already says `network = "mainnet"`, so a failed install or an `update` resumes
+there. A new mainnet seller needs an empty folder (`GYBLOS_DIR` with Docker,
+`GYBLOS_HOME` with the packaged seller); with Docker the keys live in the
+`<folder>_gyblos` compose volume, so a reused folder name reuses its keys. The
+installer writes `network = "mainnet"` into `config.toml` and creates fresh
+seller keys with the mainnet USDC mint (`MAINNET_USDC` in
+`packages/config/src/network.ts`) before any key exists, and states that a
+dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
+environment (with Docker the installer writes it into the private `seller.env`;
+the packaged seller reads it directly), or run `gyblos seller rpc set` on the
+installed seller. Registration, funding and every signing step stay interactive
+and explicit, with real SOL instead of the devnet faucet. `update` keeps the
+network of the install it updates. Without the flag, the install is devnet,
+unchanged.
 
 With Docker, it:
 

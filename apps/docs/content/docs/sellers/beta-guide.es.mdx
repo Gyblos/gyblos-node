@@ -41,14 +41,16 @@ firma no se verifica. Para verificar la imagen tú mismo o escribir cada archivo
 ### Vendedor del piloto de mainnet [#vendedor-mainnet]
 
 Los vendedores aprobados en el [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) pueden instalar con
-`sh install.sh --network mainnet`. Instala solo en una carpeta nueva y vacía — se niega a reutilizar o convertir
-un hogar de vendedor existente —, así que apunta `GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo) a una. Escribe
-`network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas con el mint de USDC de mainnet antes de
-que exista cualquier llave, y avisa de que se necesita un RPC de mainnet fiable: define `GYBLOS_RPC_URL` antes
-de la ejecución, o ejecuta `gyblos seller rpc set` en el vendedor instalado (el RPC público de mainnet tiene
-límites de uso). El registro, la financiación y cada paso de firma siguen siendo interactivos y explícitos, con
-SOL real. El piloto limita lo que está en riesgo: solo vendedores aprobados, como máximo 1 USDC por canal de
-pago, y Gyblos no ha tenido una auditoría de seguridad independiente.
+`sh install.sh --network mainnet`. Un vendedor de mainnet nuevo necesita una carpeta nueva y vacía — apunta
+`GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo) a una: el instalador se niega a reutilizar o convertir un hogar
+que no sea ya de mainnet, y continúa solo en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una
+instalación fallida se reanuda ahí. Escribe `network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas
+con el mint de USDC de mainnet antes de que exista cualquier llave, y avisa de que se necesita un RPC de mainnet
+fiable: define `GYBLOS_RPC_URL` en el entorno antes de la ejecución (con Docker el instalador lo escribe en el
+`seller.env` privado; el vendedor empaquetado lo lee directamente), o ejecuta `gyblos seller rpc set` en el
+vendedor instalado — el RPC público de mainnet tiene límites de uso. El registro, la financiación y cada paso de
+firma siguen siendo interactivos y explícitos, con SOL real. El piloto limita lo que está en riesgo: solo vendedores
+aprobados, como máximo 1 USDC por canal de pago, y Gyblos no ha tenido una auditoría de seguridad independiente.
 
 ### Tu propio RPC de devnet, si vas a cobrar [#rpc-propio]
 
