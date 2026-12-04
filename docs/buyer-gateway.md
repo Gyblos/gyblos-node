@@ -85,12 +85,13 @@ third-party hosted service remain future work (see
   become a full buyer: wallet signer, Iroh endpoint, receipts, selection and
   journals. A defect in public request handling would then sit in the same
   process as the keys that sign payments. Rejected.
-- **Thin edge plus a supervised buyer that the edge controls.** In a comparable
-  P2P inference gateway, the edge is not thin: it issues its own credentials,
-  keeps budgets, holds and a spend ledger, and replicates the buyer's spending
-  through a feed. That creates a second financial authority with its own failure
-  modes (boot identifiers, cursors, dropped events, in-memory holds that do not
-  survive a restart). Rejected; the buyer's ledger is the only one.
+- **Thin edge plus a supervised buyer that the edge controls.** In the gateway
+  of a comparable P2P inference network, the edge is not thin: it issues its own
+  credentials, keeps budgets, holds and a spend ledger, and replicates the
+  buyer's spending through a feed. That creates a second financial authority
+  with its own failure modes (boot identifiers, cursors, dropped events,
+  in-memory holds that do not survive a restart). Rejected; the buyer's ledger
+  is the only one.
 - **A generic LLM gateway (LiteLLM, Bifrost, Kong).** None of them can tell a
   paid request that may already have been sent from one that was not. Their
   retry, failover, caching and body-logging features, some on by default and
