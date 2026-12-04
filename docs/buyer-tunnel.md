@@ -92,4 +92,5 @@ removes the tunnel provider from the traffic path.
 ·
 [Pinned connector release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0)
 
-For direct HTTPS on the operator’s VPS, see the [Caddy deployment reference](buyer-gateway-caddy.md).
+For direct HTTPS on the operator’s VPS, see the
+[Caddy deployment reference](buyer-gateway-caddy.md).

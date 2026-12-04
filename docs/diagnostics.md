@@ -60,7 +60,11 @@ settings for its local payment-channel records.
 
 ## Gateway diagnostics
 
-The managed tunnel supervisor uses component `buyer-tunnel`, operation `supervise` and phase `lifecycle` for bounded local failures. Its connector output is discarded. With [Caddy as the public front](buyer-gateway-caddy.md), Caddy has its own logging policy; see the reference configuration before enabling proxy diagnostics.
+The managed tunnel supervisor uses component `buyer-tunnel`, operation
+`supervise` and phase `lifecycle` for bounded local failures. Its connector
+output is discarded. With [Caddy as the public front](buyer-gateway-caddy.md),
+Caddy has its own logging policy; see the reference configuration before
+enabling proxy diagnostics.
 
 The gateway CLI keeps bounded private diagnostic files under
 `<GYBLOS_HOME>/buyer-gateway/diagnostics/`. Lifecycle and request records carry

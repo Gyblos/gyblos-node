@@ -22,7 +22,8 @@ is [apps/docs](../apps/docs/README.md).
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and
   `gyblos doctor`.
-- [Direct HTTPS with Caddy](buyer-gateway-caddy.md): streaming and VPS hardening for buyer gateways.
+- [Direct HTTPS with Caddy](buyer-gateway-caddy.md): streaming and VPS hardening
+  for buyer gateways.
 - [Guided buyer setup](buyer-init.md): `pnpm buyer:init` and the buyer's
   `selection.json`.
 - [Diagnostics](diagnostics.md): content-free operational logs and how to read
