@@ -51,6 +51,7 @@ export class ManagedTunnel {
   private connectorObserved = false;
   private starting = false;
   private generation = 0;
+  private writes: Promise<void> = Promise.resolve();
   constructor(
     private readonly gateway: ManagedTunnelProcess,
     private readonly store: TunnelStore,
@@ -67,6 +68,14 @@ export class ManagedTunnel {
       this.url = null;
       this.connectorReady = false;
     }
+  }
+  private writeSetup(setup: TunnelSetup, current: () => boolean) {
+    const write = this.writes.then(async () => {
+      if (!current()) return;
+      await this.store.write(setup);
+    });
+    this.writes = write.catch(() => {});
+    return write;
   }
   status(): RemoteAccessStatus {
     this.reconcile();
@@ -108,6 +117,7 @@ export class ManagedTunnel {
     this.starting = true;
     let opening: Promise<unknown> | undefined;
     try {
+      await this.writes;
       const saved =
         input.publicUrl === undefined || input.token === undefined
           ? await this.store.read()
@@ -117,7 +127,7 @@ export class ManagedTunnel {
       if (!publicUrl || !token)
         throw new Error('Missing remote access configuration');
       if (input.publicUrl !== undefined || input.token !== undefined)
-        await this.store.write({ publicUrl, token });
+        await this.writeSetup({ publicUrl, token }, current);
       if (!current()) return this.status();
       opening = this.gateway.start(this.home, { publicUrl, token });
       void opening.catch(() => {});

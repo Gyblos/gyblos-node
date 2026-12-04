@@ -478,3 +478,85 @@ void test('a rejected replacement retries with its saved credential pair', async
     token: 'replacement-token-canary',
   });
 });
+
+void test('a cancelled partial setup cannot overwrite a newer saved pair', async () => {
+  const managed = new ManagedDouble();
+  const original = setup('https://first.example.com', 'first-token');
+  let current: ReturnType<typeof setup> | undefined = original;
+  let release = (_value: ReturnType<typeof setup> | undefined) => {};
+  let reads = 0;
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    read: () => {
+      reads += 1;
+      if (reads > 1) return Promise.resolve(current);
+      return new Promise<ReturnType<typeof setup> | undefined>((resolve) => {
+        release = resolve;
+      });
+    },
+    async write(next: ReturnType<typeof setup>) {
+      store.writes.push(next);
+      current = next;
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const older = tunnel.enable({ token: 'older-token' });
+  await new Promise((resolve) => setImmediate(resolve));
+  await tunnel.disable();
+  const newer = await tunnel.enable(
+    setup('https://newer.example.com', 'newer-token'),
+  );
+  assert.equal(newer.state, REMOTE_ACCESS_STATE.ONLINE);
+  release(original);
+  await older;
+  await tunnel.disable();
+  const retry = await tunnel.enable();
+  assert.equal(retry.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.deepEqual(
+    managed.starts.at(-1),
+    setup('https://newer.example.com', 'newer-token'),
+  );
+});
+
+void test('a cancelled full setup write cannot overwrite a newer saved pair', async () => {
+  const managed = new ManagedDouble();
+  let current: ReturnType<typeof setup> | undefined;
+  let release = () => {};
+  let writingOlder = false;
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    async read() {
+      return current;
+    },
+    async write(next: ReturnType<typeof setup>) {
+      store.writes.push(next);
+      if (next.publicUrl === 'https://older.example.com') {
+        writingOlder = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      current = next;
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const older = tunnel.enable(
+    setup('https://older.example.com', 'older-token'),
+  );
+  while (!writingOlder) await new Promise((resolve) => setImmediate(resolve));
+  await tunnel.disable();
+  const newer = tunnel.enable(
+    setup('https://newer.example.com', 'newer-token'),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  assert.equal((await newer).state, REMOTE_ACCESS_STATE.ONLINE);
+  await older;
+  await tunnel.disable();
+  const retry = await tunnel.enable();
+  assert.equal(retry.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.deepEqual(
+    managed.starts.at(-1),
+    setup('https://newer.example.com', 'newer-token'),
+  );
+});
