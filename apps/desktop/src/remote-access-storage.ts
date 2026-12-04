@@ -4,9 +4,17 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { parseRemotePublicUrl, REMOTE_ACCESS } from './remote-access-model';
+import {
+  parseRemoteAccessToken,
+  parseRemotePublicUrl,
+  REMOTE_ACCESS,
+} from './remote-access-model';
 
-const MAX_REMOTE_ACCESS_FILE = 4096;
+const REMOTE_ACCESS_FILE_OVERHEAD = 128;
+const MAX_REMOTE_ACCESS_FILE =
+  REMOTE_ACCESS.MAX_PUBLIC_URL +
+  REMOTE_ACCESS.MAX_TOKEN +
+  REMOTE_ACCESS_FILE_OVERHEAD;
 export function remoteAccessStore(profile: string) {
   const paths = desktopRemoteAccessPaths(profile);
   return {
@@ -18,25 +26,32 @@ export function remoteAccessStore(profile: string) {
         value && typeof value === 'object' && 'publicUrl' in value
           ? parseRemotePublicUrl(value.publicUrl)
           : undefined;
+      const token =
+        value && typeof value === 'object' && 'token' in value
+          ? parseRemoteAccessToken(value.token)
+          : undefined;
       if (
         !value ||
         typeof value !== 'object' ||
         Array.isArray(value) ||
-        Object.keys(value).sort().join(',') !== 'publicUrl,version' ||
+        Object.keys(value).sort().join(',') !== 'publicUrl,token,version' ||
         !('version' in value) ||
         value.version !== 1 ||
-        !('publicUrl' in value) ||
-        !publicUrl
+        !publicUrl ||
+        !token
       )
         throw new Error('Invalid remote access configuration');
-      return publicUrl;
+      return { publicUrl, token };
     },
-    async write(publicUrl: string) {
-      if (!parseRemotePublicUrl(publicUrl))
+    async write(setup: { publicUrl: string; token: string }) {
+      if (
+        !parseRemotePublicUrl(setup.publicUrl) ||
+        !parseRemoteAccessToken(setup.token)
+      )
         throw new Error('Invalid remote access configuration');
       await writePrivateFile(
         paths.state,
-        JSON.stringify({ version: 1, publicUrl }),
+        JSON.stringify({ version: 1, ...setup }),
         MAX_REMOTE_ACCESS_FILE,
       );
     },

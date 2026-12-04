@@ -37,12 +37,15 @@ path serves.
 
 ## Desktop supervision
 
-The desktop app uses the same pinned artifact acquisition, private token file,
-readiness evidence, connector guardian and drain ordering. It does not implement
-tunnel routing itself: the buyer-owned desktop utility executable starts the
-loopback gateway, then launches the connector worker with the connector token in
-its environment. The token never appears in process arguments, replies, status
-or diagnostics. Cloudflared output is not copied into diagnostics.
+The desktop app uses the same pinned artifact acquisition, readiness evidence,
+connector guardian and drain ordering. It stores the configured public origin
+and connector token together in one owner-only remote-access state file, using
+the shared temporary-write-then-rename primitive so a retry never reads half of
+a replacement pair. The desktop does not implement tunnel routing itself: the
+buyer-owned desktop utility executable starts the loopback gateway, then
+launches the connector worker with the connector token in its environment. The
+token never appears in process arguments, replies, status or diagnostics.
+Cloudflared output is not copied into diagnostics.
 
 The desktop remote-access IPC boundary accepts only `status`, `enable`,
 `disable`, `retry` and `copy-url`. `enable` and `retry` may carry a bounded
@@ -50,7 +53,8 @@ connector token and a bare HTTPS public origin; the other actions carry no setup
 fields. Renderer-visible state is one of `off`, `starting`, `online`, `error` or
 `binary-missing`; opening the surface or polling status never starts the tunnel.
 `enable` and `retry` return after the host enters `starting`; readiness, success
-and failure are observed through later status polls. While `online`, a false
+and failure are observed through later status polls. A retry without setup input
+uses the saved origin and credential pair as a whole. While `online`, a false
 readiness observation means the live connector is reconnecting and the copyable
 URL is withdrawn until readiness returns. The desktop v1 does not expose a live
 in-flight count, so that field is null. There is no automatic restart. A failed

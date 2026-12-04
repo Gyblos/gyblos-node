@@ -49,7 +49,7 @@ export function parseRemotePublicUrl(raw: unknown) {
   } catch {}
   return undefined;
 }
-function parseToken(raw: unknown) {
+export function parseRemoteAccessToken(raw: unknown) {
   return typeof raw === 'string' &&
     raw.length > 0 &&
     raw.length <= REMOTE_ACCESS.MAX_TOKEN &&
@@ -112,7 +112,7 @@ export function parseRemoteAccessRequest(input: unknown): RemoteAccessRequest {
   if (
     (!setup && (row.publicUrl !== undefined || row.token !== undefined)) ||
     (row.publicUrl !== undefined && !parseRemotePublicUrl(row.publicUrl)) ||
-    (row.token !== undefined && !parseToken(row.token))
+    (row.token !== undefined && !parseRemoteAccessToken(row.token))
   )
     throw new Error('Invalid remote access request');
   return {

@@ -10,9 +10,13 @@ export interface TunnelStartInput {
   publicUrl: string;
   token?: string;
 }
+export interface TunnelSetup {
+  publicUrl: string;
+  token: string;
+}
 export interface TunnelStore {
-  read(): Promise<string | undefined>;
-  write(publicUrl: string): Promise<void>;
+  read(): Promise<TunnelSetup | undefined>;
+  write(setup: TunnelSetup): Promise<void>;
 }
 interface ManagedTunnelProcess {
   start(home: string, input?: TunnelStartInput): Promise<unknown>;
@@ -104,19 +108,19 @@ export class ManagedTunnel {
     this.starting = true;
     let opening: Promise<unknown> | undefined;
     try {
-      const publicUrl = input.publicUrl ?? (await this.store.read());
-      if (!publicUrl) throw new Error('Missing remote access configuration');
+      const saved =
+        input.publicUrl === undefined || input.token === undefined
+          ? await this.store.read()
+          : undefined;
+      const publicUrl = input.publicUrl ?? saved?.publicUrl;
+      const token = input.token ?? saved?.token;
+      if (!publicUrl || !token)
+        throw new Error('Missing remote access configuration');
+      if (input.publicUrl !== undefined || input.token !== undefined)
+        await this.store.write({ publicUrl, token });
       if (!current()) return this.status();
-      opening = this.gateway.start(this.home, {
-        publicUrl,
-        ...(input.token !== undefined ? { token: input.token } : {}),
-      });
+      opening = this.gateway.start(this.home, { publicUrl, token });
       void opening.catch(() => {});
-      if (input.publicUrl) await this.store.write(publicUrl);
-      if (!current()) {
-        await opening.catch(() => {});
-        return this.status();
-      }
       await opening;
       if (!current()) return this.status();
       this.url = publicUrl;
