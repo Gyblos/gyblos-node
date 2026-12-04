@@ -146,23 +146,9 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
     GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token',
   };
   const layout = buyerTunnelLayout(environment);
-  await assert.rejects(
-    superviseTunnel(
-      {
-        port: 0,
-        upstreamPort: upstream.port,
-        publicUrl: 'https://fixture.invalid',
-      },
-      { environment, out: () => {}, err: () => {} },
-      () => ({
-        exited: Promise.resolve(TUNNEL_CODES.EXIT),
-        async stop() {
-          throw new Error('synthetic cleanup failure');
-        },
-      }),
-    ),
-    /TUNNEL_CONNECTOR_EXITED/,
-  );
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  await assert.rejects(promisify(execFile)(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('./support/buyer-tunnel-retention.ts', import.meta.url)), 'unconfirmed', '0', String(upstream.port)], { encoding: 'utf8', env: { ...process.env, ...environment }, timeout: 10000 }), { code: 1, stderr: /TUNNEL_CONNECTOR_EXITED/ });
   const unresolved = await readFile(layout.state, 'utf8');
   const entry = fileURLToPath(
     new URL('../apps/node/src/bin.ts', import.meta.url),
@@ -229,6 +215,10 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
   );
   try {
     await Promise.race([launched.promise, restarting]);
+    for (let sample = 0; (await readFile(layout.state, 'utf8')) === unresolved; sample++) {
+      assert.ok(sample < 100, 'replacement has not published its instance');
+      await delay(25);
+    }
     await Promise.all([stopTunnel(layout), restarting]);
   } finally {
     workerExit.resolve(TUNNEL_CODES.ACQUIRE);

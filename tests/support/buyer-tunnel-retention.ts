@@ -4,7 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
-import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
+import { superviseTunnel, tunnelCode } from '@gyblos/buyer/gateway-tunnel';
+import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
 import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
 import { launchConnector } from '@gyblos/node-app/buyer-tunnel-worker';
 import { isMain } from '@gyblos/runtime/process';
@@ -48,7 +49,7 @@ async function main() {
         );
       },
     );
-  } else if (action === 'supervise' && port && upstream) {
+  } else if ((action === 'supervise' || action === 'unconfirmed') && port && upstream) {
     await superviseTunnel(
       {
         publicUrl: 'https://example.invalid',
@@ -60,8 +61,14 @@ async function main() {
         out: () => process.send?.('ready'),
         err: () => {},
       },
-      launchConnector,
-    );
+      action === 'supervise' ? launchConnector : () => ({
+        exited: Promise.resolve(TUNNEL_CODES.EXIT),
+        async stop() { throw new Error('synthetic cleanup failure'); },
+      }),
+    ).catch((error: unknown) => {
+      process.stderr.write(tunnelCode(error));
+      process.exitCode = 1;
+    });
   }
 }
 if (isMain(import.meta.url)) void main();
