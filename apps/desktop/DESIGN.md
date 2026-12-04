@@ -112,7 +112,7 @@ monotonic clock, including the first nonempty streaming delta when available. St
 keeps partial text and open code blocks readable. Activity timings last for the current
 app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
-prefills the draft. Navigation and composer selection never send a request.
+prefills the draft. Navigation and composer selection never submit a chat turn.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown

@@ -26,7 +26,7 @@ export function ChatPaymentSelector({ onManage }: { onManage: () => void }) {
             {visible && (
               <MenuItem
                 role="menuitemradio"
-                checked={true}
+                checked
                 label={METHOD_LABEL}
                 detail="Gyblos network · signed quotes"
                 leading={<PaymentIcon />}
