@@ -103,6 +103,7 @@ export class ManagedTunnel {
         publicUrl,
         ...(input.token !== undefined ? { token: input.token } : {}),
       });
+      void opening.catch(() => {});
       if (input.publicUrl) await this.store.write(publicUrl);
       if (!current()) {
         await opening.catch(() => {});
