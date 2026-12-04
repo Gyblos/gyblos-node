@@ -1,0 +1,1 @@
+CREATE INDEX `collector_chain_txs_by_slot` ON `collector_chain_txs` (`slot`);
