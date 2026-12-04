@@ -39,7 +39,7 @@ import {
   batchGenerationChannelIds,
   retiredBatchGeneration,
 } from './batch-session-history';
-import { priorBatchSpent, readBatchRecord } from './batch-session-state';
+import { readBatchRecord, watermarkBatchSpent } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
   BATCH_POOL_DIAGNOSTICS,
@@ -217,6 +217,7 @@ async function creditPoolRecovery(
   retired: boolean,
   result: BatchRecoveryResult,
   store: Awaited<ReturnType<typeof openPoolStore>>,
+  provenThisRun: { total: bigint },
 ) {
   const verifiedRecord = await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
     poolChildRecovery(paths, row),
@@ -243,11 +244,15 @@ async function creditPoolRecovery(
           const proven =
             BigInt(verified.cumulativeAtomic) -
             BigInt(result.settlement.chargedAtomic);
-          const priorSpent = priorBatchSpent(verifiedRecord);
-          const credited = BigInt(next.priorSpentAtomic ?? '0') - proven;
-          const bounded = credited > priorSpent ? credited : priorSpent;
-          if (bounded === 0n) delete next.priorSpentAtomic;
-          else next.priorSpentAtomic = String(bounded);
+          provenThisRun.total += proven;
+          const floor =
+            watermarkBatchSpent(verifiedRecord) - provenThisRun.total;
+          const spent = BigInt(next.priorSpentAtomic ?? '0');
+          const credited = spent - proven;
+          const bounded = credited > floor ? credited : floor;
+          const capped = bounded > spent ? spent : bounded;
+          if (capped === 0n) delete next.priorSpentAtomic;
+          else next.priorSpentAtomic = String(capped);
         } else next.refundedAtomic = result.settlement.refundedAtomic;
       }
       if (!retired) {
@@ -274,6 +279,7 @@ async function recoverPoolEntries(
       store.read(),
     );
     for (const row of snapshot.entries) {
+      const provenThisRun = { total: 0n };
       try {
         const child = await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
           options.signal?.throwIfAborted();
@@ -302,6 +308,7 @@ async function recoverPoolEntries(
                 retired,
                 result,
                 store,
+                provenThisRun,
               );
             results.push(result);
           } catch (error) {

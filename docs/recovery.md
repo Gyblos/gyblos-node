@@ -56,12 +56,16 @@ cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
 in the catalog. For a retired generation, the signed watermark remains spent
 until that proof; the proven settled charge then replaces it, so only the
-difference returns to spending authority. A seller close is reconciled without
-sending another buyer transaction. Finalized evidence outside the normal
-settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
-the observation boundary. Missing evidence keeps the channel blocked. A crash
-between settling a retired generation and crediting it in the catalog leaves the
-buyer blocked until `gyblos buyer withdraw` runs again.
+difference returns to spending authority. Each run bounds that credit by the
+differences proven in the run itself: the catalog row never drops below the
+journal watermark minus the differences proven in that run, so repeated,
+filtered or tampered-journal runs credit a retired generation's proven refund at
+most once. A seller close is reconciled without sending another buyer
+transaction. Finalized evidence outside the normal settle/distribute shape stays
+unrecovered with `PAYMENT_SESSION_UNVERIFIED` at the observation boundary.
+Missing evidence keeps the channel blocked. A crash between settling a retired
+generation and crediting it in the catalog leaves the buyer blocked until
+`gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable
