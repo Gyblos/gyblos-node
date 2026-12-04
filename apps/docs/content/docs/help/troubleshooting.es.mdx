@@ -222,3 +222,7 @@ invitación, logs sin procesar, volcados del entorno, la salida de `docker inspe
 ni el contenido de volúmenes.
 
 Desktop consulta al comprador activo antes de enviar al vendedor seleccionado. Si el límite de la respuesta supera el saldo verificado del canal, revisa el depósito de reemplazo. Si el saldo de la cartera no está disponible, actualízalo por separado.
+
+## Pasarela pública del comprador
+
+Comprueba el nombre público sin clave. Un 401 en `GET /v1/models` es la respuesta esperada. Ante un 502 de Caddy, comprueba que la pasarela esté activa y que el proxy apunte al puerto de la pasarela. Si los tokens llegan juntos al final, revisa `flush_interval -1` y el almacenamiento en búfer del cliente. Si falla un POST de inferencia, revisa el estado local del comprador antes de repetirlo. [Comparte el comprador mediante una pasarela](/es/buyers/gateway).

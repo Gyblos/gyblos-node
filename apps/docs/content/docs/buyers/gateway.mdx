@@ -1,0 +1,51 @@
+---
+title: Share your buyer through a gateway
+description: Connect trusted tools to a shared buyer using a limited key, and configure direct HTTPS with Caddy on your VPS.
+---
+
+The buyer gateway is a post-launch preview on the gateway integration branch. As the owner, you fund requests from every tool using your buyer. Create a separate limited key for each recipient or service. Give that recipient the key privately and the public base URL, for example `https://gateway.example.com/v1`. They enter both in their own tool. You can revoke the key independently. See the [buyer command-line guide](/en/buyers/command-line) for key commands.
+
+Sharing: requests through this gateway pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.
+
+Gyblos records structural counts, spending per key and status flags. It never records prompts or responses at the gateway. The seller answering the request can read it. A key label is assigned by its owner and identifies the delegation in the owner's records.
+
+## Direct HTTPS on your VPS
+
+With Caddy on the buyer's VPS, the client's TLS connection ends on your server. Use a DNS record pointing directly to the VPS and a matching certificate. A CDN that terminates TLS changes who can read the traffic. Start the authenticated buyer with `gyblos buyer start` and, in another terminal, run `gyblos buyer gateway start`. The gateway listens on `127.0.0.1:4034`; it verifies the buyer on port 4031. Keep both ports private. The public hostname points to Caddy on port 443.
+
+Replace the example hostname in this Caddyfile. The global block applies to a dedicated Caddy instance.
+
+```text
+{
+	log default {
+		exclude http.log http.handlers.reverse_proxy
+	}
+	servers {
+		timeouts {
+			read_header 10s
+		}
+	}
+}
+
+gateway.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+	request_header -CF-Connecting-IP
+	request_header -X-Forwarded-For
+	request_header -Forwarded
+
+	reverse_proxy 127.0.0.1:4034 {
+		flush_interval -1
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		lb_retry_match method GET
+		transport http {
+			dial_timeout 1s
+			keepalive off
+		}
+	}
+}
+```
+
+Caddy obtains and renews a certificate for the public hostname. It removes incoming forwarding headers and supplies the address it saw in `X-Forwarded-For`. Use the gateway's default `forwarded` address mode. Immediate flushing delivers streaming responses as events arrive. The five-second retry window covers a refused connection before dispatch; a failed inference POST after connection is never eligible for load-balancer replay. Check the endpoint without a key: `GET /v1/models` should return 401. Share the public URL and a limited key only after that check succeeds.
+
+If you use a named tunnel instead, follow the [tunnel setup instructions](/en/buyers/command-line#named-tunnel-preview). Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send. See [Data and privacy](/en/reference/data-and-privacy).

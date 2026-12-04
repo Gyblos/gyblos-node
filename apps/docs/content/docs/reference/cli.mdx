@@ -286,3 +286,5 @@ The installer reads these optional variables:
 ## Buyer tunnel preview
 
 `gyblos buyer tunnel start --public-url <https-origin>` runs a loopback gateway and named Cloudflare connector in the foreground. Optional `--port` and `--upstream-port` select gateway and buyer ports. `gyblos buyer tunnel status [--json]` reports local connector readiness and the configured origin. `gyblos buyer tunnel stop` waits for shutdown. Successful commands exit with 0. Failures exit with 1. See the [buyer command-line guide](/en/buyers/command-line).
+
+For direct HTTPS with Caddy on your VPS, see [Share through a gateway](/en/buyers/gateway).

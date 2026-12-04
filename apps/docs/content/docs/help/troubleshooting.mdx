@@ -218,3 +218,7 @@ run, send the doctor code instead. Review the output before you send it. Never s
 codes, raw logs, environment dumps, `docker inspect` output, receipts, key files or volume contents.
 
 Desktop checks the selected seller against the running buyer before sending. If the selected response limit exceeds the verified channel funds, review the replacement deposit. Refresh the wallet separately when its balance is unavailable.
+
+## Public buyer gateway
+
+Check the public hostname without a key. A 401 on `GET /v1/models` is the expected challenge. If Caddy returns 502, check that the gateway is listening and that the proxy targets the gateway port. If tokens arrive in a batch at the end, check `flush_interval -1` and any buffering in the client. After a failed inference POST, check the owner’s local buyer before retrying. [Share through a gateway](/en/buyers/gateway).

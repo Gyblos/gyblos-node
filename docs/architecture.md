@@ -41,7 +41,7 @@ between a buyer and a seller, and where local data lives.
 | `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                                |
 | `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                          |
 | `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.      |
-| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint, buyer API keys and the buyer gateway edge (`src/gateway/`). Imports no app.                                     |
+| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint, buyer API keys and the buyer gateway edge (`src/gateway/`), which can sit behind [Caddy on the buyer host](buyer-gateway-caddy.md). Imports no app.                                     |
 
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
 to its entry in `pnpm-workspace.yaml`.

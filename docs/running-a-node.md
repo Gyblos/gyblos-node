@@ -1571,3 +1571,5 @@ credentials is never printed.
 
 For a supervised named Cloudflare tunnel, follow the
 [buyer tunnel runbook](buyer-tunnel.md).
+
+For direct HTTPS on a VPS, use the [Caddy deployment reference](buyer-gateway-caddy.md).
