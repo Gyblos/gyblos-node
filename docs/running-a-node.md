@@ -1252,11 +1252,12 @@ gyblos buyer gateway service restart
 gyblos buyer gateway service uninstall
 ```
 
-Use a persistent packaged launcher and the account that owns the private Gyblos
-home. The gateway reads the optional `buyer-gateway.env` in that home at each
-managed start. On Unix the file must be owned by you and have mode 0600. On
-Windows keep the home and file private to your account, SYSTEM and
-Administrators. The file accepts only these settings:
+Use a persistent packaged launcher. On a VPS install the gateway service under a
+separate gateway account with its own private Gyblos home. The buyer uses its
+own account and private home. The gateway reads the optional `buyer-gateway.env`
+in that home at each managed start. On Unix the file must be owned by you and
+have mode 0600. On Windows keep the home and file private to your account,
+SYSTEM and Administrators. The file accepts only these settings:
 
 | Setting                        | Meaning                                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -1276,10 +1277,10 @@ Linux enables the systemd user unit `gyblos-buyer-gateway.service`. Boot without
 login requires user lingering. The installer creates or validates the private
 `<GYBLOS_HOME>/buyer-gateway/` directory before enabling the unit. Within the
 Gyblos home, the unit can write only to that directory for its lock, status and
-diagnostics. The buyer's API token, keys and journals remain readable to the
-account but are mounted read-only for the gateway. The unit also has a private
-temporary directory, an empty capability set and restricted socket families. The
-host must support user service namespacing.
+diagnostics. If the gateway shares the buyer’s account and home, the buyer’s API
+token, keys and journals remain readable to that account even with read-only
+mounts. The unit also has a private temporary directory, an empty capability set
+and restricted socket families. The host must support user service namespacing.
 
 macOS loads the `com.gyblos.buyer-gateway` launch agent at login and throttles
 failed starts. Windows schedules a least-privilege task at login. Its supervisor
@@ -1348,6 +1349,9 @@ requests in flight before a planned restart, logout or reboot.
   (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.
   One home runs one gateway; the lock does not stop a second gateway with
   another home in front of the same buyer.
+
+For direct HTTPS on a VPS, use the
+[Caddy deployment reference](buyer-gateway-caddy.md).
 
 Use `--client-address-mode forwarded` (default) when the front sets or appends
 the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
