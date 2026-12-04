@@ -17,20 +17,45 @@ async function main() {
     try {
       socket = fstatSync(3).isSocket();
     } catch {}
-    await writeFile(join(upstream, 'fixture-child'), JSON.stringify({ pid: process.pid, socket }));
-    createServer((_request, response) => response.end()).listen(Number(port), '127.0.0.1');
+    await writeFile(
+      join(upstream, 'fixture-child'),
+      JSON.stringify({ pid: process.pid, guardian: process.ppid, socket }),
+    );
+    createServer((_request, response) => response.end()).listen(
+      Number(port),
+      '127.0.0.1',
+    );
   } else if (action === 'buyer' && home) {
     process.exitCode = await connectorWorker(
       async () => process.execPath,
       (file, args, options) => {
         const metrics = args[args.indexOf('--metrics') + 1]!;
-        return spawn(file, ['--import', import.meta.resolve('tsx'), process.argv[1]!, 'stub', metrics.split(':')[1]!, home], options);
+        return spawn(
+          file,
+          [
+            '--import',
+            import.meta.resolve('tsx'),
+            process.argv[1]!,
+            'stub',
+            metrics.split(':')[1]!,
+            home,
+          ],
+          options,
+        );
       },
     );
   } else if (action === 'supervise' && port && upstream) {
     await superviseTunnel(
-      { publicUrl: 'https://example.invalid', port: Number(port), upstreamPort: Number(upstream) },
-      { environment: process.env, out: () => process.send?.('ready'), err: () => {} },
+      {
+        publicUrl: 'https://example.invalid',
+        port: Number(port),
+        upstreamPort: Number(upstream),
+      },
+      {
+        environment: process.env,
+        out: () => process.send?.('ready'),
+        err: () => {},
+      },
       launchConnector,
     );
   }

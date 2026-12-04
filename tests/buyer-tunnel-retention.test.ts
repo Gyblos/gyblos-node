@@ -25,38 +25,93 @@ async function bindAndRelease(port: number) {
   return address.port;
 }
 
-void test('a managed connector retains the gateway port across abrupt POSIX supervisor loss until it exits', { skip: process.platform === 'win32', timeout: 20000 }, async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-retention-'));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const upstream = await syntheticBuyer();
-  t.after(() => upstream.close());
-  const port = await bindAndRelease(0);
-  const supervisor = fork(fileURLToPath(new URL('./support/buyer-tunnel-retention.ts', import.meta.url)), ['supervise', String(port), String(upstream.port)], {
-    env: { ...process.env, GYBLOS_HOME: home, GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token' },
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-  });
-  t.after(() => { supervisor.kill('SIGKILL'); });
-  const exited = once(supervisor, 'exit');
-  assert.equal((await Promise.race([once(supervisor, 'message'), exited]))[0], 'ready');
-  const record: unknown = JSON.parse(await readFile(join(home, 'fixture-child'), 'utf8'));
-  assert.ok(record && typeof record === 'object' && 'pid' in record && typeof record.pid === 'number');
-  const pid = record.pid;
-  try {
-    assert.ok('socket' in record && record.socket === true, 'connector has no inherited socket reservation');
-    process.kill(pid, 'SIGSTOP');
-    supervisor.kill('SIGKILL');
-    await exited;
-    await assert.rejects(readTunnelState(buyerTunnelLayout({ GYBLOS_HOME: home })), /TUNNEL_STATE_UNAVAILABLE/);
-    await assert.rejects(bindAndRelease(port), { code: 'EADDRINUSE' });
-  } finally {
-    try { process.kill(pid, 'SIGKILL'); } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+void test(
+  'a managed connector retains the gateway port across abrupt POSIX supervisor loss until it exits',
+  { skip: process.platform === 'win32', timeout: 20000 },
+  async (t) => {
+    const home = await mkdtemp(join(tmpdir(), 'gyblos-retention-'));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const upstream = await syntheticBuyer();
+    t.after(() => upstream.close());
+    const port = await bindAndRelease(0);
+    const supervisor = fork(
+      fileURLToPath(
+        new URL('./support/buyer-tunnel-retention.ts', import.meta.url),
+      ),
+      ['supervise', String(port), String(upstream.port)],
+      {
+        env: {
+          ...process.env,
+          GYBLOS_HOME: home,
+          GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token',
+        },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      },
+    );
+    t.after(() => {
+      supervisor.kill('SIGKILL');
+    });
+    const exited = once(supervisor, 'exit');
+    assert.equal(
+      (await Promise.race([once(supervisor, 'message'), exited]))[0],
+      'ready',
+    );
+    const record: unknown = JSON.parse(
+      await readFile(join(home, 'fixture-child'), 'utf8'),
+    );
+    assert.ok(
+      record &&
+        typeof record === 'object' &&
+        'pid' in record &&
+        typeof record.pid === 'number' &&
+        'guardian' in record &&
+        typeof record.guardian === 'number',
+    );
+    const pid = record.pid;
+    const guardian = record.guardian;
+    process.kill(guardian, 'SIGSTOP');
+    try {
+      assert.ok(
+        'socket' in record && record.socket === true,
+        'connector has no inherited socket reservation',
+      );
+      process.kill(pid, 'SIGSTOP');
+      supervisor.kill('SIGKILL');
+      await exited;
+      await assert.rejects(
+        readTunnelState(buyerTunnelLayout({ GYBLOS_HOME: home })),
+        /TUNNEL_STATE_UNAVAILABLE/,
+      );
+      await assert.rejects(bindAndRelease(port), { code: 'EADDRINUSE' });
+    } finally {
+      process.kill(guardian, 'SIGCONT');
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        if (!(
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'ESRCH'
+        ))
+          throw error;
+      }
     }
-  }
-  for (let attempt = 0; ; attempt++) {
-    try { assert.equal(await bindAndRelease(port), port); break; } catch (error) {
-      if (attempt === 100 || !(error instanceof Error && 'code' in error && error.code === 'EADDRINUSE')) throw error;
-      await delay(25);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        assert.equal(await bindAndRelease(port), port);
+        break;
+      } catch (error) {
+        if (
+          attempt === 100 ||
+          !(
+            error instanceof Error &&
+            'code' in error &&
+            error.code === 'EADDRINUSE'
+          )
+        )
+          throw error;
+        await delay(25);
+      }
     }
-  }
-});
+  },
+);

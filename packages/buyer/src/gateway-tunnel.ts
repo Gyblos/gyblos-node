@@ -35,6 +35,7 @@ type ConnectorLauncher = (
   token: string,
   environment: NodeJS.ProcessEnv,
   readiness: (ready: boolean) => void,
+  listenerDescriptor: number | undefined,
 ) => { exited: Promise<TunnelCode>; stop(): Promise<void> };
 
 interface Options {
@@ -187,7 +188,12 @@ export async function superviseTunnel(
       `${GATEWAY_SHARING_NOTICE}\nGyblos records only structural aggregates and flags.\n${GATEWAY_TUNNEL_NOTICE}\n`,
     );
     lifecycle.state.port = gateway.port;
-    connector = launch(token, io.environment, lifecycle.readiness);
+    connector = launch(
+      token,
+      io.environment,
+      lifecycle.readiness,
+      gateway.listenerDescriptor(),
+    );
     let exited: TunnelCode | undefined;
     void connector.exited.then((code) => {
       exited = code;
@@ -208,10 +214,14 @@ export async function superviseTunnel(
     };
     lifecycle.stop();
     await gateway?.drain().catch(failed);
-    await connector?.stop().catch(failed);
+    let connectorStopped = true;
+    await connector?.stop().catch(() => {
+      connectorStopped = false;
+      failed();
+    });
     await gateway?.close().catch(failed);
     await lifecycle.finish().catch(failed);
-    await rm(layout.state, { force: true }).catch(failed);
+    if (connectorStopped) await rm(layout.state, { force: true }).catch(failed);
     await rm(stopFile, { force: true }).catch(failed);
     await lock.release().catch(failed);
     shutdown.dispose();

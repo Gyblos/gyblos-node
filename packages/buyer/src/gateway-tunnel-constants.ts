@@ -5,6 +5,7 @@ import { GATEWAY_REQUEST_BACKSTOP_MS } from './gateway/constants';
 export const TUNNEL = {
   version: '2026.12.0',
   provider: 'cloudflare',
+  guardianListenerDescriptor: 4,
   tokenEnvironment: 'GYBLOS_CLOUDFLARE_TUNNEL_TOKEN',
   maxArtifact: 100_663_296,
   maxState: 16384,
