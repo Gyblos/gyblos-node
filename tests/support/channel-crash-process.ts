@@ -2,6 +2,12 @@
 // An accepted parent-side transaction is drained after death, never cancelled by IPC disconnect.
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { buildSync } from 'esbuild';
 
 import {
   CHANNEL_CRASH,
@@ -17,6 +23,36 @@ import {
 } from './channel-crash-protocol';
 import { crashObject } from './channel-crash-rpc';
 import { within } from './test-deadline';
+
+const bundles = new Map<string, string>();
+const roots: string[] = [];
+
+process.once('exit', () => {
+  for (const root of roots)
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {}
+});
+
+function bundledChild(entry: URL) {
+  const cached = bundles.get(entry.href);
+  if (cached) return cached;
+  const root = mkdtempSync(join(tmpdir(), 'gyblos-crash-child-'));
+  roots.push(root);
+  const outfile = join(root, 'child.mjs');
+  buildSync({
+    entryPoints: [fileURLToPath(entry)],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    external: ['@number0/*'],
+    logLevel: 'silent',
+  });
+  const resolved = realpathSync(outfile);
+  bundles.set(entry.href, resolved);
+  return resolved;
+}
 
 function deferred<T>() {
   let resolve = (_value: T) => {};
@@ -37,8 +73,8 @@ export function crashChild<Input extends Pick<CrashInput, 'root'>>(
   ) => Promise<unknown>,
   entry = new URL('./channel-crash-child.ts', import.meta.url),
 ) {
-  const child = fork(entry, [], {
-    execArgv: ['--import', import.meta.resolve('tsx')],
+  const child = fork(bundledChild(entry), [], {
+    execArgv: [],
     serialization: 'advanced',
     env: {
       PATH: process.env.PATH,

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -24,6 +31,16 @@ const COPIED = [
   'postcss.config.json',
 ];
 
+async function readSourcesEveryRender(dir: string) {
+  const constants = join(dir, 'lib/constants.ts');
+  const source = await readFile(constants, 'utf8');
+  assert.match(source, /reuseMs: 30 \* 1000,/);
+  await writeFile(
+    constants,
+    source.replace('reuseMs: 30 * 1000,', 'reuseMs: 0,'),
+  );
+}
+
 export async function copyExplorer() {
   const dir = await mkdtemp(join(tmpdir(), 'gyblos-explorer-'));
   for (const name of COPIED)
@@ -37,6 +54,7 @@ export async function copyExplorer() {
     join(dir, 'fonts.cjs'),
     "module.exports = new Proxy({}, { get: () => '@font-face { font-family: Fixture; src: local(Arial); }' });",
   );
+  await readSourcesEveryRender(dir);
   return dir;
 }
 
@@ -45,8 +63,9 @@ export const removeExplorer = (dir: string | undefined) =>
 
 export type Answer = (url: URL) => unknown;
 
-function sources(answer: Answer | null) {
+function sources(current: () => Answer | null) {
   return createServer((request, response) => {
+    const answer = current();
     if (!answer) {
       response.writeHead(503).end();
       return;
@@ -89,12 +108,24 @@ async function started(app: ReturnType<typeof spawn>, log: { text: string }) {
   });
 }
 
-export async function renderPages(
-  dir: string,
-  answer: Answer | null,
-  paths: readonly string[],
-) {
-  const fixture = sources(answer).listen(0, HOST);
+export interface Explorer {
+  render(
+    answer: Answer | null,
+    paths: readonly string[],
+  ): Promise<{ pages: string[]; css: string }>;
+  settled(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export async function startExplorer(): Promise<Explorer> {
+  const dir = await copyExplorer();
+  let answer: Answer | null = null;
+  let idle = 0;
+  let active = false;
+  const fixture = sources(() => {
+    if (!active) idle++;
+    return answer;
+  }).listen(0, HOST);
   await once(fixture, 'listening');
   const address = fixture.address();
   assert.ok(address && typeof address !== 'string');
@@ -118,32 +149,7 @@ export async function renderPages(
     app.once('close', () => resolve());
   });
   const log = { text: '' };
-  try {
-    const url = await started(app, log);
-    const pages: string[] = [];
-    const stylesheets = new Set<string>();
-    for (const path of paths) {
-      const response = await fetch(url + path, {
-        signal: AbortSignal.timeout(120_000),
-      });
-      assert.equal(response.status, 200, log.text);
-      const page = await response.text();
-      pages.push(page);
-      for (const [, href] of page.matchAll(
-        /<link\b[^>]*href="([^"]+\.css[^"]*)"/g,
-      ))
-        if (href) stylesheets.add(href);
-    }
-    let css = '';
-    for (const href of stylesheets) {
-      const response = await fetch(url + href, {
-        signal: AbortSignal.timeout(60_000),
-      });
-      assert.equal(response.status, 200);
-      css += await response.text();
-    }
-    return { pages, css };
-  } finally {
+  const close = async () => {
     app.kill();
     try {
       await closed;
@@ -151,6 +157,57 @@ export async function renderPages(
       await new Promise<void>((resolve) => {
         fixture.close(() => resolve());
       });
+      await removeExplorer(dir);
     }
+  };
+  try {
+    const url = await started(app, log);
+    return {
+      async render(nextAnswer, paths) {
+        assert.equal(active, false, 'renders run one at a time');
+        assert.equal(idle, 0, `${idle} requests arrived between cases`);
+        active = true;
+        answer = nextAnswer;
+        try {
+          const pages: string[] = [];
+          const stylesheets = new Set<string>();
+          for (const path of paths) {
+            const response = await fetch(url + path, {
+              signal: AbortSignal.timeout(120_000),
+            });
+            assert.equal(response.status, 200, log.text);
+            const page = await response.text();
+            pages.push(page);
+            for (const [, href] of page.matchAll(
+              /<link\b[^>]*href="([^"]+\.css[^"]*)"/g,
+            ))
+              if (href) stylesheets.add(href);
+          }
+          let css = '';
+          for (const href of stylesheets) {
+            const response = await fetch(url + href, {
+              signal: AbortSignal.timeout(60_000),
+            });
+            assert.equal(response.status, 200);
+            css += await response.text();
+          }
+          return { pages, css };
+        } finally {
+          answer = null;
+          active = false;
+        }
+      },
+      async settled() {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+        assert.equal(idle, 0, `${idle} requests arrived between cases`);
+        idle = 0;
+      },
+      close,
+    };
+  } catch (error) {
+    await close();
+    throw error;
   }
 }

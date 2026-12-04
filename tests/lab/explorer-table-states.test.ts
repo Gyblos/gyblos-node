@@ -1,14 +1,10 @@
 // Exercises the Explorer's public page against local Discovery and Collector responses.
 import assert from 'node:assert/strict';
-import test, { after, before } from 'node:test';
+import test, { after, afterEach, before } from 'node:test';
 
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
-import {
-  copyExplorer,
-  removeExplorer,
-  renderPages,
-} from '../support/explorer-next';
+import { startExplorer, type Explorer } from '../support/explorer-next';
 
 const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 const now = Date.now();
@@ -138,8 +134,8 @@ function sources(state: State) {
       : payloads.get(url.pathname);
 }
 
-async function pageHtml(dir: string, state: State) {
-  const { pages, css } = await renderPages(dir, sources(state), [
+async function pageHtml(state: State) {
+  const { pages, css } = await explorer.render(sources(state), [
     '/?range=7',
     '/sellers?range=7',
     '/stats?range=7',
@@ -169,14 +165,37 @@ function emptyBody(html: string, column: string) {
   return body;
 }
 
-let dir: string;
+let explorer: Explorer;
 before(async () => {
-  dir = await copyExplorer();
+  explorer = await startExplorer();
 });
-after(() => removeExplorer(dir));
+afterEach(() => explorer.settled());
+after(() => explorer.close());
+
+void test('Explorer keeps the unavailable panels when the sources fail', async () => {
+  const { overview, html: unavailable } = await pageHtml('unavailable');
+  assert.match(overview, /Receipt data unavailable/);
+  assert.match(
+    overview,
+    />Current offers<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    overview,
+    />Latest operations<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    unavailable,
+    />Network<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    unavailable,
+    />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.doesNotMatch(unavailable, /<table\b/);
+});
 
 void test('Explorer pages expose one focusable main target after the first skip link', async () => {
-  const { overview, html: directories } = await pageHtml(dir, 'empty');
+  const { overview, html: directories } = await pageHtml('empty');
   const pages = [overview, ...directories.split(/(?=<!DOCTYPE html>)/i)];
   assert.equal(pages.length, 3);
   for (const html of pages) {
@@ -202,7 +221,7 @@ void test('Explorer pages expose one focusable main target after the first skip 
 });
 
 void test('Explorer gives offerless Sellers and inactive Daily one spanning row each', async () => {
-  const { html: empty } = await pageHtml(dir, 'empty');
+  const { html: empty } = await pageHtml('empty');
   assert.match(
     emptyBody(empty, 'Online since'),
     /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No offers from online sellers\.<\/span><\/td><\/tr>$/i,
@@ -214,7 +233,7 @@ void test('Explorer gives offerless Sellers and inactive Daily one spanning row 
 });
 
 void test('Explorer shows offer and active-day rows without empty rows', async () => {
-  const { overview, html: populated, css } = await pageHtml(dir, 'populated');
+  const { overview, html: populated, css } = await pageHtml('populated');
   const offers = tableFor(overview, 'Model / variant').body;
   assert.match(offers, /fixture-model/);
   assert.match(offers, /Alibaba · Qwen/);
@@ -254,26 +273,4 @@ void test('Explorer shows offer and active-day rows without empty rows', async (
     css,
     /@media\s*\(forced-colors:\s*active\)\s*\{\s*\.explorer-table-edge\s*\{\s*border-right:\s*3px double CanvasText;/,
   );
-});
-
-void test('Explorer keeps the unavailable panels when the sources fail', async () => {
-  const { overview, html: unavailable } = await pageHtml(dir, 'unavailable');
-  assert.match(overview, /Receipt data unavailable/);
-  assert.match(
-    overview,
-    />Current offers<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    overview,
-    />Latest operations<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Network<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.doesNotMatch(unavailable, /<table\b/);
 });
