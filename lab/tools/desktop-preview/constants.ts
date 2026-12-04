@@ -36,7 +36,7 @@ export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
 export const CREW_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',
-  ACTIVITY: 'activity',
+  USAGE: 'usage',
 } as const;
 export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
 

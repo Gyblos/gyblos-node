@@ -162,7 +162,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   assert.match(sidebar, /usePreviewMode\(\)/);
   assert.match(sidebar, /CREW_SECTION\.SHARING/);
   assert.match(sidebar, /CREW_SECTION\.KEYS/);
-  assert.match(sidebar, /CREW_SECTION\.ACTIVITY/);
+  assert.match(sidebar, /CREW_SECTION\.USAGE/);
   const crew = await readFile(
     'lab/tools/desktop-preview/views/Crew.tsx.preview',
     'utf8',

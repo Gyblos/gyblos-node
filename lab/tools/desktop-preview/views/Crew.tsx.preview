@@ -818,6 +818,6 @@ function CrewUsage() {
 export function Crew() {
   const section = useCrewSection();
   if (section === CREW_SECTION.KEYS) return <CrewKeys />;
-  if (section === CREW_SECTION.ACTIVITY) return <CrewUsage />;
+  if (section === CREW_SECTION.USAGE) return <CrewUsage />;
   return <CrewSharing />;
 }
