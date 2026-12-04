@@ -105,6 +105,41 @@ propio presupuesto y no usa el límite de una key.
 Para crear una key y conectar tus herramientas, consulta
 [Conecta tus herramientas de código](/es/buyers/use-from-code).
 
+## Comparte con tu equipo [#equipo]
+
+El control de la barra superior cambia la app entre **Solo** y **Crew**. Solo es la experiencia
+descrita arriba. Crew es para compartir el comprador de esta computadora con personas de confianza:
+muestra **Sharing**, **Keys** y **Usage** en la barra lateral, y oculta el panel de conversaciones.
+
+**Sharing** controla el endpoint público. Abrir la pantalla no comparte nada: el interruptor pide
+confirmación primero, y solo entonces la app abre una dirección HTTPS pública (un túnel) hacia esta
+computadora. Las herramientas en otras computadoras usan esa dirección como Base URL, con una de tus
+API keys. Cada petición sigue ejecutándose y pagándose desde esta computadora, dentro del límite de
+cada llave y de tus límites de gasto. Detener el sharing hace que la dirección deje de ser alcanzable
+de inmediato; una petición ya enviada aún puede contar. El sharing se detiene cuando la app se cierra
+o la computadora se suspende, y las llaves solo funcionan mientras la computadora esté encendida,
+despierta y en línea. Si la instalación no tiene el componente de túnel, Sharing muestra ese estado
+y el sharing no puede iniciarse.
+
+**Keys** es el inventario de quién puede alcanzar tus modelos. Crea una llave por persona, equipo,
+agente o backend, cada una con su propio límite de gasto de por vida. El secreto de una llave solo
+puede copiarse en la sesión de la app que la creó; después el inventario muestra su estado y su gasto,
+y **Hand off** empareja la llave con la dirección pública. La dirección es pública; la llave es
+el secreto: envía la llave de forma privada. Revocar detiene las peticiones nuevas de cada
+herramienta que use esa llave; una llave revocada permanece listada mientras tenga una reserva
+pendiente y después se retira a los totales agregados del ledger.
+
+**Usage** muestra montos agregados por llave desde el ledger de esta computadora, cada uno etiquetado
+con su alcance y su ventana de medición. Los conteos se agrupan por llave, y el contenido de
+prompts o respuestas nunca aparece ahí.
+
+Cualquiera con la dirección pública y una de tus llaves puede gastar hasta el límite de esa
+llave mientras el sharing esté activo. La dirección pública no es un secreto —los nombres de túnel
+pueden enumerarse— así que la llave es lo que protege tu comprador: mantenla privada. La computadora
+que comparte y los vendedores que responden pueden técnicamente leer el tráfico que pasa por ellos,
+y el proveedor de túnel también puede verlo, incluidas las llaves; consulta
+[Datos y privacidad](/es/reference/data-and-privacy).
+
 ## Pagos [#pagos]
 
 Las respuestas gratis no necesitan fondos, transacciones ni billetera. Las respuestas pagadas se pagan

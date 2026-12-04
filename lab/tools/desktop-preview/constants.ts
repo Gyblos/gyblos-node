@@ -1,4 +1,9 @@
 // Visual-fixture settings only; never operator configuration, credentials or payment permission.
+import {
+  REMOTE_ACCESS_ACTION,
+  REMOTE_ACCESS_STATE,
+} from '@gyblos/desktop/remote-access-model';
+
 export const PREVIEW_DENSITY = {
   COMPACT: 'compact',
   COMFORTABLE: 'comfortable',
@@ -7,6 +12,9 @@ export const PREVIEW_NETWORK = {
   TESTNET: 'Testnet',
   MAINNET: 'Mainnet',
 } as const;
+
+export const PREVIEW_REMOTE = REMOTE_ACCESS_STATE;
+export const PREVIEW_REMOTE_ACTION = REMOTE_ACCESS_ACTION;
 
 export const PREVIEW_QUERY = {
   NETWORK: 'network',
@@ -28,7 +36,7 @@ export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
 export const CREW_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',
-  ACTIVITY: 'activity',
+  USAGE: 'usage',
 } as const;
 export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
 
@@ -77,26 +85,11 @@ export const PREVIEW = {
   port: 5196,
   remoteStartMs: 2500,
   remotePollMs: 500,
-  remoteUrl: 'https://example-tunnel.invalid/v1',
+  remoteUrl: 'https://example.com/v1',
   remoteInFlight: 2,
   routePollMs: 200,
   routePollCalls: 5,
   routePollTimeoutMs: 10000,
-} as const;
-
-export const PREVIEW_REMOTE = {
-  OFF: 'off',
-  STARTING: 'starting',
-  ONLINE: 'online',
-  ERROR: 'error',
-  BINARY_MISSING: 'binary-missing',
-} as const;
-export const PREVIEW_REMOTE_ACTION = {
-  STATUS: 'status',
-  ENABLE: 'enable',
-  DISABLE: 'disable',
-  RETRY: 'retry',
-  COPY_URL: 'copy-url',
 } as const;
 
 export const PREVIEW_FAILURE = {

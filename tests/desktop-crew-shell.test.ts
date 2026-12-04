@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+void test('the mode switch is a radiogroup with roving tabindex and arrow movement', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/SegmentedControl.tsx',
+    'utf8',
+  );
+  assert.match(source, /role="radiogroup"/);
+  assert.match(source, /role="radio"/);
+  assert.match(source, /aria-checked={active}/);
+  assert.match(source, /tabIndex={active \? 0 : -1}/);
+  assert.match(source, /ArrowRight/);
+  assert.match(source, /ArrowLeft/);
+});
+
+void test('the crew rail hides the conversation list in crew mode', async () => {
+  const source = await readFile('apps/desktop/src/ui/BuyerSidebar.tsx', 'utf8');
+  assert.match(source, /!crew && <ConversationList/);
+  assert.match(source, /data-mode={props\.mode \?\? APP_MODE\.SOLO}/);
+});
+
+void test('sharing renders no enable call outside explicit user actions', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewSharing.tsx', 'utf8');
+  const enableRuns = source.match(/REMOTE_ACCESS_ACTION\.ENABLE/g) ?? [];
+  assert.equal(enableRuns.length, 1, 'exactly one enable call site');
+  const hook = await readFile('apps/desktop/src/ui/crew-shared.tsx', 'utf8');
+  assert.doesNotMatch(hook, /REMOTE_ACCESS_ACTION\.ENABLE/);
+  const initialEffect = hook.slice(
+    hook.indexOf('useEffect(() => {'),
+    hook.indexOf('}, []);'),
+  );
+  assert.match(initialEffect, /REMOTE_ACCESS_ACTION\.STATUS/);
+});
+
+void test('the keys inventory keeps exactly the approved columns', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const headings = source.indexOf('headings={[');
+  assert.notEqual(headings, -1);
+  const block = source.slice(headings, source.indexOf(']}', headings));
+  for (const column of [
+    'Holder',
+    'API key',
+    'State',
+    'Spending limit',
+    'Actions',
+  ]) {
+    assert.match(block, new RegExp("'" + column + "'"), column);
+  }
+  assert.doesNotMatch(block, /Last use|Limit edit|Adjust/);
+});
+
+void test('key copy controls never write secrets implicitly on row render', async () => {
+  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const rowStart = source.indexOf('function KeyRow(');
+  const rowEnd = source.indexOf('function EmptyKeys(', rowStart);
+  const row = source.slice(rowStart, rowEnd);
+  assert.doesNotMatch(row, /copyKey\(item\.id\)(?!\s*\})/);
+  const masked = row.match(/copyable/g) ?? [];
+  assert.ok(masked.length > 0, 'row still gates on session copyability');
+});
+
+void test('usage groups by key only and carries the no-person notice', async () => {
+  const source = (
+    await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.match(source, /grouped by key/);
+  assert.match(source, /prompt or response\s+content never appears/);
+  const headings = source.slice(
+    source.indexOf('headings={['),
+    source.indexOf(']}', source.indexOf('headings={[')),
+  );
+  assert.doesNotMatch(headings, /Holder|Person|Who/);
+  assert.match(headings, /'Key'/);
+});
+
+void test('crew mode widens the rail into the approved labeled navigation', async () => {
+  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
+  assert.match(
+    css,
+    /desktop-frame\[data-mode='crew'\]\s*\{[^}]*--compact-navigation-width:\s*216px/,
+  );
+  assert.match(css, /buyer-sidebar\[data-mode='crew'\]/);
+  assert.match(
+    css,
+    /desktop-frame\[data-mode='crew'\]\.sidebar-collapsed\s*\{[^}]*grid-template-columns:\s*0 0/,
+  );
+});
+
+void test('crew screens never blank when the buyer snapshot is unavailable', async () => {
+  const keys = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const usage = await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8');
+  for (const [name, source] of [
+    ['CrewKeys', keys],
+    ['CrewUsage', usage],
+  ] as const) {
+    assert.doesNotMatch(
+      source,
+      /if \(!\w*(scope|snapshot)\w*\) return null/,
+      name + ' must not blank on a missing snapshot',
+    );
+    assert.match(
+      source,
+      /StatePanel/,
+      name + ' renders an honest unavailable state',
+    );
+  }
+});
+
+void test('the mode switch renders with the approved segmented control styles', async () => {
+  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
+  assert.match(css, /\.pk-segmented-control\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.pk-segmented-control button\[aria-checked='true'\]/);
+});
+
+void test('crew section state has a single owner in the shell', async () => {
+  const crew = await readFile('apps/desktop/src/ui/Crew.tsx', 'utf8');
+  assert.doesNotMatch(crew, /useState/, 'Crew must not copy the section prop');
+  assert.match(crew, /onSection/);
+});
+
+void test('the remote access contract keeps its closed types and canonical routes', async () => {
+  const handlers = await readFile(
+    'apps/desktop/src/remote-access-handlers.ts',
+    'utf8',
+  );
+  assert.doesNotMatch(handlers, /state:\s*string/, 'no string widening');
+  assert.doesNotMatch(handlers, /as string/, 'no string cast');
+  const model = await readFile(
+    'apps/desktop/src/remote-access-model.ts',
+    'utf8',
+  );
+  assert.doesNotMatch(model, /'\/v1'/, 'no second route literal');
+  assert.match(handlers, /ROUTES\.agentBase/);
+  assert.doesNotMatch(handlers, /'\/v1'/, 'no second route literal');
+});

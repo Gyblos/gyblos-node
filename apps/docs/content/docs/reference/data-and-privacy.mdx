@@ -50,6 +50,14 @@ A desktop profile with paid chat enabled checks its local tokenizer when the buy
 - **Not the relays or Gyblos services.** Relays carry only encrypted traffic, and the index and the
   collector never receive message text.
 
+- **Whoever shares a buyer with you.** When someone shares their desktop app through a public
+  address (Crew mode), your tool's requests pass through their computer before reaching a seller.
+  The sharing computer and the seller can technically read that traffic. With a tunnel provider
+  such as Cloudflare, the provider ends the encrypted connection before it reaches the sharing
+  computer, so it can technically see the traffic too, including the API key your tool sends. The
+  sharing app's usage screens group request counts and spending by API key and never show prompt
+  or response content — but treat anything you send as visible to the key's issuer.
+
 Do not send passwords, keys or other secrets to any model.
 
 The desktop app saves your conversations and drafts in its own folder on your computer. They are not

@@ -5,6 +5,7 @@ export const REMOTE_ACCESS = {
   CHANNEL: 'desktop:remote-access',
   MAX_PUBLIC_URL: 2048,
   MAX_TOKEN: GATEWAY_TUNNEL_SIDECAR.MAX_TOKEN,
+  MAX_HOST_LABEL: 63,
   START_MS: 180_000,
 } as const;
 export const REMOTE_ACCESS_STATE = {
@@ -16,6 +17,12 @@ export const REMOTE_ACCESS_STATE = {
 } as const;
 export type RemoteAccessState =
   (typeof REMOTE_ACCESS_STATE)[keyof typeof REMOTE_ACCESS_STATE];
+export function isRemoteAccessLive(state: RemoteAccessState): boolean {
+  return (
+    state === REMOTE_ACCESS_STATE.STARTING ||
+    state === REMOTE_ACCESS_STATE.ONLINE
+  );
+}
 export const REMOTE_ACCESS_ACTION = {
   STATUS: 'status',
   ENABLE: 'enable',
@@ -46,7 +53,26 @@ export function parseRemotePublicUrl(raw: unknown) {
     return undefined;
   try {
     const url = new URL(raw);
-    if (url.protocol === 'https:' && raw === url.origin) return raw;
+    if (
+      url.protocol === 'https:' &&
+      raw === url.origin &&
+      url.hostname.includes('.') &&
+      !/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) &&
+      !url.hostname.startsWith('[') &&
+      url.hostname !== 'localhost' &&
+      !url.hostname.endsWith('.localhost') &&
+      !/(?:^|\.)(local|lan|internal|invalid|test|example|home\.arpa)$/.test(
+        url.hostname,
+      ) &&
+      url.hostname
+        .split('.')
+        .every(
+          (label) =>
+            /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label) &&
+            label.length <= REMOTE_ACCESS.MAX_HOST_LABEL,
+        )
+    )
+      return raw;
   } catch {}
   return undefined;
 }

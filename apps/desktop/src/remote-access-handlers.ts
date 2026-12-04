@@ -1,3 +1,5 @@
+import { ROUTES } from '@gyblos/config';
+
 import {
   parseRemoteAccessRequest,
   REMOTE_ACCESS_ACTION,
@@ -47,7 +49,7 @@ export function createRemoteAccessHandler(
         return structuredClone(tunnel.status());
       }
       const url = tunnel.status().url;
-      if (url) copy(url);
+      if (url) copy(url + ROUTES.agentBase);
       return structuredClone(tunnel.status());
     },
   };

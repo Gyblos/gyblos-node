@@ -28,6 +28,9 @@ export type Navigation = { current: View; history: View[]; future: View[] };
 export function createNavigation(): Navigation {
   return { current: UI_VIEW.CHAT, history: [], future: [] };
 }
+export function resetAt(view: View): Navigation {
+  return { current: view, history: [], future: [] };
+}
 export function navigate(state: Navigation, next: View): Navigation {
   if (state.current === next) return state;
   return {

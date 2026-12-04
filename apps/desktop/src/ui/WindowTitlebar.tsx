@@ -32,6 +32,7 @@ type Props = {
   onForward: () => void;
   onContext: () => void;
   notify(message: string): void;
+  title?: string;
   children?: ReactNode;
 };
 function screenLabel(view: View | undefined) {
@@ -133,11 +134,12 @@ export function WindowTitlebar(props: Props) {
     (item) => item.id === snapshot.activeId,
   );
   const title =
-    props.route.current === UI_VIEW.CHAT
+    props.title ??
+    (props.route.current === UI_VIEW.CHAT
       ? conversation?.messages.length
         ? conversation.title
         : 'New chat'
-      : screenLabel(props.route.current);
+      : screenLabel(props.route.current));
   const platform = windowPlatform(
     window.desktopWindow?.platform ?? WINDOW_PLATFORM.WEB,
   );

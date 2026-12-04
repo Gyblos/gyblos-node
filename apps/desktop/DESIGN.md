@@ -40,8 +40,9 @@ Failed Chat turns use the shared `Notice` component beside their recovery action
 - `src/ui/window-chrome.css` and `src/window-chrome.ts`: one native window row,
   platform control reservations and shared navigation geometry.
 - `src/ui/response-metrics.css`: compact readings, token proportions and cost.
-- `UI`, `Form`, `Management`, `Dropdown`, `ScrollTable`, `Pagination` and
-  `WorkspaceLayout`: reusable component anatomy. Route components compose them;
+- `UI`, `Form`, `Management`, `Dropdown`, `ScrollTable`, `Pagination`,
+  `Switch`, `SegmentedControl` and `WorkspaceLayout`: reusable component
+  anatomy. Route components compose them;
   they do not introduce a separate control or page scale.
 - The mockup's component catalog (`lab/tools/desktop-preview/DESIGN.md`) also
   lists proposal-only components; they are not shipped until a port is approved.

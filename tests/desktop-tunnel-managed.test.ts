@@ -408,7 +408,7 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     await new Promise((resolve) => setImmediate(resolve));
   assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.ONLINE);
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.COPY_URL }]);
-  assert.deepEqual(copied, ['https://gateway.example.com']);
+  assert.deepEqual(copied, ['https://gateway.example.com/v1']);
 });
 void test('a failed origin write prevents the replacement launch', async () => {
   const managed = new ManagedDouble();

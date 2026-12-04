@@ -673,7 +673,7 @@ function subscribeCrewSection(listener: () => void) {
 }
 function readCrewSection(): CrewSection {
   const value = new URLSearchParams(location.search).get(PREVIEW_QUERY.SECTION);
-  return value === CREW_SECTION.KEYS || value === CREW_SECTION.ACTIVITY ? value : CREW_SECTION.SHARING;
+  return value === CREW_SECTION.KEYS || value === CREW_SECTION.USAGE ? value : CREW_SECTION.SHARING;
 }
 export function useCrewSection(): CrewSection {
   return useSyncExternalStore(subscribeCrewSection, readCrewSection);

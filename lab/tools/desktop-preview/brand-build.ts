@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
 
 import { transformCodeSamples } from './brand-code';
-import { replaceEach, replaceOnce } from './brand-replace';
+import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
 import * as funds from './funds-build';
 import * as layout from './layout-build';
@@ -82,23 +82,28 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const statusBar = replaceEach(footer, [
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { Crew } from './ui/Crew';\nimport { PREVIEW_MODE, PreviewChatDetails, PreviewStatusBar, usePreviewMode } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODE, PreviewChatDetails, PreviewStatusBar, usePreviewMode } from './ui/PreviewKit';\n",
       ],
     ]);
     const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
     const crewed = replaceOnce(
       replaceOnce(
         funded,
-        '{view === UI_VIEW.TOOLS && <Applications />}',
+        '{view === UI_VIEW.TOOLS &&\n            (mode === APP_MODE.CREW ? (\n              <Crew section={crewSection} onSection={setCrewSection} />\n            ) : (\n              <Applications />\n            ))}',
         '{view === UI_VIEW.TOOLS && (previewMode === PREVIEW_MODE.CREW ? <Crew /> : <Applications />)}',
       ),
-      '}, [view, paymentMethod, chatBusy]);',
-      '}, [view, paymentMethod, chatBusy, previewMode]);',
+      '}, [view, paymentMethod, chatBusy, mode]);',
+      '}, [view, paymentMethod, chatBusy, mode, previewMode]);',
+    );
+    const unswitched = replaceOnce(
+      crewed,
+      '        <SegmentedControl\n          label="App mode"\n          className="crew-mode-switch"\n          iconOnly\n          value={mode}\n          onChange={(next) => {\n            setMode(next);\n            const landing =\n              next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n            animateChange(\n              () => setRoute(resetAt(landing)),\n              SLIDE_DIRECTION.FORWARD,\n              SLIDE_SURFACE.WORKSPACE,\n            );\n          }}\n          options={[\n            { value: APP_MODE.SOLO, label: \'Solo\', icon: User },\n            { value: APP_MODE.CREW, label: \'Crew\', icon: Users },\n          ]}\n        />\n',
+      '',
     );
     const framed = replaceOnce(
-      crewed,
-      '      style={frameStyle}\n',
-      '      style={frameStyle}\n      data-mode={previewMode}\n',
+      unswitched,
+      '      data-mode={mode}\n',
+      '      data-mode={previewMode}\n',
     );
     return replaceOnce(
       replaceOnce(
@@ -113,9 +118,19 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/BuyerSidebar.tsx`) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
+    const stripped = replaceBetween(
+      source,
+      'const CREW_RAIL = [',
+      'export function BuyerSidebar',
+      '',
+    );
+    const head = stripped.slice(
+      0,
+      stripped.indexOf('export function BuyerSidebar('),
+    );
     return (
-      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Key, Pulse } from '@phosphor-icons/react';\nimport { CREW_SECTION, type CrewSection } from '../../../../lab/tools/desktop-preview/constants';\nimport { Fragment, type ReactNode } from 'react';\n" +
-      source.slice(0, start) +
+      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Fragment, type ReactNode } from 'react';\n" +
+      head +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
         'utf8',
@@ -213,9 +228,12 @@ export function reviewBrand(desktop: string): Plugin {
     },
     load(id) {
       if (moduleId(id) === `${moduleId(desktop)}/src/ui/Crew.tsx`)
-        return readFileSync(
-          new URL('./views/Crew.tsx.preview', import.meta.url),
-          'utf8',
+        return (
+          "export { CREW_SECTION } from '../../../../lab/tools/desktop-preview/constants';\n" +
+          readFileSync(
+            new URL('./views/Crew.tsx.preview', import.meta.url),
+            'utf8',
+          )
         );
       if (moduleId(id) !== `${moduleId(desktop)}/src/ui/PreviewKit.tsx`)
         return null;

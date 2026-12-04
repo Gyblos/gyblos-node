@@ -74,6 +74,17 @@ void test('the public URL validator accepts only a bare HTTPS origin', () => {
     'https://example.com/',
     '127.0.0.1',
     '',
+    'https://127.0.0.1',
+    'https://[::1]',
+    'https://localhost',
+    'https://printer.local',
+    'https://nas.lan',
+    'https://service.internal',
+    'https://gw.home.arpa',
+    'https://example-tunnel.invalid',
+    'https://probe.test',
+    'https://singlelabel',
+    'https://bad_label.example.com',
   ])
     assert.equal(parseRemotePublicUrl(value), undefined);
 });

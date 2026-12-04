@@ -99,9 +99,9 @@ void test('the starting fixture holds, errors retry and a missing helper never s
   assert.deepEqual(writes, []);
 });
 
-void test('the synthetic public URL is unroutable', () => {
+void test('the synthetic public URL is reserved documentation space', () => {
   assert.equal(new URL(PREVIEW.remoteUrl).protocol, 'https:');
-  assert.match(new URL(PREVIEW.remoteUrl).hostname, /\.invalid$/);
+  assert.match(new URL(PREVIEW.remoteUrl).hostname, /(^|\.)example\.com$/);
 });
 
 void test('the crew surface discloses availability, spending, privacy and edge evidence limits', async () => {
@@ -162,7 +162,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   assert.match(sidebar, /usePreviewMode\(\)/);
   assert.match(sidebar, /CREW_SECTION\.SHARING/);
   assert.match(sidebar, /CREW_SECTION\.KEYS/);
-  assert.match(sidebar, /CREW_SECTION\.ACTIVITY/);
+  assert.match(sidebar, /CREW_SECTION\.USAGE/);
   const crew = await readFile(
     'lab/tools/desktop-preview/views/Crew.tsx.preview',
     'utf8',

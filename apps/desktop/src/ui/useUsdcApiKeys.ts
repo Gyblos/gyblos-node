@@ -10,6 +10,7 @@ import {
   type UsdcApiSecret,
   type UsdcApiState,
 } from '../usdc-api-model';
+import { createSerialRunner } from './serial-run';
 
 declare global {
   interface Window {
@@ -80,14 +81,24 @@ function useKeyReveal(
     [running, mounted, policyId, setBusy],
   );
 }
+function runner(execute: (input: unknown) => Promise<UsdcApiState | null>) {
+  const serial = createSerialRunner(execute, (input) => {
+    return (
+      !!input &&
+      typeof input === 'object' &&
+      'action' in input &&
+      input.action === USDC_API_ACTION.STATUS
+    );
+  });
+  return (input: unknown) => serial(input) ?? Promise.resolve(null);
+}
 export function useUsdcApiKeys() {
   const [state, setState] = useState(emptyUsdcApi);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const mounted = useRef(false);
   const policyId = useRef<string | null>(null);
-  const run = useCallback(async (input: unknown) => {
-    if (running.current) return null;
+  const execute = useCallback(async (input: unknown) => {
     running.current = true;
     if (mounted.current) setBusy(true);
     try {
@@ -118,6 +129,9 @@ export function useUsdcApiKeys() {
       if (mounted.current) setBusy(false);
     }
   }, []);
+  const serial = useRef<ReturnType<typeof runner> | null>(null);
+  if (!serial.current) serial.current = runner(execute);
+  const run = serial.current;
   useEffect(() => {
     mounted.current = true;
     void run({ action: USDC_API_ACTION.STATUS });
