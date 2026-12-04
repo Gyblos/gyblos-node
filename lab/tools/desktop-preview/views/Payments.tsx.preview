@@ -5,7 +5,6 @@ import { ActivitySessions } from './ActivitySessions';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { usdcApiAmount } from '../usdc-api-model';
 
-import { type PaymentMethod } from '../constants';
 import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
@@ -43,7 +42,6 @@ type Props = {
   onConnections(): void;
   onBackup(): void;
   onAddFunds(): void;
-  onPaymentMethod(method: PaymentMethod): boolean;
 };
 function TabBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
   const move = (event: KeyboardEvent<HTMLDivElement>) => {

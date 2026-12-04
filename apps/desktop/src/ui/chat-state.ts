@@ -102,7 +102,6 @@ export function startRun(
   const text = prompt.trim();
   const choice = chatReasoningChoice(
     model,
-    PAYMENT_METHOD.USDC,
     reasoning ? { modelId: model.id, level: reasoning } : null,
   );
   const settings = choice ? { reasoning: choice.value } : {};
