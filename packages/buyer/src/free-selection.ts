@@ -282,7 +282,7 @@ export async function selectWinner(
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
   const stats = new Map(before);
-  const backoff = rememberedSelection(prepared, options).backoff.fork();
+  const backoff = options.backoff?.fork();
   if (route?.waitingFor && route.waitingFor === route.pinnedNodeId) {
     const prior = stats.get(route.waitingFor);
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });

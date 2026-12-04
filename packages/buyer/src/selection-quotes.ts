@@ -41,6 +41,7 @@ export interface RaceState {
 const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
+  CONTROL_CODES.EXPIRED,
 ]);
 
 // A seller without tools answered as designed: it is not cooled down for the requests it serves. Any

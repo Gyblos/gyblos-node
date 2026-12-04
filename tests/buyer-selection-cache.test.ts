@@ -19,6 +19,7 @@ async function rig(t: test.TestContext) {
   const snapshots = createSnapshotCache();
   let failNext = false;
   let staleNext = false;
+  let expiredNext = false;
   let staleCatalogs = 0;
   let connects = 0;
   const dependencies = {
@@ -52,6 +53,10 @@ async function rig(t: test.TestContext) {
             staleNext = false;
             controlFail(CONTROL_CODES.STALE);
           }
+          if (expiredNext) {
+            expiredNext = false;
+            controlFail(CONTROL_CODES.EXPIRED);
+          }
           return original(...args);
         },
       });
@@ -73,6 +78,9 @@ async function rig(t: test.TestContext) {
     },
     staleOnce: () => {
       staleNext = true;
+    },
+    expiredOnce: () => {
+      expiredNext = true;
     },
     dependencies,
     connects: () => connects,
@@ -149,6 +157,24 @@ void test('a seller that replaced its catalog is asked again in the same request
   );
   assert.equal(result.ok, true);
   // The refused quote was not sent (the synthetic refusal is local), then catalog, presence and quote.
+  assert.equal(host.run.wire.queries - before, 3);
+  const seller = host.run.config.sellers[0]!.nodeId;
+  assert.equal(
+    host.dependencies.stats.get(seller)?.cooldownUntil ?? null,
+    null,
+  );
+});
+
+void test('a seller whose records expired is asked again in the same request, not cooled down', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  host.expiredOnce();
+  const before = host.run.wire.queries;
+  const result = await selectVerifiedBuyerQuote(
+    host.run.config,
+    host.dependencies,
+  );
+  assert.equal(result.ok, true);
   assert.equal(host.run.wire.queries - before, 3);
   const seller = host.run.config.sellers[0]!.nodeId;
   assert.equal(
