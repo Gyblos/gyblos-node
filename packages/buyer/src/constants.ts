@@ -18,6 +18,7 @@ export const BUYER_COMMANDS = {
   AUTO: 'auto',
   BUDGET: 'budget',
   EXISTING_CHANNEL: 'existing-channel',
+  AUTHORIZE: 'authorize',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
 } as const;

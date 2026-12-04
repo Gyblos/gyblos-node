@@ -185,12 +185,26 @@ seller switch is also refused. API keys can't change the mode. Turning it off
 removes the restriction. Setting a renewal budget, from the CLI or Desktop
 **Limits** for the Desktop-managed buyer, also replaces it with automatic
 same-seller renewal. Turning the budget off pins the channel again only while
-the local journal records it open; after a settlement it leaves no pin. A
-replacement with explicit owner consent while the restriction stays on is not
-available yet.
+the local journal records it open; after a settlement it leaves no pin.
+
+While the restriction stays on, the owner can still authorize one replacement
+deposit bound to one question, with the buyer running and the same
+`GYBLOS_HOME`. The grant JSON carries `questionDigest` (the SHA-256 hex of the
+canonical `[null, user message contents]` list of the request), `sellerNodeId`,
+`owner`, `depositAtomic` (the deposit ceiling), `lifetimeMs` and
+`perResponseMax`; the command binds it to the pinned channel and prints a
+single-use intent id. Sending that one question as an owner request that carries
+the intent (`gyblos_opening_intent`) moves the grant from armed to opening under
+the local lock before any deposit, records the new channel as used before
+dispatch, and the pin follows the new channel across restarts with no
+unrestricted window. The grant is refused for any other question, seller, owner
+or ceiling, and a delegated API key can never carry it. Dismissing the grant
+produces zero openings and zero sends; an uncertain opening stays under review
+with no second deposit and no replay.
 
 ```sh
 pnpm gyblos buyer existing-channel on
+pnpm gyblos buyer authorize '{"questionDigest":"<64 hex>","sellerNodeId":"<seller node id>","owner":"<seller owner>","depositAtomic":"1000000","lifetimeMs":3600000,"perResponseMax":"50000"}'
 ```
 
 ### A seller that settles a channel early

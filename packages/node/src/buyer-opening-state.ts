@@ -4,6 +4,7 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
   OPENING_STATUS,
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
@@ -12,17 +13,46 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded } from './buyer-operation';
 import type { Current, State } from './buyer-session';
+import { OPENING_STATES, type OpeningGrantView } from './desktop-opening';
+
+export async function checkPinnedChannel<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  stored: BatchStoredSession | undefined,
+  quote: SignedOfferV2 | undefined,
+) {
+  const pin =
+    (await options.resolveFundedChannel?.()) ?? options.policy.fundedChannelId;
+  const grant = quote
+    ? await options.openingGrant?.(quote.offer.requestId)
+    : undefined;
+  checkFundedChannel(pin, stored, quote, grant, options.policy.fundedChannelId);
+}
 
 export function checkFundedChannel(
   id: string | undefined,
   stored: BatchStoredSession | undefined,
   quote: SignedOfferV2 | undefined,
+  grant?: OpeningGrantView,
+  grantPin?: string,
 ) {
+  if (!id) return;
+  const channelId = stored?.snapshot.channelId;
   if (
-    !id ||
-    (stored?.snapshot.channelId === id &&
-      !stored.notCreated &&
-      !stored.openingReturned)
+    channelId === id &&
+    stored &&
+    !stored.notCreated &&
+    !stored.openingReturned
+  )
+    return;
+  if (
+    grant?.grant &&
+    grant.grant.previousChannelId === (grantPin ?? id) &&
+    stored &&
+    stored.terms.sellerNodeId === grant.grant.sellerNodeId &&
+    (channelId === id ||
+      (grant.state === OPENING_STATES.OPENING &&
+        (!!channelId || stored.snapshot.state === SESSION_STATES.OPENING)) ||
+      (grant.state === OPENING_STATES.USED && grant.channelId === channelId))
   )
     return;
   if (quote)

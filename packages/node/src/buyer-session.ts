@@ -23,22 +23,23 @@ import { createBuyerBatchSession } from './batch-buyer';
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import {
   channelTurnAuthority,
-  prepareNewChannel,
   prepareOpening,
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentSellerChoiceError,
   verifyOpeningQuote,
   type PreparedChannel,
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
 import {
-  checkFundedChannel,
+  checkPinnedChannel,
   checkPreviousOpening,
   disconnectChannel,
   disposeAbsent,
 } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
+import { renewReturnedChannel } from './buyer-return-renewal';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -47,13 +48,13 @@ import {
   verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
+import type { OpeningGrantView } from './desktop-opening';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
   checkChannelAuthority,
   newSessionTerms,
   parseBuyerSessionPolicy,
-  replacementTerms,
   spendingAuthority,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
@@ -80,6 +81,9 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
   switchingAllowed?(requestId: string): Promise<boolean>;
+  openingGrant?(requestId: string): Promise<OpeningGrantView | undefined>;
+  beginOpening?(requestId: string): Promise<boolean>;
+  resolveFundedChannel?(): Promise<string | undefined>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
@@ -116,34 +120,10 @@ async function openCurrent<Remote extends BatchDestination>(
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
-  checkFundedChannel(options.policy.fundedChannelId, stored, quote);
+  await checkPinnedChannel(options, stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
-    const replacement = replacementTerms(
-      options.policy,
-      options.now,
-      quote,
-      stored.priorSpentAtomic,
-    )('0');
-    await verifyOpeningQuote(options, quote, replacement);
-    const switching =
-      stored.terms.sellerNodeId !== replacement.sellerNodeId &&
-      (await options.switchingAllowed?.(quote.offer.requestId));
-    if (extended)
-      await start(() =>
-        prepareNewChannel(options, quote, replacement, signal, true),
-      );
-    const backend = await getBackend(state, signal, start);
-    const renew = backend.renew?.bind(backend);
-    if (!renew) return sessionFail(SESSION_CODES.CLOSED);
-    await start(() =>
-      renew(
-        stored.snapshot.channelId,
-        replacement,
-        spendingAuthority(options.policy),
-        switching,
-      ),
-    );
+    await renewReturnedChannel(state, quote, stored, signal, start, extended);
     const renewed = await options.inspect();
     if (!renewed || renewed.notCreated || renewed.openingReturned)
       return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -290,6 +270,14 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
+  if (
+    state.options.policy.fundedChannelId &&
+    !(await state.options.beginOpening?.(quote.offer.requestId))
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.STATUS_UNKNOWN,
+      quote.offer.nodeId,
+    );
   await start(() =>
     backend.renew!(
       plan.channelId,

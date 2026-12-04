@@ -113,6 +113,19 @@ peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque
 API no pueden cambiarlo. Para permitir un depósito nuevo, detén el comprador y ejecuta
 `gyblos buyer existing-channel off`. Definir un presupuesto de renovación con `gyblos buyer budget` también quita esta restricción.
 
+## Autoriza un depósito de reemplazo [#authorize]
+
+```sh
+gyblos buyer authorize '{"questionDigest":"<64 hex>","sellerNodeId":"<seller node id>","owner":"<seller owner>","depositAtomic":"1000000","lifetimeMs":3600000,"perResponseMax":"50000"}'
+```
+
+Ejecútalo con el comprador en ejecución y el modo de un solo canal activo. Imprime un identificador de intención de
+un solo uso. Envía exactamente una petición del propietario que lleve ese identificador como `gyblos_opening_intent`
+junto con la pregunta cuyo resumen autorizaste: esa petición puede abrir un canal de reemplazo para el vendedor
+fijado, dentro de los topes de depósito, duración y por respuesta que definiste, y el comprador seguirá usando el
+canal nuevo, también tras reiniciar. Cualquier otra pregunta, vendedor o importe se rechaza antes de cualquier
+depósito, y las claves API no pueden llevar la intención. Descartar la autorización no abre nada.
+
 ## Recupera un depósito [#withdraw]
 
 ```sh

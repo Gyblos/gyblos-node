@@ -110,6 +110,18 @@ channel, even after a restart. When it runs out, settles or expires, paid reques
 or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
 `gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
 
+## Authorize one replacement deposit [#authorize]
+
+```sh
+gyblos buyer authorize '{"questionDigest":"<64 hex>","sellerNodeId":"<seller node id>","owner":"<seller owner>","depositAtomic":"1000000","lifetimeMs":3600000,"perResponseMax":"50000"}'
+```
+
+Run it while the buyer runs and existing-channel-only mode is on. It prints a single-use intent id. Send exactly one
+owner request that carries that id as `gyblos_opening_intent` together with the question whose digest you authorized:
+that request may open one replacement channel for the pinned seller, within the deposit, lifetime and per-response
+ceilings you set, and the buyer then keeps using the new channel, also after a restart. Any other question, seller
+or amount is refused before any deposit, and API keys can't carry the intent. Dismissing the grant opens nothing.
+
 ## Recover a deposit [#withdraw]
 
 ```sh

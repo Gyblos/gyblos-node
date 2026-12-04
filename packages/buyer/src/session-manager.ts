@@ -42,9 +42,14 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
+import { effectiveRenewalPolicy, openingGrantView } from './opening-grant';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
+import {
+  checkSelectedChannel,
+  pinnedOpeningHooks,
+} from './session-channel-check';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
@@ -55,8 +60,8 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 
-type Context = Parameters<BuyerExecutionFactory>[0];
-type Options = BuyerStartupOptions;
+export type Context = Parameters<BuyerExecutionFactory>[0];
+export type Options = BuyerStartupOptions;
 type Winner = Awaited<ReturnType<typeof selectWinner>>;
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
@@ -182,7 +187,15 @@ function desktopPermissions(
         .get(id)
         ?.permission?.bindExecution(id, executionDigest);
       const intent = state.openingIntent?.getStore();
-      if (intent) await desktopOpening(process.env).consume(intent, ref);
+      if (intent) {
+        const view = await openingGrantView(process.env, intent);
+        await desktopOpening(process.env).consume(intent, {
+          ...ref,
+          ...(view?.grant && {
+            previousChannelId: view.grant.previousChannelId,
+          }),
+        });
+      }
     },
   };
 }
@@ -209,7 +222,7 @@ function pickerChannel(
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -231,7 +244,10 @@ function pickerChannel(
         network: config.request.network,
         mint: config.request.asset,
         maxAtomic: config.request.maxAtomic,
-        renewalPolicy: config.session,
+        renewalPolicy: await effectiveRenewalPolicy(
+          process.env,
+          config.session,
+        ),
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
       },
@@ -239,46 +255,6 @@ function pickerChannel(
       observe,
       signal,
     );
-  };
-}
-function checkSelectedChannel(
-  context: Context,
-  options: Options,
-  state: SessionState,
-) {
-  const { config } = context.prepared;
-  const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return async (
-    quote: SignedOfferV2,
-    signal: AbortSignal,
-    intent = state.openingIntent?.getStore(),
-    delegated = !!state.selections.get(quote.offer.requestId)?.permission,
-  ) => {
-    const result = await paidChannelEligibility(
-      process.env,
-      {
-        ...quote.offer,
-        payer: quote.offer.buyer,
-        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
-        renewalPolicy: config.session,
-        replacementAuthorized: await sellerReplacementAuthorized(
-          config.discovery?.paidAuto === true,
-          delegated,
-          intent,
-        ),
-        activeRequest: state.activeRequest,
-      },
-      options.channelClock ?? Date.now,
-      observe,
-      AbortSignal.any([
-        signal,
-        AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
-      ]),
-    );
-    if (result.blocker === BUYER_KEY_CODES.REVIEW)
-      return buyerKeyFail(result.blocker);
-    if (result.blocker)
-      throw new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
   };
 }
 function sessionAuthorization(
@@ -347,6 +323,7 @@ export function makeManager(
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
     ...retiring.channels(state, checkChannel),
+    ...pinnedOpeningHooks(policy, state),
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),

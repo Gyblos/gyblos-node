@@ -75,6 +75,7 @@ interface Selection {
   maxAtomic?: string;
   requestId?: string;
   replacementAuthorized?: boolean;
+  replacementDepositAtomic?: string;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
     'depositAtomic' | 'renewalBudgetAtomic' | 'fundedChannelId'
@@ -85,6 +86,43 @@ interface Selection {
 }
 function unavailable(blocker: ChannelBlocker | null): PaidChannelEligibility {
   return { blocker, channelRemainingAtomic: null };
+}
+function blockedOrReplaced(
+  stored: BatchStoredSession,
+  selection: Selection,
+  blocker: ChannelBlocker,
+): PaidChannelEligibility {
+  return grantReplacement(stored, selection) ?? unavailable(blocker);
+}
+function grantReplacement(
+  stored: BatchStoredSession,
+  selection: Selection,
+): PaidChannelEligibility | undefined {
+  const policy = selection.renewalPolicy;
+  if (
+    !selection.replacementAuthorized ||
+    !policy?.fundedChannelId ||
+    stored.terms.sellerNodeId !== selection.nodeId ||
+    retiredSeller(stored, selection.nodeId)
+  )
+    return undefined;
+  const authority = remainingDepositAuthority(
+    policy,
+    stored.priorSpentAtomic,
+    stored.snapshot.cumulativeAtomic,
+  );
+  const ceiling = selection.replacementDepositAtomic ?? policy.depositAtomic;
+  const deposit = BigInt(ceiling) < authority ? ceiling : String(authority);
+  if (BigInt(deposit) < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic))
+    return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  const channelId = stored.snapshot.channelId;
+  if (!channelId) return { blocker: null, channelRemainingAtomic: null };
+  return {
+    blocker: null,
+    channelRemainingAtomic: '0',
+    channelId,
+    renewalDepositAtomic: deposit,
+  };
 }
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
   return stored?.retiredSellerNodeIds?.includes(nodeId) === true;
@@ -167,6 +205,10 @@ function selectedChannel(
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED
   )
     return unavailable(SESSION_CODES.CLOSED);
+  if (result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED) {
+    const replacement = grantReplacement(stored, selection);
+    if (replacement) return replacement;
+  }
   if (
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
     selection.renewalPolicy?.renewalBudgetAtomic &&
@@ -224,6 +266,8 @@ function unopened(
   switching: boolean,
   entries: readonly unknown[],
 ): PaidChannelEligibility {
+  const replacement = grantReplacement(stored, selection);
+  if (replacement) return replacement;
   if (
     current === SESSION_STATES.CLOSED ||
     entries.length ||
@@ -266,7 +310,11 @@ export async function paidChannelEligibility(
       ? matching?.stored
       : await bounded(inspectBatchSession(paths), signal);
     if (stored?.openingReturned)
-      return unavailable(SESSION_CODES.OPENING_RETURNED);
+      return blockedOrReplaced(
+        stored,
+        selection,
+        SESSION_CODES.OPENING_RETURNED,
+      );
     if (!stored || stored.empty || stored.notCreated)
       return missingChannel(selection, stored);
     const { terms, snapshot } = stored;
@@ -288,12 +336,15 @@ export async function paidChannelEligibility(
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
-      return unavailable(
+      return blockedOrReplaced(
+        stored,
+        selection,
         stored.archivedProof
           ? SESSION_CODES.CLOSED
           : SESSION_CODES.STATUS_UNKNOWN,
       );
-    if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
+    if (now() >= terms.expiresAt)
+      return blockedOrReplaced(stored, selection, SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     const pinned = outsideFundedChannel(stored, selection);
