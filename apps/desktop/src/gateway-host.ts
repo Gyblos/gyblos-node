@@ -24,18 +24,18 @@ export function registerDesktopGateway(
   home: string,
 ) {
   const managed = new ManagedGateway<TunnelStartInput>(
-    (profile, input) =>
-      utilityProcess.fork(
+    (profile, input) => {
+      if (!input) throw new Error('Missing tunnel configuration');
+      return utilityProcess.fork(
         join(directory, DESKTOP_X402.SERVICE_FILE),
-        input
-          ? tunnelWorkerArguments(input)
-          : [GATEWAY_TUNNEL_SIDECAR.MODE, ''],
+        tunnelWorkerArguments(input),
         {
           cwd: profile,
           stdio: 'ignore',
-          env: tunnelWorkerEnvironment(profile, input ?? { publicUrl: '' }),
+          env: tunnelWorkerEnvironment(profile, input),
         },
-      ),
+      );
+    },
     () => undefined,
     REMOTE_ACCESS.START_MS,
     GATEWAY_MANAGED.STOP_MS,

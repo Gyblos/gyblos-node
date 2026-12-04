@@ -32,6 +32,7 @@ export class ManagedTunnel {
   private url: string | null = null;
   private draining = false;
   private lastPublicUrl: string | undefined;
+  private lastFailure: RemoteAccessStatus['state'] | undefined;
   constructor(
     private readonly process: ManagedTunnelProcess,
     private readonly store: TunnelStore,
@@ -76,12 +77,20 @@ export class ManagedTunnel {
       this.lastPublicUrl = publicUrl;
       this.url = publicUrl;
       this.state = REMOTE_ACCESS_STATE.ONLINE;
+      this.lastFailure = undefined;
     } catch (error) {
       this.url = null;
-      this.state =
+      const current =
         failureCode(error) === GATEWAY_TUNNEL_SIDECAR.ACQUISITION_ERROR
           ? REMOTE_ACCESS_STATE.BINARY_MISSING
           : REMOTE_ACCESS_STATE.ERROR;
+      this.state =
+        error instanceof Error &&
+        error.message === 'A gateway is already running' &&
+        this.lastFailure
+          ? this.lastFailure
+          : current;
+      this.lastFailure = this.state;
     }
     return this.status();
   }

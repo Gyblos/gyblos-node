@@ -94,7 +94,6 @@ void test('all executable modules are inert when imported', async (context) => {
     await import('@gyblos/node-app/buyer-gateway-cli');
     await import('@gyblos/buyer/gateway-startup');
     await import('@gyblos/buyer/gateway-status');
-    await import('@gyblos/buyer/gateway-sidecar');
     await import('@gyblos/buyer/gateway-tunnel-sidecar');
     await import('@gyblos/desktop/remote-access-model');
     await import('@gyblos/desktop/remote-access-handlers');

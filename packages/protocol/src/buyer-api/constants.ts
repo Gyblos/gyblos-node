@@ -47,7 +47,6 @@ export const BUYER_SIDECAR = {
 } as const;
 
 export const GATEWAY_SIDECAR = {
-  MODE: 'gateway',
   READY: 'gateway-ready',
   STOP: 'gateway-stop',
   ERROR: 'gateway-error',

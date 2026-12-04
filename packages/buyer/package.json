@@ -7,7 +7,6 @@
     "./api-key-execution": "./src/api-key-execution.ts",
     "./key-management": "./src/key-management.ts",
     "./desktop-service": "./src/desktop-service.ts",
-    "./gateway-sidecar": "./src/gateway-sidecar.ts",
     "./anthropic-chat": "./src/anthropic-chat.ts",
     "./chat-cli-turn": "./src/chat-cli-turn.ts",
     "./chat-owned": "./src/chat-owned.ts",

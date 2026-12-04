@@ -56,6 +56,18 @@ export interface TunnelGatewaySidecarDependencies {
   diagnosticSink?: DiagnosticSink;
 }
 type Environment = Readonly<Record<string, string | undefined>>;
+export function desktopTunnelGatewayOptions(
+  environment: Environment,
+  diagnosticSink: DiagnosticSink | undefined,
+) {
+  return {
+    environment,
+    upstreamPort: GATEWAY_DEFAULTS.desktopUpstreamPort,
+    addressMode: GATEWAY_ADDRESS_MODES.CLOUDFLARE,
+    diagnosticSink,
+  };
+}
+
 type Log = ReturnType<typeof createDiagnosticLog>;
 async function openTunnel(
   port: ParentPort,
@@ -65,6 +77,7 @@ async function openTunnel(
   sink: DiagnosticSink | undefined,
   stopping: () => boolean,
   stop: () => void,
+  stopSignal: Promise<void>,
   cleanupFailed: () => void,
 ) {
   if (!httpsOrigin(publicUrl)) throw new Error(TUNNEL_CODES.OPTIONS);
@@ -83,17 +96,13 @@ async function openTunnel(
     const start =
       dependencies.start ??
       (async (): Promise<TunnelGateway> =>
-        startBuyerGateway({
-          environment,
-          upstreamPort: GATEWAY_DEFAULTS.desktopUpstreamPort,
-          addressMode: GATEWAY_ADDRESS_MODES.CLOUDFLARE,
-          diagnosticSink: sink,
-        }));
+        startBuyerGateway(desktopTunnelGatewayOptions(environment, sink)));
     gateway = await start();
     if (stopping()) return { lock, gateway };
     const program = dependencies.program ?? process.argv[1];
     if (!program) throw new Error(TUNNEL_CODES.STATE);
     let ready = () => {};
+    let connectorOnline = false;
     const online = new Promise<void>((resolve) => {
       ready = resolve;
     });
@@ -111,14 +120,18 @@ async function openTunnel(
       token,
       { ...environment, ELECTRON_RUN_AS_NODE: '1' },
       (value) => {
-        if (value) ready();
+        if (value) {
+          connectorOnline = true;
+          ready();
+        }
       },
     );
     void connector.exited.then(() => {
-      if (!stopping()) stop();
+      if (connectorOnline && !stopping()) stop();
     });
     await Promise.race([
       online,
+      stopSignal,
       connector.exited.then((exitCode) => {
         throw new Error(exitCode);
       }),
@@ -184,6 +197,7 @@ export async function runTunnelGatewaySidecar(
       dependencies.diagnosticSink ?? log?.write,
       () => stopping,
       stop,
+      stopped,
       cleanupFailure,
     );
     await stopped;

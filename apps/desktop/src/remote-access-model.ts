@@ -4,7 +4,7 @@ export const REMOTE_ACCESS = {
   CHANNEL: 'desktop:remote-access',
   MAX_PUBLIC_URL: 2048,
   MAX_TOKEN: 8192,
-  START_MS: 150_000,
+  START_MS: 180_000,
 } as const;
 export const REMOTE_ACCESS_STATE = {
   OFF: 'off',

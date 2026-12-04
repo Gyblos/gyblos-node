@@ -200,3 +200,55 @@ void test('startup cleanup failures are diagnosed and error publication follows 
   assert.equal(port.posted.length, 1);
   assert.equal(order[0], 'close');
 });
+
+void test('STOP during connector startup interrupts the wait and the desktop gateway upstream remains explicit', async (t) => {
+  const directory = await home(t);
+  const port = new Port();
+  const order: string[] = [];
+  const running = runTunnelGatewaySidecar(
+    port,
+    {
+      GYBLOS_HOME: directory,
+      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
+    },
+    'https://gateway.example.com',
+    () => {},
+    {
+      start: async () => ({
+        url: 'http://127.0.0.1:4040',
+        port: 4040,
+        upstreamPort: 4033,
+        force() {},
+        async drain() {
+          order.push('drain');
+        },
+        async close() {
+          order.push('close');
+        },
+      }),
+      launch: () => {
+        setTimeout(
+          () => port.emit('message', { data: GATEWAY_SIDECAR.STOP }),
+          0,
+        );
+        return {
+          exited: new Promise(() => {}),
+          async stop() {
+            order.push('connector-stop');
+          },
+        };
+      },
+    },
+  );
+  await running;
+  assert.deepEqual(port.posted, []);
+  assert.deepEqual(order, ['drain', 'connector-stop', 'close']);
+  const { desktopTunnelGatewayOptions } =
+    await import('@gyblos/buyer/gateway-tunnel-sidecar');
+  const options = desktopTunnelGatewayOptions(
+    { GYBLOS_HOME: directory },
+    undefined,
+  );
+  assert.equal(options.upstreamPort, 4033);
+  assert.equal(options.addressMode, 'cloudflare');
+});
