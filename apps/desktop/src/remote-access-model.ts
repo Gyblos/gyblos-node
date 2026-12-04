@@ -79,7 +79,8 @@ export function parseRemoteAccessStatus(input: unknown): RemoteAccessStatus {
     throw new Error('Invalid remote access status');
   if (
     row.state === REMOTE_ACCESS_STATE.ONLINE &&
-    (typeof row.url !== 'string' || row.ready !== true)
+    ((row.ready === true && typeof row.url !== 'string') ||
+      (row.ready === false && row.url !== null))
   )
     throw new Error('Invalid remote access status');
   if (

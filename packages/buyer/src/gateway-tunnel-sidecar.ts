@@ -69,6 +69,80 @@ export function desktopTunnelGatewayOptions(
 }
 
 type Log = ReturnType<typeof createDiagnosticLog>;
+type TunnelLock = Awaited<ReturnType<typeof acquireProcessLock>>;
+interface TunnelResources {
+  lock: TunnelLock;
+  gateway?: TunnelGateway;
+  connector?: TunnelConnector;
+}
+async function stopTunnelResources(
+  resources: TunnelResources,
+  cleanupFailed: () => void,
+) {
+  let failed = false;
+  const record = () => {
+    failed = true;
+    cleanupFailed();
+  };
+  await resources.gateway?.drain().catch(record);
+  await resources.connector?.stop().catch(record);
+  await resources.gateway?.close().catch(record);
+  await resources.lock.release().catch(record);
+  return failed;
+}
+function launchTunnelConnector(
+  port: ParentPort,
+  environment: Environment,
+  dependencies: TunnelGatewaySidecarDependencies,
+  token: string,
+  program: string,
+  stopping: () => boolean,
+  stop: () => void,
+) {
+  let ready = () => {};
+  let connectorOnline = false;
+  let connectorReady = false;
+  let announced = false;
+  const online = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const launch =
+    dependencies.launch ??
+    ((value, childEnv, readiness) =>
+      launchConnectorWorker(
+        program,
+        dependencies.args ?? [GATEWAY_TUNNEL_SIDECAR.CONNECTOR_MODE],
+        value,
+        childEnv,
+        readiness,
+      ));
+  const connector = launch(
+    token,
+    { ...environment, ELECTRON_RUN_AS_NODE: '1' },
+    (value) => {
+      if (value) {
+        connectorOnline = true;
+        connectorReady = true;
+        ready();
+      } else if (connectorReady) connectorReady = false;
+      if (announced && connectorReady === value)
+        port.postMessage({
+          kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+          ready: value,
+        });
+    },
+  );
+  void connector.exited.then(() => {
+    if (connectorOnline && !stopping()) stop();
+  });
+  return {
+    connector,
+    online,
+    announce() {
+      announced = true;
+    },
+  };
+}
 async function openTunnel(
   port: ParentPort,
   environment: Environment,
@@ -101,53 +175,34 @@ async function openTunnel(
     if (stopping()) return { lock, gateway };
     const program = dependencies.program ?? process.argv[1];
     if (!program) throw new Error(TUNNEL_CODES.STATE);
-    let ready = () => {};
-    let connectorOnline = false;
-    const online = new Promise<void>((resolve) => {
-      ready = resolve;
-    });
-    const launch =
-      dependencies.launch ??
-      ((value, childEnv, readiness) =>
-        launchConnectorWorker(
-          program,
-          dependencies.args ?? [GATEWAY_TUNNEL_SIDECAR.CONNECTOR_MODE],
-          value,
-          childEnv,
-          readiness,
-        ));
-    connector = launch(
+    const launched = launchTunnelConnector(
+      port,
+      environment,
+      dependencies,
       token,
-      { ...environment, ELECTRON_RUN_AS_NODE: '1' },
-      (value) => {
-        if (value) {
-          connectorOnline = true;
-          ready();
-        }
-      },
+      program,
+      stopping,
+      stop,
     );
-    void connector.exited.then(() => {
-      if (connectorOnline && !stopping()) stop();
-    });
+    connector = launched.connector;
     await Promise.race([
-      online,
+      launched.online,
       stopSignal,
       connector.exited.then((exitCode) => {
         throw new Error(exitCode);
       }),
     ]);
-    if (!stopping())
+    if (!stopping()) {
       port.postMessage({
         kind: GATEWAY_SIDECAR.READY,
         url: gateway.url,
         port: gateway.port,
       });
+      launched.announce();
+    }
     return { lock, gateway, connector };
   } catch (error) {
-    await gateway?.drain().catch(cleanupFailed);
-    await connector?.stop().catch(cleanupFailed);
-    await gateway?.close().catch(cleanupFailed);
-    await lock.release().catch(cleanupFailed);
+    await stopTunnelResources({ lock, gateway, connector }, cleanupFailed);
     throw error;
   }
 }
@@ -215,14 +270,12 @@ export async function runTunnelGatewaySidecar(
         : tunnelCode(error);
   } finally {
     let cleanupFailed = false;
+    if (opened)
+      cleanupFailed = await stopTunnelResources(opened, cleanupFailure);
     const failed = () => {
       cleanupFailed = true;
       cleanupFailure();
     };
-    await opened?.gateway.drain().catch(failed);
-    await opened?.connector?.stop().catch(failed);
-    await opened?.gateway.close().catch(failed);
-    await opened?.lock.release().catch(failed);
     await log?.close().catch(failed);
     if (cleanupFailed && !primaryFailure) code = 1;
     if (failureCode)

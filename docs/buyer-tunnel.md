@@ -49,8 +49,13 @@ The desktop remote-access IPC boundary accepts only `status`, `enable`,
 connector token and a bare HTTPS public origin; the other actions carry no setup
 fields. Renderer-visible state is one of `off`, `starting`, `online`, `error` or
 `binary-missing`; opening the surface or polling status never starts the tunnel.
-There is no automatic restart. A failed start stays visible until the owner
-retries. Copying the URL is an explicit host action.
+`enable` and `retry` return after the host enters `starting`; readiness, success
+and failure are observed through later status polls. While `online`, a false
+readiness observation means the live connector is reconnecting and the copyable
+URL is withdrawn until readiness returns. The desktop v1 does not expose a live
+in-flight count, so that field is null. There is no automatic restart. A failed
+start stays visible until the owner retries. Copying the URL is an explicit host
+action.
 
 The utility process owns shutdown ordering. On disable or application quit it
 drains the gateway before stopping the connector guardian, then closes the

@@ -272,3 +272,40 @@ void test('start deadline failure kills the utility', async () => {
   assert.equal(worker.killed, 1);
   worker.emit('exit', 1);
 });
+
+void test('a validated post-ready tunnel readiness message is accepted while malformed messages still fail', async () => {
+  const worker = new Worker();
+  const { parseTunnelReadyState } =
+    await import('@gyblos/desktop/tunnel-managed');
+  const { GATEWAY_TUNNEL_SIDECAR } = await import('@gyblos/protocol/buyer-api');
+  const gateway = new ManagedGateway(
+    () => worker,
+    () => {},
+    25,
+    25,
+    (message) => parseTunnelReadyState(message) !== undefined,
+  );
+  const opening = gateway.start('/tmp/synthetic-gateway-home');
+  worker.emit('spawn');
+  worker.emit('message', {
+    kind: GATEWAY_SIDECAR.READY,
+    url: 'http://127.0.0.1:4040',
+    port: 4040,
+  });
+  await opening;
+  worker.emit('message', {
+    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    ready: false,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(worker.killed, 0);
+  assert.equal(gateway.status().state, 'running');
+  worker.emit('message', {
+    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    ready: false,
+    extra: true,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(worker.killed, 1);
+  worker.emit('exit', 1);
+});

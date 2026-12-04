@@ -64,7 +64,6 @@ export function desktopX402Paths(profile: string) {
 export function desktopRemoteAccessPaths(profile: string) {
   return {
     state: join(profile, 'desktop-remote-access-v1.json'),
-    lock: join(profile, 'desktop-remote-access-v1.lock'),
   };
 }
 

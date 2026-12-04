@@ -37,15 +37,15 @@ export function createRemoteAccessHandler(
       if (
         input.action === REMOTE_ACCESS_ACTION.ENABLE ||
         input.action === REMOTE_ACCESS_ACTION.RETRY
-      )
-        return structuredClone(
-          await tunnel.enable({
-            ...(input.publicUrl !== undefined
-              ? { publicUrl: input.publicUrl }
-              : {}),
-            ...(input.token !== undefined ? { token: input.token } : {}),
-          }),
-        );
+      ) {
+        void tunnel.enable({
+          ...(input.publicUrl !== undefined
+            ? { publicUrl: input.publicUrl }
+            : {}),
+          ...(input.token !== undefined ? { token: input.token } : {}),
+        });
+        return structuredClone(tunnel.status());
+      }
       const url = tunnel.status().url;
       if (url) copy(url);
       return structuredClone(tunnel.status());

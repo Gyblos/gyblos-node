@@ -12,7 +12,11 @@ import {
 } from './remote-access-launch';
 import { REMOTE_ACCESS } from './remote-access-model';
 import { remoteAccessStore } from './remote-access-storage';
-import { ManagedTunnel, type TunnelStartInput } from './tunnel-managed';
+import {
+  ManagedTunnel,
+  parseTunnelReadyState,
+  type TunnelStartInput,
+} from './tunnel-managed';
 import { DESKTOP_X402 } from './x402/constants';
 
 type WindowOwner = {
@@ -23,6 +27,7 @@ export function registerDesktopGateway(
   directory: string,
   home: string,
 ) {
+  let observe: ((ready: boolean) => void) | undefined;
   const managed = new ManagedGateway<TunnelStartInput>(
     (profile, input) => {
       if (!input) throw new Error('Missing tunnel configuration');
@@ -39,8 +44,15 @@ export function registerDesktopGateway(
     () => undefined,
     REMOTE_ACCESS.START_MS,
     GATEWAY_MANAGED.STOP_MS,
+    (message) => {
+      const ready = parseTunnelReadyState(message);
+      if (ready === undefined) return false;
+      observe?.(ready);
+      return true;
+    },
   );
   const tunnel = new ManagedTunnel(managed, remoteAccessStore(home), home);
+  observe = (ready) => tunnel.connectorReadiness(ready);
   const owner = {
     contents: window.webContents,
     mainFrame: () => window.webContents.mainFrame,

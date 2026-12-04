@@ -5,10 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
+import {
+  TUNNEL_CODES,
+  type TunnelCode,
+} from '@gyblos/buyer/gateway-tunnel-constants';
 import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
-import { GATEWAY_SIDECAR } from '@gyblos/protocol/buyer-api';
+import {
+  GATEWAY_SIDECAR,
+  GATEWAY_TUNNEL_SIDECAR,
+} from '@gyblos/protocol/buyer-api';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
+
+import { syntheticBuyer } from './support/buyer-gateway-upstream';
 
 class Port extends EventEmitter {
   posted: unknown[] = [];

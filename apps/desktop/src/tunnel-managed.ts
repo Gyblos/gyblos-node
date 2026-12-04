@@ -20,6 +20,18 @@ interface ManagedTunnelProcess {
   close(): Promise<void>;
   status(): { state: string };
 }
+export function parseTunnelReadyState(message: unknown) {
+  if (!message || typeof message !== 'object' || Array.isArray(message))
+    return undefined;
+  const value = Object.fromEntries(Object.entries(message));
+  if (
+    Object.keys(value).sort().join(',') !== 'kind,ready' ||
+    value.kind !== GATEWAY_TUNNEL_SIDECAR.READY_STATE ||
+    typeof value.ready !== 'boolean'
+  )
+    return undefined;
+  return value.ready;
+}
 function failureCode(error: unknown) {
   return error instanceof Error &&
     'code' in error &&
@@ -31,70 +43,80 @@ export class ManagedTunnel {
   private state: RemoteAccessStatus['state'] = REMOTE_ACCESS_STATE.OFF;
   private url: string | null = null;
   private draining = false;
-  private lastPublicUrl: string | undefined;
-  private lastFailure: RemoteAccessStatus['state'] | undefined;
+  private connectorReady = false;
+  private generation = 0;
   constructor(
     private readonly process: ManagedTunnelProcess,
     private readonly store: TunnelStore,
     private readonly home: string,
   ) {}
-  status(): RemoteAccessStatus {
+  private reconcile() {
     if (
       this.process.status().state === GATEWAY_STATES.FAILED &&
-      this.state !== REMOTE_ACCESS_STATE.ERROR &&
-      this.state !== REMOTE_ACCESS_STATE.BINARY_MISSING
-    )
+      (this.state === REMOTE_ACCESS_STATE.STARTING ||
+        this.state === REMOTE_ACCESS_STATE.ONLINE)
+    ) {
       this.state = REMOTE_ACCESS_STATE.ERROR;
+      this.url = null;
+      this.connectorReady = false;
+    }
+  }
+  status(): RemoteAccessStatus {
+    this.reconcile();
+    const available =
+      this.state === REMOTE_ACCESS_STATE.ONLINE && this.connectorReady;
     return {
       state: this.state,
-      url: this.state === REMOTE_ACCESS_STATE.ONLINE ? this.url : null,
+      url: available ? this.url : null,
       inFlight: null,
-      ready: this.state === REMOTE_ACCESS_STATE.ONLINE,
+      ready: available,
       draining: this.draining,
     };
   }
+  connectorReadiness(ready: boolean) {
+    if (this.state === REMOTE_ACCESS_STATE.ONLINE) this.connectorReady = ready;
+  }
   async enable(input: Partial<TunnelStartInput> = {}) {
+    this.reconcile();
     if (
       this.state === REMOTE_ACCESS_STATE.STARTING ||
       this.state === REMOTE_ACCESS_STATE.ONLINE
     )
       return this.status();
-    const publicUrl =
-      input.publicUrl ?? this.lastPublicUrl ?? (await this.store.read());
-    if (!publicUrl) {
-      this.state = REMOTE_ACCESS_STATE.ERROR;
-      return this.status();
-    }
+    const generation = ++this.generation;
+    const current = () =>
+      generation === this.generation &&
+      this.state === REMOTE_ACCESS_STATE.STARTING;
     this.state = REMOTE_ACCESS_STATE.STARTING;
     this.url = null;
+    this.connectorReady = false;
     this.draining = false;
     try {
+      const publicUrl = input.publicUrl ?? (await this.store.read());
+      if (!publicUrl) throw new Error('Missing remote access configuration');
       if (input.publicUrl) await this.store.write(publicUrl);
+      if (!current()) return this.status();
       await this.process.start(this.home, {
         publicUrl,
         ...(input.token !== undefined ? { token: input.token } : {}),
       });
-      this.lastPublicUrl = publicUrl;
+      if (!current()) return this.status();
       this.url = publicUrl;
+      this.connectorReady = true;
       this.state = REMOTE_ACCESS_STATE.ONLINE;
-      this.lastFailure = undefined;
     } catch (error) {
+      if (!current()) return this.status();
       this.url = null;
-      const current =
+      this.connectorReady = false;
+      this.state =
         failureCode(error) === GATEWAY_TUNNEL_SIDECAR.ACQUISITION_ERROR
           ? REMOTE_ACCESS_STATE.BINARY_MISSING
           : REMOTE_ACCESS_STATE.ERROR;
-      this.state =
-        error instanceof Error &&
-        error.message === 'A gateway is already running' &&
-        this.lastFailure
-          ? this.lastFailure
-          : current;
-      this.lastFailure = this.state;
     }
     return this.status();
   }
   async disable() {
+    this.generation++;
     if (
       this.state === REMOTE_ACCESS_STATE.OFF ||
       this.state === REMOTE_ACCESS_STATE.ERROR ||
@@ -102,21 +124,30 @@ export class ManagedTunnel {
     )
       return this.status();
     this.draining = true;
-    await this.process.stop();
-    this.draining = false;
+    try {
+      await this.process.stop();
+    } finally {
+      this.draining = false;
+    }
     if (this.process.status().state === GATEWAY_STATES.FAILED) {
       this.state = REMOTE_ACCESS_STATE.ERROR;
     } else {
       this.state = REMOTE_ACCESS_STATE.OFF;
       this.url = null;
     }
+    this.connectorReady = false;
     return this.status();
   }
   async close() {
+    this.generation++;
     this.draining = true;
-    await this.process.close();
-    this.draining = false;
+    try {
+      await this.process.close();
+    } finally {
+      this.draining = false;
+    }
     this.state = REMOTE_ACCESS_STATE.OFF;
     this.url = null;
+    this.connectorReady = false;
   }
 }

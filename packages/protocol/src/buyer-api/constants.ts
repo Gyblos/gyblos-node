@@ -58,6 +58,7 @@ export const GATEWAY_SIDECAR = {
 export const GATEWAY_TUNNEL_SIDECAR = {
   MODE: 'gateway-tunnel',
   CONNECTOR_MODE: 'gateway-tunnel-connector',
+  READY_STATE: 'gateway-tunnel-ready-state',
   TOKEN_ENVIRONMENT: 'GYBLOS_CLOUDFLARE_TUNNEL_TOKEN',
   ACQUISITION_ERROR: 'TUNNEL_ACQUISITION_FAILED',
 } as const;

@@ -42,13 +42,15 @@ class ManagedDouble {
 }
 function storeDouble(saved?: string) {
   const writes: string[] = [];
+  let current = saved;
   return {
     writes,
     async read() {
-      return saved;
+      return current;
     },
     async write(url: string) {
       writes.push(url);
+      current = url;
     },
   };
 }
@@ -126,6 +128,82 @@ void test('disable waits for the supervised stop and exposes draining only durin
   assert.equal(stopped.draining, false);
 });
 
+void test('disable invalidates a pending storage read before any worker fork', async () => {
+  const managed = new ManagedDouble();
+  let release = (_value: string | undefined) => {};
+  const read = new Promise<string | undefined>((resolve) => {
+    release = resolve;
+  });
+  const store = {
+    writes: [] as string[],
+    read: () => read,
+    async write() {},
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const enabling = tunnel.enable();
+  await new Promise((resolve) => setImmediate(resolve));
+  const stopped = await tunnel.disable();
+  assert.equal(stopped.state, REMOTE_ACCESS_STATE.OFF);
+  release('https://late.example.com');
+  const finished = await enabling;
+  assert.equal(finished.state, REMOTE_ACCESS_STATE.OFF);
+  assert.equal(managed.starts.length, 0);
+});
+void test('saved configuration and crash reconciliation use the lifecycle error and retry path', async () => {
+  const broken = {
+    writes: [] as string[],
+    async read(): Promise<string | undefined> {
+      throw new Error('synthetic malformed configuration');
+    },
+    async write() {},
+  };
+  const refused = new ManagedTunnel(
+    new ManagedDouble(),
+    broken,
+    '/synthetic-home',
+  );
+  const failed = await refused.enable();
+  assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  const managed = new ManagedDouble();
+  const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://first.example.com' });
+  managed.state = GATEWAY_STATES.FAILED;
+  const retry = tunnel.enable({
+    publicUrl: 'https://first.example.com',
+  });
+  assert.equal(managed.starts.length, 1);
+  assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(managed.starts.length, 2);
+});
+void test('a failed replacement becomes the saved retry origin', async () => {
+  const managed = new ManagedDouble();
+  const store = storeDouble();
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://first.example.com' });
+  await tunnel.disable();
+  managed.failWith = new Error('synthetic replacement failure');
+  await tunnel.enable({ publicUrl: 'https://replacement.example.com' });
+  managed.failWith = undefined;
+  const retried = await tunnel.enable();
+  assert.equal(retried.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(retried.url, 'https://replacement.example.com');
+  assert.equal(
+    managed.starts.at(-1)?.publicUrl,
+    'https://replacement.example.com',
+  );
+});
+void test('loss of connector readiness withdraws the copyable URL without hiding the process state', async () => {
+  const managed = new ManagedDouble();
+  const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
+  await tunnel.enable({ publicUrl: 'https://gateway.example.com' });
+  tunnel.connectorReadiness(false);
+  const unavailable = tunnel.status();
+  assert.equal(unavailable.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(unavailable.ready, false);
+  assert.equal(unavailable.url, null);
+  tunnel.connectorReadiness(true);
+  assert.equal(tunnel.status().url, 'https://gateway.example.com');
+});
 void test('the worker launch keeps the connector token out of argv and inside the private environment', () => {
   const input = {
     publicUrl: 'https://gateway.example.com',
@@ -189,12 +267,20 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     REMOTE_ACCESS_STATE.OFF,
   );
   assert.deepEqual(copied, []);
-  await handler.run(event, [
+  const starting = await handler.run(event, [
     {
       action: REMOTE_ACCESS_ACTION.ENABLE,
       publicUrl: 'https://gateway.example.com',
     },
   ]);
+  assert.equal(starting.state, REMOTE_ACCESS_STATE.STARTING);
+  const deadline = performance.now() + 1000;
+  while (
+    tunnel.status().state !== REMOTE_ACCESS_STATE.ONLINE &&
+    performance.now() < deadline
+  )
+    await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.ONLINE);
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.COPY_URL }]);
   assert.deepEqual(copied, ['https://gateway.example.com']);
 });

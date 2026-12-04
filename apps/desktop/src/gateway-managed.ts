@@ -83,11 +83,19 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+function requestGatewayStop(worker: GatewayWorker, fail: () => void) {
+  try {
+    worker.postMessage(GATEWAY_SIDECAR.STOP);
+  } catch {
+    fail();
+  }
+}
 function supervise(
   worker: GatewayWorker,
   onExit: (code: number | null) => void,
   startMs: number,
   stopMs: number,
+  acceptedMessage?: (message: unknown) => boolean,
 ) {
   let spawned = false;
   let stopping = false;
@@ -96,8 +104,6 @@ function supervise(
   let accepted = false;
   const exiting = deferred<void>();
   const readiness = deferred<GatewayConnection>();
-  const exit = exiting.promise;
-  const ready = readiness.promise;
   const kill = () => {
     try {
       worker.kill();
@@ -110,13 +116,7 @@ function supervise(
     kill();
   };
   let timer = setTimeout(fail, startMs);
-  const requestStop = () => {
-    try {
-      worker.postMessage(GATEWAY_SIDECAR.STOP);
-    } catch {
-      fail();
-    }
-  };
+  const requestStop = () => requestGatewayStop(worker, fail);
   worker.on('spawn', () => {
     spawned = true;
     if (terminal) return kill();
@@ -125,7 +125,13 @@ function supervise(
   worker.on('error', () => fail(new Error('Local gateway failed')));
   worker.on('message', (message) => {
     if (exited || stopping || terminal || accepted) {
-      if (accepted && !exited && !terminal) fail();
+      if (
+        accepted &&
+        !exited &&
+        !terminal &&
+        acceptedMessage?.(message) !== true
+      )
+        fail();
       return;
     }
     const outcome = handshake(message);
@@ -146,8 +152,8 @@ function supervise(
     exiting.resolve();
   });
   return {
-    ready,
-    exit,
+    ready: readiness.promise,
+    exit: exiting.promise,
     stop() {
       if (exited || stopping) return;
       stopping = true;
@@ -171,6 +177,7 @@ export class ManagedGateway<StartInput = undefined> {
     private readonly onExit: () => void,
     private readonly startMs: number = GATEWAY_MANAGED.START_MS,
     private readonly stopMs: number = GATEWAY_MANAGED.STOP_MS,
+    private readonly acceptedMessage?: (message: unknown) => boolean,
   ) {}
   status(): { state: GatewayState } {
     return { state: this.state };
@@ -199,6 +206,7 @@ export class ManagedGateway<StartInput = undefined> {
       },
       this.startMs,
       this.stopMs,
+      this.acceptedMessage,
     );
     this.running = operation;
     try {
