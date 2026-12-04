@@ -41,7 +41,7 @@ void test('the automatic runtime forwards open zero-price selection to free exec
         '@gyblos/node/buyer-chain': "export async function buyerPaymentsUnresolved(){return false} export function buyerChainPayments(){globalThis.probe.payments++;throw Error('unexpected chain')}"
       };
       registerHooks({resolve(name,context,next){
-        const source=[${JSON.stringify(target)},new URL('./session-startup.ts',${JSON.stringify(target)}).href,new URL('./session-free.ts',${JSON.stringify(target)}).href].includes(context.parentURL)?sources[name]:undefined;
+        const source=[${JSON.stringify(target)},new URL('./session-startup.ts',${JSON.stringify(target)}).href,new URL('./session-startup-ports.ts',${JSON.stringify(target)}).href,new URL('./session-free.ts',${JSON.stringify(target)}).href].includes(context.parentURL)?sources[name]:undefined;
         return source?{url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true}:next(name,context);
       }});
       const {quoteBuyerExecution}=await import('@gyblos/buyer/quote-startup');

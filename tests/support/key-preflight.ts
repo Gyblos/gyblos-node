@@ -39,7 +39,7 @@ const sources={
   '@gyblos/node/buyer-chain': 'export async function buyerPaymentsUnresolved(){return false}'
 };
 registerHooks({resolve(name,context,next){
-  const owner=[target,target.replace('quote-startup.ts','session-startup.ts'),target.replace('quote-startup.ts','session-manager.ts'),target.replace('quote-startup.ts','session-free.ts')].includes(context.parentURL);
+  const owner=[target,target.replace('quote-startup.ts','session-startup.ts'),target.replace('quote-startup.ts','session-startup-ports.ts'),target.replace('quote-startup.ts','session-manager.ts'),target.replace('quote-startup.ts','session-free.ts')].includes(context.parentURL);
   const source=owner?sources[name]:undefined;
   return source?{url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true}:next(name,context);
 }});

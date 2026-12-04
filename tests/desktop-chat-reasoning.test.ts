@@ -94,7 +94,7 @@ void test('the preview captures its chosen reasoning level in the run and privat
   );
   assert.equal(restoreChatArchive(archive).sessions[0]!.run, null);
 });
-void test('saved reasoning rejects unknown values', () => {
+void test('saved reasoning rejects unknown values and cannot become a live setting', () => {
   const chat = new ChatController('conversation');
   chat.start(
     'Synthetic question',
@@ -107,7 +107,7 @@ void test('saved reasoning rejects unknown values', () => {
   const archive = projectChatArchive(chat.getSnapshot())!;
   const conversation = archive.sessions[0]!;
   const message = conversation.messages[0]!;
-  for (const change of [{ reasoning: 'extreme' }])
+  for (const change of [{ reasoning: 'extreme' }, { paymentMethod: 0 }])
     assert.equal(
       parseChatArchive({
         ...archive,

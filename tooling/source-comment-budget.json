@@ -108,7 +108,7 @@
   "apps/desktop/src/ui/UsdcApiKeyField.tsx": 2,
   "apps/desktop/src/ui/UsdcApiKeys.tsx": 1,
   "apps/desktop/src/ui/WalletBackup.tsx": 2,
-  "apps/desktop/src/ui/WalletDetails.tsx": 1,
+  "apps/desktop/src/ui/WalletDetails.tsx": 0,
   "apps/desktop/src/ui/WalletRestore.tsx": 1,
   "apps/desktop/src/ui/WalletSelector.tsx": 1,
   "apps/desktop/src/ui/WalletSetup.tsx": 2,

@@ -1,4 +1,3 @@
-// Displays public wallet metadata; funding and signing remain disabled.
 import {
   Archive,
   ArrowCounterClockwise,
@@ -276,7 +275,7 @@ function BuyerWallet({
         </div>
         <Button
           variant={BUTTON_VARIANT.PRIMARY}
-          disabled={!funding || busy}
+          disabled={busy}
           onClick={onAddFunds}
         >
           <Plus size={16} aria-hidden="true" /> Add funds

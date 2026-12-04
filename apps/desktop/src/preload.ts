@@ -10,6 +10,7 @@ import {
   CHAT_STORAGE,
   DESKTOP,
   DESKTOP_UPDATE,
+  DESKTOP_VERSION,
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
@@ -25,6 +26,7 @@ import {
   parseUsdcApiState,
   USDC_API,
 } from './usdc-api-model';
+import { parseDesktopVersion } from './version-model';
 import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
 import {
@@ -42,6 +44,8 @@ import {
 
 contextBridge.exposeInMainWorld('desktopWindow', {
   platform: windowPlatform(process.platform),
+  version: async () =>
+    parseDesktopVersion(await ipcRenderer.invoke(DESKTOP_VERSION.CHANNEL)),
 });
 
 contextBridge.exposeInMainWorld('desktopStartup', {
