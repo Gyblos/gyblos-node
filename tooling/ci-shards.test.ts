@@ -42,6 +42,12 @@ void test('dispatches the heaviest file first inside each shard', () => {
   ]);
 });
 
+void test('breaks equal weights by path and weighs an unmeasured file as the median', () => {
+  const files = ['b', 'c', 'a', 'd'];
+  const weights = new Map(Object.entries({ a: 9, c: 9 }));
+  assert.deepEqual(assignShards(files, weights, 1), [['a', 'b', 'c', 'd']]);
+});
+
 void test('ordinary PRs omit only the retired buyer crash scenarios before balancing', () => {
   const active = 'tests/lab/batch-recovery-crash.test.ts';
   const historical = [

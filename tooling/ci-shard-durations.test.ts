@@ -17,3 +17,10 @@ void test('every lab test file has a duration weight', () => {
     [],
   );
 });
+
+void test('every recorded duration is a positive integer of nanoseconds', () => {
+  const invalid = Object.entries(durations).filter(
+    ([, value]) => !Number.isSafeInteger(value) || value <= 0,
+  );
+  assert.deepEqual(invalid, []);
+});

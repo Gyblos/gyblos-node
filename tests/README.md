@@ -31,13 +31,17 @@ tests separately.
 
 Linux CI distributes the product and lab suites by historical duration. The
 workflow discovers files from the suite globs on each run. Within each suite, it
-assigns heavier files first to the shard with the lowest estimated load. After
-scheduling the measured files, new paths use the middle observed weight for
-their suite. Deleted paths drop out automatically. The weights in
-`tooling/ci-shard-durations.json` are median per-file process times in
-nanoseconds from comparable green Linux runs. Refresh them from file lifetimes
-including startup, since individual test cases can overlap. Every lab test file
-needs a weight: `pnpm tooling:test` fails when one is missing.
+assigns heavier files first to the shard with the lowest estimated load, and
+each shard starts its heaviest file first. After scheduling the measured files,
+new paths use the middle observed weight for their suite; a product file without
+a weight falls back to that middle weight silently. Deleted paths drop out
+automatically. The weights in `tooling/ci-shard-durations.json` are per-file
+wall times in nanoseconds on a 4 vCPU machine of the CI runner class: one
+whole-process run per file at concurrency 1, measured at millisecond resolution,
+and the median where a file was repeated. A file that cannot pass at concurrency
+1 records the lifetime observed in a green shard run. Refresh them from file
+lifetimes including startup, since individual test cases can overlap. Every lab
+test file needs a weight: `pnpm tooling:test` fails when one is missing.
 
 ## Layout
 
