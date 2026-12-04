@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildSync } from 'esbuild';
@@ -26,17 +26,24 @@ import { within } from './test-deadline';
 
 const bundles = new Map<string, string>();
 const roots: string[] = [];
+let prepared = false;
 
-process.once('exit', () => {
-  for (const root of roots)
-    try {
-      rmSync(root, { recursive: true, force: true });
-    } catch {}
-});
+function prepare() {
+  if (prepared) return;
+  prepared = true;
+  process.once('exit', () => {
+    for (const root of roots) {
+      try {
+        rmSync(root, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+}
 
 function bundledChild(entry: URL) {
   const cached = bundles.get(entry.href);
   if (cached) return cached;
+  prepare();
   const root = mkdtempSync(join(tmpdir(), 'gyblos-crash-child-'));
   roots.push(root);
   const outfile = join(root, 'child.mjs');
@@ -46,7 +53,6 @@ function bundledChild(entry: URL) {
     bundle: true,
     platform: 'node',
     format: 'esm',
-    external: ['@number0/*'],
     logLevel: 'silent',
   });
   const resolved = realpathSync(outfile);
@@ -73,6 +79,11 @@ export function crashChild<Input extends Pick<CrashInput, 'root'>>(
   ) => Promise<unknown>,
   entry = new URL('./channel-crash-child.ts', import.meta.url),
 ) {
+  assert.ok(isAbsolute(input.root), 'the crash child home must be absolute');
+  assert.ok(
+    realpathSync(input.root).startsWith(realpathSync(tmpdir()) + sep),
+    'the crash child home must be inside the temporary directory',
+  );
   const child = fork(bundledChild(entry), [], {
     execArgv: [],
     serialization: 'advanced',

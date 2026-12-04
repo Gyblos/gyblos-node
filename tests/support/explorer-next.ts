@@ -31,7 +31,7 @@ const COPIED = [
   'postcss.config.json',
 ];
 
-async function readSourcesEveryRender(dir: string) {
+async function readSourcesForEveryRender(dir: string) {
   const constants = join(dir, 'lib/constants.ts');
   const source = await readFile(constants, 'utf8');
   assert.match(source, /reuseMs: 30 \* 1000,/);
@@ -39,9 +39,20 @@ async function readSourcesEveryRender(dir: string) {
     constants,
     source.replace('reuseMs: 30 * 1000,', 'reuseMs: 0,'),
   );
+  const render = join(dir, 'lib/discovery-render.ts');
+  const logic = await readFile(render, 'utf8');
+  const read = 'readIndex(last?.stored ?? null, Date.now, network)';
+  assert.match(
+    logic,
+    /readIndex\(last\?\.stored \?\? null, Date\.now, network\)/,
+  );
+  await writeFile(
+    render,
+    logic.replace(read, 'readIndex(null, Date.now, network)'),
+  );
 }
 
-export async function copyExplorer() {
+async function copyExplorer() {
   const dir = await mkdtemp(join(tmpdir(), 'gyblos-explorer-'));
   for (const name of COPIED)
     await cp(new URL(name, APP), join(dir, name), { recursive: true });
@@ -54,17 +65,30 @@ export async function copyExplorer() {
     join(dir, 'fonts.cjs'),
     "module.exports = new Proxy({}, { get: () => '@font-face { font-family: Fixture; src: local(Arial); }' });",
   );
-  await readSourcesEveryRender(dir);
+  await readSourcesForEveryRender(dir);
   return dir;
 }
 
-export const removeExplorer = (dir: string | undefined) =>
-  dir ? rm(dir, { recursive: true, force: true }) : Promise.resolve();
+const removeExplorer = (dir: string) =>
+  rm(dir, { recursive: true, force: true });
 
 export type Answer = (url: URL) => unknown;
 
-function sources(current: () => Answer | null) {
+function sources(
+  current: () => Answer | null,
+  start: () => void,
+  finish: () => void,
+) {
   return createServer((request, response) => {
+    start();
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      finish();
+    };
+    response.once('finish', done);
+    response.once('close', done);
     const answer = current();
     if (!answer) {
       response.writeHead(503).end();
@@ -121,11 +145,20 @@ export async function startExplorer(): Promise<Explorer> {
   const dir = await copyExplorer();
   let answer: Answer | null = null;
   let idle = 0;
+  let inflight = 0;
   let active = false;
-  const fixture = sources(() => {
-    if (!active) idle++;
-    return answer;
-  }).listen(0, HOST);
+  const fixture = sources(
+    () => {
+      if (!active) idle++;
+      return answer;
+    },
+    () => {
+      inflight++;
+    },
+    () => {
+      inflight--;
+    },
+  ).listen(0, HOST);
   await once(fixture, 'listening');
   const address = fixture.address();
   assert.ok(address && typeof address !== 'string');
@@ -151,6 +184,13 @@ export async function startExplorer(): Promise<Explorer> {
   const log = { text: '' };
   const close = async () => {
     app.kill();
+    const stopped = await Promise.race([
+      closed.then(() => true),
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => resolve(false), 10_000).unref();
+      }),
+    ]);
+    if (!stopped) app.kill('SIGKILL');
     try {
       await closed;
     } finally {
@@ -198,9 +238,11 @@ export async function startExplorer(): Promise<Explorer> {
         }
       },
       async settled() {
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 50);
-        });
+        for (let step = 0; step < 200 && inflight > 0; step++)
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 10);
+          });
+        assert.equal(inflight, 0, 'a source request was still in flight');
         assert.equal(idle, 0, `${idle} requests arrived between cases`);
         idle = 0;
       },

@@ -172,28 +172,6 @@ before(async () => {
 afterEach(() => explorer.settled());
 after(() => explorer.close());
 
-void test('Explorer keeps the unavailable panels when the sources fail', async () => {
-  const { overview, html: unavailable } = await pageHtml('unavailable');
-  assert.match(overview, /Receipt data unavailable/);
-  assert.match(
-    overview,
-    />Current offers<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    overview,
-    />Latest operations<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Network<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.doesNotMatch(unavailable, /<table\b/);
-});
-
 void test('Explorer pages expose one focusable main target after the first skip link', async () => {
   const { overview, html: directories } = await pageHtml('empty');
   const pages = [overview, ...directories.split(/(?=<!DOCTYPE html>)/i)];
@@ -273,4 +251,26 @@ void test('Explorer shows offer and active-day rows without empty rows', async (
     css,
     /@media\s*\(forced-colors:\s*active\)\s*\{\s*\.explorer-table-edge\s*\{\s*border-right:\s*3px double CanvasText;/,
   );
+});
+
+void test('Explorer keeps the unavailable panels when the sources fail', async () => {
+  const { overview, html: unavailable } = await pageHtml('unavailable');
+  assert.match(overview, /Receipt data unavailable/);
+  assert.match(
+    overview,
+    />Current offers<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    overview,
+    />Latest operations<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    unavailable,
+    />Network<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.match(
+    unavailable,
+    />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
+  );
+  assert.doesNotMatch(unavailable, /<table\b/);
 });
