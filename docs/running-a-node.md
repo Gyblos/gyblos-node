@@ -1349,6 +1349,9 @@ requests in flight before a planned restart, logout or reboot.
   One home runs one gateway; the lock does not stop a second gateway with
   another home in front of the same buyer.
 
+For direct HTTPS on a VPS, use the
+[Caddy deployment reference](buyer-gateway-caddy.md).
+
 Use `--client-address-mode forwarded` (default) when the front sets or appends
 the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
 sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6
@@ -1571,6 +1574,3 @@ credentials is never printed.
 
 For a supervised named Cloudflare tunnel, follow the
 [buyer tunnel runbook](buyer-tunnel.md).
-
-For direct HTTPS on a VPS, use the
-[Caddy deployment reference](buyer-gateway-caddy.md).
