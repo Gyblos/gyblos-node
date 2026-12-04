@@ -44,6 +44,13 @@ indeterminate. Disable the published route and confirm the connector has exited
 before reusing the port. Rotate affected delegated keys if another listener
 received traffic.
 
+If the foreground CLI reports a connector cleanup failure during a planned
+stop, a separate `tunnel stop` or `tunnel status` invocation can still report
+that the tunnel stopped because the supervisor removed its state. Treat
+connector exit as unconfirmed. Disable the published route, confirm the
+connector exited on the host and check the Cloudflare dashboard before reusing
+the port. If another listener received requests, rotate the affected keys.
+
 On macOS and Linux, if the connector's guardian exits abruptly while the CLI is
 running, the CLI terminates the isolated connector process group. On Windows the
 CLI attempts to identify and terminate the matching child, but cannot guarantee
