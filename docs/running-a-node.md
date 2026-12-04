@@ -650,6 +650,20 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
+`sh install.sh --network mainnet` installs the mainnet pilot seller instead
+(approved sellers only, at most 1 USDC per payment channel, and no independent
+security audit; see [Network](configuration.md#network)). It refuses to reuse or
+convert an existing seller home, so point `GYBLOS_DIR` (Docker) or `GYBLOS_HOME`
+(packaged seller) at an empty folder: it writes `network = "mainnet"` into
+`config.toml` and creates fresh seller keys with the mainnet USDC mint
+(`MAINNET_USDC` in `packages/config/src/network.ts`) before any key exists, and
+states that a dependable mainnet RPC is required — set `GYBLOS_RPC_URL` for the
+run (in `seller.env` with Docker, in the environment with the packaged seller),
+or `gyblos seller rpc set` on the installed seller. Registration, funding and
+every signing step stay interactive and explicit, with real SOL instead of the
+devnet faucet. `update` keeps the network of the install it updates. Without the
+flag, the install is devnet, unchanged.
+
 With Docker, it:
 
 - writes `compose.yaml` (this repository's, with the published image),
