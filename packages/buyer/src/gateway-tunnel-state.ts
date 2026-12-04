@@ -85,7 +85,7 @@ async function snapshot(layout: TunnelLayout, observed = false) {
     process.kill(value.pid, 0);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ESRCH')
-      return undefined;
+      throw new Error(TUNNEL_CODES.STATE);
     throw error;
   }
   if (Math.abs(Date.now() - value.updatedAt) > TUNNEL.maxSilenceMs)

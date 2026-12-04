@@ -108,3 +108,37 @@ void test('a fresh but frozen snapshot naming a live unrelated PID cannot prove 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /TUNNEL_STATE_UNAVAILABLE/);
 });
+
+void test('a dead supervisor snapshot cannot mask a newly acquired tunnel lock', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-restart-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { acquireProcessLock, ensurePrivateDirectory, writePrivateFile } =
+    await import('@gyblos/runtime/private-file');
+  const { stopTunnel } = await import('@gyblos/buyer/gateway-tunnel-state');
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
+  await ensurePrivateDirectory(layout.root);
+  const dead = spawnSync(process.execPath, ['-e', '']);
+  assert.equal(dead.status, 0);
+  await writePrivateFile(
+    layout.state,
+    JSON.stringify({
+      instance: '01234567-1234-1234-1234-0123456789ab',
+      pid: dead.pid,
+      updatedAt: Date.now(),
+      startedAt: Date.now(),
+      publicUrl: 'https://gateway.example.invalid',
+      port: 4100,
+      upstreamPort: 4101,
+      ready: true,
+      draining: false,
+    }),
+    4096,
+  );
+  const lock = await acquireProcessLock(layout.lock);
+  try {
+    await assert.rejects(stopTunnel(layout), /TUNNEL_STATE_UNAVAILABLE/);
+  } finally {
+    await lock.release();
+  }
+});
