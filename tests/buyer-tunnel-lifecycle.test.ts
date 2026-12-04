@@ -366,5 +366,15 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
     ),
     /TUNNEL_CONNECTOR_EXITED/,
   );
+  const unresolved = await readFile(layout.state, 'utf8');
+  const { spawnSync } = await import('node:child_process');
+  const retry = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), entry, 'buyer', 'tunnel', 'start', '--public-url', 'https://retry.invalid'], {
+    env: { ...process.env, ...environment, GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: '!' },
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  assert.equal(retry.status, 1);
+  assert.match(retry.stderr, /TUNNEL_TOKEN_UNAVAILABLE/);
+  assert.equal(await readFile(layout.state, 'utf8'), unresolved);
   await assert.rejects(readTunnelState(layout), /TUNNEL_STATE_UNAVAILABLE/);
 });
