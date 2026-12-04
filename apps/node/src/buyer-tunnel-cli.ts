@@ -21,6 +21,7 @@ import {
 } from '@gyblos/buyer/gateway-tunnel-state';
 import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
 
+import { foregroundNotice } from './buyer-tunnel-output';
 import { launchConnector } from './buyer-tunnel-worker';
 
 const HELP = `Usage: gyblos buyer tunnel start --public-url https://<hostname> [--port <port>] [--upstream-port <port>]
@@ -100,8 +101,8 @@ export async function main(args: readonly string[]) {
         },
         {
           environment: process.env,
-          out,
-          err,
+          out: foregroundNotice(process.stdout.fd),
+          err: foregroundNotice(process.stderr.fd),
         },
         launchConnector,
       );

@@ -241,11 +241,11 @@ void test(
     const { constants } = await import('node:fs');
     const { open } = await import('node:fs/promises');
     const { once } = await import('node:events');
-    const { setTimeout: delay } = await import('node:timers/promises');
+
     const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-pipe-'));
     t.after(() => rm(home, { recursive: true, force: true }));
     const entry = fileURLToPath(
-      new URL('../apps/node/src/bin.ts', import.meta.url),
+      new URL('./support/buyer-tunnel-worker.ts', import.meta.url),
     );
     for (const error of [false, true]) {
       const path = join(home, error ? 'stderr' : 'stdout');
@@ -279,8 +279,7 @@ void test(
             '--import',
             'tsx',
             entry,
-            'buyer',
-            'tunnel',
+            'reply',
             ...(error ? ['--unknown'] : ['status', '--json']),
           ],
           {
@@ -289,11 +288,15 @@ void test(
               'ignore',
               error ? 'ignore' : writer.fd,
               error ? writer.fd : 'ignore',
+              'ipc',
             ],
           },
         );
         const exited = once(child, 'exit');
-        await delay(1000);
+        assert.deepEqual(await once(child, 'message'), [
+          'attempted',
+          undefined,
+        ]);
         while (filled)
           filled -= (
             await reader.read(buffer, 0, Math.min(filled, buffer.length))

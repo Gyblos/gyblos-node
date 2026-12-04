@@ -11,6 +11,12 @@ import { isMain } from '@gyblos/runtime/process';
 
 async function main() {
   const [action, home, rawPort] = process.argv.slice(2);
+  if (action === 'reply') {
+    const { run } = await import('@gyblos/node-app/buyer-entry');
+    await run(['tunnel', ...process.argv.slice(3)]);
+    process.send?.('attempted');
+    return;
+  }
   if (action === 'stub' && home && rawPort) {
     const started = performance.now();
     const server = createServer((_req, res) => {

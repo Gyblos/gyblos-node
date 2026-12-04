@@ -268,3 +268,71 @@ void test('tunnel status reports the starting supervisor while the gateway verif
     assert.match(String(await result), /GATEWAY_UPSTREAM_UNVERIFIED/);
   }
 });
+
+void test(
+  'pending foreground notices remain bounded while the supervisor heartbeats and stops',
+  { timeout: 15000 },
+  async (t) => {
+    const { foregroundNotice } =
+      await import('@gyblos/node-app/buyer-tunnel-output');
+    const home = await mkdtemp(
+      join(await realpath(tmpdir()), 'gyblos-tunnel-stalled-'),
+    );
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const buyer = await syntheticBuyer();
+    t.after(() => buyer.close());
+    const started = gatewayLatch<(ready: boolean) => void>();
+    const exited = gatewayLatch<TunnelCode>();
+    const callbacks: Array<() => void> = [];
+    const stalled = (_fd: number, _text: string, done: () => void) => {
+      callbacks.push(done);
+    };
+    const out = foregroundNotice(1, stalled);
+    const err = foregroundNotice(2, stalled);
+    const environment = {
+      GYBLOS_HOME: home,
+      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary,
+    };
+    let stopped = false;
+    const supervisor = superviseTunnel(
+      {
+        port: 0,
+        upstreamPort: buyer.port,
+        publicUrl: 'https://gateway.example.invalid',
+      },
+      { environment, out, err },
+      (_token, _env, ready) => {
+        started.resolve(ready);
+        return {
+          exited: exited.promise,
+          async stop() {
+            stopped = true;
+            exited.resolve(TUNNEL_CODES.EXIT);
+          },
+        };
+      },
+    );
+    try {
+      const ready = await Promise.race([
+        started.promise,
+        supervisor.then(() => {
+          throw new Error('unexpected supervisor exit');
+        }),
+      ]);
+      for (let i = 0; i < 16; i++) {
+        ready(false);
+        ready(true);
+      }
+      const state = await readTunnelState(buyerTunnelLayout(environment));
+      assert.equal(state?.ready, true);
+      assert.equal(callbacks.length, 2);
+      await command(home, ['stop']);
+      await supervisor;
+      assert.equal(stopped, true);
+    } finally {
+      exited.resolve(TUNNEL_CODES.EXIT);
+      for (const done of callbacks) done();
+      await supervisor.catch(() => {});
+    }
+  },
+);

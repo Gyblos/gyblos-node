@@ -51,6 +51,11 @@ unconfirmed. Disable the published route, confirm the connector exited on the
 host and check the Cloudflare dashboard before reusing the port. If another
 listener received requests, rotate the affected keys.
 
+Foreground notices are best effort. A blocked output consumer can miss a notice.
+Use a second terminal for `tunnel status` or `tunnel stop`. Heartbeat and normal
+stop were verified with a synthetic stalled sink on macOS. Native Windows
+slow-reader behavior is **UNVERIFIED**.
+
 On macOS and Linux, if the connector's guardian exits abruptly while the CLI is
 running, the CLI terminates the isolated connector process group. On Windows the
 CLI attempts to identify and terminate the matching child, but cannot guarantee
