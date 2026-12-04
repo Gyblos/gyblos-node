@@ -36,12 +36,12 @@ each shard starts its heaviest file first. After scheduling the measured files,
 new paths use the middle observed weight for their suite; a product file without
 a weight falls back to that middle weight silently. Deleted paths drop out
 automatically. The weights in `tooling/ci-shard-durations.json` are per-file
-wall times in nanoseconds on a 4 vCPU machine of the CI runner class: one
-whole-process run per file at concurrency 1, measured at millisecond resolution,
-and the median where a file was repeated. A file that cannot pass at concurrency
-1 records the lifetime observed in a green shard run. Refresh them from file
-lifetimes including startup, since individual test cases can overlap. Every lab
-test file needs a weight: `pnpm tooling:test` fails when one is missing.
+wall times in nanoseconds from comparable green 4 vCPU Linux runs. Refresh one
+from the file's whole-process lifetime including startup, since individual test
+cases can overlap, at concurrency 1 and millisecond resolution, with the median
+where a file is repeated; a file that cannot pass at concurrency 1 records the
+lifetime observed in a green shard run. Every lab test file needs a weight:
+`pnpm tooling:test` fails when one is missing.
 
 ## Layout
 
