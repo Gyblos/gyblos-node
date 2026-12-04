@@ -95,36 +95,47 @@ export function exampleKeys(kind: string | null) {
 
 export const CREW_KEY_META: Record<
   string,
-  { holderType: string; requests: number; lastUseMinutesAgo: number }
+  {
+    holderType: string;
+    requests: number;
+    lastUseMinutesAgo: number;
+    secret: string;
+  }
 > = {
   '00000000-0000-4000-8000-000000000002': {
     holderType: 'person',
     requests: 41,
     lastUseMinutesAgo: 130,
+    secret: 'gyb_ana9f2k7xmpl4nq8wzd3h5vm2c',
   },
   '00000000-0000-4000-8000-000000000003': {
     holderType: 'person',
     requests: 12,
     lastUseMinutesAgo: 26,
+    secret: 'gyb_rafa4t8bxmpl7qn2wj9kd6hz1y',
   },
   '00000000-0000-4000-8000-000000000005': {
     holderType: 'team',
     requests: 87,
     lastUseMinutesAgo: 312,
+    secret: 'gyb_team6w3exmpl8rt5nc4vq9mb2s',
   },
   '00000000-0000-4000-8000-000000000006': {
     holderType: 'agents',
     requests: 203,
     lastUseMinutesAgo: 4,
+    secret: 'gyb_agnt2h7jxmpl3kw6fq8zd4vn9p',
   },
   '00000000-0000-4000-8000-000000000007': {
     holderType: 'backend',
     requests: 18,
     lastUseMinutesAgo: 1500,
+    secret: 'gyb_back5n9qxmpl2wt7rj4kh8cy6x',
   },
   '00000000-0000-4000-8000-000000000004': {
     holderType: 'person',
     requests: 63,
     lastUseMinutesAgo: 20160,
+    secret: 'gyb_old8m3zxmpl6vn4qb2wj9tk5',
   },
 };

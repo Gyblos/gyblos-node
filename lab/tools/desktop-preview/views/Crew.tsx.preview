@@ -1,4 +1,4 @@
-import { Plus, ShareNetwork } from '@phosphor-icons/react';
+import { Check, Copy, Plus, ShareNetwork } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
@@ -500,6 +500,28 @@ type HolderKey = {
 function withMeta(item: { id: string }): Partial<HolderKey> {
   return CREW_KEY_META[item.id] ?? {};
 }
+function maskSecret(secret: string | undefined) {
+  if (!secret) return 'gyb_\u2026';
+  return secret.slice(0, 8) + '\u2026' + secret.slice(-4);
+}
+function MaskedCopy({ secret }: { secret: string | undefined }) {
+  const [copied, setCopied] = useState(false);
+  if (!secret) return null;
+  return (
+    <button
+      type="button"
+      className="preview-key-copy"
+      aria-label="Copy API key"
+      onClick={() => {
+        void navigator.clipboard.writeText(secret);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      }}
+    >
+      {copied ? <Check size={12} weight="bold" /> : <Copy size={12} />}
+    </button>
+  );
+}
 function CrewKeys() {
   const { state } = useUsdcApiKeys();
   const scope = state.snapshot?.scope;
@@ -527,13 +549,17 @@ function CrewKeys() {
                   regionLabel={group.label + ' keys'}
                   resetKey={'crew-keys-' + group.type}
                   caption={'Keys held by ' + group.label.toLowerCase()}
-                  headings={['Key', 'State', 'Used / limit', 'Last use']}
+                  headings={['Key', 'State', 'Spending limit', 'Last use']}
                 >
                   {rows.map((item) => (
                     <TableRow role="row" key={item.id}>
                       <DataCell label="Key">
                         <div className="preview-table-identity">
                           <strong>{item.name}</strong>
+                          <span className="preview-key-masked">
+                            <code>{maskSecret(withMeta(item).secret)}</code>
+                            <MaskedCopy secret={withMeta(item).secret} />
+                          </span>
                         </div>
                       </DataCell>
                       <DataCell label="State">
@@ -545,10 +571,13 @@ function CrewKeys() {
                           </Tag>
                         )}
                       </DataCell>
-                      <DataCell label="Used / limit">
-                        {amount(item.spentAtomic, scope).split(' ')[0]}
-                        {' / '}
-                        {amount(item.limitAtomic, scope)}
+                      <DataCell label="Spending limit">
+                        <div className="preview-table-identity">
+                          <strong>{amount(item.limitAtomic, scope)}</strong>
+                          <small className="preview-key-used">
+                            {amount(item.spentAtomic, scope).split(' ')[0]} used
+                          </small>
+                        </div>
                       </DataCell>
                       <DataCell label="Last use">
                         {typeof withMeta(item).lastUseMinutesAgo === 'number'

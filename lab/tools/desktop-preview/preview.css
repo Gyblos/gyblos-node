@@ -697,6 +697,55 @@ html
   .preview-rail-icon {
   color: var(--ink);
 }
+.desktop-frame .preview-crew-group table {
+  table-layout: fixed;
+  width: 100%;
+}
+.desktop-frame .preview-crew-group table :is(th, td):nth-child(1) {
+  width: 34%;
+}
+.desktop-frame .preview-crew-group table :is(th, td):nth-child(2) {
+  width: 16%;
+}
+.desktop-frame .preview-crew-group table :is(th, td):nth-child(3) {
+  width: 28%;
+}
+.desktop-frame .preview-crew-group table :is(th, td):nth-child(4) {
+  width: 22%;
+}
+.desktop-frame .preview-key-masked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.desktop-frame .preview-key-masked code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+html .app.desktop-frame .preview-key-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+html .app.desktop-frame .preview-key-copy:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.desktop-frame .preview-key-used {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .desktop-frame .preview-crew-group {
   display: grid;
   gap: var(--space-2);
