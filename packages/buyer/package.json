@@ -60,7 +60,9 @@
     "./gateway-tunnel-connector": "./src/gateway-tunnel-connector.ts",
     "./gateway-tunnel-artifact": "./src/gateway-tunnel-artifact.ts",
     "./gateway-tunnel-constants": "./src/gateway-tunnel-constants.ts",
-    "./gateway-tunnel-state": "./src/gateway-tunnel-state.ts"
+    "./gateway-tunnel-state": "./src/gateway-tunnel-state.ts",
+    "./gateway-tunnel-launcher": "./src/gateway-tunnel-launcher.ts",
+    "./gateway-tunnel-sidecar": "./src/gateway-tunnel-sidecar.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

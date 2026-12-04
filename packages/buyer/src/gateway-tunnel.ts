@@ -43,7 +43,7 @@ interface Options {
   upstreamPort: number;
 }
 
-async function credential(
+export async function tunnelCredential(
   layout: TunnelLayout,
   environment: NodeJS.ProcessEnv,
 ) {
@@ -133,7 +133,7 @@ function monitor(
   };
 }
 
-function tunnelDiagnostics(environment: NodeJS.ProcessEnv) {
+export function tunnelDiagnostics(environment: NodeJS.ProcessEnv) {
   const log = createDiagnosticLog(buyerGatewayLayout(environment).diagnostics);
   const diagnostic = createDiagnostics({
     component: 'buyer-tunnel',
@@ -173,7 +173,7 @@ export async function superviseTunnel(
   });
   let primaryFailure = false;
   try {
-    const token = await credential(layout, io.environment);
+    const token = await tunnelCredential(layout, io.environment);
     if (lifecycle.state.draining) return;
     gateway = await startBuyerGateway({
       environment: io.environment,

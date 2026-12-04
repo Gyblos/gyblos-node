@@ -4,6 +4,8 @@ import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { runGatewaySidecar } from '@gyblos/buyer/gateway-sidecar';
+import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
+import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
 import {
@@ -16,11 +18,16 @@ import {
   BUYER_SIDECAR,
   buyerAtomic,
   GATEWAY_SIDECAR,
+  GATEWAY_TUNNEL_SIDECAR,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export async function startBuyerWorker() {
+  if (process.argv[2] === GATEWAY_TUNNEL_SIDECAR.CONNECTOR_MODE) {
+    process.exitCode = await connectorWorker();
+    return;
+  }
   const port = process.parentPort;
   if (!port) {
     process.exitCode = 1;
@@ -49,6 +56,15 @@ export async function startBuyerWorker() {
   }
   if (process.argv[2] === GATEWAY_SIDECAR.MODE) {
     await runGatewaySidecar(port, process.env, (code) => process.exit(code));
+    return;
+  }
+  if (process.argv[2] === GATEWAY_TUNNEL_SIDECAR.MODE) {
+    await runTunnelGatewaySidecar(
+      port,
+      process.env,
+      process.argv[3] ?? '',
+      (code) => process.exit(code),
+    );
     return;
   }
   const payer = memoryBuyerPayer(process.env);

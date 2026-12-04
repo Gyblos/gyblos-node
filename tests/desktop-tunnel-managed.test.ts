@@ -2,21 +2,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
+import { GATEWAY_STATES } from '@gyblos/desktop/gateway-managed';
+import { createRemoteAccessHandler } from '@gyblos/desktop/remote-access-handlers';
+import {
+  tunnelWorkerArguments,
+  tunnelWorkerEnvironment,
+} from '@gyblos/desktop/remote-access-launch';
 import {
   REMOTE_ACCESS_ACTION,
   REMOTE_ACCESS_STATE,
 } from '@gyblos/desktop/remote-access-model';
-import { createRemoteAccessHandler } from '@gyblos/desktop/remote-access-handlers';
 import {
-  type TunnelStartInput,
   ManagedTunnel,
+  type TunnelStartInput,
 } from '@gyblos/desktop/tunnel-managed';
-import { GATEWAY_STATES } from '@gyblos/desktop/gateway-managed';
 
 class ManagedDouble {
   starts: TunnelStartInput[] = [];
   stops = 0;
-  state = GATEWAY_STATES.STOPPED;
+  state: string = GATEWAY_STATES.STOPPED;
   failWith: Error | undefined;
   async start(_home: string, input?: TunnelStartInput) {
     if (!input) throw new Error('missing input');
@@ -63,7 +67,7 @@ void test('status never starts the tunnel and enable reaches online with validat
   assert.equal(status.url, 'https://gateway.example.com');
   assert.equal(status.ready, true);
   assert.deepEqual(managed.starts, [
-    { publicUrl: 'https://gateway.example.com', token: undefined },
+    { publicUrl: 'https://gateway.example.com' },
   ]);
   assert.deepEqual(store.writes, ['https://gateway.example.com']);
 });
@@ -77,7 +81,10 @@ void test('a saved public URL enables sharing and a token is passed only as life
   assert.deepEqual(managed.starts, [
     { publicUrl: 'https://saved.example.com', token: 'synthetic-token-canary' },
   ]);
-  assert.equal(JSON.stringify(status).includes('synthetic-token-canary'), false);
+  assert.equal(
+    JSON.stringify(status).includes('synthetic-token-canary'),
+    false,
+  );
   assert.deepEqual(store.writes, []);
 });
 void test('connector acquisition failure maps to binary-missing and retry is manual', async () => {
@@ -117,6 +124,30 @@ void test('disable waits for the supervised stop and exposes draining only durin
   assert.equal(stopped.state, REMOTE_ACCESS_STATE.OFF);
   assert.equal(stopped.url, null);
   assert.equal(stopped.draining, false);
+});
+
+void test('the worker launch keeps the connector token out of argv and inside the private environment', () => {
+  const input = {
+    publicUrl: 'https://gateway.example.com',
+    token: 'synthetic-token-canary',
+  };
+  const args = tunnelWorkerArguments(input);
+  const environment = tunnelWorkerEnvironment('/synthetic-home', input, {
+    PATH: '/synthetic-bin',
+    HOME: '/synthetic-user',
+    GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'outer-token-canary',
+  });
+  assert.equal(args.includes('synthetic-token-canary'), false);
+  assert.equal(JSON.stringify(args).includes('synthetic-token-canary'), false);
+  assert.equal(
+    environment.GYBLOS_CLOUDFLARE_TUNNEL_TOKEN,
+    'synthetic-token-canary',
+  );
+  assert.equal(environment.GYBLOS_HOME, '/synthetic-home');
+  assert.equal(
+    Object.values(environment).includes('outer-token-canary'),
+    false,
+  );
 });
 void test('the IPC handler checks the sender, accepts exactly one request and copies only the online URL', async () => {
   const tunnel = new ManagedTunnel(

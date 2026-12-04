@@ -25,11 +25,20 @@ export interface GatewayConnection {
   url: string;
   port: number;
 }
+export class GatewayManagedError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'GatewayManagedError';
+  }
+}
 interface Running {
   exit: Promise<void>;
   stop(): void;
 }
-const ERROR_CODE = /^GATEWAY_[A-Z0-9_]{1,48}$/;
+const ERROR_CODE = /^(?:GATEWAY|TUNNEL)_[A-Z0-9_]{1,48}$/;
 function handshake(message: unknown) {
   if (!message || typeof message !== 'object')
     return { kind: 'invalid' as const };
@@ -54,6 +63,16 @@ function handshake(message: unknown) {
     kind: 'ready' as const,
     connection: { url: value.url, port: value.port },
   };
+}
+function handshakeFailure(
+  outcome: { kind: 'error'; code: string } | { kind: 'invalid' },
+) {
+  return outcome.kind === 'error'
+    ? new GatewayManagedError(
+        `Local gateway could not start: ${outcome.code}`,
+        outcome.code,
+      )
+    : new Error('Local gateway could not start');
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -116,8 +135,7 @@ function supervise(
       readiness.resolve(outcome.connection);
       return;
     }
-    const suffix = outcome.kind === 'error' ? `: ${outcome.code}` : '';
-    fail(new Error(`Local gateway could not start${suffix}`));
+    fail(handshakeFailure(outcome));
   });
   worker.on('exit', (exitCode) => {
     const code = typeof exitCode === 'number' ? exitCode : null;
@@ -143,13 +161,13 @@ function supervise(
     },
   };
 }
-export class ManagedGateway {
+export class ManagedGateway<StartInput = undefined> {
   private running: Running | null = null;
   private closed = false;
   private requested = false;
   private state: GatewayState = GATEWAY_STATES.STOPPED;
   constructor(
-    private readonly fork: (home: string) => GatewayWorker,
+    private readonly fork: (home: string, input?: StartInput) => GatewayWorker,
     private readonly onExit: () => void,
     private readonly startMs: number = GATEWAY_MANAGED.START_MS,
     private readonly stopMs: number = GATEWAY_MANAGED.STOP_MS,
@@ -157,13 +175,13 @@ export class ManagedGateway {
   status(): { state: GatewayState } {
     return { state: this.state };
   }
-  async start(home: string) {
+  async start(home: string, input?: StartInput) {
     if (this.closed || this.running)
       throw new Error('A gateway is already running');
     this.state = GATEWAY_STATES.STARTING;
     let worker: GatewayWorker;
     try {
-      worker = this.fork(home);
+      worker = this.fork(home, input);
     } catch (error) {
       this.state = GATEWAY_STATES.FAILED;
       throw error;

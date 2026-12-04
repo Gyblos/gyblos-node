@@ -35,6 +35,30 @@ path serves.
    stops. Stopping the tunnel preserves the buyer, delegated keys and saved
    connector token.
 
+## Desktop supervision
+
+The desktop app uses the same pinned artifact acquisition, private token file,
+readiness evidence, connector guardian and drain ordering. It does not implement
+tunnel routing itself: the buyer-owned desktop utility executable starts the
+loopback gateway, then launches the connector worker with the connector token in
+its environment. The token never appears in process arguments, replies, status
+or diagnostics. Cloudflared output is not copied into diagnostics.
+
+The desktop remote-access IPC boundary accepts only `status`, `enable`,
+`disable`, `retry` and `copy-url`. `enable` and `retry` may carry a bounded
+connector token and a bare HTTPS public origin; the other actions carry no setup
+fields. Renderer-visible state is one of `off`, `starting`, `online`, `error` or
+`binary-missing`; opening the surface or polling status never starts the tunnel.
+There is no automatic restart. A failed start stays visible until the owner
+retries. Copying the URL is an explicit host action.
+
+The utility process owns shutdown ordering. On disable or application quit it
+drains the gateway before stopping the connector guardian, then closes the
+gateway. The tunnel is not always-on: it ends when the app, the utility process
+or the machine session ends. macOS behavior is covered by synthetic tests;
+native Windows cleanup and real Cloudflare reachability remain operator
+verification steps.
+
 Use the normal stop command or interrupt the foreground CLI to drain the
 gateway. If the CLI is forcibly killed (`kill -9` or an out-of-memory kill), the
 OS releases the gateway port before the guardian finishes terminating

@@ -92,7 +92,12 @@
     "./payer-sync": "./src/payer-sync.ts",
     "./update-check": "./src/update-check.ts",
     "./update-session": "./src/update-session.ts",
-    "./gateway-managed": "./src/gateway-managed.ts"
+    "./gateway-managed": "./src/gateway-managed.ts",
+    "./remote-access-model": "./src/remote-access-model.ts",
+    "./remote-access-handlers": "./src/remote-access-handlers.ts",
+    "./remote-access-storage": "./src/remote-access-storage.ts",
+    "./tunnel-managed": "./src/tunnel-managed.ts",
+    "./remote-access-launch": "./src/remote-access-launch.ts"
   },
   "scripts": {
     "build": "tsx scripts/build.ts",

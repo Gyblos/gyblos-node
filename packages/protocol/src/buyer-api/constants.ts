@@ -56,6 +56,13 @@ export const GATEWAY_SIDECAR = {
   MAX_PORT: 65_535,
 } as const;
 
+export const GATEWAY_TUNNEL_SIDECAR = {
+  MODE: 'gateway-tunnel',
+  CONNECTOR_MODE: 'gateway-tunnel-connector',
+  TOKEN_ENVIRONMENT: 'GYBLOS_CLOUDFLARE_TUNNEL_TOKEN',
+  ACQUISITION_ERROR: 'TUNNEL_ACQUISITION_FAILED',
+} as const;
+
 export function isBuyerSessionConfigFailure(
   kind: unknown,
 ): kind is
