@@ -323,7 +323,7 @@ finishes, and `usage` counts everything it generated.
 
 If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.
 
-On a paid request, a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT` with `gyblos_never_sent: true` unless the payment journal recorded a dispatch for that request; only then is the error `gyblos_never_sent: false` with `x-should-retry: false`.
+On a paid request, a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`. Its `gyblos_never_sent` is true only when the request is proven not to have been dispatched to a seller; a dispatched or unknown request gets `gyblos_never_sent: false` with `x-should-retry: false`, so SDKs do not resend a prompt that may already have been paid for.
 
 The table gives the HTTP status before the response headers are sent. For a key review, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries while the ledger requires review. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
 

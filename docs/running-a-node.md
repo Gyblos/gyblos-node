@@ -1104,8 +1104,9 @@ details matter when you change or debug the endpoint:
   retry), 503 when no seller could take the request, 504 when the deadline
   expires. Expiry in the local queue sets `gyblos_never_sent: true` and is safe
   to retry. On a paid request the deadline expiry answers 504
-  `PAID_EXECUTION_TIMEOUT`, and `gyblos_never_sent` is true unless the payment
-  journal recorded a dispatch for that request. An unexpected failure
+  `PAID_EXECUTION_TIMEOUT`, and `gyblos_never_sent` is true only when the
+  request is proven not to have been dispatched to a seller; a dispatched or
+  unknown request gets `gyblos_never_sent: false`. An unexpected failure
   returns 500. Whenever the prompt may already have reached a seller, or the
   request is the caller's fault, the error carries `x-should-retry: false`.
   Clients that retry 5xx on their own must check it: a retry would resend the

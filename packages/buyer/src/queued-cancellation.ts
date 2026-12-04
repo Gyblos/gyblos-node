@@ -6,6 +6,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { buyerApiKeyExecutors } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
+import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
 import type { executionSlots } from './session-serial';
 
@@ -65,6 +66,7 @@ export function scheduledExecutors(
 ) {
   let entered = false;
   let queued = false;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
     queued = true;
     return schedule(signal, () => {
@@ -74,6 +76,7 @@ export function scheduledExecutors(
     });
   };
   return {
+    dispatch,
     entered: () => entered,
     queued: () => queued,
     execute: (input, signal, delta, model) =>
@@ -82,5 +85,9 @@ export function scheduledExecutors(
       stream &&
       ((input, signal, delta, model) =>
         enter(signal, () => stream(input, signal, delta, model))),
-  } satisfies Executors & { queued(): boolean; entered(): boolean };
+  } satisfies Executors & {
+    dispatch: ChatRequestDispatch;
+    queued(): boolean;
+    entered(): boolean;
+  };
 }

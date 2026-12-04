@@ -617,7 +617,7 @@
   "packages/buyer/src/selection-config.ts": 14,
   "packages/buyer/src/selection-quotes.ts": 29,
   "packages/buyer/src/selection-runtime.ts": 2,
-  "packages/buyer/src/selection-snapshots.ts": 20,
+  "packages/buyer/src/selection-snapshots.ts": 18,
   "packages/buyer/src/selection-stats.ts": 9,
   "packages/buyer/src/selection.ts": 15,
   "packages/buyer/src/seller-failures.ts": 11,

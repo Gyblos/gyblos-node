@@ -20,7 +20,7 @@ import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
-import type { RoutedModel } from './model-routes';
+import type { ChatRequestDispatch, RoutedModel } from './model-routes';
 import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -29,7 +29,6 @@ import {
   selectAffordableAutoQuote,
   selectConfiguredThenOpen,
 } from './quote-selection';
-import { markPaidDispatch } from './session-errors';
 import { fittingSelect, freeSessionExecution } from './session-free';
 import { makeManager, type SessionState } from './session-manager';
 import {
@@ -172,6 +171,7 @@ async function executePaidSession(
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
   progress?: () => void,
+  dispatch?: ChatRequestDispatch,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -185,10 +185,10 @@ async function executePaidSession(
     string | undefined
   >());
   state.selections.set(id, { ...winner, permission, progress });
-  let dispatched = false;
+  if (dispatch) dispatch.paid = true;
   if (sending)
     state.sending.set(id, () => {
-      dispatched = true;
+      if (dispatch) dispatch.dispatched = true;
       sending();
     });
   let result: Awaited<ReturnType<typeof manager.execute>>;
@@ -205,8 +205,6 @@ async function executePaidSession(
         ),
       ),
     );
-  } catch (error) {
-    throw markPaidDispatch(error, dispatched);
   } finally {
     state.selections.delete(id);
     state.sending.delete(id);
@@ -315,6 +313,7 @@ function routePorts({
                 progress?.();
                 model?.progress?.();
               },
+              model?.dispatch,
             );
           },
         );

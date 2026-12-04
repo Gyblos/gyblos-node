@@ -38,7 +38,13 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
   freeOnly?: boolean;
   explicitFree?: boolean;
   sellerChoice?: import('@gyblos/protocol/buyer-api').BuyerSellerChoice;
+  dispatch?: ChatRequestDispatch;
 };
+
+export interface ChatRequestDispatch {
+  paid: boolean;
+  dispatched: boolean;
+}
 
 function routeName(value: unknown): string {
   const name = controlText(value, BUYER_MODELS.nameCharacters);

@@ -27,6 +27,7 @@ import {
   type ChatPayment,
   type ChatStreamFormat,
 } from './free-sse';
+import type { ChatRequestDispatch } from './model-routes';
 import { slowSellerMessage } from './slow-seller';
 
 // How an error is answered: its code and status, whether the prompt certainly never left this
@@ -42,7 +43,10 @@ export interface ChatErrorView {
   payment?: ChatPayment;
 }
 // Answers the errors of another executor (the paid one); undefined leaves the free answer.
-export type ChatErrorClassifier = (error: unknown) => ChatErrorView | undefined;
+export type ChatErrorClassifier = (
+  error: unknown,
+  dispatch?: ChatRequestDispatch,
+) => ChatErrorView | undefined;
 // True only when the prompt certainly never left this process; anything else may have been sent.
 function neverSent(error: unknown) {
   if (error instanceof UnsentAdmissionTimeout) return true;
@@ -108,6 +112,7 @@ export function replyError(
   classify?: ChatErrorClassifier,
   api: ChatApi = defaultChatApi,
   stream?: ChatStreamFormat,
+  dispatch?: ChatRequestDispatch,
 ) {
   if (response.destroyed || response.writableEnded) return;
   // A body cut off mid-stream leaves unread bytes, so the connection cannot be reused.
@@ -116,7 +121,7 @@ export function replyError(
     error.code === FREE_BUYER_CODES.TOO_LARGE
   )
     response.shouldKeepAlive = false;
-  const view = classify?.(error) ?? freeErrorView(error);
+  const view = classify?.(error, dispatch) ?? freeErrorView(error);
   const { code, stop } = view;
   if (response.headersSent) {
     if (stream) replyFreeSseError(response, stream, code, stop, view.payment);
