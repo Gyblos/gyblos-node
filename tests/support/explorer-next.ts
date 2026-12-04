@@ -42,13 +42,10 @@ async function readSourcesForEveryRender(dir: string) {
   const render = join(dir, 'lib/discovery-render.ts');
   const logic = await readFile(render, 'utf8');
   const read = 'readIndex(last?.stored ?? null, Date.now, network)';
-  assert.match(
-    logic,
-    /readIndex\(last\?\.stored \?\? null, Date\.now, network\)/,
-  );
+  assert.equal(logic.split(read).length - 1, 1);
   await writeFile(
     render,
-    logic.replace(read, 'readIndex(null, Date.now, network)'),
+    logic.replaceAll(read, 'readIndex(null, Date.now, network)'),
   );
 }
 
