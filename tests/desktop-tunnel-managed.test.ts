@@ -377,3 +377,23 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.COPY_URL }]);
   assert.deepEqual(copied, ['https://gateway.example.com']);
 });
+void test('a failed origin write stops the replacement it already launched', async () => {
+  const managed = new ManagedDouble();
+  const store = {
+    writes: [] as string[],
+    async read() {
+      return undefined;
+    },
+    async write() {
+      throw new Error('synthetic storage failure');
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const failed = await tunnel.enable({
+    publicUrl: 'https://replacement.example.com',
+    token: 'replacement-token-canary',
+  });
+  assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  assert.equal(managed.starts.length, 1);
+  assert.equal(managed.stops, 1);
+});

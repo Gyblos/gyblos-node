@@ -94,11 +94,12 @@ export class ManagedTunnel {
     this.connectorReady = false;
     this.draining = false;
     this.starting = true;
+    let opening: Promise<unknown> | undefined;
     try {
       const publicUrl = input.publicUrl ?? (await this.store.read());
       if (!publicUrl) throw new Error('Missing remote access configuration');
       if (!current()) return this.status();
-      const opening = this.gateway.start(this.home, {
+      opening = this.gateway.start(this.home, {
         publicUrl,
         ...(input.token !== undefined ? { token: input.token } : {}),
       });
@@ -114,6 +115,7 @@ export class ManagedTunnel {
       this.state = REMOTE_ACCESS_STATE.ONLINE;
     } catch (error) {
       if (!current()) return this.status();
+      if (opening) await this.gateway.stop().catch(() => {});
       this.url = null;
       this.connectorReady = false;
       this.state =
