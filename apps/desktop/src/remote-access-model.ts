@@ -5,6 +5,7 @@ export const REMOTE_ACCESS = {
   CHANNEL: 'desktop:remote-access',
   MAX_PUBLIC_URL: 2048,
   MAX_TOKEN: GATEWAY_TUNNEL_SIDECAR.MAX_TOKEN,
+  MAX_HOST_LABEL: 63,
   START_MS: 180_000,
 } as const;
 export const REMOTE_ACCESS_STATE = {
@@ -67,7 +68,8 @@ export function parseRemotePublicUrl(raw: unknown) {
         .split('.')
         .every(
           (label) =>
-            /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label) && label.length <= 63,
+            /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label) &&
+            label.length <= REMOTE_ACCESS.MAX_HOST_LABEL,
         )
     )
       return raw;
