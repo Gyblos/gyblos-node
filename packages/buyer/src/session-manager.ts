@@ -45,6 +45,7 @@ import { verifyBuyerIdentity } from './identity';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
+import { journalDispatched } from './session-journal';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
@@ -361,6 +362,8 @@ export function makeManager(
         })
       : createBuyerSessionManager(common);
   if ('ownsRequest' in manager) state.activeRequest = manager.ownsRequest;
+  const dispatched = (requestId: string) =>
+    journalDispatched(policy.totalDepositAtomic !== undefined, requestId);
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,
@@ -370,6 +373,7 @@ export function makeManager(
   );
   return {
     ...manager,
+    dispatched,
     checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
     pinned: pinnedConfirmation(context, options, state),

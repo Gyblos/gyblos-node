@@ -621,7 +621,7 @@
   "packages/buyer/src/selection-stats.ts": 9,
   "packages/buyer/src/selection.ts": 15,
   "packages/buyer/src/seller-failures.ts": 11,
-  "packages/buyer/src/session-errors.ts": 5,
+  "packages/buyer/src/session-errors.ts": 4,
   "packages/buyer/src/session-manager.ts": 2,
   "packages/buyer/src/session-requirements.ts": 11,
   "packages/buyer/src/session-routing.ts": 4,

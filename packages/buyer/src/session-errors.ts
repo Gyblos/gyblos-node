@@ -30,7 +30,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 import { buyerApiKeyErrorView } from './api-key-http';
 import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
-import { AfterFreeDispatch } from './free-chat-error';
+import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
 
 const unavailable = (
@@ -45,6 +45,30 @@ const unavailable = (
   neverSent,
   stop: {},
 });
+
+const dispatchEvidence = new WeakMap<object, boolean>();
+export function markPaidDispatch(error: unknown, dispatched: boolean): unknown {
+  if (typeof error === 'object' && error !== null)
+    dispatchEvidence.set(error, dispatched);
+  return error;
+}
+export function paidDispatchRecorded(error: unknown): boolean | undefined {
+  return typeof error === 'object' && error !== null
+    ? dispatchEvidence.get(error)
+    : undefined;
+}
+const timeoutNeverSent = (error: unknown) =>
+  paidDispatchRecorded(error) !== true;
+const isPaidTimeout = (error: unknown) =>
+  (error instanceof FreeBuyerError &&
+    error.code === FREE_BUYER_CODES.TIMEOUT) ||
+  (error instanceof DOMException && error.name === 'TimeoutError');
+const isUnsentChannelError = (error: unknown) =>
+  error instanceof UnsentOpeningError ||
+  error instanceof UnsentSessionPreflightError ||
+  error instanceof UnsentSellerChoiceError ||
+  error instanceof UnsentChannelRequestError ||
+  error instanceof UnsentChannelPeerError;
 
 export function unaffordableSessionQuote(
   error: unknown,
@@ -77,6 +101,17 @@ export async function unsentSessionPreflight<T>(
 
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(error: unknown): ChatErrorView | undefined {
+  const view = paidErrorView(error);
+  if (
+    view &&
+    !(error instanceof AfterFreeDispatch) &&
+    paidDispatchRecorded(error) === false
+  )
+    return { ...view, neverSent: true };
+  return view;
+}
+
+function paidErrorView(error: unknown): ChatErrorView | undefined {
   if (error instanceof SessionContextOverflow)
     return freeErrorView(
       new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
@@ -111,14 +146,7 @@ export function classifyPaidError(error: unknown): ChatErrorView | undefined {
       detail:
         'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
-  if (
-    error instanceof UnsentOpeningError ||
-    error instanceof UnsentSessionPreflightError ||
-    error instanceof UnsentSellerChoiceError ||
-    error instanceof UnsentChannelRequestError ||
-    error instanceof UnsentChannelPeerError
-  )
-    return unavailable(error.code, true);
+  if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);
@@ -156,11 +184,7 @@ export function classifyPaidError(error: unknown): ChatErrorView | undefined {
   }
   // Payment errors come from authorizing or reading the journal, before anything is sent.
   if (error instanceof PaymentError) return unavailable(error.code, true);
-  // The paid request's own deadline; an open may have been sent by then.
-  if (error instanceof DOMException && error.name === 'TimeoutError')
-    return {
-      ...unavailable(FREE_BUYER_CODES.TIMEOUT, false),
-      status: HTTP_STATUS.gatewayTimeout,
-    };
+  if (isPaidTimeout(error))
+    return unavailable(PAID_EXECUTION_CODES.TIMEOUT, timeoutNeverSent(error));
   return undefined;
 }

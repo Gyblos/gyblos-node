@@ -41,6 +41,7 @@ export interface BatchStoredSession {
   empty?: true;
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
+  recordedRequests?: string[];
 }
 export function projectRecord(raw: unknown): BatchRecord {
   if (!raw || typeof raw !== 'object' || !('terms' in raw))
@@ -183,6 +184,9 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     terms: record.terms,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }
+      : {}),
+    ...(Object.keys(record.requests).length
+      ? { recordedRequests: Object.keys(record.requests) }
       : {}),
     snapshot: {
       channelId: record.channelId,

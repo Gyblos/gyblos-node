@@ -29,6 +29,7 @@ import {
   selectAffordableAutoQuote,
   selectConfiguredThenOpen,
 } from './quote-selection';
+import { markPaidDispatch } from './session-errors';
 import { fittingSelect, freeSessionExecution } from './session-free';
 import { makeManager, type SessionState } from './session-manager';
 import {
@@ -199,6 +200,8 @@ async function executePaidSession(
         ),
       ),
     );
+  } catch (error) {
+    throw markPaidDispatch(error, await manager.dispatched(id));
   } finally {
     state.selections.delete(id);
     state.sending.delete(id);

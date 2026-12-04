@@ -333,6 +333,8 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
 Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: true`. Puedes reintentar con seguridad.
 
+En una solicitud paga, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT` con `gyblos_never_sent: true`, salvo que el registro de pagos haya anotado el envío de esa solicitud; solo entonces el error lleva `gyblos_never_sent: false` con `x-should-retry: false`.
+
 La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
 
 Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE` y tus claves siguen activas. No se cobró nada por ella.

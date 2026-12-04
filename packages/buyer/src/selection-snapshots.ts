@@ -167,8 +167,9 @@ function connectFailed(
   pinned: boolean,
   signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return null;
   const client = clients.get(seller.nodeId);
-  if (client && !signal?.aborted && !pinned) {
+  if (client && !pinned) {
     clients.delete(seller.nodeId);
     const closing = client.close().catch(() => undefined);
     settling.push(closing);
