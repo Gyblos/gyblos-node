@@ -27,7 +27,7 @@ function profile(
     thinking,
     temperature: 0.6,
     rounds: Array.from({ length: 24 }, () =>
-      Array.from({ length: 12 }, (_, i) =>
+      Array.from({ length: 12 }, (_, i): string =>
         i < 4 && digit === 'c' ? 'fox' : modelId === target ? 'cat' : 'fox',
       ),
     ),
@@ -130,4 +130,31 @@ void test('the same weights cannot enroll as two different model IDs', async () 
     profile(sibling, 'a', 'q4_k_m'),
   ];
   await assert.rejects(run(panels, 'fox'), { code: 'INVALID_PROBE_PROFILE' });
+});
+
+void test('permuted categorical counts remain exact calibration ties at the review cutoff', async () => {
+  const genuine = profile(target, 'a', 'q4_k_m');
+  const other = profile(sibling, 'b', 'q4_k_m');
+  for (const [index, row] of genuine.rounds.entries()) {
+    row.fill('same');
+    row.fill(index >= 3 && index < 5 ? 'birch' : 'oak', 0, 3);
+  }
+  genuine.rounds[5]!.splice(0, 3, 'birch', 'birch', 'oak');
+  for (const [index, row] of other.rounds.entries()) {
+    row.fill('same');
+    row.fill(index < 5 ? 'fox' : 'unseen', 0, 3);
+  }
+  const observed = ['oak', 'birch', 'birch'];
+  const result = await screenProbes(
+    [genuine, other].map(parseProbeProfile),
+    { selection, ask: async () => observed.shift()! },
+    () => 1,
+  );
+  assert.deepEqual(result, {
+    signal: 'inconclusive',
+    queries: 3,
+    probes: [0, 1, 2],
+    genuineP: 0.1,
+    siblingP: 1,
+  });
 });

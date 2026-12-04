@@ -61,11 +61,11 @@ function conformity(
   probes: number[],
   answers: readonly (string | null)[],
 ) {
-  let score = 0;
+  let score = 1;
   for (const [position, index] of probes.entries()) {
     const answer = answers[position];
     if (!answer) return -Infinity;
-    score += Math.log1p(counts[index]?.get(answer) ?? 0);
+    score *= 1 + (counts[index]?.get(answer) ?? 0);
   }
   return score;
 }

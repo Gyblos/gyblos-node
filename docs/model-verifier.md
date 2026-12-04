@@ -390,17 +390,18 @@ largest divergence between genuine target deployments. Missing selection samples
 disqualify a question. Ties use the published pool order. Changing the claimed
 model or the sibling panel can change which questions qualify.
 
-Up to 64 other rounds per deployment calibrate the sum of log-smoothed answer
-counts over the selected questions. The screen requires at least 19 complete
-calibration rounds per deployment across all selected questions. It excludes
-incomplete rounds. For n complete rounds, the lower-tail rank counts ties and
-includes the observed run. Its minimum is 1/(n + 1), or 1/65 with 64 complete
-rounds. Each side retains the largest p-value among its deployments. At the 0.05
-cutoff, `compatible` means only the target side remains plausible, `review`
-means only the sibling side remains plausible, and `inconclusive` covers every
-other outcome. The p-values describe compatibility with the sampled deployments
-under exchangeability of complete calibration and audit rounds. They do not
-estimate model-identity probabilities or a network-wide false-alarm rate.
+Up to 64 other rounds per deployment calibrate the product of the observed
+answer counts plus one per selected question. The integer product preserves ties
+between equally likely answer sequences. The screen requires at least 19
+complete calibration rounds per deployment across all selected questions. It
+excludes incomplete rounds. For n complete rounds, the lower-tail rank counts
+ties and includes the observed run. Its minimum is 1/(n + 1), or 1/65 with 64
+complete rounds. Each side retains the largest p-value among its deployments. At
+the 0.05 cutoff, `compatible` means only the target side remains plausible,
+`review` means only the sibling side remains plausible, and `inconclusive`
+covers every other outcome. The p-values describe compatibility with the sampled
+deployments under exchangeability of complete calibration and audit rounds. They
+do not estimate model-identity probabilities or a network-wide false-alarm rate.
 
 A missing or unmatched declared quantization, a named variant, insufficiently
 separated probes, or an incomplete or unscorable seller answer produces
