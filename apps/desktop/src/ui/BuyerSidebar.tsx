@@ -1,11 +1,12 @@
 // Buyer navigation and local conversation history; never starts inference or payments.
-import { Plus } from '@phosphor-icons/react';
+import { Key, Plus, Pulse } from '@phosphor-icons/react';
 
 import { CHAT_STORAGE_STATE, type ChatArchiveState } from '../constants';
 import type { ChatController } from './chat-controller';
 import { AgentLogos } from './ConnectEntry';
 import { MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
 import { ConversationHistory } from './ConversationHistory';
+import { CREW_SECTION, type CrewSection } from './Crew';
 import type { View } from './model-types';
 import { SidebarActionIcon } from './SidebarActionIcon';
 import { SidebarIcon } from './SidebarIcon';
@@ -19,6 +20,9 @@ type Props = {
   navigate: (view: View) => void;
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
+  mode?: 'solo' | 'crew';
+  crewSection?: CrewSection;
+  onCrewSection?: (section: CrewSection) => void;
 };
 
 function NavigationItem({
@@ -102,21 +106,71 @@ function ConversationList({
   );
 }
 
-export function BuyerSidebar(props: Props) {
+const CREW_RAIL = [
+  {
+    section: CREW_SECTION.SHARING,
+    label: 'Sharing',
+    icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} />,
+  },
+  { section: CREW_SECTION.KEYS, label: 'Keys', icon: <Key size={16} /> },
+  { section: CREW_SECTION.USAGE, label: 'Usage', icon: <Pulse size={16} /> },
+] as const;
+function CrewRail(props: Props) {
+  const current = props.crewSection ?? CREW_SECTION.SHARING;
   return (
-    <aside id="app-sidebar" className="sidebar buyer-sidebar">
+    <>
+      {CREW_RAIL.map((item, index) => (
+        <span key={item.section} style={{ display: 'contents' }}>
+          {index === 0 && <h2 className="preview-rail-caption">Share</h2>}
+          {index === 1 && <h2 className="preview-rail-caption">Review</h2>}
+          <button
+            type="button"
+            className="preview-rail-item preview-rail-labeled"
+            aria-current={
+              props.view === UI_VIEW.TOOLS && current === item.section
+                ? 'page'
+                : undefined
+            }
+            onClick={() => {
+              props.onCrewSection?.(item.section);
+              props.navigate(UI_VIEW.TOOLS);
+            }}
+          >
+            <span className="preview-rail-icon" aria-hidden="true">
+              {item.icon}
+            </span>
+            <span className="preview-rail-label">{item.label}</span>
+          </button>
+        </span>
+      ))}
+      <span className="preview-rail-spacer" />
+    </>
+  );
+}
+export function BuyerSidebar(props: Props) {
+  const crew = props.mode === 'crew';
+  return (
+    <aside
+      id="app-sidebar"
+      className="sidebar buyer-sidebar"
+      data-mode={props.mode ?? 'solo'}
+    >
       <nav aria-label="Main navigation" className="preview-rail">
-        {MAIN_NAV.filter((item) => item.name !== UI_VIEW.ACTIVITY).map(
-          (item) => (
-            <NavigationItem
-              key={item.name}
-              item={item}
-              view={props.view}
-              navigate={props.navigate}
-            />
-          ),
+        {crew ? (
+          <CrewRail {...props} />
+        ) : (
+          MAIN_NAV.filter((item) => item.name !== UI_VIEW.ACTIVITY).map(
+            (item) => (
+              <NavigationItem
+                key={item.name}
+                item={item}
+                view={props.view}
+                navigate={props.navigate}
+              />
+            ),
+          )
         )}
-        <span className="preview-rail-spacer" />
+        {!crew && <span className="preview-rail-spacer" />}
         <IconButton
           label="Settings"
           className="preview-rail-item"

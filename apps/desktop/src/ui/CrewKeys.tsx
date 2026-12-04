@@ -1,0 +1,332 @@
+import { Plus, ShareNetwork, Trash } from '@phosphor-icons/react';
+import { useState } from 'react';
+
+import { REMOTE_ACCESS_STATE } from '../remote-access-model';
+import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
+import { BUTTON_VARIANT } from './constants';
+import { useRemoteAccess } from './crew-shared';
+import {
+  HandoffOffline,
+  HandoffOnline,
+  NewKeyModal,
+  SessionCopy,
+  type KeyEntry,
+  type KeyScope,
+} from './CrewKeysModals';
+import { DataCell, TableRow } from './DataTable';
+import { FormActions } from './Form';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import { ScrollTable } from './ScrollTable';
+import { TONE } from './status-tone';
+import { Tag } from './Tag';
+import { Button, IconButton, PagePanel } from './UI';
+import { RevokeConfirmation } from './UsdcApiKeyDetails';
+import { useUsdcApiKeys } from './useUsdcApiKeys';
+
+function KeyRow({
+  item,
+  scope,
+  copyable,
+  locked,
+  copyKey,
+  open,
+}: {
+  item: KeyEntry;
+  scope: KeyScope;
+  copyable: boolean;
+  locked: boolean;
+  copyKey: (id: string) => void;
+  open: (view: 'share' | 'revoke', item: KeyEntry) => void;
+}) {
+  return (
+    <TableRow
+      role="row"
+      className={item.revoked ? 'crew-key-revoked' : undefined}
+    >
+      <DataCell label="Holder">
+        <div className="crew-table-identity">
+          <strong className="crew-key-name">{item.name}</strong>
+        </div>
+      </DataCell>
+      <DataCell label="API key">
+        {!item.revoked && copyable ? (
+          <SessionCopy copy={() => copyKey(item.id)} />
+        ) : (
+          <span className="ui-help-text">—</span>
+        )}
+      </DataCell>
+      <DataCell label="State">
+        {item.revoked ? (
+          <Tag tone={TONE.NEUTRAL}>Revoked</Tag>
+        ) : (
+          <Tag tone={TONE.SUCCESS} dot>
+            Active
+          </Tag>
+        )}
+      </DataCell>
+      <DataCell label="Spending limit">
+        <div className="crew-table-identity">
+          <strong>{amount(item.limitAtomic, scope)}</strong>
+          <small className="crew-key-used">
+            {amount(item.spentAtomic, scope).split(' ')[0]} used
+          </small>
+        </div>
+      </DataCell>
+      <DataCell label="Actions">
+        {!item.revoked && (
+          <div className="ui-inline-actions">
+            <IconButton
+              label={'Hand off ' + item.name}
+              disabled={locked}
+              onClick={() => open('share', item)}
+            >
+              <ShareNetwork size={14} aria-hidden="true" />
+            </IconButton>
+            <IconButton
+              label={'Revoke ' + item.name}
+              disabled={locked}
+              onClick={() => open('revoke', item)}
+            >
+              <Trash size={14} aria-hidden="true" />
+            </IconButton>
+          </div>
+        )}
+      </DataCell>
+    </TableRow>
+  );
+}
+function EmptyKeys({
+  locked,
+  onCreate,
+}: {
+  locked: boolean;
+  onCreate: () => void;
+}) {
+  return (
+    <div className="crew-empty">
+      <p>
+        No keys yet. Create one for each person, team, agent or backend that
+        should reach your models — each with its own spending limit.
+      </p>
+      <FormActions align="start">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={locked}
+          onClick={onCreate}
+        >
+          <Plus size={16} />
+          Create access key
+        </Button>
+      </FormActions>
+    </div>
+  );
+}
+function KeysInventory({
+  ordered,
+  revokedCount,
+  scope,
+  copyable,
+  locked,
+  copyKey,
+  open,
+  onCreate,
+}: {
+  ordered: KeyEntry[];
+  revokedCount: number;
+  scope: KeyScope;
+  copyable: (id: string) => boolean;
+  locked: boolean;
+  copyKey: (id: string) => void;
+  open: (view: 'share' | 'revoke', item: KeyEntry) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <section
+      className="ui-section crew-keys-inventory"
+      aria-labelledby="crew-keys-title"
+    >
+      <div className="ui-section-title">
+        <h2 id="crew-keys-title">Keys</h2>
+        {ordered.length > 0 && (
+          <Button
+            variant={BUTTON_VARIANT.PRIMARY}
+            disabled={locked}
+            onClick={onCreate}
+          >
+            <Plus size={16} />
+            Create access key
+          </Button>
+        )}
+      </div>
+      <p className="ui-help-text">
+        Each key names who holds it. Usage counts come from this computer's
+        ledger. Whoever holds a key can spend up to its limit while sharing is
+        on.
+      </p>
+      {ordered.length === 0 && (
+        <EmptyKeys locked={locked} onCreate={onCreate} />
+      )}
+      {ordered.length > 0 && (
+        <ScrollTable
+          regionLabel="Access keys"
+          resetKey="crew-keys"
+          caption="Access keys and who holds them"
+          headings={['Holder', 'API key', 'State', 'Spending limit', 'Actions']}
+        >
+          {ordered.map((item) => (
+            <KeyRow
+              key={item.id}
+              item={item}
+              scope={scope}
+              copyable={copyable(item.id)}
+              locked={locked}
+              copyKey={copyKey}
+              open={open}
+            />
+          ))}
+        </ScrollTable>
+      )}
+      {revokedCount > 0 && (
+        <p className="ui-help-text">
+          Revoked keys stay listed as history: their consumption and pending
+          reservations stay recorded in the ledger.
+        </p>
+      )}
+    </section>
+  );
+}
+type KeysView = 'list' | 'new' | 'share' | 'revoke';
+function KeysModals({
+  view,
+  target,
+  scope,
+  snapshot,
+  online,
+  locked,
+  close,
+  run,
+  copyKey,
+  copyable,
+  remote,
+  onCreated,
+}: {
+  view: KeysView;
+  target: KeyEntry | undefined;
+  scope: KeyScope;
+  snapshot: NonNullable<ReturnType<typeof useUsdcApiKeys>['state']['snapshot']>;
+  online: boolean;
+  locked: boolean;
+  close: () => void;
+  run: ReturnType<typeof useUsdcApiKeys>['run'];
+  copyKey: (id: string) => void;
+  copyable: (id: string) => boolean;
+  remote: ReturnType<typeof useRemoteAccess>;
+  onCreated: (id: string, share: boolean) => void;
+}) {
+  return (
+    <>
+      <MotionPresence>
+        {view === 'new' && (
+          <NewKeyModal
+            scope={scope}
+            snapshot={snapshot}
+            online={online}
+            locked={locked}
+            close={close}
+            run={run}
+            onCreated={onCreated}
+          />
+        )}
+      </MotionPresence>
+      <MotionPresence>
+        {target && view === 'revoke' && !target.revoked && (
+          <RevokeConfirmation id={target.id} close={close} run={run} />
+        )}
+      </MotionPresence>
+      <MotionPresence>
+        {target && view === 'share' && !target.revoked && (
+          <Modal title={'Hand off ' + target.name} close={close}>
+            {online ? (
+              <>
+                <HandoffOnline
+                  item={target}
+                  scope={scope}
+                  remote={remote}
+                  copyable={copyable(target.id)}
+                  locked={locked}
+                  copyKey={copyKey}
+                />
+                <FormActions>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>
+                    Done
+                  </Button>
+                </FormActions>
+              </>
+            ) : (
+              <HandoffOffline close={close} />
+            )}
+          </Modal>
+        )}
+      </MotionPresence>
+    </>
+  );
+}
+export function CrewKeys() {
+  const { state, run, busy } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const [view, setView] = useState<KeysView>('list');
+  const [id, setId] = useState('');
+  const snapshot = state.snapshot;
+  const scope = snapshot?.scope;
+  const keys = snapshot?.keys ?? [];
+  const key = keys.find((item) => item.id === id);
+  const locked = busy || !!state.error || !!snapshot?.blocked;
+  const online = remote.status?.state === REMOTE_ACCESS_STATE.ONLINE;
+  const active = keys
+    .filter((item) => !item.revoked)
+    .sort((first, second) => first.name.localeCompare(second.name));
+  const revoked = keys.filter((item) => item.revoked);
+  const ordered = [...active, ...revoked];
+  const close = () => setView('list');
+  const open = (next: KeysView, item: KeyEntry) => {
+    setId(item.id);
+    setView(next);
+  };
+  const copyKey = (target: string) =>
+    void run({ action: USDC_API_ACTION.COPY_KEY, id: target });
+  if (!scope || !snapshot) return null;
+  return (
+    <PagePanel>
+      <div className="crew-page">
+        <KeysInventory
+          ordered={ordered}
+          revokedCount={revoked.length}
+          scope={scope}
+          copyable={(target) => state.copyable.includes(target)}
+          locked={locked}
+          copyKey={copyKey}
+          open={open}
+          onCreate={() => setView('new')}
+        />
+        <KeysModals
+          view={view}
+          target={key}
+          scope={scope}
+          snapshot={snapshot}
+          online={online}
+          locked={locked}
+          close={close}
+          run={run}
+          copyKey={copyKey}
+          copyable={(targetId) => state.copyable.includes(targetId)}
+          remote={remote}
+          onCreated={(createdId, share) => {
+            setId(createdId);
+            setView(share ? 'share' : 'list');
+          }}
+        />
+      </div>
+    </PagePanel>
+  );
+}

@@ -1,0 +1,153 @@
+import { Check, Copy } from '@phosphor-icons/react';
+import { useState } from 'react';
+
+import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
+import {
+  CREW_COPIED_MS,
+  CREW_REMOTE_COPY,
+  RemoteUrlField,
+  useRemoteAccess,
+} from './crew-shared';
+import { CopyField, FormActions } from './Form';
+import { Modal } from './Modal';
+import { Notice } from './Notice';
+import { TONE } from './status-tone';
+import { Button } from './UI';
+import { NewKey } from './UsdcApiKeys';
+import type { useUsdcApiKeys } from './useUsdcApiKeys';
+
+type KeysController = ReturnType<typeof useUsdcApiKeys>;
+export type KeyEntry = NonNullable<
+  KeysController['state']['snapshot']
+>['keys'][number];
+export type KeyScope = NonNullable<
+  KeysController['state']['snapshot']
+>['scope'];
+export function sharedAmount(key: KeyEntry) {
+  return String(
+    BigInt(key.limitAtomic) -
+      BigInt(key.spentAtomic) -
+      BigInt(key.reservedAtomic),
+  );
+}
+export function SessionCopy({ copy }: { copy: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="crew-key-copy"
+      aria-label="Copy API key"
+      onClick={() => {
+        copy();
+        setCopied(true);
+        setTimeout(() => setCopied(false), CREW_COPIED_MS);
+      }}
+    >
+      {copied ? <Check size={12} weight="bold" /> : <Copy size={12} />}
+    </button>
+  );
+}
+export function HandoffOnline({
+  item,
+  scope,
+  remote,
+  copyable,
+  locked,
+  copyKey,
+}: {
+  item: KeyEntry;
+  scope: KeyScope;
+  remote: ReturnType<typeof useRemoteAccess>;
+  copyable: boolean;
+  locked: boolean;
+  copyKey: (id: string) => void;
+}) {
+  return (
+    <>
+      <p className="ui-help-text">
+        Send both values privately. They work as the Base URL and API key in any
+        coding tool.
+      </p>
+      <RemoteUrlField remote={remote} />
+      {copyable ? (
+        <CopyField
+          label="API key"
+          id="crew-share-secret"
+          secret
+          value=""
+          actionLabel="Copy API key"
+          disabled={locked}
+          onCopy={() => copyKey(item.id)}
+        />
+      ) : (
+        <Notice>
+          This key's secret is only available in the app session that created
+          it. Create a new key to hand off access.
+        </Notice>
+      )}
+      <Notice>
+        {'Anyone with both can spend up to ' +
+          amount(sharedAmount(item), scope) +
+          ' more with this key. ' +
+          CREW_REMOTE_COPY.availability}
+      </Notice>
+      <Notice tone={TONE.INFO}>{CREW_REMOTE_COPY.privacy}</Notice>
+    </>
+  );
+}
+export function HandoffOffline({ close }: { close: () => void }) {
+  return (
+    <>
+      <p className="ui-help-text">
+        Handing off pairs this key with your public URL, and sharing is off —
+        there is no public URL yet.
+      </p>
+      <Notice tone={TONE.INFO}>
+        Start sharing first; the handoff then shows the Base URL and this key
+        together.
+      </Notice>
+      <FormActions>
+        <Button onClick={close}>Cancel</Button>
+      </FormActions>
+    </>
+  );
+}
+export function NewKeyModal({
+  scope,
+  snapshot,
+  online,
+  locked,
+  close,
+  run,
+  onCreated,
+}: {
+  scope: KeyScope;
+  snapshot: NonNullable<KeysController['state']['snapshot']>;
+  online: boolean;
+  locked: boolean;
+  close: () => void;
+  run: KeysController['run'];
+  onCreated: (id: string, share: boolean) => void;
+}) {
+  return (
+    <Modal title="Create an access key" close={close}>
+      <NewKey
+        scope={scope}
+        disabled={locked}
+        create={(name, limitAtomic) => {
+          void run({
+            action: USDC_API_ACTION.CREATE,
+            name,
+            limitAtomic,
+          }).then((result) => {
+            const created = result?.snapshot?.keys.find(
+              (candidate) =>
+                !snapshot.keys.some((old) => old.id === candidate.id),
+            );
+            if (created && !result?.error) onCreated(created.id, online);
+          });
+        }}
+      />
+    </Modal>
+  );
+}

@@ -66,7 +66,7 @@ function KeyUsage({
     </div>
   );
 }
-function RevokeConfirmation({
+export function RevokeConfirmation({
   id,
   close,
   run,

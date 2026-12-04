@@ -61,7 +61,7 @@ const KEY_PRESETS = [
   { value: '0.1', label: '0.1' },
   { value: '1', label: '1' },
 ];
-function NewKey({
+export function NewKey({
   create,
   disabled,
   scope,

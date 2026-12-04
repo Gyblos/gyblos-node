@@ -1,6 +1,6 @@
 // Hosts the buyer desktop, including the local PayPal Sandbox inference session.
 // Native chat uses the buyer bridge for x402 or the separate PayPal coordinator.
-import { Check, CheckCircle, X } from '@phosphor-icons/react';
+import { Check, CheckCircle, User, Users, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
@@ -45,6 +45,7 @@ import {
   WORKSPACE_BREAKPOINT,
 } from './ui/constants';
 import { ConversationDetails } from './ui/ConversationDetails';
+import { Crew, CREW_SECTION, type CrewSection } from './ui/Crew';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
@@ -73,6 +74,7 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import { PaypalAgentConnection } from './ui/PaypalAgentConnection';
+import { SegmentedControl } from './ui/SegmentedControl';
 import { Settings } from './ui/Settings';
 import { SystemStatus } from './ui/SystemStatus';
 import type { ToolId } from './ui/tools';
@@ -91,6 +93,10 @@ import { WALLET_STATUS } from './wallet/model';
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
   const [route, setRoute] = useState(createNavigation);
+  const [mode, setMode] = useState<'solo' | 'crew'>('solo');
+  const [crewSection, setCrewSection] = useState<CrewSection>(
+    CREW_SECTION.SHARING,
+  );
   const view = route.current;
   const navigation = MAIN_NAV;
   function navigate(next: View) {
@@ -455,6 +461,20 @@ export function DesktopApp() {
               PayPal is checking, processing or needs attention.
             </span>
           )}
+        <SegmentedControl
+          label="App mode"
+          className="crew-mode-switch"
+          iconOnly
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            navigate(next === 'crew' ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+          }}
+          options={[
+            { value: 'solo' as const, label: 'Solo', icon: User },
+            { value: 'crew' as const, label: 'Crew', icon: Users },
+          ]}
+        />
         {paymentMethod === PAYMENT_METHOD.USDC &&
           paypal.chat.hasKnownUnfinishedSession() && (
             <Button
@@ -473,6 +493,9 @@ export function DesktopApp() {
         collapsed={sidebarCollapsed}
         chat={chatController}
         storageState={conversationStorage}
+        mode={mode}
+        crewSection={crewSection}
+        onCrewSection={setCrewSection}
         navigate={(next) => {
           navigate(next);
         }}
@@ -584,7 +607,12 @@ export function DesktopApp() {
                 onPayments={reviewPaypalPayments}
               />
             )}
-          {view === UI_VIEW.TOOLS && <Applications />}
+          {view === UI_VIEW.TOOLS &&
+            (mode === 'crew' ? (
+              <Crew section={crewSection} />
+            ) : (
+              <Applications />
+            ))}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}
