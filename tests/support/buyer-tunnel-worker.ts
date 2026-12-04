@@ -53,7 +53,10 @@ async function main() {
         !port ||
         options.env?.TUNNEL_TOKEN !== 'synthetic-connector-secret' ||
         args.includes('synthetic-connector-secret') ||
-        options.stdio !== 'ignore'
+        (process.platform === 'win32'
+          ? options.stdio !== 'ignore'
+          : !Array.isArray(options.stdio) ||
+            options.stdio.slice(0, 3).some((stream) => stream !== 'ignore'))
       )
         throw new Error('connector contract');
       return spawn(
@@ -66,7 +69,7 @@ async function main() {
           home,
           port,
         ],
-        options,
+        { ...options, stdio: 'ignore' },
       );
     },
   );

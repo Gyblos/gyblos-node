@@ -36,20 +36,18 @@ path serves.
    connector token.
 
 Use the normal stop command or interrupt the foreground CLI to drain the
-gateway. If the CLI is forcibly killed (`kill -9` or an out-of-memory kill), the
-OS releases the gateway port before the guardian finishes terminating
-cloudflared. During that interval another process binding the same loopback port
-could receive forwarded requests, including delegated API keys. Status can be
-indeterminate. Disable the published route and confirm the connector has exited
-before reusing the port. Rotate affected delegated keys if another listener
-received traffic.
+gateway. On macOS and Linux the guardian and connector inherit a descriptor for
+the gateway’s loopback listener. Only the CLI serves requests on it. If the CLI
+is forcibly killed (for example, by an out-of-memory kill), forwarding stops and
+the port stays reserved while the guardian terminates the connector. The OS
+releases the reservation when the last holder exits.
 
-If the foreground CLI reports a connector cleanup failure during a planned stop,
-a separate `tunnel stop` or `tunnel status` invocation can still report that the
-tunnel stopped because the supervisor removed its state. Treat connector exit as
-unconfirmed. Disable the published route, confirm the connector exited on the
-host and check the Cloudflare dashboard before reusing the port. If another
-listener received requests, rotate the affected keys.
+After abrupt CLI loss or an unconfirmed connector stop, status can report
+`TUNNEL_STATE_UNAVAILABLE`. Disable the published route and confirm that the
+connector has exited before restarting. A stop request targets the current
+supervisor. If a replacement stops before becoming ready, its stop command can
+succeed while status still reports the previous uncertainty. The Windows crash
+limitation is described below.
 
 Foreground notices are best effort. A blocked output consumer can miss a notice.
 Use a second terminal for `tunnel status` or `tunnel stop`. Heartbeat and normal

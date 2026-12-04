@@ -70,18 +70,24 @@ export function launchConnector(
   token: string,
   environment: NodeJS.ProcessEnv,
   readiness: (ready: boolean) => void,
+  listenerDescriptor: number | undefined,
   startWorker: (
     program: string,
     args: string[],
     options: ForkOptions,
   ) => ChildProcess = fork,
 ) {
+  if (process.platform !== 'win32' && listenerDescriptor === undefined)
+    throw new Error(TUNNEL_CODES.READY);
   const child = startWorker(
     process.argv[1]!,
     ['buyer', BUYER_COMMANDS.TUNNEL, CONNECTOR_WORKER],
     {
       env: { ...environment, [TUNNEL.tokenEnvironment]: token },
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      stdio:
+        listenerDescriptor === undefined
+          ? ['ignore', 'ignore', 'ignore', 'ipc']
+          : ['ignore', 'ignore', 'ignore', 'ipc', listenerDescriptor],
       detached: true,
       windowsHide: true,
     },

@@ -15,6 +15,7 @@ void test('terminal interrupts reach the gateway supervisor before reaching its 
         'synthetic-token',
         {},
         () => {},
+        process.platform === 'win32' ? undefined : 0,
         (_program, _args, options) => {
           detached = options?.detached === true;
           throw new Error('synthetic spawn');
@@ -69,6 +70,7 @@ void test(
       (online) => {
         if (online) ready.resolve();
       },
+      process.platform === 'win32' ? undefined : 0,
       (_file, _args, options) => {
         guardian = fork(
           fileURLToPath(
@@ -97,5 +99,25 @@ void test(
         process.kill(pid, 'SIGKILL');
       } catch {}
     }
+  },
+);
+
+void test(
+  'POSIX connector launch requires a reserved listener before starting the guardian',
+  { skip: process.platform === 'win32' },
+  () => {
+    assert.throws(
+      () =>
+        launchConnector(
+          'synthetic-token',
+          {},
+          () => {},
+          undefined,
+          () => {
+            throw new Error('unexpected guardian launch');
+          },
+        ),
+      /TUNNEL_NOT_READY/,
+    );
   },
 );
