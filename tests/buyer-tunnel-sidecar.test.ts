@@ -51,6 +51,9 @@ void test('the tunnel sidecar reports ready only after connector readiness and d
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {
           order.push('drain');
         },
@@ -148,6 +151,9 @@ void test('a connector exit before readiness fails startup with the owned tunnel
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {},
         async close() {},
       }),
@@ -187,6 +193,9 @@ void test('startup cleanup failures are diagnosed and error publication follows 
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {},
         async close() {
           order.push('close');
@@ -227,6 +236,9 @@ void test('STOP during connector startup interrupts the wait and the desktop gat
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {
           order.push('drain');
         },

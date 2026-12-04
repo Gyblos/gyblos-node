@@ -36,6 +36,7 @@ export interface TunnelGateway {
   port: number;
   upstreamPort: number;
   force(): void;
+  listenerDescriptor(): number | undefined;
   drain(): Promise<void>;
   close(): Promise<void>;
 }
@@ -47,6 +48,7 @@ export type TunnelConnectorFactory = (
   token: string,
   environment: NodeJS.ProcessEnv,
   readiness: (ready: boolean) => void,
+  listenerDescriptor: number | undefined,
 ) => TunnelConnector;
 export interface TunnelGatewaySidecarDependencies {
   start?: () => Promise<TunnelGateway>;
@@ -96,6 +98,7 @@ function launchTunnelConnector(
   dependencies: TunnelGatewaySidecarDependencies,
   token: string,
   program: string,
+  listenerDescriptor: number | undefined,
   stopping: () => boolean,
   stop: () => void,
 ) {
@@ -108,13 +111,14 @@ function launchTunnelConnector(
   });
   const launch =
     dependencies.launch ??
-    ((value, childEnv, readiness) =>
+    ((value, childEnv, readiness, descriptor) =>
       launchConnectorWorker(
         program,
         dependencies.args ?? [GATEWAY_TUNNEL_SIDECAR.CONNECTOR_MODE],
         value,
         childEnv,
         readiness,
+        descriptor,
       ));
   const connector = launch(
     token,
@@ -131,6 +135,7 @@ function launchTunnelConnector(
           ready: value,
         });
     },
+    listenerDescriptor,
   );
   void connector.exited.then(() => {
     if (connectorOnline && !stopping()) stop();
@@ -181,6 +186,7 @@ async function openTunnel(
       dependencies,
       token,
       program,
+      gateway.listenerDescriptor(),
       stopping,
       stop,
     );

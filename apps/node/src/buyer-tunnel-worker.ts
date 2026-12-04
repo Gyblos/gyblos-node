@@ -8,6 +8,7 @@ export function launchConnector(
   token: string,
   environment: NodeJS.ProcessEnv,
   readiness: (ready: boolean) => void,
+  listenerDescriptor: number | undefined,
   startWorker?: (
     program: string,
     args: string[],
@@ -20,6 +21,7 @@ export function launchConnector(
     token,
     environment,
     readiness,
+    listenerDescriptor,
     startWorker,
   );
 }

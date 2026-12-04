@@ -363,3 +363,5 @@ A buyer gateway lets other people use your buyer from anywhere. Every request th
 The gateway CLI keeps bounded diagnostics locally. Its request log uses a route name, status class, elapsed seconds, and a short digest prefix only for a credential matching the full delegated-key format. It excludes addresses, query strings, prompts, responses and credentials. The owner-only status report keeps process-local counters with the same kind of short digest prefix and excludes the same content.
 
 The named Cloudflare tunnel saves its connector token in private local state. Explicit tunnel status includes the configured public origin. Routine output omits the token and raw connector logs. If the connector token leaks, rotate it and the buyer keys used through the tunnel.
+
+With direct HTTPS, Caddy on the gateway operator’s server terminates TLS. The operator can read the traffic; the separate tunnel-provider disclosure applies when a tunnel service terminates TLS. [Share through a gateway](/en/buyers/gateway).

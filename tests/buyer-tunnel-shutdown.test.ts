@@ -9,20 +9,29 @@ import { gatewayLatch } from './support/buyer-gateway-upstream';
 
 void test('terminal interrupts reach the gateway supervisor before reaching its connector group', () => {
   let detached = false;
+  let stdio: unknown;
   assert.throws(
     () =>
       launchConnector(
         'synthetic-token',
         {},
         () => {},
+        process.platform === 'win32' ? undefined : 0,
         (_program, _args, options) => {
           detached = options?.detached === true;
+          stdio = options?.stdio;
           throw new Error('synthetic spawn');
         },
       ),
     /synthetic spawn/,
   );
   assert.equal(detached, true);
+  assert.deepEqual(
+    stdio,
+    process.platform === 'win32'
+      ? ['ignore', 'ignore', 'ignore', 'ipc']
+      : ['ignore', 'ignore', 'ignore', 'ipc', 0],
+  );
 });
 
 void test('the stop wait allows the gateway request backstop plus connector cleanup', () => {
@@ -69,6 +78,7 @@ void test(
       (online) => {
         if (online) ready.resolve();
       },
+      process.platform === 'win32' ? undefined : 0,
       (_file, _args, options) => {
         guardian = fork(
           fileURLToPath(
@@ -97,5 +107,25 @@ void test(
         process.kill(pid, 'SIGKILL');
       } catch {}
     }
+  },
+);
+
+void test(
+  'POSIX connector launch requires a reserved listener before starting the guardian',
+  { skip: process.platform === 'win32' },
+  () => {
+    assert.throws(
+      () =>
+        launchConnector(
+          'synthetic-token',
+          {},
+          () => {},
+          undefined,
+          () => {
+            throw new Error('unexpected guardian launch');
+          },
+        ),
+      /TUNNEL_NOT_READY/,
+    );
   },
 );

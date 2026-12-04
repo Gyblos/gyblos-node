@@ -288,6 +288,18 @@ El instalador lee estas variables opcionales:
 **Relacionado:** [Referencia de configuración](/es/reference/configuration) ·
 [Operación](/es/sellers/operate) · [Solución de problemas](/es/help/troubleshooting).
 
+## Pasarela del comprador
+
+Inicia la pasarela de bucle local en primer plano, consulta su estado o administra su servicio de usuario. Los comandos terminan con 0 si se completan correctamente y con 1 si fallan. Un estado detenido también puede consultarse correctamente. Consulta la [guía del comprador por terminal](/es/buyers/command-line).
+
+```text
+gyblos buyer gateway start [--port <port>] [--upstream-port <port>] [--client-address-mode forwarded|cloudflare] [--json]
+gyblos buyer gateway status [--json]
+gyblos buyer gateway service install|restart|uninstall [--dry-run]
+```
+
 ## Vista previa del túnel del comprador
 
 `gyblos buyer tunnel start --public-url <origen-https>` inicia una pasarela local y un conector de Cloudflare con nombre en primer plano. Las opciones `--port` y `--upstream-port` seleccionan los puertos de la pasarela y del comprador. `gyblos buyer tunnel status [--json]` muestra el estado local del conector y el origen configurado. `gyblos buyer tunnel stop` espera a que termine la parada. Los comandos devuelven 0 si se completan y 1 si fallan. Consulta la [guía de línea de comandos](/es/buyers/command-line).
+
+Para usar HTTPS directo con Caddy en tu VPS, consulta [Comparte el comprador mediante una pasarela](/es/buyers/gateway).

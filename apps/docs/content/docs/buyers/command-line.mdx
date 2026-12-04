@@ -145,3 +145,7 @@ Sharing: requests through this gateway pass through this computer. You can techn
 Gyblos records and displays structural counts, spending per key and status flags. It never records recipients' prompts or responses at the gateway.
 
 Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.
+
+On macOS and Linux, if the CLI exits abruptly, the loopback gateway port stays reserved through connector teardown. If status reports `TUNNEL_STATE_UNAVAILABLE`, disable the published route and confirm the connector has exited before restarting. A successful stop applies to the targeted supervisor. If a replacement stops before reaching readiness, status can still report uncertainty about the previous supervisor. On Windows, crash cleanup is best effort.
+
+For direct HTTPS with Caddy on your VPS, see [Share through a gateway](/en/buyers/gateway).

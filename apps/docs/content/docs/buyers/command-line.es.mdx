@@ -151,3 +151,7 @@ Las solicitudes pasan por este equipo. Quien lo administra técnicamente puede l
 Gyblos registra y muestra recuentos, gasto por clave e indicadores de estado. La pasarela nunca registra las instrucciones ni las respuestas.
 
 El proveedor del túnel termina la conexión cifrada antes de que llegue a este equipo. Por tanto, técnicamente puede ver el tráfico y las claves de API que envían los clientes.
+
+En macOS y Linux, si la CLI termina de forma abrupta, el puerto local de la pasarela sigue reservado durante el cierre del conector. Si el estado indica `TUNNEL_STATE_UNAVAILABLE`, desactiva la ruta publicada y confirma que el conector haya terminado antes de reiniciar. Un cierre correcto corresponde al supervisor al que se envió la orden. Si un supervisor de reemplazo se detiene antes de estar listo, el estado del anterior puede seguir sin confirmarse. En Windows, el cierre del conector tras un fallo no está garantizado.
+
+Para usar HTTPS directo con Caddy en tu VPS, consulta [Comparte el comprador mediante una pasarela](/es/buyers/gateway).

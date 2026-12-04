@@ -280,6 +280,21 @@ function gatewayState(options: GatewayListenerOptions) {
   return state;
 }
 
+function listenerDescriptor(server: GatewayServer) {
+  if (process.platform === 'win32') return undefined;
+  const handle: unknown = '_handle' in server ? server._handle : undefined;
+  if (
+    typeof handle !== 'object' ||
+    !handle ||
+    !('fd' in handle) ||
+    typeof handle.fd !== 'number' ||
+    !Number.isSafeInteger(handle.fd) ||
+    handle.fd < 0
+  )
+    throw new BuyerGatewayStartupError(GATEWAY_STARTUP_CODES.UNKNOWN);
+  return handle.fd;
+}
+
 export async function listenGateway(options: GatewayListenerOptions) {
   const state = gatewayState(options);
   const pending = new Set<Promise<void>>();
@@ -337,6 +352,7 @@ export async function listenGateway(options: GatewayListenerOptions) {
       await Promise.all(pending);
     },
     port,
+    listenerDescriptor: () => listenerDescriptor(server),
     force() {
       state.forceStop.abort();
       server.closeAllConnections();

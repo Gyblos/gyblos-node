@@ -287,3 +287,7 @@ to `/v1/gyblos/channel-eligibility` carrying the selected listing. It returns a
 refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
 escrow requires replacement authorization.
+
+The buyer also enforces delegated-key limits through a public HTTPS gateway. The
+[deployment guide](buyer-gateway-caddy.md#verify-and-recover) includes the
+endpoint check and the privacy notice that accompanies a key.

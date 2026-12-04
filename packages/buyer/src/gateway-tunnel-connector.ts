@@ -119,7 +119,10 @@ export async function connectorWorker(
             ? { SystemRoot: process.env.SystemRoot }
             : {}),
         },
-        stdio: 'ignore',
+        stdio:
+          process.platform === 'win32'
+            ? 'ignore'
+            : ['ignore', 'ignore', 'ignore', TUNNEL.guardianListenerDescriptor],
         windowsHide: true,
       },
     );

@@ -47,6 +47,9 @@ void test('post-ready connector readiness transitions are reported without endin
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {},
         async close() {},
       }),
@@ -82,6 +85,7 @@ void test('the production gateway factory uses a distinct gateway listener forwa
   const upstream = await syntheticBuyer({ port: 4033 });
   t.after(() => upstream.close());
   const port = new Port();
+  let listenerDescriptor: number | undefined;
   const running = runTunnelGatewaySidecar(
     port,
     {
@@ -91,7 +95,8 @@ void test('the production gateway factory uses a distinct gateway listener forwa
     'https://gateway.example.com',
     () => {},
     {
-      launch: (_token, _environment, readiness) => {
+      launch: (_token, _environment, readiness, descriptor) => {
+        listenerDescriptor = descriptor;
         setTimeout(() => readiness(true), 0);
         return {
           exited: new Promise(() => {}),
@@ -107,6 +112,7 @@ void test('the production gateway factory uses a distinct gateway listener forwa
     const ready = port.posted[0] as Record<string, unknown>;
     assert.equal(ready.kind, GATEWAY_SIDECAR.READY);
     assert.notEqual(ready.port, upstream.port);
+    assert.equal(typeof listenerDescriptor, 'number');
     const key = 'gyb_' + 'K'.repeat(43);
     const response = await fetch(String(ready.url) + '/v1/messages', {
       method: 'POST',
@@ -146,6 +152,9 @@ void test('a post-ready connector crash finishes the gateway drain before publis
         port: 4040,
         upstreamPort: 4033,
         force() {},
+        listenerDescriptor() {
+          return 4;
+        },
         async drain() {
           order.push('drain');
           await new Promise<void>((resolve) => {

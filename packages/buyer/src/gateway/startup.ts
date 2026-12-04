@@ -197,6 +197,7 @@ async function start(
     port: running.port,
     upstreamPort: settings.upstreamPort,
     drain: running.drain,
+    listenerDescriptor: running.listenerDescriptor,
     force() {
       diagnostics.lifecycle(GATEWAY_DIAGNOSTICS.codes.forced);
       running.force();
