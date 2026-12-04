@@ -336,3 +336,17 @@ void test(
     }
   },
 );
+
+void test('unconfirmed connector cleanup leaves a private snapshot so status remains indeterminate', async (t) => {
+  const home = await mkdtemp(join(await realpath(tmpdir()), 'gyblos-tunnel-cleanup-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const upstream = await syntheticBuyer();
+  t.after(() => upstream.close());
+  const environment = { GYBLOS_HOME: home, GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary };
+  const layout = buyerTunnelLayout(environment);
+  await assert.rejects(superviseTunnel({ port: 0, upstreamPort: upstream.port, publicUrl: 'https://fixture.invalid' }, { environment, out: () => {}, err: () => {} }, () => ({
+    exited: Promise.resolve(TUNNEL_CODES.EXIT),
+    async stop() { throw new Error('synthetic cleanup failure'); },
+  })), /TUNNEL_CONNECTOR_EXITED/);
+  await assert.rejects(readTunnelState(layout), /TUNNEL_STATE_UNAVAILABLE/);
+});
