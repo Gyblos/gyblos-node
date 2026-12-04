@@ -353,10 +353,10 @@ Use installations whose model identity, quantization and serving settings you
 trust. The current screen supports the catalog Qwen3 family with the pinned
 template, tokenizer and an Ollama alias. Collect a separate profile for the
 claimed model, at least one close sibling, and each genuine deployment condition
-you intend to cover. An override tag is the operator's assertion that it serves
-that model. Check the weights before assigning it. Match the seller's sampling
-settings where known, including temperature zero for the deterministic adapter.
-Use a fresh file per profile in an owner-only directory.
+you intend to cover. An alternate tag must match the catalog model and its
+reported quantization suffix. Verify the weights behind each tag. Match the
+seller's sampling settings where known, including temperature zero for the
+deterministic adapter. Use a fresh file per profile in an owner-only directory.
 
 ```sh
 umask 077
@@ -366,38 +366,41 @@ pnpm --silent model-verifier calibrate-probes --model qwen3-1.7b --temperature 0
 pnpm --silent model-verifier screen --seller seller.json --model qwen3-0.6b --profile q4.json --profile q8.json --profile sibling.json
 ```
 
-On Windows use a private folder restricted to your account and UTF-8 output.
-Calibration contacts the same loopback Ollama origin as the signed verifier and
-accepts the same explicit remote-reference option. Every profile requires 288
-reference requests, made once for reuse. Each contains the pool digest, model
-ID, reference tag and digest, quantization, requested reasoning mode,
-temperature and normalized answer categories. Keep it private. Recollect
-profiles after changing the weights, runtime or serving configuration. Add a
-second temperature or a `--thinking` profile of a genuine deployment to measure
-sensitivity. Reasoning calibration allows 512 generated tokens to reach a
-visible answer. The collector discards reasoning text and checks that the
-endpoint honored the requested mode.
+On Windows use UTF-8 output in a folder restricted to your account, SYSTEM and
+Administrators. The reader checks the ACL of the profile and its parent. On
+POSIX it checks the owner-only file and directory modes. Calibration contacts
+the same loopback Ollama origin as the signed verifier and accepts the same
+explicit remote-reference option. Each reusable profile requires 828 generation
+requests and two tag inventory reads. Each contains the pool digest, model ID,
+reference tag and digest, quantization, requested reasoning mode, temperature
+and normalized answer categories. Keep it private. Recollect profiles after
+changing the weights, runtime or serving configuration. Add a second temperature
+or a `--thinking` profile of a genuine deployment to measure sensitivity.
+Reasoning calibration allows 512 generated tokens to reach a visible answer. The
+collector discards reasoning text and checks that the endpoint honored the
+requested mode.
 
 ### How to interpret the signal
 
 The first five rounds estimate one categorical distribution per question and
-deployment. Among twelve published ModelUN questions, the screen selects the
-four with the largest positive margin. Each margin is the smallest
+deployment. Among twelve published ModelUN questions, the screen selects between
+two and four with the largest positive margins. Each margin is the smallest
 Jensen–Shannon divergence between a target and sibling deployment minus the
 largest divergence between genuine target deployments. Missing selection samples
 disqualify a question. Ties use the published pool order. Changing the claimed
-model or the sibling panel can change the four questions.
+model or the sibling panel can change which questions qualify.
 
 Up to 64 other rounds per deployment calibrate the sum of log-smoothed answer
-counts over the selected questions. The lower-tail rank includes ties and the
-observed run, so its smallest possible value is 0.05. Incomplete calibration
-rounds count in the lower tail. Each side retains the largest p-value among its
-deployments. At the 0.05 cutoff, `compatible` means only the target side remains
-plausible, `review` means only the sibling side remains plausible, and
-`inconclusive` covers every other outcome. The p-values describe compatibility
-with the sampled deployments under exchangeability of complete calibration and
-audit rounds. They do not estimate model-identity probabilities or a
-network-wide false-alarm rate.
+counts over the selected questions. The screen requires at least 19 complete
+calibration rounds per deployment across all selected questions. It excludes
+incomplete rounds. For n complete rounds, the lower-tail rank counts ties and
+includes the observed run. Its minimum is 1/(n + 1), or 1/65 with 64 complete
+rounds. Each side retains the largest p-value among its deployments. At the 0.05
+cutoff, `compatible` means only the target side remains plausible, `review`
+means only the sibling side remains plausible, and `inconclusive` covers every
+other outcome. The p-values describe compatibility with the sampled deployments
+under exchangeability of complete calibration and audit rounds. They do not
+estimate model-identity probabilities or a network-wide false-alarm rate.
 
 A missing or unmatched declared quantization, a named variant, insufficiently
 separated probes, or an incomplete or unscorable seller answer produces

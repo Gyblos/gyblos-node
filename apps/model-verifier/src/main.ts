@@ -3,7 +3,6 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
   realpath,
   rename,
   rm,
@@ -23,7 +22,6 @@ import {
   createDiagnostics,
   diagnosticCause,
 } from '@gyblos/runtime/diagnostics';
-import { readPrivateFile } from '@gyblos/runtime/private-file';
 
 import { parseArguments, usage, validateReferenceEndpoint } from './arguments';
 import { CHALLENGE_SET, challengeSetDigest } from './challenge-set';
@@ -33,12 +31,14 @@ import {
   MODEL_VERIFIER_COMMANDS,
   MODEL_VERIFIER_OUTPUT_DIAGNOSTICS,
   ModelVerifierError,
+  PROBE_DIAGNOSTICS,
   PROBE_SCREEN,
   SECRET_BYTES,
-  type ModelVerifierCode,
 } from './constants';
 import { loadVerifierKey } from './key';
-import { collectProbeProfile, parseProbeProfile } from './probe-profile';
+import { observeProbe, probeDiagnostics } from './probe-diagnostics';
+import { readProbeProfile, readVerifierJson } from './probe-input';
+import { collectProbeProfile } from './probe-profile';
 import { screenProbes } from './probes';
 import { catalogModelId, openReference } from './reference';
 import type { SellerTarget } from './seller';
@@ -47,18 +47,6 @@ import {
   type VerificationOutput,
   type VerifiedSeller,
 } from './verify';
-
-async function readJson(path: string, code: ModelVerifierCode) {
-  try {
-    const text = await readFile(path, 'utf8');
-    if (Buffer.byteLength(text) > MODEL_VERIFIER.maxSellerFileBytes)
-      throw new ModelVerifierError(code);
-    const value: unknown = JSON.parse(text);
-    return value;
-  } catch {
-    throw new ModelVerifierError(code);
-  }
-}
 
 function summary(signed: SignedModelVerification) {
   const { result } = signed;
@@ -184,7 +172,7 @@ async function verify(values: {
   const { parseSellerTarget } = await import('./seller');
   const modelId = catalogModelId(values.model);
   const target = parseSellerTarget(
-    await readJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
+    await readVerifierJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
   );
   if (values.out) await rejectExistingOutput(values.out);
   const { outputTokenCounter } = await import('./tokenizer');
@@ -228,16 +216,32 @@ async function withSeller<R>(
   const endpoint = await bindEndpoint([...randomBytes(SECRET_BYTES)], {
     http: false,
   });
-  try {
-    const seller = await openSeller(endpoint, target, modelId);
-    try {
-      return await run(seller);
-    } finally {
-      await seller.close();
-    }
-  } finally {
-    await endpoint.close();
-  }
+  const diagnostic = probeDiagnostics();
+  const cleanup =
+    (
+      phase:
+        | typeof PROBE_DIAGNOSTICS.phases.sellerClose
+        | typeof PROBE_DIAGNOSTICS.phases.endpointClose,
+    ) =>
+    (error: unknown) =>
+      diagnostic.report({
+        phase,
+        code: MODEL_VERIFIER_CODES.CONNECTION_CLEANUP_FAILED,
+        cause: diagnosticCause(error),
+        outcome: DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE,
+      });
+  return withDiagnosticCleanup(
+    async () => {
+      const seller = await openSeller(endpoint, target, modelId);
+      return withDiagnosticCleanup(
+        () => run(seller),
+        () => seller.close(),
+        cleanup(PROBE_DIAGNOSTICS.phases.sellerClose),
+      );
+    },
+    () => endpoint.close(),
+    cleanup(PROBE_DIAGNOSTICS.phases.endpointClose),
+  );
 }
 
 async function screen(values: {
@@ -254,21 +258,13 @@ async function screen(values: {
   )
     throw usage();
   const modelId = catalogModelId(values.model);
-  const profiles = await Promise.all(
-    values.profile.map(async (path) => {
-      try {
-        const data = await readPrivateFile(path, PROBE_SCREEN.profileBytes);
-        return parseProbeProfile(data ? JSON.parse(data) : null);
-      } catch {
-        throw new ModelVerifierError(
-          MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE,
-        );
-      }
-    }),
+  const files = values.profile;
+  const profiles = await observeProbe(PROBE_DIAGNOSTICS.phases.read, () =>
+    Promise.all(files.map((path) => readProbeProfile(path))),
   );
   const { parseSellerTarget } = await import('./seller');
   const target = parseSellerTarget(
-    await readJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
+    await readVerifierJson(values.seller, MODEL_VERIFIER_CODES.INVALID_SELLER),
   );
   const { outputTokenCounter } = await import('./tokenizer');
   const outputTokens = await outputTokenCounter(process.env);
@@ -300,7 +296,7 @@ async function check(path: string | undefined) {
   let signed: SignedModelVerification;
   try {
     signed = await verifyModelVerification(
-      await readJson(path, MODEL_VERIFIER_CODES.INVALID_RESULT),
+      await readVerifierJson(path, MODEL_VERIFIER_CODES.INVALID_RESULT),
     );
   } catch {
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_RESULT);
@@ -337,12 +333,15 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         throw usage();
       const base = values.ollama ?? MODEL_VERIFIER.defaultOllamaUrl;
       validateReferenceEndpoint(base, values['allow-remote-ollama'] === true);
-      output = await collectProbeProfile(
-        base,
-        values.model,
-        values.tag,
-        values.thinking ?? false,
-        Number(values.temperature),
+      const model = values.model;
+      output = await observeProbe(PROBE_DIAGNOSTICS.phases.sample, () =>
+        collectProbeProfile(
+          base,
+          model,
+          values.tag,
+          values.thinking ?? false,
+          Number(values.temperature),
+        ),
       );
     } else if (command === MODEL_VERIFIER_COMMANDS.SCREEN) {
       if (

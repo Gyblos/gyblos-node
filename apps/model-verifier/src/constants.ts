@@ -40,6 +40,7 @@ export const MODEL_VERIFIER_OUTPUT_DIAGNOSTICS = {
 
 export const MODEL_VERIFIER_CODES = {
   USAGE: 'USAGE',
+  CONNECTION_CLEANUP_FAILED: 'CONNECTION_CLEANUP_FAILED',
   INVALID_PROBE_PROFILE: 'INVALID_PROBE_PROFILE',
   UNSUPPORTED_MODEL: 'UNSUPPORTED_MODEL',
   REFERENCE_UNAVAILABLE: 'REFERENCE_UNAVAILABLE',
@@ -85,7 +86,7 @@ export const PROBE_SCREEN = {
   maxTokens: 16,
   thinkingTokens: 512,
   answerChars: 64,
-  profileBytes: 131_072,
+  profileBytes: 262_144,
   maxProfiles: 12,
   alpha: 0.05,
   maxTemperature: 2,
@@ -95,4 +96,14 @@ export const PROBE_SIGNALS = {
   COMPATIBLE: 'compatible',
   REVIEW: 'review',
   INCONCLUSIVE: 'inconclusive',
+} as const;
+
+export const PROBE_DIAGNOSTICS = {
+  operation: 'run-verifier',
+  phases: {
+    read: 'read-profiles',
+    sample: 'reference-sampling',
+    sellerClose: 'seller-close',
+    endpointClose: 'endpoint-close',
+  },
 } as const;

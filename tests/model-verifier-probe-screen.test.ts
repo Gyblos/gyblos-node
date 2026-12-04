@@ -123,3 +123,11 @@ void test('unusable calibration rounds reduce coverage and abstain before any se
   assert.equal(outcome.queries, 0);
   assert.equal(outcome.signal, 'inconclusive');
 });
+
+void test('the same weights cannot enroll as two different model IDs', async () => {
+  const panels = [
+    profile(target, 'a', 'q4_k_m'),
+    profile(sibling, 'a', 'q4_k_m'),
+  ];
+  await assert.rejects(run(panels, 'fox'), { code: 'INVALID_PROBE_PROFILE' });
+});

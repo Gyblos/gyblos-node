@@ -8,6 +8,7 @@ import { PUBLISHED_PROBES } from './probe-pool';
 import { category, type ProbeProfile } from './probe-profile';
 import { sellerFailure, type VerifiedSeller } from './verify';
 
+export { readProbeProfile } from './probe-input';
 export { parseProbeProfile, probePoolDigest } from './probe-profile';
 
 function training(profile: ProbeProfile) {
@@ -108,6 +109,15 @@ export async function screenProbes(
   const { modelId, variant, quantization } = seller.selection;
   if (profiles.length > PROBE_SCREEN.maxProfiles)
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
+  if (
+    profiles.some((left) =>
+      profiles.some(
+        (right) =>
+          left.digest === right.digest && left.modelId !== right.modelId,
+      ),
+    )
+  )
+    throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
   const enrolled = profiles.map((profile) => ({
     profile,
     counts: training(profile),
@@ -162,6 +172,15 @@ export async function screenProbes(
       return inconclusive(answers.length + 1, probes);
     answers.push(answer);
   }
+  return classify(genuineCalibration, siblingCalibration, probes, answers);
+}
+
+function classify(
+  genuineCalibration: ReturnType<typeof calibrate>[],
+  siblingCalibration: ReturnType<typeof calibrate>[],
+  probes: number[],
+  answers: string[],
+) {
   const genuineP = Math.max(
     ...genuineCalibration.map((item) => tail(item, probes, answers)),
   );
