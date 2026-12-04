@@ -669,6 +669,17 @@ html
   background: color-mix(in srgb, var(--ink) 10%, transparent);
   color: var(--ink);
 }
+.desktop-frame .preview-crew-group {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+.desktop-frame .preview-crew-group-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .preview-crew-onboarding {
   display: grid;
   gap: 10px;

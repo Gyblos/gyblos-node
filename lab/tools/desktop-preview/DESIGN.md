@@ -111,10 +111,15 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   nested segment corners, sharing border, height and fill language.
 
 The shell has exactly two modes. Solo holds chat, models, connections, usage
-and payments; Crew is one rich sharing screen plus the global Settings, and the
-conversation panel is hidden. Key lifecycle stays in Solo > Connections: Crew
-shows keys and their usage but is not a management console, and opening it
-never starts sharing.
+and payments; Crew is a three-destination sharing surface plus the global
+Settings, and the conversation panel is hidden. Crew's rail destinations are
+Sharing (the exposure and activation screen), Keys (every shared key grouped
+by holder kind: person, team, agents or backend, with limit state and last-use
+aggregates) and Activity (privacy-honest aggregate counts per key, never
+content). Key lifecycle stays in Solo > Connections: Crew shows keys and their
+usage but is not a management console, and opening it never starts sharing.
+Ledger key records keep their exact wire shape; the holder kind and usage
+aggregates are owner-assigned fixture metadata joined by key id.
 
 Without the conversation panel the rail's bare icons are unreadable, so Crew's
 navigation is a slim labeled rail: a small muted mode caption, then compact

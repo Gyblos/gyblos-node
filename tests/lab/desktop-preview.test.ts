@@ -132,8 +132,12 @@ void test('preview crew mode names keys after their holders within the same cont
     await call('desktopUsdcApiKeys', 'run', { action: 'status' }),
   );
   assert.equal(result.error, null);
-  assert.equal(result.snapshot?.keys.length, 3);
+  assert.equal(result.snapshot?.keys.length, 6);
   assert.match(result.snapshot?.keys[0]?.name ?? '', /Ana/);
+  const names = (result.snapshot?.keys ?? []).map((key) => key.name).join(' ');
+  assert.match(names, /Design team/);
+  assert.match(names, /Coding agents/);
+  assert.match(names, /Staging backend/);
   assert.equal(
     result.snapshot?.keys.every(
       (key) =>

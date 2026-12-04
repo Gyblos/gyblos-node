@@ -20,6 +20,7 @@ import {
   Switch,
   Tag,
   TONE,
+  useCrewSection,
   type Tone,
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
@@ -27,10 +28,12 @@ import { Button, IconButton, PagePanel } from './UI';
 import { NewKey } from './UsdcApiKeys';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import {
+  CREW_SECTION,
   PREVIEW,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
 } from '../../../../lab/tools/desktop-preview/constants';
+import { CREW_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
 import type {
   PreviewRemoteAccess,
   PreviewRemoteState,
@@ -260,7 +263,7 @@ function sharedAmount(key: {
   );
 }
 type CrewView = 'list' | 'new' | 'share' | 'remote-on' | 'remote-off';
-export function Crew() {
+function CrewSharing() {
   const { state, run, busy } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const [view, setView] = useState<CrewView>('list');
@@ -470,4 +473,161 @@ export function Crew() {
       </div>
     </PagePanel>
   );
+}
+
+const HOLDER_GROUPS = [
+  { type: 'person', label: 'People' },
+  { type: 'team', label: 'Teams' },
+  { type: 'agents', label: 'Agents' },
+  { type: 'backend', label: 'Backends' },
+] as const;
+function lastUseLabel(minutes: number) {
+  if (minutes < 60) return minutes + ' min ago';
+  if (minutes < 60 * 24) return Math.round(minutes / 60) + ' h ago';
+  const days = Math.round(minutes / (60 * 24));
+  return days === 1 ? 'Yesterday' : days + ' d ago';
+}
+type HolderKey = {
+  id: string;
+  name: string;
+  revoked: boolean;
+  limitAtomic: string;
+  spentAtomic: string;
+  holderType?: string;
+  requests?: number;
+  lastUseMinutesAgo?: number;
+};
+function withMeta(item: { id: string }): Partial<HolderKey> {
+  return CREW_KEY_META[item.id] ?? {};
+}
+function CrewKeys() {
+  const { state } = useUsdcApiKeys();
+  const scope = state.snapshot?.scope;
+  const keys = (state.snapshot?.keys ?? []) as HolderKey[];
+  if (!scope) return null;
+  return (
+    <PagePanel>
+      <div className="preview-crew-page">
+        <section className="ui-section" aria-labelledby="preview-crew-keys-title">
+          <div className="ui-section-title">
+            <h2 id="preview-crew-keys-title">Keys</h2>
+          </div>
+          <p className="ui-help-text">
+            Each key names who holds it: a person, your team, your agents or a
+            backend you run. The name and the holder kind are your own labels;
+            usage counts come from this computer's ledger.
+          </p>
+          {HOLDER_GROUPS.map((group) => {
+            const rows = keys.filter((item) => withMeta(item).holderType === group.type);
+            if (rows.length === 0) return null;
+            return (
+              <div key={group.type} className="preview-crew-group">
+                <h3 className="preview-crew-group-title">{group.label}</h3>
+                <ScrollTable
+                  regionLabel={group.label + ' keys'}
+                  resetKey={'crew-keys-' + group.type}
+                  caption={'Keys held by ' + group.label.toLowerCase()}
+                  headings={['Key', 'State', 'Used / limit', 'Last use']}
+                >
+                  {rows.map((item) => (
+                    <TableRow role="row" key={item.id}>
+                      <DataCell label="Key">
+                        <div className="preview-table-identity">
+                          <strong>{item.name}</strong>
+                        </div>
+                      </DataCell>
+                      <DataCell label="State">
+                        {item.revoked ? (
+                          <Tag tone={TONE.NEUTRAL}>Revoked</Tag>
+                        ) : (
+                          <Tag tone={TONE.SUCCESS} dot>
+                            Active
+                          </Tag>
+                        )}
+                      </DataCell>
+                      <DataCell label="Used / limit">
+                        {amount(item.spentAtomic, scope).split(' ')[0]}
+                        {' / '}
+                        {amount(item.limitAtomic, scope)}
+                      </DataCell>
+                      <DataCell label="Last use">
+                        {typeof withMeta(item).lastUseMinutesAgo === 'number'
+                          ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
+                          : '—'}
+                      </DataCell>
+                    </TableRow>
+                  ))}
+                </ScrollTable>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+    </PagePanel>
+  );
+}
+function CrewActivity() {
+  const { state } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const keys = (state.snapshot?.keys ?? []) as HolderKey[];
+  const total = keys.reduce((sum, item) => sum + (withMeta(item).requests ?? 0), 0);
+  const inFlight = remote.status?.inFlight ?? null;
+  return (
+    <PagePanel>
+      <div className="preview-crew-page">
+        <section className="ui-section" aria-labelledby="preview-crew-activity-title">
+          <div className="ui-section-title">
+            <h2 id="preview-crew-activity-title">Activity</h2>
+          </div>
+          <p className="ui-help-text">
+            Aggregate counts from this computer's ledger and the relay. No
+            prompt, response or person is ever visible here.
+          </p>
+          <Facts>
+            <Pair label="Requests through your URL" value={String(total)} />
+            <Pair
+              label="In flight now"
+              value={inFlight === null ? '—' : String(inFlight)}
+            />
+            <Pair
+              label="Keys with usage"
+              value={String(keys.filter((item) => (withMeta(item).requests ?? 0) > 0).length)}
+            />
+          </Facts>
+          <h3 className="preview-crew-group-title">Per key</h3>
+          <ScrollTable
+            regionLabel="Usage per key"
+            resetKey="crew-activity"
+            caption="Aggregate request counts per key"
+            headings={['Key', 'Requests', 'Last use']}
+          >
+            {keys.map((item) => (
+              <TableRow role="row" key={item.id}>
+                <DataCell label="Key">
+                  <div className="preview-table-identity">
+                    <strong>{item.name}</strong>
+                  </div>
+                </DataCell>
+                <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
+                <DataCell label="Last use">
+                  {typeof withMeta(item).lastUseMinutesAgo === 'number'
+                    ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
+                    : '—'}
+                </DataCell>
+              </TableRow>
+            ))}
+          </ScrollTable>
+          <Notice tone={TONE.INFO}>
+            {'The relay reports counts and flags only: it does not know which person or key a request belongs to, and prompt content never appears here.'}
+          </Notice>
+        </section>
+      </div>
+    </PagePanel>
+  );
+}
+export function Crew() {
+  const section = useCrewSection();
+  if (section === CREW_SECTION.KEYS) return <CrewKeys />;
+  if (section === CREW_SECTION.ACTIVITY) return <CrewActivity />;
+  return <CrewSharing />;
 }

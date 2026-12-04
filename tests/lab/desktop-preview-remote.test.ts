@@ -158,6 +158,30 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(sidebar, /CREW_RAIL/);
   assert.match(sidebar, /usePreviewMode\(\)/);
+  assert.match(sidebar, /CREW_SECTION\.SHARING/);
+  assert.match(sidebar, /CREW_SECTION\.KEYS/);
+  assert.match(sidebar, /CREW_SECTION\.ACTIVITY/);
+  const crew = await readFile(
+    'lab/tools/desktop-preview/views/Crew.tsx.preview',
+    'utf8',
+  );
+  assert.match(crew, /useCrewSection/);
+  assert.match(crew, /HOLDER_GROUPS/);
+  assert.match(crew, /person.*label: 'People'/);
+  assert.match(crew, /agents.*label: 'Agents'/);
+  assert.match(crew, /backend.*label: 'Backends'/);
+  assert.match(crew, /prompt content never appears here/);
+  const keysFixture = await readFile(
+    'lab/tools/desktop-preview/example-keys.ts',
+    'utf8',
+  );
+  assert.match(keysFixture, /CREW_KEY_META/);
+  assert.match(keysFixture, /holderType: 'team'/);
+  assert.doesNotMatch(
+    keysFixture,
+    /spentAtomic: '\d+',\n\s+settledAtomic: '\d+',\n\s+approvedAtomic: '\d+',\n\s+reservedAtomic: '\d+',\n\s+holderType/,
+    'ledger key records keep their exact wire shape; holder metadata stays in the lookup',
+  );
   assert.match(kit, /iconOnly/);
   assert.match(kit, /useTooltip\(iconOnly \? option\.label : undefined\)/);
   assert.match(kit, /className="pk-mode-switch"\s*\n\s*iconOnly/);

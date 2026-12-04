@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, CREW_SECTION, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, type CrewSection, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import type { BuyerFunding } from '../funding/model';
@@ -524,7 +524,7 @@ export function previewSetting<K extends keyof PreviewSettings>(key: K) {
   return settingsState()[key];
 }
 
-export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update', MODE: 'preview:mode' } as const;
+export const PREVIEW_EVENT = { NETWORK: 'preview:network', UPDATE: 'preview:update', MODE: 'preview:mode', SECTION: 'preview:section' } as const;
 export const PREVIEW_NETWORKS = [
   PREVIEW_NETWORK.TESTNET,
   PREVIEW_NETWORK.MAINNET,
@@ -662,6 +662,29 @@ function readPreviewMode(): PreviewMode {
 }
 export function usePreviewMode(): PreviewMode {
   return useSyncExternalStore(subscribeMode, readPreviewMode);
+}
+function subscribeCrewSection(listener: () => void) {
+  window.addEventListener(PREVIEW_EVENT.SECTION, listener);
+  window.addEventListener('popstate', listener);
+  return () => {
+    window.removeEventListener(PREVIEW_EVENT.SECTION, listener);
+    window.removeEventListener('popstate', listener);
+  };
+}
+function readCrewSection(): CrewSection {
+  const value = new URLSearchParams(location.search).get(PREVIEW_QUERY.SECTION);
+  return value === CREW_SECTION.KEYS || value === CREW_SECTION.ACTIVITY ? value : CREW_SECTION.SHARING;
+}
+export function useCrewSection(): CrewSection {
+  return useSyncExternalStore(subscribeCrewSection, readCrewSection);
+}
+export function setCrewSection(section: CrewSection) {
+  const params = new URLSearchParams(location.search);
+  if (section === CREW_SECTION.SHARING) params.delete(PREVIEW_QUERY.SECTION);
+  else params.set(PREVIEW_QUERY.SECTION, section);
+  const search = params.toString();
+  history.replaceState(null, '', location.pathname + (search ? '?' + search : ''));
+  window.dispatchEvent(new Event(PREVIEW_EVENT.SECTION));
 }
 export function setPreviewMode(mode: PreviewMode) {
   const params = new URLSearchParams(location.search);

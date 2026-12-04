@@ -14,12 +14,19 @@ export const PREVIEW_QUERY = {
   TESTNET: 'testnet',
   TESTNET_HIDDEN: 'hidden',
   MODE: 'mode',
+  SECTION: 'section',
 } as const;
 export const PREVIEW_MODE = {
   SOLO: 'solo',
   CREW: 'crew',
 } as const;
 export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
+export const CREW_SECTION = {
+  SHARING: 'sharing',
+  KEYS: 'keys',
+  ACTIVITY: 'activity',
+} as const;
+export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
 
 export const PREVIEW_FUNDING = {
   READY: 'ready',

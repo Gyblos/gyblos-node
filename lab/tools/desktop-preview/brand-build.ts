@@ -114,7 +114,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, usePreviewMode } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Key, Pulse } from '@phosphor-icons/react';\nimport { CREW_SECTION, type CrewSection } from '../../../../lab/tools/desktop-preview/constants';\nimport type { ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
@@ -125,7 +125,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/WindowTitlebar.tsx`)
     return replaceEach(
       replaceOnce(
-        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, PreviewModeSwitch, usePreviewConversationTitle, usePreviewMode, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
+        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, PreviewModeSwitch, useCrewSection, usePreviewConversationTitle, usePreviewMode, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { CREW_SECTION, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
           source +
           readFileSync(
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
@@ -202,7 +202,8 @@ export function reviewBrand(desktop: string): Plugin {
       if (
         (source === './Crew' &&
           from.startsWith(`${moduleId(desktop)}/src/ui/`)) ||
-        (source === './ui/Crew' && from === `${moduleId(desktop)}/src/desktop-app.tsx`)
+        (source === './ui/Crew' &&
+          from === `${moduleId(desktop)}/src/desktop-app.tsx`)
       )
         return `${desktop}/src/ui/Crew.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
