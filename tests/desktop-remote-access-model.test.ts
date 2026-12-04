@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  REMOTE_ACCESS_ACTION,
-  REMOTE_ACCESS_STATE,
   parseRemoteAccessRequest,
   parseRemoteAccessStatus,
   parseRemotePublicUrl,
+  REMOTE_ACCESS_ACTION,
+  REMOTE_ACCESS_STATE,
 } from '@gyblos/desktop/remote-access-model';
 
 void test('the remote access status validator accepts the exact mockup state machine', () => {
@@ -45,7 +45,10 @@ void test('remote access status rejects secrets, extra keys, malformed URLs and 
   };
   assert.throws(() => parseRemoteAccessStatus({ ...valid, token: secret }));
   assert.throws(() =>
-    parseRemoteAccessStatus({ ...valid, url: `https://gateway.example.com/${secret}` }),
+    parseRemoteAccessStatus({
+      ...valid,
+      url: `https://gateway.example.com/${secret}`,
+    }),
   );
   assert.throws(() => parseRemoteAccessStatus({ ...valid, url: secret }));
   assert.throws(() => parseRemoteAccessStatus({ ...valid, inFlight: -1 }));

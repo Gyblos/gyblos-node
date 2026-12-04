@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
 import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
+import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
 import { GATEWAY_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
