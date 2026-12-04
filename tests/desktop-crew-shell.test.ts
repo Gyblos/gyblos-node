@@ -1,5 +1,3 @@
-// Contract pins for the approved Solo/Crew shell port: mode switch semantics,
-// explicit-start rule, honest key inventory and rail behavior.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
