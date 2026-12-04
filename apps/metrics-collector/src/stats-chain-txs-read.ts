@@ -86,7 +86,13 @@ function pageKeys(
       .from(ins)
       .innerJoin(chainTxs, eq(chainTxs.signature, ins.signature))
       .innerJoin(chainChannels, eq(chainChannels.channel, ins.channel))
-      .where(and(inFeed(recipient), before ? earlierThan(before) : undefined))
+      .where(
+        and(
+          inFeed(recipient),
+          before ? earlierThan(before) : undefined,
+          before ? lte(chainTxs.slot, before.slot) : undefined,
+        ),
+      )
       .orderBy(
         desc(chainTxs.slot),
         desc(ins.signature),
