@@ -20,7 +20,9 @@ import {
   Switch,
   Tag,
   TONE,
+  setCrewSection,
   useCrewSection,
+  usePreviewShell,
   type Tone,
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
@@ -32,6 +34,7 @@ import {
   PREVIEW,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
+  PREVIEW_SHELL,
 } from '../../../../lab/tools/desktop-preview/constants';
 import { CREW_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
 import type {
@@ -654,9 +657,45 @@ function CrewActivity() {
     </PagePanel>
   );
 }
+const SHARING_TABS = [
+  { section: CREW_SECTION.SHARING, label: 'Overview' },
+  { section: CREW_SECTION.KEYS, label: 'Access keys' },
+  { section: CREW_SECTION.ACTIVITY, label: 'Usage' },
+] as const;
+function SharingTabs() {
+  const section = useCrewSection();
+  return (
+    <div className="preview-sharing-tabs" role="tablist" aria-label="Sharing sections">
+      {SHARING_TABS.map((tab) => (
+        <button
+          key={tab.section}
+          type="button"
+          role="tab"
+          aria-selected={section === tab.section}
+          onClick={() => setCrewSection(tab.section)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 export function Crew() {
   const section = useCrewSection();
-  if (section === CREW_SECTION.KEYS) return <CrewKeys />;
-  if (section === CREW_SECTION.ACTIVITY) return <CrewActivity />;
-  return <CrewSharing />;
+  const shell = usePreviewShell();
+  const content =
+    section === CREW_SECTION.KEYS ? (
+      <CrewKeys />
+    ) : section === CREW_SECTION.ACTIVITY ? (
+      <CrewActivity />
+    ) : (
+      <CrewSharing />
+    );
+  if (shell !== PREVIEW_SHELL.RAIL) return content;
+  return (
+    <>
+      <SharingTabs />
+      {content}
+    </>
+  );
 }

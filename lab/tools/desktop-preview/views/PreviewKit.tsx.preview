@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, CREW_SECTION, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, type CrewSection, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, CREW_SECTION, PREVIEW, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, PREVIEW_REMOTE, PREVIEW_REMOTE_ACTION, PREVIEW_SHELL, type CrewSection, type PreviewMode, type PreviewShell } from '../../../../lab/tools/desktop-preview/constants';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import type { BuyerFunding } from '../funding/model';
@@ -675,6 +675,12 @@ function readCrewSection(): CrewSection {
   const value = new URLSearchParams(location.search).get(PREVIEW_QUERY.SECTION);
   return value === CREW_SECTION.KEYS || value === CREW_SECTION.ACTIVITY ? value : CREW_SECTION.SHARING;
 }
+export { PREVIEW_SHELL };
+export function usePreviewShell(): PreviewShell {
+  return new URLSearchParams(location.search).get(PREVIEW_QUERY.SHELL) === PREVIEW_SHELL.RAIL
+    ? PREVIEW_SHELL.RAIL
+    : PREVIEW_SHELL.MODES;
+}
 export function useCrewSection(): CrewSection {
   return useSyncExternalStore(subscribeCrewSection, readCrewSection);
 }
@@ -694,6 +700,47 @@ export function setPreviewMode(mode: PreviewMode) {
   history.replaceState(null, '', location.pathname + (search ? '?' + search : ''));
   window.dispatchEvent(new Event(PREVIEW_EVENT.MODE));
   window.previewNavigate?.(mode === PREVIEW_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+}
+export function PreviewPublicAccess() {
+  const [state, setState] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const read = () => {
+      void window.desktopRemoteAccess
+        ?.run({ action: PREVIEW_REMOTE_ACTION.STATUS })
+        .then((next) => {
+          if (active && next) setState(next.state);
+        });
+    };
+    read();
+    const timer = window.setInterval(read, PREVIEW.remotePollMs);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  const on = state === PREVIEW_REMOTE.ONLINE || state === PREVIEW_REMOTE.STARTING;
+  return (
+    <button
+      type="button"
+      className="pk-public-access"
+      data-state={on ? 'on' : 'off'}
+      onClick={() => {
+        setCrewSection(CREW_SECTION.SHARING);
+        window.previewNavigate?.(UI_VIEW.TOOLS);
+      }}
+    >
+      <span className="pk-public-access-dot" aria-hidden="true" />
+      {on ? 'Public access on' : 'Public access off'}
+    </button>
+  );
+}
+export function PreviewShellChrome() {
+  return usePreviewShell() === PREVIEW_SHELL.RAIL ? (
+    <PreviewPublicAccess />
+  ) : (
+    <PreviewModeSwitch />
+  );
 }
 export function PreviewModeSwitch() {
   const mode = usePreviewMode();

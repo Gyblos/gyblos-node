@@ -15,7 +15,13 @@ export const PREVIEW_QUERY = {
   TESTNET_HIDDEN: 'hidden',
   MODE: 'mode',
   SECTION: 'section',
+  SHELL: 'shell',
 } as const;
+export const PREVIEW_SHELL = {
+  MODES: 'modes',
+  RAIL: 'rail',
+} as const;
+export type PreviewShell = (typeof PREVIEW_SHELL)[keyof typeof PREVIEW_SHELL];
 export const PREVIEW_MODE = {
   SOLO: 'solo',
   CREW: 'crew',

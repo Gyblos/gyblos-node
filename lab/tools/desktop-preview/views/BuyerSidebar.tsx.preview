@@ -10,14 +10,25 @@ const CREW_RAIL = [
   { section: CREW_SECTION.ACTIVITY, label: 'Activity', icon: <Pulse size={16} /> },
 ] as const;
 
+const SINGLE_RAIL = [
+  { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
+  { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} />, shortcut: PREVIEW_SHORTCUT.MODELS },
+  { view: UI_VIEW.CONNECT, label: 'Connections', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
+  { view: UI_VIEW.TOOLS, label: 'Sharing', icon: <ShareNetwork size={16} /> },
+  { view: UI_VIEW.PAYMENTS, label: 'Usage & payments', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
+] as const;
+
 export function BuyerSidebar(props: Props) {
   const mode = usePreviewMode();
-  const crew = mode === PREVIEW_MODE.CREW;
+  const shell = usePreviewShell();
+  const railShell = shell === PREVIEW_SHELL.RAIL;
+  const crew = mode === PREVIEW_MODE.CREW && !railShell;
   const current = props.view === UI_VIEW.ACTIVITY ? UI_VIEW.PAYMENTS : props.view;
-  const items = crew ? CREW_RAIL : RAIL;
+  const items = crew ? CREW_RAIL : railShell ? SINGLE_RAIL : RAIL;
   const crewSection = useCrewSection();
+  const labeled = crew || railShell;
   const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT], section?: CrewSection) =>
-    crew ? (
+    labeled ? (
       <button
         key={label}
         type="button"
@@ -45,7 +56,7 @@ export function BuyerSidebar(props: Props) {
       </IconButton>
     );
   return (
-    <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={mode}>
+    <aside id="app-sidebar" className="sidebar buyer-sidebar" data-mode={railShell ? 'rail' : mode}>
       <nav aria-label="Main navigation" className="preview-rail">
         {crew && <h2 className="preview-rail-caption">Share</h2>}
         {items.map((item, index) =>

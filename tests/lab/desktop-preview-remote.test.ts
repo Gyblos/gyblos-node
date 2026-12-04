@@ -144,8 +144,13 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     layout,
-    /<\/nav>(\\n|\n)\s*<PreviewModeSwitch \/>/,
-    'the mode switch joins the leading cluster right after the navigation arrows',
+    /<\/nav>(\\n|\n)\s*<PreviewShellChrome \/>/,
+    'the shell chrome joins the leading cluster right after the navigation arrows',
+  );
+  assert.match(
+    kit,
+    /PreviewShellChrome[\s\S]*PreviewPublicAccess[\s\S]*PreviewModeSwitch/,
+    'the shell chrome chooses between the public access control and the mode switch',
   );
   const browser = await readFile(
     'lab/tools/desktop-preview/browser.ts',
@@ -203,7 +208,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     css,
-    /\.desktop-frame\[data-mode='crew'\]\.sidebar-collapsed \{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
+    /\.desktop-frame\[data-mode='crew'\]\.sidebar-collapsed[^{]*\{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
     'collapsing in crew mode hides the whole rail so content takes the full width',
   );
 });

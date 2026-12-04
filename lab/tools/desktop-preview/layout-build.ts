@@ -5,7 +5,7 @@ export const TITLEBAR_REWRITES: [string, string][] = [
   ],
   [
     '  const title =\n',
-    "  const previewTitle = usePreviewConversationTitle(conversation);\n  const previewMode = usePreviewMode();\n  const previewCrewSection = useCrewSection();\n  const previewCrewSectionLabel = previewCrewSection === CREW_SECTION.KEYS ? 'Keys' : previewCrewSection === CREW_SECTION.ACTIVITY ? 'Activity' : 'Sharing';\n  const previewScreenLabel =\n    props.route.current === UI_VIEW.TOOLS && previewMode === PREVIEW_MODE.CREW\n      ? previewCrewSectionLabel\n      : screenLabel(props.route.current);\n  const title =\n",
+    "  const previewTitle = usePreviewConversationTitle(conversation);\n  const previewMode = usePreviewMode();\n  const previewCrewSection = useCrewSection();\n  const previewCrewSectionLabel = previewCrewSection === CREW_SECTION.KEYS ? 'Keys' : previewCrewSection === CREW_SECTION.ACTIVITY ? 'Activity' : 'Sharing';\n  const previewShellIsRail = usePreviewShell() === PREVIEW_SHELL.RAIL;\n  const previewScreenLabel =\n    props.route.current === UI_VIEW.TOOLS &&\n    (previewMode === PREVIEW_MODE.CREW || previewShellIsRail)\n      ? previewCrewSectionLabel\n      : screenLabel(props.route.current);\n  const title =\n",
   ],
   ['        ? conversation.title\n', '        ? previewTitle\n'],
   [
@@ -18,6 +18,6 @@ export const TITLEBAR_REWRITES: [string, string][] = [
   ],
   [
     '      </nav>\n    </div>\n  );\n}',
-    '      </nav>\n      <PreviewModeSwitch />\n    </div>\n  );\n}',
+    '      </nav>\n      <PreviewShellChrome />\n    </div>\n  );\n}',
   ],
 ];
