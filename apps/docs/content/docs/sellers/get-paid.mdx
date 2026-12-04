@@ -157,8 +157,8 @@ The installer can run this setup for you: `sh install.sh --network mainnet` need
 refuses a home that is not already mainnet, and continues in one whose `config.toml` already says
 `network = "mainnet"`, so a failed install resumes there), writes `network = "mainnet"` and sets up fresh keys
 with the mainnet USDC mint above before any key exists, and states that a dependable mainnet RPC is required:
-set `GYBLOS_RPC_URL` in the environment for the run (with Docker it is written into the private `seller.env`), or
-run `gyblos seller rpc set` later. Registration, funding and every signing step stay interactive and explicit,
+set `GYBLOS_RPC_URL` in the environment for the run (the installer writes it into the private `seller.env` in
+both modes, and the packaged seller's setup also reads it directly), or run `gyblos seller rpc set` later. Registration, funding and every signing step stay interactive and explicit,
 with real SOL.
 
 If the RPC answers as another network, or a mainnet seller is set up with another token, the seller refuses to

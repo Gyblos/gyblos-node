@@ -327,7 +327,11 @@ TOML
 write_environment() {
   refuse_symlink seller.env
   if [ -e seller.env ]; then
-    say "Kept existing $dir/seller.env"
+    if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
+      say "Kept existing $dir/seller.env; its GYBLOS_RPC_URL is kept (change it later with $(seller_typed 'seller rpc set'))."
+    else
+      say "Kept existing $dir/seller.env"
+    fi
     return
   fi
   token=${GYBLOS_RELAY_TOKEN:-}
@@ -892,13 +896,20 @@ choose_mode() {
 }
 
 config_network() {
-  if tr -d '\r' <"$dir/config.toml" |
-    grep -Eq '^[[:space:]]*network[[:space:]]*=[[:space:]]*"mainnet"[[:space:]]*(#.*)?$'; then
-    printf 'mainnet\n'
-  elif tr -d '\r' <"$dir/config.toml" |
-    grep -Eq '^[[:space:]]*network[[:space:]]*=[[:space:]]*"devnet"[[:space:]]*(#.*)?$'; then
-    printf 'devnet\n'
-  fi
+  tr -d '\r' <"$dir/config.toml" |
+    awk '
+      /^[[:space:]]*\[/ {
+        table = $0
+        sub(/^[[:space:]]*\[/, "", table)
+        sub(/\].*$/, "", table)
+        next
+      }
+      table == "node" && $0 ~ /^[[:space:]]*network[[:space:]]*=[[:space:]]*"(mainnet|devnet)"[[:space:]]*(#.*)?$/ {
+        if (match($0, /"(mainnet|devnet)"/))
+          print substr($0, RSTART + 1, RLENGTH - 2)
+        exit
+      }
+    '
 }
 
 refuse_foreign_home() {
@@ -921,7 +932,16 @@ refuse_foreign_home() {
     die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder ($home_var)."
 }
 
+check_home_network() {
+  if [ "$network" = mainnet ]; then
+    refuse_foreign_home
+  elif [ -e "$dir/config.toml" ] && [ "$(config_network)" = mainnet ]; then
+    die "this seller home is a mainnet seller ($dir/config.toml says network = \"mainnet\"); run this script with --network mainnet to continue it."
+  fi
+}
+
 install() {
+  check_home_network
   if [ "$network" = mainnet ]; then
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
@@ -1036,9 +1056,6 @@ fi
 case "${1:-}" in
   '')
     choose_mode
-    if [ "$network" = mainnet ]; then
-      refuse_foreign_home
-    fi
     install
     ;;
   publish | unpublish)

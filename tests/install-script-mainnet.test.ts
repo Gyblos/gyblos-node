@@ -22,6 +22,7 @@ const OWNER = '11111111111111111111111111111112';
 const FEE_PAYER = '11111111111111111111111111111113';
 const DOCTOR = `Seller doctor (read-only)\n  OK    config\nSeller identity (public; \`gyblos seller register\` enrolls it in discovery):\n  nodeId  ${'a'.repeat(64)}\n  owner   ${OWNER}\n  fee payer  ${FEE_PAYER}  (pays channel transactions once an offer has a price; send it about 0.05 devnet SOL first)\nResult: READY`;
 const RPC = 'https://rpc.example.com/v1?key=secret123';
+const RPC2 = 'https://other.example.com/v2?key=other456';
 const SETUP = (mint: string) =>
   `compose run --rm seller setup --role seller --mint ${mint}`;
 const USAGE =
@@ -307,6 +308,87 @@ void test('--network devnet is the unchanged default install', async () => {
     );
     assert.doesNotMatch(result.stdout, /dependable mainnet RPC/);
     assert.doesNotMatch(install.file('seller.env'), /GYBLOS_RPC_URL/);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('a devnet run on a mainnet home is refused and says to pass --network mainnet', async () => {
+  const install = await harness();
+  try {
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, ['--network', 'mainnet'])
+        .status,
+      0,
+    );
+    const before = install.calls().length;
+    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /--network mainnet/);
+    assert.ok(
+      !install
+        .calls()
+        .slice(before)
+        .some((call) => call.includes('setup')),
+      'no keys were created',
+    );
+    assert.match(install.file('config.toml'), /^network = "mainnet"$/m);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('resuming with a different GYBLOS_RPC_URL keeps the existing seller.env value and says so', async () => {
+  const install = await harness();
+  try {
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC }, [
+        '--network',
+        'mainnet',
+      ]).status,
+      0,
+    );
+    const written = install.file('seller.env');
+    assert.ok(written.includes(`GYBLOS_RPC_URL=${RPC}`), written);
+    const again = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
+      ['--network', 'mainnet'],
+    );
+    assert.equal(again.status, 0, again.output);
+    assert.equal(install.file('seller.env'), written);
+    assert.match(again.stdout, /Kept existing .*seller\.env/);
+    assert.match(again.stdout, /GYBLOS_RPC_URL is kept/);
+    assert.equal(again.output.includes(RPC2), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('the home network is read only from the [node] table', async () => {
+  const install = await harness();
+  try {
+    mkdirSync(install.directory, { recursive: true });
+    writeFileSync(join(install.directory, 'compose.yaml'), 'services: {}\n');
+    writeFileSync(
+      join(install.directory, 'config.toml'),
+      'version = 1\n\n[node]\nnetwork = "devnet"\n\n[discovery]\npublish = false\nnetwork = "mainnet"\n',
+    );
+    const refused = install.run({}, ['--network', 'mainnet']);
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(refused.stderr, /only continues in a seller home/);
+    writeFileSync(
+      join(install.directory, 'config.toml'),
+      'version = 1\n\n[node]\nnetwork = "mainnet"\n\n[discovery]\npublish = false\nnetwork = "devnet"\n',
+    );
+    const continued = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
+      '--network',
+      'mainnet',
+    ]);
+    assert.equal(continued.status, 0, continued.output);
+    assert.match(
+      continued.stdout,
+      /Continuing the existing mainnet seller home/,
+    );
   } finally {
     await install.cleanup();
   }
