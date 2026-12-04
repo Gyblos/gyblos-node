@@ -41,6 +41,7 @@ RELEASE_ISSUER=https://token.actions.githubusercontent.com
 RELEASE_DOWNLOAD=https://github.com/Gyblos/gyblos-node/releases/latest/download
 # Devnet USDC (packages/config/src/network.ts DEVNET_USDC).
 MINT=4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+MAINNET_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
 # The model the default offer serves (examples/seller-docker.toml).
 MODEL=qwen3:0.6b
 COMPOSE_MAJOR=2
@@ -289,7 +290,7 @@ write_config() {
     say "Kept existing $dir/config.toml"
     return
   fi
-  install_file config.toml 644 <<'TOML'
+  contents=$(sed -e "s/^network = \"devnet\"\$/network = \"$network\"/" -e "s/devnet SOL/$sol/" <<'TOML'
 # The seller daemon in Docker (compose.yaml): the pinned Qwen3 0.6B with reasoning off on the compose
 # Ollama, given away free within daily token caps. Copy it next to compose.yaml as config.toml; the seller
 # shares Ollama's network namespace, so 127.0.0.1:11434 is that Ollama (docs/running-a-node.md#docker).
@@ -316,6 +317,8 @@ reasoning = ["off"]
 engine = { kind = "ollama", url = "http://127.0.0.1:11434/" }
 free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 TOML
+  )
+  printf '%s\n' "$contents" | install_file config.toml 644
   say "Wrote $dir/config.toml"
 }
 
@@ -390,12 +393,13 @@ seller_typed() {
 # Single-quoted for pasting (paths with spaces); with GYBLOS_DIR when it is not the default.
 quoted() { printf "'%s'" "$1"; }
 publish_command() {
+  if [ "$network" = mainnet ]; then net_args=' --network mainnet'; else net_args=; fi
   if [ "$mode" = native ]; then
-    printf '%s%ssh %s%s' "$(native_mode_env)" "$(native_env)" "$(quoted "$self")" "${1:+ $1}"
+    printf '%s%ssh %s%s%s' "$(native_mode_env)" "$(native_env)" "$(quoted "$self")" "$net_args" "${1:+ $1}"
   elif [ "$dir" = "$HOME/gyblos-seller" ]; then
-    printf 'sh %s%s' "$(quoted "$self")" "${1:+ $1}"
+    printf 'sh %s%s%s' "$(quoted "$self")" "$net_args" "${1:+ $1}"
   else
-    printf 'GYBLOS_DIR=%s sh %s%s' "$(quoted "$dir")" "$(quoted "$self")" "${1:+ $1}"
+    printf 'GYBLOS_DIR=%s sh %s%s%s' "$(quoted "$dir")" "$(quoted "$self")" "$net_args" "${1:+ $1}"
   fi
 }
 
@@ -407,8 +411,13 @@ publishing() {
 next_steps() {
   say ''
   say 'Next steps, to start selling:'
-  say "  1. Send about 0.02 devnet SOL to the seller's owner${owner:+ $owner}"
-  say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
+  if [ "$network" = mainnet ]; then
+    say "  1. Send about 0.02 SOL (real, mainnet) to the seller's owner${owner:+ $owner}"
+    say '     It pays the one-time registration, about 0.01 SOL. Mainnet has no faucet.'
+  else
+    say "  1. Send about 0.02 devnet SOL to the seller's owner${owner:+ $owner}"
+    say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
+  fi
   say '  2. Register with the gyb_ invite code from your invitation (asked for):'
   say "       $(seller_typed 'seller register')"
   say '  3. Publish to the discovery index:'
@@ -424,9 +433,14 @@ charge_note() {
     doctor_online="cd $(quoted "$dir") && docker compose run --rm seller gyblos doctor --online"
   fi
   say ''
-  say "To charge for your model later, first send about 0.05 devnet SOL to the fee payer${fee_payer:+ $fee_payer}"
-  say '  (https://faucet.solana.com, choose devnet). It pays the payment token accounts and channel'
-  say "  transactions; \`$doctor_online\` says when it runs short. A free seller never needs it."
+  if [ "$network" = mainnet ]; then
+    say "To charge for your model later, first send about 0.05 SOL (real, mainnet) to the fee payer${fee_payer:+ $fee_payer}"
+    say "  It pays the payment token accounts and channel transactions; \`$doctor_online\` says when it runs short. A free seller never needs it."
+  else
+    say "To charge for your model later, first send about 0.05 devnet SOL to the fee payer${fee_payer:+ $fee_payer}"
+    say '  (https://faucet.solana.com, choose devnet). It pays the payment token accounts and channel'
+    say "  transactions; \`$doctor_online\` says when it runs short. A free seller never needs it."
+  fi
 }
 
 # y, yes or an empty answer (the default) from the terminal; anything else, or no answer, declines.
@@ -451,7 +465,11 @@ guided_setup() {
   say 'Each step asks before it does anything. Press Ctrl+C at any time; run this script again to continue.'
   say ''
   say 'Step 1 of 2: register, with the gyb_ invite code from your invitation.'
-  say "  The owner${owner:+ $owner} pays about 0.01 devnet SOL once; registration waits for it if needed."
+  if [ "$network" = mainnet ]; then
+    say "  The owner${owner:+ $owner} pays about 0.01 SOL (real, mainnet) once; registration waits for it if needed."
+  else
+    say "  The owner${owner:+ $owner} pays about 0.01 devnet SOL once; registration waits for it if needed."
+  fi
   if ! seller_cli seller register <"$terminal"; then
     say ''
     say 'Registration did not finish. Fix what it says, then run this script again to continue:'
@@ -603,7 +621,11 @@ update_installer() {
   fi
   cp "$work/install.sh" "$destination.update.$$"
   mv -f "$destination.update.$$" "$destination"
-  GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination"
+  if [ "$network" = mainnet ]; then
+    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination" --network mainnet
+  else
+    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination"
+  fi
 }
 
 # The packaged seller for this machine: its target and the checksum this installer pins for it.
@@ -711,7 +733,7 @@ write_native_config() {
     say "Kept existing $dir/config.toml"
     return
   fi
-  install_file config.toml 644 <<'TOML'
+  contents=$(sed -e "s/^network = \"devnet\"\$/network = \"$network\"/" -e "s/devnet SOL/$sol/" <<'TOML'
 # The packaged seller: the pinned Qwen3 0.6B with reasoning off on this machine's Ollama, given away free
 # within daily token caps. To charge, give an offer `price = {...}` instead of `free`
 # (docs/configuration.md) and fund the fee payer `gyblos doctor` prints with devnet SOL.
@@ -736,6 +758,8 @@ reasoning = ["off"]
 engine = { kind = "ollama", url = "http://127.0.0.1:11434/" }
 free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 TOML
+  )
+  printf '%s\n' "$contents" | install_file config.toml 644
   say "Wrote $dir/config.toml"
 }
 
@@ -771,8 +795,12 @@ main_native() {
   write_environment
   check_ollama
   pull_model
-  say 'Creating the seller keys (kept if they exist)…'
-  "$gyblos" setup --role seller --mint "$MINT" >/dev/null
+  if [ "$network" = mainnet ]; then
+    say 'Creating fresh seller keys for this new mainnet home…'
+  else
+    say 'Creating the seller keys (kept if they exist)…'
+  fi
+  "$gyblos" setup --role seller --mint "$mint" >/dev/null
   "$gyblos" tokenizer
   ready=1
   doctor=$(with_seller_env "$gyblos" doctor 2>&1) || ready=
@@ -842,7 +870,27 @@ choose_mode() {
   }
 }
 
+refuse_existing_home() {
+  found=
+  for marker in "$docker_dir/compose.yaml" "$docker_dir/config.toml" "$docker_dir/seller.env" \
+    "$native_home/compose.yaml" "$native_home/config.toml" "$native_home/seller.env" "$native_home/app"; do
+    if [ -e "$marker" ]; then
+      found=$marker
+      break
+    fi
+  done
+  [ -z "$found" ] ||
+    die "mainnet mode does not reuse or convert an existing seller home ($found). Use an empty folder for the mainnet seller: GYBLOS_DIR with Docker, GYBLOS_HOME with the packaged seller."
+}
+
 install() {
+  if [ "$network" = mainnet ]; then
+    say 'Mainnet install: a dependable mainnet RPC is required.'
+    say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
+    say '  Set it for this run with GYBLOS_RPC_URL (in seller.env with Docker, in the environment with the packaged seller),'
+    say "  or later on the installed seller with: $(seller_typed 'seller rpc set')"
+    say ''
+  fi
   if [ "$mode" = native ]; then main_native; else main; fi
 }
 
@@ -867,9 +915,13 @@ main() {
   wait_for_ollama
   say "Pulling $MODEL into Ollama…"
   docker compose exec -T ollama ollama pull "$MODEL"
-  say 'Creating the seller keys (kept if they exist)…'
+  if [ "$network" = mainnet ]; then
+    say 'Creating fresh seller keys for this new mainnet home…'
+  else
+    say 'Creating the seller keys (kept if they exist)…'
+  fi
   # Quiet: doctor below prints the NodeId and owner to share.
-  docker compose run --rm seller setup --role seller --mint "$MINT" >/dev/null
+  docker compose run --rm seller setup --role seller --mint "$mint" >/dev/null
   docker compose run --rm seller tokenizer
   # Kept to read the public owner for the next steps; doctor never prints a secret.
   ready=1
@@ -898,24 +950,54 @@ main() {
   charge_note
 }
 
+network=devnet
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --network)
+      [ "$#" -ge 2 ] ||
+        die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      case "$2" in
+        devnet | mainnet) network=$2 ;;
+        *)
+          die "Unknown network '$2'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+          ;;
+      esac
+      shift 2
+      ;;
+    *) break ;;
+  esac
+done
+if [ "$network" = mainnet ]; then
+  mint=$MAINNET_MINT
+  sol='real SOL'
+else
+  mint=$MINT
+  sol='devnet SOL'
+fi
+
 case "${1:-}" in
   '')
+    if [ "$network" = mainnet ]; then
+      refuse_existing_home
+    fi
     choose_mode
     install
     ;;
   publish | unpublish)
-    [ "$#" -eq 1 ] || die "Usage: sh install.sh [publish|unpublish|update]"
+    [ "$#" -eq 1 ] ||
+      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
     choose_mode
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     if [ "$1" = publish ]; then set_publish true; else set_publish false; fi
     ;;
   update)
-    [ "$#" -eq 1 ] || die "Usage: sh install.sh [publish|unpublish|update]"
+    [ "$#" -eq 1 ] ||
+      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
     choose_mode
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     update_installer
     ;;
-  *) die "Unknown command '$1'. Usage: sh install.sh [publish|unpublish|update]" ;;
+  *) die "Unknown command '$1'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]" ;;
 esac

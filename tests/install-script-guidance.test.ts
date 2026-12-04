@@ -3,9 +3,11 @@
 // flips publish in the installed config.toml, validates it and recreates the seller, restoring the file
 // when validation fails. Offline, against the fake docker of install-harness.ts.
 import assert from 'node:assert/strict';
-import { statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+
+import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config';
 
 import { harness, SCRIPT } from './support/install-harness';
 import { FAKE_SECRET } from './support/node-config-fixtures';
@@ -171,10 +173,151 @@ void test('publish restores config.toml when the change does not validate, and r
       assert.equal(usage.status, 1, args.join(' '));
       assert.match(
         usage.stderr,
-        /Usage: sh install\.sh \[publish\|unpublish\|update\]/,
+        /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/,
         args.join(' '),
       );
     }
+  } finally {
+    await install.cleanup();
+  }
+});
+
+const SETUP = (mint: string) =>
+  `compose run --rm seller setup --role seller --mint ${mint}`;
+const USAGE =
+  /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/;
+
+void test('the installer pins the canonical USDC mints of packages/config/src/network.ts', () => {
+  const installer = readFileSync(SCRIPT, 'utf8');
+  const value = (name: string) =>
+    installer.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
+  assert.equal(value('MINT'), DEVNET_USDC);
+  assert.equal(value('MAINNET_MINT'), MAINNET_USDC);
+});
+
+void test('--network mainnet installs a fresh mainnet home with mainnet config, mint, RPC note and real SOL steps', async () => {
+  const install = await harness();
+  try {
+    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
+      '--network',
+      'mainnet',
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(install.file('config.toml'), /^network = "mainnet"$/m);
+    assert.doesNotMatch(install.file('config.toml'), /devnet/);
+    assert.match(install.file('config.toml'), /with real SOL\./);
+    assert.ok(
+      install.calls().includes(SETUP(MAINNET_USDC)),
+      install.calls().join('\n'),
+    );
+    assert.ok(!install.calls().includes(SETUP(DEVNET_USDC)));
+    assert.match(
+      result.output,
+      /Mainnet install: a dependable mainnet RPC is required\./,
+    );
+    assert.match(result.output, /GYBLOS_RPC_URL/);
+    assert.match(result.output, /seller rpc set/);
+    assert.match(
+      result.output,
+      /Creating fresh seller keys for this new mainnet home/,
+    );
+    const steps = result.stdout.slice(
+      result.stdout.indexOf('Next steps, to start selling:'),
+    );
+    assert.match(
+      steps,
+      new RegExp(
+        `1\\. Send about 0\\.02 SOL \\(real, mainnet\\) to the seller's owner ${OWNER}`,
+      ),
+    );
+    assert.match(steps, /Mainnet has no faucet\./);
+    assert.doesNotMatch(result.stdout, /faucet\.solana\.com/);
+    assert.match(
+      result.stdout,
+      new RegExp(
+        `To charge for your model later, first send about 0\\.05 SOL \\(real, mainnet\\) to the fee payer ${FEE_PAYER}`,
+      ),
+    );
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('--network mainnet refuses an existing seller home and changes nothing', async () => {
+  const install = await harness();
+  try {
+    assert.equal(install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }).status, 0);
+    const written = install.file('config.toml');
+    const before = install.calls().length;
+    const refused = install.run({}, ['--network', 'mainnet']);
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(
+      refused.stderr,
+      /does not reuse or convert an existing seller home/,
+    );
+    assert.equal(install.file('config.toml'), written);
+    assert.match(install.file('config.toml'), /^network = "devnet"$/m);
+    assert.equal(install.calls().length, before);
+    assert.ok(!install.calls().includes(SETUP(MAINNET_USDC)));
+  } finally {
+    await install.cleanup();
+  }
+  const native = await harness();
+  try {
+    mkdirSync(join(native.root, '.gyblos', 'app'), { recursive: true });
+    const refused = native.run({}, ['--network', 'mainnet']);
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(
+      refused.stderr,
+      /does not reuse or convert an existing seller home/,
+    );
+    assert.deepEqual(native.calls(), []);
+  } finally {
+    await native.cleanup();
+  }
+});
+
+void test('--network takes devnet or mainnet only, and the usage says so', async () => {
+  const install = await harness();
+  try {
+    for (const args of [
+      ['--network', 'testnet'],
+      ['--network'],
+      ['--network', 'mainnet', 'bogus'],
+      ['publish', '--network', 'mainnet'],
+    ]) {
+      const result = install.run({}, args);
+      assert.equal(result.status, 1, args.join(' '));
+      assert.match(result.stderr, USAGE, args.join(' '));
+    }
+    assert.match(
+      install.run({}, ['--network', 'testnet']).stderr,
+      /Unknown network 'testnet'\./,
+    );
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('--network devnet is the unchanged default install', async () => {
+  const install = await harness();
+  try {
+    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
+      '--network',
+      'devnet',
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(install.file('config.toml'), /^network = "devnet"$/m);
+    assert.match(install.file('config.toml'), /with devnet SOL\./);
+    assert.ok(install.calls().includes(SETUP(DEVNET_USDC)));
+    assert.match(result.stdout, /https:\/\/faucet\.solana\.com, choose devnet/);
+    assert.match(
+      result.stdout,
+      new RegExp(
+        `1\\. Send about 0\\.02 devnet SOL to the seller's owner ${OWNER}`,
+      ),
+    );
+    assert.doesNotMatch(result.stdout, /dependable mainnet RPC/);
   } finally {
     await install.cleanup();
   }
