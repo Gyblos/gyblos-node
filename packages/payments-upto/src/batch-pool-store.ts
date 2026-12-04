@@ -263,6 +263,11 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
     ),
   );
 }
+function queuePressure(error: unknown) {
+  return (
+    error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY
+  );
+}
 export async function openPoolStore(
   paths: BatchPoolPaths,
   now: () => number,
@@ -295,13 +300,10 @@ export async function openPoolStore(
         ),
       );
       current = checked;
+      published = true;
     } catch (error) {
       // Queue pressure refuses before publication; only attempted/uncertain writes poison authority.
-      if (
-        error instanceof PaymentSessionError &&
-        error.code === SESSION_CODES.BUSY
-      )
-        throw error;
+      if (queuePressure(error)) throw error;
       poisoned = true;
       return sessionFail(SESSION_CODES.UNAVAILABLE);
     }
@@ -331,7 +333,9 @@ export async function openPoolStore(
     throw error;
   }
   return {
-    published,
+    get published() {
+      return published;
+    },
     read: () => {
       if (poisoned || disposed) return sessionFail(SESSION_CODES.UNAVAILABLE);
       return structuredClone(current);

@@ -213,7 +213,12 @@ export function priorBatchSpent(record: BatchRecord): bigint {
 export function watermarkBatchSpent(record: BatchRecord): bigint {
   return (record.history ?? []).reduce(
     (total, entry) =>
-      total + (entry.retired ? BigInt(entry.cumulativeAtomic) : 0n),
+      total +
+      BigInt(
+        entry.retired
+          ? entry.cumulativeAtomic
+          : (entry.settlement?.chargedAtomic ?? '0'),
+      ),
     0n,
   );
 }
