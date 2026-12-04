@@ -50,6 +50,13 @@ Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tien
 - **Ni los relays ni los servicios de Gyblos.** Los relays solo transportan tráfico cifrado, y el índice y
   el recolector nunca reciben texto de mensajes.
 
+- **Quien comparte un comprador contigo.** Cuando alguien comparte su app de escritorio a través
+  de una dirección pública (modo Crew), las peticiones de tu herramienta pasan por su computadora
+  antes de llegar a un vendedor. La computadora que comparte y el vendedor pueden técnicamente leer
+  ese tráfico. Las pantallas de uso de la app que comparte agrupan los conteos de peticiones y el
+  gasto por API key, nunca por persona, y nunca muestran contenido de prompts ni respuestas — pero
+  trata todo lo que envíes como visible para quien emitió la llave.
+
 No envíes contraseñas, llaves ni otros secretos a ningún modelo.
 
 La app de escritorio guarda tus conversaciones y borradores en su propia carpeta de tu equipo. No se

@@ -101,6 +101,37 @@ and doesn't use a key's limit.
 
 To create a key and connect your tools, see [Connect your coding tools](/en/buyers/use-from-code).
 
+## Share with your crew [#crew]
+
+The control in the top bar switches the app between **Solo** and **Crew**. Solo is the experience
+described above. Crew is for sharing this computer's buyer with people you trust: it shows
+**Sharing**, **Keys** and **Usage** in the side rail, and hides the conversation panel.
+
+**Sharing** owns the public endpoint. Nothing is shared by opening the screen: the switch asks
+for confirmation first, and only then does the app open a public HTTPS address (a tunnel) to this
+computer. Tools on other computers use that address as their Base URL, with one of your API keys.
+Every request still runs and pays from this computer, inside each key's limit and your spending
+limits. Stopping sharing makes the address unreachable right away; a request already sent can
+still count. Sharing stops when the app closes or the computer sleeps, and keys work only while
+the computer is on, awake and online. If the installation lacks the tunnel component, Sharing
+shows that state and sharing cannot start.
+
+**Keys** is the inventory of who can reach your models. Create one key per person, team, agent or
+backend, each with its own lifetime spending limit. A key's secret can be copied only in the app
+session that created it; afterwards the inventory shows its state and spending, and **Hand off**
+pairs the key with the public address so you can send both privately. Revoking stops new requests
+from every tool using that key, while its consumption and pending reservations stay recorded —
+revoked keys remain listed as history.
+
+**Usage** shows aggregate amounts per key from this computer's ledger, each labeled with its
+scope and measurement window. Counts are grouped by key, never by person, and prompt or response
+content never appears there.
+
+Anyone with the public address and one of your keys can spend up to that key's limit while
+sharing is on, so treat both as secrets. The sharing computer and the sellers that answer can
+technically read the traffic that passes through them; see
+[Data and privacy](/en/reference/data-and-privacy).
+
 ## Payments [#payments]
 
 Free answers need no funding or transaction, and no wallet. Paid answers are paid from the active
