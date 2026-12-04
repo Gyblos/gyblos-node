@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,7 +143,7 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "tests/lab/**/*.test.ts"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "tests/lab/**/*.test.ts"
         env:
           ORDINARY_LAB_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && needs.changes.outputs.windows_full == 'false' }}
 
