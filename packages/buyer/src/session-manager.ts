@@ -42,6 +42,7 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
+import { paidDispatchSent, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
@@ -58,13 +59,16 @@ import * as retiring from './session-retirement';
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Options = BuyerStartupOptions;
 type Winner = Awaited<ReturnType<typeof selectWinner>>;
+type SelectionEntry = Winner & {
+  permission?: BuyerApiKeyOperation;
+  progress?: () => void;
+  dispatch?: ChatRequestDispatch;
+};
+
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   openingIntent?: AsyncLocalStorage<string | undefined>;
-  selections: Map<
-    string,
-    Winner & { permission?: BuyerApiKeyOperation; progress?: () => void }
-  >;
+  selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
@@ -178,9 +182,9 @@ function desktopPermissions(
       if (intent) await desktopOpening(process.env).declined(intent);
     },
     beforeInference: async (id, ref, executionDigest) => {
-      await state.selections
-        .get(id)
-        ?.permission?.bindExecution(id, executionDigest);
+      const selected = state.selections.get(id);
+      paidDispatchSent(selected?.dispatch);
+      await selected?.permission?.bindExecution(id, executionDigest);
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).consume(intent, ref);
     },

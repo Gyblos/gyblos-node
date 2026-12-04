@@ -46,6 +46,14 @@ export interface ChatRequestDispatch {
   dispatched: boolean;
 }
 
+export function paidRouteStarted(dispatch: ChatRequestDispatch | undefined) {
+  if (dispatch) dispatch.paid = true;
+}
+
+export function paidDispatchSent(dispatch: ChatRequestDispatch | undefined) {
+  if (dispatch) dispatch.dispatched = true;
+}
+
 function routeName(value: unknown): string {
   const name = controlText(value, BUYER_MODELS.nameCharacters);
   if (!BUYER_MODELS.namePattern.test(name)) throw new Error('model name');

@@ -20,7 +20,12 @@ import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
-import type { ChatRequestDispatch, RoutedModel } from './model-routes';
+import {
+  paidDispatchSent,
+  paidRouteStarted,
+  type ChatRequestDispatch,
+  type RoutedModel,
+} from './model-routes';
 import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -184,11 +189,11 @@ async function executePaidSession(
   const scope = (state.openingIntent ??= new AsyncLocalStorage<
     string | undefined
   >());
-  state.selections.set(id, { ...winner, permission, progress });
-  if (dispatch) dispatch.paid = true;
+  state.selections.set(id, { ...winner, permission, progress, dispatch });
+  paidRouteStarted(dispatch);
   if (sending)
     state.sending.set(id, () => {
-      if (dispatch) dispatch.dispatched = true;
+      paidDispatchSent(dispatch);
       sending();
     });
   let result: Awaited<ReturnType<typeof manager.execute>>;
