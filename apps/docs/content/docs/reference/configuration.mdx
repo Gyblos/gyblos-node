@@ -130,7 +130,7 @@ ready offers are published.
 Each offer has exactly one of `free` or `price`. Free counters reset when the seller restarts.
 
 With `free.promo_required = true`, the seller asks for a code signed by its owner.
-Each seller records the first buyer node to receive a signed promotional quote.
+Each seller records the buyer node when it signs and commits the first promotional quote.
 That buyer can use the code until expiry. Use one-day codes for the pilot and set
 `daily_token_cap` and `per_buyer_cap` for free offers. Those caps reset when the
 seller restarts. Each paid rate with a partial discount rounds up to a whole

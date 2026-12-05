@@ -54,6 +54,7 @@ export async function loadPromoRedemptions(
     nonce: string;
     buyerNodeId: string;
     expiresAt: number;
+    allowed?: () => boolean;
   }) {
     const report = diagnostics.start();
     try {
@@ -62,6 +63,7 @@ export async function loadPromoRedemptions(
         const { ledger, before, pruned } = await activeLedger(path, now);
         if (claim) {
           if (
+            claim.allowed?.() === false ||
             claim.expiresAt <= now() ||
             !ledger.redeem(claim.nonce, claim.buyerNodeId, claim.expiresAt)
           )
@@ -77,9 +79,11 @@ export async function loadPromoRedemptions(
         const next = JSON.stringify(ledger.snapshot()) + '\n';
         if (Buffer.byteLength(next) > STORE.maxBytes) {
           report.report({ phase: STORE.phase, code: STORE.capacity });
-          return false;
+          return !!claim && before[claim.nonce] === claim.buyerNodeId;
         }
         await lock.verify();
+        if (claim && (claim.expiresAt <= now() || claim.allowed?.() === false))
+          return false;
         await writePrivateFile(path, next, STORE.maxBytes);
         return true;
       } finally {
@@ -97,8 +101,15 @@ export async function loadPromoRedemptions(
   await update();
   let pending = Promise.resolve(true);
   return {
-    redeem(nonce: string, buyerNodeId: string, expiresAt: number) {
-      pending = pending.then(() => update({ nonce, buyerNodeId, expiresAt }));
+    redeem(
+      nonce: string,
+      buyerNodeId: string,
+      expiresAt: number,
+      allowed?: () => boolean,
+    ) {
+      pending = pending.then(() =>
+        update({ nonce, buyerNodeId, expiresAt, allowed }),
+      );
       return pending;
     },
   };

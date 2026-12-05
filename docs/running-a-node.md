@@ -1323,7 +1323,10 @@ quote and persists the claim. The same buyer can request more quotes until
 expiry. Each seller home maintains its own ledger. Free offers enforce their
 configured token caps. Those caps reset on restart. A code has no separate
 lifetime token allowance. On paid offers a partial discount rounds each positive
-per-million rate up to the next atomic unit.
+per-million rate up to the next atomic unit. Automatic selection checks catalog
+prices against buyer ceilings before asking for a discount. Expiry limits new
+quotes. An issued quote retains its own signed expiry. A transport failure after
+the seller commits a signed quote can leave the code bound to its buyer.
 
 #### Issue pilot codes
 

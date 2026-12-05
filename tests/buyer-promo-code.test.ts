@@ -178,6 +178,15 @@ void test('a full ledger preserves the original buyers and diagnoses a new redem
     false,
   );
   assert.equal(await readFile(path, 'utf8'), original);
+  const legacy = (i: number) =>
+    i.toString(16).padStart(PROMO_CODE.nonceBytes * 2, '0');
+  const expiresAt = Date.now() + 60_000;
+  assert.equal(await ledger.redeem(legacy(0), buyer, expiresAt), true);
+  assert.equal(await ledger.redeem(legacy(1), buyer, expiresAt), true);
+  assert.equal(
+    await ledger.redeem(legacy(1), 'b'.repeat(64), expiresAt),
+    false,
+  );
   assert.match(JSON.stringify(events), /PROMO_REDEMPTION_CAPACITY/);
   assert.ok(!JSON.stringify(events).includes(buyer));
 });
@@ -222,6 +231,10 @@ void test('restore prunes expired rows, preserves legacy claims and serializes s
     environment,
     undefined,
     () => NOW + 1000,
+  );
+  assert.equal(
+    await reloaded.redeem(fresh, buyer, NOW + 2000, () => false),
+    false,
   );
   assert.equal(await reloaded.redeem(fresh, other, NOW + 2000), true);
   assert.equal(await reloaded.redeem(legacy, other, NOW + 2000), false);

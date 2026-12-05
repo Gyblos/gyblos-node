@@ -278,3 +278,31 @@ void test('the control handler classifies a non-JSON promo payload as INVALID_PR
     CONTROL_CODES.INVALID_PROMO,
   );
 });
+
+void test('a catalog rotated during signing leaves the signed but stale promo unclaimed', async () => {
+  const f = await controlFixture(true);
+  f.setNow(NOW);
+  const ledger = new PromoRedemptionLedger();
+  let current = f.context.catalog;
+  const service = createSellerControlService({
+    context: { ...f.context, promoLedger: ledger },
+    nodeSigner: f.nodeSigner,
+    ownerSigner: async (bytes) => {
+      current = { ...current };
+      return f.ownerSigner(bytes);
+    },
+    records: {
+      current: () => current,
+      refresh: async () => current,
+      presence: async () => current,
+      withdraw: async () => undefined,
+    },
+  });
+  const reply = await service.respond(
+    withCode(f, await codeFor(f, 10000)),
+    f.request.params.buyerNodeId,
+    new AbortController().signal,
+  );
+  assert.equal(parseControlResponse(reply).error?.code, CONTROL_CODES.STALE);
+  assert.equal(ledger.bound('cd'.repeat(PROMO_CODE.nonceBytes)), undefined);
+});

@@ -26,7 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations (see [Coverage](#coverage)).
+  records payment-channel and promo redemption failures (see
+  [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -116,6 +117,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `NETWORK_OPEN_FAILED` (phase `open`). Records hold no channel, wallet, path or
   error message, and a diagnostics failure never changes the withdraw or the
   switch.
+- **Seller promo codes.** Component `seller`, operation `promo-redemption` and
+  phase `ledger` report a full ledger (`PROMO_REDEMPTION_CAPACITY`), unavailable
+  storage (`PROMO_REDEMPTION_UNAVAILABLE`) or a failure to release its lock
+  (`PROMO_REDEMPTION_LOCK_RELEASE_FAILED`). Records omit codes, nonces and buyer
+  IDs.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

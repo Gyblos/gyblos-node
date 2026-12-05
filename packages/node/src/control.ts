@@ -137,9 +137,12 @@ function queryContext(options: SellerControlOptions, query: ControlQuery) {
     listed?.find((offer) =>
       sameSelection(offer.selection, query.params.selection),
     );
+  const records = options.records;
+  const catalog = records?.current() ?? options.context.catalog;
   return {
     ...options.context,
-    catalog: options.records?.current() ?? options.context.catalog,
+    catalog,
+    ...(records && { catalogCurrent: () => records.current() === catalog }),
     ...(listed ? { models: listed.map(quoteModel) } : {}),
     ...(own ? { readiness: own.readiness } : {}),
   };

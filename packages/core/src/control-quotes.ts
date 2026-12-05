@@ -26,6 +26,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
+  ControlError,
   controlFail,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
@@ -84,6 +85,7 @@ export interface QuoteContext {
   readiness: () => QuoteReadiness;
   signal?: AbortSignal;
   promoLedger?: PromoRedemptions;
+  catalogCurrent?: () => boolean;
 }
 // The one definition of two selections naming the same listed model: exact canonical equality.
 export function sameSelection(left: ModelSelection, right: ModelSelection) {
@@ -306,31 +308,37 @@ export async function createControlQuote(
   unchangedReadiness(context, state, controlInteger(context.now()));
   // Capture signed data, recheck after asynchronous signing, and never publish a cancelled/stale result.
   const signed = await signOfferV2(offer, signer);
-  const finishedAt = controlInteger(context.now());
-  unchangedReadiness(context, state, finishedAt);
-  if (
-    finishedAt >= offer.expiresAt ||
-    catalogSnapshot(context.catalog) !== initialCatalog
-  )
-    return controlFail(CONTROL_CODES.STALE);
-  if (promo) {
+  const checkSigned = () => {
+    const at = controlInteger(context.now());
+    unchangedReadiness(context, state, at);
     if (
-      finishedAt >= promo.expiresAt ||
-      (context.promoLedger &&
-        !(await context.promoLedger.redeem(
-          promo.nonce,
-          query.params.buyerNodeId,
-          promo.expiresAt,
-        )))
-    )
-      return controlFail(CONTROL_CODES.POLICY);
-    const committedAt = controlInteger(context.now());
-    unchangedReadiness(context, state, committedAt);
-    if (
-      committedAt >= Math.min(promo.expiresAt, offer.expiresAt) ||
-      catalogSnapshot(context.catalog) !== initialCatalog
+      at >= offer.expiresAt ||
+      catalogSnapshot(context.catalog) !== initialCatalog ||
+      context.catalogCurrent?.() === false
     )
       return controlFail(CONTROL_CODES.STALE);
+    if (promo && at >= promo.expiresAt)
+      return controlFail(CONTROL_CODES.POLICY);
+  };
+  checkSigned();
+  if (promo && context.promoLedger) {
+    const allowed = () => {
+      try {
+        checkSigned();
+        return true;
+      } catch (error) {
+        if (error instanceof ControlError) return false;
+        throw error;
+      }
+    };
+    const accepted = await context.promoLedger.redeem(
+      promo.nonce,
+      query.params.buyerNodeId,
+      promo.expiresAt,
+      allowed,
+    );
+    checkSigned();
+    if (!accepted) return controlFail(CONTROL_CODES.POLICY);
   }
   return signed;
 }

@@ -43,12 +43,19 @@ export interface PromoRedemptions {
     nonce: string,
     buyerNodeId: string,
     expiresAt: number,
+    allowed?: () => boolean,
   ): boolean | Promise<boolean>;
 }
 
 export class PromoRedemptionLedger {
   private readonly redeemed = new Map<string, Redemption>();
-  redeem(nonce: string, buyerNodeId: string, expiresAt: number): boolean {
+  redeem(
+    nonce: string,
+    buyerNodeId: string,
+    expiresAt: number,
+    allowed?: () => boolean,
+  ): boolean {
+    if (allowed?.() === false) return false;
     const key = controlHex(nonce, PROMO_CODE.nonceBytes);
     const peer = controlHex(buyerNodeId);
     const expiry = controlInteger(expiresAt, 1);
