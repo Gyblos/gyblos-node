@@ -4,6 +4,7 @@ export const ROUTES = {
   inference: '/v1/chat/completions',
   agentBase: '/v1',
   ollamaTags: '/api/tags',
+  ollamaChat: '/api/chat',
   ollamaGenerate: '/api/generate',
   inferenceDefinition: 'POST /v1/chat/completions',
 } as const;
