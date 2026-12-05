@@ -21,6 +21,7 @@ export const MODEL_VERIFIER = {
 export const MODEL_VERIFIER_COMMANDS = {
   VERIFY: 'verify',
   SCREEN: 'screen',
+  MIXTURE_REVIEW: 'mixture-review',
   CALIBRATE_PROBES: 'calibrate-probes',
   ADDRESS: 'address',
   CHECK: 'check',
@@ -107,4 +108,26 @@ export const PROBE_DIAGNOSTICS = {
     sellerClose: 'seller-close',
     endpointClose: 'endpoint-close',
   },
+} as const;
+
+export const PROBE_METHODS = {
+  NATIVE: 'native',
+  EMPIRICAL_BAYES: 'empirical-bayes',
+} as const;
+export type ProbeMethod = (typeof PROBE_METHODS)[keyof typeof PROBE_METHODS];
+
+export const PROBE_BAYES = {
+  strength: 2,
+  logTieTolerance: 1e-12,
+  halfCount: 0.5,
+} as const;
+
+export const MIXTURE_REVIEW = {
+  width: 2,
+  rounds: 32,
+  fractions: 20,
+  permutations: 127,
+  minimumMatched: 0.75,
+  tieTolerance: 1e-10,
+  concentrations: [0.5, 2, 8, 32],
 } as const;

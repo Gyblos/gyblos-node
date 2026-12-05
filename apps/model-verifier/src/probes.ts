@@ -1,49 +1,50 @@
-import { PROBE_SCREEN, PROBE_SIGNALS } from './constants';
-import { PUBLISHED_PROBES } from './probe-pool';
-import { category, type ProbeProfile } from './probe-profile';
-import { prepareProbes, type Enrolled } from './probe-selection';
-import { sellerFailure, type VerifiedSeller } from './verify';
+import {
+  PROBE_BAYES,
+  PROBE_METHODS,
+  PROBE_SCREEN,
+  PROBE_SIGNALS,
+  type ProbeMethod,
+} from './constants';
+import { empiricalBayesRatio } from './probe-bayes';
+import { askProbe, inconclusive, screenPanel } from './probe-observation';
+import type { ProbeProfile } from './probe-profile';
+import type { Enrolled } from './probe-selection';
+import type { VerifiedSeller } from './verify';
 
 export { parseProbePanel } from './probe-panel';
 export { readProbeProfile } from './probe-input';
 export { parseProbeProfile, probePoolDigest } from './probe-profile';
 
-function conformity(
-  counts: Enrolled['counts'],
-  probes: number[],
-  answers: readonly (string | null)[],
-) {
-  let score = 1;
-  for (const [position, index] of probes.entries()) {
-    const answer = answers[position];
-    if (!answer) return -Infinity;
-    score *= 1 + (counts[index]?.counts.get(answer) ?? 0);
-  }
-  return score;
+export { reviewMixture } from './mixture-review';
+
+type Score = (answers: readonly string[]) => number;
+
+function nativeScore({ counts }: Enrolled, probes: number[]): Score {
+  return (answers) =>
+    probes.reduce(
+      (value, q, i) => value * (1 + (counts[q]?.counts.get(answers[i]!) ?? 0)),
+      1,
+    );
 }
 
-function calibrate({ profile, counts }: Enrolled, probes: number[]) {
-  const scores = profile.rounds
-    .slice(PROBE_SCREEN.fitRounds)
-    .map((row) =>
-      conformity(
-        counts,
-        probes,
-        probes.map((index) => row[index] ?? null),
-      ),
-    )
-    .filter(Number.isFinite);
-  return { counts, scores };
+function calibrate({ profile }: Enrolled, probes: number[], score: Score) {
+  const scores: number[] = [];
+  for (const row of profile.rounds.slice(PROBE_SCREEN.fitRounds)) {
+    const answers = probes.map((i) => row[i]);
+    if (answers.every((answer): answer is string => typeof answer === 'string'))
+      scores.push(score(answers));
+  }
+  return { score, scores };
 }
 
 function tail(
-  { scores, counts }: ReturnType<typeof calibrate>,
-  probes: number[],
+  { score, scores }: ReturnType<typeof calibrate>,
   answers: string[],
+  tieTolerance: number,
 ) {
-  const observed = conformity(counts, probes, answers);
+  const observed = score(answers);
   return (
-    (1 + scores.filter((value) => value <= observed).length) /
+    (1 + scores.filter((value) => value <= observed + tieTolerance).length) /
     (1 + scores.length)
   );
 }
@@ -52,28 +53,25 @@ export async function screenProbes(
   profiles: ProbeProfile[],
   seller: VerifiedSeller,
   outputTokens: (text: string) => number,
+  method: ProbeMethod = PROBE_METHODS.NATIVE,
 ) {
-  const inconclusive = (queries: number, probes: number[]) => ({
-    signal: PROBE_SIGNALS.INCONCLUSIVE,
-    queries,
-    probes,
-  });
-  const { modelId, variant, quantization } = seller.selection;
-  const { target, siblings, probes } = prepareProbes(profiles, modelId);
-  if (
-    variant !== null ||
-    !target.some(
-      ({ profile }) =>
-        !profile.thinking &&
-        profile.quantization === quantization?.toLowerCase(),
-    ) ||
-    !siblings.some(({ profile }) => !profile.thinking)
-  )
-    return inconclusive(0, []);
+  const { target, siblings, probes } = screenPanel(profiles, seller.selection);
   if (probes.length < PROBE_SCREEN.minimumQueries)
     return inconclusive(0, probes);
-  const genuineCalibration = target.map((item) => calibrate(item, probes));
-  const siblingCalibration = siblings.map((item) => calibrate(item, probes));
+  const ratio =
+    method === PROBE_METHODS.EMPIRICAL_BAYES
+      ? empiricalBayesRatio(target, siblings, probes)
+      : undefined;
+  const genuineCalibration = target.map((ref) =>
+    calibrate(ref, probes, ratio ?? nativeScore(ref, probes)),
+  );
+  const siblingCalibration = siblings.map((ref) =>
+    calibrate(
+      ref,
+      probes,
+      ratio ? (answers) => -ratio(answers) : nativeScore(ref, probes),
+    ),
+  );
   if (
     [...genuineCalibration, ...siblingCalibration].some(
       (item) => item.scores.length < PROBE_SCREEN.minimumCalibration,
@@ -82,23 +80,24 @@ export async function screenProbes(
     return inconclusive(0, probes);
   const answers: string[] = [];
   for (const index of probes) {
-    let text: string;
-    try {
-      text = await seller.ask(
-        PUBLISHED_PROBES[index]!,
-        PROBE_SCREEN.maxTokens,
-        true,
-      );
-    } catch (error) {
-      const { phase, code } = sellerFailure(answers.length + 1, error);
-      return { ...inconclusive(answers.length + 1, probes), phase, code };
-    }
-    const answer = category(text);
-    if (!answer || outputTokens(text) > PROBE_SCREEN.maxTokens)
-      return inconclusive(answers.length + 1, probes);
+    const query = answers.length + 1;
+    const { answer, failure } = await askProbe(
+      seller,
+      index,
+      outputTokens,
+      query,
+    );
+    if (failure) return { ...inconclusive(query, probes), ...failure };
+    if (!answer) return inconclusive(query, probes);
     answers.push(answer);
   }
-  return classify(genuineCalibration, siblingCalibration, probes, answers);
+  return classify(
+    genuineCalibration,
+    siblingCalibration,
+    probes,
+    answers,
+    ratio ? PROBE_BAYES.logTieTolerance : 0,
+  );
 }
 
 function classify(
@@ -106,12 +105,13 @@ function classify(
   siblingCalibration: ReturnType<typeof calibrate>[],
   probes: number[],
   answers: string[],
+  tieTolerance: number,
 ) {
   const genuineP = Math.max(
-    ...genuineCalibration.map((item) => tail(item, probes, answers)),
+    ...genuineCalibration.map((item) => tail(item, answers, tieTolerance)),
   );
   const siblingP = Math.max(
-    ...siblingCalibration.map((item) => tail(item, probes, answers)),
+    ...siblingCalibration.map((item) => tail(item, answers, tieTolerance)),
   );
   const genuine = genuineP > PROBE_SCREEN.alpha;
   const sibling = siblingP > PROBE_SCREEN.alpha;

@@ -81,3 +81,10 @@ Un operador también puede evaluar una oferta gratuita de Qwen3 con hasta cuatro
 El operador recibe una señal local sin firma. `compatible` respalda la declaración frente a las alternativas medidas. `review` indica que conviene realizar la auditoría firmada. `inconclusive` indica que la comprobación breve no permitió distinguir el modelo. [Guía del operador](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#four-question-sibling-screen)
 
 A temperatura cero y con el razonamiento desactivado, la referencia usa la misma plantilla, semilla y ventana de contexto predeterminada que el motor de ofertas gratuitas de Gyblos.
+
+El operador puede elegir una puntuación experimental de Bayes empírico con
+las mismas referencias y calibración independiente. La revisión experimental
+Mixture Detection compara hasta 64 consultas gratuitas con los despliegues
+genuinos y hermanos inscritos. El resultado puede ser inconcluso. Ambas señales
+son privadas y sin firma. Una revisión no activa sanciones automáticas ni cambia
+la reputación o el enrutamiento del vendedor. [Detalles de la revisión experimental](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#experimental-mixture-detection)

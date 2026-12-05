@@ -74,7 +74,11 @@ export function checkIdentities(profiles: ProbeProfile[]) {
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
 }
 
-export function prepareProbes(profiles: ProbeProfile[], modelId: string) {
+export function prepareProbes(
+  profiles: ProbeProfile[],
+  modelId: string,
+  limit: number = PROBE_SCREEN.queries,
+) {
   checkIdentities(profiles);
   const enrolled = profiles.map((profile) => ({
     profile,
@@ -101,7 +105,7 @@ export function prepareProbes(profiles: ProbeProfile[], modelId: string) {
     return {
       target,
       siblings,
-      probes: complete.slice(0, PROBE_SCREEN.queries).map((item) => item.index),
+      probes: complete.slice(0, limit).map((item) => item.index),
     };
   }
   const candidates = ranked.filter(({ index }) =>
@@ -131,7 +135,7 @@ export function prepareProbes(profiles: ProbeProfile[], modelId: string) {
         probes = indices;
       }
     }
-    if (indices.length === PROBE_SCREEN.queries) return;
+    if (indices.length === limit) return;
     for (let i = next; i < candidates.length; i++) {
       const candidate = candidates[i]!;
       visit([...indices, candidate.index], margin + candidate.value, i + 1);

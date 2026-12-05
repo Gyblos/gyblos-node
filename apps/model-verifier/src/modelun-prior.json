@@ -1,0 +1,436 @@
+[
+  [
+    [
+      {
+        "valid": 3,
+        "attempts": 8,
+        "counts": {
+          "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b": 1,
+          "bbdefa2950f49882f295b1285d4fa9dec45fc4144bfb07ee6acc68762d12c2e3": 1,
+          "df23c2aebd6c0a8be93d2c6c27e839981194d41434d03c36c2614f05f8f22cb1": 1
+        }
+      },
+      {
+        "valid": 2,
+        "attempts": 8,
+        "counts": {
+          "9390298f3fb0c5b160498935d79cb139aef28e1c47358b4bbba61862b9c26e59": 1,
+          "bb0347a468d97e98a9c00e37cebec1ab930f6f1221cae0f1fbb92b07e1900ba2": 1
+        }
+      }
+    ],
+    [
+      {
+        "valid": 7,
+        "attempts": 8,
+        "counts": {
+          "bbdefa2950f49882f295b1285d4fa9dec45fc4144bfb07ee6acc68762d12c2e3": 1,
+          "9c60602eed93f11bbd322ee82c9ce1505b670aed04f0823f3275bb9427fa9453": 1,
+          "3a172746db381b31cfe51b991a70783b8f6935fe88f1465be7210fe292d64a91": 1,
+          "140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe": 3,
+          "7d3194f79e645c42e4396dda38be04766810ec6a00d00aced3ffc2a0a1f1a9ef": 1
+        }
+      },
+      {
+        "valid": 1,
+        "attempts": 8,
+        "counts": {
+          "7358bd4ec877e1b622397ab4f9706b76680348a2886bfc0a675ed0555085d0ea": 1
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 4,
+        "attempts": 8,
+        "counts": {
+          "d01b7ce9154ef0264ce71e457ea81903b87a58d6cf2cd6be474886fdbc6f61d9": 2,
+          "9fff3bcb10ca5e87b8109ccde9e9452012d634a005942afc46cf2b7fa307526a": 2
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "81f52337ebb4cb1669bb802c708807dde0519d15cb102a6313d26ad5cd821713": 1,
+          "49eff747f7b66f70133bfe00aa8ac2d6b0fbee5be80e52537b0163f147d20418": 7
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "cdb2e0d0f873ce5326e87cf7dec48de8da3043cfc950a7eba05a059150e873f5": 1,
+          "49eff747f7b66f70133bfe00aa8ac2d6b0fbee5be80e52537b0163f147d20418": 3
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b": 5,
+          "140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe": 3
+        }
+      },
+      {
+        "valid": 5,
+        "attempts": 8,
+        "counts": {
+          "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b": 1,
+          "55c95d53dfc9e5917a03ea47d93ce841dda7e8b73f81c119c504fd43ae4fe2f0": 1,
+          "a63c58c60a81850ac15726653d78b49420ad1790268e5eecaa8b877e04f236af": 1,
+          "5dd95c98aff2e783a09348f600def0d5e4e476f71e85e9be91de86aab36544cd": 2
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b": 2,
+          "140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe": 6
+        }
+      },
+      {
+        "valid": 5,
+        "attempts": 8,
+        "counts": {
+          "1298a63b90dc1097df9c8d2dcaffad1b13cd33cef761dade7b68418ed474280e": 1,
+          "5dd95c98aff2e783a09348f600def0d5e4e476f71e85e9be91de86aab36544cd": 4
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "77af778b51abd4a3c51c5ddd97204a9c3ae614ebccb75a606c3b6865aed6744e": 6,
+          "fc59487712bbe89b488847b77b5744fb6b815b8fc65ef2ab18149958edb61464": 2
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "77af778b51abd4a3c51c5ddd97204a9c3ae614ebccb75a606c3b6865aed6744e": 4
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "77af778b51abd4a3c51c5ddd97204a9c3ae614ebccb75a606c3b6865aed6744e": 4,
+          "cd6357efdd966de8c0cb2f876cc89ec74ce35f0968e11743987084bd42fb8944": 1,
+          "cd08c4c4316df20d9c30450fe776dcde4810029e641cde526c5bbffec1f770a3": 1,
+          "776cb326ab0cd5f0a974c1b9606044d8485201f2db19cf8e3749bdee5f36e200": 1,
+          "0a4346f806b28b3ce94905c3ac56fcd5ee2337d8613161696aba52eb0c3551cc": 1
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "77af778b51abd4a3c51c5ddd97204a9c3ae614ebccb75a606c3b6865aed6744e": 4
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 6,
+        "attempts": 8,
+        "counts": {
+          "d7bf0c9ea6ea590ff1a44ef444aa38d0db5491e29fab83efbbbe882ac9314e84": 1,
+          "ac8f8d8803cd655d87a522ff784d56f4a522d3f685f576ad5e2030776c32990c": 3,
+          "55a0bde0a66dccbc9641d93fea797e9331ef47c34a7f28000312a47277238d59": 2
+        }
+      },
+      {
+        "valid": 1,
+        "attempts": 4,
+        "counts": {
+          "d7bf0c9ea6ea590ff1a44ef444aa38d0db5491e29fab83efbbbe882ac9314e84": 1
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "9fbb8412cdc93b8c5919da05fe115ab04af1b15acc0e14c91d025b249a88f268": 1,
+          "16814e8cd706b29de1ba77f011fd96f1b245ca6641b3af63b0f787af54284f90": 1,
+          "8292713bf28f92a4ad9d00a710ea80018a962b4cb59644a28aa500a09c7bee9c": 1,
+          "7666f102f0527f7f4888f99fe2028cbf332c9366cfce3bb7674ae269f8ebf378": 2,
+          "ac8f8d8803cd655d87a522ff784d56f4a522d3f685f576ad5e2030776c32990c": 3
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "ac8f8d8803cd655d87a522ff784d56f4a522d3f685f576ad5e2030776c32990c": 4
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "e73b48f750be953532c1d1757b5ba081e8a6b0408ea8b4e65ef1e65631a7da06": 7,
+          "0454d527a7fa92d74a43d6470a274c87b0383fce739c0d1ac17c973c57f1c60c": 1
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "e73b48f750be953532c1d1757b5ba081e8a6b0408ea8b4e65ef1e65631a7da06": 4
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "e73b48f750be953532c1d1757b5ba081e8a6b0408ea8b4e65ef1e65631a7da06": 2,
+          "287782ef42356ef3d6551590f1ef0117b71d876df0f9b3eb58d088864770c74c": 6
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "851d49d3087657e971533b2fd8b28be2ff490c34411c2e3cd2b400fe66f3a3c3": 1,
+          "e73b48f750be953532c1d1757b5ba081e8a6b0408ea8b4e65ef1e65631a7da06": 3
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "9bfe5d792c3b341b77f042e432c9a053bb92ca2030339577e51644861fc40709": 8
+        }
+      },
+      {
+        "valid": 6,
+        "attempts": 8,
+        "counts": {
+          "fe49c43f3580d76cb8c3911c2eee8db53ba469d1dbf1c3e8e62baa6c52954af6": 1,
+          "96d70b450faf8b80c98da70e7bf5f8d01b73f727c94bc993ffb779bcc4ad66c4": 1,
+          "4d660bfb2c93b1c9d2cb59ccbc099d6aca2afad7ab79090fe5fe085eb3063de4": 1,
+          "db85f46d20ccc4eb088725f4c0311525ee671f4a6ff2221488cc861987aeb5db": 1,
+          "bb2aef849700414289d6b8a86168094b323d8e579c7d11d2535026d5f659f727": 1,
+          "ac1a1c7143cb2199eb400993a5db42bc2f6d98f6769bb696d04b48d84c68a56f": 1
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "9bfe5d792c3b341b77f042e432c9a053bb92ca2030339577e51644861fc40709": 8
+        }
+      },
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "96d70b450faf8b80c98da70e7bf5f8d01b73f727c94bc993ffb779bcc4ad66c4": 1,
+          "a9708dd4d5a06755dad641146828edc3d7782f16446dbd13c4e99bc8d53ebd94": 1,
+          "0b27c158feb36ab18a10ff687909ec730ece6280581dd407e2672359be7725dd": 1,
+          "db85f46d20ccc4eb088725f4c0311525ee671f4a6ff2221488cc861987aeb5db": 3,
+          "60a5939db1bdeb28ed2cac45ca953842628b931352ab81c9b62893cfa2abd994": 1,
+          "bd58d49701dfcfa6068dc6125fe16ad75bf4dee07d82b8ad6beffe50925793c0": 1
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "7b8d4d167456dae82bf15f0e69e73f95dff48f2f4403d97ee07a7bdf1d401e8e": 1,
+          "943c3eeb252dbd176df2295566dad51a65ddc81165de0df9873a4ae9f7bf09bd": 7
+        }
+      },
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "7b8d4d167456dae82bf15f0e69e73f95dff48f2f4403d97ee07a7bdf1d401e8e": 1,
+          "943c3eeb252dbd176df2295566dad51a65ddc81165de0df9873a4ae9f7bf09bd": 7
+        }
+      }
+    ],
+    [
+      {
+        "valid": 7,
+        "attempts": 8,
+        "counts": {
+          "7b8d4d167456dae82bf15f0e69e73f95dff48f2f4403d97ee07a7bdf1d401e8e": 1,
+          "d515d8e80615e3ba993f9a4878132bb7ec1ae275b86d4bb9ef6dd8b3431e7a5a": 1,
+          "943c3eeb252dbd176df2295566dad51a65ddc81165de0df9873a4ae9f7bf09bd": 5
+        }
+      },
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "6128c57edb88505de838c0e2566070a0c180326f2817e85d7e93a894a8fc9025": 1,
+          "943c3eeb252dbd176df2295566dad51a65ddc81165de0df9873a4ae9f7bf09bd": 4,
+          "89627e7900bdcf463dee113cdbfe533baedb39b04c0d80c7f4936dc17fe40e49": 2,
+          "92e16175eaae2c954e5d9d9589b8dce7198cf91ffe1e2c06a497247c1a74c894": 1
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "b21492b15d85500ef49e5ad990ec8a530c27772b9a3d129770fd6c733257c19b": 8
+        }
+      },
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "1d9a7b0844490d023cdaae99921ef213e6de27a145bcc96a463ca6fdc44fdcf8": 1,
+          "14264fc47f698c00933b42ea8d1a2ceb469872bda0c6ce93b070b990c1b7ec5e": 1,
+          "b21492b15d85500ef49e5ad990ec8a530c27772b9a3d129770fd6c733257c19b": 5,
+          "25f50bb34f31f728af6d48a1793dbb63ee32e2f20dc1eb95c25c9a91d67d78f9": 1
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "b21492b15d85500ef49e5ad990ec8a530c27772b9a3d129770fd6c733257c19b": 8
+        }
+      },
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "997d785e888f44da28b2e15c9792d3a09cb3abb68cfd5aa5a07f732f41fb6d9d": 1,
+          "b21492b15d85500ef49e5ad990ec8a530c27772b9a3d129770fd6c733257c19b": 7
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "a52514252adf86066966790e947f72ef6ea6690a6852d5bb5480ee2eeb663395": 8
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "a52514252adf86066966790e947f72ef6ea6690a6852d5bb5480ee2eeb663395": 7,
+          "a3a89efbca9e4f45426b18f55e4e938354d98535de01b7e513c30c40fa899f80": 1
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "a52514252adf86066966790e947f72ef6ea6690a6852d5bb5480ee2eeb663395": 4
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "b95cbcfe0cd25ed09eef361239fee7d50a3f31545465ca2421f4e791be2624b6": 1,
+          "538d7d9fe78e7baac47a9fbd6f2c68845ecca72dbdc2b47b4c5a0f5620ab8e93": 7
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "538d7d9fe78e7baac47a9fbd6f2c68845ecca72dbdc2b47b4c5a0f5620ab8e93": 6,
+          "74dd730b5c36c1cb4fdbb4bce1764c57f260190f94ba52d877308332f1dfe363": 2
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "538d7d9fe78e7baac47a9fbd6f2c68845ecca72dbdc2b47b4c5a0f5620ab8e93": 4
+        }
+      }
+    ]
+  ],
+  [
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "0bc3a5ae30466de3d77b506d364eabc28b1b7ceea061c2519328c7be72827483": 8
+        }
+      }
+    ],
+    [
+      {
+        "valid": 8,
+        "attempts": 8,
+        "counts": {
+          "0bc3a5ae30466de3d77b506d364eabc28b1b7ceea061c2519328c7be72827483": 8
+        }
+      },
+      {
+        "valid": 4,
+        "attempts": 4,
+        "counts": {
+          "0bc3a5ae30466de3d77b506d364eabc28b1b7ceea061c2519328c7be72827483": 4
+        }
+      }
+    ]
+  ]
+]

@@ -32,6 +32,7 @@ import {
   MODEL_VERIFIER_OUTPUT_DIAGNOSTICS,
   ModelVerifierError,
   PROBE_DIAGNOSTICS,
+  PROBE_METHODS,
   PROBE_SCREEN,
   SECRET_BYTES,
 } from './constants';
@@ -43,7 +44,7 @@ import {
   readVerifierJson,
 } from './probe-input';
 import { calibrate, parseProbePanel } from './probe-panel';
-import { screenProbes } from './probes';
+import { reviewMixture, screenProbes } from './probes';
 import { catalogModelId, openReference } from './reference';
 import type { SellerTarget } from './seller';
 import {
@@ -248,13 +249,17 @@ async function withSeller<R>(
   );
 }
 
-async function screen(values: {
-  seller?: string;
-  model?: string;
-  profile?: string[];
-  panel?: string;
-}) {
+async function screen(
+  mixture: boolean,
+  values: ReturnType<typeof parseArguments>['values'],
+) {
   if (!values.model || !values.seller) throw usage();
+  const method = values.method ?? PROBE_METHODS.NATIVE;
+  if (
+    method !== PROBE_METHODS.NATIVE &&
+    method !== PROBE_METHODS.EMPIRICAL_BAYES
+  )
+    throw usage();
   const modelId = catalogModelId(values.model);
   const files = values.profile ?? [];
   const panel = values.panel;
@@ -277,11 +282,19 @@ async function screen(values: {
   );
   const { outputTokenCounter } = await import('./tokenizer');
   const outputTokens = await outputTokenCounter(process.env);
-  return withSeller(target, modelId, async (seller) => ({
-    ok: true,
-    selection: seller.selection,
-    ...(await screenProbes(profiles, seller, outputTokens)),
-  }));
+  return withSeller(target, modelId, async (seller) => {
+    const result = { ok: true, selection: seller.selection };
+    if (mixture)
+      return {
+        ...result,
+        method: MODEL_VERIFIER_COMMANDS.MIXTURE_REVIEW,
+        ...(await reviewMixture(profiles, seller, outputTokens)),
+      };
+    const screen = await screenProbes(profiles, seller, outputTokens, method);
+    return method === PROBE_METHODS.NATIVE
+      ? { ...result, ...screen }
+      : { ...result, method, ...screen };
+  });
 }
 
 function publishedRule({ result }: SignedModelVerification) {
@@ -324,8 +337,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     )
       throw usage();
     let output: object;
+    const mixture = command === MODEL_VERIFIER_COMMANDS.MIXTURE_REVIEW;
     if (
       ((values.profile || values.panel !== undefined) &&
+        command !== MODEL_VERIFIER_COMMANDS.SCREEN &&
+        !mixture) ||
+      (values.method !== undefined &&
         command !== MODEL_VERIFIER_COMMANDS.SCREEN) ||
       (values.references !== undefined &&
         command !== MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES) ||
@@ -337,14 +354,14 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       throw usage();
     if (command === MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES) {
       output = await calibrate(values);
-    } else if (command === MODEL_VERIFIER_COMMANDS.SCREEN) {
+    } else if (command === MODEL_VERIFIER_COMMANDS.SCREEN || mixture) {
       if (
         values.out !== undefined ||
         values.ollama !== undefined ||
         values['allow-remote-ollama'] !== undefined
       )
         throw usage();
-      output = await screen(values);
+      output = await screen(mixture, values);
     } else if (command === MODEL_VERIFIER_COMMANDS.VERIFY)
       output = await verify(values);
     else if (command === MODEL_VERIFIER_COMMANDS.CHECK)
