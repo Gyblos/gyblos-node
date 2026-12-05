@@ -14,9 +14,9 @@ import {
 } from '@gyblos/core/seller-selection';
 
 import { FREE_BUYER } from './constants';
+import { connectFreeControl } from './control';
 import { routedPolicy, withDiscovered } from './free-route';
 import {
-  connectFreeControl,
   type FreeSelectionOptions,
   type PreparedSelection,
 } from './free-selection';
