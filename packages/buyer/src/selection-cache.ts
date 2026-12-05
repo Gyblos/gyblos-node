@@ -88,12 +88,19 @@ export function createSnapshotCache(): SnapshotCache {
 // Work a free buyer remembers for its lifetime: the verified snapshots of its sellers, and how many times
 // in a row each one failed (for longer cooldowns). Identity checks are
 // not remembered: a revoked seller is refused on the very next request.
-export function rememberedWork<
-  Options extends { snapshots?: SnapshotCache; backoff?: SellerBackoffMemory },
->(options: Options) {
-  return {
-    ...options,
-    snapshots: options.snapshots ?? createSnapshotCache(),
-    backoff: options.backoff ?? createSellerBackoff(),
-  };
+const REMEMBERED = new WeakMap<
+  object,
+  { snapshots: SnapshotCache; backoff: SellerBackoffMemory }
+>();
+export function rememberedFor(owner: object) {
+  let remembered = REMEMBERED.get(owner);
+  if (!remembered)
+    REMEMBERED.set(
+      owner,
+      (remembered = {
+        snapshots: createSnapshotCache(),
+        backoff: createSellerBackoff(),
+      }),
+    );
+  return remembered;
 }
