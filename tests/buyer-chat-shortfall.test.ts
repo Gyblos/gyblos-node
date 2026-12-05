@@ -4,6 +4,8 @@ import test from 'node:test';
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 
+const noRequest: typeof fetch = async () => assert.fail('no request expected');
+
 void test('a 402 INSUFFICIENT_WALLET_BALANCE body parses the structured shortfall and neverSent', async () => {
   const options: ChatTurnOptions = {
     model: 'synthetic',
@@ -55,7 +57,7 @@ void test('the chat prints the shortfall with the deposit address and never says
     maxTokens: 8,
     maxAtomic: '1000000',
     network: 'devnet',
-    request: (async () => assert.fail('no request expected')) as typeof fetch,
+    request: noRequest,
     read: async () => 'hello',
     write: (text) => output.push(text),
     turn: async () => ({

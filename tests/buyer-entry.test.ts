@@ -194,3 +194,16 @@ void test('buyer help documents the owner-only renewal budget and its off switch
   assert.match(out.lines.join(''), /budget <total USDC> \| off/);
   assert.match(out.lines.join(''), /existing-channel on \| off/);
 });
+
+void test('a route exit code propagates through run', async () => {
+  const { routes } = recorder();
+  const patched = {
+    ...routes,
+    [BUYER_COMMANDS.SELLERS]: async () => 1,
+  } as BuyerRoutes;
+  const code = await run([BUYER_COMMANDS.SELLERS], patched, {
+    out: capture().stream,
+    err: capture().stream,
+  });
+  assert.equal(code, 1);
+});

@@ -1,7 +1,7 @@
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
-export const BUYER_CHAT_EXIT = { INSUFFICIENT_WALLET_BALANCE: 3 } as const;
+import { EXIT } from './constants';
 
 const USDC_DECIMALS = 6;
 const USDC_SHOWN_DECIMALS = 2;
@@ -45,6 +45,6 @@ export function uncertainMessage(neverSent: boolean | undefined): string {
 
 export function walletExitCode(code: string | undefined): number | undefined {
   return code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE
-    ? BUYER_CHAT_EXIT.INSUFFICIENT_WALLET_BALANCE
+    ? EXIT.buyerWalletShortfall
     : undefined;
 }

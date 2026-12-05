@@ -31,8 +31,6 @@ import {
 } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
 
-export { BUYER_CHAT_EXIT } from './buyer-chat-shortfall';
-
 export interface ChatSessionOptions {
   session?: ReturnType<typeof ownedChat>['session'];
   model: string;
@@ -284,6 +282,26 @@ function reportTurn(
     );
   }
 }
+function parseChatArgs(argv: readonly string[] | undefined) {
+  try {
+    return parseArgs({
+      args: [...(argv ?? [])],
+      options: {
+        seller: { type: 'string' },
+        'no-auto-channel': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    console.error(
+      'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n',
+    );
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
 export async function main(
   options?: {
     start?: ChatStarter;
@@ -297,15 +315,8 @@ export async function main(
   },
   argv?: readonly string[],
 ) {
-  const parsed = parseArgs({
-    args: [...(argv ?? [])],
-    options: {
-      seller: { type: 'string' },
-      'no-auto-channel': { type: 'boolean', default: false },
-      json: { type: 'boolean', default: false },
-    },
-    allowPositionals: false,
-  });
+  const parsed = parseChatArgs(argv);
+  if (!parsed) return;
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
     ...(parsed.values.seller !== undefined

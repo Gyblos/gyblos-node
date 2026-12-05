@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
 
 import { buyerSelection } from '@gyblos/buyer/free-startup';
@@ -39,7 +39,7 @@ void test('gyblos buyer sellers lists index sellers with model, price, free/paid
   const err: string[] = [];
   const code = await sellersMain([], {
     environment: home.environment,
-    fetchImpl: fake as never,
+    fetchImpl: fake,
     now: run.context.now,
     out: (text) => out.push(text),
     err: (text) => err.push(text),
@@ -74,7 +74,7 @@ void test('gyblos buyer sellers --json prints the structured listing and --model
     ['--json', '--model', run.config.request.selection.modelId],
     {
       environment: home.environment,
-      fetchImpl: fake as never,
+      fetchImpl: fake,
       now: run.context.now,
       out: (text) => out.push(text),
     },
@@ -140,10 +140,58 @@ void test('chat --seller and --no-auto-channel reach the buyer startup options',
         };
       },
       input,
-      output: { write: (text: string) => output.push(text) } as never,
+      output: new Writable({
+        write(chunk, _encoding, callback) {
+          output.push(String(chunk));
+          callback();
+        },
+      }),
     },
     ['--seller', nodeId, '--no-auto-channel', '--json'],
   );
   assert.equal(captured?.pinnedNodeId, nodeId);
   assert.equal(captured?.automaticChannels, false);
+});
+
+void test('gyblos buyer sellers without selection.json prints the init hint and exits 1', async (t) => {
+  const home = await discoveryHome();
+  t.after(async () => {
+    await home.close();
+  });
+  const err: string[] = [];
+  const code = await sellersMain([], {
+    environment: home.environment,
+    err: (text) => err.push(text),
+  });
+  assert.equal(code, 1);
+  assert.match(err.join(''), /gyblos buyer init/);
+});
+
+void test('gyblos buyer sellers rejects an unknown flag with usage and exit 1', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const err: string[] = [];
+  const code = await sellersMain(['--bogus'], {
+    environment: home.environment,
+    err: (text) => err.push(text),
+  });
+  assert.equal(code, 1);
+  assert.match(err.join(''), /Usage: gyblos buyer sellers/);
+});
+
+void test('chat rejects an unknown flag with usage and exit code 1', async (t) => {
+  const previousExit = process.exitCode;
+  const errors: string[] = [];
+  const originalError = console.error;
+  console.error = (text: unknown) => errors.push(String(text));
+  t.after(() => {
+    console.error = originalError;
+    process.exitCode = previousExit;
+  });
+  await chatMain({}, ['--bogus']);
+  assert.equal(process.exitCode, 1);
+  assert.match(errors.join(''), /Usage: gyblos buyer chat/);
 });

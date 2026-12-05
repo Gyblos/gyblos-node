@@ -60,7 +60,7 @@ export async function run(
     out: process.stdout,
     err: process.stderr,
   },
-): Promise<1 | undefined> {
+): Promise<number | undefined> {
   const [command, ...rest] = args;
   if (command !== undefined && BUYER_HELP_FLAGS.includes(command)) {
     output.out.write(USAGE);
@@ -71,6 +71,6 @@ export async function run(
     output.err.write(USAGE);
     return 1;
   }
-  await routes[known](rest);
-  return undefined;
+  const result = await routes[known](rest);
+  return typeof result === 'number' ? result : undefined;
 }

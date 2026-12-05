@@ -115,18 +115,31 @@ type BuyerStarter = (options: {
   onSellerFailure: (failure: SellerFailure) => void;
 }) => Promise<{ close(): Promise<void> }>;
 
+function parseFreeArgs(argv: readonly string[] | undefined) {
+  try {
+    return parseArgs({
+      args: [...(argv ?? [])],
+      options: {
+        seller: { type: 'string' },
+        'no-auto-channel': { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    console.error(
+      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel]\n',
+    );
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
 export async function main(
   start: BuyerStarter = startFreeBuyer,
   argv?: readonly string[],
 ) {
-  const parsed = parseArgs({
-    args: [...(argv ?? [])],
-    options: {
-      seller: { type: 'string' },
-      'no-auto-channel': { type: 'boolean', default: false },
-    },
-    allowPositionals: false,
-  });
+  const parsed = parseFreeArgs(argv);
+  if (!parsed) return;
   let host: Awaited<ReturnType<BuyerStarter>>;
   try {
     host = await start({

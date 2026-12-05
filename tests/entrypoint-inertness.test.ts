@@ -116,6 +116,7 @@ void test('all executable modules are inert when imported', async (context) => {
         await import('@gyblos/node-app/setup');
         await import('@gyblos/node-app/buyer-free-main');
         await import('@gyblos/node-app/buyer-chat-cli');
+        await import('@gyblos/node-app/buyer-sellers-cli');
         await import('@gyblos/buyer/chat-cli-turn');
         await import('@gyblos/buyer/free-startup');
         await import('@gyblos/inference');

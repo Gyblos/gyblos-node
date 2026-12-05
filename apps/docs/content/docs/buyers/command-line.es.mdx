@@ -47,12 +47,13 @@ ningún pago ni cambia nada que ya exista.
 gyblos buyer sellers [--model <id>] [--json]
 ```
 
-Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración más los que el
-índice de descubrimiento lista ahora para tu modelo, cada uno con su NodeId, propietario, estado, precios y si la
-oferta es gratuita o de pago. `--model <id>` filtra la lista a un modelo y `--json` imprime el mismo listado como
-JSON para scripts. Usa un NodeId de esta lista con `--seller` más abajo. Un listado no es prueba de identidad:
-para fijar un vendedor, verifica su NodeId y su billetera propietaria desde una fuente independiente y de
-confianza.
+Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración y, cuando tu
+configuración usa descubrimiento en la red, los que el índice de descubrimiento lista ahora para tu modelo. Las
+filas del índice muestran NodeId, propietario, estado, precios y si la oferta es gratuita o de pago; las filas
+configuradas muestran el NodeId, el propietario y si el vendedor está fijado. `--model <id>` filtra la lista a un
+modelo y `--json` imprime el mismo listado como JSON para scripts. Usa un NodeId de esta lista con `--seller`
+más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
+propietaria desde una fuente independiente y de confianza.
 
 ## Chatea en la terminal [#chat]
 

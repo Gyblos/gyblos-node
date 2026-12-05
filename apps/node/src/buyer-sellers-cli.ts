@@ -3,7 +3,11 @@ import { parseArgs } from 'node:util';
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { fetchSellers, type DiscoveredSeller } from '@gyblos/discovery-http';
+import {
+  fetchSellers,
+  type DiscoveredSeller,
+  type DiscoveryFetch,
+} from '@gyblos/discovery-http';
 
 const ID_PREFIX_CHARS = 8;
 
@@ -83,11 +87,30 @@ function textRows(rows: SellerRow[]): string {
   return lines.join('\n') + '\n';
 }
 
+function parseSellersArgs(
+  argv: readonly string[],
+  err: (text: string) => void,
+) {
+  try {
+    return parseArgs({
+      args: [...argv],
+      options: {
+        model: { type: 'string' },
+        json: { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    err('Usage: gyblos buyer sellers [--model <id>] [--json]\n');
+    return undefined;
+  }
+}
+
 export async function main(
   argv: readonly string[] = [],
   deps: {
     environment?: HomeEnvironment;
-    fetchImpl?: typeof fetch;
+    fetchImpl?: DiscoveryFetch;
     now?: () => number;
     out?: (text: string) => void;
     err?: (text: string) => void;
@@ -95,20 +118,18 @@ export async function main(
 ): Promise<number | undefined> {
   const out = deps.out ?? ((text: string) => console.log(text));
   const err = deps.err ?? ((text: string) => console.error(text));
-  const parsed = parseArgs({
-    args: [...argv],
-    options: {
-      model: { type: 'string' },
-      json: { type: 'boolean', default: false },
-    },
-    allowPositionals: false,
-  });
+  const parsed = parseSellersArgs(argv, err);
+  if (!parsed) return 1;
   const environment = deps.environment ?? process.env;
-  const config = await loadBuyerSelectionConfig(environment).catch(() => {
-    err('selection.json is unreadable; run `gyblos buyer init` first.\n');
-    return undefined;
-  });
-  if (!config) return 1;
+  const config = await loadBuyerSelectionConfig(environment).catch(
+    () => undefined,
+  );
+  if (!config) {
+    err(
+      'selection.json is missing or unreadable; run `gyblos buyer init` first.\n',
+    );
+    return 1;
+  }
   const model = parsed.values.model ?? config.request.selection.modelId;
   const rows = [...configRows(config)];
   const baseUrl =
@@ -119,7 +140,7 @@ export async function main(
       const result = await fetchSellers({
         baseUrl,
         model,
-        fetch: (deps.fetchImpl ?? fetch) as never,
+        fetch: deps.fetchImpl ?? fetch,
         now: deps.now ?? Date.now,
       });
       rows.push(

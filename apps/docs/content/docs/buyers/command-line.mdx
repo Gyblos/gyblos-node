@@ -46,11 +46,12 @@ nothing that already exists.
 gyblos buyer sellers [--model <id>] [--json]
 ```
 
-Lists the sellers your buyer can use: the sellers configured during setup plus the ones the discovery index
-currently lists for your model, each with NodeId, owner, state, prices and whether the offer is free or paid.
-`--model <id>` filters the list to one model, and `--json` prints the same listing as JSON for scripts. Use a
-NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its NodeId
-and owner wallet from an independent, trusted source.
+Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
+discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
+prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
+pinned. `--model <id>` filters the list to one model, and `--json` prints the same listing as JSON for scripts.
+Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
+NodeId and owner wallet from an independent, trusted source.
 
 ## Chat in the terminal [#chat]
 
