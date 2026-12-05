@@ -99,6 +99,21 @@ Other programs that speak the OpenAI or Anthropic API use the same address and t
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+## Use a promo code [#promo-code]
+
+```sh
+gyblos buyer code <promo-code>
+```
+
+Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
+requests to sellers run under the owner that signed the code carry it, so those offers apply its discount —
+from a percentage off the listed prices down to 100% free, which the free buyer serves. The code works until
+its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it,
+and once it has expired it is no longer sent. If a seller refuses the code, the buyer asks it once more without
+it: an ordinary offer then quotes at the listed price, while a promo-required offer still refuses a request
+without a code.
+It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
+
 ## Keep one paid channel [#existing-channel]
 
 ```sh

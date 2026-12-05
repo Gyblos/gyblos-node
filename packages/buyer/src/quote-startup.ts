@@ -78,7 +78,7 @@ async function selectQuoted(
     (policy, route) =>
       selectWinner(
         context.prepared,
-        selection,
+        { ...selection, promoCode: context.prepared.config.promoCode },
         excluded,
         signal,
         policy,

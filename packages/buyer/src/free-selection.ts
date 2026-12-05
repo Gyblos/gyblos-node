@@ -6,11 +6,10 @@ import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
-import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
-import { connectBuyerControl } from './control';
+import { connectBuyerControl, connectFreeControl } from './control';
 import { FreeBuyerError } from './free-chat';
 import { routeContextReader } from './free-context';
 import {
@@ -48,7 +47,7 @@ import {
 } from './selection-config';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
-import { sellerAddress } from './seller-address';
+import { relayAllowed, sellerAddress } from './seller-address';
 import type { SellerFailureReporter } from './seller-failures';
 import { refusedDetail } from './slow-seller';
 
@@ -165,6 +164,7 @@ export interface FreeSelectionOptions {
   endpoint: Endpoint;
   buyer: string;
   relayOnly: boolean;
+  promoCode?: string;
   now?: () => number;
   fetch?: DiscoveryFetch;
   // Free requests that may run side by side, each on its own seller; 1 when absent.
@@ -175,14 +175,7 @@ export interface FreeSelectionOptions {
   backoff?: SellerBackoffMemory;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
-export function relayAllowed(origin: string) {
-  try {
-    assertConfiguredRelay(origin);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { relayAllowed } from './seller-address';
 export async function permitsWinner(
   prepared: PreparedSelection,
   winner: Pick<FreeWinner, 'nodeId' | 'quote'>,
@@ -223,6 +216,9 @@ async function selectFreeWinner(
   const refused = new Map<string, string>();
   const watched: FreeSelectionOptions = {
     ...options,
+    ...(prepared.config.promoCode === undefined
+      ? {}
+      : { promoCode: prepared.config.promoCode }),
     onSellerFailure: (failure) => {
       refused.set(failure.nodeId, failure.code);
       options.onSellerFailure?.(failure);
@@ -367,34 +363,4 @@ function coolingUntil(
     .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
     .filter((end): end is number => end !== null && end > now);
   return ends.length > 0 ? Math.min(...ends) : undefined;
-}
-
-export async function connectFreeControl(
-  seller: StaticControlSeller,
-  options: FreeSelectionOptions,
-  now: () => number,
-) {
-  const client = await connectBuyerControl(
-    options.endpoint,
-    sellerAddress(seller, options.relayOnly),
-    { owner: seller.owner, nodeId: seller.nodeId, now, relayAllowed },
-    options.relayOnly,
-  );
-  return {
-    getCatalog: (...args: Parameters<typeof client.getCatalog>) =>
-      client.getCatalog(...args),
-    getPresence: (...args: Parameters<typeof client.getPresence>) =>
-      client.getPresence(...args),
-    requestOffer: (...args: Parameters<typeof client.requestOffer>) =>
-      client.requestOffer(...args),
-    useCatalog: (...args: Parameters<typeof client.useCatalog>) =>
-      client.useCatalog(...args),
-    async close() {
-      try {
-        await client.close();
-      } finally {
-        await client.settled();
-      }
-    },
-  };
 }
