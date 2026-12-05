@@ -125,22 +125,25 @@ void test('chat --seller and --no-auto-channel reach the buyer startup options',
   let captured: Record<string, unknown> | undefined;
   const input = Readable.from(['/exit\n']);
   const output: string[] = [];
-  await chatMain(['--seller', nodeId, '--no-auto-channel', '--json'], {
-    start: async (options) => {
-      captured = options as Record<string, unknown>;
-      return {
-        chat: {
-          model: 'synthetic',
-          maxTokens: 8,
-          maxAtomic: '0',
-          request: (async () => assert.fail('no request')) as typeof fetch,
-        },
-        close: async () => {},
-      };
+  await chatMain(
+    {
+      start: async (options) => {
+        captured = options as Record<string, unknown>;
+        return {
+          chat: {
+            model: 'synthetic',
+            maxTokens: 8,
+            maxAtomic: '0',
+            request: (async () => assert.fail('no request')) as typeof fetch,
+          },
+          close: async () => {},
+        };
+      },
+      input,
+      output: { write: (text: string) => output.push(text) } as never,
     },
-    input,
-    output: { write: (text: string) => output.push(text) } as never,
-  });
+    ['--seller', nodeId, '--no-auto-channel', '--json'],
+  );
   assert.equal(captured?.pinnedNodeId, nodeId);
   assert.equal(captured?.automaticChannels, false);
 });

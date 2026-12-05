@@ -285,7 +285,6 @@ function reportTurn(
   }
 }
 export async function main(
-  argv?: readonly string[],
   options?: {
     start?: ChatStarter;
     buyerOptions?: Parameters<typeof startBuyer>[0];
@@ -296,6 +295,7 @@ export async function main(
     output?: Writable;
     signal?: AbortSignal;
   },
+  argv?: readonly string[],
 ) {
   const parsed = parseArgs({
     args: [...(argv ?? [])],

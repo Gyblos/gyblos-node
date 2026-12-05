@@ -32,7 +32,7 @@ export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.FREE]: async (args) =>
     (await import('./buyer-free-main')).main(undefined, [...args]),
   [BUYER_COMMANDS.CHAT]: async (args) =>
-    (await import('./buyer-chat-cli')).main([...args]),
+    (await import('./buyer-chat-cli')).main(undefined, [...args]),
   [BUYER_COMMANDS.INIT]: async (args) =>
     (await import('./buyer-init')).main([...args]),
   [BUYER_COMMANDS.SETUP]: async () => (await import('./buyer-setup')).main(),
