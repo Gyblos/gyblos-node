@@ -13,6 +13,17 @@ import {
 
 import { PROMO_REDEMPTIONS as STORE } from './constants';
 
+interface PromoClaim {
+  nonce: string;
+  buyerNodeId: string;
+  expiresAt: number;
+  allowed?: () => boolean;
+}
+
+function liveClaim(claim: PromoClaim, now: () => number) {
+  return claim.expiresAt > now() && claim.allowed?.() !== false;
+}
+
 async function activeLedger(path: string, now: () => number) {
   const previous = await readPrivateFile(path, STORE.maxBytes);
   const rows: unknown =
@@ -50,12 +61,7 @@ export async function loadPromoRedemptions(
     codes: [STORE.capacity, STORE.unavailable, STORE.release],
     sink,
   });
-  async function update(claim?: {
-    nonce: string;
-    buyerNodeId: string;
-    expiresAt: number;
-    allowed?: () => boolean;
-  }) {
+  async function update(claim?: PromoClaim) {
     const report = diagnostics.start();
     try {
       const lock = await acquireProcessLock(lockPath);
@@ -63,8 +69,7 @@ export async function loadPromoRedemptions(
         const { ledger, before, pruned } = await activeLedger(path, now);
         if (claim) {
           if (
-            claim.allowed?.() === false ||
-            claim.expiresAt <= now() ||
+            !liveClaim(claim, now) ||
             !ledger.redeem(claim.nonce, claim.buyerNodeId, claim.expiresAt)
           )
             return false;
@@ -82,8 +87,7 @@ export async function loadPromoRedemptions(
           return !!claim && before[claim.nonce] === claim.buyerNodeId;
         }
         await lock.verify();
-        if (claim && (claim.expiresAt <= now() || claim.allowed?.() === false))
-          return false;
+        if (claim && !liveClaim(claim, now)) return false;
         await writePrivateFile(path, next, STORE.maxBytes);
         return true;
       } finally {
