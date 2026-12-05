@@ -289,8 +289,11 @@ owner's Ed25519 key over the domain `gyblos/promo-code/v1\n`, payload
 `promo-code-v1.json`). Because the complete query is hashed into the signed
 offer's `requestDigest`, the code is bound into the quote; the quoted prices are
 the catalog prices discounted by `discountBps` (10,000 is 100% off). Sellers
-before this field reject such queries with `INVALID_CONTROL_REQUEST`; a buyer
-sends it only when it has one configured. V2 cache/sequence namespaces must be distinct from v1;
+before this field reject such queries with `INVALID_CONTROL_REQUEST`. A malformed
+promo payload yields `INVALID_PROMO_CODE`. The buyer sends the token only to its
+issuing owner and may request one regular quote after a promo refusal with the
+same ceilings and a fresh request ID. A partial discount rounds each nonzero
+per-million price upward to an integer atomic unit. V2 cache/sequence namespaces must be distinct from v1;
 presence and withdrawal references cannot cross versions. V2 time validation
 accepts a record or quote issued up to `CONTROL_LIMITS.clockSkewMs` (5 s) ahead
 of the verifier's clock (`issuedAt > now + 5000` is rejected), because real

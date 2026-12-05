@@ -66,7 +66,9 @@ export function quoteModel(offer: ControlOffer): QuoteModel {
     ...(offer.offer.kind === OFFER_PRICING_KINDS.FREE
       ? {
           maxOutputTokens: offer.offer.caps.maxOutputTokens,
-          promoRequired: offer.offer.caps.promoRequired,
+          ...(offer.offer.caps.promoRequired === undefined
+            ? {}
+            : { promoRequired: offer.offer.caps.promoRequired }),
         }
       : {}),
   };

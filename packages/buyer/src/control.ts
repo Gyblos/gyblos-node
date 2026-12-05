@@ -35,10 +35,9 @@ import {
   createControlTransport,
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
-import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
+import { inspectPromoCode } from './promo-settings';
 import type { StaticControlSeller } from './selection-config';
-import { sellerAddress } from './seller-address';
 
 export interface ControlSellerTrust {
   owner: string;
@@ -147,23 +146,48 @@ class BuyerControlClient {
   async requestOffer(
     params: Omit<ControlOfferParams, 'buyerNodeId' | 'catalogDigest'>,
     signal?: AbortSignal,
+    includePromo = true,
   ) {
     if (!this.catalog) await this.getCatalog(signal);
     const current = this.catalog!;
-    const query = parseControlQuery({
-      version: CONTROL_VERSION,
-      requestId: requestId(),
-      method: CONTROL_METHODS.OFFER,
-      params: {
-        ...params,
-        buyerNodeId: this.transport.localNodeId,
-        catalogDigest: await catalogDigestV2(current.record),
-        ...(this.trust.promoCode === undefined
-          ? {}
-          : { promoCode: this.trust.promoCode }),
-      },
-    });
-    const result = await this.exchange(query, signal);
+    const { promoCode: requestedCode, ...terms } = params;
+    const configured = this.trust.promoCode ?? requestedCode;
+    const promoCode =
+      includePromo &&
+      configured &&
+      (await inspectPromoCode(configured, this.trust.owner, this.now()))
+        ? configured
+        : undefined;
+    const catalogDigest = await catalogDigestV2(current.record);
+    const build = (code?: string) =>
+      parseControlQuery({
+        version: CONTROL_VERSION,
+        requestId: requestId(),
+        method: CONTROL_METHODS.OFFER,
+        params: {
+          ...terms,
+          buyerNodeId: this.transport.localNodeId,
+          catalogDigest,
+          ...(code === undefined ? {} : { promoCode: code }),
+        },
+      });
+    let query = build(promoCode);
+    let result;
+    try {
+      result = await this.exchange(query, signal);
+    } catch (error) {
+      if (
+        !promoCode ||
+        signal?.aborted ||
+        !(error instanceof SellerRefusal) ||
+        (error.code !== CONTROL_CODES.POLICY &&
+          error.code !== CONTROL_CODES.INVALID &&
+          error.code !== CONTROL_CODES.INVALID_PROMO)
+      )
+        throw error;
+      query = build();
+      result = await this.exchange(query, signal);
+    }
     if (result.method !== CONTROL_METHODS.OFFER) return controlFail();
     const offer = await acceptControlQuote(result.offer, query, {
       ...this.trust,
@@ -224,14 +248,6 @@ export async function connectBuyerControl(
     trust,
   );
 }
-export function relayAllowed(origin: string) {
-  try {
-    assertConfiguredRelay(origin);
-    return true;
-  } catch {
-    return false;
-  }
-}
 export async function connectFreeControl(
   seller: StaticControlSeller,
   options: {
@@ -242,6 +258,7 @@ export async function connectFreeControl(
   },
   now: () => number,
 ) {
+  const { sellerAddress, relayAllowed } = await import('./seller-address');
   const client = await connectBuyerControl(
     options.endpoint,
     sellerAddress(seller, options.relayOnly),

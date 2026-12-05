@@ -104,16 +104,15 @@ curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ## Usa un código promocional [#promo-code]
 
 ```sh
-gyblos buyer code <código promocional>
+gyblos buyer code <promo code>
 ```
 
-Ejecútalo con el comprador detenido. Un código promocional es un token firmado que entrega un vendedor; al
-guardarlo, cada pedido de quote lo incluye, así que las ofertas de vendedores operados por el owner que firmó
-el código aplican su descuento — desde un porcentaje sobre los precios publicados hasta 100% gratis, que es lo
-que atiende el comprador gratis. El código vale hasta su propia expiración y se liga al primer nodo comprador
-que lo redime. Se guarda de forma privada en tu home del comprador y nunca se imprime. Quítalo con
-`gyblos buyer code off`. En la app de escritorio, pega el código en los ajustes del comprador; la app muestra
-el descuento y la expiración que el propio código declara.
+Ejecuta el comando con el comprador detenido. El comprador guarda el código en
+privado y lo envía solo a los vendedores del titular que lo firmó. Si el vendedor
+lo rechaza, el comprador vuelve a cotizar una vez al precio ordinario con los
+mismos límites de precio y gasto. El comprador gratuito sigue exigiendo una
+cotización gratis. El primer nodo comprador que canjee el código ante ese vendedor
+puede reutilizarlo hasta su vencimiento. Quítalo con `gyblos buyer code off`.
 
 ## Mantén un solo canal de pago [#existing-channel]
 

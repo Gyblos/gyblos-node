@@ -2,63 +2,104 @@ import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
+import {
   acquireProcessLock,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-const MAX_REDEMPTION_BYTES = 65536;
+import { PROMO_REDEMPTIONS as STORE } from './constants';
 
-async function persist(
-  environment: HomeEnvironment,
-  ledger: PromoRedemptionLedger,
-): Promise<void> {
-  const path = rolePathIn(
-    environment,
-    P2P_ROLES.SELLER,
-    ROLE_FILES.sellerPromoRedemptions,
-  );
-  const lock = await acquireProcessLock(
-    rolePathIn(
-      environment,
-      P2P_ROLES.SELLER,
-      ROLE_FILES.sellerPromoRedemptionsLock,
-    ),
-  );
-  try {
-    await lock.verify();
-    await writePrivateFile(
-      path,
-      `${JSON.stringify(ledger.snapshot(), null, 2)}\n`,
-      MAX_REDEMPTION_BYTES,
-    );
-  } finally {
-    await lock.release();
-  }
+async function activeLedger(path: string, now: () => number) {
+  const previous = await readPrivateFile(path, STORE.maxBytes);
+  const rows: unknown =
+    previous === undefined ? undefined : JSON.parse(previous);
+  const at = now();
+  const ledger = PromoRedemptionLedger.restore(rows, at);
+  const before = ledger.snapshot();
+  const pruned =
+    rows !== undefined &&
+    rows !== null &&
+    typeof rows === 'object' &&
+    Object.keys(rows).length !== Object.keys(before).length;
+  return { ledger, before, pruned };
 }
 
 export async function loadPromoRedemptions(
   environment: HomeEnvironment,
-): Promise<PromoRedemptionLedger> {
+  sink?: DiagnosticSink,
+  now = Date.now,
+) {
   const path = rolePathIn(
     environment,
     P2P_ROLES.SELLER,
     ROLE_FILES.sellerPromoRedemptions,
   );
-  const data = await readPrivateFile(path, MAX_REDEMPTION_BYTES).catch(
-    () => undefined,
+  const lockPath = rolePathIn(
+    environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerPromoRedemptionsLock,
   );
-  let rows: unknown;
-  if (data !== undefined) {
+  const diagnostics = createDiagnostics({
+    component: STORE.component,
+    operation: STORE.operation,
+    phases: [STORE.phase],
+    codes: [STORE.capacity, STORE.unavailable, STORE.release],
+    sink,
+  });
+  async function update(claim?: {
+    nonce: string;
+    buyerNodeId: string;
+    expiresAt: number;
+  }) {
+    const report = diagnostics.start();
     try {
-      rows = JSON.parse(data);
+      const lock = await acquireProcessLock(lockPath);
+      try {
+        const { ledger, before, pruned } = await activeLedger(path, now);
+        if (claim) {
+          if (
+            claim.expiresAt <= now() ||
+            !ledger.redeem(claim.nonce, claim.buyerNodeId, claim.expiresAt)
+          )
+            return false;
+          const existing = before[claim.nonce];
+          if (
+            !pruned &&
+            typeof existing === 'object' &&
+            existing.expiresAt === claim.expiresAt
+          )
+            return true;
+        } else if (!pruned) return true;
+        const next = JSON.stringify(ledger.snapshot()) + '\n';
+        if (Buffer.byteLength(next) > STORE.maxBytes) {
+          report.report({ phase: STORE.phase, code: STORE.capacity });
+          return false;
+        }
+        await lock.verify();
+        await writePrivateFile(path, next, STORE.maxBytes);
+        return true;
+      } finally {
+        try {
+          await lock.release();
+        } catch {
+          report.report({ phase: STORE.phase, code: STORE.release });
+        }
+      }
     } catch {
-      rows = undefined;
+      report.report({ phase: STORE.phase, code: STORE.unavailable });
+      return false;
     }
   }
-  let ledger: PromoRedemptionLedger;
-  ledger = PromoRedemptionLedger.restore(rows, () => {
-    void persist(environment, ledger).catch(() => undefined);
-  });
-  return ledger;
+  await update();
+  let pending = Promise.resolve(true);
+  return {
+    redeem(nonce: string, buyerNodeId: string, expiresAt: number) {
+      pending = pending.then(() => update({ nonce, buyerNodeId, expiresAt }));
+      return pending;
+    },
+  };
 }

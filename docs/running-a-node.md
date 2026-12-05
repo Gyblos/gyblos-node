@@ -1028,9 +1028,10 @@ mode 0600. It holds no prompts, offers or payment payloads.
 configuration, `node.key` and `selection.json`. It does not load a wallet signer
 or tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 `selection.json` allows paid quotes. `pinnedNodeId`, retention filters and
-configured relays still apply. A `promoCode` saved with `gyblos buyer code` is
-sent with every quote request, so promo-required free offers and discounted
-offers apply the code's terms.
+configured relays still apply. The buyer sends a saved promo code only to a
+seller whose trusted owner signed it. If that seller rejects the code or its
+optional field, the buyer requests one regular quote with the same price and
+spending ceilings. The free buyer always keeps its zero ceilings.
 
 Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
 to at most 32768 (default 4096, the sellers' default answer limit; a seller
@@ -1316,15 +1317,36 @@ counted input token (a 7000-token agent prompt gets 70 seconds more), and time
 to answer, which grows with the requested answer. Together they stay under 170
 seconds.
 
-Set `free.promo_required = true` on a free offer to serve it only to buyers
-presenting a valid promo code: a `gyblos-promo-v1` token signed with your owner
-key (see `packages/protocol/SPEC.md`), carrying an expiry and a discount in
-basis points (10,000 = 100% free). The buyer saves the code with
-`gyblos buyer code <code>` (the desktop app writes the same setting) and sends
-it with every quote request; each code binds to the first buyer node that
-redeems it, recorded in `promo-redemptions.json` in the seller home. A partial
-discount re-prices a paid offer inside the signed quote, so payment channels
-charge the discounted rates.
+Set `free.promo_required = true` to require a signed promo code on that free
+offer. A code binds to the first buyer node for which this seller signs a valid
+quote and persists the claim. The same buyer can request more quotes until
+expiry. Each seller home maintains its own ledger. Free offers enforce their
+configured token caps. Those caps reset on restart. A code has no separate
+lifetime token allowance. On paid offers a partial discount rounds each positive
+per-million rate up to the next atomic unit.
+
+#### Issue pilot codes
+
+From the operator checkout, use the issuing seller's home and deliver one code
+privately to each intended buyer. For the pilot, issue codes for one day.
+Possession is enough for the first claim and there is no individual revocation.
+The buyer saves the token with `gyblos buyer code <code>`.
+
+```sh
+umask 077
+batch=$(mktemp)
+GYBLOS_HOME="<seller home>" node --import tsx lab/tools/promo-codes.ts 5 10000 1 > "$batch"
+```
+
+This issues five codes for a 100% discount lasting one day. Keep the batch file
+private as the issuance inventory. The seller's ledger lists claims only. Never
+put token values in support logs or tickets.
+
+The seller prunes expired claims on restore and before new claims. Legacy rows
+without an expiry retain their binding. A storage failure or a full 64 KiB
+ledger refuses new promotional claims before sending the quote. Check
+`gyblos logs` for `PROMO_REDEMPTION_CAPACITY` or `PROMO_REDEMPTION_UNAVAILABLE`.
+Preserve the ledger when restarting the seller.
 
 Each offer learns how fast its engine reads a prompt, in input tokens per
 second, only from the engine's own timing of the input in each completed answer

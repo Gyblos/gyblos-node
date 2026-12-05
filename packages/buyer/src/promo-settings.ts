@@ -1,5 +1,4 @@
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
-import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   parsePromoCodeToken,
@@ -46,6 +45,7 @@ export async function setPromoCode(
   code: string | null,
 ) {
   if (code !== null) checkedCode(code);
+  const { checkBuyerInit } = await import('@gyblos/node/buyer-init');
   const { path, exists } = await checkBuyerInit(environment);
   if (!exists) throw new PromoSettingsError('Run `gyblos buyer init` first.');
   const lock = await acquireProcessLock(

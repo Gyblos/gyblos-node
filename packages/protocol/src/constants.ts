@@ -160,8 +160,18 @@ export const REASONING_LEVELS = {
 } as const;
 export type ReasoningLevel =
   (typeof REASONING_LEVELS)[keyof typeof REASONING_LEVELS];
+export const PROMO_CODE_CODES = {
+  INVALID: 'INVALID_PROMO_CODE',
+  SIGNATURE: 'INVALID_PROMO_CODE_SIGNATURE',
+  OWNER: 'PROMO_CODE_OWNER_MISMATCH',
+  EXPIRED: 'EXPIRED_PROMO_CODE',
+} as const;
+export type PromoCodeCode =
+  (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
+
 export const CONTROL_CODES = {
   INVALID: 'INVALID_CONTROL_REQUEST',
+  INVALID_PROMO: PROMO_CODE_CODES.INVALID,
   VERSION: 'UNSUPPORTED_CONTROL_VERSION',
   STALE: 'STALE_CONTROL_CATALOG',
   MODEL: 'CONTROL_MODEL_UNSUPPORTED',
@@ -218,14 +228,6 @@ export const PROMO_CODE = {
   signatureBytes: 64,
   maxDiscountBps: 10000,
 } as const;
-export const PROMO_CODE_CODES = {
-  INVALID: 'INVALID_PROMO_CODE',
-  SIGNATURE: 'INVALID_PROMO_CODE_SIGNATURE',
-  OWNER: 'PROMO_CODE_OWNER_MISMATCH',
-  EXPIRED: 'EXPIRED_PROMO_CODE',
-} as const;
-export type PromoCodeCode =
-  (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
 
 export const CONTROL_METERING_MODES = {
   RECOUNTED: 'recounted',

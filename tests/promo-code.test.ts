@@ -174,7 +174,7 @@ void test('the offer query carries an optional promo code bound into the request
   assert.equal(withCode.version, CONTROL_VERSION);
 });
 
-void test('discount math floors per-million atomics and 100% is fully free', () => {
+void test('discount math rounds up per-million atomics and 100% is fully free', () => {
   const prices = { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2' };
   assert.deepEqual(discountPricesV2(prices, 10000), {
     inputAtomicPerMtok: '0',
@@ -186,11 +186,11 @@ void test('discount math floors per-million atomics and 100% is fully free', () 
   });
   assert.deepEqual(discountPricesV2(prices, 3333), {
     inputAtomicPerMtok: '666700',
-    outputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '2',
   });
   assert.deepEqual(discountPricesV2(prices, 1), {
     inputAtomicPerMtok: '999900',
-    outputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '2',
   });
 });
 
@@ -198,11 +198,31 @@ void test('the redemption ledger binds one buyer per nonce, repeatably', () => {
   const ledger = new PromoRedemptionLedger();
   const buyerA = 'a'.repeat(64);
   const buyerB = 'b'.repeat(64);
-  assert.equal(ledger.redeem(payload.nonce, buyerA), true);
-  assert.equal(ledger.redeem(payload.nonce, buyerA), true);
-  assert.equal(ledger.redeem(payload.nonce, buyerB), false);
+  assert.equal(ledger.redeem(payload.nonce, buyerA, payload.expiresAt), true);
+  assert.equal(ledger.redeem(payload.nonce, buyerA, payload.expiresAt), true);
+  assert.equal(ledger.redeem(payload.nonce, buyerB, payload.expiresAt), false);
   assert.equal(ledger.bound(payload.nonce), buyerA);
-  const restored = PromoRedemptionLedger.restore(ledger.snapshot());
-  assert.equal(restored.redeem(payload.nonce, buyerB), false);
-  assert.equal(restored.redeem('cd'.repeat(16), buyerB), true);
+  const restored = PromoRedemptionLedger.restore(ledger.snapshot(), NOW);
+  assert.equal(
+    restored.redeem(payload.nonce, buyerB, payload.expiresAt),
+    false,
+  );
+  assert.equal(
+    restored.redeem('cd'.repeat(16), buyerB, payload.expiresAt),
+    true,
+  );
+});
+
+void test('a partial discount keeps a one-atomic price payable and preserves a zero component', () => {
+  const prices = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '0' };
+  assert.deepEqual(discountPricesV2(prices, 9999), prices);
+});
+
+void test('a non-JSON payload has the canonical invalid promo error', async () => {
+  const parts = (await signPromoCode(payload, signer)).split('.');
+  parts[1] = btoa('invalid');
+  assert.throws(() => parsePromoCodeToken(parts.join('.')), {
+    name: 'PromoCodeError',
+    code: PROMO_CODE_CODES.INVALID,
+  });
 });

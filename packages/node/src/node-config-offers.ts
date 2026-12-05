@@ -60,7 +60,7 @@ export type OfferPricing =
       perBuyerCap: number;
       // The longest answer one request may ask for; the model's context bounds it too.
       maxOutputTokens: number;
-      promoRequired: boolean;
+      promoRequired?: boolean;
     };
 
 export interface NodeOffer {
@@ -291,10 +291,9 @@ function freePricing(
     optional(free, 'max_output_tokens', path, (item, at) =>
       outputLimit(item, at, issues),
     ) ?? DEFAULT_MAX_OUTPUT_TOKENS;
-  const promoRequired =
-    optional(free, 'promo_required', path, (item, at) =>
-      flag(item, at, issues),
-    ) ?? false;
+  const promoRequired = optional(free, 'promo_required', path, (item, at) =>
+    flag(item, at, issues),
+  );
   unknownKeys(free, path, FREE_KEYS, issues);
   if (
     dailyTokenCap !== undefined &&
@@ -313,7 +312,7 @@ function freePricing(
     dailyTokenCap,
     perBuyerCap,
     maxOutputTokens,
-    promoRequired,
+    ...(promoRequired === undefined ? {} : { promoRequired }),
   };
 }
 

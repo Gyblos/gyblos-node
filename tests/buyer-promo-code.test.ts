@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -130,21 +130,99 @@ void test('the seller redemption file binds one buyer per nonce across reloads',
   const ledger = await loadPromoRedemptions(environment);
   const nonce = 'ef'.repeat(PROMO_CODE.nonceBytes);
   const buyerA = 'a'.repeat(64);
-  assert.equal(ledger.redeem(nonce, buyerA), true);
+  const expiresAt = Date.now() + 60_000;
+  assert.equal(await ledger.redeem(nonce, buyerA, expiresAt), true);
   const file = rolePathIn(
     environment,
     P2P_ROLES.SELLER,
     ROLE_FILES.sellerPromoRedemptions,
   );
-  let stored: Record<string, string> | undefined;
-  for (let attempt = 0; attempt < 40 && stored === undefined; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    stored = JSON.parse(await readFile(file, 'utf8').catch(() => 'null'));
-    if (stored === null) stored = undefined;
-  }
-  assert.equal(stored?.[nonce], buyerA);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8'))[nonce], {
+    buyerNodeId: buyerA,
+    expiresAt,
+  });
   const reloaded = await loadPromoRedemptions(environment);
-  assert.equal(reloaded.bound(nonce), buyerA);
-  assert.equal(reloaded.redeem(nonce, 'b'.repeat(64)), false);
-  assert.equal(reloaded.redeem(nonce, buyerA), true);
+  assert.equal(await reloaded.redeem(nonce, 'b'.repeat(64), expiresAt), false);
+  assert.equal(await reloaded.redeem(nonce, buyerA, expiresAt), true);
+});
+
+void test('a full ledger preserves the original buyers and diagnoses a new redemption', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'promo-cap-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: directory };
+  await mkdir(rolePathIn(environment, P2P_ROLES.SELLER, ''), {
+    recursive: true,
+    mode: 0o700,
+  });
+  const path = rolePathIn(
+    environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerPromoRedemptions,
+  );
+  const oldRows: Record<string, string> = {};
+  const buyer = 'a'.repeat(64);
+  for (let i = 0; i < 642; i++)
+    oldRows[i.toString(16).padStart(PROMO_CODE.nonceBytes * 2, '0')] = buyer;
+  const original = JSON.stringify(oldRows);
+  await writeFile(path, original, { mode: 0o600 });
+  const events: unknown[] = [];
+  const ledger = await loadPromoRedemptions(environment, (record) =>
+    events.push(record),
+  );
+  assert.equal(
+    await ledger.redeem(
+      'ff'.repeat(PROMO_CODE.nonceBytes),
+      buyer,
+      Date.now() + 60000,
+    ),
+    false,
+  );
+  assert.equal(await readFile(path, 'utf8'), original);
+  assert.match(JSON.stringify(events), /PROMO_REDEMPTION_CAPACITY/);
+  assert.ok(!JSON.stringify(events).includes(buyer));
+});
+
+void test('restore prunes expired rows, preserves legacy claims and serializes simultaneous new claims', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'promo-restore-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: dir };
+  const seller = rolePathIn(environment, P2P_ROLES.SELLER, '');
+  await mkdir(seller, { recursive: true, mode: 0o700 });
+  const path = rolePathIn(
+    environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerPromoRedemptions,
+  );
+  const legacy = 'ab'.repeat(PROMO_CODE.nonceBytes);
+  const expired = 'cd'.repeat(PROMO_CODE.nonceBytes);
+  const fresh = 'ef'.repeat(PROMO_CODE.nonceBytes);
+  const buyer = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  await writeFile(
+    path,
+    JSON.stringify({
+      [legacy]: buyer,
+      [expired]: { buyerNodeId: other, expiresAt: NOW },
+    }),
+    { mode: 0o600 },
+  );
+  const ledger = await loadPromoRedemptions(environment, undefined, () => NOW);
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), {
+    [legacy]: buyer,
+  });
+  assert.equal(await ledger.redeem(legacy, other, NOW + 1000), false);
+  assert.deepEqual(
+    await Promise.all([
+      ledger.redeem(fresh, buyer, NOW + 1000),
+      ledger.redeem(fresh, other, NOW + 1000),
+    ]),
+    [true, false],
+  );
+  const reloaded = await loadPromoRedemptions(
+    environment,
+    undefined,
+    () => NOW + 1000,
+  );
+  assert.equal(await reloaded.redeem(fresh, other, NOW + 2000), true);
+  assert.equal(await reloaded.redeem(legacy, other, NOW + 2000), false);
 });

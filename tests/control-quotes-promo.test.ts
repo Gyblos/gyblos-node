@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createBuyerControlClient } from '@gyblos/buyer/control';
 import {
   acceptControlQuote,
   createControlQuote,
 } from '@gyblos/core/control-quotes';
 import { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
+import { createSellerControlService } from '@gyblos/node/control';
 import { CONTROL_CODES, PROMO_CODE } from '@gyblos/protocol/constants';
+import { parseOfferQuery } from '@gyblos/protocol/control-requests';
+import { parseControlResponse } from '@gyblos/protocol/control-response';
 import type { OfferQuery } from '@gyblos/protocol/control-types';
 import { signPromoCode } from '@gyblos/protocol/promo-code';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -157,5 +161,120 @@ void test('the redemption ledger binds one buyer node id per code', async () => 
   await assert.rejects(
     createControlQuote(stranger, fixture.context, fixture.ownerSigner),
     { code: CONTROL_CODES.POLICY },
+  );
+});
+
+void test('refused and unsigned quotes leave the promo available', async () => {
+  const f = await controlFixture();
+  f.setNow(NOW);
+  const ledger = new PromoRedemptionLedger();
+  f.context.promoLedger = ledger;
+  const request = withCode(f, await codeFor(f, 5000));
+  await assert.rejects(
+    createControlQuote(
+      {
+        ...request,
+        params: {
+          ...request.params,
+          priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+        },
+      },
+      f.context,
+      f.ownerSigner,
+    ),
+  );
+  assert.equal(ledger.bound('cd'.repeat(PROMO_CODE.nonceBytes)), undefined);
+  await assert.rejects(
+    createControlQuote(request, f.context, async () => {
+      throw new Error('signing unavailable');
+    }),
+  );
+  assert.equal(ledger.bound('cd'.repeat(PROMO_CODE.nonceBytes)), undefined);
+});
+
+void test('only the issuing owner receives the code and a promo refusal retries once within the same ceilings', async () => {
+  const owner = await controlFixture();
+  const other = await controlFixture();
+  const code = await codeFor(owner, 5000);
+  for (const [seller, refusal] of [
+    [other, CONTROL_CODES.POLICY],
+    [owner, CONTROL_CODES.POLICY],
+    [owner, CONTROL_CODES.INVALID],
+    [owner, CONTROL_CODES.BUSY],
+  ] as const) {
+    seller.setNow(NOW);
+    const requests: OfferQuery[] = [];
+    const client = createBuyerControlClient(
+      {
+        remoteNodeId: seller.context.nodeId,
+        localNodeId: seller.request.params.buyerNodeId,
+        close: async () => {},
+        exchange: async (value) => {
+          const query = parseOfferQuery(value);
+          requests.push(query);
+          const header = { version: query.version, requestId: query.requestId };
+          if (query.params.promoCode)
+            return { ...header, error: { code: refusal } };
+          return {
+            ...header,
+            result: {
+              method: query.method,
+              offer: await createControlQuote(
+                query,
+                seller.context,
+                seller.ownerSigner,
+              ),
+            },
+          };
+        },
+      },
+      { ...seller.trust(), now: seller.context.now, promoCode: code },
+    );
+    await client.useCatalog(seller.context.catalog);
+    if (refusal === CONTROL_CODES.BUSY) {
+      await assert.rejects(client.requestOffer(seller.request.params), {
+        code: refusal,
+      });
+      assert.equal(requests.length, 1);
+    } else {
+      const signed = await client.requestOffer(seller.request.params);
+      assert.deepEqual(
+        requests.map((q) => q.params.promoCode),
+        seller === other ? [undefined] : [code, undefined],
+      );
+      assert.deepEqual(signed.offer.prices, {
+        inputAtomicPerMtok: '1',
+        outputAtomicPerMtok: '2',
+      });
+      assert.equal(
+        new Set(requests.map((q) => q.requestId)).size,
+        requests.length,
+      );
+      for (const q of requests)
+        assert.deepEqual(
+          q.params.priceCeilings,
+          seller.request.params.priceCeilings,
+        );
+    }
+  }
+});
+
+void test('the control handler classifies a non-JSON promo payload as INVALID_PROMO_CODE', async () => {
+  const f = await controlFixture(true);
+  const service = createSellerControlService({
+    context: f.context,
+    nodeSigner: f.nodeSigner,
+    ownerSigner: f.ownerSigner,
+  });
+  const code = (await codeFor(f, 5000)).split('.');
+  code[1] = btoa('invalid');
+  const reply = await service.respond(
+    withCode(f, code.join('.')),
+    f.request.params.buyerNodeId,
+    new AbortController().signal,
+  );
+  assert.equal(
+    parseControlResponse(reply).error?.code,
+    CONTROL_CODES.INVALID_PROMO,
   );
 });

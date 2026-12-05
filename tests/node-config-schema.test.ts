@@ -180,7 +180,7 @@ void test('free.promo_required is a boolean in schema and validator and reaches 
   assert.equal(
     defaulted.ok && defaulted.config.offers[0]?.pricing.kind === 'free'
       ? defaulted.config.offers[0].pricing.promoRequired
-      : undefined,
-    false,
+      : 'missing',
+    undefined,
   );
 });

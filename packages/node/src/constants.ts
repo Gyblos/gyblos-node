@@ -505,3 +505,13 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );
+
+export const PROMO_REDEMPTIONS = {
+  maxBytes: 65536,
+  component: 'seller',
+  operation: 'promo-redemption',
+  phase: 'ledger',
+  capacity: 'PROMO_REDEMPTION_CAPACITY',
+  unavailable: 'PROMO_REDEMPTION_UNAVAILABLE',
+  release: 'PROMO_REDEMPTION_LOCK_RELEASE_FAILED',
+} as const;

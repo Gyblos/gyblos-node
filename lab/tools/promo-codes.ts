@@ -8,7 +8,7 @@ import { signPromoCode } from '@gyblos/protocol/promo-code';
 import type { Signer } from '@gyblos/protocol/signing';
 
 const USAGE =
-  'Usage: GYBLOS_HOME=<seller home> node --import tsx lab/tools/promo-codes.ts <count> <discountBps> <daysValid>\nMints <count> single-use promo codes signed with the seller home owner key; 10000 bps = 100% free.';
+  'Usage: GYBLOS_HOME=<seller home> node --import tsx lab/tools/promo-codes.ts <count> <discountBps> <daysValid>\nMints <count> single-buyer promo codes signed with the seller home owner key; 10000 bps = 100% free.';
 const ARG_COUNT = 3;
 const MAX_COUNT = 1000;
 const MAX_DAYS = 3650;

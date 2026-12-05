@@ -43,10 +43,9 @@ import type { Signer } from '@gyblos/protocol/signing';
 
 import {
   discountPricesV2,
-  promoDiscountBps,
   tokenPricesOf,
   verifyPromoDiscount,
-  type PromoRedemptionLedger,
+  type PromoRedemptions,
 } from './promo-codes';
 
 export interface QuoteModel {
@@ -84,7 +83,7 @@ export interface QuoteContext {
   now: () => number;
   readiness: () => QuoteReadiness;
   signal?: AbortSignal;
-  promoLedger?: PromoRedemptionLedger;
+  promoLedger?: PromoRedemptions;
 }
 // The one definition of two selections naming the same listed model: exact canonical equality.
 export function sameSelection(left: ModelSelection, right: ModelSelection) {
@@ -163,6 +162,7 @@ async function buildQuote(
   state: QuoteReadiness,
   catalog: PublicCatalogV2,
   now: number,
+  discountBps: number | undefined,
 ): Promise<InferenceOfferV2> {
   const digest = await catalogDigestV2(catalog);
   if (digest !== query.params.catalogDigest)
@@ -184,7 +184,6 @@ async function buildQuote(
   const free =
     BigInt(listed.pricing.inputAtomicPerMtok) === 0n &&
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
-  const discountBps = await promoDiscountBps(query, context, now);
   const listedPrices = tokenPricesOf(listed);
   const prices =
     discountBps === undefined
@@ -292,7 +291,18 @@ export async function createControlQuote(
     return controlFail(CONTROL_CODES.TOO_SLOW);
   const state = readReadiness(context);
   checkReadiness(context, state, now);
-  const offer = await buildQuote(query, context, state, catalog, now);
+  const promo =
+    query.params.promoCode === undefined
+      ? undefined
+      : await verifyPromoDiscount(query.params.promoCode, context.owner, now);
+  const offer = await buildQuote(
+    query,
+    context,
+    state,
+    catalog,
+    now,
+    promo?.discountBps,
+  );
   unchangedReadiness(context, state, controlInteger(context.now()));
   // Capture signed data, recheck after asynchronous signing, and never publish a cancelled/stale result.
   const signed = await signOfferV2(offer, signer);
@@ -303,6 +313,25 @@ export async function createControlQuote(
     catalogSnapshot(context.catalog) !== initialCatalog
   )
     return controlFail(CONTROL_CODES.STALE);
+  if (promo) {
+    if (
+      finishedAt >= promo.expiresAt ||
+      (context.promoLedger &&
+        !(await context.promoLedger.redeem(
+          promo.nonce,
+          query.params.buyerNodeId,
+          promo.expiresAt,
+        )))
+    )
+      return controlFail(CONTROL_CODES.POLICY);
+    const committedAt = controlInteger(context.now());
+    unchangedReadiness(context, state, committedAt);
+    if (
+      committedAt >= Math.min(promo.expiresAt, offer.expiresAt) ||
+      catalogSnapshot(context.catalog) !== initialCatalog
+    )
+      return controlFail(CONTROL_CODES.STALE);
+  }
   return signed;
 }
 export async function acceptControlQuote(

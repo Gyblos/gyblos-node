@@ -320,7 +320,7 @@ export async function startSeller(
     const control = await prepareSellerControl({
       owner,
       sequence: publicSequence,
-      promoLedger: await loadPromoRedemptions(process.env),
+      promoLedger: await loadPromoRedemptions(process.env, diagnostics.write),
       catalogMs: publicationConfig
         ? SELLER_PUBLIC_RECORDS.catalogMs
         : undefined,

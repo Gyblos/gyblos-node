@@ -36,7 +36,7 @@ function boundary<T>(parse: () => T): T {
     return parse();
   } catch (error) {
     if (error instanceof PromoCodeError) throw error;
-    if (error instanceof ControlError)
+    if (error instanceof ControlError || error instanceof SyntaxError)
       return promoFail(PROMO_CODE_CODES.INVALID);
     throw error;
   }

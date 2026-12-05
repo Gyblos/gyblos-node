@@ -105,12 +105,12 @@ curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 gyblos buyer code <promo code>
 ```
 
-Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes every quote
-request carry it, so offers from sellers run under the owner that signed the code apply its discount — from a
-percentage off the listed prices down to 100% free, which the free buyer serves. The code works until its own
-expiry, and binds to the first buyer node that redeems it. It is stored privately in your buyer home and never
-printed back. Remove it with `gyblos buyer code off`. In the desktop app, paste the code in the buyer
-settings; the app shows the discount and expiry the code itself carries.
+Run it with the buyer stopped. The buyer saves the code privately and sends it
+only to sellers operated by the owner who signed it. If a seller refuses it,
+the buyer tries once at the regular price within the same price and spending
+limits. A free-only buyer continues to require a free quote. The first buyer
+node to claim the code with that seller may reuse it until expiry.
+Remove the saved code with `gyblos buyer code off`.
 
 ## Keep one paid channel [#existing-channel]
 

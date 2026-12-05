@@ -115,7 +115,7 @@ async function requestSized(
       error.code !== CONTROL_CODES.INVALID
     )
       throw error;
-    return client.requestOffer(params, signal);
+    return client.requestOffer(params, signal, false);
   }
 }
 

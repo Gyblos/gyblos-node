@@ -106,6 +106,8 @@ void test('role file and key names inside a role directory are unchanged', () =>
     publicSequence: 'public-sequence-v2.json',
     publicSequenceLock: 'public-sequence-v2.lock',
     githubVerification: 'github-verification.json',
+    sellerPromoRedemptions: 'promo-redemptions.json',
+    sellerPromoRedemptionsLock: 'promo-redemptions.lock',
   });
   assert.deepEqual(ROLE_KEY_FILES, {
     buyer: 'buyer.json',
