@@ -207,6 +207,12 @@ export function retireBuyerKeys(state: BuyerKeyState): BuyerKeyState {
       key.revoked && !state.pending.some((pending) => pending.keyId === key.id),
   );
   if (!retiring.length) return state;
+  const counted =
+    retiring.some(
+      (key) => key.tokensIn !== undefined || key.tokensOut !== undefined,
+    ) ||
+    state.retired.tokensIn !== undefined ||
+    state.retired.tokensOut !== undefined;
   const retired = retiring.reduce(
     (total, key) => ({
       count: total.count + 1,
@@ -218,8 +224,10 @@ export function retireBuyerKeys(state: BuyerKeyState): BuyerKeyState {
       approvedAtomic: String(
         BigInt(total.approvedAtomic) + BigInt(key.approvedAtomic),
       ),
-      tokensIn: sumTokens(total.tokensIn ?? 0, key.tokensIn ?? 0),
-      tokensOut: sumTokens(total.tokensOut ?? 0, key.tokensOut ?? 0),
+      ...(counted && {
+        tokensIn: sumTokens(total.tokensIn ?? 0, key.tokensIn ?? 0),
+        tokensOut: sumTokens(total.tokensOut ?? 0, key.tokensOut ?? 0),
+      }),
     }),
     state.retired,
   );
