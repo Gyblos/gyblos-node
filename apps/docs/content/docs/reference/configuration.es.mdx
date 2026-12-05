@@ -126,7 +126,7 @@ el vendedor arranque, y solo se publican las ofertas listas.
 | `free.daily_token_cap`   | Obligatorio en una oferta gratis; entero de 1 a 1.000.000.000.000; tokens de entrada más salida por día UTC                                          |
 | `free.per_buyer_cap`     | El mismo rango; como máximo `daily_token_cap`                                                                                                        |
 | `free.max_output_tokens` | Opcional; la respuesta más larga que puede pedir una solicitud; por defecto 4.096, como máximo 32.768, y también limitada por el contexto del modelo |
-| `free.promo_required`    | Booleano opcional, por defecto `false`; si es `true`, las quotes gratis de esta oferta exigen un código promocional firmado válido (ver más abajo) |
+| `free.promo_required`    | Booleano opcional, por defecto `false`; si es `true`, las quotes gratis de esta oferta exigen un código promocional firmado válido (ver más abajo)   |
 
 Cada oferta tiene exactamente uno de `free` o `price`. Los contadores gratis se reinician cuando el vendedor
 se reinicia.
