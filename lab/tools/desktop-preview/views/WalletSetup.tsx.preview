@@ -5,7 +5,9 @@ import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/consta
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
-import { CopyField } from './Form';
+import { CopyField, FormActions } from './Form';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
 import { Notice, showPreviewToast, Tag, TONE } from './PreviewKit';
 import { SignalMark } from './Signal';
 import { Button } from './UI';
@@ -127,7 +129,7 @@ function CreateStep({ flow }: { flow: Onboarding }) {
               : 'Created and protected by this device.'
             : unlocking
               ? 'Gyblos found a wallet on this computer. Approve access to check its backup.'
-              : 'Stored on this computer and protected by your device.'}
+              : 'It holds the USDC you pay sellers with. It stays on this computer, protected by your device.'}
         </small>
         {active && (
           <div className="preview-onboarding-actions">
@@ -164,7 +166,7 @@ function BackupStep({ flow }: { flow: Onboarding }) {
         <small>
           {done
             ? 'Encrypted file saved.'
-            : 'A password-protected file. It is the only way to recover this wallet.'}
+            : 'If this computer is lost, broken or reset, this file is the only way to get the wallet and its funds back.'}
         </small>
         {active && (
           <form
@@ -196,8 +198,13 @@ function BackupStep({ flow }: { flow: Onboarding }) {
               hint={feedback.confirmationHint}
               invalid={feedback.confirmationInvalid}
             />
+            <div className="preview-onboarding-points" role="group" aria-label="About the backup password">
+              <p>The password encrypts only this backup file. You don’t need it to use Gyblos every day.</p>
+              <p>The file and its password restore this wallet, and its funds, on another computer.</p>
+              <p>Keep the file somewhere other than this computer, such as a USB drive or cloud storage.</p>
+            </div>
             <Notice tone={TONE.WARNING}>
-              Keep the file off this computer. If you lose the file or the password, nobody can recover the wallet.
+              If you forget the password, no one can open the file, Gyblos included.
             </Notice>
             <div className="preview-onboarding-actions">
               <Button type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={flow.busy || !feedback.canSubmit}>
@@ -262,6 +269,31 @@ function VerifyStep({ flow }: { flow: Onboarding }) {
   );
 }
 
+function SkipConfirmation({ close, skip }: { close(): void; skip(): void }) {
+  return (
+    <Modal title="Skip the backup?" size="sm" close={close}>
+      <div className="preview-onboarding-form">
+        <Notice tone={TONE.DANGER}>
+          Without a verified backup, if this computer is lost, broken or reset, the wallet and any funds in it are gone.
+          No one can recover them, Gyblos included.
+        </Notice>
+        <p className="preview-onboarding-modal-copy">
+          Adding funds and paid sellers stay locked until the backup is verified. You can back up later from Usage &amp;
+          payments.
+        </p>
+        <FormActions>
+          <Button className="preview-destructive" onClick={skip}>
+            Skip anyway
+          </Button>
+          <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={close}>
+            Back up now
+          </Button>
+        </FormActions>
+      </div>
+    </Modal>
+  );
+}
+
 function Steps({ flow }: { flow: Onboarding }) {
   return (
     <ol className="preview-steps" aria-label="Wallet setup steps">
@@ -310,7 +342,7 @@ function Restore({ flow }: { flow: Onboarding }) {
 const COPY: Record<Stage, { title: string; detail: string }> = {
   [STAGE.CREATE]: {
     title: 'Set up your wallet',
-    detail: 'Gyblos pays sellers from a wallet on this computer. Back it up before you start.',
+    detail: 'Gyblos pays sellers from a wallet on this computer. A backup lets you get it back if this computer is lost.',
   },
   [STAGE.UNLOCK]: {
     title: 'Unlock your wallet',
@@ -406,6 +438,10 @@ export function WalletSetup({
 }) {
   const flow = useOnboarding();
   const copy = existingCopy(flow);
+  const [skipping, setSkipping] = useState(
+    () => new URLSearchParams(location.search).get(PREVIEW_ONBOARDING.SKIP_QUERY) === PREVIEW_ONBOARDING.SKIP_OPEN,
+  );
+  const skippable = flow.stage === STAGE.BACKUP || flow.stage === STAGE.VERIFY;
   return (
     <div style={style} className={'app desktop-frame preview-onboarding ' + (light ? 'light' : '')}>
       <div className="preview-onboarding-drag" aria-hidden="true" />
@@ -422,8 +458,18 @@ export function WalletSetup({
         </header>
         <Body flow={flow} onDone={onDone} />
         {flow.stage !== STAGE.DONE && flow.stage !== STAGE.RESTORED && (
-          <footer>Chat, sellers and API keys open after this step. No payment is made here.</footer>
+          <footer>
+            <span>Chat, sellers and API keys open after this step. No payment is made here.</span>
+            {skippable && (
+              <Button disabled={flow.busy} onClick={() => setSkipping(true)}>
+                Skip for now
+              </Button>
+            )}
+          </footer>
         )}
+        <MotionPresence>
+          {skipping && <SkipConfirmation close={() => setSkipping(false)} skip={onDone} />}
+        </MotionPresence>
       </main>
     </div>
   );

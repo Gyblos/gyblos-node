@@ -38,7 +38,8 @@ blocks the app until a wallet exists and its backup is saved and verified.
 `onboarding=locked`, `existing` (a wallet without a verified backup), `saved`,
 `verified`, `restore` and `unavailable` open the other states; `verify=fail`
 makes the first verify attempt fail, and `restore=verify` asks for a verify
-after a restore. **Open Gyblos** continues to the normal app.
+after a restore. **Skip for now** opens a confirmation (`skip=open` opens it
+directly). **Open Gyblos** continues to the normal app.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

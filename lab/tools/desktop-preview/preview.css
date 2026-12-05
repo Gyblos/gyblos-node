@@ -602,9 +602,39 @@ html .app.desktop-frame.preview-onboarding {
   font-size: 13px;
 }
 .preview-onboarding .preview-onboarding-sheet > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
   font-size: 12px;
+}
+.preview-onboarding .preview-onboarding-points {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.preview-onboarding .preview-onboarding-points p {
+  margin: 0;
+}
+.preview-onboarding .preview-onboarding-modal-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.preview-onboarding .ui-button.preview-destructive.preview-destructive {
+  border-color: transparent;
+  background: var(--pk-danger);
+  color: var(--bg);
+}
+.preview-onboarding .ui-button.preview-destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pk-danger), var(--ink) 12%);
 }
 .preview-onboarding .preview-onboarding-form {
   display: grid;
