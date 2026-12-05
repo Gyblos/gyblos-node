@@ -32,5 +32,12 @@ export function assignShards(
     group.files.push(path);
     group.load += durations.get(path) ?? fallback;
   }
-  return groups.map((group) => group.files.sort());
+  return groups.map((group) =>
+    group.files.sort(
+      (left, right) =>
+        (durations.get(right) ?? fallback) -
+          (durations.get(left) ?? fallback) ||
+        (left < right ? -1 : left > right ? 1 : 0),
+    ),
+  );
 }
