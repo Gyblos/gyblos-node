@@ -485,7 +485,7 @@ export function DesktopApp() {
         leading={
           <SegmentedControl
             label="App mode"
-            iconOnly
+            className="pk-mode-switch"
             value={mode}
             onChange={(next) => {
               setMode(next);

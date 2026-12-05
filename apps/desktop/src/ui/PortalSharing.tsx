@@ -20,8 +20,6 @@ import {
   type RemoteController,
 } from './portal-shared';
 import { TONE, type Tone } from './status-tone';
-import { Switch } from './Switch';
-import { Tag } from './Tag';
 import { Button, InlineSpinner, PagePanel } from './UI';
 
 const REMOTE_TAG: Record<RemoteAccessState, { label: string; tone: Tone }> = {
@@ -56,7 +54,7 @@ function SharingOnboarding() {
         </li>
       </ul>
       <p className="ui-help-text">
-        Turning the switch on asks for confirmation first. Nothing is shared by
+        Turning sharing on asks for confirmation first. Nothing is shared by
         opening this screen.
       </p>
     </div>
@@ -70,8 +68,8 @@ function SharingOnline({ remote }: { remote: RemoteController }) {
         address. Requests still run and pay from this computer.
       </p>
       <RemoteUrlField remote={remote} />
-      <Notice>{REMOTE_COPY.availability}</Notice>
-      <Notice>{REMOTE_COPY.spending}</Notice>
+      <Notice dismissible>{REMOTE_COPY.availability}</Notice>
+      <Notice dismissible>{REMOTE_COPY.spending}</Notice>
     </>
   );
 }
@@ -121,29 +119,60 @@ function SharingHero({
   const state = remote.status?.state;
   if (!state) return null;
   const tag = REMOTE_TAG[state];
-  const stop = () => void remote.run(REMOTE_ACCESS_ACTION.DISABLE);
+  const locked = state === REMOTE_ACCESS_STATE.OFF;
   return (
-    <section className="ui-section" aria-labelledby="portal-sharing">
+    <section
+      className="ui-section"
+      aria-labelledby="portal-sharing"
+      data-locked={locked ? 'true' : undefined}
+    >
       <div className="ui-section-title">
         <h2 id="portal-sharing">Sharing</h2>
-        <div className="ui-inline-actions">
-          <Tag tone={tag.tone} dot={state !== REMOTE_ACCESS_STATE.OFF}>
-            {tag.label}
-          </Tag>
-          {state !== REMOTE_ACCESS_STATE.BINARY_MISSING && (
-            <Switch
-              label="Share through a public URL"
-              checked={state !== REMOTE_ACCESS_STATE.OFF}
-              onChange={(on) => {
-                if (remote.busy) return;
-                if (on) onEnable();
-                else if (state === REMOTE_ACCESS_STATE.ONLINE) onDisable();
-                else stop();
-              }}
-            />
+      </div>
+      {locked && (
+        <Notice tone={TONE.WARNING}>
+          Sharing is off — everything here is read-only until you turn it on.
+        </Notice>
+      )}
+      {state !== REMOTE_ACCESS_STATE.BINARY_MISSING && (
+        <div className="portal-sharebar">
+          <span className="portal-sharebar-state">
+            <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
+            <strong>{tag.label}</strong>
+          </span>
+          {state === REMOTE_ACCESS_STATE.OFF && (
+            <Button
+              variant={BUTTON_VARIANT.PRIMARY}
+              disabled={remote.busy}
+              onClick={onEnable}
+            >
+              Turn on sharing
+            </Button>
+          )}
+          {state === REMOTE_ACCESS_STATE.ONLINE && (
+            <Button
+              variant={BUTTON_VARIANT.GHOST}
+              disabled={remote.busy}
+              onClick={onDisable}
+            >
+              Stop sharing
+            </Button>
+          )}
+          {state === REMOTE_ACCESS_STATE.STARTING && (
+            <Button disabled>
+              <InlineSpinner /> Opening…
+            </Button>
+          )}
+          {state === REMOTE_ACCESS_STATE.ERROR && (
+            <Button
+              disabled={remote.busy}
+              onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
+            >
+              Try again
+            </Button>
           )}
         </div>
-      </div>
+      )}
       {state === REMOTE_ACCESS_STATE.OFF && <SharingOnboarding />}
       {state === REMOTE_ACCESS_STATE.BINARY_MISSING && (
         <SharingMissing remote={remote} />
@@ -182,7 +211,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <span className="pk-dot" aria-hidden="true" />
         Keys work only while this computer is on, awake and online
       </p>
-      <Notice tone={TONE.INFO}>
+      <Notice tone={TONE.INFO} dismissible>
         Live counts and flags are grouped by key, and prompt or response content
         never appears here.
       </Notice>
@@ -209,7 +238,9 @@ function SharingModals({
             </p>
             <Notice>{REMOTE_COPY.availability}</Notice>
             <Notice>{REMOTE_COPY.spending}</Notice>
-            <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+            <Notice tone={TONE.INFO} dismissible>
+              {REMOTE_COPY.privacy}
+            </Notice>
             <FormActions>
               <Button onClick={close}>Cancel</Button>
               <Button

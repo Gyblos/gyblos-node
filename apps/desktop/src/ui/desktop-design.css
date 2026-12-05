@@ -3253,3 +3253,68 @@ html .app.desktop-frame .pk-segmented-control button:focus-visible {
 html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
+
+html .app.desktop-frame .pk-mode-switch button {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+html .app.desktop-frame .pk-mode-switch button svg {
+  width: 15px;
+  height: 15px;
+}
+.desktop-frame .pk-notice--dismissible {
+  position: relative;
+  padding-right: 30px;
+}
+.desktop-frame .pk-notice-dismiss {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.desktop-frame .pk-notice-dismiss:hover {
+  opacity: 1;
+}
+.desktop-frame .portal-sharebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.desktop-frame .portal-sharebar-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.desktop-frame .portal-sharebar-state .pk-dot {
+  width: 9px;
+  height: 9px;
+}
+.desktop-frame .portal-sharebar button {
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.desktop-frame .portal-page .ui-facts dd {
+  font-size: 13px;
+  font-weight: 500;
+}
+.desktop-frame .ui-section[data-locked='true'] > *:not(.portal-sharebar) {
+  pointer-events: none;
+  opacity: 0.45;
+}

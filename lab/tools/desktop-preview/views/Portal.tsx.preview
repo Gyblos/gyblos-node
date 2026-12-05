@@ -205,7 +205,7 @@ function SharingHero({
             </li>
           </ul>
           <p className="ui-help-text">
-            Turning the switch on asks for confirmation first. Nothing is shared
+            Turning sharing on asks for confirmation first. Nothing is shared
             by opening this screen.
           </p>
         </div>
