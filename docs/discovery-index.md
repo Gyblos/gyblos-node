@@ -174,9 +174,11 @@ Registration needs two more pieces of configuration:
   the secret, `/v1/registrations` answers `503`. The public
   `api.devnet.solana.com` answers `403` to Workers.
 - **Network:** the `DISCOVERY_NETWORK` variable picks the 8004 registry the
-  reader checks, `devnet` or `mainnet`. Without it the Worker reads devnet; any
-  other value leaves `/v1/registrations` at `503`. The RPC URL must serve the
-  same network: a genesis mismatch is also `503`.
+  reader checks and the network a catalog's offers must be priced on, `devnet`
+  or `mainnet`. Without it the Worker reads devnet; any other value leaves
+  `/v1/registrations` at `503` and keeps open publishing off, and the catalog
+  check reads it as devnet. The RPC URL must serve the same network: a genesis
+  mismatch is also `503`.
 - **Workers runtime:** the reader comes from `@gyblos/identity`, which pulls
   `@gyblos/config`. The Worker sets `nodejs_compat` for its Node path helpers,
   and maps the reader's `redirect: 'error'` (unsupported on Workers) to

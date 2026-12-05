@@ -382,7 +382,8 @@ Common rules:
   kind, and lifetimes against the index clock. A record may be issued up to 5 s
   ahead of the index clock, with no expiry grace (`issuedAt <= now + 5 s`,
   `now < expiresAt`), and lives at most 600 s (catalog and withdrawal) or 90 s
-  (presence).
+  (presence). A catalog must price every offer on the index's own network
+  (`CATALOG_NETWORK_MISMATCH` otherwise).
 - **Sequence:** one high-water mark per NodeId, shared by all three kinds. A
   record at or below it is stale. The mark outlives the record by at least the
   600 s catalog lifetime, so stale replays stay rejected.

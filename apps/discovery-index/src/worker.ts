@@ -162,7 +162,7 @@ function appFor(bindings: unknown, cache: WeakMap<object, DiscoveryIndex>) {
       publishers: publishersOf(bindings),
       cache: defaultCache(),
       development: false,
-      network: networkOf(bindings) ?? SOLANA_NETWORKS.DEVNET,
+      network: networkOf(bindings),
     });
     cache.set(key, app);
   }

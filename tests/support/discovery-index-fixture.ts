@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import test from 'node:test';
 
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   createDiscoveryIndex,
   type DiscoveryIndexOptions,
@@ -130,7 +131,7 @@ export function indexNode() {
       {
         models = [MODEL],
         issuedAt = T0,
-        network = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
+        network = SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
       }: CatalogOptions = {},
     ) {
       const record: PublicCatalogV2 = {

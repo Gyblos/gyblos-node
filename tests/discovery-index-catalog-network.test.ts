@@ -21,10 +21,11 @@ void test('a catalog priced on another network is refused with CATALOG_NETWORK_M
     'CATALOG_NETWORK_MISMATCH',
   );
   assert.equal(harness.entries.length, 0);
-  const matching = seller.catalog(2, {
+  const matching = seller.catalog(1, {
     network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET],
   });
   assert.equal((await harness.publish(matching)).status, 201);
+  assert.equal(harness.entries.length, 1);
 });
 
 void test('a devnet index refuses a catalog priced on mainnet', async () => {
