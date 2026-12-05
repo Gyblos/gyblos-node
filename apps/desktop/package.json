@@ -34,6 +34,7 @@
     "./x402-managed": "./src/x402-managed.ts",
     "./backup-feedback": "./src/ui/backup-feedback.ts",
     "./probe-model": "./src/probe-model.ts",
+    "./promo-model": "./src/promo-model.ts",
     "./probe-session": "./src/probe-session.ts",
     "./chat-reasoning": "./src/ui/chat-reasoning.ts",
     "./chat-state": "./src/ui/chat-state.ts",
