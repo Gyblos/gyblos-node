@@ -1103,10 +1103,16 @@ details matter when you change or debug the endpoint:
   413 for an oversized body, 429 when the local admission queue is full (safe to
   retry), 503 when no seller could take the request, 504 when the deadline
   expires. Expiry in the local queue sets `gyblos_never_sent: true` and is safe
-  to retry. An unexpected failure returns 500. Whenever the prompt may already
-  have reached a seller, or the request is the caller's fault, the error carries
-  `x-should-retry: false`. Clients that retry 5xx on their own must check it: a
-  retry would resend the prompt, possibly to another seller.
+  to retry. On a paid request, once the paid route has started (after preflight
+  and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
+  deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
+  `gyblos_never_sent` is true only when the request is proven not to have been
+  dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a
+  dispatched or unknown request gets `gyblos_never_sent: false`. An unexpected
+  failure returns 500. Whenever the prompt may already have reached a seller, or
+  the request is the caller's fault, the error carries `x-should-retry: false`.
+  Clients that retry 5xx on their own must check it: a retry would resend the
+  prompt, possibly to another seller.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take

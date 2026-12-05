@@ -141,6 +141,28 @@ function streamFormat(api: ChatApi, model: string, request: IncomingMessage) {
       PAID_BUYER.observationValue,
   );
 }
+function expireChat(
+  request: IncomingMessage,
+  response: ServerResponse,
+  scoped: ReturnType<typeof scheduledExecutors>,
+  classify: ChatErrorClassifier | undefined,
+  api: ChatApi,
+  format: ChatStreamFormat | undefined,
+  cancel: () => void,
+) {
+  expireRequest(request, response, cancel, () =>
+    replyError(
+      response,
+      scoped.queued()
+        ? new UnsentAdmissionTimeout()
+        : new FreeBuyerError(FREE_BUYER_CODES.TIMEOUT),
+      classify,
+      api,
+      format,
+      scoped.dispatch,
+    ),
+  );
+}
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
@@ -159,17 +181,7 @@ async function serveChat(
     requestMs,
     diagnostic,
     (cancel) =>
-      expireRequest(request, response, cancel, () =>
-        replyError(
-          response,
-          scoped.queued()
-            ? new UnsentAdmissionTimeout()
-            : new FreeBuyerError(FREE_BUYER_CODES.TIMEOUT),
-          classify,
-          api,
-          format,
-        ),
-      ),
+      expireChat(request, response, scoped, classify, api, format, cancel),
   );
   const controller = lifecycle.controller;
   cancellation?.register(scoped.entered, controller);
@@ -190,6 +202,11 @@ async function serveChat(
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
     const run = stopping(scoped, input.stop);
+    const routed = {
+      ...route,
+      progress: lifecycle.progress,
+      dispatch: scoped.dispatch,
+    };
     diagnostic.executing();
     if (input.stream && run.stream) {
       format = streamFormat(api, model, request);
@@ -199,16 +216,18 @@ async function serveChat(
         controller.signal,
         response,
         format,
-        { ...route, progress: lifecycle.progress },
+        routed,
       );
       diagnostic.responding();
       diagnostic.success();
       return;
     }
-    const result = await run.execute(payload, controller.signal, undefined, {
-      ...route,
-      progress: lifecycle.progress,
-    });
+    const result = await run.execute(
+      payload,
+      controller.signal,
+      undefined,
+      routed,
+    );
     diagnostic.responding();
     if (!controller.signal.aborted) {
       replyJson(response, api.completion(model, result));
@@ -216,7 +235,7 @@ async function serveChat(
     }
   } catch (error) {
     diagnostic.failure(error);
-    replyError(response, error, classify, api, format);
+    replyError(response, error, classify, api, format, scoped.dispatch);
   } finally {
     lifecycle.close();
   }
