@@ -12,6 +12,7 @@ import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
+import { ONBOARDING_REWRITES } from './onboarding-build';
 
 export { brand };
 const moduleId = (value: string) => value.replaceAll('\\', '/');
@@ -29,6 +30,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
     'ModelDropdown',
+    'WalletSetup',
     'Settings',
     'SystemStatus',
   ]) {
@@ -61,7 +63,10 @@ export function transformBrand(source: string, id: string, desktop: string) {
         "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar } from './ui/PreviewKit';\n",
       ],
     ]);
-    const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
+    const funded = replaceEach(statusBar, [
+      ...funds.APP_FUNDS_REWRITES,
+      ...ONBOARDING_REWRITES,
+    ]);
     return replaceOnce(
       replaceOnce(
         funded,

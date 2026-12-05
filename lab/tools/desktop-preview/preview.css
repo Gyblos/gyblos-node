@@ -546,3 +546,76 @@ html .app.desktop-frame .pk-toast svg {
     animation: none;
   }
 }
+html .app.desktop-frame.preview-onboarding {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: auto;
+  padding-bottom: var(--shell-header-height);
+  background: var(--pk-rail);
+  color: var(--ink);
+}
+.preview-onboarding .preview-onboarding-drag {
+  flex: none;
+  height: var(--shell-header-height);
+  -webkit-app-region: drag;
+}
+.preview-onboarding .preview-onboarding-sheet {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: var(--pk-comfort-padding);
+  width: min(520px, calc(100% - 32px));
+  margin: auto;
+  padding: 28px var(--pk-comfort-padding);
+  border: 1px solid var(--line);
+  border-radius: var(--pk-radius-sheet);
+  background: var(--bg);
+}
+.preview-onboarding .preview-onboarding-sheet > header {
+  display: grid;
+  gap: 6px;
+}
+.preview-onboarding .preview-onboarding-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.preview-onboarding .preview-onboarding-brand .pk-tag {
+  margin-left: auto;
+}
+.preview-onboarding h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.preview-onboarding h1:focus {
+  outline: none;
+}
+.preview-onboarding .preview-onboarding-sheet > header small,
+.preview-onboarding .preview-onboarding-sheet > footer {
+  color: var(--muted);
+  font-size: 13px;
+}
+.preview-onboarding .preview-onboarding-sheet > footer {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.preview-onboarding .preview-onboarding-form {
+  display: grid;
+  gap: 12px;
+}
+.preview-onboarding .preview-onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-onboarding .preview-steps li[aria-current='step'] > span {
+  border-color: var(--accent);
+  color: var(--accent);
+}

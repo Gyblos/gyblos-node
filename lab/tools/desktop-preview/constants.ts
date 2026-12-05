@@ -75,3 +75,20 @@ export const PREVIEW_FAILURE = {
   PARTIAL_LIMIT: 'partial-free-limit',
   EMPTY_LIMIT: 'empty-free-limit',
 } as const;
+
+export const PREVIEW_ONBOARDING = {
+  QUERY: 'onboarding',
+  NEW: 'new',
+  LOCKED: 'locked',
+  EXISTING: 'existing',
+  SAVED: 'saved',
+  VERIFIED: 'verified',
+  RESTORE: 'restore',
+  UNAVAILABLE: 'unavailable',
+  RESTORE_QUERY: 'restore',
+  RESTORE_VERIFY: 'verify',
+  VERIFY_QUERY: 'verify',
+  VERIFY_FAIL: 'fail',
+  DELAY_MS: 900,
+  ADDRESS: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
+} as const;
