@@ -35,12 +35,17 @@ import {
   createControlTransport,
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
+import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
+
+import type { StaticControlSeller } from './selection-config';
+import { sellerAddress } from './seller-address';
 
 export interface ControlSellerTrust {
   owner: string;
   nodeId: string;
   relayAllowed: (origin: string) => boolean;
   now?: () => number;
+  promoCode?: string;
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
@@ -153,6 +158,9 @@ class BuyerControlClient {
         ...params,
         buyerNodeId: this.transport.localNodeId,
         catalogDigest: await catalogDigestV2(current.record),
+        ...(this.trust.promoCode === undefined
+          ? {}
+          : { promoCode: this.trust.promoCode }),
       },
     });
     const result = await this.exchange(query, signal);
@@ -215,4 +223,54 @@ export async function connectBuyerControl(
     }),
     trust,
   );
+}
+export function relayAllowed(origin: string) {
+  try {
+    assertConfiguredRelay(origin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export async function connectFreeControl(
+  seller: StaticControlSeller,
+  options: {
+    endpoint: Endpoint;
+    buyer?: string;
+    relayOnly: boolean;
+    promoCode?: string;
+  },
+  now: () => number,
+) {
+  const client = await connectBuyerControl(
+    options.endpoint,
+    sellerAddress(seller, options.relayOnly),
+    {
+      owner: seller.owner,
+      nodeId: seller.nodeId,
+      now,
+      relayAllowed,
+      ...(options.promoCode === undefined
+        ? {}
+        : { promoCode: options.promoCode }),
+    },
+    options.relayOnly,
+  );
+  return {
+    getCatalog: (...args: Parameters<typeof client.getCatalog>) =>
+      client.getCatalog(...args),
+    getPresence: (...args: Parameters<typeof client.getPresence>) =>
+      client.getPresence(...args),
+    requestOffer: (...args: Parameters<typeof client.requestOffer>) =>
+      client.requestOffer(...args),
+    useCatalog: (...args: Parameters<typeof client.useCatalog>) =>
+      client.useCatalog(...args),
+    async close() {
+      try {
+        await client.close();
+      } finally {
+        await client.settled();
+      }
+    },
+  };
 }
