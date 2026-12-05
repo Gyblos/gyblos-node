@@ -77,3 +77,10 @@ An operator can also screen an eligible Qwen3 free offer with up to four short, 
 The operator sees a local, unsigned signal. `compatible` supports the declaration relative to the sampled alternatives. `review` calls for the signed audit. `inconclusive` means the short check could not distinguish the claim. [Operator guide](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#four-question-sibling-screen)
 
 At temperature zero with reasoning off, the reference uses the same prompt template, seed and default context as the Gyblos free-offer engine.
+
+Operators can opt into an experimental empirical Bayes score with the same
+independently calibrated references. A separate experimental Mixture Detection
+review compares up to 64 free requests with enrolled genuine and sibling
+deployments. It can return an inconclusive result. Both signals are private
+and unsigned. A review carries no automatic sanction or change to seller
+reputation or routing. [Experimental review details](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#experimental-mixture-detection)

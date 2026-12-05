@@ -109,3 +109,9 @@ International.
 ·
 [Upstream license](https://github.com/tap2k/modelun/blob/ee1b9d0acf1627cebddd7e2a843e46ad3ae06fec/LICENSE-DATA)
 · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+The experimental empirical Bayes prior in
+`apps/model-verifier/src/modelun-prior.json` derives from the same ModelUN
+release by Tapan Parikh under CC BY 4.0. Gyblos aggregated valid category counts
+and attempt totals by question, source model and scene, replaced category
+strings with their SHA-256 digests, and omitted transcript text.
