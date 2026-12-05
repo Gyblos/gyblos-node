@@ -72,9 +72,10 @@ export function backupPending(
   wallet: WalletSummary,
   marker: OnboardingMarker | null,
 ) {
+  if (backupVerified(wallet)) return false;
   return (
-    (marker === ONBOARDING_MARKER.SKIPPED ||
-      marker === ONBOARDING_MARKER.RESTORED) &&
-    !backupVerified(wallet)
+    wallet.status === WALLET_STATUS.READY ||
+    marker === ONBOARDING_MARKER.SKIPPED ||
+    marker === ONBOARDING_MARKER.RESTORED
   );
 }

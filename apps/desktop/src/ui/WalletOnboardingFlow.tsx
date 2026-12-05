@@ -1,6 +1,10 @@
 import { useState } from 'react';
 
-import { BACKUP_ACTION, BACKUP_RESULT } from '../wallet/backup-flow-model';
+import {
+  BACKUP_ACTION,
+  BACKUP_RESULT,
+  type BackupAction,
+} from '../wallet/backup-flow-model';
 import { WALLET_STATUS } from '../wallet/model';
 import {
   parseWalletCollection,
@@ -24,22 +28,26 @@ const BACKUP_COPY = {
 };
 const VERIFY_FAILED =
   'Could not verify. Check the password and choose the file you just saved.';
+const NOT_APPROVED =
+  'Device approval was not given. Your wallet was not changed.';
 async function walletAddresses() {
-  return parseWalletCollection(
-    await window.desktopWallet?.collection(),
-  ).wallets.map((item) => item.address);
+  const collection = await window.desktopWallet?.collection().catch(() => null);
+  return collection
+    ? parseWalletCollection(collection).wallets.map((item) => item.address)
+    : null;
 }
 async function restoreAndSelect(
   actions: ReturnType<typeof useDesktopWalletActions>,
   password: string,
 ) {
   const before = await walletAddresses();
+  if (!before) return WALLET_SETTINGS_RESULT.FAILED;
   const result = await actions.manage({
     action: WALLET_SETTINGS_ACTION.RESTORE,
     password,
   });
   if (result !== WALLET_SETTINGS_RESULT.RESTORED) return result;
-  const added = (await walletAddresses()).find(
+  const added = (await walletAddresses())?.find(
     (address) => !before.includes(address),
   );
   return added
@@ -62,13 +70,9 @@ export function useOnboarding() {
   async function setup() {
     setError('');
     const result = await actions.activate();
-    if (result.wallet.status === WALLET_STATUS.LOCKED)
-      setError('Device approval was not given. Your wallet was not changed.');
+    if (result.wallet.status === WALLET_STATUS.LOCKED) setError(NOT_APPROVED);
   }
-  async function backup(
-    action: (typeof BACKUP_ACTION)[keyof typeof BACKUP_ACTION],
-    password: string,
-  ) {
+  async function backup(action: BackupAction, password: string) {
     setError('');
     if (!wallet.address) return;
     const result = await actions.backup({
@@ -93,10 +97,12 @@ export function useOnboarding() {
         ? null
         : (await actions.activate()).wallet;
     if (current && current.status !== WALLET_STATUS.READY) {
-      setError('Device approval was not given. Your wallet was not changed.');
+      setError(NOT_APPROVED);
       return;
     }
-    const result = await restoreAndSelect(actions, password);
+    const result = await restoreAndSelect(actions, password).catch(
+      () => WALLET_SETTINGS_RESULT.FAILED,
+    );
     if (result === WALLET_SETTINGS_RESULT.SELECTED)
       setProgress(ONBOARDING_PROGRESS.RESTORED);
     else setError(restoreCopy[result]);

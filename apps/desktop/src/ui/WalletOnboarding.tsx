@@ -97,7 +97,10 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
         </ol>
       )}
       {finished && flow.wallet.address && (
-        <AddressField address={flow.wallet.address} />
+        <AddressField
+          address={flow.wallet.address}
+          copyable={flow.wallet.backupVerified}
+        />
       )}
       {finished && (
         <div className="wallet-onboarding-actions">
@@ -203,14 +206,43 @@ export function BackupRequired({
   );
 }
 
+function GateFooter({
+  busy,
+  onCancel,
+  onSkip,
+}: {
+  busy: boolean;
+  onCancel?(): void;
+  onSkip?(): void;
+}) {
+  const action = onCancel
+    ? { label: 'Back to Gyblos', run: onCancel }
+    : onSkip && { label: 'Skip for now', run: onSkip };
+  return (
+    <footer>
+      <span>
+        Chat, sellers and API keys open after this step. No payment is made
+        here.
+      </span>
+      {action && (
+        <Button disabled={busy} onClick={action.run}>
+          {action.label}
+        </Button>
+      )}
+    </footer>
+  );
+}
+
 export function WalletOnboarding({
   light,
   style,
   onFinish,
+  onCancel,
 }: {
   light: boolean;
   style: CSSProperties;
   onFinish(marker: OnboardingMarker): void;
+  onCancel?(): void;
 }) {
   const flow = useOnboarding();
   useEffect(() => {
@@ -258,17 +290,11 @@ export function WalletOnboarding({
           }
         />
         {!finished && (
-          <footer>
-            <span>
-              Chat, sellers and API keys open after this step. No payment is
-              made here.
-            </span>
-            {skippable && (
-              <Button disabled={flow.busy} onClick={() => setSkipping(true)}>
-                Skip for now
-              </Button>
-            )}
-          </footer>
+          <GateFooter
+            busy={flow.busy}
+            onCancel={onCancel}
+            onSkip={skippable ? () => setSkipping(true) : undefined}
+          />
         )}
         <MotionPresence>
           {skipping && (

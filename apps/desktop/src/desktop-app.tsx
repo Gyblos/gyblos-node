@@ -303,6 +303,7 @@ export function DesktopApp() {
       name === MODEL_IDS.QWEN3_0_6B &&
       policy.paidAuto &&
       policy.maxAtomic !== '0';
+    if (paid && requireBackup()) return;
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
         name === MODEL_IDS.QWEN3_0_6B
@@ -321,7 +322,6 @@ export function DesktopApp() {
       partial = current.partial;
     }
     if (!offers.some((item) => item.free)) {
-      if (requireBackup()) return;
       const eligible = offers.filter(
         (item) =>
           policy.autoPrices &&
@@ -402,6 +402,7 @@ export function DesktopApp() {
         light={light}
         style={frameStyle}
         onFinish={finishOnboarding}
+        onCancel={marker ? () => setOnboarding(false) : undefined}
       />
     );
   return (
