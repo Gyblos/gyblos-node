@@ -311,6 +311,29 @@ Custody starts only on request:
 
 Denied or unavailable access is not retried until another explicit action.
 
+Approved access creates an Ed25519 wallet only when its dedicated directory is
+absent or empty. Existing state is read without creating another identity; a
+missing original inside a retained wallet library never generates a replacement.
+The active address and backup-verification metadata are checked again on
+approved access in each new process and after each wallet operation, never by
+background polling.
+
+- The original wallet lives under
+  `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
+  separate address-named stores in the wallet library, whose paths
+  `@gyblos/config` owns. Only OS-encrypted private material is on disk.
+- Chat and Connections receive only the public address and status. **Copy
+  address** copies only the selected wallet's public address, through a narrow
+  host action, and only after its backup is verified.
+- The app queries the balance of the address the local buyer pays from, which is
+  the active wallet once the buyer has been bound to it.
+
+> **Warning:** **Add funds** shows the paying address only when the active
+> wallet is unlocked, is the address the local buyer pays from and has a
+> verified backup. Wallet details still display each address so you can tell
+> wallets apart, and the app cannot block an external transfer to an address
+> that lacks a backup.
+
 ### First-run wallet gate
 
 Until the profile has an onboarding marker, the main window renders a
@@ -330,33 +353,14 @@ The marker is a non-secret `localStorage` value in the renderer profile. It
 holds no address, key or password and only decides whether the gate shows, so a
 later launch never needs device approval to open the app. Funding still follows
 the host's remembered verification (`fundingAllowed`). After a skip or restore,
-until the wallet reports a verified backup, **Add funds** and choosing a paid
-seller or paid Auto open **Back up your wallet first**, and **Usage & payments**
-shows a reminder whose **Back up now** reopens the gate. Free chat keeps
-working. When the wallet later reports a verified backup, the marker becomes
-`verified`. Secure storage that is unavailable or needs recovery keeps the gate
-open with **Try again**. Approved access creates an Ed25519 wallet only when its
-dedicated directory is absent or empty. Existing state is read without creating
-another identity; a missing original inside a retained wallet library never
-generates a replacement. The active address and backup-verification metadata are
-checked again on approved access in each new process and after each wallet
-operation, never by background polling.
-
-- The original wallet lives under
-  `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
-  separate address-named stores in the wallet library, whose paths
-  `@gyblos/config` owns. Only OS-encrypted private material is on disk.
-- Chat and Connections receive only the public address and status. **Copy
-  address** copies only the selected wallet's public address, through a narrow
-  host action, and only after its backup is verified.
-- The app queries the balance of the address the local buyer pays from, which is
-  the active wallet once the buyer has been bound to it.
-
-> **Warning:** **Add funds** shows the paying address only when the active
-> wallet is unlocked, is the address the local buyer pays from and has a
-> verified backup. Wallet details still display each address so you can tell
-> wallets apart, and the app cannot block an external transfer to an address
-> that lacks a backup.
+and whenever the unlocked active wallet has no verified backup, **Add funds**
+and choosing a paid seller or paid Auto open **Back up your wallet first**, and
+**Usage & payments** shows a reminder whose **Back up now** reopens the gate. A
+reopened gate offers **Back to Gyblos** instead of **Skip for now**. Free chat
+keeps working. API keys that already exist are not locked by this renderer
+check. When the wallet later reports a verified backup, the marker becomes
+`verified`. On first run, secure storage that is unavailable or needs recovery
+keeps the gate open with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).

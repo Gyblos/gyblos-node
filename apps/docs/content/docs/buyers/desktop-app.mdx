@@ -64,8 +64,9 @@ On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside t
 
 ## Set up and back up your wallet [#first-open]
 
-The first time the app opens, it asks you to set up a wallet and back it up before Chat, sellers and
-API keys open. No payment is made here.
+The first time the app opens, including the first time after you update from an earlier version, it
+asks you to set up a wallet and back it up before Chat, sellers and API keys open. No payment is made
+here.
 
 1. Choose **Set up or unlock wallet**. Your system may ask for access to its secure storage, as described
    in [Protected wallet](#protected-wallet). If you already have a backup file, choose **Restore a backup**
@@ -83,7 +84,9 @@ done and doesn't show it again; it keeps no key or password for that.
 **Skip for now** in steps 2 and 3 opens the app without a backup after you confirm **Skip anyway**.
 Without a verified backup, a lost, broken or reset computer means the wallet and its funds are gone.
 Free chat works, but **Add funds** and paid sellers stay locked until the backup is verified.
-**Usage & payments** shows a reminder; **Back up now** returns to the setup.
+**Usage & payments** shows a reminder; **Back up now** returns to the setup, and **Back to Gyblos**
+leaves it. The same lock applies whenever the active wallet has no verified backup, for example after
+you switch to another wallet. API keys you already created keep working.
 
 **Restore a backup** asks for the file and its password, then makes the restored wallet the active one.
 On a computer without a wallet, the app first creates a protected wallet, then adds the restored one.
