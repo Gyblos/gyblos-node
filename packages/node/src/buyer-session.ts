@@ -9,6 +9,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
   type PaymentSessionTerms,
   type SessionBuyer,
@@ -23,7 +24,6 @@ import { createBuyerBatchSession } from './batch-buyer';
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
 import {
   channelTurnAuthority,
-  prepareNewChannel,
   prepareOpening,
   UnsentChannelRequestError,
   UnsentLongRequestError,
@@ -39,22 +39,22 @@ import {
   disposeAbsent,
 } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
-import { InsufficientWalletBalanceError } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
   prepareRenewal,
+  replaceReturned,
   switchingPermitted,
   verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
+import { checkWalletBalance } from './buyer-wallet-check';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
   checkChannelAuthority,
   newSessionTerms,
   parseBuyerSessionPolicy,
-  replacementTerms,
   spendingAuthority,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
@@ -108,25 +108,7 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   active: boolean;
 }
-export async function checkWalletBalance(
-  backend: Pick<BuyerSessionBackend, 'availableBalance'>,
-  terms: PaymentSessionTerms,
-  signal: AbortSignal,
-) {
-  if (!backend.availableBalance) return;
-  const balance = await bounded(
-    backend.availableBalance(terms, signal),
-    signal,
-  );
-  if (balance !== null && BigInt(balance) < BigInt(terms.depositAtomic))
-    throw new InsufficientWalletBalanceError({
-      required_atomic: terms.depositAtomic,
-      balance_atomic: balance,
-      network: terms.network,
-      mint: terms.mint,
-      deposit_address: terms.buyer,
-    });
-}
+export { checkWalletBalance };
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
@@ -139,36 +121,9 @@ async function openCurrent<Remote extends BatchDestination>(
   checkFundedChannel(options.policy.fundedChannelId, stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
-    const replacement = replacementTerms(
-      options.policy,
-      options.now,
-      quote,
-      stored.priorSpentAtomic,
-    )('0');
-    await verifyOpeningQuote(options, quote, replacement);
-    const switching =
-      stored.terms.sellerNodeId !== replacement.sellerNodeId &&
-      (await options.switchingAllowed?.(quote.offer.requestId));
-    if (extended)
-      await start(() =>
-        prepareNewChannel(options, quote, replacement, signal, true),
-      );
-    const backend = await getBackend(state, signal, start);
-    await checkWalletBalance(backend, replacement, signal);
-    const renew = backend.renew?.bind(backend);
-    if (!renew) return sessionFail(SESSION_CODES.CLOSED);
-    await start(() =>
-      renew(
-        stored.snapshot.channelId,
-        replacement,
-        spendingAuthority(options.policy),
-        switching,
-      ),
+    return replaceReturned(state, quote, stored, signal, start, extended, () =>
+      openCurrent(state, quote, signal, start, extended),
     );
-    const renewed = await options.inspect();
-    if (!renewed || renewed.notCreated || renewed.openingReturned)
-      return sessionFail(SESSION_CODES.UNVERIFIED);
-    return openCurrent(state, quote, signal, start, extended);
   }
   const terms =
     stored?.terms ??
@@ -312,7 +267,12 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
-  await checkWalletBalance(backend, plan.terms, signal);
+  const snapshot = opened.financial.snapshot();
+  const refundable =
+    snapshot.state === SESSION_STATES.CLOSED || plan.retired
+      ? 0n
+      : BigInt(opened.terms.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
+  await checkWalletBalance(backend, plan.terms, signal, refundable);
   await start(() =>
     backend.renew!(
       plan.channelId,

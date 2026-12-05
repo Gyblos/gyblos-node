@@ -3,20 +3,26 @@ import test from 'node:test';
 
 import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
 import {
   InsufficientWalletBalanceError,
   type WalletBalanceShortfall,
 } from '@gyblos/node/buyer-paid-error';
-import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import {
+  checkWalletBalance,
+  createBuyerSessionManager,
+} from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import type {
   BatchBuyerBackend,
   BatchBuyerPool,
+  BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
+import { discoveryRun } from './support/buyer-discovery';
 import { freeSellerFixture } from './support/free-seller';
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -218,4 +224,132 @@ void test('pool mode: a short wallet refuses the fresh seller channel before PRE
   );
   assert.equal(allocates, 0);
   assert.deepEqual(fixture.a.calls, []);
+});
+
+void test('a short wallet stops a replacement opening before even the extended PREPARE reaches the seller', async (t) => {
+  const fixture = await multisellerLoopback();
+  t.after(() => fixture.close());
+  const offer = fixture.offers[0]!;
+  const quote = await offer.quote(1, { maxTokens: 500, maxAtomic: '10000' });
+  const stored = {
+    notCreated: true,
+    pending: false,
+    recoverable: false,
+    terms: fixture.a.terms,
+    snapshot: {
+      expiresAt: fixture.a.terms.expiresAt,
+      channelId: '',
+      state: 'closed',
+      cumulativeAtomic: '0',
+      reservedAtomic: '0',
+    },
+    priorSpentAtomic: '0',
+  } as unknown as BatchStoredSession;
+  let creates = 0;
+  const backend: Partial<BatchBuyerBackend> = {
+    availableBalance: async () => '200',
+    create: async () => {
+      creates++;
+      return assert.fail('a deposit transaction was built');
+    },
+  };
+  const buyer = createBuyerSessionManager({
+    ...fixture.options,
+    policy: {
+      depositAtomic: '10000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    inspect: async () => stored,
+    backend: async () => backend as BatchBuyerBackend,
+  });
+  t.after(() => buyer.close());
+  const bigInput = {
+    messages: [{ role: 'user' as const, content: 'synthetic input' }],
+    maxTokens: 200,
+  };
+  await assert.rejects(
+    buyer.execute(
+      quote,
+      bigInput as unknown as Parameters<typeof buyer.execute>[1],
+      new AbortController().signal,
+    ),
+    (error: unknown) => error instanceof InsufficientWalletBalanceError,
+  );
+  assert.equal(creates, 0);
+  assert.deepEqual(fixture.a.calls, []);
+});
+
+void test('a renewal covered by the previous channel refundable is not an insufficient-balance refusal', async (t) => {
+  const fixture = await multisellerLoopback();
+  t.after(() => fixture.close());
+  const terms = { ...fixture.a.terms, depositAtomic: '10000' };
+  const backend = { availableBalance: async () => '9500' };
+  const signal = new AbortController().signal;
+  await checkWalletBalance(
+    backend as unknown as BatchBuyerBackend,
+    terms,
+    signal,
+    500n,
+  );
+  await assert.rejects(
+    checkWalletBalance(backend as unknown as BatchBuyerBackend, terms, signal),
+    InsufficientWalletBalanceError,
+  );
+});
+
+void test('automatic channels off survives a selection.json round trip and on stays the default', async (t) => {
+  const run = await discoveryRun();
+  t.after(() => run.wire.close());
+  try {
+    const off = {
+      ...run.config,
+      session: { ...run.config.session, automaticChannels: false },
+    };
+    assert.equal(
+      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(off))).session
+        ?.automaticChannels,
+      false,
+    );
+    assert.equal(
+      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(run.config))).session
+        ?.automaticChannels,
+      true,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a malformed balance read never blocks or crashes the pre-check', async (t) => {
+  const fixture = await multisellerLoopback();
+  t.after(() => fixture.close());
+  const offer = fixture.offers[0]!;
+  const quote = await offer.quote(1);
+  let creates = 0;
+  const backend: Partial<BatchBuyerBackend> = {
+    availableBalance: async () => 'not-a-number',
+    create: async () => {
+      creates++;
+      throw new Error('created');
+    },
+  };
+  const buyer = createBuyerSessionManager({
+    ...fixture.options,
+    policy: {
+      depositAtomic: '10000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    inspect: async () => undefined,
+    backend: async () => backend as BatchBuyerBackend,
+  });
+  t.after(() => buyer.close());
+  await assert.rejects(
+    buyer.execute(quote, offer.input, new AbortController().signal),
+    (error: unknown) =>
+      (error as Error).message === 'created' &&
+      !(error instanceof InsufficientWalletBalanceError),
+  );
+  assert.equal(creates, 1);
 });
