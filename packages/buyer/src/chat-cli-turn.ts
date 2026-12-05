@@ -21,6 +21,10 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { createChatText } from './chat-cli-text';
 import {
+  walletShortfallFields,
+  type ShortfallFields,
+} from './chat-wallet-shortfall';
+import {
   BUYER_EXECUTION_FIELD,
   BUYER_SELECTION_CODES,
   CHAT_INPUT_BYTES,
@@ -43,7 +47,7 @@ export interface ChatTurnOptions {
   write: (text: string) => void;
   signal?: AbortSignal;
 }
-interface ChatAccounting {
+interface ChatAccounting extends ShortfallFields {
   requestDigest?: string;
   code?: string;
   usage?: { input: number; output: number };
@@ -84,7 +88,6 @@ const count = (value: unknown): value is number =>
 const amount = (value: unknown): value is string | null =>
   value === null ||
   (typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value));
-
 function paymentResult(payment: Record<string, unknown>) {
   if (payment.verdict === SESSION_VERDICTS.APPROVED) {
     if (payment.chargedAtomic !== null || payment.refundedAtomic !== null)
@@ -137,6 +140,7 @@ function errorResult(
     codes.some((code) => code === error.code)
   )
     result.code = error.code;
+  Object.assign(result, walletShortfallFields(error));
   const payment = record(error[PAID_BUYER.paymentField]);
   if (payment) result.payment = paymentResult(payment);
   return result;

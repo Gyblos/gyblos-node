@@ -24,6 +24,7 @@
     "./buyer-entry": "./src/buyer-entry.ts",
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-init": "./src/buyer-init.ts",
+    "./buyer-sellers-cli": "./src/buyer-sellers-cli.ts",
     "./buyer-setup": "./src/buyer-setup.ts",
     "./buyer-withdraw-paid": "./src/buyer-withdraw-paid.ts"
   },
@@ -31,6 +32,7 @@
     "@gyblos/buyer": "workspace:*",
     "@gyblos/config": "workspace:*",
     "@gyblos/core": "workspace:*",
+    "@gyblos/discovery-http": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",

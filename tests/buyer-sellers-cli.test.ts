@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import test from 'node:test';
+
+import { buyerSelection } from '@gyblos/buyer/free-startup';
+import { homeLayout } from '@gyblos/config/home';
+import { main as chatMain } from '@gyblos/node-app/buyer-chat-cli';
+import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
+
+import { discoveryHome, discoveryRun } from './support/buyer-discovery';
+import { fakeFetch } from './support/discovery-fixture';
+
+async function sellersHome() {
+  const home = await discoveryHome();
+  const run = await discoveryRun();
+  await writeFile(
+    join(homeLayout(home.environment).roles.buyer, 'selection.json'),
+    JSON.stringify(run.config),
+  );
+  return { home, run };
+}
+
+void test('gyblos buyer sellers lists index sellers with model, price, free/paid and status', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const { fetch: fake, calls } = fakeFetch(
+    () =>
+      new Response(
+        JSON.stringify({ sellers: [run.entry], next: null, generatedAt: 0 }),
+        { status: 200 },
+      ),
+  );
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await sellersMain([], {
+    environment: home.environment,
+    fetchImpl: fake as never,
+    now: run.context.now,
+    out: (text) => out.push(text),
+    err: (text) => err.push(text),
+  });
+  assert.deepEqual(err, []);
+  assert.equal(code, undefined);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!.url, /\/sellers\?/);
+  assert.match(calls[0]!.url, /model=/);
+  const text = out.join('');
+  assert.match(text, new RegExp(run.known.catalog.nodeId.slice(0, 8)));
+  assert.match(text, /alive/);
+  assert.match(text, new RegExp(run.config.request.selection.modelId));
+  assert.match(text, /paid/);
+});
+
+void test('gyblos buyer sellers --json prints the structured listing and --model filters', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const { fetch: fake } = fakeFetch(
+    () =>
+      new Response(
+        JSON.stringify({ sellers: [run.entry], next: null, generatedAt: 0 }),
+        { status: 200 },
+      ),
+  );
+  const out: string[] = [];
+  await sellersMain(
+    ['--json', '--model', run.config.request.selection.modelId],
+    {
+      environment: home.environment,
+      fetchImpl: fake as never,
+      now: run.context.now,
+      out: (text) => out.push(text),
+    },
+  );
+  const parsed = JSON.parse(out.join('')) as {
+    sellers: {
+      nodeId: string;
+      state: string;
+      source: string;
+      models: { modelId: string; free: boolean }[];
+    }[];
+  };
+  const row = parsed.sellers.find((seller) => seller.source === 'index');
+  assert.ok(row);
+  assert.equal(row.nodeId, run.known.catalog.nodeId);
+  assert.equal(row.state, 'alive');
+  assert.equal(row.models[0]!.modelId, run.config.request.selection.modelId);
+  assert.equal(row.models[0]!.free, false);
+});
+
+void test('an unknown --seller id is refused with BUYER_SELLER_UNKNOWN', async (t) => {
+  const { home, run } = await sellersHome();
+  t.after(async () => {
+    await run.wire.close();
+    await home.close();
+  });
+  const previous = process.env.GYBLOS_HOME;
+  process.env.GYBLOS_HOME = home.environment.GYBLOS_HOME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = previous;
+  });
+  await assert.rejects(
+    buyerSelection({ pinnedNodeId: 'ff'.repeat(32) }),
+    (error: unknown) =>
+      (error as { reason?: string }).reason === 'BUYER_SELLER_UNKNOWN',
+  );
+  const prepared = await buyerSelection({
+    pinnedNodeId: run.known.catalog.nodeId,
+    automaticChannels: false,
+  });
+  assert.equal(prepared.config.pinnedNodeId, run.known.catalog.nodeId);
+  assert.equal(prepared.config.session?.automaticChannels, false);
+});
+
+void test('chat --seller and --no-auto-channel reach the buyer startup options', async (t) => {
+  const nodeId = 'ab'.repeat(32);
+  let captured: Record<string, unknown> | undefined;
+  const input = Readable.from(['/exit\n']);
+  const output: string[] = [];
+  await chatMain(['--seller', nodeId, '--no-auto-channel', '--json'], {
+    start: async (options) => {
+      captured = options as Record<string, unknown>;
+      return {
+        chat: {
+          model: 'synthetic',
+          maxTokens: 8,
+          maxAtomic: '0',
+          request: (async () => assert.fail('no request')) as typeof fetch,
+        },
+        close: async () => {},
+      };
+    },
+    input,
+    output: { write: (text: string) => output.push(text) } as never,
+  });
+  assert.equal(captured?.pinnedNodeId, nodeId);
+  assert.equal(captured?.automaticChannels, false);
+});

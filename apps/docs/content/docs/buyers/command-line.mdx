@@ -40,6 +40,41 @@ network. Setup creates the buyer's identity and settings, then shows a summary a
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
 nothing that already exists.
 
+## List sellers [#sellers]
+
+```sh
+gyblos buyer sellers [--model <id>] [--json]
+```
+
+Lists the sellers your buyer can use: the sellers configured during setup plus the ones the discovery index
+currently lists for your model, each with NodeId, owner, state, prices and whether the offer is free or paid.
+`--model <id>` filters the list to one model, and `--json` prints the same listing as JSON for scripts. Use a
+NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its NodeId
+and owner wallet from an independent, trusted source.
+
+## Chat in the terminal [#chat]
+
+```sh
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]
+```
+
+`gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
+this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
+buyer from opening a paid channel automatically. `--json` prints each error as one JSON line. The `start` and
+`free` commands accept `--seller` and `--no-auto-channel` too.
+
+When a paid answer needs a deposit the wallet can't cover, nothing is sent and nothing is charged. The chat
+prints the shortfall and your wallet's deposit address, and exits with code 3:
+
+```text
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Deposit USDC to: <your buyer wallet address>
+```
+
+With `--json` the same turn is one JSON line with `code`, `gyblos_never_sent`, `required_atomic`,
+`balance_atomic`, `network`, `mint` and `deposit_address`. A turn that was never sent is never reported as
+possibly sent.
+
 ## Use Solana mainnet [#mainnet]
 
 ```sh

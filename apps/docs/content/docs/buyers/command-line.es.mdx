@@ -41,6 +41,42 @@ la red. La configuración crea la identidad y los ajustes del comprador, muestra
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
 ningún pago ni cambia nada que ya exista.
 
+## Lista vendedores [#sellers]
+
+```sh
+gyblos buyer sellers [--model <id>] [--json]
+```
+
+Muestra los vendedores que tu comprador puede usar: los configurados durante la configuración más los que el
+índice de descubrimiento lista ahora para tu modelo, cada uno con su NodeId, propietario, estado, precios y si la
+oferta es gratuita o de pago. `--model <id>` filtra la lista a un modelo y `--json` imprime el mismo listado como
+JSON para scripts. Usa un NodeId de esta lista con `--seller` más abajo. Un listado no es prueba de identidad:
+para fijar un vendedor, verifica su NodeId y su billetera propietaria desde una fuente independiente y de
+confianza.
+
+## Chatea en la terminal [#chat]
+
+```sh
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]
+```
+
+`gyblos buyer chat` ejecuta un chat interactivo en la terminal sobre su propio comprador local. `--seller <nodeId>`
+fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de enviar nada.
+`--no-auto-channel` evita que el comprador abra un canal de pago automáticamente. `--json` imprime cada error
+como una línea JSON. Los comandos `start` y `free` también aceptan `--seller` y `--no-auto-channel`.
+
+Cuando una respuesta de pago necesita un depósito que la billetera no puede cubrir, no se envía nada y no se
+cobra nada. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
+
+```text
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Deposit USDC to: <your buyer wallet address>
+```
+
+Con `--json`, el mismo turno es una línea JSON con `code`, `gyblos_never_sent`, `required_atomic`,
+`balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
+posiblemente enviado.
+
 ## Usa Solana mainnet [#mainnet]
 
 ```sh

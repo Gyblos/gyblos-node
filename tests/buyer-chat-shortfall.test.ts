@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
+import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
+
+void test('a 402 INSUFFICIENT_WALLET_BALANCE body parses the structured shortfall and neverSent', async () => {
+  const options: ChatTurnOptions = {
+    model: 'synthetic',
+    maxTokens: 8,
+    prompt: 'example',
+    paid: true,
+    write: () => {},
+  };
+  const request: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        error: {
+          code: 'INSUFFICIENT_WALLET_BALANCE',
+          message: 'human reason',
+          gyblos_never_sent: true,
+          required_atomic: '1000000',
+          balance_atomic: '200000',
+          network: 'solana:devnet',
+          mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+          deposit_address: 'BuyerAddress111111111111111111111111111',
+        },
+      }),
+      { status: 402 },
+    );
+  const result = await chatTurn(options, request);
+  assert.equal(result.status, 'uncertain');
+  assert.equal(result.code, 'INSUFFICIENT_WALLET_BALANCE');
+  assert.equal(result.neverSent, true);
+  assert.deepEqual(result.wallet, {
+    required_atomic: '1000000',
+    balance_atomic: '200000',
+    network: 'solana:devnet',
+    mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+    deposit_address: 'BuyerAddress111111111111111111111111111',
+  });
+});
+
+void test('the chat prints the shortfall with the deposit address and never says a never-sent request may have been sent', async () => {
+  const output: string[] = [];
+  const wallet = {
+    required_atomic: '1000000',
+    balance_atomic: '200000',
+    network: 'solana:devnet',
+    mint: 'mint',
+    deposit_address: 'BuyerAddress111111111111111111111111111',
+  };
+  const exit = await chatSession({
+    model: 'synthetic',
+    maxTokens: 8,
+    maxAtomic: '1000000',
+    network: 'devnet',
+    request: (async () => assert.fail('no request expected')) as typeof fetch,
+    read: async () => 'hello',
+    write: (text) => output.push(text),
+    turn: async () => ({
+      status: 'uncertain' as const,
+      code: 'INSUFFICIENT_WALLET_BALANCE',
+      neverSent: true,
+      wallet,
+    }),
+  });
+  const text = output.join('');
+  assert.match(text, /INSUFFICIENT_WALLET_BALANCE/);
+  assert.match(text, /need 1\.00 USDC, you have 0\.20 USDC \(devnet\)/);
+  assert.match(
+    text,
+    /Deposit USDC to: BuyerAddress111111111111111111111111111/,
+  );
+  assert.ok(!text.includes('may have been sent'));
+  assert.equal(exit?.exitCode, 3);
+});

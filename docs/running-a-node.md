@@ -937,11 +937,14 @@ endpoints on `127.0.0.1:4031`:
 
 Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
-`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
-packaged release runs the same commands as `gyblos buyer <command>`, with its
-home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
-does not, because that script already passes `start`. Client setup, formats,
-tools, coding agents and errors are in
+`auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
+its own. `sellers` lists the configured and discovered sellers (`--model`,
+`--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
+`--no-auto-channel` (`chat` also `--json`). The packaged release runs the same
+commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
