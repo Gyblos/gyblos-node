@@ -106,6 +106,8 @@ export const PORTAL_KEY_META: Record<
   {
     holderType: string;
     requests: number;
+    tokensIn: number;
+    tokensOut: number;
     lastUseMinutesAgo: number;
     secret: string;
   }
@@ -113,36 +115,48 @@ export const PORTAL_KEY_META: Record<
   '00000000-0000-4000-8000-000000000002': {
     holderType: 'person',
     requests: 41,
+    tokensIn: 38400,
+    tokensOut: 12900,
     lastUseMinutesAgo: 130,
     secret: 'gyb_ana9f2k7xmpl4nq8wzd3h5vm2c',
   },
   '00000000-0000-4000-8000-000000000003': {
     holderType: 'person',
     requests: 12,
+    tokensIn: 9800,
+    tokensOut: 3100,
     lastUseMinutesAgo: 26,
     secret: 'gyb_rafa4t8bxmpl7qn2wj9kd6hz1y',
   },
   '00000000-0000-4000-8000-000000000005': {
     holderType: 'team',
     requests: 87,
+    tokensIn: 71200,
+    tokensOut: 22400,
     lastUseMinutesAgo: 312,
     secret: 'gyb_team6w3exmpl8rt5nc4vq9mb2s',
   },
   '00000000-0000-4000-8000-000000000006': {
     holderType: 'agents',
     requests: 203,
+    tokensIn: 188600,
+    tokensOut: 64700,
     lastUseMinutesAgo: 4,
     secret: 'gyb_agnt2h7jxmpl3kw6fq8zd4vn9p',
   },
   '00000000-0000-4000-8000-000000000007': {
     holderType: 'backend',
     requests: 18,
+    tokensIn: 15300,
+    tokensOut: 4800,
     lastUseMinutesAgo: 1500,
     secret: 'gyb_back5n9qxmpl2wt7rj4kh8cy6x',
   },
   '00000000-0000-4000-8000-000000000004': {
     holderType: 'person',
     requests: 63,
+    tokensIn: 52100,
+    tokensOut: 17200,
     lastUseMinutesAgo: 20160,
     secret: 'gyb_old8m3zxmpl6vn4qb2wj9tk5',
   },

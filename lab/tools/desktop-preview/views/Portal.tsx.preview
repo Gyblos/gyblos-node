@@ -33,6 +33,7 @@ import {
   Tag,
   TONE,
   usePortalSection,
+  usePreviewMode,
   type Tone,
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
@@ -43,6 +44,7 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 import {
   PORTAL_SECTION,
   PREVIEW,
+  PREVIEW_MODE,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
   PREVIEW_USDC_ACTION,
@@ -150,6 +152,7 @@ function SharingHero({
             {tag.label}
           </Tag>
           {state !== PREVIEW_REMOTE.BINARY_MISSING && (
+            <span data-keep="true">
             <Switch
               label="Share through a public URL"
               checked={state !== PREVIEW_REMOTE.OFF}
@@ -160,6 +163,7 @@ function SharingHero({
                 else stop();
               }}
             />
+            </span>
           )}
         </div>
       </div>
@@ -394,6 +398,8 @@ type HolderKey = {
   spentAtomic: string;
   holderType?: string;
   requests?: number;
+  tokensIn?: number;
+  tokensOut?: number;
   lastUseMinutesAgo?: number;
 };
 function withMeta(item: { id: string }): Partial<HolderKey> {
@@ -786,7 +792,7 @@ function PortalUsage() {
             regionLabel="Usage per key"
             resetKey="portal-usage"
             caption="Aggregate request counts per key"
-            headings={['Key', 'Requests', 'Last use']}
+            headings={['Key', 'Requests', 'Tokens in', 'Tokens out', 'Last use']}
           >
             {keys.map((item) => (
               <TableRow role="row" key={item.id}>
@@ -799,6 +805,8 @@ function PortalUsage() {
                   </div>
                 </DataCell>
                 <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
+                <DataCell label="Tokens in">{(withMeta(item).tokensIn ?? 0).toLocaleString('en-US')}</DataCell>
+                <DataCell label="Tokens out">{(withMeta(item).tokensOut ?? 0).toLocaleString('en-US')}</DataCell>
                 <DataCell label="Last use">
                   {typeof withMeta(item).lastUseMinutesAgo === 'number'
                     ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
@@ -817,7 +825,30 @@ function PortalUsage() {
 }
 export function Portal() {
   const section = usePortalSection();
-  if (section === PORTAL_SECTION.KEYS) return <PortalKeys />;
-  if (section === PORTAL_SECTION.USAGE) return <PortalUsage />;
-  return <PortalSharing />;
+  const mode = usePreviewMode();
+  const remote = useRemoteAccess();
+  const off = remote.status?.state === PREVIEW_REMOTE.OFF;
+  const locked = mode !== PREVIEW_MODE.PORTAL || off;
+  const body =
+    section === PORTAL_SECTION.KEYS ? (
+      <PortalKeys />
+    ) : section === PORTAL_SECTION.USAGE ? (
+      <PortalUsage />
+    ) : (
+      <PortalSharing />
+    );
+  return (
+    <>
+      {locked ? (
+        <Notice tone={TONE.WARNING}>
+          {off
+            ? 'Sharing is off — everything here is read-only until you turn it on.'
+            : 'Portal mode is off — open it from the title-bar switch to change anything here.'}
+        </Notice>
+      ) : null}
+      <div className="preview-portal-page" data-locked={locked ? 'true' : undefined}>
+        {body}
+      </div>
+    </>
+  );
 }

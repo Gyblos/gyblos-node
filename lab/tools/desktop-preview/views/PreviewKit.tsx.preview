@@ -701,12 +701,11 @@ export function PreviewModeSwitch() {
     <SegmentedControl
       label="App mode"
       className="pk-mode-switch"
-      iconOnly
       value={mode}
       onChange={setPreviewMode}
       options={[
         { value: PREVIEW_MODE.SOLO, label: 'Solo', icon: User },
-        { value: PREVIEW_MODE.PORTAL, label: 'Portal', icon: Globe },
+        { value: PREVIEW_MODE.PORTAL, label: 'Open Portal', icon: Globe },
       ]}
     />
   );

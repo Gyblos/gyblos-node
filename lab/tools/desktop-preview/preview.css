@@ -579,8 +579,24 @@ html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
 html .app.desktop-frame .pk-mode-switch button {
-  min-width: 26px;
-  padding: 0 5px;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+html .app.desktop-frame .pk-mode-switch button svg {
+  width: 15px;
+  height: 15px;
+}
+.preview-portal-page[data-locked='true'] .ui-section {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.preview-portal-page[data-locked='true'] [data-keep='true'] {
+  pointer-events: auto;
+  opacity: 1;
 }
 @media (max-width: 760px) {
   html .app.desktop-frame .pk-mode-switch button {
