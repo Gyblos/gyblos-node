@@ -95,7 +95,10 @@ public address). With `automaticChannels` on (the default) and enough balance,
 the same request opens the channel with no extra prompt. With
 `automaticChannels: false`, nothing opens automatically: the request fails with
 the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and
-the existing consent path applies.
+the existing consent path applies. In `gyblos buyer chat` the wallet-short
+refusal is printed with the deposit address (`Deposit USDC to: …`) and the chat
+exits with code 3; with `--json` the turn is one JSON line carrying the same
+fields, and a never-sent turn is never reported as possibly sent.
 
 `request.maxAtomic` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
@@ -107,6 +110,12 @@ Start the chat:
 ```sh
 pnpm buyer:chat
 ```
+
+`gyblos buyer chat` also accepts `--seller <nodeId>` (pin this run to one
+configured seller; an unknown NodeId is refused before anything is sent),
+`--no-auto-channel` (same as `automaticChannels: false`) and `--json` (errors as
+one JSON line per turn). `start` and `free` accept `--seller` and
+`--no-auto-channel` too.
 
 The header shows the session limits, similar to the following:
 
