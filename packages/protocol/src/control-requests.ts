@@ -5,9 +5,15 @@ import {
   CONTROL_LIMITS,
   CONTROL_METHODS,
   CONTROL_VERSION,
+  PROMO_CODE,
   PUBLIC_RECORD_LIMITS,
 } from './constants';
-import type { ControlQuery, ModelSelection, OfferQuery } from './control-types';
+import type {
+  ControlOfferParams,
+  ControlQuery,
+  ModelSelection,
+  OfferQuery,
+} from './control-types';
 import {
   controlAddress,
   controlAtomic,
@@ -18,6 +24,7 @@ import {
   controlNetwork,
   controlObject,
   controlReasoning,
+  controlText,
 } from './control-validation';
 import { parseTokenPricesV2 } from './pricing-v2';
 import { bytesHex } from './public-validation';
@@ -57,17 +64,23 @@ export function parseControlQuery(value: unknown): ControlQuery {
     };
   }
   if (input.method !== CONTROL_METHODS.OFFER) return controlFail();
-  const tools =
-    !!input.params &&
-    typeof input.params === 'object' &&
-    Object.hasOwn(input.params, 'tools');
-  const sized =
-    !!input.params &&
-    typeof input.params === 'object' &&
-    Object.hasOwn(input.params, 'inputTokens');
-  const params = controlObject(input.params, [
+  return {
+    version: CONTROL_VERSION,
+    requestId,
+    method: CONTROL_METHODS.OFFER,
+    params: parseOfferParams(input.params),
+  };
+}
+function parseOfferParams(value: unknown): ControlOfferParams {
+  const present = (key: string) =>
+    !!value && typeof value === 'object' && Object.hasOwn(value, key);
+  const tools = present('tools');
+  const sized = present('inputTokens');
+  const promo = present('promoCode');
+  const params = controlObject(value, [
     ...(tools ? ['tools'] : []),
     ...(sized ? ['inputTokens'] : []),
+    ...(promo ? ['promoCode'] : []),
     'buyer',
     'buyerNodeId',
     'selection',
@@ -80,35 +93,38 @@ export function parseControlQuery(value: unknown): ControlQuery {
     'catalogDigest',
   ]);
   return {
-    version: CONTROL_VERSION,
-    requestId,
-    method: CONTROL_METHODS.OFFER,
-    params: {
-      buyer: controlAddress(params.buyer),
-      buyerNodeId: controlHex(params.buyerNodeId),
-      selection: parseModelSelection(params.selection),
-      reasoning: controlReasoning(params.reasoning),
-      maxTokens: controlInteger(
-        params.maxTokens,
-        1,
-        PUBLIC_RECORD_LIMITS.maxContextTokens,
-      ),
-      maxAtomic: controlAtomic(params.maxAtomic),
-      priceCeilings: parseTokenPricesV2(params.priceCeilings),
-      network: controlNetwork(params.network),
-      asset: controlAddress(params.asset),
-      catalogDigest: controlHex(params.catalogDigest),
-      ...(tools ? { tools: params.tools === true ? true : controlFail() } : {}),
-      ...(sized
-        ? {
-            inputTokens: controlInteger(
-              params.inputTokens,
-              1,
-              PUBLIC_RECORD_LIMITS.maxContextTokens,
-            ),
-          }
-        : {}),
-    },
+    buyer: controlAddress(params.buyer),
+    buyerNodeId: controlHex(params.buyerNodeId),
+    selection: parseModelSelection(params.selection),
+    reasoning: controlReasoning(params.reasoning),
+    maxTokens: controlInteger(
+      params.maxTokens,
+      1,
+      PUBLIC_RECORD_LIMITS.maxContextTokens,
+    ),
+    maxAtomic: controlAtomic(params.maxAtomic),
+    priceCeilings: parseTokenPricesV2(params.priceCeilings),
+    network: controlNetwork(params.network),
+    asset: controlAddress(params.asset),
+    catalogDigest: controlHex(params.catalogDigest),
+    ...(tools ? { tools: params.tools === true ? true : controlFail() } : {}),
+    ...(sized
+      ? {
+          inputTokens: controlInteger(
+            params.inputTokens,
+            1,
+            PUBLIC_RECORD_LIMITS.maxContextTokens,
+          ),
+        }
+      : {}),
+    ...(promo
+      ? {
+          promoCode: controlText(
+            params.promoCode,
+            PROMO_CODE.maxTokenCharacters,
+          ),
+        }
+      : {}),
   };
 }
 export function parseOfferQuery(
