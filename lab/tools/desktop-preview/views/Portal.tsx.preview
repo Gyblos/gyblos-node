@@ -838,7 +838,7 @@ export function Portal() {
       <PortalSharing />
     );
   return (
-    <>
+    <div className="preview-portal-page" data-locked={locked ? 'true' : undefined}>
       {locked ? (
         <Notice tone={TONE.WARNING}>
           {off
@@ -846,9 +846,7 @@ export function Portal() {
             : 'Portal mode is off — open it from the title-bar switch to change anything here.'}
         </Notice>
       ) : null}
-      <div className="preview-portal-page" data-locked={locked ? 'true' : undefined}>
-        {body}
-      </div>
-    </>
+      {body}
+    </div>
   );
 }

@@ -139,10 +139,7 @@ void test('the shell mode switch is a shared scalable segmented control with a p
   assert.match(kit, /PREVIEW_MODE\.SOLO/);
   assert.match(kit, /PREVIEW_MODE\.PORTAL/);
   assert.match(kit, /PREVIEW_MODE\.SOLO, label: 'Solo', icon: User\b/);
-  assert.match(
-    kit,
-    /PREVIEW_MODE\.PORTAL, label: 'Open Portal', icon: Globe\b/,
-  );
+  assert.match(kit, /PREVIEW_MODE\.PORTAL, label: 'Portal', icon: Globe\b/);
   const layout = await readFile(
     'lab/tools/desktop-preview/layout-build.ts',
     'utf8',
