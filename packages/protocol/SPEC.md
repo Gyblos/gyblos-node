@@ -44,6 +44,7 @@ Signed records and envelopes outside the Iroh channels:
 | Identity claim              | v1                               | `identity-claim-v1.json`                           | [Identity claim v1](#identity-claim-v1)                                                              |
 | Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
 | Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
+| Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
 
 ## Contents
 
@@ -279,7 +280,17 @@ may be closed without replying; error replies require a validated request ID.
 levels and separate v2 domains. `./offer-v2` adds owner-signed quotes binding the
 complete request digest and exact buyer/model/reasoning terms. Public signatures
 remain lowercase hex; private signatures remain Base64. V1 exports, domains and
-vectors are unchanged. V2 cache/sequence namespaces must be distinct from v1;
+vectors are unchanged.
+
+An offer query may carry `params.promoCode`, a promo token from `./promo-code`:
+`gyblos-promo-v1.<base64 payload>.<base64 signature>` signed with the seller
+owner's Ed25519 key over the domain `gyblos/promo-code/v1\n`, payload
+`{version: 1, owner, nonce, expiresAt, discountBps}` (golden vector
+`promo-code-v1.json`). Because the complete query is hashed into the signed
+offer's `requestDigest`, the code is bound into the quote; the quoted prices are
+the catalog prices discounted by `discountBps` (10,000 is 100% off). Sellers
+before this field reject such queries with `INVALID_CONTROL_REQUEST`; a buyer
+sends it only when it has one configured. V2 cache/sequence namespaces must be distinct from v1;
 presence and withdrawal references cannot cross versions. V2 time validation
 accepts a record or quote issued up to `CONTROL_LIMITS.clockSkewMs` (5 s) ahead
 of the verifier's clock (`issuedAt > now + 5000` is rejected), because real
