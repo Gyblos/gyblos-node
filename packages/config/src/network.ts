@@ -30,6 +30,11 @@ export const MAINNET_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
 export const MAINNET_RPC_URL = 'https://api.mainnet-beta.solana.com';
 
+export const SOLANA_NETWORK_CAIP2: Readonly<Record<SolanaNetwork, string>> = {
+  [SOLANA_NETWORKS.DEVNET]: DEVNET,
+  [SOLANA_NETWORKS.MAINNET]: MAINNET,
+};
+
 export const MAINNET_TREASURY_OWNER =
   'Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP';
 

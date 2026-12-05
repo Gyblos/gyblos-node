@@ -127,6 +127,7 @@ function publishHandler(settings: IndexSettings) {
       registrations: settings.registrations,
       now: settings.now(),
       maxNodes: settings.maxNodes,
+      network: settings.network,
       maxPublications: context.get('limiters').maxNodePublications,
       prune: settings.prune,
       markSeen: settings.markSeen,
