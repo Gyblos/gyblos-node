@@ -6,15 +6,10 @@ import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
-import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
-import {
-  connectBuyerControl,
-  connectFreeControl,
-  relayAllowed,
-} from './control';
+import { connectBuyerControl, connectFreeControl } from './control';
 import { FreeBuyerError } from './free-chat';
 import { routeContextReader } from './free-context';
 import {
@@ -52,7 +47,7 @@ import {
 } from './selection-config';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
-import { sellerAddress } from './seller-address';
+import { relayAllowed, sellerAddress } from './seller-address';
 import type { SellerFailureReporter } from './seller-failures';
 import { refusedDetail } from './slow-seller';
 
@@ -180,7 +175,7 @@ export interface FreeSelectionOptions {
   backoff?: SellerBackoffMemory;
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
-export { relayAllowed } from './control';
+export { relayAllowed } from './seller-address';
 export async function permitsWinner(
   prepared: PreparedSelection,
   winner: Pick<FreeWinner, 'nodeId' | 'quote'>,

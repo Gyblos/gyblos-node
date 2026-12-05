@@ -36,10 +36,8 @@ import {
   createControlTransport,
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
-import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
 import type { StaticControlSeller } from './selection-config';
-import { sellerAddress } from './seller-address';
 
 export interface ControlSellerTrust {
   owner: string;
@@ -260,14 +258,6 @@ export async function connectBuyerControl(
     trust,
   );
 }
-export function relayAllowed(origin: string) {
-  try {
-    assertConfiguredRelay(origin);
-    return true;
-  } catch {
-    return false;
-  }
-}
 export async function connectFreeControl(
   seller: StaticControlSeller,
   options: {
@@ -278,6 +268,7 @@ export async function connectFreeControl(
   },
   now: () => number,
 ) {
+  const { relayAllowed, sellerAddress } = await import('./seller-address');
   const client = await connectBuyerControl(
     options.endpoint,
     sellerAddress(seller, options.relayOnly),
