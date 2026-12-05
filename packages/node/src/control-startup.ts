@@ -2,6 +2,7 @@
 // The catalog lists exactly the offers listed at signing time, each mapped to its warmed engine.
 import { createSignableMessage, type KeyPairSigner } from '@solana/kit';
 
+import type { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import {
   CONTROL_RECORD_VERSION,
   DATA_RETENTION,
@@ -45,6 +46,7 @@ interface SellerControlStartupOptions {
   offers: ControlOffers;
   // Added on top of paid prices in the catalog; the v1 lab listing, which has no fee, passes 0.
   protocolFeeBps?: number;
+  promoLedger?: PromoRedemptionLedger;
 }
 
 function publicModel(
@@ -118,6 +120,7 @@ export async function prepareSellerControl(
       models: offers.listed().map(quoteModel),
       now,
       readiness: () => offers.readiness(),
+      promoLedger: options.promoLedger,
     },
     nodeSigner: options.nodeSigner,
     ownerSigner: async (bytes) =>
