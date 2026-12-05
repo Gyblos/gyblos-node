@@ -338,3 +338,106 @@ exception details.
 - **One verifier.** A result is evidence from one verifier key, not a network
   decision. How results reach the discovery index, the router or the public
   metrics is a follow-up.
+
+## Four-question sibling screen
+
+Use `screen` to decide whether a free offer warrants the signed audit. It
+negotiates reasoning off and asks at most four short questions, with a limit of
+16 visible output tokens each. Its JSON signal is local and unsigned. Use
+`verify` for a signed result. Public questions can be recognized and a seller
+can route them separately.
+
+### Prepare reference profiles
+
+Use installations whose model identity, quantization and serving settings you
+trust. The current screen supports the catalog Qwen3 family with the pinned
+template, tokenizer and an Ollama alias. Collect a separate profile for the
+claimed model, at least one close sibling, and each genuine deployment condition
+you intend to cover. An alternate tag must match the catalog model and its
+reported quantization suffix. Verify the weights behind each tag. Match the
+seller's sampling settings where known, including temperature zero for the
+deterministic adapter. At temperature zero with reasoning off, calibration uses
+the seller's raw Qwen3 template, fixed seed and default free-offer context.
+Other sampling settings use Ollama chat. Use a fresh panel file in an owner-only
+directory. Include at least one reasoning-off deployment for the claimed model
+and one for a sibling.
+
+```sh
+umask 077
+cat > references.json <<'EOF'
+[
+  {"modelId":"qwen3-0.6b","temperature":0},
+  {"modelId":"qwen3-0.6b","tag":"qwen3:0.6b-q8_0","temperature":0},
+  {"modelId":"qwen3-1.7b","temperature":0}
+]
+EOF
+pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --references references.json > panel.json
+pnpm --silent model-verifier screen --seller seller.json --model qwen3-0.6b --panel panel.json
+```
+
+Enrollment first requests five rounds of twelve questions on every listed
+reference. It freezes the menu for the claimed identity using only those rounds.
+Each deployment then provides 64 new rounds of the selected questions. Two
+questions cost 188 generation requests per deployment (60 + 128), three cost
+252, and four cost 316. With fewer than two useful questions collection stops at
+60 and the panel yields an inconclusive screen. These counts exclude tag
+inventory reads. Enrollment checks the reference digest across both phases. The
+private panel records the model IDs, tags, digests, quantizations, reasoning
+modes, temperatures, pool digest, menu and normalized categories. Calibration
+columns follow the saved menu order. Screening checks the menu against the fit
+rows and the claimed model before contacting a seller.
+
+On Windows use UTF-8 output in a folder restricted to your account, SYSTEM and
+Administrators. The reader checks the ACLs of the reference list, the panel and
+their parent directories. On POSIX it checks the owner-only file and directory
+modes. Each reference can specify an `ollama` origin and a `thinking` boolean.
+Remote origins require `--allow-remote-ollama`. Re-enroll after changing the
+weights, runtime, deployment panel or serving settings.
+
+For a reusable reference that will be combined with different sibling panels,
+`calibrate-probes --model MODEL --temperature T` collects a dense profile in 828
+generation requests. Pass these files to `screen` with repeated `--profile`
+arguments. Existing dense profiles use the same selection rule. Reasoning
+calibration allows 512 generated tokens to reach a visible answer. The collector
+discards reasoning text and checks that the endpoint honored the requested mode.
+
+### How to interpret the signal
+
+The first five rounds estimate one categorical distribution per question and
+deployment. The verifier keeps the highest-margin fully observed questions when
+at least two qualify. Otherwise it considers questions with at least two valid
+fit answers per deployment. Their categorical frequencies are conditional on
+producing a valid response. Among twelve published ModelUN questions, each
+positive margin measures the smallest Jensen–Shannon divergence between a target
+and sibling deployment minus the largest divergence between genuine target
+deployments. In the fallback, for each candidate menu of two to four questions,
+the verifier multiplies the sum of its margins by the smallest fraction of
+jointly complete fit rounds across deployments. This rewards usable menus even
+when individual questions occasionally go unanswered. The verifier chooses the
+highest positive score, breaking ties by fewer questions, then by descending
+margin and published order. Changing the claimed model or the sibling panel can
+change which questions qualify.
+
+Up to 64 other rounds per deployment calibrate the product of the observed
+answer counts plus one per selected question. The integer product preserves ties
+between equally likely answer sequences. The screen requires at least 19
+complete calibration rounds per deployment across all selected questions. It
+excludes incomplete rounds. For n complete rounds, the lower-tail rank counts
+ties and includes the observed run. Its minimum is 1/(n + 1), or 1/65 with 64
+complete rounds. Each side retains the largest p-value among its deployments. At
+the 0.05 cutoff, `compatible` means only the target side remains plausible,
+`review` means only the sibling side remains plausible, and `inconclusive`
+covers every other outcome. The p-values describe compatibility with the sampled
+deployments under exchangeability of complete calibration and audit rounds. They
+do not estimate model-identity probabilities or a network-wide false-alarm rate.
+
+A missing or unmatched declared quantization, a named variant, insufficiently
+separated probes, or an incomplete or unscorable seller answer produces
+`inconclusive`. The signal reports the number of requests attempted and the
+zero-based indices of the selected questions. A failed quote or execution also
+reports its phase and safe error code. Check the seller with the signed audit
+when a decision requires stronger evidence.
+
+The pool uses twelve published prompts from Tapan Parikh's ModelUN dataset under
+CC BY 4.0.
+[Source and attribution](third-party-notices.md#model-verification-questions)

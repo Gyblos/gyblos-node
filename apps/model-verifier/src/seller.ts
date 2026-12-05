@@ -1,7 +1,10 @@
 import { EndpointAddr, EndpointId, type Endpoint } from '@number0/iroh';
 
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { matchControlResponse } from '@gyblos/protocol/control-response';
 import {
   controlAddress,
@@ -86,7 +89,7 @@ export async function openSeller(
     const selection = await quoter.open();
     return {
       selection,
-      async ask(prompt: string, maxTokens: number) {
+      async ask(prompt: string, maxTokens: number, completeOnly = false) {
         const quote = await quoter.quote(maxTokens).catch((error: unknown) => {
           throw new SellerQuoteError(error);
         });
@@ -99,7 +102,11 @@ export async function openSeller(
           relayAllowed,
         });
         try {
-          return (await client.execute(request)).text;
+          const result = await client.execute(request);
+          return completeOnly &&
+            result.finishReason !== ENGINE_DONE_REASONS.STOP
+            ? ''
+            : result.text;
         } finally {
           client.close();
           await client.settled();

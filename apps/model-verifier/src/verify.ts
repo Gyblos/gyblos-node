@@ -55,7 +55,11 @@ export type UnscoredEvidence = UnscoredAnswerEvidence | SellerFailureEvidence;
 
 export interface VerifiedSeller {
   selection: ModelSelection;
-  ask(prompt: string, maxTokens: number): Promise<string>;
+  ask(
+    prompt: string,
+    maxTokens: number,
+    completeOnly?: boolean,
+  ): Promise<string>;
 }
 export interface VerificationInput {
   target: SellerTarget;
@@ -93,7 +97,7 @@ function failureCode<T extends UnscoredEvidence['code']>(
   );
 }
 
-function sellerFailure(
+export function sellerFailure(
   challenge: number,
   error: unknown,
 ): SellerFailureEvidence {
