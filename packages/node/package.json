@@ -33,6 +33,7 @@
     "./control-readiness": "./src/control-readiness.ts",
     "./public-sequence": "./src/public-sequence.ts",
     "./public-records": "./src/public-records.ts",
+    "./promo-redemptions": "./src/promo-redemptions.ts",
     "./publisher": "./src/publisher.ts",
     "./seller-offer": "./src/seller-offer.ts",
     "./seller-offers": "./src/seller-offers.ts",
