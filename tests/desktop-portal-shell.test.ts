@@ -180,3 +180,17 @@ void test('the remote access contract keeps its closed types and canonical route
   assert.match(handlers, /ROUTES\.agentBase/);
   assert.doesNotMatch(handlers, /'\/v1'/, 'no second route literal');
 });
+
+void test('the usage table shows real per-key tokens in and out', async () => {
+  const source = (
+    await readFile('apps/desktop/src/ui/PortalUsage.tsx', 'utf8')
+  ).replace(/\s+/g, ' ');
+  const headings = source.slice(
+    source.indexOf('headings={['),
+    source.indexOf(']}', source.indexOf('headings={[')),
+  );
+  assert.match(headings, /'Tokens in'/);
+  assert.match(headings, /'Tokens out'/);
+  assert.match(source, /item\.tokensIn/);
+  assert.match(source, /item\.tokensOut/);
+});

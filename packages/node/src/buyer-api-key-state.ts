@@ -14,6 +14,7 @@ import {
   type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 
 export interface BuyerKeyRecord extends BuyerApiKeySummary {
   digest: string;
@@ -54,6 +55,12 @@ function parseKey(value: unknown): BuyerKeyRecord {
     'reservedAtomic',
     'revoked',
     'digest',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensIn')
+      ? ['tokensIn']
+      : []),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensOut')
+      ? ['tokensOut']
+      : []),
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
       : []),
@@ -273,16 +280,25 @@ export function bindKeyExecution(
   return pending.map((item) => (item.id === id ? bound : item));
 }
 
+function tokenCount(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+}
+
 export function parseCompletedKey(
   key: BuyerKeyState['keys'][number],
   reserved: string,
   charge: string,
   kind: BuyerKeyCharge,
+  usage?: InferenceUsage,
 ) {
   const { digest: secretDigest, ...summary } = key;
   return {
     ...parseBuyerApiKeySummary({
       ...summary,
+      ...(usage && {
+        tokensIn: (key.tokensIn ?? 0) + tokenCount(usage.inputTokens),
+        tokensOut: (key.tokensOut ?? 0) + tokenCount(usage.outputTokens),
+      }),
       reservedAtomic: String(BigInt(key.reservedAtomic) - BigInt(reserved)),
       spentAtomic: String(BigInt(key.spentAtomic) + BigInt(charge)),
       settledAtomic: String(

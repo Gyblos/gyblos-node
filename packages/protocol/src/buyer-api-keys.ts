@@ -41,6 +41,8 @@ export interface BuyerApiKeySummary {
   approvedAtomic: string;
   reservedAtomic: string;
   revoked: boolean;
+  tokensIn?: number;
+  tokensOut?: number;
   expiresAt?: number;
   digestPrefix?: string;
 }
@@ -100,6 +102,14 @@ function digestPrefix(row: Record<string, unknown>) {
     buyerKeyFail();
   return typeof row.digestPrefix === 'string' ? row.digestPrefix : undefined;
 }
+function buyerTokens(value: unknown) {
+  if (
+    value !== undefined &&
+    (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+  )
+    buyerKeyFail();
+  return typeof value === 'number' ? value : undefined;
+}
 
 export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
   const row = keyObject(value, [
@@ -111,6 +121,12 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'approvedAtomic',
     'reservedAtomic',
     'revoked',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensIn')
+      ? ['tokensIn']
+      : []),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensOut')
+      ? ['tokensOut']
+      : []),
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
       : []),
@@ -140,6 +156,8 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     return buyerKeyFail();
   const expiresAt = expiry(row);
   const prefix = digestPrefix(row);
+  const tokensIn = buyerTokens(row.tokensIn);
+  const tokensOut = buyerTokens(row.tokensOut);
   return {
     id: row.id,
     name: row.name,
@@ -149,6 +167,8 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     approvedAtomic: row.approvedAtomic,
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
+    ...(tokensIn !== undefined && { tokensIn }),
+    ...(tokensOut !== undefined && { tokensOut }),
     ...(expiresAt !== undefined && { expiresAt }),
     ...(prefix !== undefined && { digestPrefix: prefix }),
   };

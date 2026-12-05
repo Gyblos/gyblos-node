@@ -11,6 +11,8 @@ import { ScrollTable } from './ScrollTable';
 import { TONE } from './status-tone';
 import { PagePanel } from './UI';
 
+const tokens = (value: number | undefined) =>
+  (value ?? 0).toLocaleString('en-US');
 function UsageTable({
   keys,
   totals,
@@ -28,8 +30,8 @@ function UsageTable({
       <ScrollTable
         regionLabel="Usage per key"
         resetKey="portal-usage"
-        caption="Aggregate spending per key"
-        headings={['Key', 'Spent', 'Limit']}
+        caption="Aggregate spending and tokens per key"
+        headings={['Key', 'Spent', 'Limit', 'Tokens in', 'Tokens out']}
       >
         {keys.map((item) => (
           <TableRow role="row" key={item.id}>
@@ -40,6 +42,8 @@ function UsageTable({
             </DataCell>
             <DataCell label="Spent">{amount(item.spentAtomic, scope)}</DataCell>
             <DataCell label="Limit">{amount(item.limitAtomic, scope)}</DataCell>
+            <DataCell label="Tokens in">{tokens(item.tokensIn)}</DataCell>
+            <DataCell label="Tokens out">{tokens(item.tokensOut)}</DataCell>
           </TableRow>
         ))}
         {totals.retiredCount > 0 && (
@@ -57,10 +61,16 @@ function UsageTable({
             <DataCell label="Limit">
               <span className="ui-help-text">—</span>
             </DataCell>
+            <DataCell label="Tokens in">
+              <span className="ui-help-text">—</span>
+            </DataCell>
+            <DataCell label="Tokens out">
+              <span className="ui-help-text">—</span>
+            </DataCell>
           </TableRow>
         )}
       </ScrollTable>
-      <Notice tone={TONE.INFO}>
+      <Notice tone={TONE.INFO} dismissible>
         Live counts and flags are grouped by key, and prompt or response content
         never appears here.
       </Notice>
@@ -131,8 +141,9 @@ export function PortalUsage({
             <h2 id="portal-usage-title">Usage</h2>
           </div>
           <p className="ui-help-text">
-            Aggregate amounts only, each labeled with its scope and measurement
-            window. No prompt or response content is ever visible here.
+            Aggregate amounts and token counts only, each labeled with its scope
+            and measurement window. No prompt or response content is ever
+            visible here.
           </p>
           {state.error && (
             <StatePanel
