@@ -590,13 +590,35 @@ html .app.desktop-frame .pk-mode-switch button svg {
   width: 15px;
   height: 15px;
 }
-.preview-portal-page[data-locked='true'] .ui-section {
+.preview-portal-sharebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.preview-portal-sharebar button {
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.preview-portal-sharebar-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.preview-portal-sharebar-state .pk-dot {
+  width: 9px;
+  height: 9px;
+}
+.preview-portal-page[data-locked='true']
+  .ui-section
+  > *:not(.preview-portal-sharebar) {
   pointer-events: none;
   opacity: 0.45;
-}
-.preview-portal-page[data-locked='true'] [data-keep='true'] {
-  pointer-events: auto;
-  opacity: 1;
 }
 @media (max-width: 760px) {
   html .app.desktop-frame .pk-mode-switch button {

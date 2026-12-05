@@ -29,7 +29,6 @@ import {
   PreviewInlineSpinner,
   setPortalSection,
   showPreviewToast,
-  Switch,
   Tag,
   TONE,
   usePortalSection,
@@ -139,34 +138,50 @@ function SharingHero({
   const state = remote.status?.state;
   if (!state) return null;
   const tag = REMOTE_TAG[state];
-  const stop = () =>
-    void remote
-      .run(PREVIEW_REMOTE_ACTION.DISABLE)
-      .then(() => showPreviewToast('Sharing stopped'));
   return (
     <section className="ui-section" aria-labelledby="preview-portal-sharing">
       <div className="ui-section-title">
         <h2 id="preview-portal-sharing">Sharing</h2>
-        <div className="ui-inline-actions">
-          <Tag tone={tag.tone} dot={state !== PREVIEW_REMOTE.OFF}>
-            {tag.label}
-          </Tag>
-          {state !== PREVIEW_REMOTE.BINARY_MISSING && (
-            <span data-keep="true">
-            <Switch
-              label="Share through a public URL"
-              checked={state !== PREVIEW_REMOTE.OFF}
-              onChange={(on) => {
-                if (remote.busy) return;
-                if (on) onEnable();
-                else if (state === PREVIEW_REMOTE.ONLINE) onDisable();
-                else stop();
-              }}
-            />
-            </span>
+      </div>
+      {state !== PREVIEW_REMOTE.BINARY_MISSING && (
+        <div className="preview-portal-sharebar">
+          <span className="preview-portal-sharebar-state">
+            <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
+            <strong>{tag.label}</strong>
+          </span>
+          {state === PREVIEW_REMOTE.OFF && (
+            <Button
+              variant={BUTTON_VARIANT.PRIMARY}
+              disabled={remote.busy}
+              onClick={onEnable}
+            >
+              Turn on sharing
+            </Button>
+          )}
+          {state === PREVIEW_REMOTE.ONLINE && (
+            <Button
+              variant={BUTTON_VARIANT.DANGER}
+              disabled={remote.busy}
+              onClick={onDisable}
+            >
+              Stop sharing
+            </Button>
+          )}
+          {state === PREVIEW_REMOTE.STARTING && (
+            <Button disabled>
+              <PreviewInlineSpinner /> Opening…
+            </Button>
+          )}
+          {state === PREVIEW_REMOTE.ERROR && (
+            <Button
+              disabled={remote.busy}
+              onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}
+            >
+              Try again
+            </Button>
           )}
         </div>
-      </div>
+      )}
       {state === PREVIEW_REMOTE.OFF && (
         <div className="preview-portal-onboarding">
           <p>
