@@ -23,6 +23,7 @@ import type {
   PublicModelV2,
   SignedOfferV2,
   SignedPublicV2,
+  TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import {
   controlFail,
@@ -40,6 +41,14 @@ import {
 import { catalogDigestV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
+import {
+  discountPricesV2,
+  promoDiscountBps,
+  tokenPricesOf,
+  verifyPromoDiscount,
+  type PromoRedemptionLedger,
+} from './promo-codes';
+
 export interface QuoteModel {
   selection: ModelSelection;
   model: EngineDescription;
@@ -53,6 +62,7 @@ export interface QuoteModel {
   // How fast this offer's engine reads a prompt, in input tokens per second, as measured so far;
   // undefined until measured.
   readingTokensPerSecond?: () => number | undefined;
+  promoRequired?: boolean;
 }
 export interface QuoteReadiness {
   generation: number;
@@ -74,6 +84,7 @@ export interface QuoteContext {
   now: () => number;
   readiness: () => QuoteReadiness;
   signal?: AbortSignal;
+  promoLedger?: PromoRedemptionLedger;
 }
 // The one definition of two selections naming the same listed model: exact canonical equality.
 export function sameSelection(left: ModelSelection, right: ModelSelection) {
@@ -82,12 +93,13 @@ export function sameSelection(left: ModelSelection, right: ModelSelection) {
 function checkPricing(
   query: OfferQuery,
   model: PublicModelV2,
+  prices: TokenPricesV2,
   maxAtomic: string,
 ) {
-  const prices = model.pricing;
+  const listed = model.pricing;
   if (
-    query.params.network !== prices.network ||
-    query.params.asset !== prices.asset ||
+    query.params.network !== listed.network ||
+    query.params.asset !== listed.asset ||
     BigInt(prices.inputAtomicPerMtok) >
       BigInt(query.params.priceCeilings.inputAtomicPerMtok) ||
     BigInt(prices.outputAtomicPerMtok) >
@@ -172,8 +184,16 @@ async function buildQuote(
   const free =
     BigInt(listed.pricing.inputAtomicPerMtok) === 0n &&
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
+  const discountBps = await promoDiscountBps(query, context, now);
+  const listedPrices = tokenPricesOf(listed);
+  const prices =
+    discountBps === undefined
+      ? listedPrices
+      : discountPricesV2(listedPrices, discountBps);
+  if (free && mapped.promoRequired && discountBps === undefined)
+    return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;
-  checkPricing(query, listed, maxAtomic);
+  checkPricing(query, listed, prices, maxAtomic);
   // Paid payout may be the owner but must differ from transaction signing keys.
   if (!free && [context.feePayer, context.authorizer].includes(context.payTo))
     return controlFail(CONTROL_CODES.POLICY);
@@ -203,8 +223,8 @@ async function buildQuote(
     endpoint: context.endpoint,
     relayOnly: context.relayOnly,
     prices: {
-      inputAtomicPerMtok: listed.pricing.inputAtomicPerMtok,
-      outputAtomicPerMtok: listed.pricing.outputAtomicPerMtok,
+      inputAtomicPerMtok: prices.inputAtomicPerMtok,
+      outputAtomicPerMtok: prices.outputAtomicPerMtok,
     },
     maxAtomic,
     maxTokens: query.params.maxTokens,
@@ -315,10 +335,19 @@ export async function acceptControlQuote(
   )
     return controlFail(CONTROL_CODES.POLICY);
   const model = selectedModel(query, catalog);
-  checkPricing(query, model, offer.maxAtomic);
+  let expected = tokenPricesOf(model);
+  if (query.params.promoCode !== undefined) {
+    const payload = await verifyPromoDiscount(
+      query.params.promoCode,
+      trust.owner,
+      trust.now,
+    );
+    expected = discountPricesV2(expected, payload.discountBps);
+  }
+  checkPricing(query, model, expected, offer.maxAtomic);
   if (
-    offer.prices.inputAtomicPerMtok !== model.pricing.inputAtomicPerMtok ||
-    offer.prices.outputAtomicPerMtok !== model.pricing.outputAtomicPerMtok ||
+    offer.prices.inputAtomicPerMtok !== expected.inputAtomicPerMtok ||
+    offer.prices.outputAtomicPerMtok !== expected.outputAtomicPerMtok ||
     offer.model.contextTokens < offer.maxTokens ||
     offer.model.contextTokens !== model.contextTokens
   )

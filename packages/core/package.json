@@ -17,6 +17,7 @@
     "./seller-selection": "./src/seller-selection.ts",
     "./pricing-v2": "./src/pricing-v2.ts",
     "./free-admission": "./src/free-admission.ts",
+    "./promo-codes": "./src/promo-codes.ts",
     "./identity-policy": "./src/identity-policy.ts",
     "./telemetry": "./src/telemetry.ts",
     "./receipts": "./src/receipts.ts",
