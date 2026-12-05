@@ -484,14 +484,15 @@ pnpm --silent model-verifier mixture-review --seller seller.json --model qwen3-0
 
 The command selects the two-question menu directly from the five fit rounds and
 runs 32 two-question seller rounds. A compact panel may only contain calibration
-for a different menu. If neither hypothesis can meet its support requirement
-with the available controls, the command abstains before contacting the seller.
-Each enrolled deployment supplies its first 32 post-fit calibration rounds as
-paired controls. A shorter profile or an ineligible menu yields an inconclusive
-result before any seller query. A failed request ends the review as
-inconclusive. A malformed or over-budget visible answer is neutral on both sides
-of the corresponding comparison. At least 75% of the 64 coordinates must be
-usable in a comparison to reject that reference.
+for a different menu. When neither hypothesis can meet its support requirement
+with those controls, the result is inconclusive. Each enrolled deployment
+supplies its first 32 post-fit calibration rounds as paired controls. A shorter
+profile or an ineligible menu yields an inconclusive result. The CLI reads the
+seller’s free-offer catalog first. In these cases it sends zero inference
+requests. A failed request ends the review as inconclusive. A malformed or
+over-budget visible answer is neutral on both sides of the corresponding
+comparison. At least 75% of the 64 coordinates must be usable in a comparison to
+reject that reference.
 
 For each genuine/sibling pair, a separate empirical Bayes law shrinks each
 question's fit counts toward the pooled half-count-smoothed fit distribution.
