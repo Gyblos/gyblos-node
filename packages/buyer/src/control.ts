@@ -162,6 +162,7 @@ class BuyerControlClient {
   ) {
     if (!this.catalog) await this.getCatalog(signal);
     const current = this.catalog!;
+    const { promoCode: _unsent, ...terms } = params;
     const scoped = await scopedPromoCode(
       this.trust.promoCode,
       this.trust.owner,
@@ -173,7 +174,7 @@ class BuyerControlClient {
         requestId: requestId(),
         method: CONTROL_METHODS.OFFER,
         params: {
-          ...params,
+          ...terms,
           buyerNodeId: this.transport.localNodeId,
           catalogDigest: await catalogDigestV2(current.record),
           ...(promoCode === undefined ? {} : { promoCode }),

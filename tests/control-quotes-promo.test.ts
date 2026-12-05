@@ -199,7 +199,11 @@ void test('a code is redeemed only after the quote passes policy, not before', a
 
 type Seller = Awaited<ReturnType<typeof controlFixture>>;
 
-function promoClient(seller: Seller, promoCode: string, refusal?: string) {
+function promoClient(
+  seller: Seller,
+  promoCode: string | undefined,
+  refusal?: string,
+) {
   const requests: OfferQuery[] = [];
   const client = createBuyerControlClient(
     {
@@ -292,4 +296,26 @@ void test('a seller refusal of the code retries once without it within the same 
     code: CONTROL_CODES.BUSY,
   });
   assert.equal(busy.requests.length, 1);
+});
+
+void test('a promo code passed in the quote terms is never sent', async () => {
+  const seller = await controlFixture();
+  const stored = await codeFor(seller, 5000);
+  const expired = await codeFor(seller, 5000, NOW);
+  for (const [saved, refusal, sent] of [
+    [undefined, undefined, [undefined]],
+    [stored, CONTROL_CODES.POLICY, [stored, undefined]],
+  ] as const) {
+    seller.setNow(NOW);
+    const { client, requests } = promoClient(seller, saved, refusal);
+    await client.useCatalog(seller.context.catalog);
+    await client.requestOffer({
+      ...seller.request.params,
+      promoCode: expired,
+    });
+    assert.deepEqual(
+      requests.map((query) => query.params.promoCode),
+      sent,
+    );
+  }
 });
