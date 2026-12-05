@@ -1,26 +1,26 @@
-export type CrewUsageKey = {
+export type PortalUsageKey = {
   id: string;
   name: string;
   spentAtomic: string;
   limitAtomic: string;
   revoked: boolean;
 };
-export type CrewUsageRetired = {
+export type PortalUsageRetired = {
   count: number;
   spentAtomic: string;
   limitAtomic: string;
   settledAtomic: string;
   approvedAtomic: string;
 };
-export type CrewUsageTotals = {
+export type PortalUsageTotals = {
   totalSpentAtomic: string;
   retiredCount: number;
   retiredSpentAtomic: string;
 };
-export function crewUsageTotals(snapshot: {
-  keys: readonly CrewUsageKey[];
-  retired?: CrewUsageRetired;
-}): CrewUsageTotals {
+export function portalUsageTotals(snapshot: {
+  keys: readonly PortalUsageKey[];
+  retired?: PortalUsageRetired;
+}): PortalUsageTotals {
   const active = snapshot.keys.reduce(
     (sum, item) => sum + BigInt(item.spentAtomic),
     0n,

@@ -24,24 +24,25 @@ declare global {
 }
 export const APP_MODE = {
   SOLO: 'solo',
-  CREW: 'crew',
+  PORTAL: 'portal',
 } as const;
 export type AppMode = (typeof APP_MODE)[keyof typeof APP_MODE];
-export const CREW_SECTION = {
+export const PORTAL_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',
   USAGE: 'usage',
 } as const;
-export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
-export const CREW_REMOTE_COPY = {
+export type PortalSection =
+  (typeof PORTAL_SECTION)[keyof typeof PORTAL_SECTION];
+export const PORTAL_REMOTE_COPY = {
   availability: 'Sharing stops when Gyblos closes or this computer sleeps.',
   spending:
     "Anyone with this URL and an API key can spend up to that key's limit.",
   privacy:
     'The dashboard shows request counts and spending per key — never what they ask or what they receive. This computer and answering sellers can technically read traffic. Cloudflare ends the encrypted connection before it reaches this computer, so it can technically see this traffic too, including the API keys people send.',
 };
-export const CREW_REMOTE_POLL_MS = 1000;
-export const CREW_COPIED_MS = 1200;
+export const PORTAL_REMOTE_POLL_MS = 1000;
+export const PORTAL_COPIED_MS = 1200;
 export function useRemoteAccess() {
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,7 +68,7 @@ export function useRemoteAccess() {
       void window.desktopRemoteAccess
         ?.run({ action: REMOTE_ACCESS_ACTION.STATUS })
         .then(setStatus);
-    }, CREW_REMOTE_POLL_MS);
+    }, PORTAL_REMOTE_POLL_MS);
     return () => window.clearInterval(timer);
   }, [live]);
   return { status, busy, run };
@@ -78,7 +79,7 @@ export function RemoteUrlField({ remote }: { remote: RemoteController }) {
   return (
     <CopyField
       label="Public Base URL"
-      id="crew-remote-url"
+      id="portal-remote-url"
       value={remote.status?.url ? remote.status.url + ROUTES.agentBase : ''}
       actionLabel="Copy public Base URL"
       disabled={!remote.status?.url}
@@ -87,7 +88,7 @@ export function RemoteUrlField({ remote }: { remote: RemoteController }) {
   );
 }
 
-export function CrewReviewPanel({
+export function PortalReviewPanel({
   run,
   totals,
 }: {

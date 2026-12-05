@@ -4,8 +4,13 @@ import { useState } from 'react';
 import { REMOTE_ACCESS_STATE } from '../remote-access-model';
 import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
 import { BUTTON_VARIANT } from './constants';
-import type { CrewKeysController } from './Crew';
-import { CrewReviewPanel, useRemoteAccess } from './crew-shared';
+import { DataCell, TableRow } from './DataTable';
+import { FormActions } from './Form';
+import { StatePanel } from './Management';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import type { PortalKeysController } from './Portal';
+import { PortalReviewPanel, useRemoteAccess } from './portal-shared';
 import {
   HandoffOffline,
   HandoffOnline,
@@ -13,12 +18,7 @@ import {
   SessionCopy,
   type KeyEntry,
   type KeyScope,
-} from './CrewKeysModals';
-import { DataCell, TableRow } from './DataTable';
-import { FormActions } from './Form';
-import { StatePanel } from './Management';
-import { Modal } from './Modal';
-import { MotionPresence } from './Motion';
+} from './PortalKeysModals';
 import { ScrollTable } from './ScrollTable';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
@@ -43,11 +43,11 @@ function KeyRow({
   return (
     <TableRow
       role="row"
-      className={item.revoked ? 'crew-key-revoked' : undefined}
+      className={item.revoked ? 'portal-key-revoked' : undefined}
     >
       <DataCell label="Holder">
-        <div className="crew-table-identity">
-          <strong className="crew-key-name">{item.name}</strong>
+        <div className="portal-table-identity">
+          <strong className="portal-key-name">{item.name}</strong>
         </div>
       </DataCell>
       <DataCell label="API key">
@@ -67,9 +67,9 @@ function KeyRow({
         )}
       </DataCell>
       <DataCell label="Spending limit">
-        <div className="crew-table-identity">
+        <div className="portal-table-identity">
           <strong>{amount(item.limitAtomic, scope)}</strong>
-          <small className="crew-key-used">
+          <small className="portal-key-used">
             {amount(item.spentAtomic, scope).split(' ')[0]} used
           </small>
         </div>
@@ -105,7 +105,7 @@ function EmptyKeys({
   onCreate: () => void;
 }) {
   return (
-    <div className="crew-empty">
+    <div className="portal-empty">
       <p>
         No keys yet. Create one for each person, team, agent or backend that
         should reach your models — each with its own spending limit.
@@ -144,11 +144,11 @@ function KeysInventory({
 }) {
   return (
     <section
-      className="ui-section crew-keys-inventory"
-      aria-labelledby="crew-keys-title"
+      className="ui-section portal-keys-inventory"
+      aria-labelledby="portal-keys-title"
     >
       <div className="ui-section-title">
-        <h2 id="crew-keys-title">Keys</h2>
+        <h2 id="portal-keys-title">Keys</h2>
         {ordered.length > 0 && (
           <Button
             variant={BUTTON_VARIANT.PRIMARY}
@@ -171,7 +171,7 @@ function KeysInventory({
       {ordered.length > 0 && (
         <ScrollTable
           regionLabel="Access keys"
-          resetKey="crew-keys"
+          resetKey="portal-keys"
           caption="Access keys and who holds them"
           headings={['Holder', 'API key', 'State', 'Spending limit', 'Actions']}
         >
@@ -215,11 +215,11 @@ function KeysModals({
   view: KeysView;
   target: KeyEntry | undefined;
   scope: KeyScope;
-  snapshot: NonNullable<CrewKeysController['state']['snapshot']>;
+  snapshot: NonNullable<PortalKeysController['state']['snapshot']>;
   online: boolean;
   locked: boolean;
   close: () => void;
-  run: CrewKeysController['run'];
+  run: PortalKeysController['run'];
   copyKey: (id: string) => Promise<boolean>;
   copyable: (id: string) => boolean;
   remote: ReturnType<typeof useRemoteAccess>;
@@ -273,7 +273,11 @@ function KeysModals({
     </>
   );
 }
-export function CrewKeys({ keys: controller }: { keys: CrewKeysController }) {
+export function PortalKeys({
+  keys: controller,
+}: {
+  keys: PortalKeysController;
+}) {
   const { state, run, busy } = controller;
   const remote = useRemoteAccess();
   const [view, setView] = useState<KeysView>('list');
@@ -301,7 +305,7 @@ export function CrewKeys({ keys: controller }: { keys: CrewKeysController }) {
   if (!scope || !snapshot)
     return (
       <PagePanel>
-        <div className="crew-page">
+        <div className="portal-page">
           <StatePanel
             title="Connect your USDC buyer"
             description="Start the local buyer in Solo mode to create and review access keys."
@@ -311,8 +315,8 @@ export function CrewKeys({ keys: controller }: { keys: CrewKeysController }) {
     );
   return (
     <PagePanel>
-      <div className="crew-page">
-        {snapshot.blocked && <CrewReviewPanel run={run} />}
+      <div className="portal-page">
+        {snapshot.blocked && <PortalReviewPanel run={run} />}
         <KeysInventory
           ordered={ordered}
           revokedCount={revoked.length}

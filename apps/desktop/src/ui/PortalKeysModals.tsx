@@ -2,15 +2,15 @@ import { Check, Copy } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
-import {
-  CREW_COPIED_MS,
-  CREW_REMOTE_COPY,
-  RemoteUrlField,
-  useRemoteAccess,
-} from './crew-shared';
 import { CopyField, FormActions } from './Form';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
+import {
+  PORTAL_COPIED_MS,
+  PORTAL_REMOTE_COPY,
+  RemoteUrlField,
+  useRemoteAccess,
+} from './portal-shared';
 import { TONE } from './status-tone';
 import { Button, IconButton } from './UI';
 import { NewKey } from './UsdcApiKeys';
@@ -47,7 +47,7 @@ export function SessionCopy({
         void copy().then((done) => {
           if (!done) return;
           setCopied(true);
-          setTimeout(() => setCopied(false), CREW_COPIED_MS);
+          setTimeout(() => setCopied(false), PORTAL_COPIED_MS);
         });
       }}
     >
@@ -80,7 +80,7 @@ export function HandoffOnline({
       {copyable ? (
         <CopyField
           label="API key"
-          id="crew-share-secret"
+          id="portal-share-secret"
           secret
           value=""
           actionLabel="Copy API key"
@@ -104,9 +104,9 @@ export function HandoffOnline({
         {'Anyone with both can spend up to ' +
           amount(sharedAmount(item), scope) +
           ' more with this key. ' +
-          CREW_REMOTE_COPY.availability}
+          PORTAL_REMOTE_COPY.availability}
       </Notice>
-      <Notice tone={TONE.INFO}>{CREW_REMOTE_COPY.privacy}</Notice>
+      <Notice tone={TONE.INFO}>{PORTAL_REMOTE_COPY.privacy}</Notice>
     </>
   );
 }

@@ -23,8 +23,8 @@ until then they are unsigned.
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
 | Settings         | Appearance, the design-system preview and version information                                    |
 
-The top bar switches between **Solo** and **Crew** modes. Solo is the table
-above. Crew hides the conversation rail and shows three screens instead:
+The top bar switches between **Solo** and **Portal** modes. Solo is the table
+above. Portal hides the conversation rail and shows three screens instead:
 
 | Screen  | What it does                                                                                                                                            |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

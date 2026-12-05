@@ -20,7 +20,7 @@
     "./context-filters": "./src/ui/context-filters.ts",
     "./usage-period": "./src/ui/usage-period.ts",
     "./serial-run": "./src/ui/serial-run.ts",
-    "./crew-usage": "./src/ui/crew-usage.ts",
+    "./portal-usage": "./src/ui/portal-usage.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
     "./x402-budget": "./src/x402-budget.ts",

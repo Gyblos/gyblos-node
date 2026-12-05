@@ -1,12 +1,12 @@
 import { REMOTE_ACCESS_STATE } from '../remote-access-model';
 import { usdcApiAmount as amount } from '../usdc-api-model';
-import type { CrewKeysController } from './Crew';
-import { CrewReviewPanel, useRemoteAccess } from './crew-shared';
-import { crewUsageTotals, type CrewUsageTotals } from './crew-usage';
-import type { KeyEntry, KeyScope } from './CrewKeysModals';
 import { DataCell, TableRow } from './DataTable';
 import { Facts, Pair, StatePanel } from './Management';
 import { Notice } from './Notice';
+import type { PortalKeysController } from './Portal';
+import { PortalReviewPanel, useRemoteAccess } from './portal-shared';
+import { portalUsageTotals, type PortalUsageTotals } from './portal-usage';
+import type { KeyEntry, KeyScope } from './PortalKeysModals';
 import { ScrollTable } from './ScrollTable';
 import { TONE } from './status-tone';
 import { PagePanel } from './UI';
@@ -17,23 +17,25 @@ function UsageTable({
   scope,
 }: {
   keys: readonly KeyEntry[];
-  totals: CrewUsageTotals;
+  totals: PortalUsageTotals;
   scope: KeyScope;
 }) {
   return (
     <>
-      <h3 className="crew-group-title">Per key · since each key was created</h3>
+      <h3 className="portal-group-title">
+        Per key · since each key was created
+      </h3>
       <ScrollTable
         regionLabel="Usage per key"
-        resetKey="crew-usage"
+        resetKey="portal-usage"
         caption="Aggregate spending per key"
         headings={['Key', 'Spent', 'Limit']}
       >
         {keys.map((item) => (
           <TableRow role="row" key={item.id}>
             <DataCell label="Key">
-              <div className="crew-table-identity">
-                <strong className="crew-key-name">{item.name}</strong>
+              <div className="portal-table-identity">
+                <strong className="portal-key-name">{item.name}</strong>
               </div>
             </DataCell>
             <DataCell label="Spent">{amount(item.spentAtomic, scope)}</DataCell>
@@ -43,8 +45,8 @@ function UsageTable({
         {totals.retiredCount > 0 && (
           <TableRow role="row">
             <DataCell label="Key">
-              <div className="crew-table-identity">
-                <strong className="crew-key-name">
+              <div className="portal-table-identity">
+                <strong className="portal-key-name">
                   Retired keys · {totals.retiredCount}
                 </strong>
               </div>
@@ -73,7 +75,7 @@ function UsageHealthy({
   inFlight,
 }: {
   keys: readonly KeyEntry[];
-  totals: CrewUsageTotals;
+  totals: PortalUsageTotals;
   scope: KeyScope;
   online: boolean;
   inFlight: number | null;
@@ -97,16 +99,20 @@ function UsageHealthy({
     </>
   );
 }
-export function CrewUsage({ keys: controller }: { keys: CrewKeysController }) {
+export function PortalUsage({
+  keys: controller,
+}: {
+  keys: PortalKeysController;
+}) {
   const { state, run } = controller;
   const remote = useRemoteAccess();
   const keys = state.snapshot?.keys ?? [];
   const scope = state.snapshot?.scope;
-  const totals = state.snapshot ? crewUsageTotals(state.snapshot) : null;
+  const totals = state.snapshot ? portalUsageTotals(state.snapshot) : null;
   if (!scope || !totals)
     return (
       <PagePanel>
-        <div className="crew-page">
+        <div className="portal-page">
           <StatePanel
             title="Connect your USDC buyer"
             description="Start the local buyer in Solo mode to review usage."
@@ -119,10 +125,10 @@ export function CrewUsage({ keys: controller }: { keys: CrewKeysController }) {
   const blocked = !!state.snapshot?.blocked;
   return (
     <PagePanel>
-      <div className="crew-page">
-        <section className="ui-section" aria-labelledby="crew-usage-title">
+      <div className="portal-page">
+        <section className="ui-section" aria-labelledby="portal-usage-title">
           <div className="ui-section-title">
-            <h2 id="crew-usage-title">Usage</h2>
+            <h2 id="portal-usage-title">Usage</h2>
           </div>
           <p className="ui-help-text">
             Aggregate amounts only, each labeled with its scope and measurement
@@ -134,7 +140,7 @@ export function CrewUsage({ keys: controller }: { keys: CrewKeysController }) {
               description={state.error + ' Refresh before trusting totals.'}
             />
           )}
-          {!state.error && blocked && <CrewReviewPanel run={run} totals />}
+          {!state.error && blocked && <PortalReviewPanel run={run} totals />}
           {!state.error && !blocked && (
             <UsageHealthy
               keys={keys}

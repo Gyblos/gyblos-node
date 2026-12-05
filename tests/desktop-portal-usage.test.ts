@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { crewUsageTotals } from '@gyblos/desktop/crew-usage';
+import { portalUsageTotals } from '@gyblos/desktop/portal-usage';
 
-void test('crew usage totals include retired key spending', () => {
-  const totals = crewUsageTotals({
+void test('portal usage totals include retired key spending', () => {
+  const totals = portalUsageTotals({
     keys: [
       {
         id: 'k1',
@@ -27,8 +27,8 @@ void test('crew usage totals include retired key spending', () => {
   assert.equal(totals.retiredSpentAtomic, '700');
 });
 
-void test('crew usage totals with no retired keys stay exact', () => {
-  const totals = crewUsageTotals({
+void test('portal usage totals with no retired keys stay exact', () => {
+  const totals = portalUsageTotals({
     keys: [
       {
         id: 'k1',

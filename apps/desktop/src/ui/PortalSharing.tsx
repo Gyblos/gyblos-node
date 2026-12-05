@@ -6,19 +6,19 @@ import {
   type RemoteAccessState,
 } from '../remote-access-model';
 import { BUTTON_VARIANT } from './constants';
-import type { CrewKeysController } from './Crew';
-import {
-  CREW_SECTION,
-  CREW_REMOTE_COPY as REMOTE_COPY,
-  RemoteUrlField,
-  useRemoteAccess,
-  type RemoteController,
-} from './crew-shared';
 import { CopyField, FormActions } from './Form';
 import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
+import type { PortalKeysController } from './Portal';
+import {
+  PORTAL_SECTION,
+  PORTAL_REMOTE_COPY as REMOTE_COPY,
+  RemoteUrlField,
+  useRemoteAccess,
+  type RemoteController,
+} from './portal-shared';
 import { TONE, type Tone } from './status-tone';
 import { Switch } from './Switch';
 import { Tag } from './Tag';
@@ -36,7 +36,7 @@ const REMOTE_TAG: Record<RemoteAccessState, { label: string; tone: Tone }> = {
 };
 function SharingOnboarding() {
   return (
-    <div className="crew-onboarding">
+    <div className="portal-onboarding">
       <p>
         Share this node with people you trust. Gyblos opens a public HTTPS
         address to this computer; their coding tools use it with the API keys
@@ -123,9 +123,9 @@ function SharingHero({
   const tag = REMOTE_TAG[state];
   const stop = () => void remote.run(REMOTE_ACCESS_ACTION.DISABLE);
   return (
-    <section className="ui-section" aria-labelledby="crew-sharing">
+    <section className="ui-section" aria-labelledby="portal-sharing">
       <div className="ui-section-title">
-        <h2 id="crew-sharing">Sharing</h2>
+        <h2 id="portal-sharing">Sharing</h2>
         <div className="ui-inline-actions">
           <Tag tone={tag.tone} dot={state !== REMOTE_ACCESS_STATE.OFF}>
             {tag.label}
@@ -164,9 +164,9 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
   const status = remote.status;
   if (!status || status.state !== REMOTE_ACCESS_STATE.ONLINE) return null;
   return (
-    <section className="ui-section" aria-labelledby="crew-exposure">
+    <section className="ui-section" aria-labelledby="portal-exposure">
       <div className="ui-section-title">
-        <h2 id="crew-exposure">Exposure and activity</h2>
+        <h2 id="portal-exposure">Exposure and activity</h2>
       </div>
       <Facts>
         <Pair label="Address" value="Public HTTPS" />
@@ -178,7 +178,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
-      <p className="ui-help-text crew-note">
+      <p className="ui-help-text portal-note">
         <span className="pk-dot" aria-hidden="true" />
         Keys work only while this computer is on, awake and online
       </p>
@@ -253,11 +253,11 @@ function SharingModals({
   );
 }
 
-export function CrewSharing({
+export function PortalSharing({
   keys,
   onKeys,
 }: {
-  keys: CrewKeysController;
+  keys: PortalKeysController;
   onKeys: () => void;
 }) {
   const { state } = keys;
@@ -268,7 +268,7 @@ export function CrewSharing({
   const close = () => setView('list');
   return (
     <PagePanel>
-      <div className="crew-page">
+      <div className="portal-page">
         <SharingHero
           remote={remote}
           onEnable={() => setView('remote-on')}
@@ -276,9 +276,9 @@ export function CrewSharing({
         />
         <ExposureFacts remote={remote} />
         {online && (
-          <section className="ui-section" aria-labelledby="crew-keys-through">
+          <section className="ui-section" aria-labelledby="portal-keys-through">
             <div className="ui-section-title">
-              <h2 id="crew-keys-through">Keys through this URL</h2>
+              <h2 id="portal-keys-through">Keys through this URL</h2>
             </div>
             <p className="ui-help-text">
               {active.length === 0

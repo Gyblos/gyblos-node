@@ -15,7 +15,7 @@ Gyblos registra recuentos, gasto por clave e indicadores de estado. El portal nu
 
 ## HTTPS directo en tu VPS
 
-Con HTTPS directo, la conexión cifrada del cliente termina en el servidor Caddy de quien administra el portal. En un VPS, usa cuentas y directorios privados distintos para el comprador y el portal. Caddy usa su propia cuenta. Una CDN que termine TLS también puede leer el tráfico. Consulta la [guía de despliegue para operadores](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-gateway-api/docs/buyer-portal-caddy.md).
+Con HTTPS directo, la conexión cifrada del cliente termina en el servidor Caddy de quien administra el portal. En un VPS, usa cuentas y directorios privados distintos para el comprador y el portal. Caddy usa su propia cuenta. Una CDN que termine TLS también puede leer el tráfico. Consulta la [guía de despliegue para operadores](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-portal-api/docs/buyer-portal-caddy.md).
 
 Antes de entregar una clave, verifica que Caddy apunte al puerto de el portal (4034 por defecto). Solicita `GET /v1/models` al origen HTTPS público sin enviar credenciales. Comprueba que el estado sea 401 y que el campo JSON `error.code` sea `PORTAL_UNAUTHORIZED`. Si recibes otro resultado, revisa la ruta antes de compartir la clave.
 

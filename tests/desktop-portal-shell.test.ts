@@ -53,17 +53,20 @@ void test('the mode switch sits in the leading titlebar cluster beside the navig
   );
 });
 
-void test('the crew rail hides the conversation list in crew mode', async () => {
+void test('the portal rail hides the conversation list in portal mode', async () => {
   const source = await readFile('apps/desktop/src/ui/BuyerSidebar.tsx', 'utf8');
-  assert.match(source, /!crew && <ConversationList/);
+  assert.match(source, /!portal && <ConversationList/);
   assert.match(source, /data-mode={props\.mode \?\? APP_MODE\.SOLO}/);
 });
 
 void test('sharing renders no enable call outside explicit user actions', async () => {
-  const source = await readFile('apps/desktop/src/ui/CrewSharing.tsx', 'utf8');
+  const source = await readFile(
+    'apps/desktop/src/ui/PortalSharing.tsx',
+    'utf8',
+  );
   const enableRuns = source.match(/REMOTE_ACCESS_ACTION\.ENABLE/g) ?? [];
   assert.equal(enableRuns.length, 1, 'exactly one enable call site');
-  const hook = await readFile('apps/desktop/src/ui/crew-shared.tsx', 'utf8');
+  const hook = await readFile('apps/desktop/src/ui/portal-shared.tsx', 'utf8');
   assert.doesNotMatch(hook, /REMOTE_ACCESS_ACTION\.ENABLE/);
   const initialEffect = hook.slice(
     hook.indexOf('useEffect(() => {'),
@@ -73,7 +76,7 @@ void test('sharing renders no enable call outside explicit user actions', async 
 });
 
 void test('the keys inventory keeps exactly the approved columns', async () => {
-  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const source = await readFile('apps/desktop/src/ui/PortalKeys.tsx', 'utf8');
   const headings = source.indexOf('headings={[');
   assert.notEqual(headings, -1);
   const block = source.slice(headings, source.indexOf(']}', headings));
@@ -90,7 +93,7 @@ void test('the keys inventory keeps exactly the approved columns', async () => {
 });
 
 void test('key copy controls never write secrets implicitly on row render', async () => {
-  const source = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
+  const source = await readFile('apps/desktop/src/ui/PortalKeys.tsx', 'utf8');
   const rowStart = source.indexOf('function KeyRow(');
   const rowEnd = source.indexOf('function EmptyKeys(', rowStart);
   const row = source.slice(rowStart, rowEnd);
@@ -101,7 +104,7 @@ void test('key copy controls never write secrets implicitly on row render', asyn
 
 void test('usage groups by key only and carries the no-person notice', async () => {
   const source = (
-    await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8')
+    await readFile('apps/desktop/src/ui/PortalUsage.tsx', 'utf8')
   ).replace(/\s+/g, ' ');
   assert.match(source, /grouped by key/);
   assert.match(source, /prompt or response\s+content never appears/);
@@ -113,25 +116,25 @@ void test('usage groups by key only and carries the no-person notice', async () 
   assert.match(headings, /'Key'/);
 });
 
-void test('crew mode widens the rail into the approved labeled navigation', async () => {
+void test('portal mode widens the rail into the approved labeled navigation', async () => {
   const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
   assert.match(
     css,
-    /desktop-frame\[data-mode='crew'\]\s*\{[^}]*--compact-navigation-width:\s*216px/,
+    /desktop-frame\[data-mode='portal'\]\s*\{[^}]*--compact-navigation-width:\s*216px/,
   );
-  assert.match(css, /buyer-sidebar\[data-mode='crew'\]/);
+  assert.match(css, /buyer-sidebar\[data-mode='portal'\]/);
   assert.match(
     css,
-    /desktop-frame\[data-mode='crew'\]\.sidebar-collapsed\s*\{[^}]*grid-template-columns:\s*0 0/,
+    /desktop-frame\[data-mode='portal'\]\.sidebar-collapsed\s*\{[^}]*grid-template-columns:\s*0 0/,
   );
 });
 
-void test('crew screens never blank when the buyer snapshot is unavailable', async () => {
-  const keys = await readFile('apps/desktop/src/ui/CrewKeys.tsx', 'utf8');
-  const usage = await readFile('apps/desktop/src/ui/CrewUsage.tsx', 'utf8');
+void test('portal screens never blank when the buyer snapshot is unavailable', async () => {
+  const keys = await readFile('apps/desktop/src/ui/PortalKeys.tsx', 'utf8');
+  const usage = await readFile('apps/desktop/src/ui/PortalUsage.tsx', 'utf8');
   for (const [name, source] of [
-    ['CrewKeys', keys],
-    ['CrewUsage', usage],
+    ['PortalKeys', keys],
+    ['PortalUsage', usage],
   ] as const) {
     assert.doesNotMatch(
       source,
@@ -152,10 +155,14 @@ void test('the mode switch renders with the approved segmented control styles', 
   assert.match(css, /\.pk-segmented-control button\[aria-checked='true'\]/);
 });
 
-void test('crew section state has a single owner in the shell', async () => {
-  const crew = await readFile('apps/desktop/src/ui/Crew.tsx', 'utf8');
-  assert.doesNotMatch(crew, /useState/, 'Crew must not copy the section prop');
-  assert.match(crew, /onSection/);
+void test('portal section state has a single owner in the shell', async () => {
+  const portal = await readFile('apps/desktop/src/ui/Portal.tsx', 'utf8');
+  assert.doesNotMatch(
+    portal,
+    /useState/,
+    'Portal must not copy the section prop',
+  );
+  assert.match(portal, /onSection/);
 });
 
 void test('the remote access contract keeps its closed types and canonical routes', async () => {

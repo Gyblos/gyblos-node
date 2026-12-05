@@ -45,13 +45,6 @@ import {
   WORKSPACE_BREAKPOINT,
 } from './ui/constants';
 import { ConversationDetails } from './ui/ConversationDetails';
-import { Crew } from './ui/Crew';
-import {
-  APP_MODE,
-  CREW_SECTION,
-  type AppMode,
-  type CrewSection,
-} from './ui/crew-shared';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
@@ -81,6 +74,13 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import { PaypalAgentConnection } from './ui/PaypalAgentConnection';
+import { Portal } from './ui/Portal';
+import {
+  APP_MODE,
+  PORTAL_SECTION,
+  type AppMode,
+  type PortalSection,
+} from './ui/portal-shared';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { Settings } from './ui/Settings';
 import { SystemStatus } from './ui/SystemStatus';
@@ -101,8 +101,8 @@ const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
   const [route, setRoute] = useState(createNavigation);
   const [mode, setMode] = useState<AppMode>(APP_MODE.SOLO);
-  const [crewSection, setCrewSection] = useState<CrewSection>(
-    CREW_SECTION.SHARING,
+  const [portalSection, setPortalSection] = useState<PortalSection>(
+    PORTAL_SECTION.SHARING,
   );
   const view = route.current;
   const navigation = MAIN_NAV;
@@ -292,15 +292,15 @@ export function DesktopApp() {
         chatRef.current?.newChat();
       } else if (/^[1-9]$/.test(key) && Number(key) <= navigation.length) {
         event.preventDefault();
-        if (mode === APP_MODE.CREW) {
+        if (mode === APP_MODE.PORTAL) {
           const sections = [
-            CREW_SECTION.SHARING,
-            CREW_SECTION.KEYS,
-            CREW_SECTION.USAGE,
+            PORTAL_SECTION.SHARING,
+            PORTAL_SECTION.KEYS,
+            PORTAL_SECTION.USAGE,
           ];
           const section = sections[Number(key) - 1];
           if (!section) return;
-          setCrewSection(section);
+          setPortalSection(section);
           navigate(UI_VIEW.TOOLS);
           return;
         }
@@ -466,10 +466,10 @@ export function DesktopApp() {
         notify={setToast}
         route={route}
         title={
-          mode === APP_MODE.CREW && view === UI_VIEW.TOOLS
-            ? crewSection === CREW_SECTION.KEYS
+          mode === APP_MODE.PORTAL && view === UI_VIEW.TOOLS
+            ? portalSection === PORTAL_SECTION.KEYS
               ? 'Keys'
-              : crewSection === CREW_SECTION.USAGE
+              : portalSection === PORTAL_SECTION.USAGE
                 ? 'Usage'
                 : 'Sharing'
             : undefined
@@ -490,7 +490,7 @@ export function DesktopApp() {
             onChange={(next) => {
               setMode(next);
               const landing =
-                next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
+                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
               animateChange(
                 () => setRoute(resetAt(landing)),
                 SLIDE_DIRECTION.FORWARD,
@@ -499,7 +499,7 @@ export function DesktopApp() {
             }}
             options={[
               { value: APP_MODE.SOLO, label: 'Solo', icon: User },
-              { value: APP_MODE.CREW, label: 'Crew', icon: Users },
+              { value: APP_MODE.PORTAL, label: 'Portal', icon: Users },
             ]}
           />
         }
@@ -530,8 +530,8 @@ export function DesktopApp() {
         chat={chatController}
         storageState={conversationStorage}
         mode={mode}
-        crewSection={crewSection}
-        onCrewSection={setCrewSection}
+        portalSection={portalSection}
+        onPortalSection={setPortalSection}
         navigate={(next) => {
           navigate(next);
         }}
@@ -644,8 +644,8 @@ export function DesktopApp() {
               />
             )}
           {view === UI_VIEW.TOOLS &&
-            (mode === APP_MODE.CREW ? (
-              <Crew section={crewSection} onSection={setCrewSection} />
+            (mode === APP_MODE.PORTAL ? (
+              <Portal section={portalSection} onSection={setPortalSection} />
             ) : (
               <Applications />
             ))}

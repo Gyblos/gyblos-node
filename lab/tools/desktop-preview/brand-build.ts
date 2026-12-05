@@ -86,18 +86,18 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ],
     ]);
     const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
-    const crewed = replaceOnce(
+    const portaled = replaceOnce(
       replaceOnce(
         funded,
-        '{view === UI_VIEW.TOOLS &&\n            (mode === APP_MODE.CREW ? (\n              <Crew section={crewSection} onSection={setCrewSection} />\n            ) : (\n              <Applications />\n            ))}',
-        '{view === UI_VIEW.TOOLS && (previewMode === PREVIEW_MODE.CREW ? <Crew /> : <Applications />)}',
+        '{view === UI_VIEW.TOOLS &&\n            (mode === APP_MODE.PORTAL ? (\n              <Portal section={portalSection} onSection={setPortalSection} />\n            ) : (\n              <Applications />\n            ))}',
+        '{view === UI_VIEW.TOOLS && (previewMode === PREVIEW_MODE.PORTAL ? <Portal /> : <Applications />)}',
       ),
       '}, [view, paymentMethod, chatBusy, mode]);',
       '}, [view, paymentMethod, chatBusy, mode, previewMode]);',
     );
     const unswitched = replaceOnce(
-      crewed,
-      "        leading={\n          <SegmentedControl\n            label=\"App mode\"\n            iconOnly\n            value={mode}\n            onChange={(next) => {\n              setMode(next);\n              const landing =\n                next === APP_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n              animateChange(\n                () => setRoute(resetAt(landing)),\n                SLIDE_DIRECTION.FORWARD,\n                SLIDE_SURFACE.WORKSPACE,\n              );\n            }}\n            options={[\n              { value: APP_MODE.SOLO, label: 'Solo', icon: User },\n              { value: APP_MODE.CREW, label: 'Crew', icon: Users },\n            ]}\n          />\n        }\n",
+      portaled,
+      "        leading={\n          <SegmentedControl\n            label=\"App mode\"\n            iconOnly\n            value={mode}\n            onChange={(next) => {\n              setMode(next);\n              const landing =\n                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n              animateChange(\n                () => setRoute(resetAt(landing)),\n                SLIDE_DIRECTION.FORWARD,\n                SLIDE_SURFACE.WORKSPACE,\n              );\n            }}\n            options={[\n              { value: APP_MODE.SOLO, label: 'Solo', icon: User },\n              { value: APP_MODE.PORTAL, label: 'Portal', icon: Users },\n            ]}\n          />\n        }\n",
       '',
     );
     const framed = replaceOnce(
@@ -109,7 +109,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
       replaceOnce(
         framed,
         '  const navigation = MAIN_NAV;\n',
-        '  const previewMode = usePreviewMode();\n  const navigation = previewMode === PREVIEW_MODE.CREW ? MAIN_NAV.filter((item) => item.name === UI_VIEW.TOOLS) : MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
+        '  const previewMode = usePreviewMode();\n  const navigation = previewMode === PREVIEW_MODE.PORTAL ? MAIN_NAV.filter((item) => item.name === UI_VIEW.TOOLS) : MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
       ),
       'const [light, setLight] = useState(prefersLightTheme)',
       "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
@@ -120,7 +120,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     if (start < 0) throw new Error('Missing sidebar review hook');
     const stripped = replaceBetween(
       source,
-      'const CREW_RAIL = [',
+      'const PORTAL_RAIL = [',
       'export function BuyerSidebar',
       '',
     );
@@ -129,7 +129,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
       stripped.indexOf('export function BuyerSidebar('),
     );
     return (
-      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setCrewSection, useCrewSection, usePreviewMode } from './PreviewKit';\nimport { Fragment, type ReactNode } from 'react';\n" +
+      "import { PREVIEW_MODE, PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut, setPortalSection, usePortalSection, usePreviewMode } from './PreviewKit';\nimport { Fragment, type ReactNode } from 'react';\n" +
       head +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
@@ -140,7 +140,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/ui/WindowTitlebar.tsx`)
     return replaceEach(
       replaceOnce(
-        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, PreviewModeSwitch, useCrewSection, usePreviewConversationTitle, usePreviewMode, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { CREW_SECTION, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
+        "import { PREVIEW_EVENT, PREVIEW_NETWORKS, PreviewConversationMenu, PreviewModeSwitch, usePortalSection, usePreviewConversationTitle, usePreviewMode, usePreviewNetwork, usePreviewSetting } from './PreviewKit';\nimport { PORTAL_SECTION, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';\n" +
           source +
           readFileSync(
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
@@ -215,23 +215,23 @@ export function reviewBrand(desktop: string): Plugin {
       )
         return `${desktop}/src/ui/PreviewKit.tsx`;
       if (
-        (source === './Crew' &&
+        (source === './Portal' &&
           from.startsWith(`${moduleId(desktop)}/src/ui/`)) ||
-        (source === './ui/Crew' &&
+        (source === './ui/Portal' &&
           from === `${moduleId(desktop)}/src/desktop-app.tsx`)
       )
-        return `${desktop}/src/ui/Crew.tsx`;
+        return `${desktop}/src/ui/Portal.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
       return null;
     },
     load(id) {
-      if (moduleId(id) === `${moduleId(desktop)}/src/ui/Crew.tsx`)
+      if (moduleId(id) === `${moduleId(desktop)}/src/ui/Portal.tsx`)
         return (
-          "export { CREW_SECTION } from '../../../../lab/tools/desktop-preview/constants';\n" +
+          "export { PORTAL_SECTION } from '../../../../lab/tools/desktop-preview/constants';\n" +
           readFileSync(
-            new URL('./views/Crew.tsx.preview', import.meta.url),
+            new URL('./views/Portal.tsx.preview', import.meta.url),
             'utf8',
           )
         );

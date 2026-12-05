@@ -74,7 +74,7 @@ export interface SellerSelectionInput {
   // Returns a value in [0, 1); the caller owns seeding.
   random: () => number;
   count?: number;
-  // Defaults to SELLER_SELECTION_POLICY; a gateway may run the same selection with its own values.
+  // Defaults to SELLER_SELECTION_POLICY; a portal may run the same selection with its own values.
   policy?: SellerSelectionPolicy;
 }
 // Internal signal for invalid caller input; converted to a typed result, never echoed.

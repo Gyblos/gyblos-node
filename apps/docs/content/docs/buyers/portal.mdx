@@ -15,7 +15,7 @@ Gyblos records structural counts, spending per key and status flags. It never re
 
 ## Direct HTTPS on your VPS
 
-With direct HTTPS, the client’s encrypted connection ends on the operator’s Caddy server. On a VPS, use separate accounts and private homes for the buyer and portal. Caddy runs under its own account. A CDN that terminates TLS can also read the traffic. See the [operator deployment guide](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-gateway-api/docs/buyer-portal-caddy.md).
+With direct HTTPS, the client’s encrypted connection ends on the operator’s Caddy server. On a VPS, use separate accounts and private homes for the buyer and portal. Caddy runs under its own account. A CDN that terminates TLS can also read the traffic. See the [operator deployment guide](https://github.com/Gyblos/gyblos-node/blob/gilbertsahumada/buyer-remote-portal-api/docs/buyer-portal-caddy.md).
 
 Before handing out a key, verify that Caddy points to the portal port (4034 by default). Request `GET /v1/models` at the public HTTPS origin without credentials. Require HTTP 401 and the JSON `error.code` value `PORTAL_UNAUTHORIZED`. Check the route before sharing if either differs.
 

@@ -104,22 +104,22 @@ void test('the synthetic public URL is reserved documentation space', () => {
   assert.match(new URL(PREVIEW.remoteUrl).hostname, /(^|\.)example\.com$/);
 });
 
-void test('the crew surface discloses availability, spending, privacy and edge evidence limits', async () => {
-  const crew = await readFile(
-    'lab/tools/desktop-preview/views/Crew.tsx.preview',
+void test('the portal surface discloses availability, spending, privacy and edge evidence limits', async () => {
+  const portal = await readFile(
+    'lab/tools/desktop-preview/views/Portal.tsx.preview',
     'utf8',
   );
-  assert.match(crew, /window\.desktopRemoteAccess/);
-  assert.match(crew, /stops when Gyblos closes or this computer sleeps/);
-  assert.match(crew, /Anyone with this URL and an API key can spend up to/);
-  assert.match(crew, /never what they ask or what they receive/);
-  assert.doesNotMatch(crew, /sees the prompts/);
-  assert.match(crew, /counts and flags are grouped by key, never by person/);
-  assert.match(crew, /can technically read traffic/);
-  assert.match(crew, /the URL stays reachable, but inference needs a key/);
-  assert.match(crew, /<Switch\b/);
+  assert.match(portal, /window\.desktopRemoteAccess/);
+  assert.match(portal, /stops when Gyblos closes or this computer sleeps/);
+  assert.match(portal, /Anyone with this URL and an API key can spend up to/);
+  assert.match(portal, /never what they ask or what they receive/);
+  assert.doesNotMatch(portal, /sees the prompts/);
+  assert.match(portal, /counts and flags are grouped by key, never by person/);
+  assert.match(portal, /can technically read traffic/);
+  assert.match(portal, /the URL stays reachable, but inference needs a key/);
+  assert.match(portal, /<Switch\b/);
   assert.doesNotMatch(
-    crew,
+    portal,
     /useEffect\([^;]*PREVIEW_REMOTE_ACTION\.(ENABLE|RETRY)/,
   );
   const keys = await readFile(
@@ -129,7 +129,7 @@ void test('the crew surface discloses availability, spending, privacy and edge e
   assert.doesNotMatch(keys, /window\.desktopRemoteAccess/);
 });
 
-void test('the shell mode switch is a shared scalable segmented control with a crew review route', async () => {
+void test('the shell mode switch is a shared scalable segmented control with a portal review route', async () => {
   const kit = await readFile(
     'lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
     'utf8',
@@ -137,9 +137,9 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   assert.match(kit, /export function SegmentedControl\b/);
   assert.match(kit, /export function PreviewModeSwitch\b/);
   assert.match(kit, /PREVIEW_MODE\.SOLO/);
-  assert.match(kit, /PREVIEW_MODE\.CREW/);
+  assert.match(kit, /PREVIEW_MODE\.PORTAL/);
   assert.match(kit, /PREVIEW_MODE\.SOLO, label: 'Solo', icon: User\b/);
-  assert.match(kit, /PREVIEW_MODE\.CREW, label: 'Crew', icon: Users\b/);
+  assert.match(kit, /PREVIEW_MODE\.PORTAL, label: 'Portal', icon: Users\b/);
   const layout = await readFile(
     'lab/tools/desktop-preview/layout-build.ts',
     'utf8',
@@ -153,33 +153,33 @@ void test('the shell mode switch is a shared scalable segmented control with a c
     'lab/tools/desktop-preview/browser.ts',
     'utf8',
   );
-  assert.match(browser, /crew: UI_VIEW\.TOOLS/);
+  assert.match(browser, /portal: UI_VIEW\.TOOLS/);
   const sidebar = await readFile(
     'lab/tools/desktop-preview/views/BuyerSidebar.tsx.preview',
     'utf8',
   );
-  assert.match(sidebar, /CREW_RAIL/);
+  assert.match(sidebar, /PORTAL_RAIL/);
   assert.match(sidebar, /usePreviewMode\(\)/);
-  assert.match(sidebar, /CREW_SECTION\.SHARING/);
-  assert.match(sidebar, /CREW_SECTION\.KEYS/);
-  assert.match(sidebar, /CREW_SECTION\.USAGE/);
-  const crew = await readFile(
-    'lab/tools/desktop-preview/views/Crew.tsx.preview',
+  assert.match(sidebar, /PORTAL_SECTION\.SHARING/);
+  assert.match(sidebar, /PORTAL_SECTION\.KEYS/);
+  assert.match(sidebar, /PORTAL_SECTION\.USAGE/);
+  const portal = await readFile(
+    'lab/tools/desktop-preview/views/Portal.tsx.preview',
     'utf8',
   );
-  assert.match(crew, /useCrewSection/);
-  assert.match(crew, /HOLDER_KIND/);
-  assert.match(crew, /person: \{ label: 'Person', icon: User \}/);
-  assert.match(crew, /agents: \{ label: 'Agents', icon: Robot \}/);
-  assert.match(crew, /backend: \{ label: 'Backend', icon: HardDrives \}/);
-  assert.match(crew, /Create access key/);
-  assert.match(crew, /Adjust limit of /);
-  assert.match(crew, /Hand off /);
-  assert.match(crew, /RevokeConfirmation/);
-  assert.match(crew, /PREVIEW_USDC_ACTION\.UPDATE_LIMIT/);
-  assert.match(crew, /prompt content never appears here/);
+  assert.match(portal, /usePortalSection/);
+  assert.match(portal, /HOLDER_KIND/);
+  assert.match(portal, /person: \{ label: 'Person', icon: User \}/);
+  assert.match(portal, /agents: \{ label: 'Agents', icon: Robot \}/);
+  assert.match(portal, /backend: \{ label: 'Backend', icon: HardDrives \}/);
+  assert.match(portal, /Create access key/);
+  assert.match(portal, /Adjust limit of /);
+  assert.match(portal, /Hand off /);
+  assert.match(portal, /RevokeConfirmation/);
+  assert.match(portal, /PREVIEW_USDC_ACTION\.UPDATE_LIMIT/);
+  assert.match(portal, /prompt content never appears here/);
   assert.doesNotMatch(
-    crew,
+    portal,
     /HOLDER_GROUPS/,
     'the keys inventory is one actionable table, not per-kind grouped tables',
   );
@@ -187,7 +187,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
     'lab/tools/desktop-preview/example-keys.ts',
     'utf8',
   );
-  assert.match(keysFixture, /CREW_KEY_META/);
+  assert.match(keysFixture, /PORTAL_KEY_META/);
   assert.match(keysFixture, /holderType: 'team'/);
   assert.doesNotMatch(
     keysFixture,
@@ -215,7 +215,7 @@ void test('the shell mode switch is a shared scalable segmented control with a c
   );
   assert.match(
     css,
-    /\.desktop-frame\[data-mode='crew'\]\.sidebar-collapsed[^{]*\{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
-    'collapsing in crew mode hides the whole rail so content takes the full width',
+    /\.desktop-frame\[data-mode='portal'\]\.sidebar-collapsed[^{]*\{\s*grid-template-columns: 0 0 minmax\(0, 1fr\)/,
+    'collapsing in portal mode hides the whole rail so content takes the full width',
   );
 });

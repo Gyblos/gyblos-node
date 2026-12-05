@@ -104,8 +104,8 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   Segments may carry a monochrome phosphor icon, and `iconOnly` hides the
   visible label: the name then surfaces through the shared anchored tooltip
   on hover and focus while `aria-label` keeps the segment readable.
-  `PreviewModeSwitch` uses it icon-only for the Solo/Crew shell modes (person
-  glyph for Solo, group glyph for Crew) in the top bar's leading cluster,
+  `PreviewModeSwitch` uses it icon-only for the Solo/Portal shell modes (person
+  glyph for Solo, group glyph for Portal) in the top bar's leading cluster,
   immediately after the sidebar toggle and navigation arrows. Both the mode
   switch and the network switch use the app's standard control radius with
   nested segment corners, sharing border, height and fill language. The
@@ -113,8 +113,8 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   selected-button fill; unselected segments stay flat with muted icons.
 
 The shell has exactly two modes. Solo holds chat, models, connections, usage
-and payments; Crew is a three-destination sharing surface plus the global
-Settings, and the conversation panel is hidden. Crew's rail destinations are
+and payments; Portal is a three-destination sharing surface plus the global
+Settings, and the conversation panel is hidden. Portal's rail destinations are
 Sharing, Keys and Usage. Sharing owns the endpoint alone: exposure state,
 start and stop, the public URL, and a one-line key summary that links into
 Keys. Keys is the single actionable inventory — one table ordered by holder
@@ -136,7 +136,7 @@ mutates in memory. Ledger key records keep their exact wire shape; the holder
 kind and usage aggregates are owner-assigned fixture metadata joined by key
 id.
 
-Without the conversation panel the rail's bare icons are unreadable, so Crew's
+Without the conversation panel the rail's bare icons are unreadable, so Portal's
 navigation is a labeled rail with real presence: wider than Solo's icon strip,
 it groups its destinations under small muted section captions (Share, Review)
 and composes each row as a flat icon plus destination name with generous
@@ -144,10 +144,10 @@ vertical rhythm — the label carries the row, so the expanded rail keeps icons
 free of tile chrome; bordered icon tiles belong to icon-only rails, where they
 are what gives bare icons presence — matching the visual weight Solo's rail
 and panel carry, with
-Settings pinned to the bottom. Since Crew has no panel width to reclaim, the
+Settings pinned to the bottom. Since Portal has no panel width to reclaim, the
 sidebar toggle hides the entire rail instead and the content takes the full
 width; Solo keeps the icon rail and its collapse behavior.
-Crew screen notices follow the calm-notice discipline: supporting availability
+Portal screen notices follow the calm-notice discipline: supporting availability
 facts are small dotted lines, not stat values or emphasis boxes.
 
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts

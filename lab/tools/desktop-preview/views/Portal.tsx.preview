@@ -27,12 +27,12 @@ import { MotionPresence } from './Motion';
 import {
   Notice,
   PreviewInlineSpinner,
-  setCrewSection,
+  setPortalSection,
   showPreviewToast,
   Switch,
   Tag,
   TONE,
-  useCrewSection,
+  usePortalSection,
   type Tone,
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
@@ -41,13 +41,13 @@ import { EditKeyLimit, NewKey } from './UsdcApiKeys';
 import { RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import {
-  CREW_SECTION,
+  PORTAL_SECTION,
   PREVIEW,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
   PREVIEW_USDC_ACTION,
 } from '../../../../lab/tools/desktop-preview/constants';
-import { CREW_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
+import { PORTAL_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
 import type {
   PreviewRemoteAccess,
   PreviewRemoteState,
@@ -113,7 +113,7 @@ function RemoteUrlField({ remote }: { remote: RemoteController }) {
   return (
     <CopyField
       label="Public Base URL"
-      id="preview-crew-url"
+      id="preview-portal-url"
       value={remote.status?.url ?? ''}
       actionLabel="Copy public Base URL"
       disabled={!remote.status?.url}
@@ -142,9 +142,9 @@ function SharingHero({
       .run(PREVIEW_REMOTE_ACTION.DISABLE)
       .then(() => showPreviewToast('Sharing stopped'));
   return (
-    <section className="ui-section" aria-labelledby="preview-crew-sharing">
+    <section className="ui-section" aria-labelledby="preview-portal-sharing">
       <div className="ui-section-title">
-        <h2 id="preview-crew-sharing">Sharing</h2>
+        <h2 id="preview-portal-sharing">Sharing</h2>
         <div className="ui-inline-actions">
           <Tag tone={tag.tone} dot={state !== PREVIEW_REMOTE.OFF}>
             {tag.label}
@@ -164,7 +164,7 @@ function SharingHero({
         </div>
       </div>
       {state === PREVIEW_REMOTE.OFF && (
-        <div className="preview-crew-onboarding">
+        <div className="preview-portal-onboarding">
           <p>
             Share this node with people you trust. Gyblos opens a public HTTPS
             address to this computer; their coding tools use it with the API
@@ -243,9 +243,9 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
   const status = remote.status;
   if (!status || status.state !== PREVIEW_REMOTE.ONLINE) return null;
   return (
-    <section className="ui-section" aria-labelledby="preview-crew-exposure">
+    <section className="ui-section" aria-labelledby="preview-portal-exposure">
       <div className="ui-section-title">
-        <h2 id="preview-crew-exposure">Exposure and activity</h2>
+        <h2 id="preview-portal-exposure">Exposure and activity</h2>
       </div>
       <Facts>
         <Pair label="Address" value="Public HTTPS" />
@@ -257,7 +257,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
-      <p className="ui-help-text preview-crew-note">
+      <p className="ui-help-text preview-portal-note">
         <span className="pk-dot" aria-hidden="true" />
         Keys work only while this computer is on, awake and online
       </p>
@@ -276,17 +276,17 @@ function sharedAmount(key: {
     BigInt(key.limitAtomic) - BigInt(key.spentAtomic) - BigInt(key.reservedAtomic),
   );
 }
-type CrewView = 'list' | 'remote-on' | 'remote-off';
-function CrewSharing() {
+type PortalView = 'list' | 'remote-on' | 'remote-off';
+function PortalSharing() {
   const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
-  const [view, setView] = useState<CrewView>('list');
+  const [view, setView] = useState<PortalView>('list');
   const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
   const close = () => setView('list');
   return (
     <PagePanel>
-      <div className="preview-crew-page">
+      <div className="preview-portal-page">
         <SharingHero
           remote={remote}
           onEnable={() => setView('remote-on')}
@@ -294,9 +294,9 @@ function CrewSharing() {
         />
         <ExposureFacts remote={remote} />
         {online && (
-          <section className="ui-section" aria-labelledby="preview-crew-keys">
+          <section className="ui-section" aria-labelledby="preview-portal-keys">
             <div className="ui-section-title">
-              <h2 id="preview-crew-keys">Keys through this URL</h2>
+              <h2 id="preview-portal-keys">Keys through this URL</h2>
             </div>
             <p className="ui-help-text">
               {active.length === 0
@@ -308,7 +308,7 @@ function CrewSharing() {
               Keys are created, adjusted, handed off and revoked in Keys.
             </p>
             <FormActions align="start">
-              <Button onClick={() => setCrewSection(CREW_SECTION.KEYS)}>
+              <Button onClick={() => setPortalSection(PORTAL_SECTION.KEYS)}>
                 Open Keys
               </Button>
             </FormActions>
@@ -397,7 +397,7 @@ type HolderKey = {
   lastUseMinutesAgo?: number;
 };
 function withMeta(item: { id: string }): Partial<HolderKey> {
-  return CREW_KEY_META[item.id] ?? {};
+  return PORTAL_KEY_META[item.id] ?? {};
 }
 function holderTypeOf(item: HolderKey) {
   return withMeta(item).holderType ?? 'person';
@@ -435,7 +435,7 @@ function KindIcon({ type }: { type: string }) {
   );
 }
 type KeysView = 'list' | 'new' | 'share' | 'limit' | 'revoke';
-function CrewKeys() {
+function PortalKeys() {
   const { state, run, busy } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const [view, setView] = useState<KeysView>('list');
@@ -465,13 +465,13 @@ function CrewKeys() {
   if (!scope) return null;
   return (
     <PagePanel>
-      <div className="preview-crew-page">
+      <div className="preview-portal-page">
         <section
           className="ui-section preview-keys-inventory"
-          aria-labelledby="preview-crew-keys-title"
+          aria-labelledby="preview-portal-keys-title"
         >
           <div className="ui-section-title">
-            <h2 id="preview-crew-keys-title">Keys</h2>
+            <h2 id="preview-portal-keys-title">Keys</h2>
             {ordered.length > 0 && (
               <Button
                 variant={BUTTON_VARIANT.PRIMARY}
@@ -490,7 +490,7 @@ function CrewKeys() {
             can spend up to its limit while sharing is on.
           </p>
           {ordered.length === 0 && (
-            <div className="preview-crew-empty">
+            <div className="preview-portal-empty">
               <p>
                 No keys yet. Create one for each person, team, agent or backend
                 that should reach your models — each with its own spending
@@ -511,7 +511,7 @@ function CrewKeys() {
           {ordered.length > 0 && (
             <ScrollTable
               regionLabel="Access keys"
-              resetKey="crew-keys"
+              resetKey="portal-keys"
               caption="Access keys and who holds them"
               headings={[
                 'Holder',
@@ -673,7 +673,7 @@ function CrewKeys() {
                   <RemoteUrlField remote={remote} />
                   <CopyField
                     label="API key"
-                    id="preview-crew-share-secret"
+                    id="preview-portal-share-secret"
                     secret
                     value="Preview key"
                     actionLabel="Copy API key"
@@ -717,7 +717,7 @@ function CrewKeys() {
                       variant={BUTTON_VARIANT.PRIMARY}
                       onClick={() => {
                         close();
-                        setCrewSection(CREW_SECTION.SHARING);
+                        setPortalSection(PORTAL_SECTION.SHARING);
                       }}
                     >
                       Open Sharing
@@ -732,7 +732,7 @@ function CrewKeys() {
     </PagePanel>
   );
 }
-function CrewUsage() {
+function PortalUsage() {
   const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const keys = (state.snapshot?.keys ?? []) as HolderKey[];
@@ -741,10 +741,10 @@ function CrewUsage() {
   const inFlight = remote.status?.inFlight ?? null;
   return (
     <PagePanel>
-      <div className="preview-crew-page">
-        <section className="ui-section" aria-labelledby="preview-crew-usage-title">
+      <div className="preview-portal-page">
+        <section className="ui-section" aria-labelledby="preview-portal-usage-title">
           <div className="ui-section-title">
-            <h2 id="preview-crew-usage-title">Usage</h2>
+            <h2 id="preview-portal-usage-title">Usage</h2>
           </div>
           <p className="ui-help-text">
             Aggregate counts only, each labeled with its scope and measurement
@@ -781,10 +781,10 @@ function CrewUsage() {
               />
             </Facts>
           )}
-          <h3 className="preview-crew-group-title">Per key · since each key was created</h3>
+          <h3 className="preview-portal-group-title">Per key · since each key was created</h3>
           <ScrollTable
             regionLabel="Usage per key"
-            resetKey="crew-usage"
+            resetKey="portal-usage"
             caption="Aggregate request counts per key"
             headings={['Key', 'Requests', 'Last use']}
           >
@@ -815,9 +815,9 @@ function CrewUsage() {
     </PagePanel>
   );
 }
-export function Crew() {
-  const section = useCrewSection();
-  if (section === CREW_SECTION.KEYS) return <CrewKeys />;
-  if (section === CREW_SECTION.USAGE) return <CrewUsage />;
-  return <CrewSharing />;
+export function Portal() {
+  const section = usePortalSection();
+  if (section === PORTAL_SECTION.KEYS) return <PortalKeys />;
+  if (section === PORTAL_SECTION.USAGE) return <PortalUsage />;
+  return <PortalSharing />;
 }

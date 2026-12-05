@@ -1,4 +1,4 @@
-// Shared tool connection list and editor; the local gateway flow is simulated.
+// Shared tool connection list and editor; the local portal flow is simulated.
 import {
   Cloud,
   Desktop,

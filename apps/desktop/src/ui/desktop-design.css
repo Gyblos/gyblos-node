@@ -3120,89 +3120,89 @@ html
   .preview-rail-icon {
   color: var(--ink);
 }
-html .app.desktop-frame[data-mode='crew'] {
+html .app.desktop-frame[data-mode='portal'] {
   --compact-navigation-width: 216px;
 }
-html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
+html .app.desktop-frame > .buyer-sidebar[data-mode='portal'] {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   width: auto;
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
+html .app.desktop-frame[data-mode='portal'].sidebar-collapsed {
   grid-template-columns: 0 0 minmax(0, 1fr);
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
+html .app.desktop-frame[data-mode='portal'].sidebar-collapsed > .buyer-sidebar {
   width: 0;
   min-width: 0;
   visibility: hidden;
 }
-html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
+html .app.desktop-frame .sidebar[data-mode='portal'] .preview-rail {
   align-items: stretch;
   gap: 3px;
   padding: var(--space-3);
 }
-.desktop-frame .crew-page {
+.desktop-frame .portal-page {
   display: grid;
   gap: 20px;
   min-width: 0;
 }
-.desktop-frame .crew-note {
+.desktop-frame .portal-note {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
 }
-.desktop-frame .crew-keys-inventory table {
+.desktop-frame .portal-keys-inventory table {
   table-layout: fixed;
   width: 100%;
 }
-.desktop-frame .crew-keys-inventory table :is(th, td):nth-child(1) {
+.desktop-frame .portal-keys-inventory table :is(th, td):nth-child(1) {
   width: 26%;
 }
-.desktop-frame .crew-keys-inventory table :is(th, td):nth-child(2) {
+.desktop-frame .portal-keys-inventory table :is(th, td):nth-child(2) {
   width: 14%;
 }
-.desktop-frame .crew-keys-inventory table :is(th, td):nth-child(3) {
+.desktop-frame .portal-keys-inventory table :is(th, td):nth-child(3) {
   width: 14%;
 }
-.desktop-frame .crew-keys-inventory table :is(th, td):nth-child(4) {
+.desktop-frame .portal-keys-inventory table :is(th, td):nth-child(4) {
   width: 24%;
 }
-.desktop-frame .crew-keys-inventory table :is(th, td):nth-child(5) {
+.desktop-frame .portal-keys-inventory table :is(th, td):nth-child(5) {
   width: 22%;
 }
-.desktop-frame .crew-key-name {
+.desktop-frame .portal-key-name {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.desktop-frame .crew-key-revoked {
+.desktop-frame .portal-key-revoked {
   opacity: 0.55;
 }
-.desktop-frame .crew-key-revoked strong {
+.desktop-frame .portal-key-revoked strong {
   font-weight: 500;
 }
-.desktop-frame .crew-key-used {
+.desktop-frame .portal-key-used {
   color: var(--muted);
 }
-.desktop-frame .crew-table-identity {
+.desktop-frame .portal-table-identity {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
-.desktop-frame .crew-empty {
+.desktop-frame .portal-empty {
   padding: 18px 0 8px;
   display: grid;
   gap: 12px;
   justify-items: start;
 }
-.desktop-frame .crew-group-title {
+.desktop-frame .portal-group-title {
   margin: 8px 0 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
-.desktop-frame .crew-onboarding ul {
+.desktop-frame .portal-onboarding ul {
   margin: 0;
   padding-inline-start: 20px;
   display: grid;

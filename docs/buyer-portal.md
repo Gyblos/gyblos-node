@@ -231,7 +231,7 @@ boundary checker in the same PR.
 
 **Decision (founder sign-off required).**
 
-- **Integration branch.** `gilbertsahumada/buyer-remote-gateway-api` is the
+- **Integration branch.** `gilbertsahumada/buyer-remote-portal-api` is the
   integration branch for the whole project. It exists on `origin`. No portal PR
   targets `develop`; every implementation PR targets the integration branch.
 - **Merges into the integration branch.** Merge commits only, never squash, and

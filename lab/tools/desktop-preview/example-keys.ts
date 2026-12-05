@@ -12,7 +12,7 @@ export function exampleKeys(kind: string | null) {
     digestPrefix: '0123456789ab',
   };
   if (kind === 'empty') return [];
-  if (kind === 'crew')
+  if (kind === 'portal')
     return [
       {
         ...sampleKey,
@@ -101,7 +101,7 @@ export function exampleKeys(kind: string | null) {
   ];
 }
 
-export const CREW_KEY_META: Record<
+export const PORTAL_KEY_META: Record<
   string,
   {
     holderType: string;
