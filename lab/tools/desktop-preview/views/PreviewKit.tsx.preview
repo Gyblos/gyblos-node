@@ -417,7 +417,7 @@ export const PREVIEW_COPY = {
   pinnedUnavailable: (seller: string, replacement: string, mode: SellerMode) => seller + ' is unavailable. Using ' + replacement + ' (' + mode + ') for now.',
   pinnedNoReplacement: (seller: string) => seller + ' is unavailable. Choose another seller to continue.',
 } as const;
-type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode };
+type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string };
 declare global {
   interface Window {
     previewSettings?: PreviewSettings;
@@ -431,6 +431,7 @@ function settingsState() {
     freeFallback: query.get('fallback') === 'on',
     showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
     sellerMode: 'Auto',
+    promoCode: query.get('promo') ?? '',
   };
   return window.previewSettings;
 }
