@@ -49,6 +49,7 @@ export async function createFreeSeller(
               ? FREE_ACCEPTANCE.limitedBuyerCap
               : FREE_ACCEPTANCE.perBuyerCap),
           maxOutputTokens: FREE_ACCEPTANCE.maxOutputTokens,
+          promoRequired: false,
         },
       },
       tokenizer: { input: () => 1, count: () => 1, chat: () => 1 },
