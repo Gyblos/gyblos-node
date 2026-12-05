@@ -21,6 +21,7 @@ export const BUYER_COMMANDS = {
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
   SELLERS: 'sellers',
+  CODE: 'code',
 } as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',

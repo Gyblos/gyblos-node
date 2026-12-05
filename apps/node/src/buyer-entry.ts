@@ -20,6 +20,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
        gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
+       gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off   (saves a signed promo code for discounted or free quotes)
 
 The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json].
 `;
@@ -51,6 +52,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-withdraw-paid')).withdrawCommand([...args]),
   [BUYER_COMMANDS.SELLERS]: async (args) =>
     (await import('./buyer-sellers-cli')).main([...args]),
+  [BUYER_COMMANDS.CODE]: async (args) =>
+    (await import('./buyer-code-cli')).main([...args]),
 };
 
 export async function run(

@@ -25,6 +25,7 @@ import {
 import {
   DATA_RETENTION,
   P2P_ROLES,
+  PROMO_CODE,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
@@ -40,6 +41,7 @@ import {
   controlText,
 } from '@gyblos/protocol/control-validation';
 import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
+import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 import { parsePublicV2 } from '@gyblos/protocol/public-v2';
 
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
@@ -100,6 +102,7 @@ export interface BuyerSelectionConfig {
   previousSeller?: string;
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
+  promoCode?: string;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [
@@ -220,6 +223,7 @@ export function parseBuyerSelectionConfig(
         'routing',
         'models',
         'failover',
+        'promoCode',
       ],
     );
     const request = parseRequest(row.request);
@@ -263,6 +267,9 @@ export function parseBuyerSelectionConfig(
       ...(row.failover === undefined
         ? {}
         : { failover: parseFailover(row.failover) }),
+      ...(row.promoCode === undefined
+        ? {}
+        : { promoCode: parsePromoCodeField(row.promoCode) }),
       ...(row.quoteWindowMs === undefined
         ? {}
         : {
@@ -283,6 +290,15 @@ function parseFailover(value: unknown): BuyerFailover {
   for (const option of Object.values(BUYER_FAILOVER))
     if (value === option) return option;
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+}
+function parsePromoCodeField(value: unknown): string {
+  try {
+    const text = controlText(value, PROMO_CODE.maxTokenCharacters);
+    parsePromoCodeToken(text);
+    return text;
+  } catch {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  }
 }
 
 function validRequest(request: SellerRequest) {

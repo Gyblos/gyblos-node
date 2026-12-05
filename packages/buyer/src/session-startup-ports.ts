@@ -105,7 +105,7 @@ export function sessionSelection(
       const chosen = prepareChosenSeller(prepared, choice);
       return selectWinner(
         chosen.prepared,
-        { endpoint, buyer, relayOnly },
+        { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
         excluded,
         current,
         options.desktopChosenPrices
