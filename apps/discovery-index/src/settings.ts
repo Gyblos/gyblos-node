@@ -1,4 +1,6 @@
 // Resolved app settings: options with their defaults, plus the per-instance throttles and caches.
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+
 import { recordCounter, type RecordCounter, type ResponseCache } from './cache';
 import { DISCOVERY_INDEX_LIMITS } from './constants';
 import type { GithubClaimStore } from './github-claim-store';
@@ -42,6 +44,7 @@ export interface DiscoveryIndexOptions {
   development?: boolean;
   maxNodes?: number;
   maxResponseBytes?: number;
+  network?: SolanaNetwork;
   pruneIntervalMs?: number;
 }
 
@@ -76,6 +79,7 @@ export interface IndexSettings {
   markSeen: (nodeId: string, now: number) => Promise<void>;
   maxNodes: number;
   maxResponseBytes: number;
+  network: SolanaNetwork;
 }
 
 export function settingsOf(options: DiscoveryIndexOptions): IndexSettings {
@@ -104,5 +108,6 @@ export function settingsOf(options: DiscoveryIndexOptions): IndexSettings {
     maxNodes,
     maxResponseBytes:
       options.maxResponseBytes ?? DISCOVERY_INDEX_LIMITS.maxResponseBytes,
+    network: options.network ?? SOLANA_NETWORKS.DEVNET,
   };
 }

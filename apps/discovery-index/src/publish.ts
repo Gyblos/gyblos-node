@@ -1,6 +1,10 @@
 // Owns acceptance of one published record: decode, allowlist or registration, verify, replay and rate checks,
 // then an atomic put.
 // It stores only signed public data and never sees or keeps the client address.
+import {
+  SOLANA_NETWORK_CAIP2,
+  type SolanaNetwork,
+} from '@gyblos/config/network';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type {
   PublicModelV2,
@@ -31,8 +35,17 @@ export interface PublishContext {
   maxPublications: number;
   // Throttled pruning, run only before admitting a new NodeId.
   prune: (now: number) => Promise<void>;
+  network: SolanaNetwork;
   // Records an accepted presence for public uptime.
   markSeen: (nodeId: string, now: number) => Promise<void>;
+}
+
+function checkCatalogNetwork(record: PublicRecordV2, network: SolanaNetwork) {
+  if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return;
+  const expected = SOLANA_NETWORK_CAIP2[network];
+  if (record.models.every((model) => model.pricing.network === expected))
+    return;
+  indexFail(INDEX_ERRORS.CATALOG_NETWORK_MISMATCH);
 }
 
 const offerKey = (model: PublicModelV2) =>
@@ -108,6 +121,7 @@ export async function acceptRecord(
   if (!(await mayPublish(context, envelope)))
     indexFail(INDEX_ERRORS.PUBLISH_NOT_ALLOWED);
   const { record, signature } = await verifySelfSigned(envelope, now);
+  checkCatalogNetwork(record, context.network);
   // Reject known stale records cheaply. Storage checks freshness and consumes the NodeId
   // allowance atomically, so concurrent copies cannot spend it twice.
   const state = await storage.state(record.nodeId);
