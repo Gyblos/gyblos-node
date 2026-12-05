@@ -157,3 +157,30 @@ void test('diagnostic editor schema and runtime validator accept the same indepe
     }
   }
 });
+
+void test('free.promo_required is a boolean in schema and validator and reaches the parsed offer', () => {
+  const freeOffer = (flag: string) =>
+    BASE +
+    '[[offers]]\nmodel = "qwen3:0.6b"\nreasoning = ["off"]\n' +
+    'engine = { kind = "ollama", url = "http://127.0.0.1:11434" }\n' +
+    `free = { daily_token_cap = 200000, per_buyer_cap = 5000${flag} }\n`;
+  for (const value of ['true', 'false', '"yes"', '1']) {
+    const toml = freeOffer(`, promo_required = ${value}`);
+    assert.equal(validate(parse(toml)), parseNodeConfig(toml).ok, value);
+  }
+  const parsed = parseNodeConfig(freeOffer(', promo_required = true'));
+  assert.equal(parsed.ok, true);
+  assert.equal(
+    parsed.ok && parsed.config.offers[0]?.pricing.kind === 'free'
+      ? parsed.config.offers[0].pricing.promoRequired
+      : undefined,
+    true,
+  );
+  const defaulted = parseNodeConfig(freeOffer(''));
+  assert.equal(
+    defaulted.ok && defaulted.config.offers[0]?.pricing.kind === 'free'
+      ? defaulted.config.offers[0].pricing.promoRequired
+      : undefined,
+    false,
+  );
+});
