@@ -114,7 +114,10 @@ export async function checkWalletBalance(
   signal: AbortSignal,
 ) {
   if (!backend.availableBalance) return;
-  const balance = await bounded(backend.availableBalance(terms, signal), signal);
+  const balance = await bounded(
+    backend.availableBalance(terms, signal),
+    signal,
+  );
   if (balance !== null && BigInt(balance) < BigInt(terms.depositAtomic))
     throw new InsufficientWalletBalanceError({
       required_atomic: terms.depositAtomic,

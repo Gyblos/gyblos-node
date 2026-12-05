@@ -138,12 +138,12 @@ returns Auto to free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
-| Code                      | HTTP                                                        | Meaning                                                               |
-| ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
-| `INSUFFICIENT_WALLET_BALANCE` | 402                                                     | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
-| `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
-| `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
+| Code                          | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
+| `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
+| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
+| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop

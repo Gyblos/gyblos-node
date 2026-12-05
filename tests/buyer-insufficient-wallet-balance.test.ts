@@ -5,12 +5,12 @@ import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
-import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
-import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   InsufficientWalletBalanceError,
   type WalletBalanceShortfall,
 } from '@gyblos/node/buyer-paid-error';
+import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import type {
   BatchBuyerBackend,
   BatchBuyerPool,
