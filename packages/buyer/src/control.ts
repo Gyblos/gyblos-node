@@ -26,6 +26,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 import {
   catalogDigestV2,
   validatePublicV2Time,
@@ -46,6 +47,17 @@ export interface ControlSellerTrust {
   relayAllowed: (origin: string) => boolean;
   now?: () => number;
   promoCode?: string;
+}
+export function scopedPromoCode(
+  code: string | undefined,
+  owner: string,
+): string | undefined {
+  if (code === undefined) return undefined;
+  try {
+    return parsePromoCodeToken(code).payload.owner === owner ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
@@ -150,20 +162,44 @@ class BuyerControlClient {
   ) {
     if (!this.catalog) await this.getCatalog(signal);
     const current = this.catalog!;
-    const query = parseControlQuery({
-      version: CONTROL_VERSION,
-      requestId: requestId(),
-      method: CONTROL_METHODS.OFFER,
-      params: {
-        ...params,
-        buyerNodeId: this.transport.localNodeId,
-        catalogDigest: await catalogDigestV2(current.record),
-        ...(this.trust.promoCode === undefined
-          ? {}
-          : { promoCode: this.trust.promoCode }),
-      },
-    });
-    const result = await this.exchange(query, signal);
+    const scoped = scopedPromoCode(this.trust.promoCode, this.trust.owner);
+    const build = async (promoCode?: string) =>
+      parseControlQuery({
+        version: CONTROL_VERSION,
+        requestId: requestId(),
+        method: CONTROL_METHODS.OFFER,
+        params: {
+          ...params,
+          buyerNodeId: this.transport.localNodeId,
+          catalogDigest: await catalogDigestV2(current.record),
+          ...(promoCode === undefined ? {} : { promoCode }),
+        },
+      });
+    const query = await build(scoped);
+    try {
+      return await this.accept(
+        await this.exchange(query, signal),
+        query,
+        current,
+      );
+    } catch (error) {
+      if (
+        scoped !== undefined &&
+        !signal?.aborted &&
+        error instanceof SellerRefusal &&
+        error.code === CONTROL_CODES.INVALID
+      ) {
+        const plain = await build();
+        return this.accept(await this.exchange(plain, signal), plain, current);
+      }
+      throw error;
+    }
+  }
+  private async accept(
+    result: Awaited<ReturnType<BuyerControlClient['exchange']>>,
+    query: ControlQuery,
+    current: SignedPublicV2,
+  ) {
     if (result.method !== CONTROL_METHODS.OFFER) return controlFail();
     const offer = await acceptControlQuote(result.offer, query, {
       ...this.trust,

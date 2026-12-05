@@ -6,6 +6,7 @@ import type { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import {
   CONTROL_RECORD_VERSION,
   DATA_RETENTION,
+  OFFER_PRICING_KINDS,
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
   V2_PRICING,
@@ -93,6 +94,15 @@ export async function prepareSellerControl(
   options: SellerControlStartupOptions,
 ) {
   const { offers } = options;
+  const promoGated = offers
+    .listed()
+    .some(
+      (offer) =>
+        offer.offer.kind === OFFER_PRICING_KINDS.FREE &&
+        offer.offer.caps.promoRequired === true,
+    );
+  if (promoGated && !options.promoLedger)
+    throw new Error('A promo-required free offer needs a redemption ledger.');
   const now = options.now ?? Date.now;
   const records = await createSellerRecords({
     template: catalogTemplate(options),

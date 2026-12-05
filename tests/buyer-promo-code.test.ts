@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { createSignableMessage, generateKeyPairSigner } from '@solana/kit';
 
+import { scopedPromoCode } from '@gyblos/buyer/control';
 import {
   inspectPromoCode,
   PromoSettingsError,
@@ -147,4 +148,30 @@ void test('the seller redemption file binds one buyer per nonce across reloads',
   assert.equal(reloaded.bound(nonce), buyerA);
   assert.equal(reloaded.redeem(nonce, 'b'.repeat(64)), false);
   assert.equal(reloaded.redeem(nonce, buyerA), true);
+});
+
+void test('the buyer scopes a saved code to sellers of its signing owner', async () => {
+  const { key, signer } = await signerFor();
+  const other = await signerFor();
+  const code = await makeCode(signer, key.address);
+  assert.equal(scopedPromoCode(code, key.address), code);
+  assert.equal(scopedPromoCode(code, other.key.address), undefined);
+  assert.equal(scopedPromoCode('garbage', key.address), undefined);
+});
+
+void test('a corrupt redemption file fails closed instead of loading empty', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'promo-corrupt-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: join(directory, 'home') };
+  const dir = rolePathIn(environment, P2P_ROLES.SELLER, '');
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await writeFile(
+    rolePathIn(
+      environment,
+      P2P_ROLES.SELLER,
+      ROLE_FILES.sellerPromoRedemptions,
+    ),
+    '{not json',
+  );
+  await assert.rejects(loadPromoRedemptions(environment));
 });

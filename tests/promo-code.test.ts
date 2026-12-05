@@ -206,3 +206,44 @@ void test('the redemption ledger binds one buyer per nonce, repeatably', () => {
   assert.equal(restored.redeem(payload.nonce, buyerB), false);
   assert.equal(restored.redeem('cd'.repeat(16), buyerB), true);
 });
+
+void test('a token whose payload is not JSON is INVALID, never a raw SyntaxError', async () => {
+  const notJson = Buffer.from('{not json').toString('base64');
+  const sig = Buffer.alloc(64, 1).toString('base64');
+  const token = `${PROMO_CODE.prefix}.${notJson}.${sig}`;
+  assert.throws(() => parsePromoCodeToken(token), {
+    name: 'PromoCodeError',
+    code: PROMO_CODE_CODES.INVALID,
+  });
+  await assert.rejects(verifyPromoCode(token, OWNER, NOW), {
+    name: 'PromoCodeError',
+    code: PROMO_CODE_CODES.INVALID,
+  });
+});
+
+void test('a partial discount never rounds a positive price down to zero', () => {
+  const prices = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
+  assert.deepEqual(discountPricesV2(prices, 9999), {
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '1',
+  });
+  assert.deepEqual(discountPricesV2(prices, 10000), {
+    inputAtomicPerMtok: '0',
+    outputAtomicPerMtok: '0',
+  });
+});
+
+void test('a poisoned ledger refuses new redemptions and restore fires no callback', () => {
+  const ledger = PromoRedemptionLedger.restore({
+    ['ab'.repeat(16)]: 'a'.repeat(64),
+  });
+  let calls = 0;
+  ledger.setOnRedeem(() => {
+    calls++;
+  });
+  assert.equal(calls, 0);
+  assert.equal(ledger.bound('ab'.repeat(16)), 'a'.repeat(64));
+  ledger.poison();
+  assert.equal(ledger.redeem('cd'.repeat(16), 'b'.repeat(64)), false);
+  assert.equal(ledger.redeem('ab'.repeat(16), 'a'.repeat(64)), true);
+});

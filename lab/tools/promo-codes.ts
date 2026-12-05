@@ -2,13 +2,14 @@ import { randomBytes } from 'node:crypto';
 
 import { createSignableMessage } from '@solana/kit';
 
+import { homeLayout } from '@gyblos/config';
 import { roleSigner } from '@gyblos/node/roles';
 import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 import { signPromoCode } from '@gyblos/protocol/promo-code';
 import type { Signer } from '@gyblos/protocol/signing';
 
 const USAGE =
-  'Usage: GYBLOS_HOME=<seller home> node --import tsx lab/tools/promo-codes.ts <count> <discountBps> <daysValid>\nMints <count> single-use promo codes signed with the seller home owner key; 10000 bps = 100% free.';
+  'Usage: GYBLOS_HOME=<seller home> node --import tsx lab/tools/promo-codes.ts <count> <discountBps> <daysValid>\nMints <count> single-use promo codes signed with the seller home owner key; 10000 bps = 100% free.\nGYBLOS_HOME must be an explicit non-default home; the default product home is refused.';
 const ARG_COUNT = 3;
 const MAX_COUNT = 1000;
 const MAX_DAYS = 3650;
@@ -34,6 +35,12 @@ async function main(args: string[]) {
     days < 1 ||
     days > MAX_DAYS
   ) {
+    console.error(USAGE);
+    process.exitCode = 1;
+    return;
+  }
+  const home = process.env.GYBLOS_HOME;
+  if (!home || homeLayout({}).root === homeLayout(process.env).root) {
     console.error(USAGE);
     process.exitCode = 1;
     return;

@@ -159,3 +159,38 @@ void test('the redemption ledger binds one buyer node id per code', async () => 
     { code: CONTROL_CODES.POLICY },
   );
 });
+
+void test('a malformed promo payload is a policy refusal, not an internal error', async () => {
+  const fixture = await controlFixture(true);
+  fixture.context.models[0]!.promoRequired = true;
+  fixture.context.promoLedger = new PromoRedemptionLedger();
+  fixture.setNow(NOW);
+  const notJson = Buffer.from('{not json').toString('base64');
+  const sig = Buffer.alloc(64, 1).toString('base64');
+  const request = withCode(fixture, `${PROMO_CODE.prefix}.${notJson}.${sig}`);
+  await assert.rejects(
+    createControlQuote(request, fixture.context, fixture.ownerSigner),
+    { code: CONTROL_CODES.POLICY },
+  );
+});
+
+void test('a code is redeemed only after the quote passes policy, not before', async () => {
+  const fixture = await controlFixture();
+  fixture.setNow(NOW);
+  const ledger = new PromoRedemptionLedger();
+  fixture.context.promoLedger = ledger;
+  const code = await codeFor(fixture, 5000);
+  const tooTight: OfferQuery = {
+    ...withCode(fixture, code),
+    params: {
+      ...fixture.request.params,
+      promoCode: code,
+      priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+    },
+  };
+  await assert.rejects(
+    createControlQuote(tooTight, fixture.context, fixture.ownerSigner),
+    { code: CONTROL_CODES.POLICY },
+  );
+  assert.equal(ledger.bound('cd'.repeat(PROMO_CODE.nonceBytes)), undefined);
+});

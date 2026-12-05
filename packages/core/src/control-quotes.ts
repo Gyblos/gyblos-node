@@ -44,6 +44,7 @@ import type { Signer } from '@gyblos/protocol/signing';
 import {
   discountPricesV2,
   promoDiscountBps,
+  redeemPromoCode,
   tokenPricesOf,
   verifyPromoDiscount,
   type PromoRedemptionLedger,
@@ -184,7 +185,8 @@ async function buildQuote(
   const free =
     BigInt(listed.pricing.inputAtomicPerMtok) === 0n &&
     BigInt(listed.pricing.outputAtomicPerMtok) === 0n;
-  const discountBps = await promoDiscountBps(query, context, now);
+  const promo = await promoDiscountBps(query, context, now);
+  const discountBps = promo?.discountBps;
   const listedPrices = tokenPricesOf(listed);
   const prices =
     discountBps === undefined
@@ -194,6 +196,8 @@ async function buildQuote(
     return controlFail(CONTROL_CODES.POLICY);
   const maxAtomic = free ? '0' : query.params.maxAtomic;
   checkPricing(query, listed, prices, maxAtomic);
+  if (promo)
+    redeemPromoCode(promo, query.params.buyerNodeId, context.promoLedger);
   // Paid payout may be the owner but must differ from transaction signing keys.
   if (!free && [context.feePayer, context.authorizer].includes(context.payTo))
     return controlFail(CONTROL_CODES.POLICY);

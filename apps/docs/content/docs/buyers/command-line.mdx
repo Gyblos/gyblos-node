@@ -102,15 +102,14 @@ curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ## Use a promo code [#promo-code]
 
 ```sh
-gyblos buyer code <promo code>
+gyblos buyer code <promo-code>
 ```
 
-Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes every quote
-request carry it, so offers from sellers run under the owner that signed the code apply its discount — from a
-percentage off the listed prices down to 100% free, which the free buyer serves. The code works until its own
-expiry, and binds to the first buyer node that redeems it. It is stored privately in your buyer home and never
-printed back. Remove it with `gyblos buyer code off`. In the desktop app, paste the code in the buyer
-settings; the app shows the discount and expiry the code itself carries.
+Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
+requests to sellers run under the owner that signed the code carry it, so those offers apply its discount —
+from a percentage off the listed prices down to 100% free, which the free buyer serves. The code works until
+its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it.
+It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
 
 ## Keep one paid channel [#existing-channel]
 

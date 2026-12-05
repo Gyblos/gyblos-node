@@ -7,7 +7,10 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-const MAX_REDEMPTION_BYTES = 65536;
+import { NODE_ERROR_CODES } from './constants';
+import { NodeError } from './errors';
+
+const MAX_REDEMPTION_BYTES = 262144;
 
 async function persist(
   environment: HomeEnvironment,
@@ -29,7 +32,7 @@ async function persist(
     await lock.verify();
     await writePrivateFile(
       path,
-      `${JSON.stringify(ledger.snapshot(), null, 2)}\n`,
+      `${JSON.stringify(ledger.snapshot())}\n`,
       MAX_REDEMPTION_BYTES,
     );
   } finally {
@@ -45,20 +48,27 @@ export async function loadPromoRedemptions(
     P2P_ROLES.SELLER,
     ROLE_FILES.sellerPromoRedemptions,
   );
-  const data = await readPrivateFile(path, MAX_REDEMPTION_BYTES).catch(
-    () => undefined,
-  );
+  let data: string | undefined;
+  try {
+    data = await readPrivateFile(path, MAX_REDEMPTION_BYTES);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') data = undefined;
+    else throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
+  }
   let rows: unknown;
   if (data !== undefined) {
     try {
       rows = JSON.parse(data);
     } catch {
-      rows = undefined;
+      throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
     }
+    if (rows === null || typeof rows !== 'object' || Array.isArray(rows))
+      throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
   }
-  let ledger: PromoRedemptionLedger;
-  ledger = PromoRedemptionLedger.restore(rows, () => {
-    void persist(environment, ledger).catch(() => undefined);
+  const ledger = PromoRedemptionLedger.restore(rows);
+  ledger.setOnRedeem(() => {
+    void persist(environment, ledger).catch(() => ledger.poison());
   });
+  if (rows !== undefined) await persist(environment, ledger);
   return ledger;
 }

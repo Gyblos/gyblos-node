@@ -17,13 +17,16 @@ export function discountPricesV2(
 ): TokenPricesV2 {
   const scale = BigInt(PROMO_CODE.maxDiscountBps - discountBps);
   const base = BigInt(PROMO_CODE.maxDiscountBps);
+  const floor = (value: string) => (BigInt(value) * scale) / base;
+  if (discountBps >= PROMO_CODE.maxDiscountBps)
+    return { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+  const atLeastOne = (value: string) => {
+    const discounted = floor(value);
+    return discounted === 0n && BigInt(value) > 0n ? 1n : discounted;
+  };
   return {
-    inputAtomicPerMtok: String(
-      (BigInt(prices.inputAtomicPerMtok) * scale) / base,
-    ),
-    outputAtomicPerMtok: String(
-      (BigInt(prices.outputAtomicPerMtok) * scale) / base,
-    ),
+    inputAtomicPerMtok: String(atLeastOne(prices.inputAtomicPerMtok)),
+    outputAtomicPerMtok: String(atLeastOne(prices.outputAtomicPerMtok)),
   };
 }
 
@@ -36,19 +39,26 @@ export function tokenPricesOf(model: PublicModelV2): TokenPricesV2 {
 
 export class PromoRedemptionLedger {
   private readonly redeemed = new Map<string, string>();
-  constructor(
-    private readonly onRedeem?: (nonce: string, buyerNodeId: string) => void,
-  ) {}
+  private onRedeem: ((nonce: string, buyerNodeId: string) => void) | undefined;
+  private poisoned = false;
+  constructor(onRedeem?: (nonce: string, buyerNodeId: string) => void) {
+    this.onRedeem = onRedeem;
+  }
+  setOnRedeem(handler: (nonce: string, buyerNodeId: string) => void) {
+    this.onRedeem = handler;
+  }
+  poison() {
+    this.poisoned = true;
+  }
   redeem(nonce: string, buyerNodeId: string): boolean {
     const key = controlHex(nonce, PROMO_CODE.nonceBytes);
     const peer = controlHex(buyerNodeId);
     const held = this.redeemed.get(key);
-    if (held === undefined) {
-      this.redeemed.set(key, peer);
-      this.onRedeem?.(key, peer);
-      return true;
-    }
-    return held === peer;
+    if (held !== undefined) return held === peer;
+    if (this.poisoned) return false;
+    this.redeemed.set(key, peer);
+    this.onRedeem?.(key, peer);
+    return true;
   }
   bound(nonce: string): string | undefined {
     return this.redeemed.get(controlHex(nonce, PROMO_CODE.nonceBytes));
@@ -56,11 +66,8 @@ export class PromoRedemptionLedger {
   snapshot(): Record<string, string> {
     return Object.fromEntries(this.redeemed);
   }
-  static restore(
-    rows: unknown,
-    onRedeem?: (nonce: string, buyerNodeId: string) => void,
-  ): PromoRedemptionLedger {
-    const ledger = new PromoRedemptionLedger(onRedeem);
+  static restore(rows: unknown): PromoRedemptionLedger {
+    const ledger = new PromoRedemptionLedger();
     if (rows === null || typeof rows !== 'object' || Array.isArray(rows))
       return ledger;
     for (const [nonce, buyerNodeId] of Object.entries(rows)) {
@@ -90,16 +97,19 @@ export async function verifyPromoDiscount(
 
 export async function promoDiscountBps(
   query: Pick<OfferQuery, 'params'>,
-  context: { owner: string; promoLedger?: PromoRedemptionLedger },
+  context: { owner: string },
   now: number,
-): Promise<number | undefined> {
+): Promise<PromoCodePayload | undefined> {
   const promoCode = query.params.promoCode;
   if (promoCode === undefined) return undefined;
-  const payload = await verifyPromoDiscount(promoCode, context.owner, now);
-  if (
-    context.promoLedger &&
-    !context.promoLedger.redeem(payload.nonce, query.params.buyerNodeId)
-  )
-    return controlFail(CONTROL_CODES.POLICY);
-  return payload.discountBps;
+  return verifyPromoDiscount(promoCode, context.owner, now);
+}
+
+export function redeemPromoCode(
+  payload: PromoCodePayload,
+  buyerNodeId: string,
+  ledger?: PromoRedemptionLedger,
+): void {
+  if (ledger && !ledger.redeem(payload.nonce, buyerNodeId))
+    controlFail(CONTROL_CODES.POLICY);
 }
