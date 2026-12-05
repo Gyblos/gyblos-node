@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+
+import { harness } from './install-harness';
+import { REPOSITORY_ROOT } from './node-config-fixtures';
+
+export const NATIVE_VERSION = '0.1.0-beta.9';
+export const nativeName = (version: string = NATIVE_VERSION) =>
+  `gyblos-${version}-linux-x64`;
+export const NATIVE_TOKEN = 'relay-token-for-tests-0123456789abcdef';
+export const NATIVE_OWNER = '11111111111111111111111111111112';
+
+const FAKE_GYBLOS = `#!/bin/sh
+case "$*" in
+  doctor) printf 'doctor token=%s\\n' "\${GYBLOS_RELAY_TOKEN:+set}" >>"$FAKE_GYBLOS_LOG" ;;
+  'setup --role seller --mint '*)
+    printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG"
+    [ -z "\${GYBLOS_RPC_URL:-}" ] || printf 'setup rpc=%s\\n' "$GYBLOS_RPC_URL" >>"$FAKE_GYBLOS_LOG"
+    ;;
+  *) printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG" ;;
+esac
+case "$*" in
+  doctor)
+    printf 'Seller doctor (read-only)\\n  owner  ${NATIVE_OWNER}\\n'
+    exit "\${FAKE_DOCTOR_EXIT:-0}" ;;
+  'config validate --config '*) exit "\${FAKE_VALIDATE_EXIT:-0}" ;;
+esac
+exit 0
+`;
+const LOGGING = (name: string) => `#!/bin/sh
+printf '${name} %s\\n' "$*" >>"$FAKE_SYSTEM_LOG"
+`;
+const FAKE_UNAME = `#!/bin/sh
+case "$1" in
+  -s) printf '%s\\n' "\${FAKE_UNAME_S:-Linux}" ;;
+  -m) printf '%s\\n' "\${FAKE_UNAME_M:-x86_64}" ;;
+esac
+`;
+
+function executable(path: string, text: string) {
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+}
+
+export async function nativeHarness() {
+  const install = await harness({ curl: true, copy: true, cosign: true });
+  const bin = join(install.root, 'bin');
+  for (const name of ['ollama', 'systemctl', 'launchctl'])
+    executable(join(bin, name), LOGGING(name));
+  executable(join(bin, 'uname'), FAKE_UNAME);
+  const publish = (version: string) => {
+    const name = `gyblos-${version}-linux-x64`;
+    const stage = join(install.root, 'stage', version);
+    mkdirSync(join(stage, name, 'bin'), { recursive: true });
+    executable(join(stage, name, 'bin/gyblos'), FAKE_GYBLOS);
+    const archive = join(install.release, `${name}.tar.gz`);
+    spawnSync('tar', ['-czf', archive, '-C', stage, name]);
+    writeFileSync(`${archive}.sigstore.json`, '{}');
+    const sha = createHash('sha256')
+      .update(readFileSync(archive))
+      .digest('hex');
+    const pinned = spawnSync(
+      'sh',
+      [
+        'scripts/pin-installer.sh',
+        `ghcr.io/gyblos/seller:${version}@sha256:${'a'.repeat(64)}`,
+        install.script,
+      ],
+      {
+        cwd: REPOSITORY_ROOT,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          NATIVE_PINS: `darwin-arm64=${'b'.repeat(64)} linux-x64=${sha} linux-arm64=${'c'.repeat(64)}`,
+        },
+      },
+    );
+    assert.equal(pinned.status, 0, pinned.stderr);
+    return archive;
+  };
+  const archive = publish(NATIVE_VERSION);
+  const home = join(install.root, '.gyblos');
+  const gyblosLog = join(install.root, 'gyblos.log');
+  const systemLog = join(install.root, 'system.log');
+  const read = (path: string) =>
+    existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n') : [];
+  const run = (env: Record<string, string> = {}, args: string[] = []) =>
+    install.run(
+      {
+        FAKE_DOCKER_INFO_EXIT: '1',
+        GYBLOS_RELAY_TOKEN: NATIVE_TOKEN,
+        GYBLOS_GUIDED: '0',
+        FAKE_GYBLOS_LOG: gyblosLog,
+        FAKE_SYSTEM_LOG: systemLog,
+        ...env,
+      },
+      args,
+    );
+  return {
+    ...install,
+    archive,
+    publish,
+    home,
+    run,
+    gyblos: () => read(gyblosLog),
+    system: () => read(systemLog),
+  };
+}

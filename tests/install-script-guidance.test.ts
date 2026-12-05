@@ -171,7 +171,7 @@ void test('publish restores config.toml when the change does not validate, and r
       assert.equal(usage.status, 1, args.join(' '));
       assert.match(
         usage.stderr,
-        /Usage: sh install\.sh \[publish\|unpublish\|update\]/,
+        /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/,
         args.join(' '),
       );
     }
