@@ -11,7 +11,7 @@ import { Button, Note } from './UI';
 import { PasswordField } from './WalletBackup';
 import { useDesktopWalletActions } from './WalletState';
 
-const restoreCopy = {
+export const restoreCopy = {
   [WALLET_SETTINGS_RESULT.RESTORED]:
     'Wallet added. Choose Use wallet to switch to it.',
   [WALLET_SETTINGS_RESULT.EXISTS]: 'This wallet is already on this device.',

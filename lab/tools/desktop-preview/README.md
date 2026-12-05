@@ -33,13 +33,12 @@ reloads; other example changes last only until the page reloads. A copied API
 key is deliberately invalid. Connection examples can be copied from the setup
 guide on the Connections screen.
 
-Add `onboarding=new` to review the proposed first-run wallet onboarding, which
-blocks the app until a wallet exists and its backup is saved and verified.
-`onboarding=locked`, `existing` (a wallet without a verified backup), `saved`,
-`verified`, `restore` and `unavailable` open the other states; `verify=fail`
-makes the first verify attempt fail, and `restore=verify` asks for a verify
-after a restore. **Skip for now** opens a confirmation (`skip=open` opens it
-directly). **Open Gyblos** continues to the normal app.
+The desktop app opens on the first-run wallet onboarding until the wallet backup
+is verified or explicitly skipped. The preview skips it unless `onboarding` is
+set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
+no verified backup, and `unavailable` without secure storage. `verify=fail`
+makes the first verify attempt fail. Saving, verifying and restoring are
+synthetic; no file dialog opens.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
