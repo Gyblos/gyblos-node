@@ -363,35 +363,59 @@ owner-only directory.
 
 ```sh
 umask 077
-pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --temperature 0 > q4.json
-pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --tag qwen3:0.6b-q8_0 --temperature 0 > q8.json
-pnpm --silent model-verifier calibrate-probes --model qwen3-1.7b --temperature 0 > sibling.json
-pnpm --silent model-verifier screen --seller seller.json --model qwen3-0.6b --profile q4.json --profile q8.json --profile sibling.json
+cat > references.json <<'EOF'
+[
+  {"modelId":"qwen3-0.6b","temperature":0},
+  {"modelId":"qwen3-0.6b","tag":"qwen3:0.6b-q8_0","temperature":0},
+  {"modelId":"qwen3-1.7b","temperature":0}
+]
+EOF
+pnpm --silent model-verifier calibrate-probes --model qwen3-0.6b --references references.json > panel.json
+pnpm --silent model-verifier screen --seller seller.json --model qwen3-0.6b --panel panel.json
 ```
 
+Enrollment first requests five rounds of twelve questions on every listed
+reference. It freezes the menu for the claimed identity using only those rounds.
+Each deployment then provides 64 new rounds of the selected questions. Two
+questions cost 188 generation requests per deployment (60 + 128), three cost
+252, and four cost 316. With fewer than two useful questions collection stops at
+60 and the panel yields an inconclusive screen. These counts exclude tag
+inventory reads. Enrollment checks the reference digest across both phases. The
+private panel records the model IDs, tags, digests, quantizations, reasoning
+modes, temperatures, pool digest, menu and normalized categories. Calibration
+columns follow the saved menu order. Screening checks the menu against the fit
+rows and the claimed model before contacting a seller.
+
 On Windows use UTF-8 output in a folder restricted to your account, SYSTEM and
-Administrators. The reader checks the ACL of the profile and its parent. On
-POSIX it checks the owner-only file and directory modes. Calibration contacts
-the same loopback Ollama origin as the signed verifier and accepts the same
-explicit remote-reference option. Each reusable profile requires 828 generation
-requests and two tag inventory reads. Each contains the pool digest, model ID,
-reference tag and digest, quantization, requested reasoning mode, temperature
-and normalized answer categories. Keep it private. Recollect profiles after
-changing the weights, runtime or serving configuration. Add a second temperature
-or a `--thinking` profile of a genuine deployment to measure sensitivity.
-Reasoning calibration allows 512 generated tokens to reach a visible answer. The
-collector discards reasoning text and checks that the endpoint honored the
-requested mode.
+Administrators. The reader checks the ACL of the panel and its parent. On POSIX
+it checks the owner-only file and directory modes. Each reference can specify an
+`ollama` origin and a `thinking` boolean. Remote origins require
+`--allow-remote-ollama`. Re-enroll after changing the weights, runtime,
+deployment panel or serving settings.
+
+For a reusable reference that will be combined with different sibling panels,
+`calibrate-probes --model MODEL --temperature T` collects a dense profile in 828
+generation requests. Pass these files to `screen` with repeated `--profile`
+arguments. Existing dense profiles use the same selection rule. Reasoning
+calibration allows 512 generated tokens to reach a visible answer. The collector
+discards reasoning text and checks that the endpoint honored the requested mode.
 
 ### How to interpret the signal
 
 The first five rounds estimate one categorical distribution per question and
-deployment. Among twelve published ModelUN questions, the screen selects between
-two and four with the largest positive margins. Each margin is the smallest
-Jensen–Shannon divergence between a target and sibling deployment minus the
-largest divergence between genuine target deployments. Missing selection samples
-disqualify a question. Ties use the published pool order. Changing the claimed
-model or the sibling panel can change which questions qualify.
+deployment. The verifier keeps the highest-margin fully observed questions when
+at least two qualify. Otherwise it considers questions with at least two valid
+fit answers per deployment. Their categorical frequencies are conditional on
+producing a valid response. Among twelve published ModelUN questions, each
+positive margin measures the smallest Jensen–Shannon divergence between a target
+and sibling deployment minus the largest divergence between genuine target
+deployments. In the fallback, for each candidate menu of two to four questions,
+the verifier multiplies the sum of its margins by the smallest fraction of
+jointly complete fit rounds across deployments. This rewards usable menus even
+when individual questions occasionally go unanswered. The verifier chooses the
+highest positive score, breaking ties by fewer questions, then by descending
+margin and published order. Changing the claimed model or the sibling panel can
+change which questions qualify.
 
 Up to 64 other rounds per deployment calibrate the product of the observed
 answer counts plus one per selected question. The integer product preserves ties

@@ -67,10 +67,13 @@ export function category(answer: string): string | null {
     : null;
 }
 
-function isRound(value: unknown): value is (string | null)[] {
+export function isRound(
+  value: unknown,
+  width: number,
+): value is (string | null)[] {
   return (
     Array.isArray(value) &&
-    value.length === PUBLISHED_PROBES.length &&
+    value.length === width &&
     value.every(
       (answer: unknown) =>
         answer === null ||
@@ -79,7 +82,7 @@ function isRound(value: unknown): value is (string | null)[] {
   );
 }
 
-function validTemperature(value: unknown): value is number {
+export function validTemperature(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isFinite(value) &&
@@ -99,6 +102,16 @@ function checkTag(modelId: string, tag: string, quantization: string) {
 }
 
 export function parseProbeProfile(value: unknown): ProbeProfile {
+  return parseReferenceRounds(
+    value,
+    PROBE_SCREEN.fitRounds + PROBE_SCREEN.minimumCalibration,
+  );
+}
+
+export function parseReferenceRounds(
+  value: unknown,
+  minimum: number,
+): ProbeProfile {
   if (
     !isJsonFields(value) ||
     value.poolDigest !== probePoolDigest() ||
@@ -112,10 +125,11 @@ export function parseProbeProfile(value: unknown): ProbeProfile {
     typeof value.thinking !== 'boolean' ||
     !validTemperature(value.temperature) ||
     !Array.isArray(value.rounds) ||
-    value.rounds.length <
-      PROBE_SCREEN.fitRounds + PROBE_SCREEN.minimumCalibration ||
+    value.rounds.length < minimum ||
     value.rounds.length > totalRounds ||
-    !value.rounds.every(isRound)
+    !value.rounds.every((row: unknown): row is (string | null)[] =>
+      isRound(row, PUBLISHED_PROBES.length),
+    )
   )
     throw invalid();
   if (catalogModelId(value.modelId) !== value.modelId) throw invalid();
@@ -174,13 +188,13 @@ function chatAnswer(reply: Record<string, unknown>, thinking: boolean) {
   return message.content;
 }
 
-export async function collectProbeProfile(
+export async function openProbeReference(
   base: string,
   model: string,
   override: string | undefined,
   thinking: boolean,
   temperature: number,
-): Promise<ProbeProfile> {
+) {
   const modelId = catalogModelId(model);
   const tag = override ?? referenceTag(modelId);
   if (!tagLabel.test(tag) || !validTemperature(temperature))
@@ -193,57 +207,84 @@ export async function collectProbeProfile(
     deterministic ? ROUTES.ollamaGenerate : ROUTES.ollamaChat,
     base,
   );
-  const rounds: ProbeProfile['rounds'] = [];
-  for (let i = 0; i < totalRounds; i++) {
-    const row: (string | null)[] = [];
-    for (const content of PUBLISHED_PROBES) {
-      const body = deterministic
-        ? {
-            model: tag,
-            prompt: renderChat(content),
-            raw: true,
-            stream: false,
-            options: {
-              temperature,
-              seed: GENERATION.seed,
-              num_ctx: FREE_CONTEXT_TOKENS,
-              num_predict: PROBE_SCREEN.maxTokens,
-            },
-          }
-        : {
-            model: tag,
-            messages: [{ role: FREE_CHAT_ROLES.USER, content }],
-            stream: false,
-            think: thinking,
-            options: {
-              temperature,
-              num_predict: thinking
-                ? PROBE_SCREEN.thinkingTokens
-                : PROBE_SCREEN.maxTokens,
-            },
-          };
-      const reply = await callReference(fetch, url, body);
-      if (reply.model !== tag || reply.done !== true) throw unavailable();
-      const answer = deterministic
-        ? rawAnswer(reply)
-        : chatAnswer(reply, thinking);
-      row.push(
-        reply.done_reason === ENGINE_DONE_REASONS.STOP
-          ? category(answer)
-          : null,
-      );
+  async function sample(probes: readonly number[], count: number) {
+    const rounds: ProbeProfile['rounds'] = [];
+    for (let i = 0; i < count; i++) {
+      const row: (string | null)[] = [];
+      for (const index of probes) {
+        const content = PUBLISHED_PROBES[index]!;
+        const body = deterministic
+          ? {
+              model: tag,
+              prompt: renderChat(content),
+              raw: true,
+              stream: false,
+              options: {
+                temperature,
+                seed: GENERATION.seed,
+                num_ctx: FREE_CONTEXT_TOKENS,
+                num_predict: PROBE_SCREEN.maxTokens,
+              },
+            }
+          : {
+              model: tag,
+              messages: [{ role: FREE_CHAT_ROLES.USER, content }],
+              stream: false,
+              think: thinking,
+              options: {
+                temperature,
+                num_predict: thinking
+                  ? PROBE_SCREEN.thinkingTokens
+                  : PROBE_SCREEN.maxTokens,
+              },
+            };
+        const reply = await callReference(fetch, url, body);
+        if (reply.model !== tag || reply.done !== true) throw unavailable();
+        const answer = deterministic
+          ? rawAnswer(reply)
+          : chatAnswer(reply, thinking);
+        row.push(
+          reply.done_reason === ENGINE_DONE_REASONS.STOP
+            ? category(answer)
+            : null,
+        );
+      }
+      rounds.push(row);
     }
-    rounds.push(row);
+    return rounds;
   }
-  if ((await deployment(tags, tag)).digest !== reference.digest)
-    throw new ModelVerifierError(MODEL_VERIFIER_CODES.REFERENCE_CHANGED);
-  return {
+  async function verify() {
+    if ((await deployment(tags, tag)).digest !== reference.digest)
+      throw new ModelVerifierError(MODEL_VERIFIER_CODES.REFERENCE_CHANGED);
+  }
+  const metadata = {
     poolDigest: probePoolDigest(),
     modelId,
     tag,
     ...reference,
     thinking,
     temperature,
-    rounds,
   };
+  return { metadata, sample, verify };
+}
+
+export const poolIndices = PUBLISHED_PROBES.map((_, index) => index);
+
+export async function collectProbeProfile(
+  base: string,
+  model: string,
+  override: string | undefined,
+  thinking: boolean,
+  temperature: number,
+) {
+  const reference = await openProbeReference(
+    base,
+    model,
+    override,
+    thinking,
+    temperature,
+  );
+  const rounds = await reference.sample(poolIndices, totalRounds);
+  await reference.verify();
+  return { ...reference.metadata, rounds };
 }

@@ -158,3 +158,80 @@ void test('permuted categorical counts remain exact calibration ties at the revi
     siblingP: 1,
   });
 });
+
+void test('an occasional missing fit answer preserves usable conditional distributions', async () => {
+  const genuine = parseProbeProfile(profile(target, 'a', 'q4_k_m'));
+  const other = parseProbeProfile(profile(sibling, 'b', 'q4_k_m'));
+  for (const row of other.rounds) row.fill('cat', 2);
+  genuine.rounds[0]![0] = null;
+  const result = await screenProbes(
+    [genuine, other],
+    { selection, ask: async () => 'fox' },
+    () => 1,
+  );
+  assert.equal(result.signal, 'review');
+  assert.deepEqual(result.probes, [0, 1]);
+  for (const row of genuine.rounds.slice(0, 5)) row[1] = row[0] ? null : 'cat';
+  assert.equal(
+    (
+      await screenProbes(
+        [genuine, other],
+        { selection, ask: async () => 'fox' },
+        () => 1,
+      )
+    ).queries,
+    0,
+  );
+});
+
+void test('missingness alone cannot distinguish identical complete transcripts', async () => {
+  const panels = [
+    profile(target, 'a', 'q4_k_m'),
+    profile(sibling, 'b', 'q4_k_m'),
+  ].map(parseProbeProfile);
+  for (const panel of panels) {
+    for (const [i, row] of panel.rounds.entries()) {
+      row.fill('oak');
+      if (i < 4) {
+        row[i % 2] = null;
+        row[1 - (i % 2)] = panel.modelId === target ? 'cat' : 'fox';
+      }
+    }
+  }
+  const result = await screenProbes(
+    panels,
+    { selection, ask: async () => 'oak' },
+    () => 1,
+  );
+  assert.deepEqual(result.probes, [0, 1]);
+  assert.equal(result.signal, 'inconclusive');
+  for (const panel of panels) panel.rounds[4]![0] = null;
+  const disjoint = await screenProbes(
+    panels,
+    { selection, ask: async () => 'oak' },
+    () => 1,
+  );
+  assert.equal(disjoint.queries, 0);
+});
+
+void test('two fully observed discriminating questions retain priority over noisy partial alternatives', async () => {
+  const panels = [
+    profile(target, 'a', 'q4_k_m'),
+    profile(sibling, 'b', 'q4_k_m'),
+  ].map(parseProbeProfile);
+  for (const panel of panels) {
+    for (const [i, row] of panel.rounds.entries()) {
+      row.fill('same', 4);
+      if (i === 0) {
+        row[2] = null;
+        row[3] = null;
+      }
+    }
+  }
+  const result = await screenProbes(
+    panels,
+    { selection, ask: async () => 'fox' },
+    () => 1,
+  );
+  assert.deepEqual(result.probes, [0, 1]);
+});

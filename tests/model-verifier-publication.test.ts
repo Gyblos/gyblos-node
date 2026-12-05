@@ -340,6 +340,7 @@ void test('screen reads private reference panels and returns an unsigned compati
   const sellerFile = join(home, 'seller.json');
   await writeFile(sellerFile, '{}');
   const options = ['screen', '--seller', sellerFile, '--model', 'qwen3-0.6b'];
+  const references = [];
   for (const [modelId, digit, answer] of [
     ['qwen3-0.6b', 'a', 'cat'],
     ['qwen3-1.7b', 'b', 'fox'],
@@ -358,6 +359,15 @@ void test('screen reads private reference panels and returns an unsigned compati
       ),
     };
     await writeFile(path, JSON.stringify(panel), { mode: 0o600 });
+    references.push({
+      ...panel,
+      rounds: [
+        ...panel.rounds.slice(0, 5),
+        ...Array.from({ length: 64 }, () =>
+          Array.from({ length: 4 }, () => answer),
+        ),
+      ],
+    });
     options.push('--profile', path);
   }
   assert.equal(await main(options), 0);
@@ -370,6 +380,26 @@ void test('screen reads private reference panels and returns an unsigned compati
     probes: [0, 1, 2, 3],
     genuineP: 1,
     siblingP: 0.05,
+  });
+  const panelFile = join(home, 'panel.json');
+  await writeFile(
+    panelFile,
+    JSON.stringify({
+      modelId: 'qwen3-0.6b',
+      probes: [0, 1, 2, 3],
+      profiles: references,
+    }),
+    { mode: 0o600 },
+  );
+  assert.equal(await main([...options.slice(0, 5), '--panel', panelFile]), 0);
+  assert.deepEqual(JSON.parse(String(log.mock.calls[1]?.arguments[0])), {
+    ok: true,
+    selection: { modelId: 'qwen3-0.6b', quantization: 'Q4_K_M', variant: null },
+    signal: 'compatible',
+    queries: 4,
+    probes: [0, 1, 2, 3],
+    genuineP: 1,
+    siblingP: 1 / 65,
   });
 });
 

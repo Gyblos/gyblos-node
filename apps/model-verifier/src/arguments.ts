@@ -7,6 +7,8 @@ import { MODEL_VERIFIER_CODES, ModelVerifierError } from './constants';
 
 const OPTIONS = {
   seller: { type: 'string' },
+  references: { type: 'string' },
+  panel: { type: 'string' },
   profile: { type: 'string', multiple: true },
   tag: { type: 'string' },
   thinking: { type: 'boolean' },

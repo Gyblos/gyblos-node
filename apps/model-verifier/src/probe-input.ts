@@ -18,8 +18,9 @@ import {
 } from './constants';
 import { parseProbeProfile } from './probe-profile';
 
-export async function readProbeProfile(
+async function privateJson(
   path: string,
+  bytes: number,
   checkAcl:
     ((paths: readonly string[]) => Promise<boolean>) | undefined = WINDOWS
     ? paymentPathsArePrivate
@@ -33,11 +34,32 @@ export async function readProbeProfile(
       (checkAcl && !(await checkAcl([parent, absolute])))
     )
       throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
-    const data = await readPrivateFile(absolute, PROBE_SCREEN.profileBytes);
-    return parseProbeProfile(data ? JSON.parse(data) : null);
+    const data = await readPrivateFile(absolute, bytes);
+    const parsed: unknown = data ? JSON.parse(data) : null;
+    return parsed;
   } catch {
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
   }
+}
+
+export async function readProbeProfile(
+  path: string,
+  checkAcl?: (paths: readonly string[]) => Promise<boolean>,
+) {
+  try {
+    return parseProbeProfile(
+      await privateJson(path, PROBE_SCREEN.profileBytes, checkAcl),
+    );
+  } catch {
+    throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
+  }
+}
+
+export async function readPanelJson(path: string) {
+  return privateJson(
+    path,
+    PROBE_SCREEN.profileBytes * PROBE_SCREEN.maxProfiles,
+  );
 }
 
 export async function readVerifierJson(path: string, code: ModelVerifierCode) {

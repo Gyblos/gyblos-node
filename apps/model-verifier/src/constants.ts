@@ -79,6 +79,7 @@ export class SellerQuoteError extends Error {
 export const PROBE_SCREEN = {
   version: 2,
   fitRounds: 5,
+  minimumFitAnswers: 2,
   calibrationRounds: 64,
   minimumCalibration: 19,
   queries: 4,

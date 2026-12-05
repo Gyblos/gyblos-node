@@ -1,60 +1,12 @@
-import {
-  MODEL_VERIFIER_CODES,
-  ModelVerifierError,
-  PROBE_SCREEN,
-  PROBE_SIGNALS,
-} from './constants';
+import { PROBE_SCREEN, PROBE_SIGNALS } from './constants';
 import { PUBLISHED_PROBES } from './probe-pool';
 import { category, type ProbeProfile } from './probe-profile';
+import { prepareProbes, type Enrolled } from './probe-selection';
 import { sellerFailure, type VerifiedSeller } from './verify';
 
+export { parseProbePanel } from './probe-panel';
 export { readProbeProfile } from './probe-input';
 export { parseProbeProfile, probePoolDigest } from './probe-profile';
-
-function training(profile: ProbeProfile) {
-  return PUBLISHED_PROBES.map((_, index) => {
-    const counts = new Map<string, number>();
-    for (const row of profile.rounds.slice(0, PROBE_SCREEN.fitRounds)) {
-      const answer = row[index];
-      if (!answer) return null;
-      counts.set(answer, (counts.get(answer) ?? 0) + 1);
-    }
-    return counts;
-  });
-}
-type Enrolled = { profile: ProbeProfile; counts: ReturnType<typeof training> };
-
-function divergence(left: Map<string, number>, right: Map<string, number>) {
-  let result = 0;
-  for (const answer of new Set([...left.keys(), ...right.keys()])) {
-    const p = (left.get(answer) ?? 0) / PROBE_SCREEN.fitRounds;
-    const q = (right.get(answer) ?? 0) / PROBE_SCREEN.fitRounds;
-    const mean = (p + q) / 2;
-    result +=
-      ((p ? p * Math.log(p / mean) : 0) + (q ? q * Math.log(q / mean) : 0)) / 2;
-  }
-  return result;
-}
-
-function utility(index: number, target: Enrolled[], siblings: Enrolled[]) {
-  let separation = Infinity;
-  let drift = 0;
-  for (const left of target) {
-    const first = left.counts[index];
-    if (!first) return 0;
-    for (const right of siblings) {
-      const second = right.counts[index];
-      if (!second) return 0;
-      separation = Math.min(separation, divergence(first, second));
-    }
-    for (const right of target) {
-      const second = right.counts[index];
-      if (!second) return 0;
-      drift = Math.max(drift, divergence(first, second));
-    }
-  }
-  return separation - drift;
-}
 
 function conformity(
   counts: Enrolled['counts'],
@@ -65,7 +17,7 @@ function conformity(
   for (const [position, index] of probes.entries()) {
     const answer = answers[position];
     if (!answer) return -Infinity;
-    score *= 1 + (counts[index]?.get(answer) ?? 0);
+    score *= 1 + (counts[index]?.counts.get(answer) ?? 0);
   }
   return score;
 }
@@ -107,25 +59,7 @@ export async function screenProbes(
     probes,
   });
   const { modelId, variant, quantization } = seller.selection;
-  if (profiles.length > PROBE_SCREEN.maxProfiles)
-    throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
-  if (
-    profiles.some((left) =>
-      profiles.some(
-        (right) =>
-          left.digest === right.digest && left.modelId !== right.modelId,
-      ),
-    )
-  )
-    throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
-  const enrolled = profiles.map((profile) => ({
-    profile,
-    counts: training(profile),
-  }));
-  const target = enrolled.filter(({ profile }) => profile.modelId === modelId);
-  const siblings = enrolled.filter(
-    ({ profile }) => profile.modelId !== modelId,
-  );
+  const { target, siblings, probes } = prepareProbes(profiles, modelId);
   if (
     variant !== null ||
     !target.some(
@@ -136,14 +70,6 @@ export async function screenProbes(
     !siblings.some(({ profile }) => !profile.thinking)
   )
     return inconclusive(0, []);
-  const probes = PUBLISHED_PROBES.map((_, index) => ({
-    index,
-    value: utility(index, target, siblings),
-  }))
-    .filter((item) => item.value > 0)
-    .sort((left, right) => right.value - left.value || left.index - right.index)
-    .slice(0, PROBE_SCREEN.queries)
-    .map((item) => item.index);
   if (probes.length < PROBE_SCREEN.minimumQueries)
     return inconclusive(0, probes);
   const genuineCalibration = target.map((item) => calibrate(item, probes));

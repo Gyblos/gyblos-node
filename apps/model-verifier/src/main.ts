@@ -37,8 +37,12 @@ import {
 } from './constants';
 import { loadVerifierKey } from './key';
 import { observeProbe, probeDiagnostics } from './probe-diagnostics';
-import { readProbeProfile, readVerifierJson } from './probe-input';
-import { collectProbeProfile } from './probe-profile';
+import {
+  readPanelJson,
+  readProbeProfile,
+  readVerifierJson,
+} from './probe-input';
+import { calibrate, parseProbePanel } from './probe-panel';
 import { screenProbes } from './probes';
 import { catalogModelId, openReference } from './reference';
 import type { SellerTarget } from './seller';
@@ -248,19 +252,24 @@ async function screen(values: {
   seller?: string;
   model?: string;
   profile?: string[];
+  panel?: string;
 }) {
+  if (!values.model || !values.seller) throw usage();
+  const modelId = catalogModelId(values.model);
+  const files = values.profile ?? [];
+  const panel = values.panel;
   if (
-    !values.model ||
-    !values.seller ||
-    !values.profile ||
-    values.profile.length < 2 ||
-    values.profile.length > PROBE_SCREEN.maxProfiles
+    panel !== undefined
+      ? !panel || files.length > 0
+      : files.length < 2 || files.length > PROBE_SCREEN.maxProfiles
   )
     throw usage();
-  const modelId = catalogModelId(values.model);
-  const files = values.profile;
-  const profiles = await observeProbe(PROBE_DIAGNOSTICS.phases.read, () =>
-    Promise.all(files.map((path) => readProbeProfile(path))),
+  const profiles = await observeProbe(
+    PROBE_DIAGNOSTICS.phases.read,
+    async () =>
+      panel
+        ? parseProbePanel(await readPanelJson(panel), modelId)
+        : Promise.all(files.map((path) => readProbeProfile(path))),
   );
   const { parseSellerTarget } = await import('./seller');
   const target = parseSellerTarget(
@@ -316,7 +325,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       throw usage();
     let output: object;
     if (
-      (values.profile && command !== MODEL_VERIFIER_COMMANDS.SCREEN) ||
+      ((values.profile || values.panel !== undefined) &&
+        command !== MODEL_VERIFIER_COMMANDS.SCREEN) ||
+      (values.references !== undefined &&
+        command !== MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES) ||
       ((values.tag !== undefined ||
         values.thinking !== undefined ||
         values.temperature !== undefined) &&
@@ -324,25 +336,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     )
       throw usage();
     if (command === MODEL_VERIFIER_COMMANDS.CALIBRATE_PROBES) {
-      if (
-        !values.model ||
-        !values.temperature?.trim() ||
-        values.seller !== undefined ||
-        values.out !== undefined
-      )
-        throw usage();
-      const base = values.ollama ?? MODEL_VERIFIER.defaultOllamaUrl;
-      validateReferenceEndpoint(base, values['allow-remote-ollama'] === true);
-      const model = values.model;
-      output = await observeProbe(PROBE_DIAGNOSTICS.phases.sample, () =>
-        collectProbeProfile(
-          base,
-          model,
-          values.tag,
-          values.thinking ?? false,
-          Number(values.temperature),
-        ),
-      );
+      output = await calibrate(values);
     } else if (command === MODEL_VERIFIER_COMMANDS.SCREEN) {
       if (
         values.out !== undefined ||
