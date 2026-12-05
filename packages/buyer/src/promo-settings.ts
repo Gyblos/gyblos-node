@@ -66,6 +66,35 @@ export async function setPromoCode(
   }
 }
 
+export async function readPromoCode(
+  environment: HomeEnvironment,
+): Promise<string | null> {
+  const { path, exists } = await checkBuyerInit(environment);
+  if (!exists) return null;
+  const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
+  if (!data) return null;
+  return parseBuyerSelectionConfig(JSON.parse(data)).promoCode ?? null;
+}
+
+export async function promoStatus(environment: HomeEnvironment): Promise<{
+  code: string;
+  discountBps: number;
+  expiresAt: number;
+} | null> {
+  const code = await readPromoCode(environment);
+  if (code === null) return null;
+  try {
+    const payload = parsePromoCodeToken(code).payload;
+    return {
+      code,
+      discountBps: payload.discountBps,
+      expiresAt: payload.expiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function inspectPromoCode(
   code: string,
   owner: string,

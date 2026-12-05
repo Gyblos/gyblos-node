@@ -11,6 +11,8 @@ import { scopedPromoCode } from '@gyblos/buyer/control';
 import {
   inspectPromoCode,
   PromoSettingsError,
+  promoStatus,
+  readPromoCode,
   setPromoCode,
   withPromoCode,
 } from '@gyblos/buyer/promo-settings';
@@ -80,6 +82,44 @@ void test('setPromoCode persists and removes the code in the buyer home', async 
   assert.equal((await read()).promoCode, code);
   await setPromoCode(fixture.environment, null);
   assert.equal((await read()).promoCode, undefined);
+});
+
+void test('readPromoCode reports the stored code and stays null without a buyer home', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  assert.equal(await readPromoCode(fixture.environment), null);
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  assert.equal(await readPromoCode(fixture.environment), null);
+  const { key, signer } = await signerFor();
+  const code = await makeCode(signer, key.address);
+  await setPromoCode(fixture.environment, code);
+  assert.equal(await readPromoCode(fixture.environment), code);
+  await setPromoCode(fixture.environment, null);
+  assert.equal(await readPromoCode(fixture.environment), null);
+});
+
+void test('promoStatus lists the saved terms for the desktop bridge', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  assert.equal(await promoStatus(fixture.environment), null);
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  assert.equal(await promoStatus(fixture.environment), null);
+  const { key, signer } = await signerFor();
+  const code = await makeCode(signer, key.address, 2500);
+  await setPromoCode(fixture.environment, code);
+  assert.deepEqual(await promoStatus(fixture.environment), {
+    code,
+    discountBps: 2500,
+    expiresAt: NOW + 60_000,
+  });
+  await setPromoCode(fixture.environment, null);
+  assert.equal(await promoStatus(fixture.environment), null);
 });
 
 void test('gyblos buyer code saves and removes the code through the CLI', async (t) => {

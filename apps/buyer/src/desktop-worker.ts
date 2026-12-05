@@ -9,7 +9,7 @@ import {
   desktopBuyerNetwork,
   startDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
-import { setPromoCode } from '@gyblos/buyer/promo-settings';
+import { promoStatus, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { solanaChain } from '@gyblos/config/chain';
 import {
@@ -78,6 +78,13 @@ export async function startBuyerWorker() {
     } finally {
       process.exit(success ? 0 : 1);
     }
+  }
+  if (process.argv[2] === BUYER_SIDECAR.PROMO_STATUS) {
+    const status = await promoStatus(process.env).catch(() => null);
+    await new Promise<void>((done) =>
+      process.stdout.write(JSON.stringify(status), () => done()),
+    );
+    process.exit(0);
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_PROMO) {
     let success = false;
