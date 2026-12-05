@@ -135,3 +135,9 @@ void test('the marker is read strictly and storage failures never open the gate'
     writeOnboardingMarker(broken, ONBOARDING_MARKER.VERIFIED),
   );
 });
+
+void test('an unverified ready wallet waits for a backup even after an earlier wallet was verified', () => {
+  assert.equal(backupPending(unverified, ONBOARDING_MARKER.VERIFIED), true);
+  assert.equal(backupPending(verified, ONBOARDING_MARKER.VERIFIED), false);
+  assert.equal(backupPending(locked, ONBOARDING_MARKER.VERIFIED), false);
+});
