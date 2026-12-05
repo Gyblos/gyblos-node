@@ -136,8 +136,9 @@ código promocional firmado con tu llave de owner: el código es un token portad
 descuento (puntos base sobre los precios publicados; 10.000 es 100% gratis, que es lo que sirve una oferta
 gratis con código obligatorio). Cada código se liga al primer nodo comprador que lo redime; las redenciones
 quedan registradas en `promo-redemptions.json` en el home del vendedor. Los compradores guardan el código con
-`gyblos buyer code` (o en la app de escritorio) y lo envían con cada pedido de quote; un descuento parcial
-rebaja una oferta de pago dentro de la quote firmada, así que los canales de pago cobran las tarifas
+`gyblos buyer code` (o en la app de escritorio) y lo envían solo con pedidos de quote a vendedores del owner
+que lo firmó, solo mientras verifica y no ha expirado, y nunca en el reintento tras un rechazo; un descuento
+parcial rebaja una oferta de pago dentro de la quote firmada, así que los canales de pago cobran las tarifas
 rebajadas sin configuración extra.
 
 Para cobrar por una oferta, cambia `free` por `price`: `price.input_per_mtok` y `price.output_per_mtok` son
