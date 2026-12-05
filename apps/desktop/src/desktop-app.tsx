@@ -1,5 +1,11 @@
 import { Check, CheckCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -59,6 +65,14 @@ import {
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
+import {
+  backupPending,
+  backupVerified,
+  ONBOARDING_MARKER,
+  readOnboardingMarker,
+  writeOnboardingMarker,
+  type OnboardingMarker,
+} from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
@@ -72,6 +86,11 @@ import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
+import {
+  BackupReminder,
+  BackupRequired,
+  WalletOnboarding,
+} from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
@@ -187,6 +206,29 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [marker, setMarker] = useState(() =>
+    readOnboardingMarker(localStorage),
+  );
+  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const finishOnboarding = useCallback((next: OnboardingMarker) => {
+    writeOnboardingMarker(localStorage, next);
+    setMarker(next);
+    setOnboarding(false);
+  }, []);
+  const pendingBackup = backupPending(wallet, marker);
+  const addFunds = () =>
+    setModal(pendingBackup ? UI_DIALOG.BACKUP_REQUIRED : UI_DIALOG.ADD_FUNDS);
+  const requireBackup = () => {
+    if (pendingBackup) setModal(UI_DIALOG.BACKUP_REQUIRED);
+    return pendingBackup;
+  };
+  const verifiedWallet = backupVerified(wallet);
+  useEffect(() => {
+    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+      return;
+    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    setMarker(ONBOARDING_MARKER.VERIFIED);
+  }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
@@ -279,6 +321,7 @@ export function DesktopApp() {
       partial = current.partial;
     }
     if (!offers.some((item) => item.free)) {
+      if (requireBackup()) return;
       const eligible = offers.filter(
         (item) =>
           policy.autoPrices &&
@@ -331,6 +374,7 @@ export function DesktopApp() {
   function choose(next: Model) {
     autoAttempt.current++;
     if (next.id === model.id && (!next.offerId || next.free)) return;
+    if (!next.free && requireBackup()) return;
     if (!next.free) {
       setPaidModel(next);
       return;
@@ -352,6 +396,14 @@ export function DesktopApp() {
   function paymentSelector() {
     return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
+  if (onboarding)
+    return (
+      <WalletOnboarding
+        light={light}
+        style={frameStyle}
+        onFinish={finishOnboarding}
+      />
+    );
   return (
     <div
       style={frameStyle}
@@ -463,6 +515,9 @@ export function DesktopApp() {
             />
           )}
           {view === UI_VIEW.TOOLS && <Applications />}
+          {view === UI_VIEW.PAYMENTS && pendingBackup && (
+            <BackupReminder onBackup={() => setOnboarding(true)} />
+          )}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}
@@ -486,7 +541,7 @@ export function DesktopApp() {
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
-              onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
+              onAddFunds={addFunds}
             />
           )}
           {view === UI_VIEW.SETTINGS && (
@@ -531,6 +586,17 @@ export function DesktopApp() {
           <AddFundsDialog
             payer={x402.state.policy?.payer}
             close={() => setModal(null)}
+          />
+        )}
+      </MotionPresence>
+      <MotionPresence>
+        {modal === UI_DIALOG.BACKUP_REQUIRED && (
+          <BackupRequired
+            close={() => setModal(null)}
+            onBackup={() => {
+              setModal(null);
+              setOnboarding(true);
+            }}
           />
         )}
       </MotionPresence>
@@ -586,7 +652,7 @@ export function DesktopApp() {
             addFunds={() => {
               setPaidModel(null);
               navigate(UI_VIEW.PAYMENTS);
-              setModal(UI_DIALOG.ADD_FUNDS);
+              addFunds();
             }}
             close={() => setPaidModel(null)}
             confirm={(policyId, consent) => {

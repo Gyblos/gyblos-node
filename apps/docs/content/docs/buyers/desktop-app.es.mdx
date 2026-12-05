@@ -41,8 +41,8 @@ abrirla. Después se abre con normalidad.
 2. Abre Gyblos. macOS dice que no puede verificar al desarrollador; elige **OK**.
 3. Abre **Configuración del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre Gyblos, elige
    **Abrir de todas formas** y confirma con tu contraseña.
-4. Se abre el Chat. La app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta, y no te pide
-   desbloquear una billetera.
+4. Se abre la configuración de la billetera; ve [Configura y respalda tu billetera](#primer-inicio). La
+   app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta.
 
 Después de una actualización, macOS puede volver a avisarte antes de abrir la app. Abrir la app nunca pide
 "Gyblos Safe Storage": el acceso a la billetera es un paso aparte, descrito en
@@ -64,6 +64,38 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` dentro de la carpeta.
+
+## Configura y respalda tu billetera [#primer-inicio]
+
+La primera vez que abres la app, te pide configurar una billetera y respaldarla antes de abrir el Chat,
+los vendedores y las API keys. Aquí no se hace ningún pago.
+
+1. Elige **Set up or unlock wallet**. Tu sistema puede pedirte acceso a su almacenamiento seguro, como se
+   describe en [Billetera protegida](#billetera-protegida). Si ya tienes un archivo de copia de seguridad,
+   elige **Restore a backup**.
+2. Escribe una contraseña de copia de al menos 12 caracteres, confírmala y elige **Save encrypted file…**.
+   La contraseña cifra solo este archivo: no la necesitas para usar Gyblos a diario. Guarda el archivo en
+   un lugar distinto de este computador. Si olvidas la contraseña, nadie puede abrir el archivo, ni
+   siquiera Gyblos.
+3. Escribe la contraseña y elige **Choose file and verify…** con el archivo que acabas de guardar. Si
+   guardaste un archivo antes, **Verify a saved file** en el paso 2 te trae aquí.
+
+Cuando la copia está verificada, elige **Open Gyblos**. La app recuerda en este computador que la
+configuración terminó y no vuelve a mostrarla; para eso no guarda ninguna llave ni contraseña.
+
+**Skip for now** en los pasos 2 y 3 abre la app sin copia de seguridad después de que confirmas **Skip
+anyway**. Sin una copia verificada, si el computador se pierde, se daña o se restablece, la billetera y
+sus fondos se pierden. El chat gratis funciona, pero **Add funds** y los vendedores pagados quedan
+bloqueados hasta verificar la copia. **Usage & payments** muestra un aviso; **Back up now** vuelve a la
+configuración.
+
+**Restore a backup** te pide el archivo y su contraseña, y luego deja activa la billetera restaurada. En
+un computador sin billetera, la app primero crea una billetera protegida y luego agrega la restaurada.
+Agregar fondos y los vendedores pagados esperan hasta que verifiques una copia de la billetera
+restaurada.
+
+En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
+está disponible. Cuando actives uno, elige **Try again**.
 
 ## Chat [#usarla]
 
@@ -107,7 +139,7 @@ Para crear una key y conectar tus herramientas, consulta
 
 ## Pagos [#pagos]
 
-Las respuestas gratis no necesitan fondos, transacciones ni billetera. Las respuestas pagadas se pagan
+Las respuestas gratis no necesitan fondos ni transacciones. Las respuestas pagadas se pagan
 desde la [billetera protegida](#billetera-protegida) activa. Su llave se guarda cifrada y llega al
 comprador local solo en memoria, después de que desbloqueas la billetera. La identidad de red del
 comprador local es aparte y no guarda fondos.
@@ -157,7 +189,8 @@ devuelve un resultado ilegible, la recuperación se detiene y no se reintenta so
 
 ## Billetera protegida [#billetera-protegida]
 
-La billetera empieza bloqueada, y el chat gratis nunca la necesita. Para usarla:
+Configuras la billetera la primera vez que abres la app ([Configura y respalda tu billetera](#primer-inicio)).
+Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
 
 1. En **Usage & payments → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige

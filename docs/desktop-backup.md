@@ -12,6 +12,9 @@ In short:
 - The wallet starts locked. Every action on this page needs it unlocked first,
   through **Set up or unlock wallet** and the native explanation that follows.
   Normal startup and status reads never consult the OS secret store.
+- A new profile backs up and verifies the wallet in the
+  [first-run wallet gate](desktop.md#first-run-wallet-gate) before the app
+  opens, unless the buyer confirms skipping it.
 - You choose where the backup file goes, through a native save dialog. The file
   is encrypted with your password before it is written.
 - **Verify saved file** proves the file and password recover the current wallet.

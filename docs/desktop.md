@@ -310,12 +310,37 @@ Custody starts only on request:
    KWallet.
 
 Denied or unavailable access is not retried until another explicit action.
-Approved access creates an Ed25519 wallet only when its dedicated directory is
-absent or empty. Existing state is read without creating another identity; a
-missing original inside a retained wallet library never generates a replacement.
-The active address and backup-verification metadata are checked again on
-approved access in each new process and after each wallet operation, never by
-background polling.
+
+### First-run wallet gate
+
+Until the profile has an onboarding marker, the main window renders a
+full-window wallet setup instead of the app
+(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`).
+Its steps are **Set up or unlock wallet** (or **Restore a backup**), **Save
+encrypted file…** and **Choose file and verify…**. The renderer cannot tell a
+new profile from a locked existing wallet, so the first step covers both. The
+gate ends when:
+
+- the backup is verified (marker `verified`);
+- a restore adds and selects the restored wallet (marker `restored`); or
+- the buyer confirms **Skip anyway** in the backup or verify step (marker
+  `skipped`).
+
+The marker is a non-secret `localStorage` value in the renderer profile. It
+holds no address, key or password and only decides whether the gate shows, so a
+later launch never needs device approval to open the app. Funding still follows
+the host's remembered verification (`fundingAllowed`). After a skip or restore,
+until the wallet reports a verified backup, **Add funds** and choosing a paid
+seller or paid Auto open **Back up your wallet first**, and **Usage & payments**
+shows a reminder whose **Back up now** reopens the gate. Free chat keeps
+working. When the wallet later reports a verified backup, the marker becomes
+`verified`. Secure storage that is unavailable or needs recovery keeps the gate
+open with **Try again**. Approved access creates an Ed25519 wallet only when its
+dedicated directory is absent or empty. Existing state is read without creating
+another identity; a missing original inside a retained wallet library never
+generates a replacement. The active address and backup-verification metadata are
+checked again on approved access in each new process and after each wallet
+operation, never by background polling.
 
 - The original wallet lives under
   `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get

@@ -40,8 +40,8 @@ After that it opens normally.
 2. Open Gyblos. macOS says it cannot verify the developer; choose **Done**.
 3. Open **System Settings → Privacy & Security**, scroll to the message about Gyblos, choose
    **Open Anyway**, and confirm with your password.
-4. Chat opens. The app creates its data folder by itself; you don't choose or open a folder, and it
-   doesn't ask to unlock a wallet.
+4. The wallet setup opens; see [Set up and back up your wallet](#first-open). The app creates its data
+   folder by itself; you don't choose or open a folder.
 
 After an update, macOS may warn you again before the app opens. Opening the app never asks for
 "Gyblos Safe Storage": wallet access is a separate step, described in [Protected wallet](#protected-wallet).
@@ -61,6 +61,35 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside the folder.
+
+## Set up and back up your wallet [#first-open]
+
+The first time the app opens, it asks you to set up a wallet and back it up before Chat, sellers and
+API keys open. No payment is made here.
+
+1. Choose **Set up or unlock wallet**. Your system may ask for access to its secure storage, as described
+   in [Protected wallet](#protected-wallet). If you already have a backup file, choose **Restore a backup**
+   instead.
+2. Enter a backup password of at least 12 characters, confirm it, and choose **Save encrypted file…**.
+   The password encrypts only this file: you don't need it to use Gyblos every day. Keep the file
+   somewhere other than this computer. If you forget the password, no one can open the file, Gyblos
+   included.
+3. Enter the password and choose **Choose file and verify…** with the file you just saved. If you saved a
+   file earlier, **Verify a saved file** in step 2 takes you here.
+
+When the backup is verified, choose **Open Gyblos**. The app remembers on this computer that setup is
+done and doesn't show it again; it keeps no key or password for that.
+
+**Skip for now** in steps 2 and 3 opens the app without a backup after you confirm **Skip anyway**.
+Without a verified backup, a lost, broken or reset computer means the wallet and its funds are gone.
+Free chat works, but **Add funds** and paid sellers stay locked until the backup is verified.
+**Usage & payments** shows a reminder; **Back up now** returns to the setup.
+
+**Restore a backup** asks for the file and its password, then makes the restored wallet the active one.
+On a computer without a wallet, the app first creates a protected wallet, then adds the restored one.
+Adding funds and paid sellers wait until you verify a backup of the restored wallet.
+
+On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
 ## Chat [#using-it]
 
@@ -103,7 +132,7 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Payments [#payments]
 
-Free answers need no funding or transaction, and no wallet. Paid answers are paid from the active
+Free answers need no funding or transaction. Paid answers are paid from the active
 [protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
 memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
@@ -151,7 +180,8 @@ and when you can choose **Try again**.
 
 ## Protected wallet [#protected-wallet]
 
-The wallet starts locked, and free chat never needs it. To use it:
+You set up the wallet the first time the app opens ([Set up and back up your wallet](#first-open)).
+After that it starts locked each time, and free chat doesn't need it unlocked. To unlock it:
 
 1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**
