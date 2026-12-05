@@ -1,6 +1,18 @@
 import { Notice } from './Notice';
 import { useTooltip } from './Tooltip';
 export { Notice };
+export function DismissibleNotice({ tone = TONE.WARNING, children }: { tone?: Tone; children: ReactNode }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  return (
+    <div className="pk-notice-wrap" data-tone={tone}>
+      <Notice tone={tone}>{children}</Notice>
+      <button type="button" className="pk-notice-dismiss" aria-label="Dismiss notice" onClick={() => setHidden(true)}>
+        <X size={12} weight="bold" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
 import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Globe, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';

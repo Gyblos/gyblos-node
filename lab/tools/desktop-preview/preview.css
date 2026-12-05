@@ -614,6 +614,32 @@ html .app.desktop-frame .pk-mode-switch button svg {
   width: 9px;
   height: 9px;
 }
+.pk-notice-wrap {
+  position: relative;
+}
+.pk-notice-wrap .pk-notice {
+  padding-right: 30px;
+}
+.pk-notice-dismiss {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.pk-notice-dismiss:hover {
+  opacity: 1;
+}
+.desktop-frame .preview-portal-page .ui-facts dd {
+  font-size: 13px;
+  font-weight: 500;
+}
 .preview-portal-page[data-locked='true']
   .ui-section
   > *:not(.preview-portal-sharebar) {

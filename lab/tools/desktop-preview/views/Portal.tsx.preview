@@ -25,6 +25,7 @@ import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import {
+  DismissibleNotice,
   Notice,
   PreviewInlineSpinner,
   setPortalSection,
@@ -251,8 +252,8 @@ function SharingHero({
             HTTPS address. Requests still run and pay from this computer.
           </p>
           <RemoteUrlField remote={remote} />
-          <Notice>{REMOTE_COPY.availability}</Notice>
-          <Notice>{REMOTE_COPY.spending}</Notice>
+          <DismissibleNotice>{REMOTE_COPY.availability}</DismissibleNotice>
+          <DismissibleNotice>{REMOTE_COPY.spending}</DismissibleNotice>
         </>
       )}
     </section>
@@ -830,9 +831,9 @@ function PortalUsage() {
               </TableRow>
             ))}
           </ScrollTable>
-          <Notice tone={TONE.INFO}>
+          <DismissibleNotice tone={TONE.INFO}>
             {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
-          </Notice>
+          </DismissibleNotice>
         </section>
       </div>
     </PagePanel>
