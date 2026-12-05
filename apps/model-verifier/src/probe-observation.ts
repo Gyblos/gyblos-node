@@ -13,9 +13,10 @@ export const inconclusive = (queries: number, probes: number[]) => ({
 export function screenPanel(
   profiles: ProbeProfile[],
   selection: VerifiedSeller['selection'],
+  limit: number = PROBE_SCREEN.queries,
 ) {
   const { modelId, variant, quantization } = selection;
-  const panel = prepareProbes(profiles, modelId);
+  const panel = prepareProbes(profiles, modelId, limit);
   const eligible =
     variant === null &&
     panel.target.some(

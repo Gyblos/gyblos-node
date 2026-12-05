@@ -171,3 +171,70 @@ void test('both experimental tools accept the panel and dense-profile CLI paths 
     }
   }
 });
+
+void test('empirical Bayes keeps permuted equal likelihoods tied at the nineteen-round boundary', async () => {
+  const panel = [reference(true), reference(false)];
+  for (const [deployment, profile] of panel.entries()) {
+    profile.rounds.length = 24;
+    for (const [round, row] of profile.rounds.entries()) {
+      row.fill('same');
+      if (round < 5)
+        row.fill(round < (deployment === 0 ? 4 : 3) ? 'alfa' : 'bravo', 9);
+      else
+        row.splice(
+          9,
+          3,
+          ...(deployment === 0
+            ? ['bravo', 'bravo', 'alfa']
+            : ['alfa', 'bravo', 'bravo']),
+        );
+    }
+  }
+  const answers = ['alfa', 'bravo', 'bravo'];
+  const result = await probes.screenProbes(
+    panel,
+    seller(async () => answers.shift()!),
+    () => 1,
+    'empirical-bayes',
+  );
+  assert.deepEqual(result, {
+    signal: 'inconclusive',
+    queries: 3,
+    probes: [9, 10, 11],
+    genuineP: 1,
+    siblingP: 1,
+  });
+});
+
+void test('mixture review selects its own two fit questions and abstains when their compact controls are absent', async () => {
+  const profiles = [reference(true), reference(false)];
+  for (const [index, profile] of profiles.entries()) {
+    for (const [round, row] of profile.rounds.entries()) {
+      row.fill(index === 0 ? 'oak' : 'ash', 0, 4);
+      if (round === 0) {
+        row[0] = null;
+        row[2] = null;
+      }
+      if (round === 1) {
+        row[1] = null;
+        row[3] = null;
+      }
+    }
+  }
+  const honest = await probes.reviewMixture(
+    profiles,
+    seller(async () => 'oak'),
+    () => 1,
+  );
+  assert.deepEqual(honest.probes, [0, 2]);
+  assert.equal(honest.signal, 'compatible');
+  for (const profile of profiles)
+    for (const row of profile.rounds.slice(5)) row[2] = null;
+  const absent = await probes.reviewMixture(
+    profiles,
+    seller(async () => assert.fail()),
+    () => 1,
+  );
+  assert.equal(absent.queries, 0);
+  assert.equal(absent.signal, 'inconclusive');
+});

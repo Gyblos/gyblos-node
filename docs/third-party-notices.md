@@ -115,3 +115,18 @@ The experimental empirical Bayes prior in
 release by Tapan Parikh under CC BY 4.0. Gyblos aggregated valid category counts
 and attempt totals by question, source model and scene, replaced category
 strings with their SHA-256 digests, and omitted transcript text.
+
+To reproduce the 44 histograms, use the pinned revision above under
+`studies/consensus`. In each transcript directory, process `qwen3.5-9b.json`
+followed by `qwen3.5-27b.json` when present. Retain each run's first turn whose
+first user message exactly matches a published verifier question. The matching
+directories are `transcripts-brands-pick1-clamp`,
+`transcripts-brands-pick1-clamp-off`, `transcripts-brands-recommend-clamp`,
+`transcripts-brands-recommend-clamp-off`, `transcripts-choose`,
+`transcripts-choose-temp0`, `transcripts-expanded-choose` and
+`transcripts-expanded-choose-temp0`. Within each directory and model file, group
+by scene and question. Count every selected turn as an attempt and normalize its
+reply with the verifier's category parser. Count valid categories by the SHA-256
+of the normalized UTF-8 string. The arrays are indexed by published question,
+then model (9B, 27B), then source histogram. There are 312 attempts and 275
+valid replies in total.

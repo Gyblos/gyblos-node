@@ -1,4 +1,5 @@
 import {
+  PROBE_BAYES,
   PROBE_METHODS,
   PROBE_SCREEN,
   PROBE_SIGNALS,
@@ -39,10 +40,11 @@ function calibrate({ profile }: Enrolled, probes: number[], score: Score) {
 function tail(
   { score, scores }: ReturnType<typeof calibrate>,
   answers: string[],
+  tieTolerance: number,
 ) {
   const observed = score(answers);
   return (
-    (1 + scores.filter((value) => value <= observed).length) /
+    (1 + scores.filter((value) => value <= observed + tieTolerance).length) /
     (1 + scores.length)
   );
 }
@@ -89,7 +91,13 @@ export async function screenProbes(
     if (!answer) return inconclusive(query, probes);
     answers.push(answer);
   }
-  return classify(genuineCalibration, siblingCalibration, probes, answers);
+  return classify(
+    genuineCalibration,
+    siblingCalibration,
+    probes,
+    answers,
+    ratio ? PROBE_BAYES.logTieTolerance : 0,
+  );
 }
 
 function classify(
@@ -97,12 +105,13 @@ function classify(
   siblingCalibration: ReturnType<typeof calibrate>[],
   probes: number[],
   answers: string[],
+  tieTolerance: number,
 ) {
   const genuineP = Math.max(
-    ...genuineCalibration.map((item) => tail(item, answers)),
+    ...genuineCalibration.map((item) => tail(item, answers, tieTolerance)),
   );
   const siblingP = Math.max(
-    ...siblingCalibration.map((item) => tail(item, answers)),
+    ...siblingCalibration.map((item) => tail(item, answers, tieTolerance)),
   );
   const genuine = genuineP > PROBE_SCREEN.alpha;
   const sibling = siblingP > PROBE_SCREEN.alpha;

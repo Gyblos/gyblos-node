@@ -21,9 +21,11 @@ export async function reviewMixture(
   seller: VerifiedSeller,
   outputTokens: (text: string) => number,
 ) {
-  const panel = screenPanel(profiles, seller.selection);
-  const probes = panel.probes.slice(0, MIXTURE_REVIEW.width);
-  const { target, siblings } = panel;
+  const { probes, target, siblings } = screenPanel(
+    profiles,
+    seller.selection,
+    MIXTURE_REVIEW.width,
+  );
   if (
     probes.length < MIXTURE_REVIEW.width ||
     [...target, ...siblings].some(
@@ -32,6 +34,19 @@ export async function reviewMixture(
         PROBE_SCREEN.fitRounds + MIXTURE_REVIEW.rounds,
     )
   )
+    return inconclusive(0, probes);
+  const heldOut = new Map(
+    [...target, ...siblings].map((ref) => [ref, controls(ref, probes)]),
+  );
+  const insufficient = (ref: Enrolled) =>
+    heldOut
+      .get(ref)!
+      .reduce(
+        (n, row) => n + row.filter((answer) => answer !== null).length,
+        0,
+      ) <
+    MIXTURE_REVIEW.rounds * probes.length * MIXTURE_REVIEW.minimumMatched;
+  if (target.some(insufficient) && siblings.some(insufficient))
     return inconclusive(0, probes);
   const swaps = randomBytes(
     MIXTURE_REVIEW.permutations * MIXTURE_REVIEW.rounds,
@@ -62,11 +77,11 @@ export async function reviewMixture(
       );
       genuineP = Math.max(
         genuineP,
-        mixtureTail(rows, controls(genuine, probes), odds, 1, swaps),
+        mixtureTail(rows, heldOut.get(genuine)!, odds, 1, swaps),
       );
       siblingP = Math.max(
         siblingP,
-        mixtureTail(rows, controls(sibling, probes), odds, -1, swaps),
+        mixtureTail(rows, heldOut.get(sibling)!, odds, -1, swaps),
       );
       if (target.length === 1 && siblings.length === 1)
         fractionEstimate = mixtureFraction(rows, odds);

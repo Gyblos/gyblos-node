@@ -118,6 +118,7 @@ export type ProbeMethod = (typeof PROBE_METHODS)[keyof typeof PROBE_METHODS];
 
 export const PROBE_BAYES = {
   strength: 2,
+  logTieTolerance: 1e-12,
   halfCount: 0.5,
 } as const;
 

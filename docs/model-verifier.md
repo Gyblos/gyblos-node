@@ -464,11 +464,12 @@ For an episode, the verifier multiplies the question probabilities within each
 deployment, averages those likelihoods within each class, and takes the log of
 the genuine-to-sibling ratio. The disjoint calibration rows rank the seller's
 score in the lower genuine tail and upper sibling tail separately by deployment.
-Ties count in the tail, including the finite-sample correction. The maximum
-p-value within each class protects enrolled genuine variants. The original
-minimum of 19 complete calibration rows per deployment, the 0.05 threshold and
-the requirement for exactly one compatible class still apply. A missing seller
-answer or insufficient evidence yields `inconclusive`.
+The finite-sample tails count ties conservatively, including log ratios within
+1e-12 of the observed value. The maximum p-value within each class protects
+enrolled genuine variants. The original minimum of 19 complete calibration rows
+per deployment, the 0.05 threshold and the requirement for exactly one
+compatible class still apply. A missing seller answer or insufficient evidence
+yields `inconclusive`.
 
 ### Experimental Mixture Detection
 
@@ -481,13 +482,16 @@ serving conditions.
 pnpm --silent model-verifier mixture-review --seller seller.json --model qwen3-0.6b --panel panel.json
 ```
 
-The command uses the first two questions of the fit-selected menu and 32
-two-question seller rounds. Each enrolled deployment supplies its first 32
-post-fit calibration rounds as paired controls. A shorter profile or an
-ineligible menu yields an inconclusive result before any seller query. A failed
-request ends the review as inconclusive. A malformed or over-budget visible
-answer is neutral on both sides of the corresponding comparison. At least 75% of
-the 64 coordinates must be usable in a comparison to reject that reference.
+The command selects the two-question menu directly from the five fit rounds and
+runs 32 two-question seller rounds. A compact panel may only contain calibration
+for a different menu. If neither hypothesis can meet its support requirement
+with the available controls, the command abstains before contacting the seller.
+Each enrolled deployment supplies its first 32 post-fit calibration rounds as
+paired controls. A shorter profile or an ineligible menu yields an inconclusive
+result before any seller query. A failed request ends the review as
+inconclusive. A malformed or over-budget visible answer is neutral on both sides
+of the corresponding comparison. At least 75% of the 64 coordinates must be
+usable in a comparison to reject that reference.
 
 For each genuine/sibling pair, a separate empirical Bayes law shrinks each
 question's fit counts toward the pooled half-count-smoothed fit distribution.
@@ -499,13 +503,17 @@ making a statistical decision. A review requires rejection of every enrolled
 genuine comparison at 0.05. Otherwise, rejection of every pure sibling
 comparison gives `compatible`. All remaining cases give `inconclusive`. With a
 single reference pair, `fractionEstimate` gives the posterior mean over
-fractions from zero through one. It is null for multiple pairs, insufficient
-seller coverage or a flat likelihood.
+fractions from zero through one, conditional on usable seller responses. If the
+two routes have different rates of missing answers, this estimate can differ
+from the proportion of all requests sent to the sibling. It is null for multiple
+pairs, insufficient seller coverage or a flat likelihood.
 
-The per-test false-review bound assumes exchangeable seller/control rounds under
-the genuine hypothesis. Using the same controls for repeated looks, auditing
-until a review appears, or changing the provider configuration invalidates that
-interpretation. Compatibility gives evidence against complete substitution by
-the enrolled sibling. Small fractions and clustered routing can escape
-detection. Output is local and unsigned and carries no automatic sanction,
-change of routing or change of reputation.
+The per-test false-review bound requires the joint distribution under the
+genuine hypothesis to be invariant to any combination of within-round
+seller/control swaps, including the paired missingness masks. Marginally
+matching answer frequencies alone is insufficient. Using the same controls for
+repeated looks, auditing until a review appears, or changing the provider
+configuration invalidates that interpretation. Compatibility gives evidence
+against complete substitution by the enrolled sibling. Small fractions and
+clustered routing can escape detection. Output is local and unsigned and carries
+no automatic sanction, change of routing or change of reputation.
