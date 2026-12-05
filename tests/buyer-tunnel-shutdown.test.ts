@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { GATEWAY_REQUEST_BACKSTOP_MS } from '@gyblos/buyer/gateway-constants';
-import { TUNNEL } from '@gyblos/buyer/gateway-tunnel-constants';
+import { PORTAL_REQUEST_BACKSTOP_MS } from '@gyblos/buyer/portal-constants';
+import { TUNNEL } from '@gyblos/buyer/portal-tunnel-constants';
 import { launchConnector } from '@gyblos/node-app/buyer-tunnel-worker';
 
-import { gatewayLatch } from './support/buyer-gateway-upstream';
+import { portalLatch } from './support/buyer-portal-upstream';
 
-void test('terminal interrupts reach the gateway supervisor before reaching its connector group', () => {
+void test('terminal interrupts reach the portal supervisor before reaching its connector group', () => {
   let detached = false;
   let stdio: unknown;
   assert.throws(
@@ -34,8 +34,8 @@ void test('terminal interrupts reach the gateway supervisor before reaching its 
   );
 });
 
-void test('the stop wait allows the gateway request backstop plus connector cleanup', () => {
-  assert.ok(TUNNEL.stopMs > GATEWAY_REQUEST_BACKSTOP_MS);
+void test('the stop wait allows the portal request backstop plus connector cleanup', () => {
+  assert.ok(TUNNEL.stopMs > PORTAL_REQUEST_BACKSTOP_MS);
 });
 
 void test('an acquisition failure reaches the supervisor as a bounded code without upstream error text', async () => {
@@ -70,7 +70,7 @@ void test(
     const { fileURLToPath } = await import('node:url');
     const home = await mkdtemp(join(tmpdir(), 'gyblos-group-cleanup-'));
     t.after(() => rm(home, { recursive: true, force: true }));
-    const ready = gatewayLatch<void>();
+    const ready = portalLatch<void>();
     let guardian: ReturnType<typeof fork> | undefined;
     const launch = launchConnector(
       'synthetic-connector-secret',

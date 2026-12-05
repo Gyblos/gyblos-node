@@ -1,0 +1,881 @@
+import {
+  Check,
+  Copy,
+  HardDrives,
+  PencilSimple,
+  Plus,
+  Robot,
+  ShareNetwork,
+  Trash,
+  User,
+  Users,
+} from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+
+import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
+
+import {
+  usdcApiAmount as amount,
+  USDC_API_ACTION,
+} from '../usdc-api-model';
+import { BUTTON_VARIANT } from './constants';
+import { DataCell, TableRow } from './DataTable';
+import { CopyField, FormActions } from './Form';
+import { Facts, Pair, StatePanel } from './Management';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import {
+  DismissibleNotice,
+  Notice,
+  PreviewInlineSpinner,
+  setPortalSection,
+  showPreviewToast,
+  Tag,
+  TONE,
+  usePortalSection,
+  usePreviewMode,
+  type Tone,
+} from './PreviewKit';
+import { ScrollTable } from './ScrollTable';
+import { Button, IconButton, PagePanel } from './UI';
+import { EditKeyLimit, NewKey } from './UsdcApiKeys';
+import { RevokeConfirmation } from './UsdcApiKeyDetails';
+import { useUsdcApiKeys } from './useUsdcApiKeys';
+import {
+  PORTAL_SECTION,
+  PREVIEW,
+  PREVIEW_MODE,
+  PREVIEW_REMOTE,
+  PREVIEW_REMOTE_ACTION,
+  PREVIEW_USDC_ACTION,
+} from '../../../../lab/tools/desktop-preview/constants';
+import { PORTAL_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
+import type {
+  PreviewRemoteAccess,
+  PreviewRemoteState,
+  PreviewRemoteStatus,
+} from '../../../../lab/tools/desktop-preview/remote-access';
+
+declare global {
+  interface Window {
+    desktopRemoteAccess?: PreviewRemoteAccess;
+  }
+}
+type RemoteAction =
+  (typeof PREVIEW_REMOTE_ACTION)[keyof typeof PREVIEW_REMOTE_ACTION];
+const REMOTE_COPY = {
+  availability: 'Sharing stops when Gyblos closes or this computer sleeps.',
+  spending:
+    "Anyone with this URL and an API key can spend up to that key's limit.",
+  privacy:
+    'The dashboard shows request counts and spending per key — never what they ask or what they receive. The sharing computer and answering sellers can technically read traffic.',
+};
+const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
+  [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
+  [PREVIEW_REMOTE.STARTING]: { label: 'Starting', tone: TONE.INFO },
+  [PREVIEW_REMOTE.ONLINE]: { label: 'Online', tone: TONE.SUCCESS },
+  [PREVIEW_REMOTE.ERROR]: { label: 'Stopped', tone: TONE.DANGER },
+  [PREVIEW_REMOTE.BINARY_MISSING]: {
+    label: 'Unavailable',
+    tone: TONE.WARNING,
+  },
+};
+function useRemoteAccess() {
+  const [status, setStatus] = useState<PreviewRemoteStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: RemoteAction) => {
+    const bridge = window.desktopRemoteAccess;
+    if (!bridge) return null;
+    setBusy(true);
+    try {
+      const next = await bridge.run({ action });
+      setStatus(next);
+      return next;
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    void run(PREVIEW_REMOTE_ACTION.STATUS);
+  }, []);
+  const starting = status?.state === PREVIEW_REMOTE.STARTING;
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setInterval(() => {
+      void window.desktopRemoteAccess
+        ?.run({ action: PREVIEW_REMOTE_ACTION.STATUS })
+        .then(setStatus);
+    }, PREVIEW.remotePollMs);
+    return () => window.clearInterval(timer);
+  }, [starting]);
+  return { status, busy, run };
+}
+type RemoteController = ReturnType<typeof useRemoteAccess>;
+function RemoteUrlField({ remote }: { remote: RemoteController }) {
+  return (
+    <CopyField
+      label="Public Base URL"
+      id="preview-portal-url"
+      value={remote.status?.url ?? ''}
+      actionLabel="Copy public Base URL"
+      disabled={!remote.status?.url}
+      onCopy={() =>
+        void remote.run(PREVIEW_REMOTE_ACTION.COPY_URL).then((next) => {
+          if (next?.url) showPreviewToast('Public URL copied');
+        })
+      }
+    />
+  );
+}
+function SharingHero({
+  remote,
+  onEnable,
+  onDisable,
+}: {
+  remote: RemoteController;
+  onEnable: () => void;
+  onDisable: () => void;
+}) {
+  const state = remote.status?.state;
+  if (!state) return null;
+  const tag = REMOTE_TAG[state];
+  return (
+    <section className="ui-section" aria-labelledby="preview-portal-sharing">
+      <div className="ui-section-title">
+        <h2 id="preview-portal-sharing">Sharing</h2>
+      </div>
+      {state !== PREVIEW_REMOTE.BINARY_MISSING && (
+        <div className="preview-portal-sharebar">
+          <span className="preview-portal-sharebar-state">
+            <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
+            <strong>{tag.label}</strong>
+          </span>
+          <div className="preview-portal-sharebar-actions">
+            {state === PREVIEW_REMOTE.OFF && (
+              <Button
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={remote.busy}
+                onClick={onEnable}
+              >
+                Turn on sharing
+              </Button>
+            )}
+            {state === PREVIEW_REMOTE.ONLINE && (
+              <Button
+                className="preview-destructive"
+                disabled={remote.busy}
+                onClick={onDisable}
+              >
+                Stop sharing
+              </Button>
+            )}
+            {state === PREVIEW_REMOTE.STARTING && (
+              <>
+                <Button disabled>
+                  <PreviewInlineSpinner /> Opening…
+                </Button>
+                <Button
+                  disabled={remote.busy}
+                  onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.DISABLE)}
+                >
+                  Cancel
+                </Button>
+              </>
+            )}
+            {state === PREVIEW_REMOTE.ERROR && (
+              <Button
+                disabled={remote.busy}
+                onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {state === PREVIEW_REMOTE.OFF && (
+        <div className="preview-portal-onboarding">
+          <p>
+            Share this node with people you trust. Gyblos opens a public HTTPS
+            address to this computer; their coding tools use it with the API
+            keys you choose, and every request still runs and pays from this
+            computer.
+          </p>
+          <ul>
+            <li>
+              <strong>Cost</strong> — requests through your URL spend from each
+              key's limit, inside your spending limit.
+            </li>
+            <li>
+              <strong>Exposure</strong> — the address is reachable from the
+              internet while sharing is on. {REMOTE_COPY.availability}
+            </li>
+            <li>
+              <strong>Privacy</strong> — {REMOTE_COPY.privacy}
+            </li>
+          </ul>
+          <p className="ui-help-text">
+            Turning sharing on asks for confirmation first. Nothing is shared
+            by opening this screen.
+          </p>
+        </div>
+      )}
+      {state === PREVIEW_REMOTE.BINARY_MISSING && (
+        <StatePanel
+          title="Tunnel helper missing"
+          description="This installation lacks the component that opens the public address. Reinstall Gyblos to use remote access."
+          action={
+            <Button
+              disabled={remote.busy}
+              onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.STATUS)}
+            >
+              Check again
+            </Button>
+          }
+        />
+      )}
+      {state === PREVIEW_REMOTE.STARTING && (
+        <p className="ui-help-text" role="status">
+          <PreviewInlineSpinner /> Opening a public address…
+        </p>
+      )}
+      {state === PREVIEW_REMOTE.ERROR && (
+        <>
+          <Notice tone={TONE.DANGER}>
+            The public address stopped responding. Your API keys still work on
+            this computer.
+          </Notice>
+          <FormActions align="start">
+            <Button
+              disabled={remote.busy}
+              onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}
+            >
+              Try again
+            </Button>
+          </FormActions>
+        </>
+      )}
+      {state === PREVIEW_REMOTE.ONLINE && (
+        <>
+          <p className="ui-help-text">
+            Tools on other computers can use your API keys through this public
+            HTTPS address. Requests still run and pay from this computer.
+          </p>
+          <RemoteUrlField remote={remote} />
+          <DismissibleNotice>{REMOTE_COPY.availability}</DismissibleNotice>
+          <DismissibleNotice>{REMOTE_COPY.spending}</DismissibleNotice>
+        </>
+      )}
+    </section>
+  );
+}
+function ExposureFacts({ remote }: { remote: RemoteController }) {
+  const status = remote.status;
+  if (!status || status.state !== PREVIEW_REMOTE.ONLINE) return null;
+  return (
+    <section className="ui-section" aria-labelledby="preview-portal-exposure">
+      <div className="ui-section-title">
+        <h2 id="preview-portal-exposure">Exposure and activity</h2>
+      </div>
+      <Facts>
+        <Pair label="Address" value="Public HTTPS" />
+        <Pair label="Reachable from the internet" value="Yes" />
+        <Pair
+          label="Requests in flight"
+          value={status.inFlight === null ? '—' : String(status.inFlight)}
+        />
+        <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
+        <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
+      </Facts>
+      <p className="ui-help-text preview-portal-note">
+        <span className="pk-dot" aria-hidden="true" />
+        Keys work only while this computer is on, awake and online
+      </p>
+      <Notice tone={TONE.INFO}>
+        {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
+      </Notice>
+    </section>
+  );
+}
+function sharedAmount(key: {
+  limitAtomic: string;
+  spentAtomic: string;
+  reservedAtomic: string;
+}) {
+  return String(
+    BigInt(key.limitAtomic) - BigInt(key.spentAtomic) - BigInt(key.reservedAtomic),
+  );
+}
+type PortalView = 'list' | 'remote-on' | 'remote-off';
+function PortalSharing() {
+  const { state } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const [view, setView] = useState<PortalView>('list');
+  const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
+  const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
+  const close = () => setView('list');
+  return (
+    <PagePanel>
+      <div className="preview-portal-page">
+        <SharingHero
+          remote={remote}
+          onEnable={() => setView('remote-on')}
+          onDisable={() => setView('remote-off')}
+        />
+        <ExposureFacts remote={remote} />
+        {online && (
+          <section className="ui-section" aria-labelledby="preview-portal-keys">
+            <div className="ui-section-title">
+              <h2 id="preview-portal-keys">Keys through this URL</h2>
+            </div>
+            <p className="ui-help-text">
+              {active.length === 0
+                ? 'No active keys yet — the URL stays reachable, but inference needs a key.'
+                : active.length +
+                  (active.length === 1
+                    ? ' active key works through this URL. '
+                    : ' active keys work through this URL. ')}
+              Keys are created, adjusted, handed off and revoked in Keys.
+            </p>
+            <FormActions align="start">
+              <Button onClick={() => setPortalSection(PORTAL_SECTION.KEYS)}>
+                Open Keys
+              </Button>
+            </FormActions>
+          </section>
+        )}
+        <MotionPresence>
+          {view === 'remote-on' && (
+            <Modal title="Share through a public URL?" size="sm" close={close}>
+              <p>
+                Gyblos opens a public HTTPS address to this computer. Tools
+                elsewhere can use it with one of your API keys.
+              </p>
+              <Notice>{REMOTE_COPY.availability}</Notice>
+              <Notice>{REMOTE_COPY.spending}</Notice>
+              <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+              <FormActions>
+                <Button onClick={close}>Cancel</Button>
+                <Button
+                  variant={BUTTON_VARIANT.PRIMARY}
+                  disabled={remote.busy}
+                  onClick={() => {
+                    close();
+                    void remote.run(PREVIEW_REMOTE_ACTION.ENABLE);
+                  }}
+                >
+                  Start sharing
+                </Button>
+              </FormActions>
+            </Modal>
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {view === 'remote-off' && (
+            <Modal title="Stop sharing?" size="sm" close={close}>
+              <p>
+                The public URL stops working right away. A request already sent
+                can still count. Your API keys keep working on this computer.
+              </p>
+              <FormActions>
+                <Button onClick={close}>Keep sharing</Button>
+                <Button
+                  className="preview-destructive"
+                  disabled={remote.busy}
+                  onClick={() => {
+                    close();
+                    void remote
+                      .run(PREVIEW_REMOTE_ACTION.DISABLE)
+                      .then(() => showPreviewToast('Sharing stopped'));
+                  }}
+                >
+                  Stop sharing
+                </Button>
+              </FormActions>
+            </Modal>
+          )}
+        </MotionPresence>
+      </div>
+    </PagePanel>
+  );
+}
+
+const HOLDER_KIND_ORDER = ['person', 'team', 'agents', 'backend'] as const;
+const HOLDER_KIND: Record<
+  string,
+  { label: string; icon: typeof User }
+> = {
+  person: { label: 'Person', icon: User },
+  team: { label: 'Team', icon: Users },
+  agents: { label: 'Agents', icon: Robot },
+  backend: { label: 'Backend', icon: HardDrives },
+};
+function lastUseLabel(minutes: number) {
+  if (minutes < 60) return minutes + ' min ago';
+  if (minutes < 60 * 24) return Math.round(minutes / 60) + ' h ago';
+  const days = Math.round(minutes / (60 * 24));
+  return days === 1 ? 'Yesterday' : days + ' d ago';
+}
+type HolderKey = {
+  id: string;
+  name: string;
+  revoked: boolean;
+  limitAtomic: string;
+  spentAtomic: string;
+  holderType?: string;
+  requests?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  lastUseMinutesAgo?: number;
+};
+function withMeta(item: { id: string }): Partial<HolderKey> {
+  return PORTAL_KEY_META[item.id] ?? {};
+}
+function holderTypeOf(item: HolderKey) {
+  return withMeta(item).holderType ?? 'person';
+}
+function maskSecret(secret: string | undefined) {
+  if (!secret) return 'gyb_\u2026';
+  return secret.slice(0, 8) + '\u2026' + secret.slice(-4);
+}
+function MaskedCopy({ secret }: { secret: string | undefined }) {
+  const [copied, setCopied] = useState(false);
+  if (!secret) return null;
+  return (
+    <button
+      type="button"
+      className="preview-key-copy"
+      aria-label="Copy API key"
+      onClick={() => {
+        void navigator.clipboard.writeText(secret).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        });
+      }}
+    >
+      {copied ? <Check size={12} weight="bold" /> : <Copy size={12} />}
+    </button>
+  );
+}
+function KindIcon({ type }: { type: string }) {
+  const kind = HOLDER_KIND[type] ?? HOLDER_KIND.person;
+  const Icon = kind.icon;
+  return (
+    <span className="preview-key-kind" title={kind.label}>
+      <Icon size={15} aria-hidden="true" />
+    </span>
+  );
+}
+type KeysView = 'list' | 'new' | 'share' | 'limit' | 'revoke';
+function PortalKeys() {
+  const { state, run, busy } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const [view, setView] = useState<KeysView>('list');
+  const [id, setId] = useState('');
+  const snapshot = state.snapshot;
+  const scope = snapshot?.scope;
+  const keys = (snapshot?.keys ?? []) as HolderKey[];
+  const key = keys.find((item) => item.id === id);
+  const locked = busy || !!state.error || !!snapshot?.blocked;
+  const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
+  const kindRank = (item: HolderKey) => {
+    const rank = HOLDER_KIND_ORDER.indexOf(
+      holderTypeOf(item) as (typeof HOLDER_KIND_ORDER)[number],
+    );
+    return rank < 0 ? HOLDER_KIND_ORDER.length : rank;
+  };
+  const active = keys
+    .filter((item) => !item.revoked)
+    .sort((a, b) => kindRank(a) - kindRank(b));
+  const revoked = keys.filter((item) => item.revoked);
+  const ordered = [...active, ...revoked];
+  const close = () => setView('list');
+  const open = (next: KeysView, item: HolderKey) => {
+    setId(item.id);
+    setView(next);
+  };
+  if (!scope) return null;
+  return (
+    <PagePanel>
+      <div className="preview-portal-page">
+        <section
+          className="ui-section preview-keys-inventory"
+          aria-labelledby="preview-portal-keys-title"
+        >
+          <div className="ui-section-title">
+            <h2 id="preview-portal-keys-title">Keys</h2>
+            {ordered.length > 0 && (
+              <Button
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={locked}
+                onClick={() => setView('new')}
+              >
+                <Plus size={16} />
+                Create access key
+              </Button>
+            )}
+          </div>
+          <p className="ui-help-text">
+            Each key names who holds it: a person, your team, your agents or a
+            backend you run. The name and the holder kind are your own labels;
+            usage counts come from this computer's ledger. Whoever holds a key
+            can spend up to its limit while sharing is on.
+          </p>
+          {ordered.length === 0 && (
+            <div className="preview-portal-empty">
+              <p>
+                No keys yet. Create one for each person, team, agent or backend
+                that should reach your models — each with its own spending
+                limit.
+              </p>
+              <FormActions align="start">
+                <Button
+                  variant={BUTTON_VARIANT.PRIMARY}
+                  disabled={locked}
+                  onClick={() => setView('new')}
+                >
+                  <Plus size={16} />
+                  Create access key
+                </Button>
+              </FormActions>
+            </div>
+          )}
+          {ordered.length > 0 && (
+            <ScrollTable
+              regionLabel="Access keys"
+              resetKey="portal-keys"
+              caption="Access keys and who holds them"
+              headings={[
+                'Holder',
+                'API key',
+                'State',
+                'Spending limit',
+                'Last use',
+                'Actions',
+              ]}
+            >
+              {ordered.map((item) => (
+                <TableRow
+                  role="row"
+                  key={item.id}
+                  className={item.revoked ? 'preview-key-revoked' : undefined}
+                >
+                  <DataCell label="Holder">
+                    <div className="preview-table-identity">
+                      <strong className="preview-key-name">
+                        <KindIcon type={holderTypeOf(item)} />
+                        {item.name}
+                      </strong>
+                    </div>
+                  </DataCell>
+                  <DataCell label="API key">
+                    <span className="preview-key-masked">
+                      <code>{maskSecret(withMeta(item).secret)}</code>
+                      {!item.revoked && (
+                        <MaskedCopy secret={withMeta(item).secret} />
+                      )}
+                    </span>
+                  </DataCell>
+                  <DataCell label="State">
+                    {item.revoked ? (
+                      <Tag tone={TONE.NEUTRAL}>Revoked</Tag>
+                    ) : (
+                      <Tag tone={TONE.SUCCESS} dot>
+                        Active
+                      </Tag>
+                    )}
+                  </DataCell>
+                  <DataCell label="Spending limit">
+                    <div className="preview-table-identity">
+                      <strong>{amount(item.limitAtomic, scope)}</strong>
+                      <small className="preview-key-used">
+                        {amount(item.spentAtomic, scope).split(' ')[0]} used
+                      </small>
+                    </div>
+                  </DataCell>
+                  <DataCell label="Last use">
+                    {typeof withMeta(item).lastUseMinutesAgo === 'number'
+                      ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
+                      : '—'}
+                  </DataCell>
+                  <DataCell label="Actions">
+                    {!item.revoked && (
+                      <div className="ui-inline-actions">
+                        <IconButton
+                          label={'Adjust limit of ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('limit', item)}
+                        >
+                          <PencilSimple size={14} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          label={'Hand off ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('share', item)}
+                        >
+                          <ShareNetwork size={14} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          label={'Revoke ' + item.name}
+                          disabled={locked}
+                          onClick={() => open('revoke', item)}
+                        >
+                          <Trash size={14} aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    )}
+                  </DataCell>
+                </TableRow>
+              ))}
+            </ScrollTable>
+          )}
+          {revoked.length > 0 && (
+            <p className="ui-help-text">
+              Revoked keys stay listed as history: their consumption and
+              pending reservations stay recorded in the ledger.
+            </p>
+          )}
+        </section>
+        <MotionPresence>
+          {view === 'new' && (
+            <Modal title="Create an access key" close={close}>
+              <NewKey
+                scope={scope}
+                disabled={locked}
+                create={(name, limitAtomic) => {
+                  void run({
+                    action: USDC_API_ACTION.CREATE,
+                    name,
+                    limitAtomic,
+                  }).then((result) => {
+                    const created = result?.snapshot?.keys.find(
+                      (candidate) =>
+                        !snapshot?.keys.some((old) => old.id === candidate.id),
+                    );
+                    if (created && !result?.error) {
+                      setId(created.id);
+                      setView(online ? 'share' : 'list');
+                      if (!online) showPreviewToast('Access key created');
+                    }
+                  });
+                }}
+              />
+            </Modal>
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'limit' && !key.revoked && (
+            <Modal title={'Spending limit · ' + key.name} size="sm" close={close}>
+              <EditKeyLimit
+                scope={scope}
+                currentAtomic={key.limitAtomic}
+                floorAtomic={String(
+                  BigInt(key.spentAtomic) + BigInt(key.reservedAtomic),
+                )}
+                disabled={locked}
+                save={(limitAtomic) => {
+                  close();
+                  void run({
+                    action: PREVIEW_USDC_ACTION.UPDATE_LIMIT,
+                    id: key.id,
+                    limitAtomic,
+                  }).then((result) => {
+                    if (result && !result.error)
+                      showPreviewToast('Spending limit updated');
+                  });
+                }}
+              />
+            </Modal>
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'revoke' && !key.revoked && (
+            <RevokeConfirmation id={key.id} close={close} run={run} />
+          )}
+        </MotionPresence>
+        <MotionPresence>
+          {key && view === 'share' && !key.revoked && (
+            <Modal title={'Hand off ' + key.name} close={close}>
+              {online ? (
+                <>
+                  <p className="ui-help-text">
+                    Send both values privately. They work as the Base URL and
+                    API key in any coding tool.
+                  </p>
+                  <RemoteUrlField remote={remote} />
+                  <CopyField
+                    label="API key"
+                    id="preview-portal-share-secret"
+                    secret
+                    value="Preview key"
+                    actionLabel="Copy API key"
+                    disabled={locked}
+                    onCopy={() =>
+                      void run({
+                        action: USDC_API_ACTION.COPY_KEY,
+                        id: key.id,
+                      }).then((result) => {
+                        if (result && !result.error)
+                          showPreviewToast('API key copied');
+                      })
+                    }
+                  />
+                  <Notice>
+                    {'Anyone with both can spend up to ' +
+                      amount(sharedAmount(key), scope) +
+                      ' more with this key. ' +
+                      REMOTE_COPY.availability}
+                  </Notice>
+                  <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+                  <FormActions>
+                    <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>
+                      Done
+                    </Button>
+                  </FormActions>
+                </>
+              ) : (
+                <>
+                  <p className="ui-help-text">
+                    Handing off pairs this key with your public URL, and
+                    sharing is off — there is no public URL yet.
+                  </p>
+                  <Notice tone={TONE.INFO}>
+                    Start sharing first; the handoff then shows the Base URL
+                    and this key together.
+                  </Notice>
+                  <FormActions>
+                    <Button onClick={close}>Cancel</Button>
+                    <Button
+                      variant={BUTTON_VARIANT.PRIMARY}
+                      onClick={() => {
+                        close();
+                        setPortalSection(PORTAL_SECTION.SHARING);
+                      }}
+                    >
+                      Open Sharing
+                    </Button>
+                  </FormActions>
+                </>
+              )}
+            </Modal>
+          )}
+        </MotionPresence>
+      </div>
+    </PagePanel>
+  );
+}
+function tokens(value: number | undefined) {
+  return value === undefined ? '—' : value.toLocaleString('en-US');
+}
+function PortalUsage() {
+  const { state } = useUsdcApiKeys();
+  const remote = useRemoteAccess();
+  const keys = (state.snapshot?.keys ?? []) as HolderKey[];
+  const total = keys.reduce((sum, item) => sum + (withMeta(item).requests ?? 0), 0);
+  const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
+  const inFlight = remote.status?.inFlight ?? null;
+  return (
+    <PagePanel>
+      <div className="preview-portal-page">
+        <section className="ui-section" aria-labelledby="preview-portal-usage-title">
+          <div className="ui-section-title">
+            <h2 id="preview-portal-usage-title">Usage</h2>
+          </div>
+          <p className="ui-help-text">
+            Aggregate counts only, each labeled with its scope and measurement
+            window. No prompt, response or person is ever visible here.
+          </p>
+          {total === 0 ? (
+            <Facts>
+              <Pair
+                label="Requests through your URL · all keys, since each key was created"
+                value="No history yet"
+              />
+              <Pair
+                label="In flight now · live relay signal"
+                value={online && inFlight !== null ? String(inFlight) : 'No live signal'}
+              />
+            </Facts>
+          ) : (
+            <Facts>
+              <Pair
+                label="Requests through your URL · all keys, since each key was created"
+                value={String(total)}
+              />
+              <Pair
+                label="In flight now · live relay signal"
+                value={
+                  !online || inFlight === null ? 'No live signal' : String(inFlight)
+                }
+              />
+              <Pair
+                label="Keys with usage · all time"
+                value={String(
+                  keys.filter((item) => (withMeta(item).requests ?? 0) > 0).length,
+                )}
+              />
+            </Facts>
+          )}
+          <h3 className="preview-portal-group-title">Per key · since each key was created</h3>
+          <ScrollTable
+            regionLabel="Usage per key"
+            resetKey="portal-usage"
+            caption="Aggregate request counts per key"
+            headings={['Key', 'Requests', 'Tokens in', 'Tokens out', 'Last use']}
+          >
+            {keys.map((item) => (
+              <TableRow role="row" key={item.id}>
+                <DataCell label="Key">
+                  <div className="preview-table-identity">
+                    <strong className="preview-key-name">
+                      <KindIcon type={holderTypeOf(item)} />
+                      {item.name}
+                    </strong>
+                  </div>
+                </DataCell>
+                <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
+                <DataCell label="Tokens in">{tokens(withMeta(item).tokensIn)}</DataCell>
+                <DataCell label="Tokens out">{tokens(withMeta(item).tokensOut)}</DataCell>
+                <DataCell label="Last use">
+                  {typeof withMeta(item).lastUseMinutesAgo === 'number'
+                    ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
+                    : '—'}
+                </DataCell>
+              </TableRow>
+            ))}
+          </ScrollTable>
+          <DismissibleNotice tone={TONE.INFO}>
+            {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
+          </DismissibleNotice>
+        </section>
+      </div>
+    </PagePanel>
+  );
+}
+export function Portal() {
+  const section = usePortalSection();
+  const mode = usePreviewMode();
+  const remote = useRemoteAccess();
+  const off = remote.status?.state === PREVIEW_REMOTE.OFF;
+  const locked = mode !== PREVIEW_MODE.PORTAL || off;
+  const body =
+    section === PORTAL_SECTION.KEYS ? (
+      <PortalKeys />
+    ) : section === PORTAL_SECTION.USAGE ? (
+      <PortalUsage />
+    ) : (
+      <PortalSharing />
+    );
+  return (
+    <div className="preview-portal-page" data-locked={locked ? 'true' : undefined}>
+      {locked ? (
+        <Notice tone={TONE.WARNING}>
+          {off
+            ? 'Sharing is off — everything here is read-only until you turn it on.'
+            : 'Portal mode is off — open it from the title-bar switch to change anything here.'}
+        </Notice>
+      ) : null}
+      {body}
+    </div>
+  );
+}

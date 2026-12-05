@@ -39,12 +39,12 @@ function harness(status: RemoteAccessStatus) {
 void test('the copied public Base URL is the buyer-facing agent endpoint', async () => {
   const online: RemoteAccessStatus = {
     state: REMOTE_ACCESS_STATE.ONLINE,
-    url: 'https://gateway.example.com',
+    url: 'https://portal.example.com',
     inFlight: null,
     ready: true,
     draining: false,
   };
   const { copied, run } = harness(online);
   await run(REMOTE_ACCESS_ACTION.COPY_URL);
-  assert.deepEqual(copied, ['https://gateway.example.com/v1']);
+  assert.deepEqual(copied, ['https://portal.example.com/v1']);
 });

@@ -4,7 +4,7 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
-  GATEWAY_DIAGNOSTIC_FORMAT as gateway,
+  PORTAL_DIAGNOSTIC_FORMAT as portal,
 } from './constants';
 import type { DiagnosticRecord } from './diagnostics';
 
@@ -34,18 +34,18 @@ function uuid(value: unknown): value is string {
 function optionalInteger(value: unknown) {
   return value === undefined || integer(value);
 }
-function gatewayMetadata(component: unknown, field: (name: string) => unknown) {
-  if (component !== gateway.component) return {};
+function portalMetadata(component: unknown, field: (name: string) => unknown) {
+  if (component !== portal.component) return {};
   const statusClass = field('statusClass');
   const keyDigestPrefix = field('keyDigestPrefix');
   if (
     (statusClass !== undefined &&
       (!integer(statusClass) ||
         statusClass < 1 ||
-        statusClass > gateway.maxStatusClass)) ||
+        statusClass > portal.maxStatusClass)) ||
     (keyDigestPrefix !== undefined &&
       (typeof keyDigestPrefix !== 'string' ||
-        keyDigestPrefix.length !== gateway.prefixChars ||
+        keyDigestPrefix.length !== portal.prefixChars ||
         !/^[a-f0-9]+$/.test(keyDigestPrefix)))
   )
     return undefined;
@@ -73,7 +73,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
     const outcome = catalogValue(DIAGNOSTIC_OUTCOMES, field('outcome'));
     const cause = catalogValue(DIAGNOSTIC_CAUSES, field('cause'));
     const durationMs = field('durationMs');
-    const gatewayFields = gatewayMetadata(component, field);
+    const portalFields = portalMetadata(component, field);
     const scenario = field('scenario');
     const exitCode = field('exitCode');
     const signal = field('signal');
@@ -94,7 +94,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
       !outcome ||
       !cause ||
       !integer(durationMs) ||
-      !gatewayFields ||
+      !portalFields ||
       (scenario !== undefined && !token(scenario)) ||
       (exitCode !== undefined && exitCode !== null && !integer(exitCode)) ||
       (signal !== undefined &&
@@ -118,11 +118,11 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
       outcome,
       cause,
       durationMs:
-        component === gateway.component
-          ? Math.floor(durationMs / gateway.timingBucketMs) *
-            gateway.timingBucketMs
+        component === portal.component
+          ? Math.floor(durationMs / portal.timingBucketMs) *
+            portal.timingBucketMs
           : durationMs,
-      ...gatewayFields,
+      ...portalFields,
       ...(scenario === undefined ? {} : { scenario }),
       ...(exitCode === undefined ? {} : { exitCode }),
       // Validated OS signal metadata is not interpreted as a control instruction.

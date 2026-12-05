@@ -6,13 +6,13 @@ import type { ChatController } from './chat-controller';
 import { AgentLogos } from './ConnectEntry';
 import { MAIN_NAV, SIDEBAR_ACTION, UI_VIEW } from './constants';
 import { ConversationHistory } from './ConversationHistory';
+import type { View } from './model-types';
 import {
   APP_MODE,
-  CREW_SECTION,
+  PORTAL_SECTION,
   type AppMode,
-  type CrewSection,
-} from './crew-shared';
-import type { View } from './model-types';
+  type PortalSection,
+} from './portal-shared';
 import { SidebarActionIcon } from './SidebarActionIcon';
 import { SidebarIcon } from './SidebarIcon';
 import { Button, IconButton } from './UI';
@@ -26,8 +26,8 @@ type Props = {
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
   mode?: AppMode;
-  crewSection?: CrewSection;
-  onCrewSection?: (section: CrewSection) => void;
+  portalSection?: PortalSection;
+  onPortalSection?: (section: PortalSection) => void;
 };
 
 function NavigationItem({
@@ -111,20 +111,20 @@ function ConversationList({
   );
 }
 
-const CREW_RAIL = [
+const PORTAL_RAIL = [
   {
-    section: CREW_SECTION.SHARING,
+    section: PORTAL_SECTION.SHARING,
     label: 'Sharing',
     icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} />,
   },
-  { section: CREW_SECTION.KEYS, label: 'Keys', icon: <Key size={16} /> },
-  { section: CREW_SECTION.USAGE, label: 'Usage', icon: <Pulse size={16} /> },
+  { section: PORTAL_SECTION.KEYS, label: 'Keys', icon: <Key size={16} /> },
+  { section: PORTAL_SECTION.USAGE, label: 'Usage', icon: <Pulse size={16} /> },
 ] as const;
-function CrewRail(props: Props) {
-  const current = props.crewSection ?? CREW_SECTION.SHARING;
+function PortalRail(props: Props) {
+  const current = props.portalSection ?? PORTAL_SECTION.SHARING;
   return (
     <>
-      {CREW_RAIL.map((item, index) => (
+      {PORTAL_RAIL.map((item, index) => (
         <span key={item.section} style={{ display: 'contents' }}>
           {index === 0 && <h2 className="preview-rail-caption">Share</h2>}
           {index === 1 && <h2 className="preview-rail-caption">Review</h2>}
@@ -137,7 +137,7 @@ function CrewRail(props: Props) {
                 : undefined
             }
             onClick={() => {
-              props.onCrewSection?.(item.section);
+              props.onPortalSection?.(item.section);
               props.navigate(UI_VIEW.TOOLS);
             }}
           >
@@ -153,7 +153,7 @@ function CrewRail(props: Props) {
   );
 }
 export function BuyerSidebar(props: Props) {
-  const crew = props.mode === APP_MODE.CREW;
+  const portal = props.mode === APP_MODE.PORTAL;
   return (
     <aside
       id="app-sidebar"
@@ -161,8 +161,8 @@ export function BuyerSidebar(props: Props) {
       data-mode={props.mode ?? APP_MODE.SOLO}
     >
       <nav aria-label="Main navigation" className="preview-rail">
-        {crew ? (
-          <CrewRail {...props} />
+        {portal ? (
+          <PortalRail {...props} />
         ) : (
           MAIN_NAV.filter((item) => item.name !== UI_VIEW.ACTIVITY).map(
             (item) => (
@@ -175,8 +175,8 @@ export function BuyerSidebar(props: Props) {
             ),
           )
         )}
-        {!crew && <span className="preview-rail-spacer" />}
-        {crew ? (
+        {!portal && <span className="preview-rail-spacer" />}
+        {portal ? (
           <button
             type="button"
             className="preview-rail-item preview-rail-labeled"
@@ -199,7 +199,7 @@ export function BuyerSidebar(props: Props) {
           </IconButton>
         )}
       </nav>
-      {!crew && <ConversationList {...props} />}
+      {!portal && <ConversationList {...props} />}
     </aside>
   );
 }

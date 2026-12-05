@@ -127,8 +127,8 @@ void test('preview exposes bounded synthetic API key metadata without a credenti
     /PREVIEW_ONLY_NOT_A_VALID_API_KEY/,
   );
 });
-void test('preview crew mode names keys after their holders within the same contract', async () => {
-  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+void test('preview portal mode names keys after their holders within the same contract', async () => {
+  const call = await fixture('?state=ready&connection-state=ready&mode=portal');
   const result = parseUsdcApiState(
     await call('desktopUsdcApiKeys', 'run', { action: 'status' }),
   );
@@ -336,7 +336,7 @@ void test('preview closing Chat spending permission retains the observed payment
   assert.equal(after.summary.limitAtomic, before.summary.limitAtomic);
 });
 void test('preview rejects a key limit below spent and reserved without corrupting the ledger', async () => {
-  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const call = await fixture('?state=ready&connection-state=ready&mode=portal');
   const read = async () =>
     parseUsdcApiState(
       await call('desktopUsdcApiKeys', 'run', {
@@ -365,7 +365,7 @@ void test('preview rejects a key limit below spent and reserved without corrupti
   );
 });
 void test('preview rejects key creation beyond the wire cap without corrupting the ledger', async () => {
-  const call = await fixture('?state=ready&connection-state=ready&mode=crew');
+  const call = await fixture('?state=ready&connection-state=ready&mode=portal');
   const read = async () =>
     parseUsdcApiState(
       await call('desktopUsdcApiKeys', 'run', {

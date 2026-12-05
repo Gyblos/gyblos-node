@@ -14,6 +14,7 @@ import {
   type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 
 export interface BuyerKeyRecord extends BuyerApiKeySummary {
   digest: string;
@@ -54,6 +55,12 @@ function parseKey(value: unknown): BuyerKeyRecord {
     'reservedAtomic',
     'revoked',
     'digest',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensIn')
+      ? ['tokensIn']
+      : []),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensOut')
+      ? ['tokensOut']
+      : []),
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
       : []),
@@ -211,6 +218,8 @@ export function retireBuyerKeys(state: BuyerKeyState): BuyerKeyState {
       approvedAtomic: String(
         BigInt(total.approvedAtomic) + BigInt(key.approvedAtomic),
       ),
+      tokensIn: sumTokens(total.tokensIn ?? 0, key.tokensIn ?? 0),
+      tokensOut: sumTokens(total.tokensOut ?? 0, key.tokensOut ?? 0),
     }),
     state.retired,
   );
@@ -273,16 +282,33 @@ export function bindKeyExecution(
   return pending.map((item) => (item.id === id ? bound : item));
 }
 
+function tokenCount(value: number) {
+  return Number.isFinite(value)
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.trunc(value)))
+    : 0;
+}
+function sumTokens(base: number, added: number) {
+  return Math.min(
+    Number.MAX_SAFE_INTEGER,
+    tokenCount(base) + tokenCount(added),
+  );
+}
+
 export function parseCompletedKey(
   key: BuyerKeyState['keys'][number],
   reserved: string,
   charge: string,
   kind: BuyerKeyCharge,
+  usage?: InferenceUsage,
 ) {
   const { digest: secretDigest, ...summary } = key;
   return {
     ...parseBuyerApiKeySummary({
       ...summary,
+      ...(usage && {
+        tokensIn: sumTokens(key.tokensIn ?? 0, usage.inputTokens),
+        tokensOut: sumTokens(key.tokensOut ?? 0, usage.outputTokens),
+      }),
       reservedAtomic: String(BigInt(key.reservedAtomic) - BigInt(reserved)),
       spentAtomic: String(BigInt(key.spentAtomic) + BigInt(charge)),
       settledAtomic: String(

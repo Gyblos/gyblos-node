@@ -1,5 +1,4 @@
 // Keeps an ephemeral loopback endpoint alive in an isolated utility process.
-// No relays, discovery, wallet, engine, gateway or payment service is initialized.
 import { bindLocal } from './native-probe';
 import { runLocalNode } from './node-runtime';
 

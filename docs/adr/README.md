@@ -11,3 +11,4 @@ documentation and code.
 | [0003](0003-identity-sponsorship-online-check.md) | Keep identity sponsorship unwired until its online check is real.     |
 | [0004](0004-buyer-theme-surfaces.md)              | Give buyer messages and supporting labels distinct visual contrast.   |
 | [0005](0005-desktop-update-policy.md)             | The desktop host opens releases but never installs code.              |
+| [0006](0006-buyer-portal-keeps-gateway-names.md)  | Private portal paths and helper values keep their historical names.   |

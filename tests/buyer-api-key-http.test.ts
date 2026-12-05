@@ -215,6 +215,8 @@ void test('app-created USDC keys share their cap across formats and cannot acces
       403,
     );
     assert.equal((await f.keys.snapshot()).keys[0]?.spentAtomic, '100');
+    assert.equal((await f.keys.snapshot()).keys[0]?.tokensIn, 2);
+    assert.equal((await f.keys.snapshot()).keys[0]?.tokensOut, 2);
   } finally {
     await f.host.close();
     await f.keys.close();

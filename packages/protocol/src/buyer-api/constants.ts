@@ -46,7 +46,7 @@ export const BUYER_SIDECAR = {
   STOP: 'buyer-stop',
 } as const;
 
-export const GATEWAY_SIDECAR = {
+export const PORTAL_SIDECAR = {
   READY: 'gateway-ready',
   STOP: 'gateway-stop',
   ERROR: 'gateway-error',
@@ -55,7 +55,7 @@ export const GATEWAY_SIDECAR = {
   MAX_PORT: 65_535,
 } as const;
 
-export const GATEWAY_TUNNEL_SIDECAR = {
+export const PORTAL_TUNNEL_SIDECAR = {
   MODE: 'gateway-tunnel',
   CONNECTOR_MODE: 'gateway-tunnel-connector',
   READY_STATE: 'gateway-tunnel-ready-state',

@@ -13,7 +13,7 @@ void test('remote access storage persists the URL and credential as one private 
   try {
     const store = remoteAccessStore(profile);
     const pair = {
-      publicUrl: 'https://gateway.example.com',
+      publicUrl: 'https://portal.example.com',
       token: 'synthetic-token-canary',
     };
     assert.equal(await store.read(), undefined);

@@ -1,7 +1,7 @@
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { buyerGatewayLayout } from '@gyblos/config/home-gateway';
+import { buyerPortalLayout } from '@gyblos/config/home-portal';
 import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
 
 import { SERVICE, SERVICE_ERRORS, SERVICE_KINDS } from './constants';
@@ -33,7 +33,7 @@ export async function writeServiceDefinition(
   if (role.privateSettings && input.kind === SERVICE_KINDS.SYSTEMD_USER) {
     try {
       await ensurePrivateDirectory(
-        buyerGatewayLayout({ GYBLOS_HOME: input.home }).root,
+        buyerPortalLayout({ GYBLOS_HOME: input.home }).root,
       );
     } catch {
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_UNREADABLE);

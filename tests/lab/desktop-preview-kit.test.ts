@@ -40,7 +40,10 @@ void test('preview kit status tones follow the mockup design rules', async () =>
   );
   assert.match(notice, /export function Notice\(/);
   assert.match(notice, /tone = TONE\.WARNING/);
-  assert.match(notice, /data-tone=\{tone\} role="status"/);
+  assert.match(notice, /data-tone=\{tone\}/);
+  assert.match(notice, /role="status"/);
+  assert.match(notice, /dismissible/);
+  assert.match(notice, /pk-notice-dismiss/);
   const design = await readFile(new URL('../DESIGN.md', views), 'utf8');
   for (const tone of ['success', 'warning', 'danger', 'info', 'neutral'])
     assert.match(design, new RegExp('`' + tone + '`'));

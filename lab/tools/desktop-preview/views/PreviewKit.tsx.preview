@@ -1,13 +1,25 @@
 import { Notice } from './Notice';
 import { useTooltip } from './Tooltip';
 export { Notice };
+export function DismissibleNotice({ tone = TONE.WARNING, children }: { tone?: Tone; children: ReactNode }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  return (
+    <div className="pk-notice-wrap" data-tone={tone}>
+      <Notice tone={tone}>{children}</Notice>
+      <button type="button" className="pk-notice-dismiss" aria-label="Dismiss notice" onClick={() => setHidden(true)}>
+        <X size={12} weight="bold" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Users, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Globe, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, CREW_SECTION, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, PREVIEW_SHELL, type CrewSection, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PORTAL_SECTION, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_MODE, PREVIEW_NETWORK, PREVIEW_QUERY, PREVIEW_SHELL, type PortalSection, type PreviewMode } from '../../../../lab/tools/desktop-preview/constants';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import type { BuyerFunding } from '../funding/model';
@@ -658,12 +670,12 @@ function subscribeMode(listener: () => void) {
   };
 }
 function readPreviewMode(): PreviewMode {
-  return new URLSearchParams(location.search).get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ? PREVIEW_MODE.CREW : PREVIEW_MODE.SOLO;
+  return new URLSearchParams(location.search).get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.PORTAL ? PREVIEW_MODE.PORTAL : PREVIEW_MODE.SOLO;
 }
 export function usePreviewMode(): PreviewMode {
   return useSyncExternalStore(subscribeMode, readPreviewMode);
 }
-function subscribeCrewSection(listener: () => void) {
+function subscribePortalSection(listener: () => void) {
   window.addEventListener(PREVIEW_EVENT.SECTION, listener);
   window.addEventListener('popstate', listener);
   return () => {
@@ -671,16 +683,16 @@ function subscribeCrewSection(listener: () => void) {
     window.removeEventListener('popstate', listener);
   };
 }
-function readCrewSection(): CrewSection {
+function readPortalSection(): PortalSection {
   const value = new URLSearchParams(location.search).get(PREVIEW_QUERY.SECTION);
-  return value === CREW_SECTION.KEYS || value === CREW_SECTION.USAGE ? value : CREW_SECTION.SHARING;
+  return value === PORTAL_SECTION.KEYS || value === PORTAL_SECTION.USAGE ? value : PORTAL_SECTION.SHARING;
 }
-export function useCrewSection(): CrewSection {
-  return useSyncExternalStore(subscribeCrewSection, readCrewSection);
+export function usePortalSection(): PortalSection {
+  return useSyncExternalStore(subscribePortalSection, readPortalSection);
 }
-export function setCrewSection(section: CrewSection) {
+export function setPortalSection(section: PortalSection) {
   const params = new URLSearchParams(location.search);
-  if (section === CREW_SECTION.SHARING) params.delete(PREVIEW_QUERY.SECTION);
+  if (section === PORTAL_SECTION.SHARING) params.delete(PREVIEW_QUERY.SECTION);
   else params.set(PREVIEW_QUERY.SECTION, section);
   const search = params.toString();
   history.replaceState(null, '', location.pathname + (search ? '?' + search : ''));
@@ -688,12 +700,12 @@ export function setCrewSection(section: CrewSection) {
 }
 export function setPreviewMode(mode: PreviewMode) {
   const params = new URLSearchParams(location.search);
-  if (mode === PREVIEW_MODE.CREW) params.set(PREVIEW_QUERY.MODE, PREVIEW_MODE.CREW);
+  if (mode === PREVIEW_MODE.PORTAL) params.set(PREVIEW_QUERY.MODE, PREVIEW_MODE.PORTAL);
   else params.delete(PREVIEW_QUERY.MODE);
   const search = params.toString();
   history.replaceState(null, '', location.pathname + (search ? '?' + search : ''));
   window.dispatchEvent(new Event(PREVIEW_EVENT.MODE));
-  window.previewNavigate?.(mode === PREVIEW_MODE.CREW ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
+  window.previewNavigate?.(mode === PREVIEW_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT);
 }
 export function PreviewModeSwitch() {
   const mode = usePreviewMode();
@@ -701,12 +713,11 @@ export function PreviewModeSwitch() {
     <SegmentedControl
       label="App mode"
       className="pk-mode-switch"
-      iconOnly
       value={mode}
       onChange={setPreviewMode}
       options={[
         { value: PREVIEW_MODE.SOLO, label: 'Solo', icon: User },
-        { value: PREVIEW_MODE.CREW, label: 'Crew', icon: Users },
+        { value: PREVIEW_MODE.PORTAL, label: 'Portal', icon: Globe },
       ]}
     />
   );

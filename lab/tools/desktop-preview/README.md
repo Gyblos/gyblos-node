@@ -12,30 +12,30 @@ python3 -m http.server 5196 --bind 127.0.0.1 --directory lab/tools/desktop-previ
 
 Open `http://127.0.0.1:5196/?screen=connections&connection-state=ready`. The
 `screen` parameter accepts `chat`, `connections`, `models`, `applications`,
-`activity`, `payments`, `settings` and `crew`. Use
+`activity`, `payments`, `settings` and `portal`. Use
 `connection-state=unconfigured` for an unconfigured example. The shell switches
 between two modes with the segmented control in the top bar: Solo (the default:
-chat, models, connections, usage and payments) and Crew (`mode=crew`: sharing
-this node, reusing the applications view slot, with Settings global outside the
-modes). In Crew mode the conversation panel is hidden and the labeled rail holds
-Sharing, Keys, Usage and Settings; switching modes lands on each mode's home
-screen. Subsequent navigation uses the normal desktop controls. The spending
-limit starts unset; use `limit=set` for a 1 USDC limit, or `limit=0&keys=empty`
-for the free-models-only limit without earlier spending. Use `funding=ready` for
-a settled 2 USDC balance, or `funding=checking` to review the balance while its
-synthetic check is still in progress. Account-wide settings start off: use
-`fallback=on` for the free-model fallback and `testnet=hidden` for the
-post-launch network menu without Testnet. The Testnet switch stays in the URL
-across reloads; other example changes last only until the page reloads. A copied
-API key is deliberately invalid. Connection examples can be copied from the
-setup guide on the Connections screen.
+chat, models, connections, usage and payments) and Portal (`mode=portal`:
+sharing this node, reusing the applications view slot, with Settings global
+outside the modes). In Portal mode the conversation panel is hidden and the
+labeled rail holds Sharing, Keys, Usage and Settings; switching modes lands on
+each mode's home screen. Subsequent navigation uses the normal desktop controls.
+The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
+`limit=0&keys=empty` for the free-models-only limit without earlier spending.
+Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
+review the balance while its synthetic check is still in progress. Account-wide
+settings start off: use `fallback=on` for the free-model fallback and
+`testnet=hidden` for the post-launch network menu without Testnet. The Testnet
+switch stays in the URL across reloads; other example changes last only until
+the page reloads. A copied API key is deliberately invalid. Connection examples
+can be copied from the setup guide on the Connections screen.
 
-Open `?screen=crew&mode=crew&remote=online` to review the sharing proposal in
-Crew mode. The fixture also accepts `off` (default), `starting`, `error` and
-`binary-missing`. Opening the screen never starts sharing: the switch asks for
-confirmation, then the synthetic tunnel goes from starting to online after a
+Open `?screen=portal&mode=portal&remote=online` to review the sharing proposal
+in Portal mode. The fixture also accepts `off` (default), `starting`, `error`
+and `binary-missing`. Opening the screen never starts sharing: the switch asks
+for confirmation, then the synthetic tunnel goes from starting to online after a
 short delay. The public URL `https://example-tunnel.invalid/v1` is deliberately
-unroutable, and nothing is exposed. Crew mode names its example keys after the
+unroutable, and nothing is exposed. Portal mode names its example keys after the
 people who hold them; usage and limits come from this computer's ledger, and the
 relay reports counts and flags only. Keys is the actionable inventory: create,
 adjust the limit, hand off and revoke, with revoked keys kept as dimmed history.

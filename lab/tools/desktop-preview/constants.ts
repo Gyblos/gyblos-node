@@ -30,15 +30,16 @@ export const PREVIEW_USDC_ACTION = {
 
 export const PREVIEW_MODE = {
   SOLO: 'solo',
-  CREW: 'crew',
+  PORTAL: 'portal',
 } as const;
 export type PreviewMode = (typeof PREVIEW_MODE)[keyof typeof PREVIEW_MODE];
-export const CREW_SECTION = {
+export const PORTAL_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',
   USAGE: 'usage',
 } as const;
-export type CrewSection = (typeof CREW_SECTION)[keyof typeof CREW_SECTION];
+export type PortalSection =
+  (typeof PORTAL_SECTION)[keyof typeof PORTAL_SECTION];
 
 export const PREVIEW_FUNDING = {
   READY: 'ready',

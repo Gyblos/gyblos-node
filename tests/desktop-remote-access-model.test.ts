@@ -15,7 +15,7 @@ void test('the remote access status validator accepts the exact mockup state mac
       state,
       url:
         state === REMOTE_ACCESS_STATE.ONLINE
-          ? 'https://gateway.example.com'
+          ? 'https://portal.example.com'
           : null,
       inFlight: null,
       ready: state === REMOTE_ACCESS_STATE.ONLINE,
@@ -25,7 +25,7 @@ void test('the remote access status validator accepts the exact mockup state mac
   }
   const online = parseRemoteAccessStatus({
     state: REMOTE_ACCESS_STATE.ONLINE,
-    url: 'https://gateway.example.com',
+    url: 'https://portal.example.com',
     inFlight: 2,
     ready: true,
     draining: true,
@@ -38,7 +38,7 @@ void test('remote access status rejects secrets, extra keys, malformed URLs and 
   const secret = 'synthetic-token-canary';
   const valid = {
     state: REMOTE_ACCESS_STATE.ONLINE,
-    url: 'https://gateway.example.com',
+    url: 'https://portal.example.com',
     inFlight: 0,
     ready: true,
     draining: false,
@@ -47,7 +47,7 @@ void test('remote access status rejects secrets, extra keys, malformed URLs and 
   assert.throws(() =>
     parseRemoteAccessStatus({
       ...valid,
-      url: `https://gateway.example.com/${secret}`,
+      url: `https://portal.example.com/${secret}`,
     }),
   );
   assert.throws(() => parseRemoteAccessStatus({ ...valid, url: secret }));
@@ -57,15 +57,15 @@ void test('remote access status rejects secrets, extra keys, malformed URLs and 
 
 void test('the public URL validator accepts only a bare HTTPS origin', () => {
   assert.equal(
-    parseRemotePublicUrl('https://gateway.example.com'),
-    'https://gateway.example.com',
+    parseRemotePublicUrl('https://portal.example.com'),
+    'https://portal.example.com',
   );
   assert.equal(
     parseRemotePublicUrl('https://abc-def.trycloudflare.com'),
     'https://abc-def.trycloudflare.com',
   );
   for (const value of [
-    'http://gateway.example.com',
+    'http://portal.example.com',
     'https://user@example.com',
     'https://user:password@example.com',
     'https://example.com/path',
@@ -96,10 +96,10 @@ void test('remote access requests admit lifecycle actions and bound setup input'
   }
   const start = parseRemoteAccessRequest({
     action: REMOTE_ACCESS_ACTION.ENABLE,
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: 'synthetic-token-canary',
   });
-  assert.equal(start.publicUrl, 'https://gateway.example.com');
+  assert.equal(start.publicUrl, 'https://portal.example.com');
   assert.equal(start.token, 'synthetic-token-canary');
   assert.throws(() =>
     parseRemoteAccessRequest({
@@ -110,7 +110,7 @@ void test('remote access requests admit lifecycle actions and bound setup input'
   assert.throws(() =>
     parseRemoteAccessRequest({
       action: REMOTE_ACCESS_ACTION.ENABLE,
-      publicUrl: 'http://gateway.example.com',
+      publicUrl: 'http://portal.example.com',
     }),
   );
   assert.throws(() =>

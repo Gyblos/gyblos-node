@@ -441,7 +441,7 @@ OpenAI-compatible APIs):
   exhaustion; a 529 is unavailable.
 - A compatible server must implement `POST /v1/messages` and
   `GET /v1/models/{model}`. Amazon Bedrock and Google Vertex work only behind a
-  gateway that serves both.
+  portal that serves both.
 
 For any engine, an `api_key_env` that names an unset or empty variable stops
 startup with `SELLER_OFFER_API_KEY_MISSING`. One that names a `GYBLOS_*`

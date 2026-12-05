@@ -41,7 +41,7 @@ Failed Chat turns use the shared `Notice` component beside their recovery action
   platform control reservations and shared navigation geometry.
 - `src/ui/response-metrics.css`: compact readings, token proportions and cost.
 - `UI`, `Form`, `Management`, `Dropdown`, `ScrollTable`, `Pagination`,
-  `Switch`, `SegmentedControl` and `WorkspaceLayout`: reusable component
+  `SegmentedControl` and `WorkspaceLayout`: reusable component
   anatomy. Route components compose them;
   they do not introduce a separate control or page scale.
 - The mockup's component catalog (`lab/tools/desktop-preview/DESIGN.md`) also
@@ -103,6 +103,8 @@ reasoning settings do not enable unsupported live engine capabilities.
 ## Navigation and screens
 
 The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
+
+The top-bar mode switch leads between **Solo** and **Portal**. Solo keeps the rail above. Portal widens the rail into labelled destinations — Sharing, Keys and Usage — and hides the conversation panel. Sharing owns the public endpoint through a control bar that states the current status and offers one action per state: turn on, stop, cancel while opening, retry after a failure. The bar and its status stay legible and operable while the rest of the section is read-only. Keys lists one delegated key per row with its state, spending, handoff and revoke. Usage reports aggregate amounts and token counts per key, never prompt or response content.
 
 Chat has one transcript and draft across payment methods. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses

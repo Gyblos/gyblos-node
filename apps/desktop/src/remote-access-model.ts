@@ -1,10 +1,10 @@
-import { GATEWAY_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { PORTAL_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { keyObject } from '@gyblos/protocol/buyer-api-keys';
 
 export const REMOTE_ACCESS = {
   CHANNEL: 'desktop:remote-access',
   MAX_PUBLIC_URL: 2048,
-  MAX_TOKEN: GATEWAY_TUNNEL_SIDECAR.MAX_TOKEN,
+  MAX_TOKEN: PORTAL_TUNNEL_SIDECAR.MAX_TOKEN,
   MAX_HOST_LABEL: 63,
   START_MS: 180_000,
 } as const;
@@ -80,7 +80,7 @@ export function parseRemoteAccessToken(raw: unknown) {
   return typeof raw === 'string' &&
     raw.length > 0 &&
     raw.length <= REMOTE_ACCESS.MAX_TOKEN &&
-    GATEWAY_TUNNEL_SIDECAR.TOKEN_PATTERN.test(raw)
+    PORTAL_TUNNEL_SIDECAR.TOKEN_PATTERN.test(raw)
     ? raw
     : undefined;
 }

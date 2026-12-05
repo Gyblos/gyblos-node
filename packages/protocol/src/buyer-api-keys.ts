@@ -41,6 +41,8 @@ export interface BuyerApiKeySummary {
   approvedAtomic: string;
   reservedAtomic: string;
   revoked: boolean;
+  tokensIn?: number;
+  tokensOut?: number;
   expiresAt?: number;
   digestPrefix?: string;
 }
@@ -50,6 +52,8 @@ export interface BuyerApiKeyRetirement {
   spentAtomic: string;
   settledAtomic: string;
   approvedAtomic: string;
+  tokensIn?: number;
+  tokensOut?: number;
 }
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -100,6 +104,14 @@ function digestPrefix(row: Record<string, unknown>) {
     buyerKeyFail();
   return typeof row.digestPrefix === 'string' ? row.digestPrefix : undefined;
 }
+function buyerTokens(value: unknown) {
+  if (
+    value !== undefined &&
+    (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+  )
+    buyerKeyFail();
+  return typeof value === 'number' ? value : undefined;
+}
 
 export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
   const row = keyObject(value, [
@@ -111,6 +123,12 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'approvedAtomic',
     'reservedAtomic',
     'revoked',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensIn')
+      ? ['tokensIn']
+      : []),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensOut')
+      ? ['tokensOut']
+      : []),
     ...(value && typeof value === 'object' && Object.hasOwn(value, 'expiresAt')
       ? ['expiresAt']
       : []),
@@ -140,6 +158,8 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     return buyerKeyFail();
   const expiresAt = expiry(row);
   const prefix = digestPrefix(row);
+  const tokensIn = buyerTokens(row.tokensIn);
+  const tokensOut = buyerTokens(row.tokensOut);
   return {
     id: row.id,
     name: row.name,
@@ -149,6 +169,8 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     approvedAtomic: row.approvedAtomic,
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
+    ...(tokensIn !== undefined && { tokensIn }),
+    ...(tokensOut !== undefined && { tokensOut }),
     ...(expiresAt !== undefined && { expiresAt }),
     ...(prefix !== undefined && { digestPrefix: prefix }),
   };
@@ -169,7 +191,15 @@ export function parseBuyerApiKeyRetirement(
     'spentAtomic',
     'settledAtomic',
     'approvedAtomic',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensIn')
+      ? ['tokensIn']
+      : []),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'tokensOut')
+      ? ['tokensOut']
+      : []),
   ]);
+  const tokensIn = buyerTokens(row.tokensIn);
+  const tokensOut = buyerTokens(row.tokensOut);
   if (
     typeof row.count !== 'number' ||
     !Number.isSafeInteger(row.count) ||
@@ -185,7 +215,9 @@ export function parseBuyerApiKeyRetirement(
       (row.limitAtomic !== '0' ||
         row.spentAtomic !== '0' ||
         row.settledAtomic !== '0' ||
-        row.approvedAtomic !== '0'))
+        row.approvedAtomic !== '0' ||
+        !!tokensIn ||
+        !!tokensOut))
   )
     return buyerKeyFail();
   return {
@@ -194,6 +226,8 @@ export function parseBuyerApiKeyRetirement(
     spentAtomic: row.spentAtomic,
     settledAtomic: row.settledAtomic,
     approvedAtomic: row.approvedAtomic,
+    ...(tokensIn !== undefined && { tokensIn }),
+    ...(tokensOut !== undefined && { tokensOut }),
   };
 }
 export function parseBuyerApiKeysSnapshot(

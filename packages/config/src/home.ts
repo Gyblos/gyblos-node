@@ -33,8 +33,8 @@ export const ARTIFACT_DIRECTORIES = {
 
 // Product-home files: the seller service's private environment (secrets, mode 0600) and service log.
 export const HOME_FILES = {
-  gatewayEnvironment: 'buyer-gateway.env',
-  gatewayLog: 'buyer-gateway.log',
+  portalEnvironment: 'buyer-gateway.env',
+  portalLog: 'buyer-gateway.log',
   sellerEnvironment: 'seller.env',
   serviceLog: 'service.log',
 } as const;
@@ -122,8 +122,8 @@ export function homeLayout(environment: HomeEnvironment) {
   return {
     root,
     files: {
-      gatewayEnvironment: join(root, HOME_FILES.gatewayEnvironment),
-      gatewayLog: join(root, HOME_FILES.gatewayLog),
+      portalEnvironment: join(root, HOME_FILES.portalEnvironment),
+      portalLog: join(root, HOME_FILES.portalLog),
       sellerEnvironment: join(root, HOME_FILES.sellerEnvironment),
       serviceLog: join(root, HOME_FILES.serviceLog),
     },
