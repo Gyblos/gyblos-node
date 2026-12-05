@@ -105,15 +105,15 @@ propio presupuesto y no usa el límite de una key.
 Para crear una key y conectar tus herramientas, consulta
 [Conecta tus herramientas de código](/es/buyers/use-from-code).
 
-## Comparte con tu equipo [#equipo]
+## Comparte con tu portal [#portal]
 
 El control de la barra superior cambia la app entre **Solo** y **Portal**. Solo es la experiencia
 descrita arriba. Portal es para compartir el comprador de esta computadora con personas de confianza:
 muestra **Sharing**, **Keys** y **Usage** en la barra lateral, y oculta el panel de conversaciones.
 
-**Sharing** controla el endpoint público. Abrir la pantalla no comparte nada: el interruptor pide
-confirmación primero, y solo entonces la app abre una dirección HTTPS pública (un túnel) hacia esta
-computadora. Las herramientas en otras computadoras usan esa dirección como Base URL, con una de tus
+**Sharing** controla el endpoint público. Abrir la pantalla no comparte nada: activar el sharing
+pide confirmación primero, y solo entonces la app abre una dirección HTTPS pública (un túnel) hacia
+esta computadora. Las herramientas en otras computadoras usan esa dirección como Base URL, con una de tus
 API keys. Cada petición sigue ejecutándose y pagándose desde esta computadora, dentro del límite de
 cada llave y de tus límites de gasto. Detener el sharing hace que la dirección deje de ser alcanzable
 de inmediato; una petición ya enviada aún puede contar. El sharing se detiene cuando la app se cierra
@@ -129,9 +129,9 @@ el secreto: envía la llave de forma privada. Revocar detiene las peticiones nue
 herramienta que use esa llave; una llave revocada permanece listada mientras tenga una reserva
 pendiente y después se retira a los totales agregados del ledger.
 
-**Usage** muestra montos agregados por llave desde el ledger de esta computadora, cada uno etiquetado
-con su alcance y su ventana de medición. Los conteos se agrupan por llave, y el contenido de
-prompts o respuestas nunca aparece ahí.
+**Usage** muestra montos agregados y conteos de tokens por llave desde el ledger de esta computadora,
+cada uno etiquetado con su alcance y su ventana de medición. Los conteos se agrupan por llave, y el
+contenido de prompts o respuestas nunca aparece ahí.
 
 Cualquiera con la dirección pública y una de tus llaves puede gastar hasta el límite de esa
 llave mientras el sharing esté activo. La dirección pública no es un secreto —los nombres de túnel

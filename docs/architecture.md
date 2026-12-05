@@ -299,7 +299,10 @@ of the environment or of a directory their caller passes. No other module builds
 file names and the lab home; the other files hold one area each:
 
 - `home-portal.ts`: private portal diagnostics, lock and status, plus the
-  managed tunnel’s credential, verified executable and supervisor state.
+  managed tunnel’s credential, verified executable and supervisor state. Its
+  directory, lock, status, service pipe and environment files keep the
+  historical `gateway` spelling, as
+  [ADR 0006](adr/0006-buyer-portal-keeps-gateway-names.md) records.
 - `home-payments.ts`: receipts stay in the private per-role receipt directory.
   The seller's durable upto payment ledger and the buyer's journal of the
   channels it authorized stay in the private per-role payments directory. Each

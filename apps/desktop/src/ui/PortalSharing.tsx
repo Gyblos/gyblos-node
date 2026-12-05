@@ -107,6 +107,66 @@ function SharingMissing({ remote }: { remote: RemoteController }) {
     />
   );
 }
+function SharingBar({
+  remote,
+  onEnable,
+  onDisable,
+}: {
+  remote: RemoteController;
+  onEnable: () => void;
+  onDisable: () => void;
+}) {
+  const state = remote.status?.state;
+  if (!state || state === REMOTE_ACCESS_STATE.BINARY_MISSING) return null;
+  const tag = REMOTE_TAG[state];
+  const stop = () => void remote.run(REMOTE_ACCESS_ACTION.DISABLE);
+  return (
+    <div className="portal-sharebar">
+      <span className="portal-sharebar-state">
+        <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
+        <strong>{tag.label}</strong>
+      </span>
+      <div className="portal-sharebar-actions">
+        {state === REMOTE_ACCESS_STATE.OFF && (
+          <Button
+            variant={BUTTON_VARIANT.PRIMARY}
+            disabled={remote.busy}
+            onClick={onEnable}
+          >
+            Turn on sharing
+          </Button>
+        )}
+        {state === REMOTE_ACCESS_STATE.ONLINE && (
+          <Button
+            className="preview-destructive"
+            disabled={remote.busy}
+            onClick={onDisable}
+          >
+            Stop sharing
+          </Button>
+        )}
+        {state === REMOTE_ACCESS_STATE.STARTING && (
+          <>
+            <Button disabled>
+              <InlineSpinner /> Opening…
+            </Button>
+            <Button disabled={remote.busy} onClick={stop}>
+              Cancel
+            </Button>
+          </>
+        )}
+        {state === REMOTE_ACCESS_STATE.ERROR && (
+          <Button
+            disabled={remote.busy}
+            onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 function SharingHero({
   remote,
   onEnable,
@@ -118,7 +178,6 @@ function SharingHero({
 }) {
   const state = remote.status?.state;
   if (!state) return null;
-  const tag = REMOTE_TAG[state];
   const locked = state === REMOTE_ACCESS_STATE.OFF;
   return (
     <section
@@ -131,49 +190,12 @@ function SharingHero({
       </div>
       {locked && (
         <Notice tone={TONE.WARNING}>
-          Sharing is off — everything here is read-only until you turn it on.
+          Desktop sharing is off — these controls stay read-only until you turn
+          it on.
         </Notice>
       )}
-      {state !== REMOTE_ACCESS_STATE.BINARY_MISSING && (
-        <div className="portal-sharebar">
-          <span className="portal-sharebar-state">
-            <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
-            <strong>{tag.label}</strong>
-          </span>
-          {state === REMOTE_ACCESS_STATE.OFF && (
-            <Button
-              variant={BUTTON_VARIANT.PRIMARY}
-              disabled={remote.busy}
-              onClick={onEnable}
-            >
-              Turn on sharing
-            </Button>
-          )}
-          {state === REMOTE_ACCESS_STATE.ONLINE && (
-            <Button
-              variant={BUTTON_VARIANT.GHOST}
-              disabled={remote.busy}
-              onClick={onDisable}
-            >
-              Stop sharing
-            </Button>
-          )}
-          {state === REMOTE_ACCESS_STATE.STARTING && (
-            <Button disabled>
-              <InlineSpinner /> Opening…
-            </Button>
-          )}
-          {state === REMOTE_ACCESS_STATE.ERROR && (
-            <Button
-              disabled={remote.busy}
-              onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
-            >
-              Try again
-            </Button>
-          )}
-        </div>
-      )}
-      {state === REMOTE_ACCESS_STATE.OFF && <SharingOnboarding />}
+      <SharingBar remote={remote} onEnable={onEnable} onDisable={onDisable} />
+      {locked && <SharingOnboarding />}
       {state === REMOTE_ACCESS_STATE.BINARY_MISSING && (
         <SharingMissing remote={remote} />
       )}
@@ -211,7 +233,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <span className="pk-dot" aria-hidden="true" />
         Keys work only while this computer is on, awake and online
       </p>
-      <Notice tone={TONE.INFO} dismissible>
+      <Notice tone={TONE.INFO}>
         Live counts and flags are grouped by key, and prompt or response content
         never appears here.
       </Notice>
@@ -238,9 +260,7 @@ function SharingModals({
             </p>
             <Notice>{REMOTE_COPY.availability}</Notice>
             <Notice>{REMOTE_COPY.spending}</Notice>
-            <Notice tone={TONE.INFO} dismissible>
-              {REMOTE_COPY.privacy}
-            </Notice>
+            <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
             <FormActions>
               <Button onClick={close}>Cancel</Button>
               <Button

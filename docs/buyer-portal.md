@@ -178,7 +178,7 @@ Consequences:
 | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Portal runtime: listener, allowlist, sanitization, limits, forwarding, upstream probe | `packages/buyer/src/portal-*.ts`                                                    | Buyer orchestration over node. Inert on import, never reads `process.argv`, never writes to standard output, never exits. The allowlist sits beside the buyer's own route constants (`CHAT_ROUTES`) it must stay in sync with. |
 | Tunnel supervision (`cloudflared` child process)                                      | `packages/buyer/src/portal-tunnel*.ts`                                              | Process supervision, not a transport. Same inertness rules.                                                                                                                                                                    |
-| Portal codes, phases, limits and route allowlist                                      | `packages/buyer/src/constants.ts`                                                   | One canonical definition per owned value. Edge error codes are `PORTAL_CODES`.                                                                                                                                                 |
+| Portal codes, phases, limits and route allowlist                                      | `packages/buyer/src/portal/constants.ts`                                            | One canonical definition per owned value. Edge error codes are `PORTAL_CODES`.                                                                                                                                                 |
 | CLI glue                                                                              | `apps/node/src/buyer-portal-cli.ts`, `apps/node/src/buyer-tunnel-cli.ts`            | Rule `only-buyer-executables-import-the-buyer-package` (`tooling/boundaries/config.ts`) lets only `apps/buyer/` and `apps/node/src/buyer-*` import `@gyblos/buyer`.                                                            |
 | Command names                                                                         | `PORTAL` (and `TUNNEL`) in `BUYER_COMMANDS`, with `PORTAL_COMMANDS` beside it       | The buyer package owns the command catalog.                                                                                                                                                                                    |
 | Default listen port                                                                   | `PORTS.buyerPortal = 4034` in `packages/config/src/hosts.ts`                        | Ports have one owner. `4034` is unused and follows the buyer ports.                                                                                                                                                            |
@@ -919,8 +919,9 @@ recommendation is yes.
 
 Every buyer answer passes through unchanged: status, allowlisted headers and
 body. The edge adds its own codes only for requests it refuses or cannot
-complete. They live in `PORTAL_CODES` in `packages/buyer/src/constants.ts`, the
-owning package's catalog, and the same values are the portal's diagnostic codes.
+complete. They live in `PORTAL_CODES` in
+`packages/buyer/src/portal/constants.ts`, the owning package's catalog, and the
+same values are the portal's diagnostic codes.
 
 **Envelope.** An edge refusal uses the error shape of the route it answers,
 through the same formatter the buyer uses (`chatApi(path).error`): OpenAI Chat

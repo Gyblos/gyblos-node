@@ -49,19 +49,19 @@ authentication failure, but admits no new reservation. Version-one readers
 accept a missing `expiresAt` as an older buyer; the reverse direction is not a
 compatibility promise, so rollback or mixed-version operation can fail closed
 instead of ignoring newer fields. A revoked key retires once every reservation
-bound to it is resolved; retirement moves its limit and usage into the ledger's
-aggregate record, preserves the spending total and frees one slot. A key with an
-unresolved reservation never retires. Once retired, the key no longer exists to
-owner operations or key holders; its aggregate usage remains. Legacy private
-ledgers are format 1 and newly written ledgers are format 2; format 2 requires a
-valid aggregate and format 1 must not carry one. Owner snapshots remain version
-one and omit the aggregate until it is nonzero. Once a nonzero aggregate
-appears, older strict readers can fail closed instead of ignoring a field they
-do not understand. A key whose limit is `0` shows **Free only**. The key field
-reveals the secret only while the user asks for it (**Show API key**); hiding
-it, selecting another key or revoking it clears the visible value. The secret
-never enters status replies, saved agent configuration or chat history, and
-after a restart the app cannot display it again.
+bound to it is resolved; retirement moves its limit, usage and token counters
+into the ledger's aggregate record, preserves the spending total and frees one
+slot. A key with an unresolved reservation never retires. Once retired, the key
+no longer exists to owner operations or key holders; its aggregate usage
+remains. Legacy private ledgers are format 1 and newly written ledgers are
+format 2; format 2 requires a valid aggregate and format 1 must not carry one.
+Owner snapshots remain version one and omit the aggregate until it is nonzero.
+Once a nonzero aggregate appears, older strict readers can fail closed instead
+of ignoring a field they do not understand. A key whose limit is `0` shows
+**Free only**. The key field reveals the secret only while the user asks for it
+(**Show API key**); hiding it, selecting another key or revoking it clears the
+visible value. The secret never enters status replies, saved agent configuration
+or chat history, and after a restart the app cannot display it again.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -217,7 +217,10 @@ keys and browser-origin requests cannot reach key management. Owner snapshots
 carry each key's `digestPrefix`: the first twelve lowercase hexadecimal
 characters of the key's SHA-256 digest. The prefix lets the owner correlate a
 named key with content-free portal evidence; the snapshot never carries the
-secret or full digest. Version-one readers accept a missing prefix as an older
+secret or full digest. Snapshots also carry the optional `tokensIn` and
+`tokensOut` counters a key accumulated from completed requests. A key created
+before the counters existed reports an unknown count, shown as `—`, until its
+first completed request. Version-one readers accept a missing prefix as an older
 buyer; the reverse direction is not a compatibility promise, so mixed-version or
 rollback operation can fail closed instead of ignoring newer fields.
 

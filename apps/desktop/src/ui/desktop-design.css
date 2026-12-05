@@ -3254,6 +3254,9 @@ html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
 
+.desktop-frame .pk-mode-switch {
+  flex: none;
+}
 html .app.desktop-frame .pk-mode-switch button {
   min-width: 34px;
   height: 28px;
@@ -3305,6 +3308,11 @@ html .app.desktop-frame .pk-mode-switch button svg {
   width: 9px;
   height: 9px;
 }
+.desktop-frame .portal-sharebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .desktop-frame .portal-sharebar button {
   padding: 10px 18px;
   font-size: 13px;
@@ -3314,7 +3322,14 @@ html .app.desktop-frame .pk-mode-switch button svg {
   font-size: 13px;
   font-weight: 500;
 }
-.desktop-frame .ui-section[data-locked='true'] > *:not(.portal-sharebar) {
+.desktop-frame
+  .ui-section[data-locked='true']
+  > *:not(.portal-sharebar):not(.pk-notice) {
   pointer-events: none;
   opacity: 0.45;
+}
+@media (max-width: 760px) {
+  html .app.desktop-frame .pk-mode-switch button {
+    padding: 0 5px;
+  }
 }

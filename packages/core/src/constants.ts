@@ -80,7 +80,6 @@ export const SELLER_BADGE_ORDER = [
 ] as const satisfies readonly SellerBadge[];
 
 // Proposed local router policy (GYB-DOC-029); tune per release, never per request.
-// A caller such as the managed portal may inject its own values of the same shape.
 export const SELLER_SELECTION_POLICY = {
   defaultCandidates: 3,
   maxCandidates: 5,

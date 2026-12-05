@@ -10,13 +10,13 @@ design and the [key evolution](buyer-key-evolution.md) note.
 
 ## 1. What operators need first
 
-| Need                         | Covered by                                                                                           | Gap                                                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Usage per key                | Desktop **Connections**: each key's limit, spending and reservations from the buyer's owner snapshot | Headless buyers: no command (K0 in [key evolution](buyer-key-evolution.md#proposed-implementation-issues)) |
-| Revoke and rotate            | Desktop **Connections → Details → Revoke key**                                                       | Headless: K0. Rotation procedure in [key evolution](buyer-key-evolution.md#5-rotation)                     |
-| Is the portal up and exposed | `gyblos buyer portal status` and the exposure report (#856); desktop Remote access (#861)            | None once those land                                                                                       |
-| Which key is misbehaving     | Portal diagnostics and the owner snapshot carry the same short key digest prefix                     | Portal status evidence in **A2** below                                                                     |
-| Spend anomalies              | Nothing proactive                                                                                    | **A3** below                                                                                               |
+| Need                         | Covered by                                                                                                         | Gap                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Usage per key                | Desktop **Connections**: each key's limit, spending, token counts and reservations from the buyer's owner snapshot | Headless buyers: no command (K0 in [key evolution](buyer-key-evolution.md#proposed-implementation-issues)) |
+| Revoke and rotate            | Desktop **Connections → Details → Revoke key**                                                                     | Headless: K0. Rotation procedure in [key evolution](buyer-key-evolution.md#5-rotation)                     |
+| Is the portal up and exposed | `gyblos buyer portal status` and the exposure report (#856); desktop Remote access (#861)                          | None once those land                                                                                       |
+| Which key is misbehaving     | Portal diagnostics and the owner snapshot carry the same short key digest prefix                                   | Portal status evidence in **A2** below                                                                     |
+| Spend anomalies              | Nothing proactive                                                                                                  | **A3** below                                                                                               |
 
 Most of what an operator needs already exists in the desktop app once Remote
 access ships; the rest is two small buyer and portal changes, not a console.

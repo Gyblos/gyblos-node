@@ -150,37 +150,47 @@ function SharingHero({
             <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
             <strong>{tag.label}</strong>
           </span>
-          {state === PREVIEW_REMOTE.OFF && (
-            <Button
-              variant={BUTTON_VARIANT.PRIMARY}
-              disabled={remote.busy}
-              onClick={onEnable}
-            >
-              Turn on sharing
-            </Button>
-          )}
-          {state === PREVIEW_REMOTE.ONLINE && (
-            <Button
-              variant={BUTTON_VARIANT.DANGER}
-              disabled={remote.busy}
-              onClick={onDisable}
-            >
-              Stop sharing
-            </Button>
-          )}
-          {state === PREVIEW_REMOTE.STARTING && (
-            <Button disabled>
-              <PreviewInlineSpinner /> Opening…
-            </Button>
-          )}
-          {state === PREVIEW_REMOTE.ERROR && (
-            <Button
-              disabled={remote.busy}
-              onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}
-            >
-              Try again
-            </Button>
-          )}
+          <div className="preview-portal-sharebar-actions">
+            {state === PREVIEW_REMOTE.OFF && (
+              <Button
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={remote.busy}
+                onClick={onEnable}
+              >
+                Turn on sharing
+              </Button>
+            )}
+            {state === PREVIEW_REMOTE.ONLINE && (
+              <Button
+                className="preview-destructive"
+                disabled={remote.busy}
+                onClick={onDisable}
+              >
+                Stop sharing
+              </Button>
+            )}
+            {state === PREVIEW_REMOTE.STARTING && (
+              <>
+                <Button disabled>
+                  <PreviewInlineSpinner /> Opening…
+                </Button>
+                <Button
+                  disabled={remote.busy}
+                  onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.DISABLE)}
+                >
+                  Cancel
+                </Button>
+              </>
+            )}
+            {state === PREVIEW_REMOTE.ERROR && (
+              <Button
+                disabled={remote.busy}
+                onClick={() => void remote.run(PREVIEW_REMOTE_ACTION.RETRY)}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {state === PREVIEW_REMOTE.OFF && (
@@ -754,6 +764,9 @@ function PortalKeys() {
     </PagePanel>
   );
 }
+function tokens(value: number | undefined) {
+  return value === undefined ? '—' : value.toLocaleString('en-US');
+}
 function PortalUsage() {
   const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
@@ -821,8 +834,8 @@ function PortalUsage() {
                   </div>
                 </DataCell>
                 <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
-                <DataCell label="Tokens in">{(withMeta(item).tokensIn ?? 0).toLocaleString('en-US')}</DataCell>
-                <DataCell label="Tokens out">{(withMeta(item).tokensOut ?? 0).toLocaleString('en-US')}</DataCell>
+                <DataCell label="Tokens in">{tokens(withMeta(item).tokensIn)}</DataCell>
+                <DataCell label="Tokens out">{tokens(withMeta(item).tokensOut)}</DataCell>
                 <DataCell label="Last use">
                   {typeof withMeta(item).lastUseMinutesAgo === 'number'
                     ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)

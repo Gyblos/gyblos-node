@@ -20,11 +20,15 @@ void test('portal usage totals include retired key spending', () => {
       limitAtomic: '2000',
       settledAtomic: '0',
       approvedAtomic: '0',
+      tokensIn: 2100,
+      tokensOut: 640,
     },
   });
   assert.equal(totals.totalSpentAtomic, '1000');
   assert.equal(totals.retiredCount, 2);
   assert.equal(totals.retiredSpentAtomic, '700');
+  assert.equal(totals.retiredTokensIn, 2100);
+  assert.equal(totals.retiredTokensOut, 640);
 });
 
 void test('portal usage totals with no retired keys stay exact', () => {

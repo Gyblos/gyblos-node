@@ -104,8 +104,8 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   Segments may carry a monochrome phosphor icon, and `iconOnly` hides the
   visible label: the name then surfaces through the shared anchored tooltip
   on hover and focus while `aria-label` keeps the segment readable.
-  `PreviewModeSwitch` uses it icon-only for the Solo/Portal shell modes (person
-  glyph for Solo, group glyph for Portal) in the top bar's leading cluster,
+  `PreviewModeSwitch` uses it with visible labels for the Solo/Portal shell
+  modes (a globe glyph for Portal) in the top bar's leading cluster,
   immediately after the sidebar toggle and navigation arrows. Both the mode
   switch and the network switch use the app's standard control radius with
   nested segment corners, sharing border, height and fill language. The

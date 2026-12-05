@@ -118,8 +118,11 @@ void test('the portal surface discloses availability, spending, privacy and edge
   assert.match(portal, /can technically read traffic/);
   assert.match(portal, /the URL stays reachable, but inference needs a key/);
   assert.match(portal, /preview-portal-sharebar/);
+  assert.match(portal, /preview-portal-sharebar-actions/);
   assert.match(portal, /Turn on sharing/);
   assert.match(portal, /Stop sharing/);
+  assert.match(portal, /preview-destructive/);
+  assert.match(portal, /PREVIEW_REMOTE_ACTION\.DISABLE/);
   assert.doesNotMatch(
     portal,
     /useEffect\([^;]*PREVIEW_REMOTE_ACTION\.(ENABLE|RETRY)/,

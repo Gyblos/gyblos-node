@@ -17,10 +17,11 @@ From [buyer-api-keys.md](buyer-api-keys.md) and
   and the displayed buyer policy in `If-Match`. A `GET` returns the snapshot; a
   `POST` creates or revokes.
 - A key summary is `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`,
-  `approvedAtomic`, `reservedAtomic`, `revoked`, optional immutable `expiresAt`
-  and owner-only `digestPrefix`. The snapshot adds the ledger's scope
-  (`network`, `mint`, `payer`), whether it is `blocked`, and the aggregate
-  `retired` record once it is nonzero.
+  `approvedAtomic`, `reservedAtomic`, `revoked`, optional `tokensIn` and
+  `tokensOut`, optional immutable `expiresAt` and owner-only `digestPrefix`. The
+  snapshot adds the ledger's scope (`network`, `mint`, `payer`), whether it is
+  `blocked`, and the aggregate `retired` record once it is nonzero, including
+  the token counters of the keys it absorbed.
 - Limits are lifetime: no reset, no raise, no rename, no delete. A limit of `0`
   means free models only. Expiry is checked before a new reservation and never
   stops work already reserved.

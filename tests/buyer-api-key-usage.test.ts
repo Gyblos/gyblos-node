@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
@@ -76,5 +77,34 @@ void test('a saved ledger with impossible token counts never loads as a trusted 
   await assert.rejects(
     createBuyerApiKeys({ files, scope }),
     /BUYER_KEY_NEEDS_REVIEW/,
+  );
+});
+void test('a retired key keeps its token totals in the aggregate row', async () => {
+  const files = storage();
+  const keys = await createBuyerApiKeys({ files, scope });
+  const created = await keys.create('Old tool', '100');
+  const op = keys.operation(created.id);
+  await op.reserve(quote('20'));
+  await op.complete('10', BUYER_KEY_CHARGE.SETTLED, {
+    inputTokens: 40,
+    outputTokens: 9,
+  });
+  await keys.revoke(created.id);
+  const snapshot = await keys.snapshot();
+  assert.deepEqual(snapshot.keys, []);
+  assert.equal(snapshot.retired?.count, 1);
+  assert.equal(snapshot.retired?.spentAtomic, '10');
+  assert.equal(snapshot.retired?.tokensIn, 40);
+  assert.equal(snapshot.retired?.tokensOut, 9);
+  await keys.close();
+});
+void test('the paid session hands its answer usage to the key it charged', async () => {
+  const source = await readFile(
+    'packages/buyer/src/session-startup.ts',
+    'utf8',
+  );
+  assert.match(
+    source,
+    /recordApiKeyPayment\(\s*permission,\s*payment,\s*result\.value\.usage,?\s*\)/,
   );
 });

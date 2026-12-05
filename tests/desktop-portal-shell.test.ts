@@ -193,4 +193,39 @@ void test('the usage table shows real per-key tokens in and out', async () => {
   assert.match(headings, /'Tokens out'/);
   assert.match(source, /item\.tokensIn/);
   assert.match(source, /item\.tokensOut/);
+  assert.match(source, /value === undefined \? '—'/);
+});
+
+void test('the sharing bar offers the stop control its state can act on', async () => {
+  const source = (
+    await readFile('apps/desktop/src/ui/PortalSharing.tsx', 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.match(source, /className="portal-sharebar"/);
+  assert.match(source, /portal-sharebar-actions/);
+  assert.match(source, /remote\.run\(REMOTE_ACCESS_ACTION\.DISABLE\)/);
+  assert.match(source, /className="preview-destructive"/);
+});
+
+void test('the read-only sharing state dims its controls but never its warning', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/PortalSharing.tsx',
+    'utf8',
+  );
+  assert.match(source, /data-locked=\{locked \? 'true' : undefined\}/);
+  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
+  assert.match(
+    css,
+    /data-locked='true'\][\s\S]*?> \*:not\(\.portal-sharebar\):not\(\.pk-notice\)/,
+  );
+});
+
+void test('only the informational notices can be dismissed', async () => {
+  const sharing = await readFile(
+    'apps/desktop/src/ui/PortalSharing.tsx',
+    'utf8',
+  );
+  const dismissible = sharing.match(/<Notice[^>]*dismissible/g) ?? [];
+  assert.equal(dismissible.length, 2, 'availability and spending only');
+  const usage = await readFile('apps/desktop/src/ui/PortalUsage.tsx', 'utf8');
+  assert.match(usage, /<Notice tone=\{TONE\.INFO\} dismissible>/);
 });

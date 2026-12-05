@@ -30,7 +30,7 @@ above. Portal hides the conversation rail and shows three screens instead:
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sharing | The public endpoint state: starting sharing always asks for confirmation first, and a missing tunnel component shows as unavailable instead of starting |
 | Keys    | The buyer API key inventory with per-key state and spending, copy (only in the creating session), handoff pairing against the public URL, and revoke    |
-| Usage   | Aggregate amounts per key from the local ledger, labeled by scope and measurement window; counts group by key, never by person                          |
+| Usage   | Aggregate amounts and token counts per key from the local ledger, labeled by scope and measurement window; counts group by key, never by person         |
 
 The preload bridge exposes the `desktopRemoteAccess` surface to the renderer:
 `enable`, `disable`, `retry`, `status` and `copy-url` actions validated against

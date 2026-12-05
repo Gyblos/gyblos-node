@@ -12,7 +12,7 @@ import { TONE } from './status-tone';
 import { PagePanel } from './UI';
 
 const tokens = (value: number | undefined) =>
-  (value ?? 0).toLocaleString('en-US');
+  value === undefined ? '—' : value.toLocaleString('en-US');
 function UsageTable({
   keys,
   totals,
@@ -62,10 +62,10 @@ function UsageTable({
               <span className="ui-help-text">—</span>
             </DataCell>
             <DataCell label="Tokens in">
-              <span className="ui-help-text">—</span>
+              {tokens(totals.retiredTokensIn)}
             </DataCell>
             <DataCell label="Tokens out">
-              <span className="ui-help-text">—</span>
+              {tokens(totals.retiredTokensOut)}
             </DataCell>
           </TableRow>
         )}

@@ -56,8 +56,9 @@ Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tien
   ese tráfico. Con un proveedor de túnel como Cloudflare, el proveedor termina la conexión cifrada
   antes de que llegue a la computadora que comparte, por lo que técnicamente también puede ver ese
   tráfico, incluida la API key que envía tu herramienta. Las pantallas de uso de la app que
-  comparte agrupan los conteos de peticiones y el gasto por API key y nunca muestran contenido de
-  prompts ni respuestas — pero trata todo lo que envíes como visible para quien emitió la llave.
+  comparte agrupan los conteos de peticiones, el gasto y los tokens por API key y nunca muestran
+  contenido de prompts ni respuestas — pero trata todo lo que envíes como visible para quien emitió
+  la llave.
 
 No envíes contraseñas, llaves ni otros secretos a ningún modelo.
 
@@ -377,11 +378,11 @@ La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS,
 [Referencia de configuración](/es/reference/configuration) · [App de escritorio](/es/buyers/desktop-app) ·
 [Solución de problemas](/es/help/troubleshooting).
 
-## Vista previa de el portal del comprador
+## Vista previa del portal del comprador
 
-Un portal permite que otras personas usen tu comprador desde cualquier lugar. Todas sus solicitudes pasan por el equipo que ejecuta el portal. Tanto quien opera ese equipo como el vendedor que responde pueden leer técnicamente sus instrucciones y respuestas. Gyblos no las registra en el portal. Quien usa un portal compartida también deposita su confianza en el operador. Si hay un proveedor de túnel como Cloudflare, la conexión cifrada termina en el proveedor antes de llegar a el portal. Por ello, el proveedor también puede ver el tráfico, incluidas las claves de API que envían los clientes.
+Un portal permite que otras personas usen tu comprador desde cualquier lugar. Todas sus solicitudes pasan por el equipo que ejecuta el portal. Tanto quien opera ese equipo como el vendedor que responde pueden leer técnicamente sus instrucciones y respuestas. Gyblos no las registra en el portal. Quien usa un portal compartido también deposita su confianza en el operador. Si hay un proveedor de túnel como Cloudflare, la conexión cifrada termina en el proveedor antes de llegar al portal. Por ello, el proveedor también puede ver el tráfico, incluidas las claves de API que envían los clientes.
 
-La CLI de el portal conserva diagnósticos locales de tamaño limitado. El registro usa el nombre de la ruta, la clase de estado, los segundos transcurridos y un prefijo corto del resumen criptográfico solo para credenciales con el formato completo de una clave delegada. Excluye direcciones, parámetros de consulta, instrucciones, respuestas y credenciales. El informe de estado, visible solo para el operador, conserva contadores locales del proceso con el mismo tipo de prefijo corto y excluye el mismo contenido.
+La CLI del portal conserva diagnósticos locales de tamaño limitado. El registro usa el nombre de la ruta, la clase de estado, los segundos transcurridos y un prefijo corto del resumen criptográfico solo para credenciales con el formato completo de una clave delegada. Excluye direcciones, parámetros de consulta, instrucciones, respuestas y credenciales. El informe de estado, visible solo para el operador, conserva contadores locales del proceso con el mismo tipo de prefijo corto y excluye el mismo contenido.
 
 El túnel con nombre de Cloudflare guarda el token del conector en el estado local privado. La consulta explícita del estado del túnel incluye el origen público configurado. La salida habitual omite el token y los registros del conector. Si se filtra el token, rótalo junto con las claves de comprador usadas a través del túnel.
 

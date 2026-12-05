@@ -11,11 +11,15 @@ export type PortalUsageRetired = {
   limitAtomic: string;
   settledAtomic: string;
   approvedAtomic: string;
+  tokensIn?: number;
+  tokensOut?: number;
 };
 export type PortalUsageTotals = {
   totalSpentAtomic: string;
   retiredCount: number;
   retiredSpentAtomic: string;
+  retiredTokensIn?: number;
+  retiredTokensOut?: number;
 };
 export function portalUsageTotals(snapshot: {
   keys: readonly PortalUsageKey[];
@@ -32,5 +36,11 @@ export function portalUsageTotals(snapshot: {
     ),
     retiredCount: retired ? retired.count : 0,
     retiredSpentAtomic: retired ? retired.spentAtomic : '0',
+    ...(retired?.tokensIn !== undefined && {
+      retiredTokensIn: retired.tokensIn,
+    }),
+    ...(retired?.tokensOut !== undefined && {
+      retiredTokensOut: retired.tokensOut,
+    }),
   };
 }
