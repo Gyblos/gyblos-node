@@ -97,7 +97,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     );
     const unswitched = replaceOnce(
       portaled,
-      "        leading={\n          <SegmentedControl\n            label=\"App mode\"\n            iconOnly\n            value={mode}\n            onChange={(next) => {\n              setMode(next);\n              const landing =\n                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n              animateChange(\n                () => setRoute(resetAt(landing)),\n                SLIDE_DIRECTION.FORWARD,\n                SLIDE_SURFACE.WORKSPACE,\n              );\n            }}\n            options={[\n              { value: APP_MODE.SOLO, label: 'Solo', icon: User },\n              { value: APP_MODE.PORTAL, label: 'Portal', icon: Users },\n            ]}\n          />\n        }\n",
+      "        leading={\n          <SegmentedControl\n            label=\"App mode\"\n            iconOnly\n            value={mode}\n            onChange={(next) => {\n              setMode(next);\n              const landing =\n                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;\n              animateChange(\n                () => setRoute(resetAt(landing)),\n                SLIDE_DIRECTION.FORWARD,\n                SLIDE_SURFACE.WORKSPACE,\n              );\n            }}\n            options={[\n              { value: APP_MODE.SOLO, label: 'Solo', icon: User },\n              { value: APP_MODE.PORTAL, label: 'Portal', icon: Globe },\n            ]}\n          />\n        }\n",
       '',
     );
     const framed = replaceOnce(

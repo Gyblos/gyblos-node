@@ -2,7 +2,7 @@ import { Notice } from './Notice';
 import { useTooltip } from './Tooltip';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Users, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, CreditCard, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PaypalLogo, PencilSimple, Plus, PushPin, Trash, User, Globe, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
@@ -706,7 +706,7 @@ export function PreviewModeSwitch() {
       onChange={setPreviewMode}
       options={[
         { value: PREVIEW_MODE.SOLO, label: 'Solo', icon: User },
-        { value: PREVIEW_MODE.PORTAL, label: 'Portal', icon: Users },
+        { value: PREVIEW_MODE.PORTAL, label: 'Portal', icon: Globe },
       ]}
     />
   );

@@ -1,6 +1,6 @@
 // Hosts the buyer desktop, including the local PayPal Sandbox inference session.
 // Native chat uses the buyer bridge for x402 or the separate PayPal coordinator.
-import { Check, CheckCircle, User, Users, X } from '@phosphor-icons/react';
+import { Check, CheckCircle, Globe, User, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
@@ -499,7 +499,7 @@ export function DesktopApp() {
             }}
             options={[
               { value: APP_MODE.SOLO, label: 'Solo', icon: User },
-              { value: APP_MODE.PORTAL, label: 'Portal', icon: Users },
+              { value: APP_MODE.PORTAL, label: 'Portal', icon: Globe },
             ]}
           />
         }
