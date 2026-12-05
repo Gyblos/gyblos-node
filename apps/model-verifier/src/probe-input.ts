@@ -18,7 +18,7 @@ import {
 } from './constants';
 import { parseProbeProfile } from './probe-profile';
 
-async function privateJson(
+export async function readPrivateProbeJson(
   path: string,
   bytes: number,
   checkAcl:
@@ -48,7 +48,7 @@ export async function readProbeProfile(
 ) {
   try {
     return parseProbeProfile(
-      await privateJson(path, PROBE_SCREEN.profileBytes, checkAcl),
+      await readPrivateProbeJson(path, PROBE_SCREEN.profileBytes, checkAcl),
     );
   } catch {
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE);
@@ -56,7 +56,7 @@ export async function readProbeProfile(
 }
 
 export async function readPanelJson(path: string) {
-  return privateJson(
+  return readPrivateProbeJson(
     path,
     PROBE_SCREEN.profileBytes * PROBE_SCREEN.maxProfiles,
   );

@@ -358,8 +358,9 @@ reported quantization suffix. Verify the weights behind each tag. Match the
 seller's sampling settings where known, including temperature zero for the
 deterministic adapter. At temperature zero with reasoning off, calibration uses
 the seller's raw Qwen3 template, fixed seed and default free-offer context.
-Other sampling settings use Ollama chat. Use a fresh file per profile in an
-owner-only directory.
+Other sampling settings use Ollama chat. Use a fresh panel file in an owner-only
+directory. Include at least one reasoning-off deployment for the claimed model
+and one for a sibling.
 
 ```sh
 umask 077
@@ -387,11 +388,11 @@ columns follow the saved menu order. Screening checks the menu against the fit
 rows and the claimed model before contacting a seller.
 
 On Windows use UTF-8 output in a folder restricted to your account, SYSTEM and
-Administrators. The reader checks the ACL of the panel and its parent. On POSIX
-it checks the owner-only file and directory modes. Each reference can specify an
-`ollama` origin and a `thinking` boolean. Remote origins require
-`--allow-remote-ollama`. Re-enroll after changing the weights, runtime,
-deployment panel or serving settings.
+Administrators. The reader checks the ACLs of the reference list, the panel and
+their parent directories. On POSIX it checks the owner-only file and directory
+modes. Each reference can specify an `ollama` origin and a `thinking` boolean.
+Remote origins require `--allow-remote-ollama`. Re-enroll after changing the
+weights, runtime, deployment panel or serving settings.
 
 For a reusable reference that will be combined with different sibling panels,
 `calibrate-probes --model MODEL --temperature T` collects a dense profile in 828

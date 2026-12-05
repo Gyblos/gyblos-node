@@ -13,7 +13,7 @@ import {
   PROBE_SCREEN,
 } from './constants';
 import { observeProbe } from './probe-diagnostics';
-import { readVerifierJson } from './probe-input';
+import { readPrivateProbeJson } from './probe-input';
 import {
   collectProbeProfile,
   isRound,
@@ -173,7 +173,7 @@ export async function calibrate(
     )
       throw usage();
     const specs = await observeProbe(PROBE_DIAGNOSTICS.phases.read, () =>
-      readVerifierJson(path, MODEL_VERIFIER_CODES.INVALID_PROBE_PROFILE),
+      readPrivateProbeJson(path, MODEL_VERIFIER.maxSellerFileBytes),
     );
     return observeProbe(PROBE_DIAGNOSTICS.phases.sample, () =>
       collectProbePanel(specs, model, base, remote),
