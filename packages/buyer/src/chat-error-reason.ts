@@ -97,6 +97,8 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_BUYER_CODES.UNAUTHORIZED]:
     'The request was not authorized for this endpoint.',
   [PAID_BUYER_CODES.PAYER_LOCKED]: "The buyer's payer is locked.",
+  [PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE]:
+    'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
   [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
   [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:

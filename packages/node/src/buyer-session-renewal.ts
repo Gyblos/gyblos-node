@@ -29,7 +29,13 @@ import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
-import { newSessionTerms, replacementTerms } from './session-policy';
+import { checkWalletBalance } from './buyer-wallet-check';
+import { getBackend } from './session-backend';
+import {
+  newSessionTerms,
+  replacementTerms,
+  spendingAuthority,
+} from './session-policy';
 
 function retiredChannel<Remote extends BatchDestination>(
   options: State<Remote>['options'],
@@ -312,4 +318,46 @@ async function checkWallet<Remote extends BatchDestination>(
       : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
     throw new UnsentChannelLimitError(next.sellerNodeId);
+}
+
+export async function replaceReturned<Remote extends BatchDestination>(
+  state: State<Remote>,
+  quote: SignedOfferV2,
+  stored: NonNullable<Awaited<ReturnType<State<Remote>['options']['inspect']>>>,
+  signal: AbortSignal,
+  start: StartChannelWork,
+  extended: boolean,
+  retry: () => Promise<Current<Remote>>,
+): Promise<Current<Remote>> {
+  const options = state.options;
+  const replacement = replacementTerms(
+    options.policy,
+    options.now,
+    quote,
+    stored.priorSpentAtomic,
+  )('0');
+  await verifyOpeningQuote(options, quote, replacement);
+  const switching =
+    stored.terms.sellerNodeId !== replacement.sellerNodeId &&
+    (await options.switchingAllowed?.(quote.offer.requestId));
+  const backend = await getBackend(state, signal, start);
+  await checkWalletBalance(backend, replacement, signal);
+  if (extended)
+    await start(() =>
+      prepareNewChannel(options, quote, replacement, signal, true),
+    );
+  const renew = backend.renew?.bind(backend);
+  if (!renew) return sessionFail(SESSION_CODES.CLOSED);
+  await start(() =>
+    renew(
+      stored.snapshot.channelId,
+      replacement,
+      spendingAuthority(options.policy),
+      switching,
+    ),
+  );
+  const renewed = await options.inspect();
+  if (!renewed || renewed.notCreated || renewed.openingReturned)
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  return retry();
 }

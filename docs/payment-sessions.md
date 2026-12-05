@@ -77,12 +77,25 @@ profile with a zero ceiling can still serve free requests.
 }
 ```
 
-| Field                  | Meaning                                                  | Allowed values                                      |
-| ---------------------- | -------------------------------------------------------- | --------------------------------------------------- |
-| `depositAtomic`        | Deposit for each seller channel, in atomic units         | New channels: `10000` to `1000000` (0.01 to 1 USDC) |
-| `totalDepositAtomic`   | Optional authority shared by several sellers             | Positive atomic decimal string                      |
-| `lifetimeMs`           | How long the seller serves the session                   | 5 minutes to 24 hours                               |
-| `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close | 900 to 3600; 900 when omitted                       |
+| Field                  | Meaning                                                            | Allowed values                                                  |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `depositAtomic`        | Deposit for each seller channel, in atomic units                   | New channels: `10000` to `1000000` (0.01 to 1 USDC)             |
+| `totalDepositAtomic`   | Optional authority shared by several sellers                       | Positive atomic decimal string                                  |
+| `lifetimeMs`           | How long the seller serves the session                             | 5 minutes to 24 hours                                           |
+| `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close           | 900 to 3600; 900 when omitted                                   |
+| `automaticChannels`    | Open (or replace) a channel automatically for a chosen paid seller | `true` when omitted; `false` requires the explicit consent path |
+
+Before any deposit, the buyer compares the wallet's token balance with the
+deposit about to be made. When the wallet is short, nothing is sent to the
+seller and no deposit transaction is built or signed; the request fails with
+HTTP 402 `INSUFFICIENT_WALLET_BALANCE`, `x-should-retry: false`,
+`gyblos_never_sent: true`, and a structured body carrying `required_atomic`,
+`balance_atomic`, `network`, `mint` and `deposit_address` (the buyer wallet's
+public address). With `automaticChannels` on (the default) and enough balance,
+the same request opens the channel with no extra prompt. With
+`automaticChannels: false`, nothing opens automatically: the request fails with
+the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and
+the existing consent path applies.
 
 `request.maxAtomic` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`

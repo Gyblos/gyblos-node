@@ -36,6 +36,9 @@ A development build from a source checkout uploads no receipts or observations u
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
   carry no message text. The metrics collector refuses any upload with a field it does not expect, such
   as a prompt.
+- **Local error bodies.** A refusal such as 402 `INSUFFICIENT_WALLET_BALANCE` carries only public
+  values: the wallet's public `deposit_address`, the required and current amounts, the network and the
+  mint. It never contains a private key, seed or credential.
 
 ## Desktop tokenizer download [#desktop-tokenizer]
 
