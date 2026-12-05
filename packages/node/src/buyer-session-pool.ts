@@ -38,6 +38,7 @@ import {
 } from './buyer-pool-admission';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
+  checkWalletBalance,
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
@@ -195,6 +196,7 @@ function poolTerms<Remote extends BatchDestination>(
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
     await checkPoolBudget(state.options.policy, pool, existing, terms);
+    if (fresh) await checkWalletBalance(pool, terms, signal);
     return { terms, fresh };
   });
 }

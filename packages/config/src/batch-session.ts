@@ -36,6 +36,7 @@ export const BATCH_SESSION_DEFAULTS = {
   minLifetimeMs: 5 * 60 * 1000,
   maxLifetimeMs: 24 * 60 * 60 * 1000,
   maxWithdrawDelaySeconds: 3600,
+  automaticChannels: true,
 } as const;
 
 export const SELLER_LONG_REQUESTS = {

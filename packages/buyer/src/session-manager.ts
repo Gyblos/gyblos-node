@@ -262,7 +262,8 @@ function checkSelectedChannel(
         pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         renewalPolicy: config.session,
         replacementAuthorized: await sellerReplacementAuthorized(
-          config.discovery?.paidAuto === true,
+          config.discovery?.paidAuto === true ||
+            config.session?.automaticChannels !== false,
           delegated,
           intent,
         ),

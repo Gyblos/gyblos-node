@@ -4,6 +4,7 @@
 import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
+import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
@@ -40,6 +41,7 @@ export interface ChatErrorView {
   param?: string | null;
   cooldownUntil?: number;
   payment?: ChatPayment;
+  wallet?: WalletBalanceShortfall;
 }
 // Answers the errors of another executor (the paid one); undefined leaves the free answer.
 export type ChatErrorClassifier = (error: unknown) => ChatErrorView | undefined;
@@ -154,6 +156,15 @@ export function replyError(
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {
           [BUYER_API.NEVER_SENT_FIELD]: view.neverSent,
+          ...(view.wallet
+            ? {
+                required_atomic: view.wallet.required_atomic,
+                balance_atomic: view.wallet.balance_atomic,
+                network: view.wallet.network,
+                mint: view.wallet.mint,
+                deposit_address: view.wallet.deposit_address,
+              }
+            : {}),
           ...(stop.reason ? { reason: stop.reason } : {}),
           ...(view.cooldownUntil !== undefined
             ? { cooldownUntil: view.cooldownUntil }

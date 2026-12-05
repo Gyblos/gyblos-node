@@ -36,6 +36,9 @@ definas `GYBLOS_COLLECTOR_URL`.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
   telemetría y los logs de diagnóstico no llevan texto de mensajes. El recolector de métricas rechaza
   cualquier envío con un campo que no espera, como un prompt.
+- **Cuerpos de error locales.** Un rechazo como 402 `INSUFFICIENT_WALLET_BALANCE` lleva solo valores
+  públicos: la `deposit_address` pública de la wallet, los montos requerido y actual, la red y el mint.
+  Nunca contiene una llave privada, semilla o credencial.
 
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 

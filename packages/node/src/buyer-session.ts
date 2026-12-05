@@ -39,6 +39,7 @@ import {
   disposeAbsent,
 } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
+import { InsufficientWalletBalanceError } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -107,6 +108,22 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   active: boolean;
 }
+export async function checkWalletBalance(
+  backend: Pick<BuyerSessionBackend, 'availableBalance'>,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+) {
+  if (!backend.availableBalance) return;
+  const balance = await bounded(backend.availableBalance(terms, signal), signal);
+  if (balance !== null && BigInt(balance) < BigInt(terms.depositAtomic))
+    throw new InsufficientWalletBalanceError({
+      required_atomic: terms.depositAtomic,
+      balance_atomic: balance,
+      network: terms.network,
+      mint: terms.mint,
+      deposit_address: terms.buyer,
+    });
+}
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
@@ -134,6 +151,7 @@ async function openCurrent<Remote extends BatchDestination>(
         prepareNewChannel(options, quote, replacement, signal, true),
       );
     const backend = await getBackend(state, signal, start);
+    await checkWalletBalance(backend, replacement, signal);
     const renew = backend.renew?.bind(backend);
     if (!renew) return sessionFail(SESSION_CODES.CLOSED);
     await start(() =>
@@ -153,14 +171,15 @@ async function openCurrent<Remote extends BatchDestination>(
     stored?.terms ??
     (quote ? newSessionTerms(quote, options.policy, options.now()) : undefined);
   if (!terms) return sessionFail(SESSION_CODES.UNAVAILABLE);
+  const destination = options.destination(terms);
+  const backend = await getBackend(state, signal, start);
+  signal.throwIfAborted();
+  if (quote && !stored) await checkWalletBalance(backend, terms, signal);
   if (quote && !stored) await verifyOpeningQuote(options, quote, terms);
   const preparation =
     quote && !stored
       ? await prepareOpening(options, quote, terms, signal, extended, start)
       : options.preparation;
-  signal.throwIfAborted();
-  const destination = options.destination(terms);
-  const backend = await getBackend(state, signal, start);
   signal.throwIfAborted();
   const financial = await start(() => backend.create(terms));
   try {
@@ -290,6 +309,7 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
+  await checkWalletBalance(backend, plan.terms, signal);
   await start(() =>
     backend.renew!(
       plan.channelId,
