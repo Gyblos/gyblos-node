@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { prepareConnector } from '@gyblos/buyer/gateway-tunnel-artifact';
-import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+import { prepareConnector } from '@gyblos/buyer/portal-tunnel-artifact';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
 
 void test('a connector download is verified before publication and a cached executable is reverified on every use', async (t) => {

@@ -19,7 +19,7 @@ export const BUYER_COMMANDS = {
   EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
-  GATEWAY: 'gateway',
+  PORTAL: 'portal',
   TUNNEL: 'tunnel',
   KEYS: 'keys',
 } as const;

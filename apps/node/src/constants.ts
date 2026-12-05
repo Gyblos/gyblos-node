@@ -96,11 +96,11 @@ export const SELLER_SERVICE = {
   pipeFile: SERVICE.pipeFile,
 } as const;
 
-export const GATEWAY_SERVICE_ENV = {
-  port: 'GYBLOS_GATEWAY_PORT',
-  upstream: 'GYBLOS_GATEWAY_UPSTREAM_PORT',
-  mode: 'GYBLOS_GATEWAY_ADDRESS_MODE',
-  origin: 'GYBLOS_GATEWAY_PUBLIC_ORIGIN',
+export const PORTAL_SERVICE_ENV = {
+  port: 'GYBLOS_PORTAL_PORT',
+  upstream: 'GYBLOS_PORTAL_UPSTREAM_PORT',
+  mode: 'GYBLOS_PORTAL_ADDRESS_MODE',
+  origin: 'GYBLOS_PORTAL_PUBLIC_ORIGIN',
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's

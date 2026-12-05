@@ -9,7 +9,7 @@
     "./constants": "./src/constants.ts",
     "./home": "./src/home.ts",
     "./home-desktop": "./src/home-desktop.ts",
-    "./home-gateway": "./src/home-gateway.ts",
+    "./home-portal": "./src/home-portal.ts",
     "./home-model-verifier": "./src/home-model-verifier.ts",
     "./home-payments": "./src/home-payments.ts",
     "./home-paypal": "./src/home-paypal.ts",

@@ -1225,46 +1225,46 @@ automatic buyer serves the `models` list), `BUYER_WALLET_KEY_INVALID`,
 one link, owned by you and holding a token; it is never repaired, since its
 token may already have been read).
 
-### Buyer gateway
+### Buyer portal
 
-> Post-launch work on the gateway integration branch; not in a release. The
-> design is `docs/buyer-gateway.md`.
+> Post-launch work on the portal integration branch; not in a release. The
+> design is `docs/buyer-portal.md`.
 
-`gyblos buyer gateway` runs a public edge in front of a buyer that demands a
-key: the automatic buyer (`gyblos buyer start`, port 4031) or the desktop app's
-buyer (port 4033). The edge holds no credential and keeps no state beyond its
-lock and status file; the buyer stays the only financial authority.
-
-```sh
-gyblos buyer gateway start [--port <port>] [--upstream-port <port>] [--json]
-gyblos buyer gateway status [--json]
-```
-
-#### Running the gateway as a user service
-
-Start the authenticated buyer first. Stop any foreground gateway, then run:
+`gyblos buyer portal` runs a public edge in front of a buyer that demands a key:
+the automatic buyer (`gyblos buyer start`, port 4031) or the desktop app's buyer
+(port 4033). The edge holds no credential and keeps no state beyond its lock and
+status file; the buyer stays the only financial authority.
 
 ```sh
-gyblos buyer gateway service install --dry-run
-gyblos buyer gateway service install
-gyblos buyer gateway status --json
-gyblos buyer gateway service restart
-gyblos buyer gateway service uninstall
+gyblos buyer portal start [--port <port>] [--upstream-port <port>] [--json]
+gyblos buyer portal status [--json]
 ```
 
-Use a persistent packaged launcher. On a VPS install the gateway service under a
-separate gateway account with its own private Gyblos home. The buyer uses its
-own account and private home. The gateway reads the optional `buyer-gateway.env`
-in that home at each managed start. On Unix the file must be owned by you and
-have mode 0600. On Windows keep the home and file private to your account,
-SYSTEM and Administrators. The file accepts only these settings:
+#### Running the portal as a user service
 
-| Setting                        | Meaning                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `GYBLOS_GATEWAY_PORT`          | Loopback listener, default 4034                                                             |
-| `GYBLOS_GATEWAY_UPSTREAM_PORT` | Authenticated buyer, default 4031 (4033 for desktop)                                        |
-| `GYBLOS_GATEWAY_ADDRESS_MODE`  | `forwarded` or `cloudflare`, matching the front                                             |
-| `GYBLOS_GATEWAY_PUBLIC_ORIGIN` | Canonical HTTPS origin of the configured front, without credentials, path or trailing slash |
+Start the authenticated buyer first. Stop any foreground portal, then run:
+
+```sh
+gyblos buyer portal service install --dry-run
+gyblos buyer portal service install
+gyblos buyer portal status --json
+gyblos buyer portal service restart
+gyblos buyer portal service uninstall
+```
+
+Use a persistent packaged launcher. On a VPS install the portal service under a
+separate portal account with its own private Gyblos home. The buyer uses its own
+account and private home. The portal reads the optional `buyer-gateway.env` in
+that home at each managed start. On Unix the file must be owned by you and have
+mode 0600. On Windows keep the home and file private to your account, SYSTEM and
+Administrators. The file accepts only these settings:
+
+| Setting                       | Meaning                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `GYBLOS_PORTAL_PORT`          | Loopback listener, default 4034                                                             |
+| `GYBLOS_PORTAL_UPSTREAM_PORT` | Authenticated buyer, default 4031 (4033 for desktop)                                        |
+| `GYBLOS_PORTAL_ADDRESS_MODE`  | `forwarded` or `cloudflare`, matching the front                                             |
+| `GYBLOS_PORTAL_PUBLIC_ORIGIN` | Canonical HTTPS origin of the configured front, without credentials, path or trailing slash |
 
 The service needs no API key. Installation verifies the upstream buyer's
 challenge and checks the listener port is free before writing a definition.
@@ -1273,16 +1273,16 @@ public origin is set, installation also requires HTTP 401 from a keyless POST to
 its inference route. A failed post-install check leaves the definition installed
 for inspection or uninstall.
 
-Linux enables the systemd user unit `gyblos-buyer-gateway.service`. Boot without
+Linux enables the systemd user unit `gyblos-buyer-portal.service`. Boot without
 login requires user lingering. The installer creates or validates the private
 `<GYBLOS_HOME>/buyer-gateway/` directory before enabling the unit. Within the
 Gyblos home, the unit can write only to that directory for its lock, status and
-diagnostics. If the gateway shares the buyer’s account and home, the buyer’s API
+diagnostics. If the portal shares the buyer’s account and home, the buyer’s API
 token, keys and journals remain readable to that account even with read-only
 mounts. The unit also has a private temporary directory, an empty capability set
 and restricted socket families. The host must support user service namespacing.
 
-macOS loads the `com.gyblos.buyer-gateway` launch agent at login and throttles
+macOS loads the `com.gyblos.buyer-portal` launch agent at login and throttles
 failed starts. Windows schedules a least-privilege task at login. Its supervisor
 retries crashes within a bounded start window and stops the child over IPC. Both
 run with the installing user's filesystem permissions. The launch agent and
@@ -1308,65 +1308,64 @@ requests in flight before a planned restart, logout or reboot.
   `401 PAID_BUYER_UNAUTHORIZED` with `www-authenticate: Bearer`. A refused
   connection is retried every 500 ms for up to 30 seconds. A buyer started with
   `gyblos buyer free` treats every caller as its owner and is refused.
-- On stop, the edge refuses new requests with 503 `GATEWAY_SHUTTING_DOWN`, waits
+- On stop, the edge refuses new requests with 503 `PORTAL_SHUTTING_DOWN`, waits
   for dispatched buyer responses to end, then removes its status file and
   releases its lock. Each dispatch has one total backstop of about 29 minutes. A
   second stop signal forces the connections closed and can leave payments under
   review.
-- `status` checks for a fresh update from the gateway instance in its private
+- `status` checks for a fresh update from the portal instance in its private
   state file. It reports the port, upstream port, readiness, draining state and
-  requests in flight. A legacy snapshot or a missing snapshot with a gateway
-  lock also indicates unknown activity. If updates stop, JSON status sets
-  `running` to `null` and omits the count. Wait for a fresh count before
-  stopping. State writes are coalesced to one per second, so counts may lag.
-  During a drain the process still holds its lock. `/healthz` reveals no version
-  or configuration. For an installed gateway, status also reports the service
-  manager state. On Windows the supervisor accepts graceful stop requests on its
-  private named pipe.
+  requests in flight. A legacy snapshot or a missing snapshot with a portal lock
+  also indicates unknown activity. If updates stop, JSON status sets `running`
+  to `null` and omits the count. Wait for a fresh count before stopping. State
+  writes are coalesced to one per second, so counts may lag. During a drain the
+  process still holds its lock. `/healthz` reveals no version or configuration.
+  For an installed portal, status also reports the service manager state. On
+  Windows the supervisor accepts graceful stop requests on its private named
+  pipe.
 - Human and JSON status include a configuration-only exposure report, even when
-  activity is unknown or the gateway is stopped. The JSON `exposure` object
+  activity is unknown or the portal is stopped. The JSON `exposure` object
   contains `mode` (local, lan, public or unknown), `listenHost`, optional
   `publicUrl`, `reachableFromInternet` (true, false or null when unknown),
   `personalComputer` and an ordered list of `reasons`. A matching managed tunnel
   supplies its configured public origin. When its private state cannot be
-  verified, gateway activity remains available, exposure is unknown and
-  reachability is null. The gateway listens on loopback. A separately managed
+  verified, portal activity remains available, exposure is unknown and
+  reachability is null. The portal listens on loopback. A separately managed
   proxy or tunnel can still publish it. Status does not discover those fronts or
   test connectivity. In the shared report, a wildcard listener counts as public
   exposure because it accepts connections on all interfaces. Its internet
   reachability is unknown. A known-active tunnel counts as reachable even if its
   published address is missing from configuration. When present, `publicUrl`
   contains the configured HTTP(S) origin only.
-- With a delegated key, the gateway forwards GET `/v1/models` and POST
+- With a delegated key, the portal forwards GET `/v1/models` and POST
   `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and
   `/v1/responses`. It drops query strings and refuses browser origins. It
   verifies the upstream every 30 seconds and on each new connection.
   Disconnecting after dispatch does not cancel the buyer or its charge. Resolve
   uncertain payments locally in **Connect agents → Review payments** before
   further calls.
-- Every other path answers 404 `GATEWAY_NOT_FOUND` without contacting the buyer.
+- Every other path answers 404 `PORTAL_NOT_FOUND` without contacting the buyer.
 - The lock (`buyer-gateway/gateway.lock`) and status file
   (`buyer-gateway/gateway.json`) live in the Gyblos home, private to your user.
-  One home runs one gateway; the lock does not stop a second gateway with
-  another home in front of the same buyer.
+  One home runs one portal; the lock does not stop a second portal with another
+  home in front of the same buyer.
 
 For direct HTTPS on a VPS, use the
-[Caddy deployment reference](buyer-gateway-caddy.md).
+[Caddy deployment reference](buyer-portal-caddy.md).
 
 Use `--client-address-mode forwarded` (default) when the front sets or appends
 the client address in `X-Forwarded-For`. Use `cloudflare` when the trusted front
 sets `CF-Connecting-IP`. Missing or invalid addresses share a bucket, and IPv6
-clients share limits within a /64. Status reports when the gateway has seen a
-request without a usable address. The gateway admits three concurrent inference
-calls, at most two per key. Each gateway maintains its limits in memory.
+clients share limits within a /64. Status reports when the portal has seen a
+request without a usable address. The portal admits three concurrent inference
+calls, at most two per key. Each portal maintains its limits in memory.
 
 Startup codes, each printed as `CODE: hint` on standard error:
-`GATEWAY_OPTIONS_INVALID`, `GATEWAY_STATE_UNAVAILABLE`,
-`GATEWAY_ALREADY_RUNNING`, `GATEWAY_UPSTREAM_ABSENT` (nothing accepted the
-connection within the wait), `GATEWAY_UPSTREAM_UNVERIFIED` (the upstream did not
-demand a key), `GATEWAY_PORT_IN_USE` and `GATEWAY_STARTUP_FAILED`. A stop that
-could not remove the status file or lock prints `GATEWAY_STOP_INCOMPLETE` and
-exits 1.
+`PORTAL_OPTIONS_INVALID`, `PORTAL_STATE_UNAVAILABLE`, `PORTAL_ALREADY_RUNNING`,
+`PORTAL_UPSTREAM_ABSENT` (nothing accepted the connection within the wait),
+`PORTAL_UPSTREAM_UNVERIFIED` (the upstream did not demand a key),
+`PORTAL_PORT_IN_USE` and `PORTAL_STARTUP_FAILED`. A stop that could not remove
+the status file or lock prints `PORTAL_STOP_INCOMPLETE` and exits 1.
 
 ## Control queries
 

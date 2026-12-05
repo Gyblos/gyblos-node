@@ -29,7 +29,7 @@ void test('tunnel status on a fresh home reports stopped without acquiring a con
 void test('tunnel stop refuses to report stopped while the supervisor holds a lock without a snapshot', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-lock-'));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-portal');
   const { ensurePrivateDirectory, acquireProcessLock } =
     await import('@gyblos/runtime/private-file');
   const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
@@ -73,7 +73,7 @@ void test('an unrecognized flag is an options error', async (t) => {
 void test('a fresh but frozen snapshot naming a live unrelated PID cannot prove the connector is running', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-stale-'));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-portal');
   const { ensurePrivateDirectory, writePrivateFile } =
     await import('@gyblos/runtime/private-file');
   const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
@@ -85,7 +85,7 @@ void test('a fresh but frozen snapshot naming a live unrelated PID cannot prove 
       pid: process.pid,
       updatedAt: Date.now(),
       startedAt: Date.now(),
-      publicUrl: 'https://gateway.example.invalid',
+      publicUrl: 'https://portal.example.invalid',
       port: 4100,
       upstreamPort: 4101,
       ready: true,
@@ -112,10 +112,10 @@ void test('a fresh but frozen snapshot naming a live unrelated PID cannot prove 
 void test('a dead supervisor snapshot cannot mask a newly acquired tunnel lock', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-restart-'));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-portal');
   const { acquireProcessLock, ensurePrivateDirectory, writePrivateFile } =
     await import('@gyblos/runtime/private-file');
-  const { stopTunnel } = await import('@gyblos/buyer/gateway-tunnel-state');
+  const { stopTunnel } = await import('@gyblos/buyer/portal-tunnel-state');
   const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
   await ensurePrivateDirectory(layout.root);
   const dead = spawnSync(process.execPath, ['-e', '']);
@@ -127,7 +127,7 @@ void test('a dead supervisor snapshot cannot mask a newly acquired tunnel lock',
       pid: dead.pid,
       updatedAt: Date.now(),
       startedAt: Date.now(),
-      publicUrl: 'https://gateway.example.invalid',
+      publicUrl: 'https://portal.example.invalid',
       port: 4100,
       upstreamPort: 4101,
       ready: true,
@@ -146,11 +146,10 @@ void test('a dead supervisor snapshot cannot mask a newly acquired tunnel lock',
 void test('a failed private snapshot read is retried before reporting a healthy supervisor', async (t) => {
   const { mkdir, rmdir } = await import('node:fs/promises');
   const { setTimeout: delay } = await import('node:timers/promises');
-  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-portal');
   const { ensurePrivatePaymentPaths, writePrivateFile } =
     await import('@gyblos/runtime/private-file');
-  const { readTunnelState } =
-    await import('@gyblos/buyer/gateway-tunnel-state');
+  const { readTunnelState } = await import('@gyblos/buyer/portal-tunnel-state');
   const home = await mkdtemp(join(tmpdir(), 'gyblos-tunnel-read-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
@@ -174,7 +173,7 @@ void test('a failed private snapshot read is retried before reporting a healthy 
         pid: process.pid,
         updatedAt: Date.now(),
         startedAt,
-        publicUrl: 'https://gateway.example.invalid',
+        publicUrl: 'https://portal.example.invalid',
         port: 4100,
         upstreamPort: 4101,
         ready: true,
@@ -206,10 +205,10 @@ void test('a closed output pipe does not terminate the tunnel CLI', async () => 
   assert.equal(status, 0);
 });
 
-void test('gateway status retains gateway activity when managed tunnel exposure is indeterminate', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-gateway-unknown-'));
+void test('portal status retains portal activity when managed tunnel exposure is indeterminate', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-portal-unknown-'));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const { buyerTunnelLayout } = await import('@gyblos/config/home-gateway');
+  const { buyerTunnelLayout } = await import('@gyblos/config/home-portal');
   const { ensurePrivatePaymentPaths, writePrivateFile } =
     await import('@gyblos/runtime/private-file');
   const layout = buyerTunnelLayout({ GYBLOS_HOME: home });
@@ -223,7 +222,7 @@ void test('gateway status retains gateway activity when managed tunnel exposure 
   );
   const result = spawnSync(
     process.execPath,
-    ['--import', 'tsx', entry, 'buyer', 'gateway', 'status', '--json'],
+    ['--import', 'tsx', entry, 'buyer', 'portal', 'status', '--json'],
     { encoding: 'utf8', env: { ...process.env, GYBLOS_HOME: home } },
   );
   assert.equal(result.status, 0, result.stderr);

@@ -22,8 +22,8 @@ is [apps/docs](../apps/docs/README.md).
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and
   `gyblos doctor`.
-- [Direct HTTPS with Caddy](buyer-gateway-caddy.md): streaming and VPS hardening
-  for buyer gateways.
+- [Direct HTTPS with Caddy](buyer-portal-caddy.md): streaming and VPS hardening
+  for buyer portals.
 - [Guided buyer setup](buyer-init.md): `pnpm buyer:init` and the buyer's
   `selection.json`.
 - [Diagnostics](diagnostics.md): content-free operational logs and how to read
@@ -38,7 +38,7 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
-- [Buyer gateway](buyer-gateway.md): the design for sharing a buyer through a
+- [Buyer portal](buyer-portal.md): the design for sharing a buyer through a
   public edge, its threat model, abuse controls and data policy.
 - [Sharing a buyer with trusted people](buyer-sharing-interim.md): the interim
   private-network procedure, with one delegated key per person.
@@ -95,7 +95,7 @@ is [apps/docs](../apps/docs/README.md).
 
 - [Model verifier](model-verifier.md): design and measurements for checking that
   a seller serves the model it declares.
-- [Tunnel providers for the buyer gateway](buyer-gateway-tunnels.md): ngrok
+- [Tunnel providers for the buyer portal](buyer-portal-tunnels.md): ngrok
   licensing, streaming through tunnels, and the options for a public address.
 - [Buyer sharing capacity](buyer-sharing-capacity.md): how much sharing one
   buyer can carry, the invariants scaling must keep, and proposed buyer changes.
@@ -103,7 +103,7 @@ is [apps/docs](../apps/docs/README.md).
   credential, expiry, self-service reads, budget periods and rotation.
 - [Custody models for shared buyers](buyer-sharing-custody.md): who pays when a
   buyer is shared, and why Gyblos stays non-custodial.
-- [Buyer gateway administration](buyer-gateway-admin.md): where administration
+- [Buyer portal administration](buyer-portal-admin.md): where administration
   lives per deployment, content-free abuse evidence and one-time setup links.
 
 ## Lab

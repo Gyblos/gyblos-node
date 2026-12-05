@@ -41,13 +41,13 @@ between a buyer and a seller, and where local data lives.
 | `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                                |
 | `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                          |
 | `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.      |
-| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint, buyer API keys and the buyer gateway edge (`src/gateway/`). Imports no app.                                     |
+| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint, buyer API keys and the buyer portal edge (`src/portal/`). Imports no app.                                       |
 
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
 to its entry in `pnpm-workspace.yaml`.
 
-The [Caddy deployment reference](buyer-gateway-caddy.md) shows where direct
-HTTPS terminates when the buyer gateway runs on a VPS.
+The [Caddy deployment reference](buyer-portal-caddy.md) shows where direct HTTPS
+terminates when the buyer portal runs on a VPS.
 
 ## Apps
 
@@ -298,7 +298,7 @@ of the environment or of a directory their caller passes. No other module builds
 `.local/...` paths. `home.ts` holds the homes, the role directories and their
 file names and the lab home; the other files hold one area each:
 
-- `home-gateway.ts`: private gateway diagnostics, lock and status, plus the
+- `home-portal.ts`: private portal diagnostics, lock and status, plus the
   managed tunnel’s credential, verified executable and supervisor state.
 - `home-payments.ts`: receipts stay in the private per-role receipt directory.
   The seller's durable upto payment ledger and the buyer's journal of the
@@ -326,7 +326,7 @@ file names and the lab home; the other files hold one area each:
 $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
   seller.env, service.log   the seller service's private environment and log
-  buyer-gateway.env, buyer-gateway.log   private gateway service settings and platform service log
+  buyer-gateway.env, buyer-gateway.log   private portal service settings and platform service log
   buyer-gateway/       gateway.lock, gateway.json, diagnostics/
     tunnel/            supervisor.lock, status.json, private connector token and configuration,
                        digest-keyed executable and instance-specific stop requests

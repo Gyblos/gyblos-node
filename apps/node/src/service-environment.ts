@@ -11,7 +11,7 @@ import {
 import { ACL_VERDICTS, pathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import {
-  GATEWAY_SERVICE_ENV,
+  PORTAL_SERVICE_ENV,
   SERVICE,
   SERVICE_ERRORS,
   SERVICE_RESERVED_PREFIXES,
@@ -35,7 +35,7 @@ function reserved(name: string, windows: boolean) {
 export function parseEnvironmentFile(
   source: string,
   windows = process.platform === 'win32',
-  gateway = false,
+  portal = false,
 ) {
   // Notepad may also save a UTF-8 byte order mark.
   const text = windows
@@ -52,8 +52,7 @@ export function parseEnvironmentFile(
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_INVALID);
     if (
       reserved(match[1]!, windows) ||
-      (gateway &&
-        !Object.values<string>(GATEWAY_SERVICE_ENV).includes(match[1]!))
+      (portal && !Object.values<string>(PORTAL_SERVICE_ENV).includes(match[1]!))
     )
       throw new ServiceError(SERVICE_ERRORS.ENVIRONMENT_RESERVED);
     values[match[1]!] = match[2]!;

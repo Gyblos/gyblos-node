@@ -2,9 +2,9 @@
 
 **Status: interim operator procedure.** This page explains how a buyer's owner
 can let a few trusted people, or their own other machines, use their buyer
-before the buyer gateway exists. It needs no product change. The buyer gateway,
-a public edge that is being designed as post-launch work, replaces this
-procedure when it ships.
+before the buyer portal exists. It needs no product change. The buyer portal, a
+public edge that is being designed as post-launch work, replaces this procedure
+when it ships.
 
 The safe interim path has two parts:
 
@@ -276,7 +276,7 @@ proxy at the bare buyer does not work, and making it work is unsafe:
 - In front of a buyer started with `gyblos buyer free`, every internet caller
   becomes the owner, with no key and no limit.
 
-The buyer gateway is the supported way to share a buyer publicly. It is a
+The buyer portal is the supported way to share a buyer publicly. It is a
 separate edge that forwards only inference routes, accepts only delegated keys
 and adds rate and concurrency limits. Until it ships, share only over a private
 network with the recipes above.

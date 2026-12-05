@@ -3,8 +3,8 @@ import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
 import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
-import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
-import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
+import { connectorWorker } from '@gyblos/buyer/portal-tunnel-connector';
+import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC } from '@gyblos/config';
 import {
@@ -16,13 +16,13 @@ import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
   buyerAtomic,
-  GATEWAY_TUNNEL_SIDECAR,
   parseAutoPrices,
+  PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export async function startBuyerWorker() {
-  if (process.argv[2] === GATEWAY_TUNNEL_SIDECAR.CONNECTOR_MODE) {
+  if (process.argv[2] === PORTAL_TUNNEL_SIDECAR.CONNECTOR_MODE) {
     process.exitCode = await connectorWorker();
     return;
   }
@@ -52,8 +52,8 @@ export async function startBuyerWorker() {
       process.exit(success ? 0 : 1);
     }
   }
-  if (process.argv[2] === GATEWAY_TUNNEL_SIDECAR.MODE) {
-    await runTunnelGatewaySidecar(
+  if (process.argv[2] === PORTAL_TUNNEL_SIDECAR.MODE) {
+    await runTunnelPortalSidecar(
       port,
       process.env,
       process.argv[3] ?? '',

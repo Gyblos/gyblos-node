@@ -49,11 +49,7 @@ import {
 } from './service-restart';
 import { stopWindowsService } from './service-run';
 import { SELLER_SERVICE_PROFILE } from './service-seller';
-import {
-  installedTaskHome,
-  stopGatewayTask,
-  taskName,
-} from './service-windows';
+import { installedTaskHome, stopPortalTask, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
 
 // Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service
@@ -171,7 +167,7 @@ async function stopInstalledTask(
 ) {
   const home =
     (await installedTaskHome(system.accountHome, role)) ?? sellerHome(output);
-  if (role.privateSettings) await stopGatewayTask(system, home, role);
+  if (role.privateSettings) await stopPortalTask(system, home, role);
   else await system.stopWindowsService(home, role);
 }
 
@@ -274,7 +270,7 @@ async function install(
   await runAll(plan.enable, system, output);
   if (profile.verify && !(await profile.verify(values ?? {}))) {
     output.stderr(
-      'Service enabled, but gateway verification failed. Check gateway status or uninstall the service.\n',
+      'Service enabled, but portal verification failed. Check portal status or uninstall the service.\n',
     );
     throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
   }

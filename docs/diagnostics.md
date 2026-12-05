@@ -58,17 +58,17 @@ settings for its local payment-channel records.
 - product: `<GYBLOS_HOME>/<buyer|seller>/diagnostics/`;
 - lab: `<GYBLOS_LAB_HOME>/diagnostics/`, only when the caller composes it.
 
-## Gateway diagnostics
+## Portal diagnostics
 
 The managed tunnel supervisor uses component `buyer-tunnel`, operation
 `supervise` and phase `lifecycle` for bounded local failures. Its connector
-output is discarded. With [Caddy as the public front](buyer-gateway-caddy.md),
+output is discarded. With [Caddy as the public front](buyer-portal-caddy.md),
 Caddy has its own logging policy; see the reference configuration before
 enabling proxy diagnostics.
 
-The gateway CLI keeps bounded private diagnostic files under
+The portal CLI keeps bounded private diagnostic files under
 `<GYBLOS_HOME>/buyer-gateway/diagnostics/`. Lifecycle and request records carry
-catalog codes, a canonical operation name and the gateway phase. Standard error
+catalog codes, a canonical operation name and the portal phase. Standard error
 reports request decisions with a route name, status class and elapsed whole
 seconds. A full-pattern delegated credential is represented by the first 12 hex
 characters of its SHA-256 digest. Other values have no key identifier. Client

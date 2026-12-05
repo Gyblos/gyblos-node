@@ -189,6 +189,6 @@ each error code and its fix, see [Troubleshooting](/en/help/troubleshooting#conf
 
 The buyer tunnel preview accepts its named Cloudflare connector credential from `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` and saves it privately for subsequent starts. Set it through a private environment. The public origin is supplied separately with `--public-url`.
 
-## Buyer gateway service
+## Buyer portal service
 
-The gateway account can configure its service in its private `buyer-gateway.env`. Use `GYBLOS_GATEWAY_PORT` and `GYBLOS_GATEWAY_UPSTREAM_PORT` for the listener and buyer ports. Set `GYBLOS_GATEWAY_ADDRESS_MODE=forwarded` for Caddy. `GYBLOS_GATEWAY_PUBLIC_ORIGIN` is the optional HTTPS origin checked during installation. See the [buyer gateway guide](/en/buyers/gateway).
+The portal account can configure its service in its private `buyer-gateway.env`. Use `GYBLOS_PORTAL_PORT` and `GYBLOS_PORTAL_UPSTREAM_PORT` for the listener and buyer ports. Set `GYBLOS_PORTAL_ADDRESS_MODE=forwarded` for Caddy. `GYBLOS_PORTAL_PUBLIC_ORIGIN` is the optional HTTPS origin checked during installation. See the [buyer portal guide](/en/buyers/portal).

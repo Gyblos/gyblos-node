@@ -14,7 +14,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-import { BUYER_GATEWAY_SERVICE } from '@gyblos/node-app/buyer-gateway-service-constants';
+import { BUYER_PORTAL_SERVICE } from '@gyblos/node-app/buyer-portal-service-constants';
 import {
   SELLER_SERVICE,
   SERVICE_ERRORS,
@@ -110,11 +110,11 @@ void test('the scheduled task runs the launcher’s supervisor at the account’
 });
 
 void test('service roles validate identifier fields and every command argv token before rendering', () => {
-  for (const role of [SELLER_SERVICE, BUYER_GATEWAY_SERVICE])
+  for (const role of [SELLER_SERVICE, BUYER_PORTAL_SERVICE])
     assert.doesNotThrow(() => servicePlan(INPUT, role));
   assert.match(
-    servicePlan(INPUT, BUYER_GATEWAY_SERVICE).extra![0]!.contents,
-    /buyer gateway service-run/,
+    servicePlan(INPUT, BUYER_PORTAL_SERVICE).extra![0]!.contents,
+    /buyer portal service-run/,
   );
 
   const unsafeRoles = [

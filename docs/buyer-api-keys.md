@@ -216,7 +216,7 @@ change must send the currently displayed buyer policy in `If-Match`. Delegated
 keys and browser-origin requests cannot reach key management. Owner snapshots
 carry each key's `digestPrefix`: the first twelve lowercase hexadecimal
 characters of the key's SHA-256 digest. The prefix lets the owner correlate a
-named key with content-free gateway evidence; the snapshot never carries the
+named key with content-free portal evidence; the snapshot never carries the
 secret or full digest. Version-one readers accept a missing prefix as an older
 buyer; the reverse direction is not a compatibility promise, so mixed-version or
 rollback operation can fail closed instead of ignoring newer fields.
@@ -288,6 +288,6 @@ refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
 escrow requires replacement authorization.
 
-The buyer also enforces delegated-key limits through a public HTTPS gateway. The
-[deployment guide](buyer-gateway-caddy.md#verify-and-recover) includes the
+The buyer also enforces delegated-key limits through a public HTTPS portal. The
+[deployment guide](buyer-portal-caddy.md#verify-and-recover) includes the
 endpoint check and the privacy notice that accompanies a key.

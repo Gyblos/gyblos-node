@@ -1,6 +1,6 @@
-import { GATEWAY_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { PORTAL_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
 
-import { GATEWAY_STATES } from './gateway-managed';
+import { PORTAL_STATES } from './portal-managed';
 import {
   REMOTE_ACCESS_STATE,
   type RemoteAccessStatus,
@@ -30,7 +30,7 @@ export function parseTunnelReadyState(message: unknown) {
   const value = Object.fromEntries(Object.entries(message));
   if (
     Object.keys(value).sort().join(',') !== 'kind,ready' ||
-    value.kind !== GATEWAY_TUNNEL_SIDECAR.READY_STATE ||
+    value.kind !== PORTAL_TUNNEL_SIDECAR.READY_STATE ||
     typeof value.ready !== 'boolean'
   )
     return undefined;
@@ -53,13 +53,13 @@ export class ManagedTunnel {
   private generation = 0;
   private writes: Promise<void> = Promise.resolve();
   constructor(
-    private readonly gateway: ManagedTunnelProcess,
+    private readonly portal: ManagedTunnelProcess,
     private readonly store: TunnelStore,
     private readonly home: string,
   ) {}
   private reconcile() {
     if (
-      this.gateway.status().state === GATEWAY_STATES.FAILED &&
+      this.portal.status().state === PORTAL_STATES.FAILED &&
       !this.starting &&
       (this.state === REMOTE_ACCESS_STATE.STARTING ||
         this.state === REMOTE_ACCESS_STATE.ONLINE)
@@ -129,7 +129,7 @@ export class ManagedTunnel {
       if (input.publicUrl !== undefined || input.token !== undefined)
         await this.writeSetup({ publicUrl, token }, current);
       if (!current()) return this.status();
-      opening = this.gateway.start(this.home, { publicUrl, token });
+      opening = this.portal.start(this.home, { publicUrl, token });
       void opening.catch(() => {});
       await opening;
       if (!current()) return this.status();
@@ -138,11 +138,11 @@ export class ManagedTunnel {
       this.state = REMOTE_ACCESS_STATE.ONLINE;
     } catch (error) {
       if (!current()) return this.status();
-      if (opening) await this.gateway.stop().catch(() => {});
+      if (opening) await this.portal.stop().catch(() => {});
       this.url = null;
       this.connectorReady = false;
       this.state =
-        failureCode(error) === GATEWAY_TUNNEL_SIDECAR.ACQUISITION_ERROR
+        failureCode(error) === PORTAL_TUNNEL_SIDECAR.ACQUISITION_ERROR
           ? REMOTE_ACCESS_STATE.BINARY_MISSING
           : REMOTE_ACCESS_STATE.ERROR;
     } finally {
@@ -160,11 +160,11 @@ export class ManagedTunnel {
       return this.status();
     this.draining = true;
     try {
-      await this.gateway.stop();
+      await this.portal.stop();
     } finally {
       this.draining = false;
     }
-    if (this.gateway.status().state === GATEWAY_STATES.FAILED) {
+    if (this.portal.status().state === PORTAL_STATES.FAILED) {
       this.state = REMOTE_ACCESS_STATE.ERROR;
     } else {
       this.state = REMOTE_ACCESS_STATE.OFF;
@@ -177,7 +177,7 @@ export class ManagedTunnel {
     this.generation++;
     this.draining = true;
     try {
-      await this.gateway.close();
+      await this.portal.close();
     } finally {
       this.draining = false;
     }

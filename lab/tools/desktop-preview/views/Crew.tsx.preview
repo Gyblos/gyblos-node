@@ -254,7 +254,7 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
           label="Requests in flight"
           value={status.inFlight === null ? '—' : String(status.inFlight)}
         />
-        <Pair label="Gateway" value={status.ready ? 'Ready' : 'Not ready'} />
+        <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
       <p className="ui-help-text preview-crew-note">

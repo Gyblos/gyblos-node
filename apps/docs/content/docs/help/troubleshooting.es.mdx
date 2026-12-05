@@ -223,6 +223,6 @@ ni el contenido de volúmenes.
 
 Desktop consulta al comprador activo antes de enviar al vendedor seleccionado. Si el límite de la respuesta supera el saldo verificado del canal, revisa el depósito de reemplazo. Si el saldo de la cartera no está disponible, actualízalo por separado.
 
-## Pasarela pública del comprador
+## Portal pública del comprador
 
-Comprueba el nombre público sin clave. En `GET /v1/models` verifica tanto el estado 401 como el código JSON `error.code` igual a `GATEWAY_UNAUTHORIZED`. Ante un 502 de Caddy, comprueba que la pasarela esté activa y que el proxy apunte al puerto de la pasarela. Si los tokens llegan juntos al final, revisa `flush_interval -1` y el almacenamiento en búfer del cliente. Desactiva los reintentos automáticos de solicitudes y de streaming. Si falla un POST después de enviarlo, el propietario debe conciliar cualquier pago incierto antes de otra llamada. [Comparte el comprador mediante una pasarela](/es/buyers/gateway).
+Comprueba el nombre público sin clave. En `GET /v1/models` verifica tanto el estado 401 como el código JSON `error.code` igual a `PORTAL_UNAUTHORIZED`. Ante un 502 de Caddy, comprueba que el portal esté activa y que el proxy apunte al puerto de el portal. Si los tokens llegan juntos al final, revisa `flush_interval -1` y el almacenamiento en búfer del cliente. Desactiva los reintentos automáticos de solicitudes y de streaming. Si falla un POST después de enviarlo, el propietario debe conciliar cualquier pago incierto antes de otra llamada. [Comparte el comprador mediante un portal](/es/buyers/portal).
