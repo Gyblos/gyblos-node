@@ -154,9 +154,13 @@ void test('the buyer scopes a saved code to sellers of its signing owner', async
   const { key, signer } = await signerFor();
   const other = await signerFor();
   const code = await makeCode(signer, key.address);
-  assert.equal(scopedPromoCode(code, key.address), code);
-  assert.equal(scopedPromoCode(code, other.key.address), undefined);
-  assert.equal(scopedPromoCode('garbage', key.address), undefined);
+  assert.equal(await scopedPromoCode(code, key.address, NOW), code);
+  assert.equal(await scopedPromoCode(code, other.key.address, NOW), undefined);
+  assert.equal(await scopedPromoCode('garbage', key.address, NOW), undefined);
+  assert.equal(
+    await scopedPromoCode(code, key.address, NOW + 60_000),
+    undefined,
+  );
 });
 
 void test('a corrupt redemption file fails closed instead of loading empty', async (t) => {

@@ -987,7 +987,8 @@ are refused. It contains:
   still passes every filter; `PINNED_SELLER_IN_COOLDOWN` includes
   `cooldownUntil`.
 - `promoCode` (optional): a signed promo code, sent only with quote requests to
-  sellers whose owner signed it.
+  sellers whose owner signed it and only while it verifies and has not expired.
+  A seller that refuses the code is asked once more without it.
 - `failover` (optional): `"safe"` (default) or `"never"`. With `"safe"`, a free
   request whose seller dropped or stalled after the prompt was sent, before any
   visible text, goes to another seller. `"never"` keeps a sent prompt on one
@@ -1031,8 +1032,9 @@ configuration, `node.key` and `selection.json`. It does not load a wallet signer
 or tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 `selection.json` allows paid quotes. `pinnedNodeId`, retention filters and
 configured relays still apply. A `promoCode` saved with `gyblos buyer code` is
-sent with every quote request, but only to sellers whose owner signed the code,
-so promo-required free offers and discounted offers apply the code's terms.
+sent with every quote request, but only to sellers whose owner signed the code
+and only while the code verifies and has not expired, so promo-required free
+offers and discounted offers apply the code's terms.
 
 Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
 to at most 32768 (default 4096, the sellers' default answer limit; a seller

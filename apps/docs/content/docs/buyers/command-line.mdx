@@ -108,7 +108,9 @@ gyblos buyer code <promo-code>
 Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
 requests to sellers run under the owner that signed the code carry it, so those offers apply its discount —
 from a percentage off the listed prices down to 100% free, which the free buyer serves. The code works until
-its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it.
+its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it,
+and once it has expired it is no longer sent. If a seller refuses the code, the buyer asks it once more without it
+and quotes the listed price.
 It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
 
 ## Keep one paid channel [#existing-channel]

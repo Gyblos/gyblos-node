@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createBuyerControlClient } from '@gyblos/buyer/control';
 import {
   acceptControlQuote,
   createControlQuote,
 } from '@gyblos/core/control-quotes';
 import { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import { CONTROL_CODES, PROMO_CODE } from '@gyblos/protocol/constants';
+import { parseOfferQuery } from '@gyblos/protocol/control-requests';
 import type { OfferQuery } from '@gyblos/protocol/control-types';
 import { signPromoCode } from '@gyblos/protocol/promo-code';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -193,4 +195,101 @@ void test('a code is redeemed only after the quote passes policy, not before', a
     { code: CONTROL_CODES.POLICY },
   );
   assert.equal(ledger.bound('cd'.repeat(PROMO_CODE.nonceBytes)), undefined);
+});
+
+type Seller = Awaited<ReturnType<typeof controlFixture>>;
+
+function promoClient(seller: Seller, promoCode: string, refusal?: string) {
+  const requests: OfferQuery[] = [];
+  const client = createBuyerControlClient(
+    {
+      remoteNodeId: seller.context.nodeId,
+      localNodeId: seller.request.params.buyerNodeId,
+      close: async () => {},
+      exchange: async (value) => {
+        const query = parseOfferQuery(value);
+        requests.push(query);
+        const header = { version: query.version, requestId: query.requestId };
+        if (refusal !== undefined && query.params.promoCode)
+          return { ...header, error: { code: refusal } };
+        return {
+          ...header,
+          result: {
+            method: query.method,
+            offer: await createControlQuote(
+              query,
+              seller.context,
+              seller.ownerSigner,
+            ),
+          },
+        };
+      },
+    },
+    { ...seller.trust(), now: seller.context.now, promoCode },
+  );
+  return { client, requests };
+}
+
+void test('the buyer sends a stored code only when it verifies for the seller at the current time', async () => {
+  const owner = await controlFixture();
+  const other = await controlFixture();
+  const valid = await codeFor(owner, 5000);
+  const expired = await codeFor(owner, 5000, NOW);
+  const parts = valid.split('.');
+  const flipped = parts[2]!.startsWith('A') ? 'B' : 'A';
+  const forged = [parts[0], parts[1], flipped + parts[2]!.slice(1)].join('.');
+  for (const [seller, code, sent] of [
+    [owner, valid, valid],
+    [owner, expired, undefined],
+    [owner, forged, undefined],
+    [other, valid, undefined],
+  ] as const) {
+    seller.setNow(NOW);
+    const { client, requests } = promoClient(seller, code);
+    await client.useCatalog(seller.context.catalog);
+    const signed = await client.requestOffer(seller.request.params);
+    assert.deepEqual(
+      requests.map((query) => query.params.promoCode),
+      [sent],
+    );
+    assert.equal(
+      signed.offer.prices.outputAtomicPerMtok,
+      sent === undefined ? '2' : '1',
+    );
+  }
+});
+
+void test('a seller refusal of the code retries once without it within the same ceilings', async () => {
+  const seller = await controlFixture();
+  const code = await codeFor(seller, 5000);
+  for (const refusal of [CONTROL_CODES.POLICY, CONTROL_CODES.INVALID]) {
+    seller.setNow(NOW);
+    const { client, requests } = promoClient(seller, code, refusal);
+    await client.useCatalog(seller.context.catalog);
+    const signed = await client.requestOffer(seller.request.params);
+    assert.deepEqual(
+      requests.map((query) => query.params.promoCode),
+      [code, undefined],
+    );
+    assert.deepEqual(signed.offer.prices, {
+      inputAtomicPerMtok: '1',
+      outputAtomicPerMtok: '2',
+    });
+    assert.equal(
+      new Set(requests.map((query) => query.requestId)).size,
+      requests.length,
+    );
+    for (const query of requests)
+      assert.deepEqual(
+        query.params.priceCeilings,
+        seller.request.params.priceCeilings,
+      );
+  }
+  seller.setNow(NOW);
+  const busy = promoClient(seller, code, CONTROL_CODES.BUSY);
+  await busy.client.useCatalog(seller.context.catalog);
+  await assert.rejects(busy.client.requestOffer(seller.request.params), {
+    code: CONTROL_CODES.BUSY,
+  });
+  assert.equal(busy.requests.length, 1);
 });
