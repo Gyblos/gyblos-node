@@ -68,6 +68,7 @@ void test('every offer of a catalog must be priced in the accepted mint', async 
   assert.equal(harness.entries.length, 0);
   const both = await harness.publish(priced(1, [MAINNET_USDC, MAINNET_USDC]));
   assert.equal(both.status, 201);
+  assert.equal(harness.entries.length, 1);
 });
 
 void test('a devnet index accepts a catalog priced in any mint', async () => {

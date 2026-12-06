@@ -138,6 +138,8 @@ export function indexNode() {
         assets,
       }: CatalogOptions = {},
     ) {
+      if (assets && assets.length !== models.length)
+        assert.fail('assets must match models');
       const record: PublicCatalogV2 = {
         ...header(sequence, issuedAt, 600_000),
         kind: PUBLIC_RECORD_KINDS.CATALOG,
