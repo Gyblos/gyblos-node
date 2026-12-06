@@ -1,7 +1,10 @@
 import {
   Check,
+  CloudArrowUp,
   Copy,
+  Globe,
   HardDrives,
+  Key,
   PencilSimple,
   Plus,
   Robot,
@@ -15,12 +18,28 @@ import { useEffect, useState } from 'react';
 import type { BuyerKeyScope } from '@gyblos/protocol/buyer-api-keys';
 
 import {
-  usdcApiAmount as amount,
-  USDC_API_ACTION,
-} from '../usdc-api-model';
+  PORTAL_SECTION,
+  PREVIEW,
+  PREVIEW_MODE,
+  PREVIEW_REMOTE,
+  PREVIEW_REMOTE_ACTION,
+  PREVIEW_USDC_ACTION,
+} from '../../../../lab/tools/desktop-preview/constants';
+import { PORTAL_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
+import type {
+  PreviewRemoteAccess,
+  PreviewRemoteState,
+  PreviewRemoteStatus,
+} from '../../../../lab/tools/desktop-preview/remote-access';
+import {
+  parseRemoteAccessToken,
+  parseRemotePublicUrl,
+  REMOTE_ACCESS,
+} from '../remote-access-model';
+import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, TableRow } from './DataTable';
-import { CopyField, FormActions } from './Form';
+import { CopyField, FormActions, FormField, FormInput } from './Form';
 import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -38,23 +57,9 @@ import {
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
 import { Button, IconButton, PagePanel } from './UI';
-import { EditKeyLimit, NewKey } from './UsdcApiKeys';
 import { RevokeConfirmation } from './UsdcApiKeyDetails';
+import { EditKeyLimit, NewKey } from './UsdcApiKeys';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
-import {
-  PORTAL_SECTION,
-  PREVIEW,
-  PREVIEW_MODE,
-  PREVIEW_REMOTE,
-  PREVIEW_REMOTE_ACTION,
-  PREVIEW_USDC_ACTION,
-} from '../../../../lab/tools/desktop-preview/constants';
-import { PORTAL_KEY_META } from '../../../../lab/tools/desktop-preview/example-keys';
-import type {
-  PreviewRemoteAccess,
-  PreviewRemoteState,
-  PreviewRemoteStatus,
-} from '../../../../lab/tools/desktop-preview/remote-access';
 
 declare global {
   interface Window {
@@ -63,12 +68,13 @@ declare global {
 }
 type RemoteAction =
   (typeof PREVIEW_REMOTE_ACTION)[keyof typeof PREVIEW_REMOTE_ACTION];
+type RemoteSetupInput = { publicUrl?: string; token?: string };
 const REMOTE_COPY = {
   availability: 'Sharing stops when Gyblos closes or this computer sleeps.',
   spending:
     "Anyone with this URL and an API key can spend up to that key's limit.",
   privacy:
-    'The dashboard shows request counts and spending per key — never what they ask or what they receive. The sharing computer and answering sellers can technically read traffic.',
+    'The dashboard shows request counts and spending per key — never what they ask or what they receive. This computer and answering sellers can technically read traffic. Cloudflare ends the encrypted connection before it reaches this computer, so it can technically see this traffic too, including the API keys people send.',
 };
 const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
   [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
@@ -83,12 +89,13 @@ const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
 function useRemoteAccess() {
   const [status, setStatus] = useState<PreviewRemoteStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (action: RemoteAction) => {
+  const run = async (action: RemoteAction, setup?: RemoteSetupInput) => {
     const bridge = window.desktopRemoteAccess;
     if (!bridge) return null;
     setBusy(true);
     try {
-      const next = await bridge.run({ action });
+      const request = setup ? { action, ...setup } : { action };
+      const next = await bridge.run(request);
       setStatus(next);
       return next;
     } finally {
@@ -127,6 +134,318 @@ function RemoteUrlField({ remote }: { remote: RemoteController }) {
     />
   );
 }
+function PortalSetupInput({
+  id,
+  label,
+  value,
+  type = 'text',
+  placeholder,
+  help,
+  error,
+  disabled,
+  maxLength,
+  onChange,
+  onBlur,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  type?: 'text' | 'password';
+  placeholder?: string;
+  help: string;
+  error?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  onChange(value: string): void;
+  onBlur(): void;
+}) {
+  const noteId = id + '-note';
+  return (
+    <FormField htmlFor={id} label={label}>
+      <FormInput
+        id={id}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        disabled={disabled}
+        maxLength={maxLength}
+        aria-invalid={!!error || undefined}
+        aria-describedby={noteId}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+      />
+      <small
+        id={noteId}
+        className="modal-note"
+        role={error ? 'alert' : undefined}
+      >
+        {error ?? help}
+      </small>
+    </FormField>
+  );
+}
+function PortalSetupSteps() {
+  return (
+    <section
+      className="preview-tool-guide preview-portal-guide"
+      aria-labelledby="preview-cloudflare-guide"
+    >
+      <header>
+        <span className="preview-tool-logo" aria-hidden="true">
+          <CloudArrowUp size={22} />
+        </span>
+        <div>
+          <h3 id="preview-cloudflare-guide">Set up Cloudflare once</h3>
+          <small>
+            A named tunnel is required because quick tunnels cannot stream
+            coding-tool answers.
+          </small>
+        </div>
+      </header>
+      <ol className="preview-steps" aria-label="Cloudflare tunnel setup steps">
+        <li>
+          <span aria-hidden="true">
+            <Globe size={14} />
+          </span>
+          <div>
+            <strong>Use a domain on Cloudflare</strong>
+            <small>
+              Sign in to the Cloudflare dashboard with a domain you control.
+            </small>
+          </div>
+        </li>
+        <li>
+          <span aria-hidden="true">
+            <CloudArrowUp size={14} />
+          </span>
+          <div>
+            <strong>Create a named tunnel</strong>
+            <small>Choose a remotely managed tunnel for that domain.</small>
+          </div>
+        </li>
+        <li>
+          <span aria-hidden="true">
+            <ShareNetwork size={14} />
+          </span>
+          <div>
+            <strong>Publish the hostname</strong>
+            <small>
+              Point it at the HTTP service <code>http://127.0.0.1:4034</code>,
+              the desktop portal port.
+            </small>
+          </div>
+        </li>
+        <li>
+          <span aria-hidden="true">
+            <Key size={14} />
+          </span>
+          <div>
+            <strong>Copy the connector token once</strong>
+            <small>
+              Paste only the token below. Gyblos keeps it private on this
+              computer.
+            </small>
+          </div>
+        </li>
+      </ol>
+    </section>
+  );
+}
+function PortalSetupPanel({
+  remote,
+  update = false,
+  close,
+}: {
+  remote: RemoteController;
+  update?: boolean;
+  close?(): void;
+}) {
+  const [publicUrl, setPublicUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [attempted, setAttempted] = useState(false);
+  const [urlTouched, setUrlTouched] = useState(false);
+  const [tokenTouched, setTokenTouched] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const urlValue = publicUrl;
+  const tokenValue = token;
+  const parsedUrl = parseRemotePublicUrl(urlValue);
+  const parsedToken = parseRemoteAccessToken(tokenValue);
+  const urlValid = update && !urlValue ? true : !!parsedUrl;
+  const tokenValid = update && !tokenValue ? true : !!parsedToken;
+  const changed = !update || !!urlValue || !!tokenValue;
+  const valid = urlValid && tokenValid && changed;
+  const showUrlError = attempted || urlTouched;
+  const showTokenError = attempted || tokenTouched;
+  const urlError = !showUrlError
+    ? undefined
+    : !urlValue
+      ? update
+        ? undefined
+        : 'Enter the public HTTPS origin.'
+      : parsedUrl
+        ? undefined
+        : 'Use a bare HTTPS origin, without a path or trailing slash.';
+  const tokenError = !showTokenError
+    ? undefined
+    : !tokenValue
+      ? update
+        ? undefined
+        : 'Paste the connector token.'
+      : parsedToken
+        ? undefined
+        : 'Paste only the connector token, without spaces or extra text.';
+  const state = remote.status?.state;
+  const startAction =
+    state === PREVIEW_REMOTE.ERROR
+      ? PREVIEW_REMOTE_ACTION.RETRY
+      : PREVIEW_REMOTE_ACTION.ENABLE;
+  const finish = () => {
+    const input: RemoteSetupInput = {};
+    if (urlValue) input.publicUrl = urlValue;
+    if (tokenValue) input.token = tokenValue;
+    setConfirming(false);
+    setToken('');
+    close?.();
+    void remote.run(startAction, input);
+  };
+  const form = (
+    <form
+      className="ui-form preview-portal-setup-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        setAttempted(true);
+        if (valid) setConfirming(true);
+      }}
+    >
+      <div className="preview-portal-setup-copy">
+        <strong>
+          {update ? 'Update the saved tunnel pair' : 'Connect the tunnel'}
+        </strong>
+        <p className="ui-help-text">
+          {update
+            ? 'Leave a field empty to keep its saved value. The replacement pair is written together when sharing starts.'
+            : 'Enter both values once. After that, the switch uses the saved pair with no further input.'}
+        </p>
+      </div>
+      <PortalSetupInput
+        id={update ? 'portal-update-url' : 'portal-setup-url'}
+        label="Public URL"
+        value={publicUrl}
+        placeholder={update ? 'https://' : 'https://portal.example.com'}
+        help="The bare HTTPS origin you published — no path or trailing slash."
+        error={urlError}
+        disabled={remote.busy}
+        onChange={setPublicUrl}
+        onBlur={() => setUrlTouched(true)}
+      />
+      {update && attempted && !urlValue && !tokenValue && (
+        <Notice tone={TONE.DANGER}>
+          Enter a replacement public URL or connector token, or cancel.
+        </Notice>
+      )}
+      <PortalSetupInput
+        id={update ? 'portal-update-token' : 'portal-setup-token'}
+        label="Cloudflare connector token"
+        type="password"
+        value={token}
+        help={
+          update
+            ? 'Paste a replacement token, or leave empty to keep the saved token.'
+            : 'Paste only the token from the Cloudflare dashboard. It is never shown again.'
+        }
+        error={tokenError}
+        disabled={remote.busy}
+        maxLength={REMOTE_ACCESS.MAX_TOKEN}
+        onChange={setToken}
+        onBlur={() => setTokenTouched(true)}
+      />
+      <FormActions align="start">
+        {close && <Button onClick={close}>Cancel</Button>}
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={remote.busy}
+          type="submit"
+        >
+          {update ? 'Review update' : 'Review sharing'}
+        </Button>
+      </FormActions>
+    </form>
+  );
+  return (
+    <div className="preview-portal-setup" data-update={update || undefined}>
+      {update ? (
+        form
+      ) : (
+        <div className="preview-portal-setup-grid">
+          <PortalSetupSteps />
+          {form}
+        </div>
+      )}
+      <MotionPresence>
+        {confirming && (
+          <Modal
+            title={update ? 'Update setup and share?' : 'Save setup and share?'}
+            size="sm"
+            close={() => setConfirming(false)}
+          >
+            <p>
+              Gyblos opens a public HTTPS address to this computer. Tools
+              elsewhere can use it with one of your API keys.
+            </p>
+            <Notice>{REMOTE_COPY.availability}</Notice>
+            <Notice>{REMOTE_COPY.spending}</Notice>
+            <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+            <FormActions>
+              <Button onClick={() => setConfirming(false)}>Back</Button>
+              <Button
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={remote.busy}
+                onClick={finish}
+              >
+                {update ? 'Update and start sharing' : 'Save and start sharing'}
+              </Button>
+            </FormActions>
+          </Modal>
+        )}
+      </MotionPresence>
+    </div>
+  );
+}
+function TunnelSetupSummary({
+  remote,
+  onUpdate,
+}: {
+  remote: RemoteController;
+  onUpdate: () => void;
+}) {
+  const state = remote.status?.state;
+  const live =
+    state === PREVIEW_REMOTE.STARTING || state === PREVIEW_REMOTE.ONLINE;
+  return (
+    <>
+      <div className="preview-portal-setup-summary">
+        <div>
+          <strong>Cloudflare tunnel</strong>
+          <small>
+            The token and public URL are saved together on this computer. The
+            token is never shown.
+          </small>
+        </div>
+        <Button disabled={remote.busy || live} onClick={onUpdate}>
+          Update setup
+        </Button>
+      </div>
+      {live && (
+        <p className="ui-help-text preview-portal-setup-note">
+          Stop sharing before replacing the tunnel token or URL.
+        </p>
+      )}
+    </>
+  );
+}
 function SharingHero({
   remote,
   onEnable,
@@ -136,15 +455,20 @@ function SharingHero({
   onEnable: () => void;
   onDisable: () => void;
 }) {
+  const [editingSetup, setEditingSetup] = useState(false);
   const state = remote.status?.state;
   if (!state) return null;
   const tag = REMOTE_TAG[state];
+  const needsSetup = remote.status?.configured === false;
+  const configured = !needsSetup;
+  const editable =
+    state === PREVIEW_REMOTE.OFF || state === PREVIEW_REMOTE.ERROR;
   return (
     <section className="ui-section" aria-labelledby="preview-portal-sharing">
       <div className="ui-section-title">
         <h2 id="preview-portal-sharing">Sharing</h2>
       </div>
-      {state !== PREVIEW_REMOTE.BINARY_MISSING && (
+      {configured && state !== PREVIEW_REMOTE.BINARY_MISSING && (
         <div className="preview-portal-sharebar">
           <span className="preview-portal-sharebar-state">
             <span className="pk-dot" data-tone={tag.tone} aria-hidden="true" />
@@ -215,10 +539,34 @@ function SharingHero({
             </li>
           </ul>
           <p className="ui-help-text">
-            Turning sharing on asks for confirmation first. Nothing is shared
-            by opening this screen.
+            {needsSetup
+              ? 'Finishing setup asks for confirmation first. Nothing is shared by opening this screen.'
+              : 'Turning sharing on asks for confirmation first. Nothing is shared by opening this screen.'}
           </p>
         </div>
+      )}
+      {needsSetup && (
+        <>
+          <Notice tone={TONE.INFO}>
+            A named Cloudflare tunnel is required before sharing can start.
+          </Notice>
+          <PortalSetupPanel remote={remote} />
+        </>
+      )}
+      {configured &&
+        state !== PREVIEW_REMOTE.BINARY_MISSING &&
+        !editingSetup && (
+          <TunnelSetupSummary
+            remote={remote}
+            onUpdate={() => setEditingSetup(true)}
+          />
+        )}
+      {configured && editingSetup && editable && (
+        <PortalSetupPanel
+          remote={remote}
+          update
+          close={() => setEditingSetup(false)}
+        />
       )}
       {state === PREVIEW_REMOTE.BINARY_MISSING && (
         <StatePanel
@@ -292,7 +640,9 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         Keys work only while this computer is on, awake and online
       </p>
       <Notice tone={TONE.INFO}>
-        {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
+        {
+          'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'
+        }
       </Notice>
     </section>
   );
@@ -303,7 +653,9 @@ function sharedAmount(key: {
   reservedAtomic: string;
 }) {
   return String(
-    BigInt(key.limitAtomic) - BigInt(key.spentAtomic) - BigInt(key.reservedAtomic),
+    BigInt(key.limitAtomic) -
+      BigInt(key.spentAtomic) -
+      BigInt(key.reservedAtomic),
   );
 }
 type PortalView = 'list' | 'remote-on' | 'remote-off';
@@ -401,10 +753,7 @@ function PortalSharing() {
 }
 
 const HOLDER_KIND_ORDER = ['person', 'team', 'agents', 'backend'] as const;
-const HOLDER_KIND: Record<
-  string,
-  { label: string; icon: typeof User }
-> = {
+const HOLDER_KIND: Record<string, { label: string; icon: typeof User }> = {
   person: { label: 'Person', icon: User },
   team: { label: 'Team', icon: Users },
   agents: { label: 'Agents', icon: Robot },
@@ -631,8 +980,8 @@ function PortalKeys() {
           )}
           {revoked.length > 0 && (
             <p className="ui-help-text">
-              Revoked keys stay listed as history: their consumption and
-              pending reservations stay recorded in the ledger.
+              Revoked keys stay listed as history: their consumption and pending
+              reservations stay recorded in the ledger.
             </p>
           )}
         </section>
@@ -665,7 +1014,11 @@ function PortalKeys() {
         </MotionPresence>
         <MotionPresence>
           {key && view === 'limit' && !key.revoked && (
-            <Modal title={'Spending limit · ' + key.name} size="sm" close={close}>
+            <Modal
+              title={'Spending limit · ' + key.name}
+              size="sm"
+              close={close}
+            >
               <EditKeyLimit
                 scope={scope}
                 currentAtomic={key.limitAtomic}
@@ -736,12 +1089,12 @@ function PortalKeys() {
               ) : (
                 <>
                   <p className="ui-help-text">
-                    Handing off pairs this key with your public URL, and
-                    sharing is off — there is no public URL yet.
+                    Handing off pairs this key with your public URL, and sharing
+                    is off — there is no public URL yet.
                   </p>
                   <Notice tone={TONE.INFO}>
-                    Start sharing first; the handoff then shows the Base URL
-                    and this key together.
+                    Start sharing first; the handoff then shows the Base URL and
+                    this key together.
                   </Notice>
                   <FormActions>
                     <Button onClick={close}>Cancel</Button>
@@ -771,13 +1124,19 @@ function PortalUsage() {
   const { state } = useUsdcApiKeys();
   const remote = useRemoteAccess();
   const keys = (state.snapshot?.keys ?? []) as HolderKey[];
-  const total = keys.reduce((sum, item) => sum + (withMeta(item).requests ?? 0), 0);
+  const total = keys.reduce(
+    (sum, item) => sum + (withMeta(item).requests ?? 0),
+    0,
+  );
   const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
   const inFlight = remote.status?.inFlight ?? null;
   return (
     <PagePanel>
       <div className="preview-portal-page">
-        <section className="ui-section" aria-labelledby="preview-portal-usage-title">
+        <section
+          className="ui-section"
+          aria-labelledby="preview-portal-usage-title"
+        >
           <div className="ui-section-title">
             <h2 id="preview-portal-usage-title">Usage</h2>
           </div>
@@ -793,7 +1152,11 @@ function PortalUsage() {
               />
               <Pair
                 label="In flight now · live relay signal"
-                value={online && inFlight !== null ? String(inFlight) : 'No live signal'}
+                value={
+                  online && inFlight !== null
+                    ? String(inFlight)
+                    : 'No live signal'
+                }
               />
             </Facts>
           ) : (
@@ -805,23 +1168,34 @@ function PortalUsage() {
               <Pair
                 label="In flight now · live relay signal"
                 value={
-                  !online || inFlight === null ? 'No live signal' : String(inFlight)
+                  !online || inFlight === null
+                    ? 'No live signal'
+                    : String(inFlight)
                 }
               />
               <Pair
                 label="Keys with usage · all time"
                 value={String(
-                  keys.filter((item) => (withMeta(item).requests ?? 0) > 0).length,
+                  keys.filter((item) => (withMeta(item).requests ?? 0) > 0)
+                    .length,
                 )}
               />
             </Facts>
           )}
-          <h3 className="preview-portal-group-title">Per key · since each key was created</h3>
+          <h3 className="preview-portal-group-title">
+            Per key · since each key was created
+          </h3>
           <ScrollTable
             regionLabel="Usage per key"
             resetKey="portal-usage"
             caption="Aggregate request counts per key"
-            headings={['Key', 'Requests', 'Tokens in', 'Tokens out', 'Last use']}
+            headings={[
+              'Key',
+              'Requests',
+              'Tokens in',
+              'Tokens out',
+              'Last use',
+            ]}
           >
             {keys.map((item) => (
               <TableRow role="row" key={item.id}>
@@ -833,9 +1207,15 @@ function PortalUsage() {
                     </strong>
                   </div>
                 </DataCell>
-                <DataCell label="Requests">{withMeta(item).requests ?? 0}</DataCell>
-                <DataCell label="Tokens in">{tokens(withMeta(item).tokensIn)}</DataCell>
-                <DataCell label="Tokens out">{tokens(withMeta(item).tokensOut)}</DataCell>
+                <DataCell label="Requests">
+                  {withMeta(item).requests ?? 0}
+                </DataCell>
+                <DataCell label="Tokens in">
+                  {tokens(withMeta(item).tokensIn)}
+                </DataCell>
+                <DataCell label="Tokens out">
+                  {tokens(withMeta(item).tokensOut)}
+                </DataCell>
                 <DataCell label="Last use">
                   {typeof withMeta(item).lastUseMinutesAgo === 'number'
                     ? lastUseLabel(withMeta(item).lastUseMinutesAgo as number)
@@ -845,7 +1225,9 @@ function PortalUsage() {
             ))}
           </ScrollTable>
           <DismissibleNotice tone={TONE.INFO}>
-            {'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'}
+            {
+              'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'
+            }
           </DismissibleNotice>
         </section>
       </div>
@@ -857,7 +1239,8 @@ export function Portal() {
   const mode = usePreviewMode();
   const remote = useRemoteAccess();
   const off = remote.status?.state === PREVIEW_REMOTE.OFF;
-  const locked = mode !== PREVIEW_MODE.PORTAL || off;
+  const locked =
+    mode !== PREVIEW_MODE.PORTAL || (off && section !== PORTAL_SECTION.SHARING);
   const body =
     section === PORTAL_SECTION.KEYS ? (
       <PortalKeys />
@@ -867,7 +1250,10 @@ export function Portal() {
       <PortalSharing />
     );
   return (
-    <div className="preview-portal-page" data-locked={locked ? 'true' : undefined}>
+    <div
+      className="preview-portal-page"
+      data-locked={locked ? 'true' : undefined}
+    >
       {locked ? (
         <Notice tone={TONE.WARNING}>
           {off

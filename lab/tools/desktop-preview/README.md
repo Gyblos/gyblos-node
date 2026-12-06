@@ -32,14 +32,20 @@ can be copied from the setup guide on the Connections screen.
 
 Open `?screen=portal&mode=portal&remote=online` to review the sharing proposal
 in Portal mode. The fixture also accepts `off` (default), `starting`, `error`
-and `binary-missing`. Opening the screen never starts sharing: the switch asks
-for confirmation, then the synthetic tunnel goes from starting to online after a
-short delay. The public URL `https://example-tunnel.invalid/v1` is deliberately
-unroutable, and nothing is exposed. Portal mode names its example keys after the
-people who hold them; usage and limits come from this computer's ledger, and the
-relay reports counts and flags only. Keys is the actionable inventory: create,
-adjust the limit, hand off and revoke, with revoked keys kept as dimmed history.
-Use `keys=empty` for the honest empty state.
+and `binary-missing`; add `setup=unset` for first use. In first use, enter a
+bare HTTPS origin such as `https://portal.example.com` and a synthetic connector
+token (letters, digits and `+/_=-`) to review validation, confirmation and the
+move into starting. Malformed input stays local and shows inline feedback. Once
+the pair is saved, `Turn on sharing` uses it without asking again; while sharing
+is off or in error, `Update setup` reviews token or URL replacement. Opening the
+screen never starts sharing: the switch asks for confirmation, then the
+synthetic tunnel goes from starting to online after a short delay. The public
+URL `https://example-tunnel.invalid/v1` is deliberately unroutable, and nothing
+is exposed. Portal mode names its example keys after the people who hold them;
+usage and limits come from this computer's ledger, and the relay reports counts
+and flags only. Keys is the actionable inventory: create, adjust the limit, hand
+off and revoke, with revoked keys kept as dimmed history. Use `keys=empty` for
+the honest empty state.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

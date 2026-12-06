@@ -879,3 +879,78 @@ html .app.desktop-frame .preview-key-copy:hover {
   display: grid;
   gap: 6px;
 }
+.preview-portal-setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+  gap: 20px;
+  align-items: start;
+}
+.desktop-frame .preview-portal-guide h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+.desktop-frame .preview-portal-guide code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.desktop-frame .preview-portal-setup-form {
+  align-content: start;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.preview-portal-setup-copy {
+  display: grid;
+  gap: 4px;
+}
+.desktop-frame .preview-portal-setup-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.preview-portal-setup-copy p {
+  margin: 0;
+}
+.preview-portal-setup[data-update='true'] {
+  max-width: 560px;
+}
+.desktop-frame .preview-portal-setup-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.preview-portal-setup-summary > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.desktop-frame .preview-portal-setup-summary strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.desktop-frame .preview-portal-setup-summary small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.preview-portal-setup-note {
+  margin-top: -6px;
+}
+@media (max-width: 900px) {
+  .preview-portal-setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .desktop-frame .preview-portal-setup-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .desktop-frame .preview-portal-setup-form {
+    padding: 16px;
+  }
+}
