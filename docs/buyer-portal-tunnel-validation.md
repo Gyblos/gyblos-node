@@ -20,9 +20,11 @@ evidence, and file or update an issue before repeating it.
   `error` and `binary-missing`. Actions are exactly `status`, `enable`,
   `disable`, `retry` and `copy-url`. Only `enable` and `retry` may carry setup
   input.
-- Opening the Sharing surface or polling `status` never starts the tunnel.
-  `enable` and `retry` return in `starting`; readiness is observed by later
-  status polls. `inFlight` is `null` in this version.
+- Opening the Sharing surface or polling `status` never starts the tunnel. An
+  admitted `enable` or `retry` start from a non-live state returns in
+  `starting`; duplicate live requests are idempotent and return the current
+  state. Readiness is observed by later status polls. `inFlight` is `null` in
+  this version.
 - While `online`, `ready: false` means the live connector is reconnecting and
   the copyable URL is withdrawn until readiness returns. There is no automatic
   restart after failure and no automatic start when the app reopens.
@@ -49,8 +51,12 @@ evidence, and file or update an issue before repeating it.
 1. A candidate checkout or release artifact whose exact commit is recorded. From
    the checkout, run `pnpm install --frozen-lockfile` and either
    `pnpm desktop:build` for a development-run validation or
-   `pnpm desktop:package` for the packaged-app validation. Do not use a smoke
-   run: smoke uses a temporary profile and does not register the portal service.
+   `pnpm desktop:package` for the packaged-app validation. Start the development
+   artifact with `pnpm desktop:start`. Packaged artifacts are under
+   `apps/desktop/packages/`: open `Gyblos-darwin-arm64/Gyblos.app` on macOS or
+   run `gyblos-desktop-win32-x64/gyblos-desktop.exe` on Windows. Do not use a
+   smoke run: smoke uses a temporary profile and does not register the portal
+   service.
 2. A native macOS machine for the required run. Windows has its own checklist
    below. Use a test OS account or machine whose Gyblos profile may be written
    by this validation.
@@ -103,7 +109,7 @@ artifact (development build or package):
 Cloudflare tunnel: <host> (test tunnel; token redacted)
 happy path:
   state sequence:
-  keyless GET /v1/models: status / error.code / never-sent field
+  keyless GET /v1/models: status / authenticate / should-retry / error.code / never-sent field
   keyed GET /v1/models: status
   stream measurement: status / content-type / chunks / firstChunkMs / finalChunkMs / totalMs
   recipient tool and version / incremental output observed: yes-or-no
@@ -157,10 +163,10 @@ deviations and bugs filed:
    variable through a hidden prompt or local secret mechanism, never in the
    command line. Check the keyed route:
 
-   ```sh
+   ```bash
    curl -sS -o /dev/null -w '%{http_code}\n' \
-     "https://<host>/v1/models" \
-     -H "Authorization: Bearer $GYBLOS_API_KEY"
+     --config <(printf 'header = "Authorization: Bearer %s"\n' "$GYBLOS_API_KEY") \
+     "https://<host>/v1/models"
    ```
 
    Pass requires `200`. Record only the status.
@@ -247,16 +253,17 @@ Run these while sharing is online, and again after one failure drill.
    The token must not appear in any argument. Inspect locally; record only
    pass/fail because a failing output could contain the token.
 
-2. **Renderer state.** Open the desktop DevTools console if available and run:
+2. **Renderer state.** From the candidate checkout, run the deterministic bridge
+   and storage tests:
 
-   ```js
-   await window.desktopRemoteAccess.run({ action: 'status' });
+   ```sh
+   node --import tsx --test tests/desktop-remote-access-model.test.ts tests/desktop-remote-access-storage.test.ts
    ```
 
-   Pass requires an object with only `state`, `url`, `inFlight`, `ready` and
-   `draining`; no `token` field or token value. Polling this status must not
-   start sharing. If DevTools are unavailable in the artifact under test, record
-   this check as not verified rather than bypassing the app.
+   Pass requires all tests to pass. They prove the IPC status schema has only
+   `state`, `url`, `inFlight`, `ready` and `draining`, setup fields are admitted
+   only for `enable`/`retry`, and stored setup contains no renderer state.
+   Record the exact counts. Do not use DevTools as required evidence.
 
 3. **Diagnostics and logs.** Search only app-controlled diagnostic/log output
    under `buyer-gateway` for the token. The owner-only pair file and connector
@@ -268,30 +275,27 @@ Run these while sharing is online, and again after one failure drill.
    `TOKEN-NOT-FOUND`:
 
    ```bash
-   read -rs -p 'Cloudflare tunnel token: ' TOKEN; echo
-   [ -n "$TOKEN" ] || { echo TOKEN-REQUIRED; exit 2; }
-   if grep -R -q -F -f <(printf '%s' "$TOKEN") \
-     "$HOME/Library/Application Support/gyblos-desktop/buyer-gateway/diagnostics" \
-     2>/dev/null; then
-     echo TOKEN-FOUND
-   else
-     echo TOKEN-NOT-FOUND
-   fi
-   unset TOKEN
+   node --input-type=module - <<'NODE'
+   import { readFileSync, readdirSync } from 'node:fs';
+   import { join } from 'node:path';
+   const home = process.env.HOME;
+   const token = readFileSync(join(home, 'Library/Application Support/gyblos-desktop/buyer-gateway/tunnel/connector-token'), 'utf8').trim();
+   const dir = join(home, 'Library/Application Support/gyblos-desktop/buyer-gateway/diagnostics');
+   const found = readdirSync(dir).some((name) => readFileSync(join(dir, name), 'utf8').includes(token));
+   console.log(found ? 'TOKEN-FOUND' : 'TOKEN-NOT-FOUND');
+   NODE
    ```
 
    On Windows use this quiet literal PowerShell search so the token is not in
    the command line or output:
 
    ```powershell
-   $secure = Read-Host -AsSecureString 'Cloudflare tunnel token'
-   $token = [System.Net.NetworkCredential]::new('', $secure).Password
-   if (-not $token) { throw 'Token required' }
+   $root = "$env:APPDATA\\gyblos-desktop\\buyer-gateway"
+   $token = [IO.File]::ReadAllText("$root\\tunnel\\connector-token").Trim()
    $found = Select-String -SimpleMatch -Quiet -ErrorAction SilentlyContinue `
-     -Path "$env:APPDATA\gyblos-desktop\buyer-gateway\diagnostics\*" `
-     -Pattern $token
+     -Path "$root\\diagnostics\\*" -Pattern $token
    if ($found) { 'TOKEN-FOUND' } else { 'TOKEN-NOT-FOUND' }
-   Remove-Variable token, secure
+   Remove-Variable token, found
    ```
 
    Any `TOKEN-FOUND` result is a failure; do not copy the matching file or line.
@@ -365,10 +369,13 @@ edit files to make a drill pass.
    fail; do not kill the app early unless recording a timeout finding.
 4. **Revoked tunnel.** Return to `online`, then disable sharing. Rotate or
    revoke the test tunnel token in Cloudflare and retry the saved old token.
-   Rotating while the connector is stopped avoids Cloudflare's already-connected
-   replica caveat. Pass requires failure to reach `online`, an honest error
-   state, and successful retry only after a valid token is supplied. Restore a
-   valid test token afterward.
+   Choose Cloudflare's “Also disconnect existing replicas” option or perform the
+   equivalent connection cleanup; stopping only the local connector does not
+   disconnect another live replica. Pass requires failure to reach `online` with
+   the old token, an honest error state, successful retry only after a valid
+   token is supplied through the app setup path, a fresh external 401 check, and
+   rotation of every key used through the affected tunnel. Restore a valid test
+   token afterward.
 5. **Machine offline.** With the connector artifact already cached, disable
    sharing, disconnect the machine from all networks, and retry. Pass requires a
    bounded honest failure, no `online` state and working retry after the network

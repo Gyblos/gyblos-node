@@ -3,7 +3,7 @@ title: Share your buyer through a portal
 description: Connect trusted tools to a shared buyer using a limited key, publish it through a Cloudflare named tunnel, or configure direct HTTPS with Caddy on your VPS.
 ---
 
-The buyer portal is a post-launch preview on the portal integration branch. As the owner, you fund requests from every tool using your buyer. Create a separate limited key for each recipient or service. Give that recipient the key privately and the public base URL, for example `https://portal.example.com/v1`. They enter both in their own tool. You can revoke the key independently. See the [buyer command-line guide](/en/buyers/command-line) for key commands.
+The buyer portal is a post-launch preview on the portal integration branch. As the owner, you fund requests from every tool using your buyer. Create a separate limited key for each recipient or service. Give that recipient the key privately and the public base URL, for example `https://portal.example.com/v1`. They enter both in their own tool. You can revoke the key independently. Desktop Portal users create, copy and hand off keys in the app's Keys surface. The [buyer command-line guide](/en/buyers/command-line) is for CLI-run buyers.
 
 Ask the recipient to [disable automatic request and stream retries](/en/buyers/use-from-code) before their first call. Include this notice when you send the URL and key:
 
@@ -19,8 +19,8 @@ This is the one-time provider setup for desktop Portal sharing. After it, the Sh
 
 1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) or create a free account. If your domain is not yet in the account, add it, choose the Free plan when prompted, review the DNS records Cloudflare imports, and follow the dashboard instructions to change the nameservers at your registrar. Nameserver changes can take time to propagate; wait until Cloudflare shows the domain as active.
 2. Go to **Networking → Tunnels** and select **Create a tunnel**. If the dashboard asks for a connector type, choose **Cloudflared**. Give the tunnel a name and create it. This creates a remotely managed named tunnel.
-3. The dashboard shows connector installation instructions. Do not run that installation command: the desktop app downloads and runs its own pinned connector. Open the tunnel's **Overview** tab, find the **Tunnel token** card, and copy the token. Keep it private; anyone with it can run this tunnel.
-4. Open the tunnel's **Routes** tab, select **Add route**, then **Published application**. Enter an unused subdomain such as `portal`, select your domain, and leave the path blank. In **Service URL**, choose the `HTTP` service type and enter `127.0.0.1:4034` (the service is `http://127.0.0.1:4034`). Save the route.
+3. The dashboard shows connector installation instructions and may wait for a connector that looks inactive. That waiting state is expected: do not run the installer, because the desktop app downloads and starts its own pinned connector later. Leave the installer screen by opening the tunnel from **Networking → Tunnels** again. On the tunnel's **Overview** tab, find the **Tunnel token** card and copy the token. Keep it private; anyone with it can run this tunnel.
+4. Open the tunnel's **Routes** tab, select **Add route**, then **Published application**. Enter an unused subdomain such as `portal`, select your domain, and leave the path blank. If **Service URL** is one field, enter exactly `http://127.0.0.1:4034`. If the dashboard shows split fields, choose `HTTP` and enter `127.0.0.1:4034`. Save the route.
 
    The verified route is Cloudflare → `127.0.0.1:4034` (the portal, which checks keys) → the desktop buyer upstream on `127.0.0.1:4033`. Never publish port `4033`: that buyer port does not enforce the portal's authentication and limits.
 
@@ -33,9 +33,9 @@ This is the one-time provider setup for desktop Portal sharing. After it, the Sh
 
    Require **HTTP 401** and **`PORTAL_UNAUTHORIZED`** in the JSON `error.code` field. If either differs, do not hand out a key. Check that the public hostname belongs to this tunnel, that the service URL is exactly `http://127.0.0.1:4034`, and that Sharing is online, then repeat the check.
 
-7. When the check passes, create one limited key per recipient and privately give each recipient their key and the public base URL ending in `/v1`. The connector token stays with you; recipients never need it.
+7. When the check passes, create one limited key per recipient in the app's **Keys** surface and use its hand-off copy to give each recipient their key privately with the public base URL ending in `/v1`. The connector token stays with you; recipients never need it.
 
-As the owner, you fund requests from every tool using your buyer. Sharing stops when the app closes or the computer sleeps, and keys work only while the computer is on, awake and online.
+As the owner, you fund requests from every tool using your buyer. Sharing stops when the app closes. It is unavailable while the computer is asleep and may reconnect when the computer wakes; keys work only while the computer is on, awake and online.
 
 Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send. See [Data and privacy](/en/reference/data-and-privacy).
 

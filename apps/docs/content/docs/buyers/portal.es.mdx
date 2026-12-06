@@ -3,7 +3,7 @@ title: Comparte tu comprador mediante un portal
 description: Conecta herramientas de confianza al comprador con una clave limitada, publícalo mediante un túnel con nombre de Cloudflare o configura HTTPS directo con Caddy en tu VPS.
 ---
 
-El portal del comprador es una vista previa posterior al lanzamiento, disponible en la rama de integración del portal. Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. Crea una clave con límite de gasto para cada destinatario o servicio. Entrégale la clave en privado junto con la URL base pública, por ejemplo `https://portal.example.com/v1`. El destinatario introduce ambas en su propia herramienta. Puedes revocar cada clave por separado. Consulta los comandos de claves en la [guía del comprador por terminal](/es/buyers/command-line).
+El portal del comprador es una vista previa posterior al lanzamiento, disponible en la rama de integración del portal. Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. Crea una clave con límite de gasto para cada destinatario o servicio. Entrégale la clave en privado junto con la URL base pública, por ejemplo `https://portal.example.com/v1`. El destinatario introduce ambas en su propia herramienta. Puedes revocar cada clave por separado. Quienes usan Portal en la app crean, copian y entregan claves en la superficie Keys de la app. La [guía del comprador por terminal](/es/buyers/command-line) es para compradores ejecutados con la CLI.
 
 Pide al destinatario que [desactive los reintentos automáticos de solicitudes y de streaming](/es/buyers/use-from-code) antes del primer uso. Incluye este aviso al entregar la URL y la clave:
 
@@ -19,8 +19,8 @@ Esta es la configuración única del proveedor para compartir con Portal en la a
 
 1. En el [panel de Cloudflare](https://dash.cloudflare.com/), crea una cuenta gratuita o inicia sesión. Si tu dominio aún no está en la cuenta, añádelo, elige el plan Free cuando se solicite, revisa los registros DNS que Cloudflare importa y sigue las instrucciones del panel para cambiar los servidores de nombres en tu registrador. Los cambios de servidores de nombres pueden tardar en propagarse; espera hasta que Cloudflare indique que el dominio está activo.
 2. Ve a **Networking → Tunnels** y selecciona **Create a tunnel**. Si el panel pregunta el tipo de conector, elige **Cloudflared**. Ponle un nombre al túnel y créalo. Así creas un túnel con nombre administrado desde el panel.
-3. El panel muestra instrucciones para instalar el conector. No ejecutes ese comando: la app de escritorio descarga y ejecuta su propio conector verificado. Abre la pestaña **Overview** del túnel, busca la tarjeta **Tunnel token** y copia el token. Mantenlo privado; cualquiera que lo tenga puede ejecutar este túnel.
-4. Abre la pestaña **Routes** del túnel, selecciona **Add route** y después **Published application**. Escribe un subdominio libre, por ejemplo `portal`, selecciona tu dominio y deja la ruta vacía. En **Service URL**, elige el tipo de servicio `HTTP` y escribe `127.0.0.1:4034` (el servicio es `http://127.0.0.1:4034`). Guarda la ruta.
+3. El panel muestra instrucciones para instalar el conector y puede esperar uno que parece inactivo. Esa espera es normal: no ejecutes el instalador, porque la app de escritorio descarga y arranca su propio conector verificado después. Sal de esa pantalla abriendo de nuevo el túnel desde **Networking → Tunnels**. En la pestaña **Overview**, busca la tarjeta **Tunnel token** y copia el token. Mantenlo privado; cualquiera que lo tenga puede ejecutar este túnel.
+4. Abre la pestaña **Routes** del túnel, selecciona **Add route** y después **Published application**. Escribe un subdominio libre, por ejemplo `portal`, selecciona tu dominio y deja la ruta vacía. Si **Service URL** es un solo campo, escribe exactamente `http://127.0.0.1:4034`. Si el panel muestra campos separados, elige `HTTP` y escribe `127.0.0.1:4034`. Guarda la ruta.
 
    La ruta verificada es Cloudflare → `127.0.0.1:4034` (el portal, que comprueba las claves) → el comprador de escritorio en `127.0.0.1:4033`. Nunca publiques el puerto `4033`: ese puerto del comprador no aplica la autenticación ni los límites del portal.
 
@@ -33,9 +33,9 @@ Esta es la configuración única del proveedor para compartir con Portal en la a
 
    Debes recibir **HTTP 401** y el valor **`PORTAL_UNAUTHORIZED`** en el campo JSON `error.code`. Si falta cualquiera de los dos, no entregues una clave. Comprueba que el hostname público pertenece a este túnel, que **Service URL** es exactamente `http://127.0.0.1:4034` y que Sharing está en línea; después repite la consulta.
 
-7. Cuando la comprobación sea correcta, crea una clave limitada por destinatario y entrega en privado a cada uno su clave y la URL base pública terminada en `/v1`. El token del conector se queda contigo; los destinatarios nunca lo necesitan.
+7. Cuando la comprobación sea correcta, crea una clave limitada por destinatario en la superficie **Keys** de la app y usa su texto de entrega para dar a cada uno su clave en privado junto con la URL base pública terminada en `/v1`. El token del conector se queda contigo; los destinatarios nunca lo necesitan.
 
-Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. El sharing se detiene cuando la app se cierra o la computadora se suspende, y las llaves solo funcionan mientras la computadora esté encendida, despierta y en línea.
+Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. El sharing se detiene cuando la app se cierra. No está disponible mientras la computadora está suspendida y puede reconectarse cuando despierte; las llaves solo funcionan mientras la computadora esté encendida, despierta y en línea.
 
 El proveedor del túnel termina la conexión cifrada antes de que llegue a este equipo. Por tanto, técnicamente puede ver el tráfico y las claves de API que envían los clientes. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
