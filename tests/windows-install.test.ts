@@ -138,9 +138,8 @@ void test(
             '-NoProfile',
             '-ExecutionPolicy',
             'Bypass',
-            '-File',
-            script,
-            ...args,
+            '-Command',
+            `& { $t0 = Get-Date; Set-PSBreakpoint -Command * -Action { $f = Get-PSCallStack | Select-Object -Skip 1 -First 1; [Console]::Error.WriteLine(('[t] {0:N2} {1} {2}' -f ((Get-Date) - $t0).TotalSeconds, $f.Command, $f.Location)) } | Out-Null; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE }`,
           ],
           {
             cwd: root,
@@ -162,7 +161,10 @@ void test(
             },
           },
         ).then(
-          (result) => ({ code: 0, output: result.stdout + result.stderr }),
+          (result) => {
+            console.log(`[installer ${args.join(' ')}]\n${result.stderr}`);
+            return { code: 0, output: result.stdout + result.stderr };
+          },
           (error: { code: number; stdout: string; stderr: string }) => ({
             code: error.code,
             output: error.stdout + error.stderr,
@@ -178,6 +180,11 @@ void test(
       );
       assert.equal(await pathsArePrivate([home]), ACL_VERDICTS.EXPOSED);
 
+      for (let i = 0; i < 2; i += 1) {
+        const started = Date.now();
+        await run(POWERSHELL, ['-NoProfile', '-Command', 'exit 0']);
+        console.log(`[t] bare powershell ${Date.now() - started} ms`);
+      }
       const wrong = await installer(await pinned(root, 'a'.repeat(64)));
       assert.equal(wrong.code, 1, wrong.output);
       assert.match(wrong.output, /does not match the checksum/);
@@ -187,7 +194,10 @@ void test(
       );
 
       const script = await pinned(root, server.sha);
+      let mark = Date.now();
       const first = await installer(script);
+      console.log(`[t] first install ${Date.now() - mark} ms`);
+      mark = Date.now();
       assert.equal(first.code, 0, first.output);
       assert.ok(!first.output.includes(TOKEN));
       assert.match(first.output, new RegExp(`owner\\s+${OWNER}`));
