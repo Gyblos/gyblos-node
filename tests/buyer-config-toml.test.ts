@@ -1,91 +1,27 @@
 import assert from 'node:assert/strict';
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-
-import { createSignableMessage, generateKeyPairSigner } from '@solana/kit';
 
 import {
   buyerConfigPaths,
   loadBuyerSelectionConfig,
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
 } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { setPromoCode } from '@gyblos/buyer/promo-settings';
-import {
-  BuyerSelectionError,
-  parseBuyerSelectionConfig,
-} from '@gyblos/buyer/selection-config';
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
-import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
-import { signPromoCode } from '@gyblos/protocol/promo-code';
-import type { Signer } from '@gyblos/protocol/signing';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import {
+  legacyDocument,
+  legacyHome,
+  promoCode,
+} from './support/buyer-config-fixtures';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
-
-async function promoCode() {
-  const key = await generateKeyPairSigner();
-  const signer: Signer = async (bytes) => {
-    const signatures = await key.signMessages([createSignableMessage(bytes)]);
-    return signatures[0]![key.address]!;
-  };
-  return signPromoCode(
-    {
-      version: PROMO_CODE.version,
-      owner: key.address,
-      nonce: 'ef'.repeat(PROMO_CODE.nonceBytes),
-      expiresAt: 1_900_000_000_000,
-      discountBps: 10000,
-    },
-    signer,
-  );
-}
-
-async function legacyHome() {
-  const fixture = await home();
-  await mkdir(rolePathIn(fixture.environment, P2P_ROLES.BUYER, ''), {
-    recursive: true,
-    mode: FILE_MODES.privateDirectory,
-  });
-  return fixture;
-}
-
-function legacyDocument(base: unknown, session: unknown, code: string) {
-  const plan = base as ReturnType<typeof buildBuyerInit>;
-  return {
-    ...plan,
-    pinnedNodeId: sellerNodeId,
-    promoCode: code,
-    failover: 'safe',
-    quoteWindowMs: 500,
-    routing: {
-      onBusy: 'reroute',
-      allowPinnedFallback: true,
-      allowHigherPriceFallback: true,
-      queueWaitMs: 1000,
-    },
-    models: [
-      {
-        id: plan.request.selection.modelId,
-        selection: plan.request.selection,
-        maxTokens: 64,
-      },
-    ],
-    identity: { rpcUrl: plan.identity.rpcUrl, reuseMs: 0 },
-    session,
-  };
-}
 
 void test('fresh init writes a private TOML config.toml and no selection.json', async (t) => {
   const fixture = await home();
@@ -111,7 +47,7 @@ void test('fresh init writes a private TOML config.toml and no selection.json', 
     FILE_MODES.privateFile,
   );
   const plan = buildBuyerInit(answers());
-  assert.deepEqual(parseBuyerConfigTomlDocument(text), plan);
+  assert.deepEqual(parseBuyerConfigToml(text), plan);
   assert.deepEqual(
     await loadBuyerSelectionConfig(fixture.environment),
     parseBuyerSelectionConfig(plan),
@@ -132,11 +68,11 @@ void test('the serialize and parse boundary round-trips every stored field', asy
     code,
   );
   parseBuyerSelectionConfig(doc);
-  const text = serializeBuyerConfig(doc);
+  const text = serializeBuyerConfigDocument(doc);
   assert.match(text, /when_exhausted = "continue"/);
   assert.match(text, /continue_budget_usdc = "5"/);
   assert.match(text, /promo_code = "/);
-  assert.deepEqual(parseBuyerConfigTomlDocument(text), doc);
+  assert.deepEqual(parseBuyerConfigToml(text), doc);
 });
 
 void test('one-time migration converts every legacy field, renames the old file and never runs twice', async (t) => {
@@ -159,7 +95,7 @@ void test('one-time migration converts every legacy field, renames the old file 
       ['when_exhausted = "stop"', `channel_id = "${owner}"`],
     ],
     [
-      'next',
+      'neither',
       {
         ...base.session,
         totalDepositAtomic: '9000000',
@@ -167,7 +103,6 @@ void test('one-time migration converts every legacy field, renames the old file 
         automaticChannels: false,
       },
       [
-        'when_exhausted = "next"',
         'total_deposit_usdc = "9"',
         'withdraw_delay_seconds = 1800',
         'automatic = false',
@@ -187,7 +122,12 @@ void test('one-time migration converts every legacy field, renames the old file 
     const text = await readFile(paths.config, 'utf8');
     for (const line of expected)
       assert.ok(text.includes(line), `${label}: ${line}`);
-    assert.deepEqual(parseBuyerConfigTomlDocument(text), doc, label);
+    assert.equal(
+      text.includes('when_exhausted'),
+      label !== 'neither',
+      `${label}: when_exhausted is written only for a chosen mode`,
+    );
+    assert.deepEqual(parseBuyerConfigToml(text), doc, label);
     assert.deepEqual(await readdir(join(paths.config, '..')), [
       ROLE_FILES.buyerConfig,
       ROLE_FILES.buyerSelectionMigrated,
@@ -235,7 +175,7 @@ void test('a malformed or out-of-range config.toml fails without rewriting it', 
   assert.equal(await readFile(paths.config, 'utf8'), broken);
 
   const base = buildBuyerInit(answers());
-  const valid = serializeBuyerConfig(base);
+  const valid = serializeBuyerConfigDocument(base);
   const tooSmall = valid.replace(
     'deposit_usdc = "1"',
     'deposit_usdc = "0.001"',
@@ -247,8 +187,8 @@ void test('a malformed or out-of-range config.toml fails without rewriting it', 
     code: BUYER_SELECTION_CODES.DEPOSIT_MINIMUM,
   });
   const unknownMode = valid.replace(
-    'when_exhausted = "next"',
-    'when_exhausted = "maybe"',
+    'version = 1',
+    'version = 1\nwhen_exhausted_typo = "maybe"',
   );
   assert.notEqual(unknownMode, valid);
   await writeFile(paths.config, unknownMode, { mode: FILE_MODES.privateFile });
@@ -271,15 +211,14 @@ void test('the promo writer stores TOML and the reader returns it', async (t) =>
   const paths = buyerConfigPaths(fixture.environment);
   const text = await readFile(paths.config, 'utf8');
   assert.ok(text.includes(`promo_code = "${code}"`));
-  assert.equal(parseBuyerConfigTomlDocument(text).promoCode, code);
+  assert.equal(parseBuyerConfigToml(text).promoCode, code);
   assert.equal(
     (await loadBuyerSelectionConfig(fixture.environment))?.promoCode,
     code,
   );
   await setPromoCode(fixture.environment, null);
   assert.equal(
-    parseBuyerConfigTomlDocument(await readFile(paths.config, 'utf8'))
-      .promoCode,
+    parseBuyerConfigToml(await readFile(paths.config, 'utf8')).promoCode,
     undefined,
   );
 });
@@ -290,4 +229,24 @@ void test('a home with no buyer settings reads as absent', async (t) => {
   assert.equal(await loadBuyerSelectionConfig(fixture.environment), undefined);
   const paths = buyerConfigPaths(fixture.environment);
   assert.deepEqual(await readdir(join(paths.config, '..')), []);
+});
+
+void test('the boundary keeps a seller node identifier and pins one seller', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  const paths = buyerConfigPaths(fixture.environment);
+  const base = buildBuyerInit(answers());
+  const doc = legacyDocument(base, base.session, await promoCode());
+  parseBuyerSelectionConfig(doc);
+  await writeFile(paths.config, serializeBuyerConfigDocument(doc), {
+    mode: FILE_MODES.privateFile,
+  });
+  const loaded = await loadBuyerSelectionConfig(fixture.environment);
+  assert.equal(loaded?.pinnedNodeId, sellerNodeId);
+  assert.equal(loaded?.sellers[0]?.nodeId, base.sellers[0]?.nodeId);
+  assert.equal(loaded?.quoteWindowMs, 500);
 });

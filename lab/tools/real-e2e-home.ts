@@ -4,7 +4,6 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import {
   DEVNET,
@@ -19,6 +18,7 @@ import {
 } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import {
   DATA_RETENTION,
   MODEL_IDS,
@@ -107,7 +107,7 @@ export async function provisionTestHome(home: string) {
   );
   await writeOnce(
     join(buyerDirectory, ROLE_FILES.buyerConfig),
-    serializeBuyerConfig(selectionDocument()),
+    serializeBuyerConfigDocument(selectionDocument()),
   );
   const bin = ['--import', 'tsx', 'apps/node/src/bin.ts'];
   await runStep(

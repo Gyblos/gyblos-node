@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Connection, Endpoint } from '@number0/iroh';
 
-import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { executeBuyerFree } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
@@ -17,6 +16,7 @@ import type {
 import type { PreparedBuyerSelection } from '@gyblos/buyer/selection-runtime';
 import { selectionStats } from '@gyblos/buyer/selection-stats';
 import { FILE_MODES, homeLayout } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { FREE_EXECUTION, FREE_STREAM } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
@@ -121,7 +121,7 @@ export async function createFreeBuyer(
         homeLayout(run.workspace.environment).roles.buyer,
         BUYER_SELECTION.configFile,
       );
-      await writeFile(path, serializeBuyerConfig(config), {
+      await writeFile(path, serializeBuyerConfigDocument(config), {
         mode: FILE_MODES.privateFile,
       });
       const { prepareBuyerSelection } =

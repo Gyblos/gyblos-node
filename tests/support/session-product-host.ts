@@ -2,17 +2,18 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import {
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
-} from '@gyblos/buyer/buyer-config-file';
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
 import { FILE_MODES, rolePathIn } from '@gyblos/config';
 import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
   OFFER_PRICING_KINDS,
   P2P_ROLES,
@@ -172,8 +173,8 @@ export async function sessionProductHost(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const selection = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(path, 'utf8'),
+    const selection = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     if (conversation?.maxTokens)
       selection.request.maxTokens = conversation.maxTokens;
@@ -187,7 +188,7 @@ export async function sessionProductHost(
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
     };
-    await writeFile(path, serializeBuyerConfig(selection), {
+    await writeFile(path, serializeBuyerConfigDocument(selection), {
       mode: FILE_MODES.privateFile,
     });
     const start = async () => {
@@ -233,11 +234,11 @@ export async function sessionProductHost(
         buyer = undefined;
         await seller?.stop();
         await startSeller();
-        const current = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-          await readFile(path, 'utf8'),
+        const current = parseBuyerSelectionConfig(
+          parseBuyerConfigToml(await readFile(path, 'utf8')),
         );
         current.sellers[0]!.directAddresses = binding.directAddresses();
-        await writeFile(path, serializeBuyerConfig(current), {
+        await writeFile(path, serializeBuyerConfigDocument(current), {
           mode: FILE_MODES.privateFile,
         });
         return start();

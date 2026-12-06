@@ -2,13 +2,13 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { DEVNET, DEVNET_USDC, FILE_MODES, rolePathIn } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { MODEL } from '@gyblos/engine-ollama/model';
 import { ACCEPTANCE } from '@gyblos/lab-harness/acceptance/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { setupRole } from '@gyblos/node/roles';
 import {
   DATA_RETENTION,
@@ -57,7 +57,7 @@ export async function paidBuyerConfiguration(
 ) {
   await writeFile(
     rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-    serializeBuyerConfig({
+    serializeBuyerConfigDocument({
       session: BUYER_SESSION_DEFAULT_POLICY,
       request: {
         selection: {

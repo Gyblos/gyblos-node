@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import {
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
-} from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
 import { rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -47,11 +48,11 @@ void test(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const config = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(path, 'utf8'),
+    const config = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     config.request.maxTokens = 256;
-    await writeFile(path, serializeBuyerConfig(config));
+    await writeFile(path, serializeBuyerConfigDocument(config));
     await host.restartBuyer();
     const second = await ask(1024);
     assert.equal(second.status, 200, await second.clone().text());

@@ -1004,37 +1004,51 @@ the in-memory policy keeps atomic units. The file contains:
 
 ```toml
 version = 1
+pinned_node_id = "abababababababababababababababababababababababababababababababab"
+quote_window_ms = 3000
+failover = "safe"
 
 [request]
-model_id = "qwen3-0.6b"          # [request.selection] holds model_id, nullable variant and quantization
-reasoning = "off"                 # nullable lowest_reasoning
-network = "solana:..."            # asset, max_tokens, max_usdc (decimal string per request)
-[request.price_ceilings]            # input_usdc_per_mtok, output_usdc_per_mtok (decimal strings)
+reasoning = "off"
+network = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+asset = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+max_tokens = 512
+max_usdc = "0.01"
 minimum_badge = "declared-usage"
 retention = [ "none" ]
 
-[channels]                          # required for a positive max_usdc; see payment-sessions.md
-automatic = true                    # open a channel by itself when a paid request needs one
-deposit_usdc = "1"                 # deposit per channel, 0.01 to 1 USDC
-when_exhausted = "next"            # "continue" | "next" | "stop"
-continue_budget_usdc = "5"         # only with "continue": total spent on same-seller replacements
-channel_id = "..."                 # only with "stop": use only this funded channel
-total_deposit_usdc = "9"           # advanced: shared deposit across sellers
+[request.selection]
+model_id = "qwen3-0.6b"
+
+[request.price_ceilings]
+input_usdc_per_mtok = "0.02"
+output_usdc_per_mtok = "0.08"
+
+[channels]
+deposit_usdc = "1"
 lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 
-[[sellers]]                        # required, may be empty with open discovery; at most 16
-owner = "..."
-node_id = "..."                    # nullable relay_url, direct_addresses, manual_trust, signed withdrawal
+[discovery]
+max_pages = 3
 
-pinned_node_id = "..."             # optional: use one seller ("choose myself")
-[discovery]                         # base_url (default index of request.network), max_pages, open, paid_auto
-[identity]                          # rpc_url, reuse_ms: the 8004 registry RPC
-[routing]                           # on_busy, allow_pinned_fallback, allow_higher_price_fallback, queue_wait_ms
-[[models]]                          # 1 to 32 { id, aliases?, [models.selection], max_tokens? } served by name
-quote_window_ms = 3000              # optional, 100 to 10000: how long quotes may race
-failover = "safe"                   # optional, "safe" (default) or "never"
-promo_code = "..."                 # optional signed promo code
+[identity]
+rpc_url = "https://api.devnet.solana.com"
+
+[routing]
+on_busy = "reroute"
+
+[[sellers]]
+owner = "11111111111111111111111111111111"
+node_id = "abababababababababababababababababababababababababababababababab"
+relay_url = "https://relay.example/"
+direct_addresses = []
+
+[[models]]
+id = "qwen3-0.6b"
+
+[models.selection]
+model_id = "qwen3-0.6b"
 ```
 
 Field meanings are unchanged from the former JSON: `request` selects the model
@@ -1065,11 +1079,20 @@ modes refuse to start unless every listed model meets the paid limits.
 `[channels]` is required for a positive `max_usdc`; guided setup includes a
 deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
-`when_exhausted` maps to the stored policy one-to-one: `"continue"` keeps the
-`continue_budget_usdc` renewal budget (same-seller replacement), `"stop"` pins
-`channel_id` (existing-channel-only mode), and `"next"` (the default) opens a
-channel on another seller when the current one cannot cover the next request.
-`routing` optionally configures busy-seller handling.
+Optional keys the example leaves out: `[request.selection]` also holds the
+nullable `variant` and `quantization`, `[request]` accepts a nullable
+`lowest_reasoning`, `[channels]` accepts `automatic`, `total_deposit_usdc`,
+`when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
+`manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
+`open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
+`aliases` and `max_tokens`, and the file accepts an optional `promo_code`. Root
+keys come before the first table, so `pinned_node_id`, `quote_window_ms`,
+`failover` and `promo_code` stay above `[request]`. `when_exhausted` names only
+the two modes this release stores: `"continue"` keeps the `continue_budget_usdc`
+renewal budget (same-seller replacement) and `"stop"` pins `channel_id`
+(existing-channel-only mode). An omitted key means neither, which is today's
+behavior; `"ask"` and continue-by-default arrive with the channel settings
+decision (#1014). `routing` optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

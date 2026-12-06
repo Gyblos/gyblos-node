@@ -6,7 +6,6 @@ export const BUYER_CONFIG_TOML_CODES = {
 export const BUYER_CONFIG_VERSION = 1;
 export const CHANNEL_WHEN_EXHAUSTED = {
   CONTINUE: 'continue',
-  NEXT: 'next',
   STOP: 'stop',
 } as const;
 export type ChannelWhenExhausted =

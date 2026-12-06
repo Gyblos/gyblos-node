@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
-} from '@gyblos/buyer/buyer-config-file';
 import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
   InsufficientWalletBalanceError,
   type WalletBalanceShortfall,
@@ -312,13 +310,13 @@ void test('automatic channels off survives a config round trip and on stays the 
     };
     assert.equal(
       parseBuyerSelectionConfig(
-        parseBuyerConfigTomlDocument(serializeBuyerConfig(off)),
+        parseBuyerConfigToml(serializeBuyerConfigDocument(off)),
       ).session?.automaticChannels,
       false,
     );
     assert.equal(
       parseBuyerSelectionConfig(
-        parseBuyerConfigTomlDocument(serializeBuyerConfig(run.config)),
+        parseBuyerConfigToml(serializeBuyerConfigDocument(run.config)),
       ).session?.automaticChannels,
       true,
     );

@@ -26,14 +26,13 @@ de canales es una sola tabla `[channels]`:
 [channels]
 automatic = true
 deposit_usdc = "1"
-when_exhausted = "next"
 lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` registra cuál de las dos opciones de "cuando un canal se agota" está activa: `"next"` (el
-predeterminado) para ninguna, `"continue"` con `continue_budget_usdc`, o `"stop"` con `channel_id`. Los montos
-son cadenas decimales en USDC, y un canal nunca guarda más de 1 USDC. Cada comando y cada cambio en la app
+`when_exhausted` registra cuál de las dos opciones de "cuando un canal se agota" está activa: falta cuando no
+hay ninguna, `"continue"` con `continue_budget_usdc`, o `"stop"` con `channel_id`. Los montos son cadenas
+decimales en USDC, y un canal nunca guarda más de 1 USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
 
@@ -100,7 +99,7 @@ Ejecútalo con el comprador detenido, después de que una primera respuesta de p
 Mientras esté activo, tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando el canal se agota,
 se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el
 mismo vendedor. Las claves API no pueden cambiar este modo. `off` levanta la restricción. El comando escribe
-`when_exhausted = "stop"` y `channel_id` con ese canal; `off` devuelve `when_exhausted` a `"next"`.
+`when_exhausted = "stop"` y `channel_id` con ese canal; `off` quita ambas claves.
 
 Las dos opciones de "cuando un canal se agota" no pueden estar activas al mismo tiempo: definir un presupuesto
 de renovación quita el modo de solo canal existente, y activar ese modo exige que no haya ningún presupuesto de

@@ -59,7 +59,12 @@ async function configureDesktopPolicy(
     rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const document = await readBuyerConfigDocument(options.environment);
+    const document = await readBuyerConfigDocument(options.environment, {
+      repairLegacy: (value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? { ...value, session: desktopSession(value) }
+          : value,
+    });
     if (!document) throw new Error('Missing buyer configuration');
     const raw: unknown = document.value;
     if (

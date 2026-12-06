@@ -106,6 +106,20 @@ export function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) fail();
   return value;
 }
+function numbers(value: unknown): unknown {
+  if (typeof value === 'bigint') {
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed)) fail();
+    return parsed;
+  }
+  if (Array.isArray(value)) return value.map(numbers);
+  if (value && typeof value === 'object') {
+    const out: Table = {};
+    for (const [key, item] of Object.entries(value)) out[key] = numbers(item);
+    return out;
+  }
+  return value;
+}
 function usdc(value: unknown): string {
   if (typeof value !== 'string') fail();
   try {
@@ -162,10 +176,6 @@ function whenExhausted(value: unknown): ChannelWhenExhausted {
 }
 function channelsToInternal(value: unknown): Table {
   const row = table(value, CHANNEL_KEYS);
-  const mode =
-    row.when_exhausted === undefined
-      ? CHANNEL_WHEN_EXHAUSTED.NEXT
-      : whenExhausted(row.when_exhausted);
   const session: Table = {
     depositAtomic: usdc(row.deposit_usdc),
     lifetimeMs: integer(row.lifetime_ms),
@@ -176,14 +186,23 @@ function channelsToInternal(value: unknown): Table {
     session.withdrawDelaySeconds = integer(row.withdraw_delay_seconds);
   if (row.total_deposit_usdc !== undefined)
     session.totalDepositAtomic = usdc(row.total_deposit_usdc);
-  if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
-    if (row.continue_budget_usdc === undefined || row.channel_id !== undefined)
-      fail();
-    session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
-  } else if (mode === CHANNEL_WHEN_EXHAUSTED.STOP) {
-    if (row.channel_id === undefined || row.continue_budget_usdc !== undefined)
-      fail();
-    session.fundedChannelId = text(row.channel_id);
+  if (row.when_exhausted !== undefined) {
+    const mode = whenExhausted(row.when_exhausted);
+    if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
+      if (
+        row.continue_budget_usdc === undefined ||
+        row.channel_id !== undefined
+      )
+        fail();
+      session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
+    } else {
+      if (
+        row.channel_id === undefined ||
+        row.continue_budget_usdc !== undefined
+      )
+        fail();
+      session.fundedChannelId = text(row.channel_id);
+    }
   } else if (
     row.continue_budget_usdc !== undefined ||
     row.channel_id !== undefined
@@ -201,7 +220,9 @@ function sellerToInternal(value: unknown): Table {
     ...(row.manual_trust !== undefined && {
       manualTrust: flag(row.manual_trust),
     }),
-    ...(row.withdrawal !== undefined && { withdrawal: record(row.withdrawal) }),
+    ...(row.withdrawal !== undefined && {
+      withdrawal: numbers(row.withdrawal),
+    }),
   };
 }
 function discoveryToInternal(value: unknown): Table {

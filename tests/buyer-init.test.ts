@@ -205,7 +205,7 @@ void test('buyer startup settings reject a subminimum channel deposit with an ac
   for (const amount of ['0', '9999'])
     assert.throws(
       () => parseBuyerSelectionConfig(withDeposit(amount)),
-      /depositAtomic.*10000/i,
+      /channels\.deposit_usdc.*10000/i,
     );
   assert.equal(
     parseBuyerSelectionConfig(withDeposit('10000')).session?.depositAtomic,

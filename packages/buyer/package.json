@@ -49,7 +49,6 @@
     "./identity": "./src/identity.ts",
     "./selection-busy": "./src/selection-busy.ts",
     "./session-routing": "./src/session-routing.ts",
-    "./session-startup-ports": "./src/session-startup-ports.ts",
     "./quote-startup": "./src/quote-startup.ts",
     "./quote-selection": "./src/quote-selection.ts",
     "./desktop-startup": "./src/desktop-startup.ts",
@@ -69,7 +68,6 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
     "@number0/iroh": "1.2.0",
-    "@gyblos/discovery-http": "workspace:*",
-    "smol-toml": "1.9.1"
+    "@gyblos/discovery-http": "workspace:*"
   }
 }

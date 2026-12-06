@@ -51,7 +51,7 @@ function channelsFromInternal(value: unknown): Table {
   } else if (row.fundedChannelId !== undefined) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.STOP;
     out.channel_id = row.fundedChannelId;
-  } else out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.NEXT;
+  }
   if (row.totalDepositAtomic !== undefined)
     out.total_deposit_usdc = usdcOut(row.totalDepositAtomic);
   out.lifetime_ms = row.lifetimeMs;

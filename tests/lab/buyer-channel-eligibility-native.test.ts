@@ -3,13 +3,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
-import {
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
-} from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
 import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
@@ -146,15 +147,15 @@ void test(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const config = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(path, 'utf8'),
+    const config = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     assert.ok(config.session);
     config.session.depositAtomic = String(
       2n * BigInt(stored.terms.depositAtomic),
     );
     config.request.maxAtomic = stored.terms.depositAtomic;
-    await writeFile(path, serializeBuyerConfig(config));
+    await writeFile(path, serializeBuyerConfigDocument(config));
     await host.restartBuyer();
     const { ask, owner, delegated } = await buyerClient(
       host,
@@ -261,22 +262,22 @@ void test(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const original = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(configPath, 'utf8'),
+    const original = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
     );
-    const changed = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(configPath, 'utf8'),
+    const changed = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
     );
     assert.ok(changed.session);
     changed.session.withdrawDelaySeconds = 1800;
-    await writeFile(configPath, serializeBuyerConfig(changed));
+    await writeFile(configPath, serializeBuyerConfigDocument(changed));
     await host.restartBuyer();
     const mismatch = await ask(64);
     const error = (await mismatch.json()).error;
     assert.equal(error.code, SESSION_CODES.BINDING);
     assert.equal(error[BUYER_API.NEVER_SENT_FIELD], true);
     assert.deepEqual(host.finance.calls, ['deposit']);
-    await writeFile(configPath, serializeBuyerConfig(original));
+    await writeFile(configPath, serializeBuyerConfigDocument(original));
     await host.restartBuyer();
     for (const balance of [null, '0']) {
       host.finance.walletBalance(balance);
@@ -303,11 +304,11 @@ void test(
     assert.equal(host.engine.attempts(), 2);
     assert.deepEqual(host.finance.calls, calls);
     await host.stopBuyer();
-    const smaller = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-      await readFile(configPath, 'utf8'),
+    const smaller = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
     );
     smaller.request.maxAtomic = '1000';
-    await writeFile(configPath, serializeBuyerConfig(smaller));
+    await writeFile(configPath, serializeBuyerConfigDocument(smaller));
     await setBuyerRenewalBudget(process.env, '10000');
     await host.restartBoth();
     const lowered = await ask(64);

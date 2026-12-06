@@ -26,14 +26,13 @@ are one `[channels]` table:
 [channels]
 automatic = true
 deposit_usdc = "1"
-when_exhausted = "next"
 lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` records which of the two "when a channel runs out" settings is on: `"next"` (the default) for
-neither, `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`. Amounts are decimal USDC
-strings, and a channel never holds more than 1 USDC. Every command and every desktop change rewrites the whole
+`when_exhausted` records which of the two "when a channel runs out" settings is on: it is absent when neither
+is, `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`. Amounts are decimal USDC strings,
+and a channel never holds more than 1 USDC. Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
 ## Open channels automatically [#automatic]
@@ -95,8 +94,8 @@ gyblos buyer existing-channel off
 Run it with the buyer stopped, after a first paid answer has funded a channel. While it is on, your tools use
 only that channel, even after a restart. When the channel runs out, settles or expires, paid requests fail
 before any new deposit or answer, even for the same seller. API keys can't change this mode. `off` lifts the
-restriction. The command writes `when_exhausted = "stop"` and `channel_id` with that channel; `off` returns
-`when_exhausted` to `"next"`.
+restriction. The command writes `when_exhausted = "stop"` and `channel_id` with that channel; `off` removes
+both keys.
 
 The two "when a channel runs out" settings can't be on at the same time: setting a renewal budget lifts
 existing-channel-only mode, and turning existing-channel-only on requires that no renewal budget is set.

@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 
 import { setBuyerExistingChannelOnly } from '@gyblos/buyer/auto-settings';
-import {
-  parseBuyerConfigTomlDocument,
-  serializeBuyerConfig,
-} from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
 import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -38,10 +39,12 @@ async function strictChannel(t: TestContext) {
   assert.ok(channelId);
   await host.stopBuyer();
   await setBuyerExistingChannelOnly(process.env, true);
-  const saved = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
-    await readFile(
-      rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-      'utf8',
+  const saved = parseBuyerSelectionConfig(
+    parseBuyerConfigToml(
+      await readFile(
+        rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
+        'utf8',
+      ),
     ),
   );
   assert.equal(saved.session?.fundedChannelId, channelId);

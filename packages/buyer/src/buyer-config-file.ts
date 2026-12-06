@@ -1,17 +1,15 @@
-import { lstat, rename } from 'node:fs/promises';
+import { link, unlink } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { HomeEnvironment } from '@gyblos/config';
 import {
   buyerConfigPaths,
   readBuyerConfigFile,
   readBuyerConfigText,
+  readBuyerLegacyConfigText,
   writeBuyerConfigDocument,
 } from '@gyblos/node/buyer-config-file';
-import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
-import {
-  BuyerConfigTomlError,
-  parseBuyerConfigToml,
-} from '@gyblos/node/buyer-config-toml';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { assertRoleHome } from '@gyblos/node/home';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -24,47 +22,43 @@ import {
 
 export { buyerConfigPaths, writeBuyerConfigDocument };
 
-export function parseBuyerConfigTomlDocument<T = Record<string, unknown>>(
+export interface BuyerConfigReadOptions {
+  repairLegacy?: (value: unknown) => unknown;
+}
+
+type ConfigDocument = { path: string; value: Record<string, unknown> };
+
+export function verifyMigratedBuyerConfig(
   source: string,
-): T {
-  let value: Record<string, unknown>;
+  expected: BuyerSelectionConfig,
+): Record<string, unknown> {
   try {
-    value = parseBuyerConfigToml(source);
-  } catch (error) {
-    if (error instanceof BuyerConfigTomlError)
+    const value = parseBuyerConfigToml(source);
+    if (!isDeepStrictEqual(parseBuyerSelectionConfig(value), expected))
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    throw error;
+    return value;
+  } catch {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   }
-  parseBuyerSelectionConfig(value);
-  return value as T;
 }
 
-export function serializeBuyerConfig(value: unknown): string {
-  parseBuyerSelectionConfig(value);
-  return serializeBuyerConfigDocument(value);
-}
-
-async function pathExists(path: string): Promise<boolean> {
+async function retireLegacyConfig(legacy: string, migrated: string) {
   try {
-    await lstat(path);
-    return true;
+    await link(legacy, migrated);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'EEXIST') return;
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   }
+  await unlink(legacy).catch(() => {});
 }
 
-export async function readBuyerConfigDocument(
+async function migrateBuyerConfig(
   environment: HomeEnvironment,
-): Promise<{ path: string; value: Record<string, unknown> } | undefined> {
+  options: BuyerConfigReadOptions,
+): Promise<ConfigDocument | undefined> {
   const paths = buyerConfigPaths(environment);
-  const current = await readBuyerConfigFile(environment).catch((error) => {
-    if (error instanceof BuyerConfigTomlError)
-      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    throw error;
-  });
-  if (current) return current;
-  const legacy = await readBuyerConfigText(paths.legacy).catch(() => {
+  const legacy = await readBuyerLegacyConfigText(paths.legacy).catch(() => {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   });
   if (legacy === undefined) return undefined;
@@ -74,11 +68,41 @@ export async function readBuyerConfigDocument(
   } catch {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   }
-  parseBuyerSelectionConfig(value);
-  await writeBuyerConfigDocument(paths.config, value);
-  if (!(await pathExists(paths.migrated)))
-    await rename(paths.legacy, paths.migrated);
-  return { path: paths.config, value: value as Record<string, unknown> };
+  const repaired = options.repairLegacy ? options.repairLegacy(value) : value;
+  const expected = parseBuyerSelectionConfig(repaired);
+  try {
+    await writeBuyerConfigDocument(paths.config, repaired, { exclusive: true });
+  } catch {
+    const existing = await readBuyerConfigFile(environment).catch(() => {
+      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    });
+    if (!existing) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    await retireLegacyConfig(paths.legacy, paths.migrated);
+    return existing;
+  }
+  let written: Record<string, unknown>;
+  try {
+    const source = await readBuyerConfigText(paths.config);
+    if (source === undefined)
+      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    written = verifyMigratedBuyerConfig(source, expected);
+  } catch {
+    await unlink(paths.config).catch(() => {});
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  }
+  await retireLegacyConfig(paths.legacy, paths.migrated);
+  return { path: paths.config, value: written };
+}
+
+export async function readBuyerConfigDocument(
+  environment: HomeEnvironment,
+  options: BuyerConfigReadOptions = {},
+): Promise<ConfigDocument | undefined> {
+  const current = await readBuyerConfigFile(environment).catch(() => {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  });
+  if (current) return current;
+  return migrateBuyerConfig(environment, options);
 }
 
 export async function loadBuyerSelectionConfig(

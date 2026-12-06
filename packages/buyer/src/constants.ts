@@ -74,8 +74,6 @@ export const BUYER_MODELS = {
 } as const;
 export const BUYER_SELECTION = {
   configFile: ROLE_FILES.buyerConfig,
-  legacyConfigFile: ROLE_FILES.buyerSelectionLegacy,
-  migratedConfigFile: ROLE_FILES.buyerSelectionMigrated,
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,

@@ -1,3 +1,5 @@
+import { lstat, readFile } from 'node:fs/promises';
+
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -35,6 +37,24 @@ export async function readBuyerConfigText(
     return await readPrivateFile(path, BUYER_SELECTION_FILE.maxBytes);
   } catch {
     throw new BuyerConfigTomlError();
+  }
+}
+
+export async function readBuyerLegacyConfigText(
+  path: string,
+): Promise<string | undefined> {
+  try {
+    const info = await lstat(path);
+    if (
+      !info.isFile() ||
+      info.isSymbolicLink() ||
+      info.size > BUYER_SELECTION_FILE.maxBytes
+    )
+      throw new BuyerConfigTomlError();
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
   }
 }
 

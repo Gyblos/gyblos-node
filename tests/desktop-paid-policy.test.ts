@@ -1,14 +1,18 @@
 // Explicit user consent upgrades only the managed buyer's local policy.
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { buyerConfigPaths } from '@gyblos/buyer/buyer-config-file';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import { FILE_MODES, rolePathIn } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { buildBuyerInit } from '@gyblos/node/buyer-init';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { readBuyerConfig, writeBuyerConfigRaw } from './support/buyer-config';
-import { home, role } from './support/buyer-init';
+import { answers, home, role } from './support/buyer-init';
 
 type Settings = Record<string, unknown>;
 
@@ -113,4 +117,56 @@ void test('Payments turns shared paid Auto on and off with exact prices and pres
   const disabled = await read(f.path);
   assert.equal(table(disabled.discovery).paidAuto, undefined);
   assert.deepEqual(disabled.request, enabled.request);
+});
+
+async function legacyHome() {
+  const f = await home();
+  await mkdir(rolePathIn(f.environment, P2P_ROLES.BUYER, ''), {
+    recursive: true,
+    mode: FILE_MODES.privateDirectory,
+  });
+  return f;
+}
+
+void test('desktop repairs an undersized deposit on a not-yet-migrated legacy profile', async (t) => {
+  const f = await legacyHome();
+  t.after(() => rm(f.directory, { recursive: true, force: true }));
+  const plan = buildBuyerInit({ ...answers(), maxUsdc: '0.01' });
+  const paths = buyerConfigPaths(f.environment);
+  await writeFile(
+    paths.legacy,
+    JSON.stringify({
+      ...plan,
+      session: { ...plan.session, depositAtomic: '1' },
+    }),
+    { mode: FILE_MODES.privateFile },
+  );
+  const options = {
+    environment: f.environment,
+    prepareRole: async () => role(),
+  };
+  await prepareDesktopBuyer(options, '20000');
+  const text = await readFile(paths.config, 'utf8');
+  assert.match(text, /deposit_usdc = "1"/);
+  assert.match(text, /max_usdc = "0.02"/);
+  assert.equal(await readFile(paths.migrated, 'utf8').then(() => true), true);
+});
+
+void test('desktop adds the default channel policy to a legacy profile without one', async (t) => {
+  const f = await legacyHome();
+  t.after(() => rm(f.directory, { recursive: true, force: true }));
+  const plan = buildBuyerInit(answers());
+  const { session: _session, ...legacy } = plan;
+  const paths = buyerConfigPaths(f.environment);
+  await writeFile(paths.legacy, JSON.stringify(legacy), {
+    mode: FILE_MODES.privateFile,
+  });
+  const options = {
+    environment: f.environment,
+    prepareRole: async () => role(),
+  };
+  await prepareDesktopBuyer(options, '10000');
+  const updated = await read(f.path);
+  assert.deepEqual(table(updated.session), BUYER_SESSION_DEFAULT_POLICY);
+  assert.deepEqual(table(updated.request).maxAtomic, '10000');
 });

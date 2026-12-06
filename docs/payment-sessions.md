@@ -81,7 +81,7 @@ withdraw_delay_seconds = 900
 | `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                   |
 | `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                           |
 | `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                         |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | `"next"` when omitted, `"continue"` (with `continue_budget_usdc`) or `"stop"` (with `channel_id`)                                                       |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted for neither (today's default); `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`                                          |
 | `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id` |
 | `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                   |
 
@@ -155,6 +155,12 @@ exceed it, so a replacement deposit shrinks by those charges. There is no
 automatic top-up. A question whose ceiling exceeds the remaining authority is
 refused before any channel opens. The journal keeps at most 16 closed
 generations within its 512 KiB bound; at that limit renewal is refused.
+
+The founder-approved vocabulary is `"continue" | "ask" | "stop"`. This release
+stores the two explicit modes and keeps today's behavior: an omitted key means
+neither mode is set. `"ask"` and continue-by-default arrive with the channel
+settings decision (#1014), which also owns the default for an omitted key. Say
+`"continue"` explicitly until then.
 
 For automatic replacement with the same seller, the owner can set
 `when_exhausted = "continue"` with a single-channel `continue_budget_usdc`. This
