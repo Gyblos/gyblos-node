@@ -44,7 +44,6 @@ import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import {
-  DismissibleNotice,
   Notice,
   PreviewInlineSpinner,
   setPortalSection,
@@ -70,12 +69,18 @@ type RemoteAction =
   (typeof PREVIEW_REMOTE_ACTION)[keyof typeof PREVIEW_REMOTE_ACTION];
 type RemoteSetupInput = { publicUrl?: string; token?: string };
 const REMOTE_COPY = {
-  availability: 'Sharing stops when Gyblos closes or this computer sleeps.',
-  spending:
-    "Anyone with this URL and an API key can spend up to that key's limit.",
-  privacy:
-    'The dashboard shows request counts and spending per key — never what they ask or what they receive. This computer and answering sellers can technically read traffic. Cloudflare ends the encrypted connection before it reaches this computer, so it can technically see this traffic too, including the API keys people send.',
+  exposure:
+    'The public address is reachable from the internet while sharing is on.',
+  provider: 'Cloudflare can technically see this traffic, including API keys.',
+  docs: 'https://docs.gyblos.com/en/buyers/portal',
 };
+function PortalDocsLink() {
+  return (
+    <a href={REMOTE_COPY.docs} target="_blank" rel="noreferrer">
+      Learn more in the portal guide
+    </a>
+  );
+}
 const REMOTE_TAG: Record<PreviewRemoteState, { label: string; tone: Tone }> = {
   [PREVIEW_REMOTE.OFF]: { label: 'Off', tone: TONE.NEUTRAL },
   [PREVIEW_REMOTE.STARTING]: { label: 'Starting', tone: TONE.INFO },
@@ -392,12 +397,8 @@ function PortalSetupPanel({
             close={() => setConfirming(false)}
           >
             <p>
-              Gyblos opens a public HTTPS address to this computer. Tools
-              elsewhere can use it with one of your API keys.
+              {REMOTE_COPY.exposure} {REMOTE_COPY.provider}
             </p>
-            <Notice>{REMOTE_COPY.availability}</Notice>
-            <Notice>{REMOTE_COPY.spending}</Notice>
-            <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
             <FormActions>
               <Button onClick={() => setConfirming(false)}>Back</Button>
               <Button
@@ -520,28 +521,10 @@ function SharingHero({
       {state === PREVIEW_REMOTE.OFF && (
         <div className="preview-portal-onboarding">
           <p>
-            Share this node with people you trust. Gyblos opens a public HTTPS
-            address to this computer; their coding tools use it with the API
-            keys you choose, and every request still runs and pays from this
-            computer.
+            {REMOTE_COPY.exposure} {REMOTE_COPY.provider}
           </p>
-          <ul>
-            <li>
-              <strong>Cost</strong> — requests through your URL spend from each
-              key's limit, inside your spending limit.
-            </li>
-            <li>
-              <strong>Exposure</strong> — the address is reachable from the
-              internet while sharing is on. {REMOTE_COPY.availability}
-            </li>
-            <li>
-              <strong>Privacy</strong> — {REMOTE_COPY.privacy}
-            </li>
-          </ul>
           <p className="ui-help-text">
-            {needsSetup
-              ? 'Finishing setup asks for confirmation first. Nothing is shared by opening this screen.'
-              : 'Turning sharing on asks for confirmation first. Nothing is shared by opening this screen.'}
+            <PortalDocsLink />
           </p>
         </div>
       )}
@@ -606,12 +589,9 @@ function SharingHero({
       {state === PREVIEW_REMOTE.ONLINE && (
         <>
           <p className="ui-help-text">
-            Tools on other computers can use your API keys through this public
-            HTTPS address. Requests still run and pay from this computer.
+            {REMOTE_COPY.exposure} {REMOTE_COPY.provider}
           </p>
           <RemoteUrlField remote={remote} />
-          <DismissibleNotice>{REMOTE_COPY.availability}</DismissibleNotice>
-          <DismissibleNotice>{REMOTE_COPY.spending}</DismissibleNotice>
         </>
       )}
     </section>
@@ -635,15 +615,6 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
-      <p className="ui-help-text preview-portal-note">
-        <span className="pk-dot" aria-hidden="true" />
-        Keys work only while this computer is on, awake and online
-      </p>
-      <Notice tone={TONE.INFO}>
-        {
-          'Live counts and flags are grouped by key, never by person, and prompt content never appears here.'
-        }
-      </Notice>
     </section>
   );
 }
@@ -700,12 +671,8 @@ function PortalSharing() {
           {view === 'remote-on' && (
             <Modal title="Share through a public URL?" size="sm" close={close}>
               <p>
-                Gyblos opens a public HTTPS address to this computer. Tools
-                elsewhere can use it with one of your API keys.
+                {REMOTE_COPY.exposure} {REMOTE_COPY.provider}
               </p>
-              <Notice>{REMOTE_COPY.availability}</Notice>
-              <Notice>{REMOTE_COPY.spending}</Notice>
-              <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
               <FormActions>
                 <Button onClick={close}>Cancel</Button>
                 <Button
@@ -1076,10 +1043,9 @@ function PortalKeys() {
                   <Notice>
                     {'Anyone with both can spend up to ' +
                       amount(sharedAmount(key), scope) +
-                      ' more with this key. ' +
-                      REMOTE_COPY.availability}
+                      ' more with this key.'}
                   </Notice>
-                  <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
+                  <Notice tone={TONE.INFO}>{REMOTE_COPY.provider}</Notice>
                   <FormActions>
                     <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>
                       Done

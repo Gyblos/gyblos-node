@@ -117,15 +117,17 @@ void test('the portal setup proposal keeps the Cloudflare steps and canonical di
   assert.match(portal, /http:\/\/127\.0\.0\.1:4034/);
   assert.match(portal, /Copy the connector token once/);
   assert.match(portal, /bare HTTPS origin/);
+  assert.match(portal, /reachable from the internet while sharing is on/);
   assert.match(
     portal,
-    /Cloudflare ends the encrypted connection before it reaches this computer/,
+    /Cloudflare can technically see this traffic, including API keys/,
   );
+  assert.match(portal, /docs\.gyblos\.com\/en\/buyers\/portal/);
   assert.match(portal, /Update setup/);
   assert.match(portal, /Leave a field empty to keep its saved value/);
   assert.doesNotMatch(
     portal,
-    /zero-setup|automatically creates your tunnel|no setup/i,
+    /zero-setup|automatically creates your tunnel|no setup|<strong>Cost<\/strong>|The dashboard shows request counts|Nothing is shared by opening|Anyone with this URL and an API key/i,
   );
 });
 

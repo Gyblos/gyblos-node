@@ -873,12 +873,6 @@ html .app.desktop-frame .preview-key-copy:hover {
 .preview-portal-onboarding p {
   margin: 0;
 }
-.preview-portal-onboarding ul {
-  margin: 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 6px;
-}
 .preview-portal-setup-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
