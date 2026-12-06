@@ -44,16 +44,18 @@ function toolLine(tool: ToolDefinition): string {
   checked(tool.name);
   checked(tool.description ?? '');
   const parameters: unknown = JSON.parse(checked(tool.parameters));
-  return pythonJson({
-    type: 'function',
-    function: {
-      name: tool.name,
-      ...(tool.description !== undefined
-        ? { description: tool.description }
-        : {}),
-      parameters,
-    },
-  });
+  return checked(
+    pythonJson({
+      type: 'function',
+      function: {
+        name: tool.name,
+        ...(tool.description !== undefined
+          ? { description: tool.description }
+          : {}),
+        parameters,
+      },
+    }),
+  );
 }
 // An assistant turn's body: its text, then each call; what a generation that calls tools writes.
 export function renderAssistantOutput(
