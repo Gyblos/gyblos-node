@@ -42,6 +42,22 @@ export function verifyMigratedBuyerConfig(
   }
 }
 
+function defined(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(defined);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value))
+      if (item !== null && item !== undefined) out[key] = defined(item);
+    return out;
+  }
+  return value;
+}
+
+function verifyPersistedLegacyConfig(source: string, value: unknown) {
+  if (!isDeepStrictEqual(defined(parseBuyerConfigToml(source)), defined(value)))
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+}
+
 async function retireLegacyConfig(legacy: string, migrated: string) {
   try {
     await link(legacy, migrated);
@@ -61,7 +77,10 @@ async function migrateBuyerConfig(
   const legacy = await readBuyerLegacyConfigText(paths.legacy).catch(() => {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   });
-  if (legacy === undefined) return undefined;
+  if (legacy === undefined)
+    return readBuyerConfigFile(environment).catch(() => {
+      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    });
   let value: unknown;
   try {
     value = JSON.parse(legacy);
@@ -70,13 +89,18 @@ async function migrateBuyerConfig(
   }
   const repaired = options.repairLegacy ? options.repairLegacy(value) : value;
   const expected = parseBuyerSelectionConfig(repaired);
+  const persisted = options.repairLegacy ? value : repaired;
   try {
-    verifyMigratedBuyerConfig(serializeBuyerConfigDocument(repaired), expected);
+    const source = serializeBuyerConfigDocument(persisted);
+    if (options.repairLegacy) verifyPersistedLegacyConfig(source, value);
+    else verifyMigratedBuyerConfig(source, expected);
   } catch {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   }
   try {
-    await writeBuyerConfigDocument(paths.config, repaired, { exclusive: true });
+    await writeBuyerConfigDocument(paths.config, persisted, {
+      exclusive: true,
+    });
   } catch {
     const existing = await readBuyerConfigFile(environment).catch(() => {
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);

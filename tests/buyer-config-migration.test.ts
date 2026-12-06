@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   chmod,
   readdir,
@@ -13,6 +14,7 @@ import test from 'node:test';
 import {
   buyerConfigPaths,
   loadBuyerSelectionConfig,
+  readBuyerConfigDocument,
   verifyMigratedBuyerConfig,
 } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
@@ -303,4 +305,41 @@ void test('the documented buyer config.toml example is a valid document', async 
   assert.equal(document.request === undefined, false);
   assert.ok(Array.isArray(document.sellers));
   parseBuyerSelectionConfig(document);
+});
+
+void test('a config.toml saved by a locked writer during migration wins', async (t) => {
+  const fixture = await legacyHome();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const base = buildBuyerInit(answers());
+  const doc = legacyDocument(base, base.session, await promoCode());
+  const paths = buyerConfigPaths(fixture.environment);
+  await writeFile(paths.legacy, JSON.stringify(doc), {
+    mode: FILE_MODES.privateFile,
+  });
+  const code = await promoCode();
+  const document = await readBuyerConfigDocument(fixture.environment, {
+    repairLegacy: (value) => {
+      const saved = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'apps/node/src/bin.ts', 'buyer', 'code', code],
+        {
+          env: { ...process.env, ...fixture.environment },
+          encoding: 'utf8',
+        },
+      );
+      assert.equal(saved.status, 0, saved.stderr);
+      return value;
+    },
+  });
+  assert.equal(
+    parseBuyerSelectionConfig(document?.value).promoCode,
+    code,
+    'the newer saved value wins over the legacy copy',
+  );
+  const text = await readFile(paths.config, 'utf8');
+  assert.ok(text.includes(`promo_code = "${code}"`));
+  assert.deepEqual(await readdir(join(paths.config, '..')), [
+    ROLE_FILES.buyerConfig,
+    ROLE_FILES.buyerSelectionMigrated,
+  ]);
 });

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { buyerConfigPaths } from '@gyblos/buyer/buyer-config-file';
+import {
+  buyerConfigPaths,
+  loadBuyerSelectionConfig,
+} from '@gyblos/buyer/buyer-config-file';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { FILE_MODES, rolePathIn } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -169,4 +173,40 @@ void test('desktop adds the default channel policy to a legacy profile without o
   const updated = await read(f.path);
   assert.deepEqual(table(updated.session), BUYER_SESSION_DEFAULT_POLICY);
   assert.deepEqual(table(updated.request).maxAtomic, '10000');
+});
+
+void test('an aborted desktop confirmation never persists the repaired legacy policy', async (t) => {
+  const f = await legacyHome();
+  t.after(() => rm(f.directory, { recursive: true, force: true }));
+  const { session: _session, ...legacy } = buildBuyerInit({
+    ...answers(),
+    maxUsdc: '0.01',
+  });
+  const paths = buyerConfigPaths(f.environment);
+  await writeFile(paths.legacy, JSON.stringify(legacy), {
+    mode: FILE_MODES.privateFile,
+  });
+  const controller = new AbortController();
+  const abort = setTimeout(() => controller.abort(), 0);
+  t.after(() => clearTimeout(abort));
+  await assert.rejects(
+    prepareDesktopBuyer(
+      {
+        environment: f.environment,
+        prepareRole: async () => role(),
+        signal: controller.signal,
+      },
+      '20000',
+    ),
+    { name: 'AbortError' },
+  );
+  const text = await readFile(paths.config, 'utf8');
+  assert.ok(
+    !text.includes('[channels]'),
+    'the aborted confirmation adds no channel policy',
+  );
+  await assert.rejects(loadBuyerSelectionConfig(f.environment), {
+    name: 'BuyerSelectionError',
+    code: BUYER_SELECTION_CODES.SESSION_REQUIRED,
+  });
 });

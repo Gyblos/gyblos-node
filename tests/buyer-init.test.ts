@@ -9,6 +9,7 @@ import {
   DEVNET_USDC,
   FREE_OUTPUT_TOKENS,
 } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { MODEL } from '@gyblos/engine-ollama/model';
 import {
@@ -17,6 +18,7 @@ import {
   BuyerInitError,
 } from '@gyblos/node/buyer-init';
 import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
+import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   DATA_RETENTION,
   MODEL_IDS,
@@ -202,10 +204,15 @@ void test('buyer startup settings reject a subminimum channel deposit with an ac
     ...config,
     session: { ...config.session, depositAtomic },
   });
+  assert.equal(
+    usdcToAtomic(BATCH_SESSION_DEFAULTS.minDepositUsdc).toString(),
+    BATCH_SESSION_DEFAULTS.minDepositAtomic,
+    'the hint and the parser bound agree',
+  );
   for (const amount of ['0', '9999'])
     assert.throws(
       () => parseBuyerSelectionConfig(withDeposit(amount)),
-      /channels\.deposit_usdc.*10000/i,
+      /channels\.deposit_usdc.*"0\.01"/i,
     );
   assert.equal(
     parseBuyerSelectionConfig(withDeposit('10000')).session?.depositAtomic,

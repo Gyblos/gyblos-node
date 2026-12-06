@@ -49,6 +49,7 @@
     "./identity": "./src/identity.ts",
     "./selection-busy": "./src/selection-busy.ts",
     "./session-routing": "./src/session-routing.ts",
+    "./session-startup-ports": "./src/session-startup-ports.ts",
     "./quote-startup": "./src/quote-startup.ts",
     "./quote-selection": "./src/quote-selection.ts",
     "./desktop-startup": "./src/desktop-startup.ts",
