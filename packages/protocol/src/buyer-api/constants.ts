@@ -36,6 +36,7 @@ export const BUYER_SIDECAR = {
   SET_RENEWAL: 'set-renewal',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
+  PROMO_STATUS: 'promo-status',
   PAYER: 'buyer-payer',
   STOP_IF_IDLE: 'stop-if-idle',
   IDLE: 'buyer-idle',
@@ -48,6 +49,9 @@ export const BUYER_SIDECAR = {
   RECOVER: 'recover',
   RECOVERED: 'buyer-recovered',
   NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
+} as const;
+export const BUYER_SIDECAR_EXIT = {
+  PROMO_NOT_INITIALIZED: 2,
 } as const;
 
 export function isBuyerSessionConfigFailure(

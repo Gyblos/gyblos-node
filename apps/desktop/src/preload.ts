@@ -18,6 +18,13 @@ import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
 import { parseProbeResult } from './probe-model';
+import {
+  DESKTOP_PROMO,
+  parsePromoOutcome,
+  parsePromoRequest,
+  parsePromoState,
+  PROMO_REASON,
+} from './promo-model';
 import { parseRecoveryChannels } from './recovery-model';
 import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
@@ -162,6 +169,17 @@ contextBridge.exposeInMainWorld('desktopNode', {
     parseLocalNodeState(await ipcRenderer.invoke(LOCAL_NODE.RETRY_CHANNEL)),
 });
 
+contextBridge.exposeInMainWorld('desktopPromo', {
+  status: async () =>
+    parsePromoState(await ipcRenderer.invoke(DESKTOP_PROMO.STATUS_CHANNEL)),
+  set: async (request: unknown) => {
+    const parsed = parsePromoRequest(request);
+    if (!parsed) return { ok: false, reason: PROMO_REASON.REJECTED };
+    return parsePromoOutcome(
+      await ipcRenderer.invoke(DESKTOP_PROMO.SET_CHANNEL, parsed),
+    );
+  },
+});
 contextBridge.exposeInMainWorld('desktopProbe', {
   run: async () => parseProbeResult(await ipcRenderer.invoke(DESKTOP.CHANNEL)),
 });

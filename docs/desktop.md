@@ -22,7 +22,7 @@ until then they are unsigned.
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
-| Settings         | Appearance, the design-system preview and version information                                    |
+| Settings         | Appearance, the buyer promo code, the design-system preview and version information              |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Open the notice, then choose
