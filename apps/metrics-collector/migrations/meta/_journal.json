@@ -57,6 +57,20 @@
       "when": 1796354544108,
       "tag": "0014_chain_txs_by_slot",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796574433279,
+      "tag": "0015_receipts_by_channel",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796574434589,
+      "tag": "0016_chain_channels_by_updated",
+      "breakpoints": true
     }
   ]
 }

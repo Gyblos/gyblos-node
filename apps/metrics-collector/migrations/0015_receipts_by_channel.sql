@@ -1,0 +1,1 @@
+CREATE INDEX `collector_receipts_by_channel` ON `collector_receipts` (`channel_id`);

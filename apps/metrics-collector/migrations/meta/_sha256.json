@@ -12,5 +12,7 @@
   "0011_seller_hourly_by_seller.sql": "efabc717b7a47a8a97552c70d52ed190786cfc4fc54e62226e13a1e035e5a0e7",
   "0012_agg_seller_daily_by_model.sql": "977c63d1ad5420aea3e3f90fd43ceace21223a4d97ab664b7c6aa21ce60b7951",
   "0013_agg_model_observed_daily_by_model.sql": "94090360c55256a30a13e430d9c5229de2c495d856aa52d5e0d83730d80a7e34",
-  "0014_chain_txs_by_slot.sql": "1acc90be9a2a66cceb225ee35911c81834841af4b115018fa4d7cd7822361a89"
+  "0014_chain_txs_by_slot.sql": "1acc90be9a2a66cceb225ee35911c81834841af4b115018fa4d7cd7822361a89",
+  "0015_receipts_by_channel.sql": "a8d9a3b8a71d57c20b3d3b1366b10c01f9ef4831b33a949fb696de87ad6537d5",
+  "0016_chain_channels_by_updated.sql": "636a2f1d81ad833ab4720ab4fa968b3cf71ed58acc204fe9112c126d09f29630"
 }

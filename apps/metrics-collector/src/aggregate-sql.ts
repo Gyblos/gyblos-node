@@ -15,6 +15,7 @@ import { AGGREGATES } from './constants';
 import type { DayBounds } from './days';
 import { conflicts, envelopes, observations, receipts } from './schema';
 import type { ReceiptTotalKey } from './schema-aggregates';
+import { chainChannels } from './schema-chain';
 import {
   count,
   histogram,
@@ -31,7 +32,7 @@ const onHeadline = (value: SQL | SQLiteColumn) =>
   sql`case when ${headlineReceipt} then ${value} end`;
 // Amounts only where the buyer signed too: a seller-only amount is the seller's claim alone.
 const onBilateral = (value: SQL) =>
-  sql`case when ${status(PUBLIC_RECEIPT_STATUSES.BILATERAL)} then ${value} end`;
+  sql`case when ${status(PUBLIC_RECEIPT_STATUSES.BILATERAL)} and ${channelBacked()} then ${value} end`;
 const outcome = (value: string) =>
   count(sql`${headlineReceipt} and ${receipts.outcome} = ${literal(value)}`);
 export const completedHeadline = sql`${headlineReceipt} and ${receipts.outcome} = ${literal(RECEIPT_OUTCOMES.COMPLETED)}`;
@@ -77,6 +78,16 @@ export const blank = (column: SQLiteColumn) =>
 // Paid buyers are counted by wallet when the receipt names one; free buyers always by NodeId.
 export const buyerIdentity = sql<string>`case when ${receipts.paid} = 1 then coalesce(${receipts.payer}, ${receipts.buyerNodeId}) else ${receipts.buyerNodeId} end`;
 export const modelKey = sql<string>`${receipts.modelId} || char(31) || ${blank(receipts.variant)} || char(31) || ${blank(receipts.quantization)}`;
+
+function channelBacked() {
+  const indexed = 'indexed';
+  const claimed = 'claimed';
+  const own = getTableName(receipts);
+  const channel = (column: { name: string }) => qualified(indexed, column);
+  const claim = (column: { name: string }) => qualified(claimed, column);
+  const claimedTotal = sql`(select total(cast(${claim(receipts.amountAtomic)} as integer)) from ${sql.identifier(own)} as ${sql.identifier(claimed)} where ${claim(receipts.channelId)} = ${channel(chainChannels.channel)} and ${claim(receipts.status)} = ${literal(PUBLIC_RECEIPT_STATUSES.BILATERAL)})`;
+  return sql`exists (select 1 from ${sql.identifier(getTableName(chainChannels))} as ${sql.identifier(indexed)} where ${channel(chainChannels.channel)} = ${qualified(own, receipts.channelId)} and ${channel(chainChannels.payer)} = ${qualified(own, receipts.payer)} and ${channel(chainChannels.mint)} = ${qualified(own, receipts.asset)} and ${channel(chainChannels.gyblos)} = 1 and ${channel(chainChannels.depositAtomic)} is not null and ${claimedTotal} <= cast(${channel(chainChannels.depositAtomic)} as integer))`;
+}
 
 // Conflicts on the day's receipts with the same paid flag as the outer row. Drizzle leaves columns
 // unqualified inside a raw subquery, so every name is qualified here, taken from the schema.

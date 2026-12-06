@@ -61,6 +61,7 @@ void test('network and seller totals follow the metric definitions', async () =>
     payer: 'Wallet1111',
     amountAtomic: '1000',
     feeAtomic: '40',
+    channelDeposit: '1000',
   });
   insertConflict(database, paidKey, NOW - HOUR);
   // A paid amount only the seller signed is counted as a request, never as authorized usage.

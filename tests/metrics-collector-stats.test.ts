@@ -148,7 +148,12 @@ void test('models keep free and paid apart; sellers withhold buyers below the mi
   for (let index = 0; index < AGGREGATES.minPublicBuyers; index++)
     insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
   insertReceipt(database, { seller: SELLER_B });
-  insertReceipt(database, { paid: true, payer: 'Wallet', amountAtomic: '7' });
+  insertReceipt(database, {
+    paid: true,
+    payer: 'Wallet',
+    amountAtomic: '7',
+    channelDeposit: '7',
+  });
   await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database, NOW);
 

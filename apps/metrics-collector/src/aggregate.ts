@@ -20,6 +20,7 @@ import {
   runChainAggregation,
   type ChainAggregationResult,
 } from './aggregate-chain-run';
+import { channelMarks } from './aggregate-channel-marks';
 import { calendarMarks, coverageUpsert } from './aggregate-coverage';
 import { firstSeenUpserts } from './aggregate-first-seen';
 import { modelObservedRollup } from './aggregate-model-observed';
@@ -179,6 +180,7 @@ async function scan(database: CollectorDatabase, now: number) {
           .where(and(gte(reports.insertedAt, since), isNotNull(receiptDay))),
       )
       .onConflictDoNothing(),
+    ...channelMarks(database, day, since),
     ...(changed ? staleVersionMarks(database, day) : []),
     ...(await calendarMarks(database, now)),
   ];

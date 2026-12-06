@@ -109,7 +109,9 @@ For seller fees and channel closure, see
 - Free requests and payment sessions can produce signed usage receipts.
 - A receipt signature attests its signer's claim, not true usage. "Agreed" means
   two node keys agreed; node keys are free, so it doesn't show two independent
-  parties.
+  parties. The collector's authorized usage therefore counts a paid receipt's
+  amount only when it names a Gyblos channel the chain index holds, with the
+  same payer and mint, within the channel's deposit.
 - At 16,384 pending receipts or 64 MiB, new receipts fail with
   `RECEIPT_STORAGE_FULL` until uploads free space.
 

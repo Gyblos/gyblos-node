@@ -125,6 +125,7 @@ export const chainChannels = sqliteTable(
       table.following,
       table.followedAt,
     ),
+    index('collector_chain_channels_by_updated').on(table.updatedAt),
   ],
 );
 
