@@ -135,7 +135,9 @@ Con `free.promo_required = true`, la oferta sigue siendo gratis pero solo para c
 código promocional firmado con tu llave de owner: el código es un token portador que lleva una expiración y un
 descuento (puntos base sobre los precios publicados; 10.000 es 100% gratis, que es lo que sirve una oferta
 gratis con código obligatorio). Cada código se liga al primer nodo comprador que lo redime; las redenciones
-quedan registradas en `promo-redemptions.json` en el home del vendedor. Los compradores guardan el código con
+quedan registradas en `promo-redemptions.json` en el home del vendedor. Acuña un lote con
+`gyblos seller promo mint <count> <discountBps> <days>` y revisa lo emitido, con cuántos códigos ya canjeó un
+comprador, con `gyblos seller promo list`. Los compradores guardan el código con
 `gyblos buyer code` (o en la app de escritorio) y lo envían solo con pedidos de quote a vendedores del owner
 que lo firmó, solo mientras verifica y no ha expirado, y nunca en el reintento tras un rechazo; un descuento
 parcial rebaja una oferta de pago dentro de la quote firmada, así que los canales de pago cobran las tarifas

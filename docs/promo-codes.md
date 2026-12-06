@@ -28,21 +28,35 @@ and seller behavior is described in [Running a node](running-a-node.md).
   run for the pilot.
 - The offer the codes should unlock: `[free] promo_required = true` for a
   promo-only free offer, or a priced offer you want to discount.
-- An explicit `GYBLOS_HOME` for that seller. The minter refuses the default
-  product home.
+- The seller home those codes belong to: an explicit `GYBLOS_HOME`, or the
+  default home when the seller runs there.
 
 ## Mint a batch
 
 ```sh
 export GYBLOS_HOME=~/.gyblos/pilot-seller
-pnpm exec node --import tsx lab/tools/promo-codes.ts 10 10000 30 > ~/pilot-codes.txt
-chmod 600 ~/pilot-codes.txt
+codes=$(mktemp ~/pilot-codes.XXXXXX)
+gyblos seller promo mint 10 10000 30 > "$codes"
 ```
 
-Arguments, in order: `count` (1 to 1000), `discountBps` (1 to 10000) and
-`daysValid` (1 to 3650). The tool prints one token per line and nothing else; a
-wrong argument count or an invalid value prints usage on stderr and exits
-non-zero.
+`mktemp` creates the file with mode `600` before the redirect, so the codes are
+private from their first byte whatever the shell's `umask` is, and a batch
+already saved is never deleted or overwritten (a `mktemp` name is unique; with
+`set -C` the shell still refuses to clobber an existing file).
+
+Arguments, in order: `count` (1 to 1000), `discountBps` (1 to 10000) and `days`
+(1 to 3650). The command prints one token per line on stdout and a one-line
+summary on stderr (count, discount and expiry); a wrong argument count or an
+invalid value prints usage on stderr and exits non-zero. `mint` works on any
+seller home, including the default one.
+
+`gyblos seller promo list` shows every batch the home issued with its discount,
+creation time, expiry and how many of its codes a buyer already redeemed;
+`--json` prints the same rows for scripts. Tokens are not stored anywhere, so a
+batch that was not saved can only be replaced by minting a new one; the home
+keeps `promo-batches.json` (mode `600`, nonces and terms only, at most 100
+batches or 256 KiB), which is what `list` reads. When that file is full, `mint`
+stops with `PROMO_BATCHES_LIMIT_REACHED` and writes nothing.
 
 Record next to the batch file, not inside it: the owner address, the count, the
 exchange rate, the expiry date and which code went to whom.
@@ -53,8 +67,8 @@ exchange rate, the expiry date and which code went to whom.
   issue, a commit, a chat room or a screenshot.
 - The batch file is a private secret: keep it at `600`, out of the repository
   and out of any backup that syncs publicly.
-- Codes expire at the moment minted plus `daysValid`; they cannot be extended.
-  Mint a new batch instead.
+- Codes expire at the moment minted plus `days`; they cannot be extended. Mint a
+  new batch instead.
 
 ## Verify before the pilot
 
@@ -75,6 +89,14 @@ exchange rate, the expiry date and which code went to whom.
 - A corrupt or unreadable `promo-redemptions.json` fails closed:
   `PROMO_REDEMPTIONS_UNAVAILABLE` and no new redemption. Restore the last backup
   instead of deleting the file, or a buyer can reuse a code.
+- If the seller directory's mode refuses a private write, or another `mint`
+  holds `promo-batches.lock`, the command exits 1 with
+  `PRIVATE_FILE_UNAVAILABLE` and stores nothing; check the home's mode, or run
+  it again once the other command ends.
+- A corrupt or unreadable `promo-batches.json` fails closed:
+  `PROMO_BATCHES_UNAVAILABLE` and no new batch. `gyblos seller promo list` is
+  read-only, so it never rewrites the file. At 100 batches or 256 KiB, `mint`
+  refuses with `PROMO_BATCHES_LIMIT_REACHED`; `list` still works.
 - A failed persist poisons the ledger until the seller restarts, again failing
   closed. Fix the disk or permission problem first.
 - The ledger is capped at 256 KiB of compact JSON. Watch its growth across
@@ -84,12 +106,10 @@ exchange rate, the expiry date and which code went to whom.
 
 ## Limits to know
 
-- No revocation list: a leaked unused code can be burned by anyone before it
-  expires. Keep batches small and expiries short.
+- A leaked unused code can be burned by anyone before it expires, and no command
+  withdraws a code once it is out: keep batches small and expiries short.
 - No per-code usage cap: the first buyer keeps its code until expiry, bounded
   only by the offer's free limits.
-- No admin command: minting is this lab tool; there is no command to list or
-  revoke codes.
 - Codes are owner-scoped: a code never works with sellers of another owner, and
   the buyer sends it only to the owner that signed it.
 
