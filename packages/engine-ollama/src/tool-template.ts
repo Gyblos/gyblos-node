@@ -40,22 +40,36 @@ function checked(text: string): string {
     throw new Error('Unsupported content for the chat template.');
   return text;
 }
+function checkedJson(value: unknown): void {
+  if (typeof value === 'string') {
+    checked(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach(checkedJson);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+  Object.entries(value).forEach(([key, item]) => {
+    checked(key);
+    checkedJson(item);
+  });
+}
 function toolLine(tool: ToolDefinition): string {
   checked(tool.name);
   checked(tool.description ?? '');
   const parameters: unknown = JSON.parse(checked(tool.parameters));
-  return checked(
-    pythonJson({
-      type: 'function',
-      function: {
-        name: tool.name,
-        ...(tool.description !== undefined
-          ? { description: tool.description }
-          : {}),
-        parameters,
-      },
-    }),
-  );
+  checkedJson(parameters);
+  return pythonJson({
+    type: 'function',
+    function: {
+      name: tool.name,
+      ...(tool.description !== undefined
+        ? { description: tool.description }
+        : {}),
+      parameters,
+    },
+  });
 }
 // An assistant turn's body: its text, then each call; what a generation that calls tools writes.
 export function renderAssistantOutput(
