@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -96,7 +97,7 @@ void test('a stored marker opens the app without unlocking the wallet', () => {
     );
 });
 
-void test('after a skip or restore, funding and paid sellers wait for a verified backup', () => {
+void test('after a skip or restore, the backup reminder shows until the backup is verified', () => {
   assert.equal(backupPending(locked, null), false);
   assert.equal(backupPending(locked, ONBOARDING_MARKER.VERIFIED), false);
   for (const marker of [
@@ -136,8 +137,18 @@ void test('the marker is read strictly and storage failures never open the gate'
   );
 });
 
-void test('an unverified ready wallet waits for a backup even after an earlier wallet was verified', () => {
+void test('an unverified ready wallet shows the backup reminder even after an earlier wallet was verified', () => {
   assert.equal(backupPending(unverified, ONBOARDING_MARKER.VERIFIED), true);
   assert.equal(backupPending(verified, ONBOARDING_MARKER.VERIFIED), false);
   assert.equal(backupPending(locked, ONBOARDING_MARKER.VERIFIED), false);
+});
+
+void test('a confirmed skip leaves funding and paid sellers open and keeps a backup reminder', async () => {
+  const source = (file: string) =>
+    readFile(new URL('../apps/desktop/src/' + file, import.meta.url), 'utf8');
+  const app = await source('desktop-app.tsx');
+  const gate = await source('ui/WalletOnboarding.tsx');
+  assert.doesNotMatch(app, /BACKUP_REQUIRED|BackupRequired|requireBackup/);
+  assert.match(app, /pendingBackup && \(\s*<BackupReminder/);
+  assert.doesNotMatch(gate, /stay\s+locked/);
 });
