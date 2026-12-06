@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { FILE_MODES, rolePathIn } from '@gyblos/config';
+import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
@@ -171,7 +170,7 @@ export async function sessionProductHost(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const selection = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),

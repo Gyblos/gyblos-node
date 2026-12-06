@@ -116,7 +116,7 @@ To use the default index, add a `[discovery]` table to the buyer's
 Inside `[discovery]` you can set `base_url` (same URL policy as the client) and
 `max_pages` (1 to 8, default 8). Each page asks for 200 entries, the index's
 largest page, and the whole discovery step has a 10-second deadline. The buyer
-reads the first page; when the index has more, it reads up to `maxPages` more
+reads the first page; when the index has more, it reads up to `max_pages` more
 pages starting from a random NodeId and wrapping around to the start (or in
 order, if the index's cursors are not NodeIds), so an index that fits is read
 whole and a larger one is sampled from a different point each time instead of

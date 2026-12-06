@@ -3,12 +3,11 @@ import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 
 import { setBuyerExistingChannelOnly } from '@gyblos/buyer/auto-settings';
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -42,7 +41,7 @@ async function strictChannel(t: TestContext) {
   const saved = parseBuyerSelectionConfig(
     parseBuyerConfigToml(
       await readFile(
-        rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
+        rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
         'utf8',
       ),
     ),

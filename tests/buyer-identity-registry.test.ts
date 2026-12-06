@@ -7,10 +7,7 @@ import test from 'node:test';
 
 import { address, getAddressDecoder } from '@solana/kit';
 
-import {
-  BUYER_SELECTION,
-  BUYER_SELECTION_CODES,
-} from '@gyblos/buyer/constants';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import {
   prepareBuyerIdentity,
@@ -63,7 +60,7 @@ async function fixture() {
   const rpc = await startFakeRpc(chain);
   const config = { ...run.config, identity: { rpcUrl: rpc.url } };
   await writeBuyerConfig(
-    join(homeLayout(environment).roles.buyer, BUYER_SELECTION.configFile),
+    join(homeLayout(environment).roles.buyer, ROLE_FILES.buyerConfig),
     config,
   );
   return {

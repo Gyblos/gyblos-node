@@ -3,12 +3,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -145,7 +144,7 @@ void test(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const config = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),
@@ -260,7 +259,7 @@ void test(
     const configPath = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const original = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(configPath, 'utf8')),

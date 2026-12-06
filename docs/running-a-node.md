@@ -1080,8 +1080,8 @@ modes refuse to start unless every listed model meets the paid limits.
 deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
-nullable `variant` and `quantization`, `[request]` accepts a nullable
-`lowest_reasoning`, `[channels]` accepts `automatic`, `total_deposit_usdc`,
+optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
+(omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
 `when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
 `manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
 `open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
@@ -1112,14 +1112,14 @@ mode 0600. It holds no prompts, offers or payment payloads.
 configuration, `node.key` and `config.toml`. It does not load a wallet signer or
 tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 `config.toml` allows paid quotes. `pinned_node_id`, retention filters and
-configured relays still apply. A `promoCode` saved with `gyblos buyer code` is
+configured relays still apply. A `promo_code` saved with `gyblos buyer code` is
 sent with every quote request, but only to sellers whose owner signed the code
 and only while the code verifies and has not expired, so promo-required free
 offers and discounted offers apply the code's terms.
 
-Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
-to at most 32768 (default 4096, the sellers' default answer limit; a seller
-refuses to quote above its own `free.max_output_tokens`).
+Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
+set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
+answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
 and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
@@ -1257,8 +1257,8 @@ details matter when you change or debug the endpoint:
 app) verifies each signed quote and executes it accordingly. A quote with both
 prices zero runs free, with no payment transaction. A quote with a positive
 price opens a payment channel, within the `config.toml` ceilings. A positive
-`maxAtomic` is a ceiling, not a mode: the buyer still takes free quotes. Payment
-preparation starts only when a positive quote wins.
+`request.max_usdc` is a ceiling, not a mode: the buyer still takes free quotes.
+Payment preparation starts only when a positive quote wins.
 
 Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
 set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
@@ -1270,10 +1270,11 @@ needs:
   [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
   funds, and each payment channel holds at most 1 USDC during the pilot. No
   Gyblos command funds a role;
-- `request.selection.modelId` matching an eligible seller offer, reasoning
-  `off`, `network` the role's network and `asset` the role's mint, with
-  `maxAtomic` the maximum charge for one response and `priceCeilings` the
-  highest prices it accepts (protocol fee included).
+- `request.selection.model_id` matching an eligible seller offer, reasoning
+  `off`, `request.network` the role's network and `request.asset` the role's
+  mint, with `request.max_usdc` the maximum charge for one response and
+  `request.price_ceilings` the highest prices it accepts (protocol fee
+  included).
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
@@ -1312,11 +1313,11 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
-> up to `maxAtomic` of the buyer wallet's USDC per request, and an on-chain
-> payment cannot be undone. Run the paid buyer only on a machine you control,
-> with a wallet that holds only what you mean to spend. To rotate the token,
-> stop the buyer, delete `api-token` and start it again; `pnpm buyer:free` needs
-> no token.
+> up to `request.max_usdc` of the buyer wallet's USDC per request, and an
+> on-chain payment cannot be undone. Run the paid buyer only on a machine you
+> control, with a wallet that holds only what you mean to spend. To rotate the
+> token, stop the buyer, delete `api-token` and start it again;
+> `pnpm buyer:free` needs no token.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
