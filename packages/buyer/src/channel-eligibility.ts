@@ -105,8 +105,7 @@ function bindingMismatch(
     terms.network !== selection.network ||
     terms.buyer !== selection.payer ||
     terms.mint !== selection.mint ||
-    (terms.sellerNodeId === selection.nodeId &&
-      terms.owner !== selection.owner)
+    (terms.sellerNodeId === selection.nodeId && terms.owner !== selection.owner)
   );
 }
 function grantReplacement(

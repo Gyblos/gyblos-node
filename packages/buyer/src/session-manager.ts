@@ -50,8 +50,11 @@ import {
 import { effectiveRenewalPolicy, openingGrantView } from './opening-grant';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
-import { checkSelectedChannel, pinnedOpeningHooks } from './session-channel-check';
 import { restoredSellerAddress } from './seller-address';
+import {
+  checkSelectedChannel,
+  pinnedOpeningHooks,
+} from './session-channel-check';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
