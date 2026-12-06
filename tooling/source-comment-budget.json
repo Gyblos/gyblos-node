@@ -779,7 +779,6 @@
   "packages/node/src/control-startup.ts": 6,
   "packages/node/src/control.ts": 6,
   "packages/node/src/declared-usage.ts": 15,
-  "packages/node/src/desktop-opening.ts": 1,
   "packages/node/src/diagnostics-startup.ts": 1,
   "packages/node/src/engine-factory.ts": 14,
   "packages/node/src/engine-readiness.ts": 10,

@@ -595,6 +595,7 @@
   "tests/lab/session-block-tokenizer.test.ts": 496070500,
   "tests/lab/session-concurrency-native.test.ts": 1586139500,
   "tests/lab/session-control-pacing.test.ts": 324434500,
+  "tests/lab/session-existing-channel-grant-native.test.ts": 3831475000,
   "tests/lab/session-existing-channel-native.test.ts": 1517166000,
   "tests/lab/session-multiseller-native.test.ts": 1652663500,
   "tests/lab/session-pool-startup.test.ts": 21061333000,
