@@ -113,7 +113,8 @@ function Installed-TaskHome {
 }
 
 function Normalize-Home([string]$Path) {
-  try { return [IO.Path]::GetFullPath($Path).TrimEnd('\', '/', '.') } catch { return $Path.TrimEnd('\', '/', '.') }
+  $p = $Path.Replace('/', '\')
+  try { return [IO.Path]::GetFullPath($p).TrimEnd('\', '/', '.') } catch { return $p.TrimEnd('\', '/', '.') }
 }
 
 function Check-ServiceHome {
