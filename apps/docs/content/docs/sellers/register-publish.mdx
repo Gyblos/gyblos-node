@@ -134,7 +134,8 @@ During the beta, the index lists only sellers whose identity redeemed an invitat
 refuses your seller, `gyblos seller status` adds `publishing refused: DISCOVERY_PUBLISH_NOT_ALLOWED` to
 the discovery line (from beta.12; earlier releases don't show the reason). The index also refuses a
 catalog priced on a different network with `DISCOVERY_CATALOG_NETWORK_MISMATCH`; check that the seller
-publishes to the index of its own network. If the seller still
+publishes to the index of its own network. The mainnet index also refuses a catalog priced in a mint mainnet
+does not carry with `DISCOVERY_CATALOG_ASSET_MISMATCH`, while the devnet index accepts any mint. If the seller still
 shows `not found in the index` two minutes after it starts, check that `gyblos seller register` printed
 `Registered` or `Already registered` for this same identity, and run it again if it didn't. If it did and
 the seller is still not listed, ask in the [Gyblos Telegram](https://t.me/gyblos) with your public NodeId.

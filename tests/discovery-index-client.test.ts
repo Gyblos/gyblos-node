@@ -5,7 +5,11 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  MAINNET_USDC,
+  SOLANA_NETWORK_CAIP2,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   fetchSellers,
@@ -63,17 +67,25 @@ async function protocolNode() {
     keys.publicKey.export({ format: 'jwk' }).x!,
     'base64url',
   ).toString('hex');
-  const catalogAt = async (sequence: number, network?: string) => {
+  const catalogAt = async (
+    sequence: number,
+    network?: string,
+    asset?: string,
+  ) => {
     const record = {
       ...template,
       nodeId,
       sequence,
-      ...(network === undefined
+      ...(network === undefined && asset === undefined
         ? {}
         : {
             models: template.models.map((model) => ({
               ...model,
-              pricing: { ...model.pricing, network },
+              pricing: {
+                ...model.pricing,
+                ...(network === undefined ? {} : { network }),
+                ...(asset === undefined ? {} : { asset }),
+              },
             })),
           }),
     } as PublicCatalogV2;
@@ -270,6 +282,29 @@ void test('a NodeId outside the index allowlist maps to the typed client code', 
     rejectsWith(DISCOVERY_ERROR_CODES.PUBLISH_NOT_ALLOWED, 403),
   );
 });
+
+eachStorage(
+  'a catalog priced in another mint surfaces as CATALOG_ASSET_MISMATCH',
+  async (harness: IndexHarness) => {
+    const fetch = clientFetch(harness.app);
+    const node = await protocolNode();
+    const mainnet = SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET];
+    await assert.rejects(
+      publishRecord({
+        baseUrl: DISCOVERY_INDEX_URL,
+        record: await node.catalogAt(1, mainnet),
+        fetch,
+      }),
+      rejectsWith(DISCOVERY_ERROR_CODES.CATALOG_ASSET_MISMATCH, 400),
+    );
+    await publishRecord({
+      baseUrl: DISCOVERY_INDEX_URL,
+      record: await node.catalogAt(1, mainnet, MAINNET_USDC),
+      fetch,
+    });
+  },
+  { network: SOLANA_NETWORKS.MAINNET },
+);
 
 eachStorage(
   'a catalog priced on another network surfaces as CATALOG_NETWORK_MISMATCH',

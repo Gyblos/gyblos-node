@@ -37,6 +37,7 @@ import {
   MAINNET_TREASURY_OWNER,
   MAINNET_USDC,
   SOLANA_NETWORKS,
+  SOLANA_PINNED_PRICE_MINTS,
 } from '@gyblos/config/network';
 
 void test('each network takes its CAIP-2, USDC mint and default RPC from the SDK', () => {
@@ -89,6 +90,22 @@ void test('the Worker-safe mainnet facts match the SDK and the mainnet chain', (
     [SOLANA_MAINNET_CAIP2, USDC_MAINNET_ADDRESS, MAINNET_RPC_URL],
   );
   assert.equal(MAINNET_TREASURY_OWNER, UPTO_PROGRAM.treasuryOwners.mainnet);
+});
+
+void test('each network pins the mints a catalog may be priced in', () => {
+  assert.deepEqual(SOLANA_PINNED_PRICE_MINTS[SOLANA_NETWORKS.DEVNET], []);
+  assert.deepEqual(SOLANA_PINNED_PRICE_MINTS[SOLANA_NETWORKS.MAINNET], [
+    USDC_MAINNET_ADDRESS,
+  ]);
+  for (const network of [SOLANA_NETWORKS.DEVNET, SOLANA_NETWORKS.MAINNET]) {
+    const chain = solanaChain(network);
+    assert.equal(
+      chain.anyMint,
+      SOLANA_PINNED_PRICE_MINTS[network].length === 0,
+    );
+    if (!chain.anyMint)
+      assert.deepEqual(SOLANA_PINNED_PRICE_MINTS[network], [chain.usdc]);
+  }
 });
 
 void test('a CAIP-2 maps back to its chain and an unsupported one to none', () => {

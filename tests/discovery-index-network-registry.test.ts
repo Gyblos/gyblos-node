@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import {
   DEVNET_GENESIS,
   MAINNET_GENESIS,
+  MAINNET_USDC,
   SOLANA_NETWORK_CAIP2,
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
@@ -218,6 +219,7 @@ void test('a mainnet Worker keeps a listed allowlist', async (context) => {
           listed.catalog(1, {
             issuedAt: Date.now(),
             network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET],
+            asset: MAINNET_USDC,
           }),
         ),
         bindings,
