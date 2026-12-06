@@ -94,6 +94,18 @@ function blockedOrReplaced(
 ): PaidChannelEligibility {
   return grantReplacement(stored, selection) ?? unavailable(blocker);
 }
+function bindingMismatch(
+  terms: PaymentSessionTerms,
+  selection: Selection,
+): boolean {
+  return (
+    terms.network !== selection.network ||
+    terms.buyer !== selection.payer ||
+    terms.mint !== selection.mint ||
+    (terms.sellerNodeId === selection.nodeId &&
+      terms.owner !== selection.owner)
+  );
+}
 function grantReplacement(
   stored: BatchStoredSession,
   selection: Selection,
@@ -318,15 +330,9 @@ export async function paidChannelEligibility(
     if (!stored || stored.empty || stored.notCreated)
       return missingChannel(selection, stored);
     const { terms, snapshot } = stored;
-    if (
-      terms.network !== selection.network ||
-      terms.buyer !== selection.payer ||
-      terms.mint !== selection.mint
-    )
+    if (bindingMismatch(terms, selection))
       return unavailable(SESSION_CODES.BINDING);
     const switching = terms.sellerNodeId !== selection.nodeId;
-    if (!switching && terms.owner !== selection.owner)
-      return unavailable(SESSION_CODES.BINDING);
     if (
       !switching &&
       stored.settledPartial &&
