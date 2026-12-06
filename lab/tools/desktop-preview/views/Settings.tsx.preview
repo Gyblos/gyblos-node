@@ -8,7 +8,7 @@ import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
@@ -22,6 +22,8 @@ import {
   CompactAmount,
   PREVIEW_COPY,
   PREVIEW_EVENT,
+  PREVIEW_EXHAUSTED_OPTIONS,
+  PreviewChoiceCards,
   PreviewKitShowcase,
   previewCompact,
   PreviewSectionIcon,
@@ -101,6 +103,61 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
           />
           {error && (
             <p id="channel-deposit-error" className="preview-field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function continueLimitError(value: string, depositAtomic: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  const minimum = BigInt(depositAtomic);
+  return atomic < minimum
+    ? 'Enter at least ' + atomicToUsdc(minimum) + ' USDC.'
+    : '';
+}
+
+function ChannelContinueLimit() {
+  const depositAtomic = usePreviewSetting('channelDepositAtomic');
+  const saved = usePreviewSetting('continueAtomic');
+  const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
+  const [error, setError] = useState(() =>
+    continueLimitError(atomicToUsdc(BigInt(saved)), depositAtomic),
+  );
+  return (
+    <div>
+      <span>
+        Continue limit
+        <small id="continue-limit-help" className="ui-help-text">
+          Total USDC for new channels after this one runs out.
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <div className="preview-deposit-field">
+          <CompactAmount
+            id="continue-limit"
+            unit="USDC"
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              const nextError = continueLimitError(next, depositAtomic);
+              setError(nextError);
+              const atomic = channelDepositAtomic(next);
+              if (!nextError && atomic !== null)
+                setPreviewSetting('continueAtomic', String(atomic));
+            }}
+            parse={channelDepositAtomic}
+            format={atomicToUsdc}
+            step={BigInt(depositAtomic)}
+            invalid={!!error}
+            describedBy={error ? 'continue-limit-error' : 'continue-limit-help'}
+          />
+          {error && (
+            <p id="continue-limit-error" className="preview-field-error" role="alert">
               {error}
             </p>
           )}
@@ -203,6 +260,7 @@ function BuyerPreferences() {
   const freeFallback = usePreviewSetting('freeFallback');
   const showTestnet = usePreviewSetting('showTestnet');
   const automaticChannels = usePreviewSetting('automaticChannels');
+  const whenExhausted = usePreviewSetting('whenExhausted');
   return (
     <>
       <Section title="Sellers" icon={<PreviewSectionIcon icon={Storefront} />}>
@@ -267,6 +325,30 @@ function BuyerPreferences() {
             <Switch label="Open payment channels automatically" checked={automaticChannels} onChange={(value) => setPreviewSetting('automaticChannels', value)} />
           </div>
           <ChannelDeposit disabled={!automaticChannels} />
+          <div className="preview-choice-row">
+            <span>
+              <span className="preview-label-tip">
+                When a channel runs out
+                <IconButton
+                  className="preview-info-tip"
+                  label="About when a channel runs out"
+                  title="Continue reuses the same seller in a new channel up to the continue limit. Ask me stops and asks first. Stop uses only the current channel."
+                >
+                  <Question size={14} />
+                </IconButton>
+              </span>
+              <small className="ui-help-text">
+                Choose what happens when the open channel can't cover the next reply.
+              </small>
+            </span>
+            <PreviewChoiceCards
+              label="When a channel runs out"
+              value={whenExhausted}
+              options={PREVIEW_EXHAUSTED_OPTIONS}
+              onChange={(value) => setPreviewSetting('whenExhausted', value)}
+            />
+          </div>
+          {whenExhausted === PREVIEW_EXHAUSTED.CONTINUE && <ChannelContinueLimit />}
         </div>
       </Section>
       <PromoCodeSection />

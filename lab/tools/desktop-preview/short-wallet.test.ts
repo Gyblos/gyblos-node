@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -17,6 +16,7 @@ import {
   PREVIEW_REFRESH,
 } from './constants';
 import { render } from './preview-render';
+import { probePreview } from './probe-preview';
 
 let root = '';
 let dist = '';
@@ -47,42 +47,19 @@ function page(
   );
 }
 
-let probeSerial = 0;
 async function probe(params: Record<string, string>, invoke: string) {
-  const id = String(++probeSerial);
   const source = await readFile(
     new URL('./check-short-wallet.ts', import.meta.url),
     'utf8',
   );
-  await writeFile(
-    join(dist, 'probe-sw-' + id + '.mjs'),
-    stripTypeScriptTypes(source) +
-      '\n' +
-      invoke +
-      '.catch((error) => { document.documentElement.dataset.layoutPassed = error.message; });',
-  );
-  const html = await readFile(join(dist, 'index.html'), 'utf8');
-  await writeFile(
-    join(dist, 'probe-sw-' + id + '.html'),
-    html.replace(
-      '<script type="module"',
-      '<script type="module" src="./probe-sw-' +
-        id +
-        '.mjs"></script><script type="module"',
-    ),
-  );
-  const url = pathToFileURL(join(dist, 'probe-sw-' + id + '.html'));
-  url.search = new URLSearchParams(params).toString();
-  const stdout = await render(
-    join(root, 'browser-probe-' + id),
-    url,
-    DESKTOP.MIN_WIDTH,
-    true,
-  );
-  return {
-    passed: /data-probe-passed="([^"]+)"/.exec(stdout)?.[1],
-    error: /data-layout-passed="([^"]+)"/.exec(stdout)?.[1],
-  };
+  return probePreview({
+    root,
+    dist,
+    source,
+    invoke,
+    params,
+    width: DESKTOP.MIN_WIDTH,
+  });
 }
 const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
 

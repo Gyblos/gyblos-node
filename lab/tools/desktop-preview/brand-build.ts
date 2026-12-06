@@ -8,7 +8,11 @@ import type { InlineConfig, Plugin } from 'vite';
 
 import { replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
-import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
+import {
+  PREVIEW_EXHAUSTED_STATE,
+  PREVIEW_NETWORK_EVENT,
+  PREVIEW_RECOVERY,
+} from './constants';
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
@@ -143,16 +147,25 @@ export function transformBrand(source: string, id: string, desktop: string) {
       funds.CHAT_FUNDS_REWRITES,
     );
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
-    return replaceEach(source, [
-      [
-        '      <IconButton\n        label="Response details"',
-        '      {(!window.previewShortWallet || !message.failureReason) && (\n      <IconButton\n        label="Response details"',
-      ],
-      [
-        '        <Info size={14} />\n      </IconButton>\n    </div>',
-        '        <Info size={14} />\n      </IconButton>\n      )}\n    </div>',
-      ],
-    ]);
+    return (
+      "import { PreviewContinuedNote } from './PreviewKit';\n" +
+      replaceEach(source, [
+        [
+          '      <IconButton\n        label="Response details"',
+          '      {((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (\n      <IconButton\n        label="Response details"',
+        ],
+        [
+          '        <Info size={14} />\n      </IconButton>\n    </div>',
+          '        <Info size={14} />\n      </IconButton>\n      )}\n    </div>',
+        ],
+        [
+          '      {props.recovery}',
+          "      {window.previewExhausted?.state === '" +
+            PREVIEW_EXHAUSTED_STATE.CONTINUED +
+            "' && <PreviewContinuedNote />}\n      {props.recovery}",
+        ],
+      ])
+    );
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
       const pattern = new RegExp(`  ${name}: '[^']+',`);

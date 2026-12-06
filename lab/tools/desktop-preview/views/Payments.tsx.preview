@@ -8,9 +8,9 @@ import { usdcApiAmount } from '../usdc-api-model';
 import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
-import { BUTTON_VARIANT } from './constants';
-import { CompactAmount, FUNDS_HOST, openPreviewFunds, PreviewFundsDialog, SegmentedBar, showPreviewToast, Tag, TONE, useSpending } from './PreviewKit';
-import { FormActions, FormField } from './Form';
+import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
+import { BUTTON_VARIANT, UI_VIEW } from './constants';
+import { CompactAmount, FUNDS_HOST, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Tag, TONE, usePreviewSetting, useSpending } from './PreviewKit';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -147,6 +147,15 @@ function Limits({ buyer, onBudget, onConnections }: {
   const active = (keys?.keys ?? []).filter(key => !key.revoked);
   const keySpend = (keys?.keys ?? []).reduce((sum, key) => sum + BigInt(key.spentAtomic), 0n);
   const revokedSpend = keySpend - active.reduce((sum, key) => sum + BigInt(key.spentAtomic), 0n);
+  const whenExhausted = usePreviewSetting('whenExhausted');
+  const continueAtomic = usePreviewSetting('continueAtomic');
+  function continuationSummary() {
+    const option = PREVIEW_EXHAUSTED_OPTIONS.find((item) => item.value === whenExhausted);
+    const title = option?.title ?? 'Continue with the same seller';
+    return whenExhausted === PREVIEW_EXHAUSTED.CONTINUE
+      ? title + ' · ' + previewUsdcDigits(BigInt(continueAtomic)) + ' USDC limit · Managed in Settings'
+      : title + ' · Managed in Settings';
+  }
   return (
     <>
       <div className="preview-usage-grid">
@@ -184,7 +193,17 @@ function Limits({ buyer, onBudget, onConnections }: {
               </div>}
         </div>
       </section>
-      {policy && <RenewalBudget policy={policy} />}
+      <section className="ui-section" aria-label="Channel continuation">
+        <div className="preview-settings-rows">
+          <div>
+            <span>
+              When a channel runs out
+              <small className="ui-help-text">{continuationSummary()}</small>
+            </span>
+            <Button onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>Open Settings</Button>
+          </div>
+        </div>
+      </section>
       <section className="ui-section" aria-label="API key limits">
         <div className="ui-section-title">
           <h2>API keys</h2>
@@ -272,42 +291,6 @@ function LimitRow({ buyer, policy, spent, current, limited }: {
       </div>
     </div>
   );
-}
-function RenewalBudget({ policy }: { policy: BuyerApiPolicy }) {
-  const [budget, setBudget] = useState(() => sessionStorage.getItem('preview-renewal-budget') ?? '');
-  const [editing, setEditing] = useState(() => new URLSearchParams(location.search).get('review') === 'renewal');
-  const [amount, setAmount] = useState(budget);
-  const atomic = atomicOf(amount, policy);
-  const valid = atomic !== null && atomic >= 1000000n;
-  const save = (value: string) => {
-    sessionStorage.setItem('preview-renewal-budget', value);
-    setBudget(value);
-    setEditing(false);
-  };
-  return <section className="ui-section" aria-label="Channel renewal">
-    <div className="preview-settings-rows"><div>
-      <span>Automatic channel renewal<small className="ui-help-text">{budget
-        ? 'Enabled · ' + budget + ' USDC total budget'
-        : 'Off · Approve a budget to keep agents running when a channel fills up.'}</small></span>
-      <Button onClick={() => { setAmount(budget); setEditing(true); }}>{budget ? 'Manage budget' : 'Set budget'}</Button>
-    </div></div>
-    <MotionPresence>{editing && <Modal title="Automatic channel renewal" close={() => setEditing(false)}>
-      <div className="ui-form">
-        <p>Let the buyer replace a full channel with the same seller at the same terms. Chat and your API keys share this budget.</p>
-        <FormField label="Total renewal budget" htmlFor="renewal-budget">
-          <CompactAmount id="renewal-budget" unit="USDC" value={amount} onChange={setAmount} placeholder="0"
-            parse={value => atomicOf(value, policy)} format={value => x402Amount(String(value), policy)}
-            step={1000000n} invalid={!!amount && !valid} describedBy="renewal-help" />
-        </FormField>
-        <p id="renewal-help" className="ui-help-text">Minimum 1 USDC for a channel deposit. The budget has no automatic reset. Each API key keeps its own limit.</p>
-        <FormActions align="start">
-          <Button disabled={!valid} variant={BUTTON_VARIANT.PRIMARY} onClick={() => save(amount)}>{budget ? 'Save budget' : 'Authorize renewal'}</Button>
-          {budget && <Button onClick={() => save('')}>Turn off renewal</Button>}
-          <Button onClick={() => setEditing(false)}>Cancel</Button>
-        </FormActions>
-      </div>
-    </Modal>}</MotionPresence>
-  </section>;
 }
 function WalletOverview({
   buyer,

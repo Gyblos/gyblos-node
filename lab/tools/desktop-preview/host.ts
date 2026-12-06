@@ -35,12 +35,15 @@ import { accountBudgetSnapshot, accountLimitError } from './account-budget';
 import {
   previewChatSeed,
   previewChatTitles,
+  seedContinuedTurn,
   seedFailedTurn,
   sharedReviewFailure,
 } from './chat-seed';
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import {
+  previewExhaustedFixture,
+  previewExhaustedSendGate,
   previewFunding,
   previewShortWalletFixture,
   previewShortWalletSendGate,
@@ -144,7 +147,15 @@ export function createPreviewHost(
     conversations.newChat(crypto.randomUUID());
   }
   Object.assign(window, { previewChatSeed: previewChatSeed(seeded) });
-  if (!seedFailedTurn(conversations, chatModel, sessionId, query.get('review')))
+  if (
+    !seedContinuedTurn(
+      conversations,
+      chatModel,
+      sessionId,
+      query.get('review'),
+    ) &&
+    !seedFailedTurn(conversations, chatModel, sessionId, query.get('review'))
+  )
     exampleChat(
       'How can I use Gyblos in my coding tools?',
       'preview-free-reply',
@@ -172,6 +183,7 @@ export function createPreviewHost(
   };
   const desktopWallet = previewWallet(query, payer);
   previewShortWalletFixture(query, payer, previewSellerLabel(model, now));
+  previewExhaustedFixture(query, previewSellerLabel(model, now));
   const shortWallet = query.get('review') === PREVIEW_FAILURE.SHORT_WALLET;
   const requestedNode = query.get('node-state');
   let nodeState =
@@ -263,8 +275,10 @@ export function createPreviewHost(
         await navigator.clipboard.writeText(DEVNET_USDC);
       if (failedTurn && request.action === X402_ACTION.SEND)
         return { ...buyerState(), ...sharedReviewFailure };
-      if (shortWallet && request.action === X402_ACTION.SEND) {
-        const gate = previewShortWalletSendGate(query, request);
+      if (request.action === X402_ACTION.SEND) {
+        const gate = shortWallet
+          ? previewShortWalletSendGate(query, request)
+          : previewExhaustedSendGate(request);
         if (gate) return { ...buyerState(), ...gate };
       }
       if (request.action === X402_ACTION.SEND) {

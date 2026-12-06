@@ -9,6 +9,8 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   PREVIEW,
   PREVIEW_CHANNELS,
+  PREVIEW_CONTINUE,
+  PREVIEW_EXHAUSTED_STATE,
   PREVIEW_FAILURE,
   PREVIEW_FUNDING,
   PREVIEW_QUERY,
@@ -30,6 +32,47 @@ export function previewChannelDepositAtomic(query: URLSearchParams) {
   } catch {
     return BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   }
+}
+
+export function previewContinueAtomic(query: URLSearchParams) {
+  const limit = query.get(PREVIEW_CONTINUE.QUERY);
+  if (!limit) return String(PREVIEW_CONTINUE.DEFAULT_ATOMIC);
+  try {
+    return String(usdcToAtomic(limit));
+  } catch {
+    return String(PREVIEW_CONTINUE.DEFAULT_ATOMIC);
+  }
+}
+
+export function previewExhaustedFixture(
+  query: URLSearchParams,
+  seller: string,
+) {
+  const review = query.get('review');
+  const state =
+    review === PREVIEW_FAILURE.CONTINUED
+      ? PREVIEW_EXHAUSTED_STATE.CONTINUED
+      : review === PREVIEW_FAILURE.CONTINUE_LIMIT
+        ? PREVIEW_EXHAUSTED_STATE.LIMIT
+        : review === PREVIEW_FAILURE.STOP_CURRENT_CHANNEL
+          ? PREVIEW_EXHAUSTED_STATE.STOP
+          : null;
+  if (!state) return;
+  Object.assign(window, { previewExhausted: { state, seller } });
+}
+
+export function previewExhaustedSendGate(
+  request: Record<string, unknown>,
+): Pick<X402Result, 'error' | 'failureReason'> | null {
+  if (!window.previewExhausted) return null;
+  if (window.previewExhausted.state === PREVIEW_EXHAUSTED_STATE.CONTINUED)
+    return null;
+  if (window.previewFunds?.channelOpen === true) return null;
+  if (typeof request.offerId !== 'string') return null;
+  return {
+    error: 'This channel cannot continue with the current setting.',
+    failureReason: SESSION_CODES.REPLACEMENT_REQUIRED,
+  };
 }
 
 export function previewShortWalletSendGate(

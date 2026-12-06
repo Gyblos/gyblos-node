@@ -72,6 +72,35 @@ export const PREVIEW_CHANNEL_DIALOG = {
   OPEN: 'open',
 } as const;
 
+export const PREVIEW_EXHAUSTED = {
+  QUERY_KEY: 'exhausted',
+  CONTINUE: 'continue',
+  ASK: 'ask',
+  STOP: 'stop',
+} as const;
+export type PreviewExhaustedChoice = Exclude<
+  (typeof PREVIEW_EXHAUSTED)[keyof typeof PREVIEW_EXHAUSTED],
+  typeof PREVIEW_EXHAUSTED.QUERY_KEY
+>;
+export const PREVIEW_CONTINUE = {
+  QUERY: 'continue',
+  DEFAULT_ATOMIC: 5 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+} as const;
+export const PREVIEW_EXHAUSTED_STATE = {
+  CONTINUED: 'continued',
+  LIMIT: 'limit',
+  STOP: 'stop',
+} as const;
+export interface PreviewExhausted {
+  state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
+  seller: string;
+}
+declare global {
+  interface Window {
+    previewExhausted?: PreviewExhausted;
+  }
+}
+
 export const PREVIEW_WALLET_STATE = {
   QUERY: 'wallet-state',
   LOCKED: 'locked',
@@ -106,6 +135,8 @@ export interface PreviewSettings {
   promoCode: string;
   automaticChannels: boolean;
   channelDepositAtomic: string;
+  whenExhausted: PreviewExhaustedChoice;
+  continueAtomic: string;
 }
 declare global {
   interface Window {
@@ -116,6 +147,9 @@ declare global {
 export const PREVIEW_FAILURE = {
   SHARED: 'failed-turn',
   SHORT_WALLET: 'short-wallet',
+  CONTINUED: 'continued',
+  CONTINUE_LIMIT: 'continue-limit',
+  STOP_CURRENT_CHANNEL: 'stop-current-channel',
   STOP: 'live-stop',
   SHARED_UNSENT: 'unsent-shared-review',
   DECLINED: 'declined-turn',

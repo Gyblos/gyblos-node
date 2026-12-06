@@ -130,6 +130,24 @@ edit is kept in the preview state and read by the chat shortfall message and the
 send gate, so the same value drives the Settings field, the dialog and the turn.
 With `channels=off` the deposit stays visible but disabled.
 
+Settings -> Payment channels also holds one three-way choice, "When a channel
+runs out": Continue with the same seller (default), Ask me, or Stop: only use my
+current channel. Continue shows an editable "Continue limit" (5 USDC total by
+default, at least the deposit per channel), and its value is saved to the same
+preview state as the deposit. Use `exhausted=ask` or `exhausted=stop` for the
+other two choices and `continue=12` for an edited limit (`continue=0.5` shows
+the inline error when the deposit is 1 USDC). The Usage & payments -> Limits
+screen no longer edits a renewal budget; it shows the choice read-only with a
+link to Settings.
+
+In chat, `review=continued` shows the answer with the small note "Continued with
+a new 1.00 USDC channel with <seller>" (the deposit comes from settings).
+`review=continue-limit` stops and offers Raise limit (Settings) or Ask me;
+combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
+`exhausted=stop` for the short stop message. `review=stop-current-channel` seeds
+the stop fixture on its own. Each setting drives the state, so switching the
+choice in Settings changes the message the turn shows.
+
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the
 previous density.
