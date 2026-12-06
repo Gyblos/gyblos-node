@@ -331,6 +331,21 @@ void test('a remembered snapshot is not refetched when the rejection is not abou
   assert.equal(host.run.wire.queries - before, 0);
 });
 
+void test('a pinned rejection does not refetch when the pin catalog lists the model', async (t) => {
+  const host = await rig(t);
+  assert.equal((await host.select()).ok, true);
+  const seller = host.run.config.sellers[0]!;
+  const request = {
+    ...host.run.config,
+    pinnedNodeId: seller.nodeId,
+    request: { ...host.run.config.request, maxTokens: 10_000_000 },
+  };
+  const before = host.run.wire.queries;
+  const rejected = await selectVerifiedBuyerQuote(request, host.dependencies);
+  assert.equal(rejected.ok, false);
+  assert.equal(host.run.wire.queries - before, 0);
+});
+
 void test('a full memory forgets expired sellers before the current ones', () => {
   const cache = createSnapshotCache();
   const later = Date.now() + 10 * 60_000;

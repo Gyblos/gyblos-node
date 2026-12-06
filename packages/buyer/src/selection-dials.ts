@@ -74,19 +74,3 @@ export function openCandidate(
     (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
   );
 }
-
-export function closeUnclaimed(
-  race: RaceState,
-  dependencies: VerifiedSelectionDependencies,
-) {
-  for (const [nodeId, dial] of race.dials) {
-    if (race.clients.has(nodeId)) continue;
-    const closing = dial.then(
-      (late: BuyerControlClient) => late.close().catch(() => undefined),
-      () => undefined,
-    );
-    race.settling.push(closing);
-    dependencies.snapshots?.retire(nodeId, closing);
-  }
-  race.dials.clear();
-}

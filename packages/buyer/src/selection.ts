@@ -210,13 +210,7 @@ function chooseSellers(
         randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
   });
   if (!selected.ok)
-    return unselected(
-      selected,
-      recalled,
-      dependencies,
-      stale,
-      config.request.selection,
-    );
+    return unselected(selected, recalled, dependencies, stale, config);
   return selected;
 }
 function unselected(
@@ -224,15 +218,21 @@ function unselected(
   recalled: Map<string, SignedPublicV2>,
   dependencies: VerifiedSelectionDependencies,
   stale: Set<string>,
-  selection: ModelSelection,
+  config: BuyerSelectionConfig,
 ): Exclude<SellerSelectionResult, { ok: true }> {
-  if (
-    recalled.size &&
-    (selected.code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
-      selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) &&
-    [...recalled.values()].some((signed) => !listsModel(signed, selection))
-  )
-    for (const nodeId of recalled.keys()) {
+  const selection = config.request.selection;
+  if (selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) {
+    const pinned = config.pinnedNodeId;
+    const signed = pinned ? recalled.get(pinned) : undefined;
+    if (pinned && signed && !listsModel(signed, selection)) {
+      dependencies.snapshots?.drop(pinned);
+      stale.add(pinned);
+    }
+    return selected;
+  }
+  if (selected.code !== SELLER_SELECTION_CODES.NO_CANDIDATES) return selected;
+  for (const [nodeId, signed] of recalled)
+    if (!listsModel(signed, selection)) {
       dependencies.snapshots?.drop(nodeId);
       stale.add(nodeId);
     }

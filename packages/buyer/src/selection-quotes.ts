@@ -11,7 +11,7 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
-import { raceControlOffers } from './offer-race';
+import { QuoteTimeout, raceControlOffers } from './offer-race';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -20,12 +20,7 @@ import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
 } from './selection-config';
-import {
-  aborted,
-  closeUnclaimed,
-  openCandidate,
-  startDials,
-} from './selection-dials';
+import { aborted, openCandidate, startDials } from './selection-dials';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -159,7 +154,6 @@ export async function raceCandidates(
     );
   } finally {
     await Promise.allSettled(queries);
-    closeUnclaimed(race, dependencies);
   }
 }
 function raceAll(
@@ -331,6 +325,7 @@ async function requestCandidate(
         quoteSignal,
         signal,
       );
+    if (quoteSignal?.aborted && !querySignal.aborted) throw new QuoteTimeout();
     throw error;
   }
 }
