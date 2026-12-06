@@ -84,6 +84,17 @@ void test('template token fragments in separate tool fields are not a token', ()
   );
 });
 
+void test('template token fragments in separate schema fields are not a token', () => {
+  const tool: ToolDefinition = {
+    name: 'get_time',
+    parameters:
+      '{"type":"object","properties":{"start":{"type":"string","description":"prefix <|"},"end":{"type":"string","description":"suffix |>"}}}',
+  };
+  assert.doesNotThrow(() =>
+    renderToolConversation([{ role: 'user', content: 'Time?' }], [tool]),
+  );
+});
+
 void test('a well-formed run of calls to offered tools is read back, with fresh ids', () => {
   const raw =
     'Let me check.\n<tool_call>\n{"name": "get_time", "arguments": {"zone": "America/Santiago"}}\n</tool_call>\n<tool_call>\n{"name": "get_time", "arguments": "{\\"zone\\": \\"UTC\\"}"}\n</tool_call>';
