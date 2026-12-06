@@ -242,13 +242,14 @@ void test('scheduled chain index runs sharing a verified set ask each keyed endp
     return Response.json({ jsonrpc: '2.0', id: body.id, result: 'other' });
   }) as typeof fetch;
   const refused = new Set<string>();
-  await scheduledChainIndex(
+  const refusedRun = await scheduledChainIndex(
     { ...bindings, [COLLECTOR_DB_BINDING]: createCollectorD1() },
     3_000_000,
     wrong,
     () => Promise.resolve(),
     refused,
   );
+  assert.equal(refusedRun, undefined);
   assert.equal(refused.size, 0);
 });
 

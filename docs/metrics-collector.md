@@ -851,7 +851,7 @@ only what concerns Gyblos and spends as few RPC calls as possible:
 - The index reads the deployment's network only. On devnet, a key set to a known
   provider's mainnet host is read on that provider's devnet host with the same
   path and key (`CHAIN_DEVNET_HOSTS`: Helius and Alchemy); on mainnet keys are
-  used as set. Before an endpoint's first call each run asks its genesis hash
+  used as set. Before an endpoint's first call the run asks its genesis hash
   (`getGenesisHash`); an endpoint of another network (its genesis differs from
   the network's `genesis` in `COLLECTOR_CHAINS`) is refused as a wrong network
   for the rest of the run, never counted as a rate limit, and the run moves to
