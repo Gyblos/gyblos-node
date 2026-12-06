@@ -11,6 +11,14 @@ export const NODE_STATES = {
 } as const;
 export type NodeState = (typeof NODE_STATES)[keyof typeof NODE_STATES];
 
+export const OPENING_STATES = {
+  ARMED: 'armed',
+  OPENING: 'opening',
+  USED: 'used',
+  RETIRED: 'retired',
+} as const;
+export type OpeningState = (typeof OPENING_STATES)[keyof typeof OPENING_STATES];
+
 // Schema of role config files in the local home; independent of the offer wire schema.
 export const ROLE_CONFIG_SCHEMA_VERSION = 1;
 

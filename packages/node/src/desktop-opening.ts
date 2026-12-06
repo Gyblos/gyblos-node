@@ -1,9 +1,11 @@
-// One local permission per managed desktop. A late buyer cannot send inference after retirement.
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { desktopOpeningPaths } from '@gyblos/config/home-desktop';
 import {
   controlAddress,
   controlAtomic,
+  controlFail,
   controlHex,
+  controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import {
@@ -18,26 +20,90 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-const STATES = { ARMED: 'armed', USED: 'used', RETIRED: 'retired' } as const;
-const MAX_BYTES = 512;
+import { OPENING_STATES, type OpeningState } from './constants';
+
+const MAX_BYTES = 1024;
+export interface OpeningGrant {
+  previousChannelId: string;
+  sellerNodeId: string;
+  owner: string;
+  depositAtomic: string;
+  lifetimeMs: number;
+  perResponseMax: string;
+  questionDigest: string;
+}
 export interface DesktopRequestBinding {
   channelId: string;
   sellerNodeId: string;
   requestId: string;
   baseAtomic: string;
+  previousChannelId?: string;
+}
+export interface OpeningGrantView {
+  id: string;
+  state: OpeningState;
+  grant?: OpeningGrant;
+  channelId?: string;
+  previousChannelId?: string;
+}
+interface OpeningRecord {
+  state: OpeningState;
+  id: string;
+  payload?: string;
+  used?: string;
+}
+function grant(value: unknown): OpeningGrant {
+  const row = controlObject(value, [
+    'previousChannelId',
+    'sellerNodeId',
+    'owner',
+    'depositAtomic',
+    'lifetimeMs',
+    'perResponseMax',
+    'questionDigest',
+  ]);
+  const depositAtomic = controlAtomic(row.depositAtomic);
+  const perResponseMax = controlAtomic(row.perResponseMax);
+  if (
+    depositAtomic === '0' ||
+    perResponseMax === '0' ||
+    BigInt(depositAtomic) > BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
+  )
+    controlFail();
+  return {
+    previousChannelId: controlAddress(row.previousChannelId),
+    sellerNodeId: controlHex(row.sellerNodeId),
+    owner: controlAddress(row.owner),
+    depositAtomic,
+    lifetimeMs: controlInteger(
+      row.lifetimeMs,
+      BATCH_SESSION_DEFAULTS.minLifetimeMs,
+      BATCH_SESSION_DEFAULTS.maxLifetimeMs,
+    ),
+    perResponseMax,
+    questionDigest: controlHex(row.questionDigest),
+  };
 }
 function binding(value: unknown): DesktopRequestBinding {
+  const hasPrevious =
+    !!value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'previousChannelId');
   const row = controlObject(value, [
     'channelId',
     'sellerNodeId',
     'requestId',
     'baseAtomic',
+    ...(hasPrevious ? ['previousChannelId'] : []),
   ]);
   return {
     channelId: controlAddress(row.channelId),
     sellerNodeId: controlHex(row.sellerNodeId),
     requestId: controlHex(row.requestId, PAYMENT_SESSION.requestIdBytes),
     baseAtomic: controlAtomic(row.baseAtomic),
+    ...(hasPrevious && {
+      previousChannelId: controlAddress(row.previousChannelId),
+    }),
   };
 }
 export const isOpeningIntent = (id: unknown): id is string =>
@@ -46,75 +112,286 @@ export const isOpeningIntent = (id: unknown): id is string =>
     id,
   );
 
+export function grantMatchesRequest(
+  grantRecord: OpeningGrant,
+  request: {
+    previousChannelId?: string;
+    sellerNodeId: string;
+    owner: string;
+    maxAtomic: string;
+    questionDigest?: string;
+  },
+) {
+  return (
+    (request.previousChannelId === undefined ||
+      grantRecord.previousChannelId === request.previousChannelId) &&
+    grantRecord.sellerNodeId === request.sellerNodeId &&
+    grantRecord.owner === request.owner &&
+    BigInt(grantRecord.perResponseMax) >= BigInt(request.maxAtomic) &&
+    (request.questionDigest === undefined ||
+      grantRecord.questionDigest === request.questionDigest)
+  );
+}
+
+interface OpeningIo {
+  read(): Promise<OpeningRecord | undefined>;
+  write(record: OpeningRecord): Promise<void>;
+  grantOf(payload: string | undefined): OpeningGrant | undefined;
+  bindingOf(payload: string | undefined): DesktopRequestBinding | undefined;
+  view(record: OpeningRecord): OpeningGrantView;
+}
+function recordText(record: OpeningRecord) {
+  const head = record.state + record.id;
+  if (record.payload)
+    return [head, record.payload, ...(record.used ? [record.used] : [])].join(
+      '\n',
+    );
+  if (!record.used) return head;
+  return record.state === OPENING_STATES.USED
+    ? [head, record.used].join('\n')
+    : [head, '', record.used].join('\n');
+}
+function openingIo(paths: ReturnType<typeof desktopOpeningPaths>): OpeningIo {
+  const grantOf = (payload: string | undefined) => {
+    try {
+      return payload ? grant(JSON.parse(payload)) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const bindingOf = (payload: string | undefined) => {
+    try {
+      return payload ? binding(JSON.parse(payload)) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    async read() {
+      const text = await readPrivateFile(paths.state, MAX_BYTES);
+      if (!text) return undefined;
+      const lines = text.split('\n');
+      const head = lines[0]!;
+      const second = lines[1] || undefined;
+      const third = lines[2] || undefined;
+      for (const state of Object.values(OPENING_STATES)) {
+        if (!head.startsWith(state)) continue;
+        const id = head.slice(state.length);
+        if (!isOpeningIntent(id)) return undefined;
+        return state === OPENING_STATES.USED
+          ? { state, id, used: second }
+          : { state, id, payload: second, used: third };
+      }
+      return undefined;
+    },
+    write(record) {
+      return writePrivateFile(paths.state, recordText(record), MAX_BYTES);
+    },
+    grantOf,
+    bindingOf,
+    view(record) {
+      const usedBinding = bindingOf(record.used);
+      const grantRecord =
+        record.state === OPENING_STATES.USED
+          ? undefined
+          : grantOf(record.payload);
+      return {
+        id: record.id,
+        state: record.state,
+        ...(grantRecord && { grant: grantRecord }),
+        ...(usedBinding && {
+          channelId: usedBinding.channelId,
+          ...(usedBinding.previousChannelId && {
+            previousChannelId: usedBinding.previousChannelId,
+          }),
+        }),
+      };
+    },
+  };
+}
+async function withLock<T>(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+  run: (current: OpeningRecord | undefined) => Promise<T>,
+): Promise<T> {
+  if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.INVALID);
+  await ensurePrivatePaymentPaths(paths);
+  const lock = await acquireProcessLock(paths.lock);
+  try {
+    return await run(await io.read());
+  } finally {
+    await lock.release();
+  }
+}
+async function transition(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+  next: OpeningState,
+  from: readonly OpeningState[],
+  payload?: string,
+) {
+  return withLock(io, paths, id, async (current) => {
+    if (
+      next === OPENING_STATES.RETIRED &&
+      current?.state === next &&
+      current.id === id
+    )
+      return true;
+    if (!current || current.id !== id || !from.includes(current.state))
+      return false;
+    await io.write({
+      state: next,
+      id,
+      payload,
+      ...(current.used && { used: current.used }),
+    });
+    return true;
+  });
+}
+async function stateIs(
+  io: OpeningIo,
+  id: string,
+  state: OpeningState,
+): Promise<boolean> {
+  if (!isOpeningIntent(id)) return false;
+  const current = await io.read();
+  return current?.state === state && current.id === id;
+}
+async function whileArmedOp<T>(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.UNVERIFIED);
+  await ensurePrivatePaymentPaths(paths);
+  const lock = await acquireProcessLock(paths.lock);
+  try {
+    const current = await io.read();
+    if (current?.state !== OPENING_STATES.ARMED || current.id !== id)
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    return await operation();
+  } finally {
+    await lock.release();
+  }
+}
+async function beginOp(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+): Promise<boolean> {
+  if (!isOpeningIntent(id)) return false;
+  return withLock(io, paths, id, async (current) => {
+    if (!current || current.id !== id) return false;
+    if (current.state === OPENING_STATES.OPENING) return true;
+    if (current.state !== OPENING_STATES.ARMED) return false;
+    await io.write({
+      state: OPENING_STATES.OPENING,
+      id,
+      payload: current.payload,
+      ...(current.used && { used: current.used }),
+    });
+    return true;
+  });
+}
+async function armOp(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+  grantRecord?: OpeningGrant,
+) {
+  return withLock(io, paths, id, async (current) => {
+    if (
+      grantRecord &&
+      current?.state === OPENING_STATES.OPENING &&
+      io.grantOf(current.payload)
+    )
+      return false;
+    await io.write({
+      state: OPENING_STATES.ARMED,
+      id,
+      payload: grantRecord ? JSON.stringify(grant(grantRecord)) : undefined,
+      ...(current?.used && { used: current.used }),
+    });
+    return true;
+  });
+}
+async function consumeOp(
+  io: OpeningIo,
+  paths: ReturnType<typeof desktopOpeningPaths>,
+  id: string,
+  ref?: DesktopRequestBinding,
+) {
+  return withLock(io, paths, id, async (current) => {
+    if (
+      !current ||
+      current.id !== id ||
+      (current.state !== OPENING_STATES.ARMED &&
+        current.state !== OPENING_STATES.OPENING)
+    )
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    const next = ref ? binding(ref) : undefined;
+    const carried = io.bindingOf(current.used);
+    const used = next
+      ? {
+          ...next,
+          ...(next.previousChannelId || !carried?.previousChannelId
+            ? {}
+            : { previousChannelId: carried.previousChannelId }),
+        }
+      : carried;
+    await io.write({
+      state: OPENING_STATES.USED,
+      id,
+      ...(used && { used: JSON.stringify(used) }),
+    });
+    return true;
+  });
+}
+async function referenceOp(io: OpeningIo, id: string) {
+  if (!isOpeningIntent(id)) return undefined;
+  const current = await io.read();
+  if (current?.state !== OPENING_STATES.USED || current.id !== id)
+    return undefined;
+  return io.bindingOf(current.used);
+}
+async function inspectOp(io: OpeningIo) {
+  const current = await io.read();
+  return current ? io.view(current) : undefined;
+}
+async function viewOp(io: OpeningIo, id: string) {
+  if (!isOpeningIntent(id)) return undefined;
+  const current = await io.read();
+  return current?.id === id ? io.view(current) : undefined;
+}
 export function desktopOpening(
   environment: Parameters<typeof desktopOpeningPaths>[0],
 ) {
   const paths = desktopOpeningPaths(environment);
-  const transition = async (
-    id: string,
-    next: (typeof STATES)[keyof typeof STATES],
-    from: (typeof STATES)[keyof typeof STATES] = STATES.ARMED,
-    ref?: DesktopRequestBinding,
-  ) => {
-    if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.INVALID);
-    await ensurePrivatePaymentPaths(paths);
-    const lock = await acquireProcessLock(paths.lock);
-    try {
-      if (next !== STATES.ARMED) {
-        const current = await readPrivateFile(paths.state, MAX_BYTES);
-        if (next === STATES.RETIRED && current === next + id) return true;
-        if (
-          current !== from + id &&
-          !(from === STATES.USED && current?.startsWith(from + id + '\n'))
-        )
-          return false;
-      }
-      await lock.verify();
-      await writePrivateFile(
-        paths.state,
-        next + id + (ref ? '\n' + JSON.stringify(binding(ref)) : ''),
-        MAX_BYTES,
-      );
-      return true;
-    } finally {
-      await lock.release();
-    }
-  };
+  const io = openingIo(paths);
   return {
-    async whileArmed<T>(id: string, operation: () => Promise<T>) {
-      if (!isOpeningIntent(id)) return sessionFail(SESSION_CODES.UNVERIFIED);
-      const lock = await acquireProcessLock(paths.lock);
-      try {
-        if (
-          (await readPrivateFile(paths.state, MAX_BYTES)) !==
-          STATES.ARMED + id
-        )
-          return sessionFail(SESSION_CODES.UNVERIFIED);
-        return await operation();
-      } finally {
-        await lock.release();
-      }
-    },
-    async armed(id: string) {
-      return (
-        isOpeningIntent(id) &&
-        (await readPrivateFile(paths.state, MAX_BYTES)) === STATES.ARMED + id
-      );
-    },
-    declined: (id: string) => transition(id, STATES.RETIRED, STATES.USED),
-    arm: (id: string) => transition(id, STATES.ARMED),
-    retire: (id: string) => transition(id, STATES.RETIRED),
-    async reference(id: string) {
-      if (!isOpeningIntent(id)) return undefined;
-      const current = await readPrivateFile(paths.state, MAX_BYTES);
-      const prefix = STATES.USED + id + '\n';
-      return current?.startsWith(prefix)
-        ? binding(JSON.parse(current.slice(prefix.length)))
-        : undefined;
-    },
-    async consume(id: string, ref?: DesktopRequestBinding) {
-      if (!(await transition(id, STATES.USED, STATES.ARMED, ref)))
-        return sessionFail(SESSION_CODES.UNVERIFIED);
-    },
+    whileArmed: <T>(id: string, operation: () => Promise<T>) =>
+      whileArmedOp(io, paths, id, operation),
+    armed: (id: string) => stateIs(io, id, OPENING_STATES.ARMED),
+    begin: (id: string) => beginOp(io, paths, id),
+    arm: (id: string, grantRecord?: OpeningGrant) =>
+      armOp(io, paths, id, grantRecord),
+    declined: (id: string) =>
+      transition(io, paths, id, OPENING_STATES.RETIRED, [
+        OPENING_STATES.USED,
+        OPENING_STATES.OPENING,
+      ]),
+    retire: (id: string) =>
+      transition(io, paths, id, OPENING_STATES.RETIRED, [
+        OPENING_STATES.ARMED,
+        OPENING_STATES.OPENING,
+      ]),
+    reference: (id: string) => referenceOp(io, id),
+    inspect: () => inspectOp(io),
+    view: (id: string) => viewOp(io, id),
+    consume: (id: string, ref?: DesktopRequestBinding) =>
+      consumeOp(io, paths, id, ref),
   };
 }

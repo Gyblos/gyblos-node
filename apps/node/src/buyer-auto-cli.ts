@@ -5,6 +5,7 @@ import {
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
 import { BUYER_COMMANDS, BUYER_SELECTION } from '@gyblos/buyer/constants';
+import { armBuyerOpeningGrant } from '@gyblos/buyer/opening-grant';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
@@ -47,15 +48,28 @@ function existingChannelUpdate(args: string[]) {
     );
   return setBuyerExistingChannelOnly(process.env, args[0] === 'on');
 }
+function authorizeUpdate(args: string[]) {
+  if (args.length !== 1)
+    throw new AutoSettingsError('Usage: gyblos buyer authorize <grant JSON>');
+  let value: unknown;
+  try {
+    value = JSON.parse(args[0]!);
+  } catch {
+    throw new AutoSettingsError('Usage: gyblos buyer authorize <grant JSON>');
+  }
+  return armBuyerOpeningGrant(process.env, value);
+}
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
   | typeof BUYER_COMMANDS.BUDGET
-  | typeof BUYER_COMMANDS.EXISTING_CHANNEL;
+  | typeof BUYER_COMMANDS.EXISTING_CHANNEL
+  | typeof BUYER_COMMANDS.AUTHORIZE;
 const FAILURES: Record<SettingsCommand, string> = {
   [BUYER_COMMANDS.AUTO]: 'Could not configure Auto.',
   [BUYER_COMMANDS.BUDGET]: 'Could not configure the renewal budget.',
   [BUYER_COMMANDS.EXISTING_CHANNEL]:
     'Could not configure existing-channel-only mode.',
+  [BUYER_COMMANDS.AUTHORIZE]: 'Could not authorize a replacement.',
 };
 async function configure(args: string[], mode: SettingsCommand) {
   if (mode === BUYER_COMMANDS.BUDGET) {
@@ -66,6 +80,11 @@ async function configure(args: string[], mode: SettingsCommand) {
   if (mode === BUYER_COMMANDS.EXISTING_CHANNEL) {
     await existingChannelUpdate(args);
     console.log('Existing-channel-only mode saved.');
+    return;
+  }
+  if (mode === BUYER_COMMANDS.AUTHORIZE) {
+    const intent = await authorizeUpdate(args);
+    console.log(intent);
     return;
   }
   const update = autoUpdate(args);

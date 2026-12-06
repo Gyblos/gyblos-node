@@ -27,13 +27,14 @@ import {
   prepareOpening,
   UnsentChannelRequestError,
   UnsentLongRequestError,
+  UnsentSellerChoiceError,
   verifyOpeningQuote,
   type PreparedChannel,
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
 import {
-  checkFundedChannel,
+  checkPinnedChannel,
   checkPreviousOpening,
   disconnectChannel,
   disposeAbsent,
@@ -49,6 +50,7 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
+import type { OpeningGrantView } from './desktop-opening';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
@@ -81,6 +83,9 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
   switchingAllowed?(requestId: string): Promise<boolean>;
+  openingGrant?(): Promise<OpeningGrantView | undefined>;
+  beginOpening?(requestId: string): Promise<boolean>;
+  resolveFundedChannel?(): Promise<string | undefined>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
@@ -118,7 +123,7 @@ async function openCurrent<Remote extends BatchDestination>(
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
-  checkFundedChannel(options.policy.fundedChannelId, stored, quote);
+  await checkPinnedChannel(options, stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
     return replaceReturned(state, quote, stored, signal, start, extended, () =>
@@ -273,6 +278,14 @@ async function renewable<Remote extends BatchDestination>(
       ? 0n
       : BigInt(opened.terms.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   await checkWalletBalance(backend, plan.terms, signal, refundable);
+  if (
+    state.options.policy.fundedChannelId &&
+    !(await state.options.beginOpening?.(quote.offer.requestId))
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.STATUS_UNKNOWN,
+      quote.offer.nodeId,
+    );
   await start(() =>
     backend.renew!(
       plan.channelId,

@@ -16,7 +16,6 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   RefusedChannelPreparation,
@@ -27,9 +26,12 @@ import {
 } from './buyer-channel-prepare';
 import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
+import { buyerQuestionDigest } from './buyer-question-digest';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import { checkWalletBalance } from './buyer-wallet-check';
+import { OPENING_STATES } from './constants';
+import { grantMatchesRequest, type OpeningGrant } from './desktop-opening';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
@@ -75,6 +77,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))
     return sessionFail(SESSION_CODES.UNVERIFIED);
+  await verifyOpeningGrant(options, quote, input);
   await checkInterruptedQuestion(
     options.inspect,
     input,
@@ -82,6 +85,30 @@ export async function verifyQuestion<Remote extends BatchDestination>(
     signal,
   );
   return requiresAgentLimits(checked.input);
+}
+export async function verifyOpeningGrant<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  quote: SignedOfferV2,
+  input: FreeExecutionBuildInput,
+) {
+  const view = await options.openingGrant?.();
+  if (!view?.grant) return;
+  if (
+    !grantMatchesRequest(view.grant, {
+      previousChannelId: options.policy.fundedChannelId,
+      sellerNodeId: quote.offer.nodeId,
+      owner: quote.offer.owner,
+      maxAtomic: quote.offer.maxAtomic,
+      questionDigest: buyerQuestionDigest(
+        input.messages,
+        options.credentialId?.(quote.offer.requestId),
+      ),
+    })
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
 }
 export async function checkInterruptedQuestion(
   inspect: State<BatchDestination>['options']['inspect'],
@@ -135,12 +162,8 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (!known && snapshot.channelId)
     await options.checkReusableChannel?.(quote, signal);
   const retired = known || retiredChannel(options, opened);
-  if (options.policy.fundedChannelId)
-    throw new UnsentSellerChoiceError(
-      SESSION_CODES.REPLACEMENT_REQUIRED,
-      quote.offer.nodeId,
-    );
-  const proposed = newSessionTerms(quote, options.policy, options.now());
+  const policy = await replacementPolicy(options, quote);
+  const proposed = newSessionTerms(quote, policy, options.now());
   const stored = await options.inspect();
   if (options.policy.renewalBudgetAtomic !== undefined)
     checkRenewalTerms(
@@ -160,7 +183,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = replacementTerms(
-    options.policy,
+    policy,
     options.now,
     quote,
     stored.priorSpentAtomic,
@@ -320,6 +343,50 @@ async function checkWallet<Remote extends BatchDestination>(
     throw new UnsentChannelLimitError(next.sellerNodeId);
 }
 
+export async function pinnedOpeningGrant<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  quote: SignedOfferV2,
+): Promise<OpeningGrant | undefined> {
+  if (!options.policy.fundedChannelId) return undefined;
+  const view = await options.openingGrant?.();
+  if (
+    !view ||
+    view.state !== OPENING_STATES.ARMED ||
+    !view.grant ||
+    !grantMatchesRequest(view.grant, {
+      previousChannelId: options.policy.fundedChannelId,
+      sellerNodeId: quote.offer.nodeId,
+      owner: quote.offer.owner,
+      maxAtomic: quote.offer.maxAtomic,
+    })
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
+  return view.grant;
+}
+export function cappedPolicy(
+  policy: NonNullable<State<BatchDestination>['options']['policy']>,
+  grant: OpeningGrant,
+) {
+  const depositAtomic =
+    BigInt(grant.depositAtomic) < BigInt(policy.depositAtomic)
+      ? grant.depositAtomic
+      : policy.depositAtomic;
+  return {
+    ...policy,
+    depositAtomic,
+    lifetimeMs: Math.min(policy.lifetimeMs, grant.lifetimeMs),
+  };
+}
+async function replacementPolicy<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  quote: SignedOfferV2,
+) {
+  const grant = await pinnedOpeningGrant(options, quote);
+  return grant ? cappedPolicy(options.policy, grant) : options.policy;
+}
 export async function replaceReturned<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2,
@@ -330,8 +397,10 @@ export async function replaceReturned<Remote extends BatchDestination>(
   retry: () => Promise<Current<Remote>>,
 ): Promise<Current<Remote>> {
   const options = state.options;
+  const grant = await pinnedOpeningGrant(options, quote);
+  const policy = grant ? cappedPolicy(options.policy, grant) : options.policy;
   const replacement = replacementTerms(
-    options.policy,
+    policy,
     options.now,
     quote,
     stored.priorSpentAtomic,
@@ -348,11 +417,16 @@ export async function replaceReturned<Remote extends BatchDestination>(
     );
   const renew = backend.renew?.bind(backend);
   if (!renew) return sessionFail(SESSION_CODES.CLOSED);
+  if (grant && !(await options.beginOpening?.(quote.offer.requestId)))
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.STATUS_UNKNOWN,
+      quote.offer.nodeId,
+    );
   await start(() =>
     renew(
       stored.snapshot.channelId,
       replacement,
-      spendingAuthority(options.policy),
+      spendingAuthority(policy),
       switching,
     ),
   );
