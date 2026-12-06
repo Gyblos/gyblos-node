@@ -151,8 +151,8 @@ export function SkipBackupConfirmation({
           Gyblos included.
         </Notice>
         <p className="wallet-onboarding-modal-copy">
-          Adding funds and paid sellers stay locked until the backup is
-          verified. You can back up later from Usage &amp; payments.
+          You can still add funds and use paid sellers. A reminder stays in
+          Usage &amp; payments until the backup is verified.
         </p>
         <FormActions>
           <Button className="wallet-onboarding-destructive" onClick={skip}>
@@ -171,38 +171,13 @@ export function BackupReminder({ onBackup }: { onBackup(): void }) {
   return (
     <div className="wallet-onboarding-reminder">
       <Notice tone={TONE.WARNING}>
-        This wallet has no verified backup. Adding funds and paid sellers stay
-        locked until you back it up.
+        This wallet has no verified backup. If this computer is lost, the wallet
+        and any funds in it are gone.
       </Notice>
       <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onBackup}>
         Back up now
       </Button>
     </div>
-  );
-}
-
-export function BackupRequired({
-  close,
-  onBackup,
-}: {
-  close(): void;
-  onBackup(): void;
-}) {
-  return (
-    <Modal title="Back up your wallet first" size="sm" close={close}>
-      <div className="wallet-onboarding-form">
-        <p className="wallet-onboarding-modal-copy">
-          Paid sellers and adding funds need a verified wallet backup. It is the
-          only way to recover your funds if this computer is lost.
-        </p>
-        <FormActions>
-          <Button onClick={close}>Not now</Button>
-          <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={onBackup}>
-            Back up now
-          </Button>
-        </FormActions>
-      </div>
-    </Modal>
   );
 }
 

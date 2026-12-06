@@ -86,11 +86,7 @@ import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
-import {
-  BackupReminder,
-  BackupRequired,
-  WalletOnboarding,
-} from './ui/WalletOnboarding';
+import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
@@ -216,12 +212,6 @@ export function DesktopApp() {
     setOnboarding(false);
   }, []);
   const pendingBackup = backupPending(wallet, marker);
-  const addFunds = () =>
-    setModal(pendingBackup ? UI_DIALOG.BACKUP_REQUIRED : UI_DIALOG.ADD_FUNDS);
-  const requireBackup = () => {
-    if (pendingBackup) setModal(UI_DIALOG.BACKUP_REQUIRED);
-    return pendingBackup;
-  };
   const verifiedWallet = backupVerified(wallet);
   useEffect(() => {
     if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
@@ -303,7 +293,6 @@ export function DesktopApp() {
       name === MODEL_IDS.QWEN3_0_6B &&
       policy.paidAuto &&
       policy.maxAtomic !== '0';
-    if (paid && requireBackup()) return;
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
         name === MODEL_IDS.QWEN3_0_6B
@@ -374,7 +363,6 @@ export function DesktopApp() {
   function choose(next: Model) {
     autoAttempt.current++;
     if (next.id === model.id && (!next.offerId || next.free)) return;
-    if (!next.free && requireBackup()) return;
     if (!next.free) {
       setPaidModel(next);
       return;
@@ -542,7 +530,7 @@ export function DesktopApp() {
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
-              onAddFunds={addFunds}
+              onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
             />
           )}
           {view === UI_VIEW.SETTINGS && (
@@ -587,17 +575,6 @@ export function DesktopApp() {
           <AddFundsDialog
             payer={x402.state.policy?.payer}
             close={() => setModal(null)}
-          />
-        )}
-      </MotionPresence>
-      <MotionPresence>
-        {modal === UI_DIALOG.BACKUP_REQUIRED && (
-          <BackupRequired
-            close={() => setModal(null)}
-            onBackup={() => {
-              setModal(null);
-              setOnboarding(true);
-            }}
           />
         )}
       </MotionPresence>
@@ -653,7 +630,7 @@ export function DesktopApp() {
             addFunds={() => {
               setPaidModel(null);
               navigate(UI_VIEW.PAYMENTS);
-              addFunds();
+              setModal(UI_DIALOG.ADD_FUNDS);
             }}
             close={() => setPaidModel(null)}
             confirm={(policyId, consent) => {

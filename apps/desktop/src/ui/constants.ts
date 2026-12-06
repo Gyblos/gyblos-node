@@ -121,7 +121,6 @@ export const UI_VIEW = {
 } as const;
 export const UI_DIALOG = {
   BACKUP: 'backup',
-  BACKUP_REQUIRED: 'backup-required',
   DESIGN_SYSTEM: 'design-system',
   BUDGET: 'budget',
   ADD_FUNDS: 'add-funds',
