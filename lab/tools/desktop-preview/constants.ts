@@ -67,6 +67,11 @@ export const PREVIEW_CHANNELS = {
   DEPOSIT: 'deposit',
 } as const;
 
+export const PREVIEW_CHANNEL_DIALOG = {
+  QUERY: 'channel-dialog',
+  OPEN: 'open',
+} as const;
+
 export const PREVIEW_WALLET_STATE = {
   QUERY: 'wallet-state',
   LOCKED: 'locked',
@@ -83,14 +88,28 @@ export const PREVIEW_SHORT_WALLET = {
 } as const;
 
 export interface PreviewShortWallet {
-  requiredAtomic: string;
   balanceAtomic: string;
   network: string;
   address: string;
+  seller: string;
 }
 declare global {
   interface Window {
     previewShortWallet?: PreviewShortWallet;
+  }
+}
+
+export interface PreviewSettings {
+  freeFallback: boolean;
+  showTestnet: boolean;
+  sellerMode: string;
+  promoCode: string;
+  automaticChannels: boolean;
+  channelDepositAtomic: string;
+}
+declare global {
+  interface Window {
+    previewSettings?: PreviewSettings;
   }
 }
 

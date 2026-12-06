@@ -1,9 +1,14 @@
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
+import type { X402Result } from '@gyblos/desktop/x402-model';
+import { usdcToAtomic } from '@gyblos/node/node-config-price';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   PREVIEW,
+  PREVIEW_CHANNELS,
   PREVIEW_FAILURE,
   PREVIEW_FUNDING,
   PREVIEW_QUERY,
@@ -13,8 +18,44 @@ import {
 
 declare global {
   interface Window {
-    previewFunds?: { atomic: number; open: boolean };
+    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean };
   }
+}
+
+export function previewChannelDepositAtomic(query: URLSearchParams) {
+  const deposit = query.get(PREVIEW_CHANNELS.DEPOSIT);
+  if (!deposit) return BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  try {
+    return String(usdcToAtomic(deposit));
+  } catch {
+    return BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  }
+}
+
+export function previewShortWalletSendGate(
+  query: URLSearchParams,
+  request: Record<string, unknown>,
+): Pick<X402Result, 'error' | 'failureReason'> | null {
+  if (typeof request.offerId !== 'string') return null;
+  if (window.previewFunds?.channelOpen === true) return null;
+  const required = BigInt(
+    window.previewSettings?.channelDepositAtomic ??
+      previewChannelDepositAtomic(query),
+  );
+  if (BigInt(window.previewFunds?.atomic ?? 0) < required)
+    return {
+      error: 'Not enough USDC to open a channel.',
+      failureReason: PAID_EXECUTION_CODES.PEER,
+    };
+  const automatic =
+    window.previewSettings?.automaticChannels ??
+    query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF;
+  if (!automatic)
+    return {
+      error: 'A payment channel is needed before this request can be sent.',
+      failureReason: SESSION_CODES.REPLACEMENT_REQUIRED,
+    };
+  return null;
 }
 
 export function previewFundingAtomic(mode: string | null) {
@@ -37,6 +78,7 @@ export function previewMainnet() {
 export function previewShortWalletFixture(
   query: URLSearchParams,
   payer: string,
+  seller: string,
 ) {
   if (query.get('review') !== PREVIEW_FAILURE.SHORT_WALLET) return;
   const refresh = query.get(PREVIEW_REFRESH.QUERY);
@@ -47,12 +89,13 @@ export function previewShortWalletFixture(
           ? PREVIEW_FUNDING.READY_ATOMIC
           : PREVIEW_SHORT_WALLET.BALANCE_ATOMIC,
       open: false,
+      channelOpen: false,
     },
     previewShortWallet: {
-      requiredAtomic: BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
       balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
       network: previewMainnet() ? 'mainnet' : 'devnet',
       address: payer,
+      seller,
     },
   });
 }

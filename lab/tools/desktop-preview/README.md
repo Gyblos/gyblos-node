@@ -108,21 +108,27 @@ draft. Use `review=declined-turn` to edit a refused question while keeping a
 newer draft in its conversation.
 
 Open `?screen=chat&review=short-wallet&network=mainnet` for a paid turn refused
-because the wallet holds 0.20 of the 1.00 USDC channel deposit. The failed turn
-shows the inline shortfall message with a Copy wallet address button (the
-address is only copied, never shown), Refresh balance and, once the balance
-suffices, Send again; the draft stays in the composer and the app never
+because the wallet holds 0.20 of the 1.00 USDC channel deposit. Only paid sends
+that would open a new channel are refused; a free-model send answers normally.
+The failed turn shows the inline shortfall message with a Copy wallet address
+button (the address is only copied, never shown), Refresh balance and, once the
+balance suffices, Send again; the draft stays in the composer and the app never
 navigates to Usage & payments. Add `refresh=checking` for the spinner while the
 balance is being re-read, or `refresh=enough` for the refreshed-enough state (2
 USDC, Send again). Add `channels=off` for the automatic-channels switch off
-state, where the turn reports "Automatic channels are off" with actions to open
-a channel or go to Settings. Add `wallet-state=locked` for a locked paying
-wallet: the turn gives unlock advice with an "Unlock wallet" action instead of
-the copy button, and never asks for a backup. The Settings screen has the
-matching "Open payment channels automatically" switch and an editable "Deposit
-per channel" (1 USDC by default, 0.01 to 1 USDC) in its own Payment channels
-section; use `deposit=0.25` for an edited value or `deposit=2` for the
-out-of-range error. With `channels=off` the deposit stays visible but disabled.
+state, where a paid send stops for consent: the turn reports "Automatic channels
+are off" and its "Open a channel" action opens an in-chat confirm dialog ("Open
+a channel with <seller> for <deposit> USDC?") whose confirm opens the channel
+and sends the kept draft; add `channel-dialog=open` to render the dialog already
+open. Add `wallet-state=locked` for a locked paying wallet: the turn gives
+unlock advice with an "Unlock wallet" action instead of the copy button, and
+never asks for a backup. The Settings screen has the matching "Open payment
+channels automatically" switch and an editable "Deposit per channel" (1 USDC by
+default, 0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25`
+for an edited value or `deposit=2` for the out-of-range error. A valid deposit
+edit is kept in the preview state and read by the chat shortfall message and the
+send gate, so the same value drives the Settings field, the dialog and the turn.
+With `channels=off` the deposit stays visible but disabled.
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

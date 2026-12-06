@@ -30,7 +30,6 @@ import {
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
 import {
@@ -41,10 +40,14 @@ import {
 } from './chat-seed';
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
-import { previewFunding, previewShortWalletFixture } from './funding';
+import {
+  previewFunding,
+  previewShortWalletFixture,
+  previewShortWalletSendGate,
+} from './funding';
 import { requestObject as read, type AgentExamples } from './input';
 import { previewNetwork, previewRecovery } from './recovery';
-import { previewDesktopCatalog } from './seller-listings';
+import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
 
 export function createPreviewHost(
@@ -168,7 +171,7 @@ export function createPreviewHost(
     },
   };
   const desktopWallet = previewWallet(query, payer);
-  previewShortWalletFixture(query, payer);
+  previewShortWalletFixture(query, payer, previewSellerLabel(model, now));
   const shortWallet = query.get('review') === PREVIEW_FAILURE.SHORT_WALLET;
   const requestedNode = query.get('node-state');
   let nodeState =
@@ -260,17 +263,10 @@ export function createPreviewHost(
         await navigator.clipboard.writeText(DEVNET_USDC);
       if (failedTurn && request.action === X402_ACTION.SEND)
         return { ...buyerState(), ...sharedReviewFailure };
-      if (
-        shortWallet &&
-        request.action === X402_ACTION.SEND &&
-        BigInt(window.previewFunds?.atomic ?? 0) <
-          BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic)
-      )
-        return {
-          ...buyerState(),
-          error: 'Not enough USDC to open a channel.',
-          failureReason: PAID_EXECUTION_CODES.PEER,
-        };
+      if (shortWallet && request.action === X402_ACTION.SEND) {
+        const gate = previewShortWalletSendGate(query, request);
+        if (gate) return { ...buyerState(), ...gate };
+      }
       if (request.action === X402_ACTION.SEND) {
         await new Promise((resolve) =>
           window.setTimeout(resolve, PREVIEW.replyDelayMs),

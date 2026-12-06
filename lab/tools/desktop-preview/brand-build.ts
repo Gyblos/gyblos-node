@@ -146,7 +146,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     return replaceEach(source, [
       [
         '      <IconButton\n        label="Response details"',
-        '      {message.text && (\n      <IconButton\n        label="Response details"',
+        '      {(!window.previewShortWallet || !message.failureReason) && (\n      <IconButton\n        label="Response details"',
       ],
       [
         '        <Info size={14} />\n      </IconButton>\n    </div>',

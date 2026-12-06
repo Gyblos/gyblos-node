@@ -86,7 +86,11 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
             value={value}
             onChange={(next) => {
               setValue(next);
-              setError(channelDepositError(next));
+              const nextError = channelDepositError(next);
+              setError(nextError);
+              const atomic = channelDepositAtomic(next);
+              if (!nextError && atomic !== null)
+                setPreviewSetting('channelDepositAtomic', String(atomic));
             }}
             parse={channelDepositAtomic}
             format={atomicToUsdc}

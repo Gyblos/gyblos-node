@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
+import { X402_ACTION } from '@gyblos/desktop/x402-model';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buildPreview } from './build';
 import {
@@ -43,6 +46,45 @@ function page(
     width,
   );
 }
+
+let probeSerial = 0;
+async function probe(params: Record<string, string>, invoke: string) {
+  const id = String(++probeSerial);
+  const source = await readFile(
+    new URL('./check-short-wallet.ts', import.meta.url),
+    'utf8',
+  );
+  await writeFile(
+    join(dist, 'probe-sw-' + id + '.mjs'),
+    stripTypeScriptTypes(source) +
+      '\n' +
+      invoke +
+      '.catch((error) => { document.documentElement.dataset.layoutPassed = error.message; });',
+  );
+  const html = await readFile(join(dist, 'index.html'), 'utf8');
+  await writeFile(
+    join(dist, 'probe-sw-' + id + '.html'),
+    html.replace(
+      '<script type="module"',
+      '<script type="module" src="./probe-sw-' +
+        id +
+        '.mjs"></script><script type="module"',
+    ),
+  );
+  const url = pathToFileURL(join(dist, 'probe-sw-' + id + '.html'));
+  url.search = new URLSearchParams(params).toString();
+  const stdout = await render(
+    join(root, 'browser-probe-' + id),
+    url,
+    DESKTOP.MIN_WIDTH,
+    true,
+  );
+  return {
+    passed: /data-probe-passed="([^"]+)"/.exec(stdout)?.[1],
+    error: /data-layout-passed="([^"]+)"/.exec(stdout)?.[1],
+  };
+}
+const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
 
 const SHORT = {
   review: PREVIEW_FAILURE.SHORT_WALLET,
@@ -171,4 +213,95 @@ void test('the design-system screen shows the short-wallet turn component', asyn
   );
   assert.match(html, /Copy wallet address/);
   assert.match(html, /Refresh balance/);
+});
+
+void test('the configured deposit drives the shortfall message', async () => {
+  const html = await page({ ...SHORT, [PREVIEW_CHANNELS.DEPOSIT]: '0.50' });
+  const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
+  assert.ok(turn);
+  assert.match(
+    turn,
+    /Not enough USDC to open a channel: need 0\.50, you have 0\.20 \(mainnet\)\./,
+  );
+  assert.doesNotMatch(turn, /need 1\.00/);
+});
+
+void test('a free-model send answers normally despite the short wallet', async () => {
+  const result = await probe(
+    { screen: 'chat', 'connection-state': 'ready', ...SHORT },
+    `checkShortWallet('free-send', 'Chat', ${SEND_ARGS})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a paid send within the configured deposit is not refused for funds', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      'connection-state': 'ready',
+      ...SHORT,
+      [PREVIEW_CHANNELS.DEPOSIT]: '0.10',
+    },
+    `checkShortWallet('paid-deposit', 'Chat', ${SEND_ARGS})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a valid deposit edit in Settings is kept in preview state and read by chat', async () => {
+  const result = await probe(
+    { screen: 'settings', 'connection-state': 'ready', ...SHORT },
+    `checkShortWallet('settings-persist', 'Chat', ${SEND_ARGS})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('with channels off and enough funds, a paid send stops for channel consent', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      'connection-state': 'ready',
+      ...SHORT,
+      [PREVIEW_REFRESH.QUERY]: PREVIEW_REFRESH.ENOUGH,
+      [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+    },
+    `checkShortWallet('channels-off-paid', 'Chat', ${SEND_ARGS})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the channels-off turn opens an in-chat confirm dialog and confirm sends the kept draft', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      'connection-state': 'ready',
+      ...SHORT,
+      [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+    },
+    `checkShortWallet('dialog-confirm', 'Chat', ${SEND_ARGS})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the channels-off confirm dialog can be pinned open and names the seller and deposit', async () => {
+  const html = await page({
+    ...SHORT,
+    [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+    'channel-dialog': 'open',
+  });
+  assert.match(html, /Open a channel with 4b91…1f32 for 1 USDC\?/);
+  assert.match(html, />Open channel</);
+  assert.match(html, />Cancel</);
+  assert.match(html, /Automatic channels are off/);
+});
+
+void test('a refused turn outside the short-wallet review keeps its Response details action', async () => {
+  const html = await page({ review: PREVIEW_FAILURE.DECLINED });
+  const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
+  assert.ok(turn);
+  assert.match(turn, /aria-label="Response details"/);
 });
