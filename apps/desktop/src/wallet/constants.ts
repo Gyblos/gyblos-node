@@ -147,7 +147,6 @@ export const WALLET_DIAGNOSTICS = {
   operation: 'create',
 } as const;
 export const WALLET_DIAGNOSTIC_PHASES = {
-  STORE: 'store',
   PROTECT: 'protect',
   PUBLISH: 'publish',
   VERIFY: 'verify',

@@ -72,7 +72,8 @@ async function initialize(
   const directory = join(root, WALLET.DIRECTORY);
   let existing = false;
   let created = false;
-  let phase: WalletDiagnosticPhase = WALLET_DIAGNOSTIC_PHASES.STORE;
+  let creating = false;
+  let phase: WalletDiagnosticPhase = WALLET_DIAGNOSTIC_PHASES.PROTECT;
   try {
     await ensureWalletRoot(root);
     try {
@@ -84,7 +85,7 @@ async function initialize(
     if (!(await protection.available()))
       return walletSummary(WALLET_STATUS.UNAVAILABLE);
     if (existing) return await load(directory, protection);
-    phase = WALLET_DIAGNOSTIC_PHASES.PROTECT;
+    creating = true;
     const secret = createWalletSecret();
     const address = walletAddress(secret);
     const ciphertext = await protection.encrypt(secret);
@@ -101,6 +102,7 @@ async function initialize(
       await mkdir(directory, { mode: WALLET.PRIVATE_DIRECTORY });
     } catch (error) {
       if (!alreadyExists(error)) throw error;
+      creating = false;
       existing = true;
       return await load(directory, protection);
     }
@@ -114,7 +116,7 @@ async function initialize(
       throw new Error('Wallet identity mismatch.');
     return persisted;
   } catch {
-    report?.(phase, WALLET_DIAGNOSTIC_CODES.CREATE_FAILED);
+    if (creating) report?.(phase, WALLET_DIAGNOSTIC_CODES.CREATE_FAILED);
     const discarded = created
       ? await discardUnpublishedWallet(directory).then(
           () => true,
