@@ -159,13 +159,20 @@ void test(
               GYBLOS_GUIDED: '0',
               GYBLOS_MODIFY_PATH: '0',
               GYBLOS_FAKE_LOG: log,
-              PSModulePath: join(
-                process.env.SystemRoot ?? 'C:\\Windows',
-                'System32',
-                'WindowsPowerShell',
-                'v1.0',
-                'Modules',
-              ),
+              PSModulePath: [
+                join(
+                  process.env.SystemRoot ?? 'C:\\Windows',
+                  'System32',
+                  'WindowsPowerShell',
+                  'v1.0',
+                  'Modules',
+                ),
+                join(
+                  process.env.ProgramFiles ?? 'C:\\Program Files',
+                  'WindowsPowerShell',
+                  'Modules',
+                ),
+              ].join(';'),
             },
           },
         ).then(
