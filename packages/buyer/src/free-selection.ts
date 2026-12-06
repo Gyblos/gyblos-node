@@ -39,7 +39,7 @@ import {
 import { routedRequest, type RoutedModel } from './model-routes';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import { rememberedWork, type SnapshotCache } from './selection-cache';
+import { rememberedFor, type SnapshotCache } from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -59,7 +59,7 @@ export function freeBuyerDependencies(
   const admission = freeAdmission(options.parallel ?? 1);
   const sticky = stickySellers(BUYER_SELECTION.stickyConversations);
   const now = options.now ?? Date.now;
-  const remembered = rememberedWork(options);
+  const remembered = { ...rememberedFor(prepared.stats), ...options };
   const policy = prepared.config;
   requireReasoningOff(policy);
   const sellers = new Map(
@@ -297,7 +297,7 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, options, now),
-      ...(options.snapshots ? { snapshots: options.snapshots } : {}),
+      snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,

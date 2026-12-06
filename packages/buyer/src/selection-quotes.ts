@@ -5,12 +5,13 @@ import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
+  BUYER_SELECTION,
   BUYER_SELECTION_CODES,
   ERROR_DIAGNOSTICS,
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
-import { raceControlOffers } from './offer-race';
+import { QuoteTimeout, raceControlOffers } from './offer-race';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -19,7 +20,8 @@ import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
 } from './selection-config';
-import { connectBefore, recordQuote } from './selection-snapshots';
+import { aborted, openCandidate, startDials } from './selection-dials';
+import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
   reportSellerFailure,
@@ -37,11 +39,22 @@ export interface RaceState {
   stale: Set<string>;
   // The remembered signed catalog of each seller whose snapshot came from memory.
   recalled: Map<string, SignedPublicV2>;
+  dials: Map<string, Promise<BuyerControlClient>>;
 }
 const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
 ]);
+function expiredRefusal(error: unknown) {
+  return error instanceof SellerRefusal && error.code === CONTROL_CODES.EXPIRED;
+}
+function catalogChanged(error: unknown, remembered: boolean) {
+  return (
+    staleSellerCatalog(error) ||
+    (remembered &&
+      (CATALOG_CHANGED.has(sellerFailureCode(error)) || expiredRefusal(error)))
+  );
+}
 
 // A seller without tools answered as designed: it is not cooled down for the requests it serves. Any
 // other refused quote cools it down; returns when it is tried again.
@@ -129,6 +142,7 @@ export async function raceCandidates(
 ) {
   const queries: Promise<unknown>[] = [];
   try {
+    startDials(candidates, race, config, dependencies, signal);
     return await raceAll(
       candidates,
       race,
@@ -151,6 +165,11 @@ function raceAll(
   queries: Promise<unknown>[],
   signal?: AbortSignal,
 ) {
+  // The operator's selection.json wins over the caller's default.
+  const windowMs =
+    config.quoteWindowMs ?? dependencies.windowMs ?? BUYER_SELECTION.windowMs;
+  const outerMs =
+    (dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs) + windowMs;
   return raceControlOffers(
     candidates,
     (candidate, querySignal) => {
@@ -161,6 +180,7 @@ function raceAll(
         dependencies,
         now,
         querySignal,
+        windowMs,
         signal,
       );
       queries.push(query);
@@ -168,8 +188,7 @@ function raceAll(
     },
     {
       signal,
-      // The operator's selection.json wins over the caller's default.
-      windowMs: config.quoteWindowMs ?? dependencies.windowMs,
+      windowMs: outerMs,
       ...(config.previousSeller ? { preferred: config.previousSeller } : {}),
       // A seller silent for the whole window is cooled down like one that refused.
       onExpired: (pending) => {
@@ -199,30 +218,36 @@ function raceAll(
 // earlier request, a new one that starts from that verified catalog.
 async function candidateClient(
   candidate: SellerCandidate,
-  { clients, recalled, settling }: RaceState,
+  race: RaceState,
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
   querySignal: AbortSignal,
   signal?: AbortSignal,
 ) {
-  const open = clients.get(candidate.nodeId);
-  if (open) return { client: open, remembered: false };
-  const seller = config.sellers.find(
-    (item) =>
-      item.nodeId === candidate.nodeId && item.owner === candidate.owner,
-  );
-  const catalog = recalled.get(candidate.nodeId);
-  if (!seller || !catalog)
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  querySignal.throwIfAborted();
-  const client = await connectBefore(
-    dependencies.connect(seller),
-    querySignal,
-    settling,
-    signal,
-    (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
-  );
-  clients.set(candidate.nodeId, client);
+  const open = race.clients.get(candidate.nodeId);
+  if (open)
+    return { client: open, remembered: race.recalled.has(candidate.nodeId) };
+  const catalog = race.recalled.get(candidate.nodeId);
+  if (!catalog) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  const dial =
+    race.dials.get(candidate.nodeId) ??
+    openCandidate(candidate, race, config, dependencies, querySignal, signal);
+  race.dials.set(candidate.nodeId, dial);
+  let client: BuyerControlClient;
+  try {
+    client = await Promise.race([dial, aborted(querySignal)]);
+  } catch (error) {
+    if (!querySignal.aborted) throw error;
+    race.dials.delete(candidate.nodeId);
+    const closing = dial.then(
+      (late) => late.close().catch(() => undefined),
+      () => undefined,
+    );
+    race.settling.push(closing);
+    dependencies.snapshots?.retire(candidate.nodeId, closing);
+    throw error;
+  }
+  race.clients.set(candidate.nodeId, client);
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
@@ -233,13 +258,15 @@ async function requestCandidate(
   dependencies: VerifiedSelectionDependencies,
   now: () => number,
   querySignal: AbortSignal,
+  windowMs: number,
   // The caller's own signal: a cancelled request still waits for every connection it opened.
   signal?: AbortSignal,
 ) {
-  const { clients, stale } = race;
+  const { stale } = race;
   const start = now();
   const request = config.request;
   let remembered = false;
+  let quoteSignal: AbortSignal | undefined;
   try {
     const opened = await candidateClient(
       candidate,
@@ -250,6 +277,7 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
+    quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
     const quote = await requestSized(
       opened.client,
       {
@@ -263,9 +291,9 @@ async function requestCandidate(
         asset: request.asset,
         ...(request.tools ? { tools: true as const } : {}),
       },
-      { config, nodeId: candidate.nodeId, signal: querySignal },
+      { config, nodeId: candidate.nodeId, signal: quoteSignal },
     );
-    if (querySignal.aborted)
+    if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
     recordQuote(
       dependencies.stats,
@@ -277,11 +305,7 @@ async function requestCandidate(
     );
     return quote;
   } catch (error) {
-    if (
-      !querySignal.aborted &&
-      (staleSellerCatalog(error) ||
-        (remembered && CATALOG_CHANGED.has(sellerFailureCode(error))))
-    ) {
+    if (!querySignal.aborted && catalogChanged(error, remembered)) {
       // A quote for a remembered catalog that the seller refused because it replaced the catalog or no
       // longer lists the model says the memory is out of date, not that the seller failed: it is asked
       // again with a fresh snapshot. Any other refusal counts as usual.
@@ -290,24 +314,62 @@ async function requestCandidate(
       throw error;
     }
     releaseInBackground(race, candidate.nodeId, config, dependencies, signal);
-    if (!querySignal.aborted) {
-      // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
-      // that only lost the race keeps its snapshot.
-      dependencies.snapshots?.drop(candidate.nodeId);
-      const code = quoteFailureCode(error, request.tools === true);
-      const retryAt = coolAfterQuote(code, candidate.nodeId, {
+    if (!querySignal.aborted)
+      recordQuoteFailure(
+        error,
+        candidate.nodeId,
+        config,
         dependencies,
-        elapsedMs: now() - start,
-        now: now(),
+        now,
+        start,
+        quoteSignal,
         signal,
-      });
-      reportSellerFailure(dependencies.onSellerFailure, {
-        nodeId: candidate.nodeId,
-        phase: SELLER_FAILURE_PHASES.QUOTE,
-        code,
-        ...(retryAt ? { retryAt } : {}),
-      });
-    }
+      );
+    if (quoteSignal?.aborted && !querySignal.aborted) throw new QuoteTimeout();
     throw error;
   }
+}
+function recordQuoteFailure(
+  error: unknown,
+  nodeId: string,
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  now: () => number,
+  start: number,
+  quoteSignal: AbortSignal | undefined,
+  signal?: AbortSignal,
+) {
+  // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
+  // that only lost the race keeps its snapshot.
+  dependencies.snapshots?.drop(nodeId);
+  if (error instanceof QuoteTimeout || quoteSignal?.aborted) {
+    const retryAt = recordQuote(
+      dependencies.stats,
+      nodeId,
+      false,
+      0,
+      now(),
+      dependencies.backoff,
+    );
+    reportSellerFailure(dependencies.onSellerFailure, {
+      nodeId,
+      phase: SELLER_FAILURE_PHASES.TIMEOUT,
+      code: ERROR_DIAGNOSTICS.TIMEOUT,
+      ...(retryAt ? { retryAt } : {}),
+    });
+    return;
+  }
+  const code = quoteFailureCode(error, config.request.tools === true);
+  const retryAt = coolAfterQuote(code, nodeId, {
+    dependencies,
+    elapsedMs: now() - start,
+    now: now(),
+    signal,
+  });
+  reportSellerFailure(dependencies.onSellerFailure, {
+    nodeId,
+    phase: SELLER_FAILURE_PHASES.QUOTE,
+    code,
+    ...(retryAt ? { retryAt } : {}),
+  });
 }
