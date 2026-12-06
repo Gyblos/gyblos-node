@@ -6,11 +6,18 @@ import test from 'node:test';
 
 import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
 
-import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import {
+  BUYER_SELECTION_CODES,
+  SELLER_FAILURE_PHASES,
+} from '@gyblos/buyer/constants';
 import { createBuyerControlClient } from '@gyblos/buyer/control';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { selectWinner } from '@gyblos/buyer/free-selection';
-import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import {
+  selectVerifiedBuyerQuote,
+  type BuyerControlClient,
+  type VerifiedSelectionDependencies,
+} from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
@@ -29,9 +36,13 @@ import {
 import type { PublicCatalogV2 } from '@gyblos/protocol/control-types';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { selectionFixture } from './support/buyer-selection';
 import { controlFixture } from './support/control-fixture';
 
 type Fixture = Awaited<ReturnType<typeof controlFixture>>;
+type Failure = Parameters<
+  NonNullable<VerifiedSelectionDependencies['onSellerFailure']>
+>[0];
 
 async function isolatedHome(context: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'buyer-round4-'));
@@ -64,6 +75,66 @@ async function restrictReasoning(source: Fixture, level: ReasoningLevel) {
     ...model,
     reasoning: [level],
   }));
+}
+
+function twoSellerRig(first: Fixture, second: Fixture) {
+  const sources = [first, second];
+  const services = sources.map((entry) =>
+    createSellerControlService({
+      context: entry.context,
+      ownerSigner: entry.ownerSigner,
+      nodeSigner: entry.nodeSigner,
+    }),
+  );
+  const sellers = sources.map(({ catalog }) => ({
+    owner: catalog.owner,
+    nodeId: catalog.nodeId,
+    relayUrl: null,
+    directAddresses: [],
+  }));
+  const {
+    buyer,
+    buyerNodeId,
+    catalogDigest: _digest,
+    ...request
+  } = first.request.params;
+  const config: BuyerSelectionConfig = {
+    request: {
+      ...request,
+      lowestReasoning: null,
+      minimumBadge: SELLER_BADGES.DECLARED_USAGE,
+      retention: [first.catalog.dataPolicy.retention],
+    },
+    sellers,
+  };
+  let queries = 0;
+  const client = (index: number) =>
+    createBuyerControlClient(
+      {
+        localNodeId: buyerNodeId,
+        remoteNodeId: sources[index]!.catalog.nodeId,
+        exchange: (value, signal) => {
+          queries++;
+          return services[index]!.respond(
+            value,
+            buyerNodeId,
+            signal ?? new AbortController().signal,
+          );
+        },
+        close: async () => {},
+      },
+      { ...sources[index]!.trust(), now: sources[index]!.context.now },
+    );
+  return {
+    sellers,
+    config,
+    client,
+    indexOf: (nodeId: string) =>
+      sellers.findIndex((entry) => entry.nodeId === nodeId),
+    queries: () => queries,
+    buyer,
+    now: first.context.now,
+  };
 }
 
 function staticEndpoint(
@@ -198,16 +269,8 @@ void test('a silent exact-level seller never releases a cheaper downgrade quote'
 
 void test('a remembered seller whose catalog lists the model is not refetched when another lacks it', async (context) => {
   await isolatedHome(context);
-  const sources = [await controlFixture(true), await controlFixture(true)];
-  const first = sources[0]!;
-  const second = sources[1]!;
-  const services = sources.map((entry) =>
-    createSellerControlService({
-      context: entry.context,
-      ownerSigner: entry.ownerSigner,
-      nodeSigner: entry.nodeSigner,
-    }),
-  );
+  const first = await controlFixture(true);
+  const second = await controlFixture(true);
   const fresh = 'fresh-model';
   const catalog: PublicCatalogV2 = {
     ...second.catalog,
@@ -225,67 +288,111 @@ void test('a remembered seller whose catalog lists the model is not refetched wh
       selection: { ...second.context.models[0]!.selection, modelId: fresh },
     },
   ];
-  const sellers = sources.map(({ catalog: item }) => ({
-    owner: item.owner,
-    nodeId: item.nodeId,
-    relayUrl: null,
-    directAddresses: [],
-  }));
-  const {
-    buyer,
-    buyerNodeId,
-    catalogDigest: _digest,
-    ...request
-  } = first.request.params;
-  const config: BuyerSelectionConfig = {
-    request: {
-      ...request,
-      lowestReasoning: null,
-      minimumBadge: SELLER_BADGES.DECLARED_USAGE,
-      retention: [first.catalog.dataPolicy.retention],
-    },
-    sellers,
-    quoteWindowMs: 1000,
-  };
-  let queries = 0;
-  const client = (index: number) =>
-    createBuyerControlClient(
-      {
-        localNodeId: buyerNodeId,
-        remoteNodeId: sources[index]!.catalog.nodeId,
-        exchange: (value, signal) => {
-          queries++;
-          return services[index]!.respond(
-            value,
-            buyerNodeId,
-            signal ?? new AbortController().signal,
-          );
-        },
-        close: async () => {},
-      },
-      { ...sources[index]!.trust(), now: sources[index]!.context.now },
-    );
+  const rig = twoSellerRig(first, second);
   const dependencies = {
-    buyer,
+    buyer: rig.buyer,
     stats: new Map<string, LocalSellerStats>(),
-    now: first.context.now,
+    now: rig.now,
     random: () => 0,
     snapshots: createSnapshotCache(),
     connect: async (seller: { nodeId: string }) =>
-      client(
-        config.sellers.findIndex((entry) => entry.nodeId === seller.nodeId),
-      ),
+      rig.client(rig.indexOf(seller.nodeId)),
   };
-  assert.equal((await selectVerifiedBuyerQuote(config, dependencies)).ok, true);
-  const selection = { ...config.request.selection, modelId: fresh };
-  const before = queries;
+  assert.equal(
+    (await selectVerifiedBuyerQuote(rig.config, dependencies)).ok,
+    true,
+  );
+  const selection = { ...rig.config.request.selection, modelId: fresh };
+  const before = rig.queries();
   const rejected = await selectVerifiedBuyerQuote(
     {
-      ...config,
-      request: { ...config.request, selection, maxTokens: 10_000_000 },
+      ...rig.config,
+      request: { ...rig.config.request, selection, maxTokens: 10_000_000 },
     },
     dependencies,
   );
   assert.equal(rejected.ok, false);
-  assert.equal(queries - before, 2);
+  assert.equal(rig.queries() - before, 2);
+});
+
+void test('a remembered exact seller whose dial outlives its deadline never releases a downgrade', async (context) => {
+  await isolatedHome(context);
+  const low = await controlFixture(true);
+  const off = await controlFixture(true);
+  await restrictReasoning(low, REASONING_LEVELS.LOW);
+  await restrictReasoning(off, REASONING_LEVELS.OFF);
+  const rig = twoSellerRig(low, off);
+  const config: BuyerSelectionConfig = {
+    ...rig.config,
+    request: {
+      ...rig.config.request,
+      reasoning: REASONING_LEVELS.LOW,
+      lowestReasoning: REASONING_LEVELS.OFF,
+    },
+    quoteWindowMs: 300,
+  };
+  let hangExact = false;
+  const failures: Failure[] = [];
+  const dependencies = {
+    buyer: rig.buyer,
+    stats: new Map<string, LocalSellerStats>(),
+    now: rig.now,
+    random: () => 0,
+    snapshots: createSnapshotCache(),
+    snapshotMs: 800,
+    windowMs: 300,
+    onSellerFailure: (failure: Failure) => failures.push(failure),
+    connect: async (seller: { nodeId: string }) => {
+      if (hangExact && seller.nodeId === rig.sellers[0]!.nodeId)
+        return new Promise<BuyerControlClient>(() => {});
+      return rig.client(rig.indexOf(seller.nodeId));
+    },
+  };
+  assert.equal((await selectVerifiedBuyerQuote(config, dependencies)).ok, true);
+  hangExact = true;
+  const result = await selectVerifiedBuyerQuote(config, dependencies);
+  assert.equal(result.ok, false);
+  assert.ok(
+    failures.some(
+      (failure) =>
+        failure.nodeId === rig.sellers[0]!.nodeId &&
+        failure.phase === SELLER_FAILURE_PHASES.TIMEOUT,
+    ),
+  );
+});
+
+void test('a pinned remembered seller is refreshed when its catalog newly lists the model', async (context) => {
+  await isolatedHome(context);
+  const run = await selectionFixture(true);
+  context.after(() => run.wire.close());
+  const dependencies = {
+    ...run.dependencies,
+    snapshots: createSnapshotCache(),
+    connect: async () => run.client,
+  };
+  assert.equal(
+    (await selectVerifiedBuyerQuote(run.config, dependencies)).ok,
+    true,
+  );
+  const modelId = 'fresh-model';
+  const selection = { ...run.config.request.selection, modelId };
+  const catalog: PublicCatalogV2 = {
+    ...run.catalog,
+    sequence: 10,
+    models: [...run.catalog.models, { ...run.catalog.models[0]!, modelId }],
+  };
+  run.context.catalog = await signPublicV2(catalog, run.nodeSigner);
+  run.context.models = [
+    ...run.context.models,
+    { ...run.context.models[0]!, selection },
+  ];
+  const result = await selectVerifiedBuyerQuote(
+    {
+      ...run.config,
+      pinnedNodeId: run.config.sellers[0]!.nodeId,
+      request: { ...run.config.request, selection },
+    },
+    dependencies,
+  );
+  assert.equal(result.ok, true);
 });

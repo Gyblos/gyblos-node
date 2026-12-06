@@ -342,7 +342,7 @@ function recordQuoteFailure(
   // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
   // that only lost the race keeps its snapshot.
   dependencies.snapshots?.drop(nodeId);
-  if (quoteSignal?.aborted) {
+  if (error instanceof QuoteTimeout || quoteSignal?.aborted) {
     const retryAt = recordQuote(
       dependencies.stats,
       nodeId,

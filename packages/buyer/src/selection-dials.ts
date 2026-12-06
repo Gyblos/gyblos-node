@@ -1,6 +1,7 @@
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
+import { QuoteTimeout } from './offer-race';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -52,7 +53,7 @@ export function startDials(
   }
 }
 
-export function openCandidate(
+export async function openCandidate(
   candidate: SellerCandidate,
   race: RaceState,
   config: BuyerSelectionConfig,
@@ -65,12 +66,17 @@ export function openCandidate(
       item.nodeId === candidate.nodeId && item.owner === candidate.owner,
   );
   if (!seller) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  deadline.throwIfAborted();
-  return connectBefore(
-    dependencies.connect(seller),
-    deadline,
-    race.settling,
-    signal,
-    (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
-  );
+  try {
+    deadline.throwIfAborted();
+    return await connectBefore(
+      dependencies.connect(seller),
+      deadline,
+      race.settling,
+      signal,
+      (work) => dependencies.snapshots?.retire(candidate.nodeId, work),
+    );
+  } catch (error) {
+    if (deadline.aborted && error === deadline.reason) throw new QuoteTimeout();
+    throw error;
+  }
 }
