@@ -171,13 +171,17 @@ export function createChainRpc(
   // for devnet) is refused, so the run moves to the next endpoint and never stores another network's
   // signatures.
   expectedGenesis?: string,
+  verified?: Set<string>,
 ): ChainRpc {
   const raw = caller(url, fetcher);
+  const verifiedKey = `${expectedGenesis ?? ''} ${url}`;
   let checked: Promise<void> | undefined;
   const verify = async () => {
+    if (verified?.has(verifiedKey)) return;
     const genesis = await raw('getGenesisHash', []);
     if (genesis !== expectedGenesis)
       throw new ChainRpcError(WRONG_NETWORK, false, true);
+    verified?.add(verifiedKey);
   };
   const call = async (method: string, params: unknown[]) => {
     if (expectedGenesis) {

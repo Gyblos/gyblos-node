@@ -4,7 +4,12 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
-export const EXIT = { ok: 0, failure: 1, interrupted: 130 } as const;
+export const EXIT = {
+  ok: 0,
+  failure: 1,
+  interrupted: 130,
+  buyerWalletShortfall: 3,
+} as const;
 
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',

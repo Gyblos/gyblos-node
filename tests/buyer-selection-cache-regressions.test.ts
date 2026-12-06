@@ -173,6 +173,37 @@ void test('a remembered seller connecting late cannot hold a healthy quote and i
   }
 });
 
+void test('a slow remembered dial does not hold up a healthy remembered quote', async (context) => {
+  await isolatedHome(context);
+  const host = await signedSellers(2);
+  let slow = false;
+  let slowCloses = 0;
+  const dependencies = {
+    ...host.dependencies,
+    connect: async (seller: { nodeId: string }) => {
+      const index = host.config.sellers.findIndex(
+        (entry) => entry.nodeId === seller.nodeId,
+      );
+      if (!slow || index !== 1) return host.client(index);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return host.client(1, () => slowCloses++);
+    },
+  };
+  const select = () => selectVerifiedBuyerQuote(host.config, dependencies);
+  assert.equal((await select()).ok, true);
+  slow = true;
+  const began = Date.now();
+  const result = await select();
+  const elapsed = Date.now() - began;
+  assert.ok(
+    result.ok &&
+      result.winner.candidate.nodeId === host.config.sellers[0]!.nodeId,
+  );
+  assert.ok(elapsed < 500, `the healthy quote waited ${elapsed} ms`);
+  await new Promise((resolve) => setTimeout(resolve, 2200));
+  assert.equal(slowCloses, 1);
+});
+
 void test('a newer catalog accepted from discovery supersedes an older remembered snapshot before filtering', async (context) => {
   const environment = await isolatedHome(context);
   await mkdir(homeLayout(environment).roles.buyer, {

@@ -31,12 +31,16 @@ tests separately.
 
 Linux CI distributes the product and lab suites by historical duration. The
 workflow discovers files from the suite globs on each run. Within each suite, it
-assigns heavier files first to the shard with the lowest estimated load. After
-scheduling the measured files, new paths use the middle observed weight for
-their suite. Deleted paths drop out automatically. The weights in
-`tooling/ci-shard-durations.json` are median per-file process times in
-nanoseconds from comparable green Linux runs. Refresh them from file lifetimes
-including startup, since individual test cases can overlap.
+assigns heavier files first to the shard with the lowest estimated load, and
+each shard starts its heaviest file first. After scheduling the measured files,
+new paths use the middle observed weight for their suite; a product file without
+a weight falls back to that middle weight silently. Deleted paths drop out
+automatically. The weights in `tooling/ci-shard-durations.json` are per-file
+wall times in nanoseconds on a 4 vCPU machine of the CI runner class: one
+process per file at concurrency 1, median of two passes, including startup,
+since individual test cases can overlap. A file that cannot pass in that setup
+keeps the lifetime observed in a green run. Every lab test file needs a weight:
+`pnpm tooling:test` fails when one is missing.
 
 ## Layout
 
@@ -133,18 +137,19 @@ They make no real payment and contact no deployed index, relay or RPC. Runs over
 Iroh need the native binding; without it a test case is reported as skipped, and
 a skip is never a successful acceptance.
 
-| Run                                   | Command or file                                                                           | Details                                                                                                             |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Publication to signed quote           | `pnpm --filter @gyblos/lab-harness acceptance:node-discovery`                             | [Lab acceptance runs](../lab/docs/node-discovery-acceptance.md)                                                     |
-| Free inference, complete answer       | `pnpm --filter @gyblos/lab-harness acceptance:free`                                       | [Complete free inference](../lab/docs/node-discovery-acceptance.md#complete-free-inference-acceptance)              |
-| Free streaming and cancellation       | `pnpm --filter @gyblos/lab-harness acceptance:free-stream`                                | [Free streaming](../lab/docs/node-discovery-acceptance.md#free-streaming-acceptance)                                |
-| Read-only 8004 identity               | `pnpm --filter @gyblos/lab-harness acceptance:identity`                                   | [Identity acceptance](../lab/docs/node-discovery-acceptance.md#complete-acceptance-with-read-only-8004-identity)    |
-| Product startup to confirmed receipts | `pnpm acceptance:receipts`                                                                | [Receipt acceptance](../lab/docs/node-discovery-acceptance.md#product-startup-through-private-receipt-confirmation) |
-| Payment-channel program               | `tests/lab/paid-native.test.ts`                                                           | [Payment-channel program acceptance](../lab/docs/paid-native-acceptance.md)                                         |
-| Abrupt exit and journal recovery      | `tests/lab/batch-recovery-crash.test.ts`, `batch-recovery-locks.test.ts`                  | [Offline abrupt-exit acceptance](../docs/recovery.md#offline-abrupt-exit-acceptance)                                |
-| Two concurrent sellers                | `tests/lab/http-multiseller-acceptance.test.ts`                                           | Below                                                                                                               |
-| Paid session conversations            | `tests/lab/paid-conversation-startup.test.ts`, `tests/lab/paid-session-streaming.test.ts` | Below                                                                                                               |
-| Agent tool loop                       | `tests/lab/tools-acceptance.test.ts`                                                      | Below                                                                                                               |
+| Run                                          | Command or file                                                                           | Details                                                                                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Publication to signed quote                  | `pnpm --filter @gyblos/lab-harness acceptance:node-discovery`                             | [Lab acceptance runs](../lab/docs/node-discovery-acceptance.md)                                                     |
+| Free inference, complete answer              | `pnpm --filter @gyblos/lab-harness acceptance:free`                                       | [Complete free inference](../lab/docs/node-discovery-acceptance.md#complete-free-inference-acceptance)              |
+| Free streaming and cancellation              | `pnpm --filter @gyblos/lab-harness acceptance:free-stream`                                | [Free streaming](../lab/docs/node-discovery-acceptance.md#free-streaming-acceptance)                                |
+| Read-only 8004 identity                      | `pnpm --filter @gyblos/lab-harness acceptance:identity`                                   | [Identity acceptance](../lab/docs/node-discovery-acceptance.md#complete-acceptance-with-read-only-8004-identity)    |
+| Product startup to confirmed receipts        | `pnpm acceptance:receipts`                                                                | [Receipt acceptance](../lab/docs/node-discovery-acceptance.md#product-startup-through-private-receipt-confirmation) |
+| Payment-channel program                      | `tests/lab/paid-native.test.ts`                                                           | [Payment-channel program acceptance](../lab/docs/paid-native-acceptance.md)                                         |
+| Abrupt exit and journal recovery             | `tests/lab/batch-recovery-crash.test.ts`, `batch-recovery-locks.test.ts`                  | [Offline abrupt-exit acceptance](../docs/recovery.md#offline-abrupt-exit-acceptance)                                |
+| Two concurrent sellers                       | `tests/lab/http-multiseller-acceptance.test.ts`                                           | Below                                                                                                               |
+| Paid-channel recovery, two delegated clients | `tests/lab/paid-channel-recovery-acceptance.test.ts`                                      | Below                                                                                                               |
+| Paid session conversations                   | `tests/lab/paid-conversation-startup.test.ts`, `tests/lab/paid-session-streaming.test.ts` | Below                                                                                                               |
+| Agent tool loop                              | `tests/lab/tools-acceptance.test.ts`                                                      | Below                                                                                                               |
 
 Run a file-based acceptance with
 `node --import tsx --test tests/lab/FILE.test.ts`. The standalone
@@ -161,6 +166,34 @@ requests and survives restart without replaying a prompt. Cancellation waits for
 the server-side close; no case passes by timing out. Only numeric and status
 evidence leaves the scenarios. It is local composition evidence, not a
 live-chain, deployed-program, real-engine or power-loss acceptance.
+
+### Paid-channel recovery with two delegated clients
+
+`paid-channel-recovery-acceptance.test.ts` runs the real buyer HTTP entry with a
+product seller process, an instrumented in-memory payment backend and temporary
+homes. Two delegated API keys, created through the endpoint the way Desktop and
+OpenCode connect, share one payment channel. Run it with
+`node --import tsx --test tests/lab/paid-channel-recovery-acceptance.test.ts` on
+Node 24.22.1; each case has a 90 s timeout, client request deadlines are 30 s
+and the held replacement deposit is bounded at 60 s. Like the other Iroh runs it
+skips with a reason where the native binding or IPv6 loopback is unavailable.
+
+It asserts the isolated-fixture recovery items: the healthy baseline funds
+exactly one deposit for two client requests, charging each key only its own
+approved amount with no abandoned reservations; a channel settled between turns
+refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
+zero new deposits and zero new seller dispatches, across a buyer restart; an
+uncertain outcome keeps the spending block on both keys with the full
+reservation retained and no automatic paid replay, across a restart; and
+concurrent sends under one replacement authorization fund exactly one
+replacement channel on top of the original, serve one racer and refuse the other
+unsent.
+
+Skipped scenarios, which stay with the separately authorized manual run: the
+real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry
+by clock, injected busy-seller, engine, balance-lookup and disconnect failures,
+the manual status-check and review action in Desktop, and the real OpenCode
+retry policy.
 
 ### Paid session conversations
 

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { DEVNET_GENESIS, MAINNET_GENESIS } from '@gyblos/config/network';
+import {
+  DEVNET_GENESIS,
+  MAINNET_GENESIS,
+  MAINNET_USDC,
+  SOLANA_NETWORK_CAIP2,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 import {
   DISCOVERY_PUBLISH_ALLOWLIST_BINDING,
   INDEX_ERRORS,
@@ -209,7 +215,13 @@ void test('a mainnet Worker keeps a listed allowlist', async (context) => {
   assert.equal(
     (
       await worker.fetch(
-        publish(listed.catalog(1, { issuedAt: Date.now() })),
+        publish(
+          listed.catalog(1, {
+            issuedAt: Date.now(),
+            network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET],
+            asset: MAINNET_USDC,
+          }),
+        ),
         bindings,
       )
     ).status,

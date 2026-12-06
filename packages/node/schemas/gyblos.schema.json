@@ -394,6 +394,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 32768
+        },
+        "promo_required": {
+          "description": "When true, free quotes on this offer require a valid signed promo code (default false).",
+          "type": "boolean"
         }
       }
     },

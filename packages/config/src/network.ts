@@ -30,6 +30,16 @@ export const MAINNET_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
 export const MAINNET_RPC_URL = 'https://api.mainnet-beta.solana.com';
 
+export const SOLANA_NETWORK_CAIP2 = {
+  [SOLANA_NETWORKS.DEVNET]: DEVNET,
+  [SOLANA_NETWORKS.MAINNET]: MAINNET,
+} as const satisfies Record<SolanaNetwork, string>;
+
+export const SOLANA_PINNED_PRICE_MINTS = {
+  [SOLANA_NETWORKS.DEVNET]: [],
+  [SOLANA_NETWORKS.MAINNET]: [MAINNET_USDC],
+} as const satisfies Record<SolanaNetwork, readonly string[]>;
+
 export const MAINNET_TREASURY_OWNER =
   'Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP';
 

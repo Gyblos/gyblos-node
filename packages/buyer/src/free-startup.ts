@@ -10,7 +10,6 @@ import type {
   ConfirmKeyCharge,
 } from '@gyblos/node/buyer-api-keys';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import { loadRole, nodeSecret, type RoleConfig } from '@gyblos/node/roles';
@@ -41,6 +40,12 @@ import {
   BuyerSelectionError,
   loadBuyerSelectionConfig,
 } from './selection-config';
+import {
+  mergeSelectionOverrides,
+  selectionStateReason,
+  unknownPinnedSeller,
+  type SelectionOverrides,
+} from './selection-overrides';
 import { prepareConfiguredBuyerSelection } from './selection-runtime';
 import type { SellerFailureReporter } from './seller-failures';
 import { withBuyerDiagnostics } from './startup-diagnostics';
@@ -116,28 +121,16 @@ async function selectionConfig() {
     return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
   }
 }
-function stateReason(error: unknown): FreeBuyerStartupReason {
-  const code = (error as { code?: string }).code;
-  if (code === BUYER_SELECTION_CODES.DISCOVERY_STATE)
-    return FREE_BUYER_STARTUP.DISCOVERY_STATE;
-  if (
-    code === BUYER_SELECTION_CODES.IDENTITY ||
-    code === BUYER_SELECTION_CODES.IDENTITY_STATE ||
-    code === NODE_ERROR_CODES.IDENTITY_STATE_UNAVAILABLE
-  )
-    return FREE_BUYER_STARTUP.IDENTITY_STATE;
-  // The config was already accepted, so a remaining INVALID comes from selection-stats.json.
-  if (code === BUYER_SELECTION_CODES.INVALID)
-    return FREE_BUYER_STARTUP.STATS_INVALID;
-  return FREE_BUYER_STARTUP.UNKNOWN;
-}
-export async function buyerSelection() {
+export async function buyerSelection(overrides?: SelectionOverrides) {
   const config =
     (await selectionConfig()) ?? refuse(FREE_BUYER_STARTUP.SELECTION_MISSING);
+  const merged = mergeSelectionOverrides(config, overrides);
+  if (unknownPinnedSeller(merged, overrides))
+    return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
   try {
-    return await prepareConfiguredBuyerSelection(process.env, config);
+    return await prepareConfiguredBuyerSelection(process.env, merged);
   } catch (error) {
-    return refuse(stateReason(error));
+    return refuse(selectionStateReason(error));
   }
 }
 function freeChat(
@@ -312,14 +305,14 @@ async function startOwnedFreeBuyer(
     telemetry?: TelemetrySink;
     onSellerFailure?: SellerFailureReporter;
     execution?: BuyerExecutionFactory;
-  } = {},
+  } & SelectionOverrides = {},
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
   const role = await buyerRole();
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
-  const prepared = await buyerSelection();
+  const prepared = await buyerSelection(options);
   const { request } = prepared.config;
   checkFreeRequest(request);
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';

@@ -189,6 +189,7 @@ export async function scheduledChainIndex(
   now: number,
   fetcher: typeof fetch = fetch,
   wait?: (milliseconds: number) => Promise<void>,
+  verified?: Set<string>,
 ) {
   const chain = chainOf(bindings);
   const database = databaseOf(bindings, chain);
@@ -207,7 +208,7 @@ export async function scheduledChainIndex(
     return url
       ? [
           {
-            rpc: createChainRpc(url, fetcher, chain.genesis),
+            rpc: createChainRpc(url, fetcher, chain.genesis, verified),
             limits: {
               budget: CHAIN_INDEX.paidCallsPerRun,
               minIntervalMs: CHAIN_INDEX.paidIntervalMs,
@@ -218,7 +219,7 @@ export async function scheduledChainIndex(
   });
   const rpc = chainEndpoints(
     {
-      rpc: createChainRpc(chain.rpcUrl, fetcher, chain.genesis),
+      rpc: createChainRpc(chain.rpcUrl, fetcher, chain.genesis, verified),
       limits: {
         budget: CHAIN_INDEX.publicCallsPerRun,
         minIntervalMs: CHAIN_INDEX.publicIntervalMs,
@@ -249,14 +250,19 @@ export async function scheduledChainIndex(
   }
 }
 // Aggregates first (cheap, bounded), then the chain read, so a slow RPC never delays the stats.
-async function scheduledRun(bindings: unknown, now: number) {
+async function scheduledRun(
+  bindings: unknown,
+  now: number,
+  verified: Set<string>,
+) {
   await scheduledAggregation(bindings, now);
-  await scheduledChainIndex(bindings, now);
+  await scheduledChainIndex(bindings, now, fetch, undefined, verified);
 }
 
 const edgeCache = () =>
   (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
 let worker: ReturnType<typeof createWorker> | undefined;
+let verifiedEndpoints: Set<string> | undefined;
 export default {
   async fetch(request: Request, bindings: unknown, context: ExecutionContext) {
     worker ??= createWorker();
@@ -270,6 +276,9 @@ export default {
     bindings: unknown,
     context: ExecutionContext,
   ) {
-    context.waitUntil(scheduledRun(bindings, controller.scheduledTime));
+    verifiedEndpoints ??= new Set();
+    context.waitUntil(
+      scheduledRun(bindings, controller.scheduledTime, verifiedEndpoints),
+    );
   },
 };

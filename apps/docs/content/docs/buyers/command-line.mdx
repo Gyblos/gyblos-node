@@ -40,6 +40,42 @@ network. Setup creates the buyer's identity and settings, then shows a summary a
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
 nothing that already exists.
 
+## List sellers [#sellers]
+
+```sh
+gyblos buyer sellers [--model <id>] [--json]
+```
+
+Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
+discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
+prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
+pinned. `--model <id>` filters the list to one model, and `--json` prints the same listing as JSON for scripts.
+Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
+NodeId and owner wallet from an independent, trusted source.
+
+## Chat in the terminal [#chat]
+
+```sh
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]
+```
+
+`gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
+this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
+buyer from opening a paid channel automatically. `--json` prints each error as one JSON line. The `start` and
+`free` commands accept `--seller` and `--no-auto-channel` too.
+
+When a paid answer needs a deposit the wallet can't cover, nothing is sent and nothing is charged. The chat
+prints the shortfall and your wallet's deposit address, and exits with code 3:
+
+```text
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Deposit USDC to: <your buyer wallet address>
+```
+
+With `--json` the same turn is one JSON line with `code`, `gyblos_never_sent`, `required_atomic`,
+`balance_atomic`, `network`, `mint` and `deposit_address`. A turn that was never sent is never reported as
+possibly sent.
+
 ## Use Solana mainnet [#mainnet]
 
 ```sh
@@ -98,6 +134,21 @@ Other programs that speak the OpenAI or Anthropic API use the same address and t
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
+
+## Use a promo code [#promo-code]
+
+```sh
+gyblos buyer code <promo-code>
+```
+
+Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
+requests to sellers run under the owner that signed the code carry it, so those offers apply its discount —
+from a percentage off the listed prices down to 100% free, which the free buyer serves. The code works until
+its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it,
+and once it has expired it is no longer sent. If a seller refuses the code, the buyer asks it once more without
+it: an ordinary offer then quotes at the listed price, while a promo-required offer still refuses a request
+without a code.
+It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
 
 ## Keep one paid channel [#existing-channel]
 

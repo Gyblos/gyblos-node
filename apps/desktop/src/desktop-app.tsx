@@ -1,11 +1,17 @@
 import { Check, CheckCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
-import { PAYMENT_METHOD, WINDOW_CHROME, type PaymentMethod } from './constants';
+import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
@@ -59,6 +65,14 @@ import {
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
+import {
+  backupPending,
+  backupVerified,
+  ONBOARDING_MARKER,
+  readOnboardingMarker,
+  writeOnboardingMarker,
+  type OnboardingMarker,
+} from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
@@ -72,6 +86,7 @@ import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
+import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
@@ -140,9 +155,6 @@ export function DesktopApp() {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    PAYMENT_METHOD.USDC,
-  );
   const x402 = useX402();
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
@@ -190,6 +202,23 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [marker, setMarker] = useState(() =>
+    readOnboardingMarker(localStorage),
+  );
+  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const finishOnboarding = useCallback((next: OnboardingMarker) => {
+    writeOnboardingMarker(localStorage, next);
+    setMarker(next);
+    setOnboarding(false);
+  }, []);
+  const pendingBackup = backupPending(wallet, marker);
+  const verifiedWallet = backupVerified(wallet);
+  useEffect(() => {
+    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+      return;
+    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    setMarker(ONBOARDING_MARKER.VERIFIED);
+  }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
@@ -243,7 +272,7 @@ export function DesktopApp() {
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
-  }, [view, paymentMethod, chatBusy]);
+  }, [view, chatBusy]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), DEMO_ACCOUNT.TOAST_MS);
@@ -252,7 +281,7 @@ export function DesktopApp() {
   const autoAttempt = useRef(0);
   useEffect(() => {
     autoAttempt.current++;
-  }, [x402.state.policy?.policyId, view, paymentMethod]);
+  }, [x402.state.policy?.policyId, view]);
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -353,23 +382,17 @@ export function DesktopApp() {
     return result.status;
   }
   function paymentSelector() {
+    return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
+  }
+  if (onboarding)
     return (
-      <ChatPaymentSelector
-        value={paymentMethod}
-        locked={chatBusy}
-        onChange={changePaymentMethod}
-        onManage={() => navigate(UI_VIEW.PAYMENTS)}
+      <WalletOnboarding
+        light={light}
+        style={frameStyle}
+        onFinish={finishOnboarding}
+        onCancel={marker ? () => setOnboarding(false) : undefined}
       />
     );
-  }
-  function changePaymentMethod(next: PaymentMethod) {
-    if (next !== paymentMethod && chatBusy) {
-      setToast('Finish the current response before switching payment methods.');
-      return false;
-    }
-    setPaymentMethod(next);
-    return true;
-  }
   return (
     <div
       style={frameStyle}
@@ -433,7 +456,6 @@ export function DesktopApp() {
               storageState={conversationStorage}
               active={view === UI_VIEW.CHAT}
               showToolbar={false}
-              paymentMethod={paymentMethod}
               paymentControl={paymentSelector()}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
@@ -474,15 +496,17 @@ export function DesktopApp() {
               }
             />
           )}
-          {view === UI_VIEW.CONNECT &&
-            paymentMethod === PAYMENT_METHOD.USDC && (
-              <UsdcApiKeys
-                contextOpen={contextOpen}
-                onCloseContext={() => setContextOpen(false)}
-                onPayments={() => navigate(UI_VIEW.PAYMENTS)}
-              />
-            )}
+          {view === UI_VIEW.CONNECT && (
+            <UsdcApiKeys
+              contextOpen={contextOpen}
+              onCloseContext={() => setContextOpen(false)}
+              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+            />
+          )}
           {view === UI_VIEW.TOOLS && <Applications />}
+          {view === UI_VIEW.PAYMENTS && pendingBackup && (
+            <BackupReminder onBackup={() => setOnboarding(true)} />
+          )}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}
@@ -503,7 +527,6 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
-              onPaymentMethod={changePaymentMethod}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}

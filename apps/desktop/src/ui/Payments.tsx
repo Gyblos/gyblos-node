@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 
-import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { WalletOverview } from './PaymentMethods';
@@ -24,7 +23,6 @@ type Props = {
   onConnections(): void;
   onBackup(): void;
   onAddFunds(): void;
-  onPaymentMethod(method: PaymentMethod): boolean;
 };
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
@@ -34,9 +32,6 @@ export function Payments(props: Props) {
     undefined,
     tab === 'overview' || walletOpen,
   );
-  function openUsdc(destination: () => void) {
-    if (props.onPaymentMethod(PAYMENT_METHOD.USDC)) destination();
-  }
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -49,9 +44,9 @@ export function Payments(props: Props) {
         {tab === 'activity' && props.usage}
         {tab === 'limits' && props.x402 && (
           <SpendingLimits
-            manage={() => openUsdc(props.onConnections)}
+            manage={props.onConnections}
             buyer={props.x402}
-            onChat={() => openUsdc(props.onChat)}
+            onChat={props.onChat}
           />
         )}
         {tab === 'overview' && (

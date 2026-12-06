@@ -78,7 +78,10 @@ interface Selection {
   replacementDepositAtomic?: string;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
-    'depositAtomic' | 'renewalBudgetAtomic' | 'fundedChannelId'
+    | 'depositAtomic'
+    | 'renewalBudgetAtomic'
+    | 'fundedChannelId'
+    | 'automaticChannels'
   >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
@@ -146,7 +149,8 @@ function missingChannel(selection: Selection, stored?: BatchStoredSession) {
   )
     return unavailable(SESSION_CODES.CLOSED);
   return unavailable(
-    selection.renewalPolicy?.fundedChannelId
+    selection.renewalPolicy?.fundedChannelId ||
+      selection.renewalPolicy?.automaticChannels === false
       ? SESSION_CODES.REPLACEMENT_REQUIRED
       : null,
   );

@@ -225,10 +225,6 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Desktop seller selection and channel chat
-        run: node --import tsx --test tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts
-      - name: Desktop paying wallet
-        run: node --import tsx --test tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts
       - name: Wait for the Windows package
         id: package
         if: needs.changes.outputs.windows_full == 'true'
@@ -245,10 +241,12 @@ jobs:
           run-id: ${{ github.run_id }}
           name: windows-package-${{ steps.package.outputs.attempt }}
           path: ${{ runner.temp }}/windows-package
-      - if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts
-      - if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/windows-install.test.ts
+      - name: Windows, desktop seller selection, channel chat and paying wallet
+        if: needs.changes.outputs.windows_full == 'false'
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts
+      - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
+        if: needs.changes.outputs.windows_full == 'true'
+        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1

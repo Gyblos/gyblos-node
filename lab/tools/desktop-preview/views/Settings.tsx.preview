@@ -1,6 +1,6 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, FileText, Gauge, Info, Palette, Storefront, Wallet } from '@phosphor-icons/react';
+import { Check, Code, FileText, Gauge, Info, Palette, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { ActionButton } from './ActionButton';
@@ -8,7 +8,7 @@ import { Appearance } from './Appearance';
 import { PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
-import { FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput } from './Form';
 import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -66,6 +66,66 @@ function chooseShowTestnet(show: boolean) {
   history.replaceState(null, '', '?' + params.toString());
   window.dispatchEvent(new Event(PREVIEW_EVENT.NETWORK));
 }
+function promoCodeTag(code: string): { tone: 'neutral' | 'info'; text: string } {
+  if (code === 'free') return { tone: 'neutral', text: 'Free' };
+  const payload = code.split('.')[1] ?? '';
+  try {
+    const parsed = JSON.parse(atob(payload)) as { discountBps?: unknown };
+    const bps = typeof parsed.discountBps === 'number' ? parsed.discountBps : 0;
+    if (bps >= 10000) return { tone: 'neutral', text: 'Free' };
+    if (bps > 0) return { tone: 'info', text: '-' + (bps / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%' };
+  } catch {
+    return { tone: 'neutral', text: 'Active' };
+  }
+  return { tone: 'neutral', text: 'Active' };
+}
+function PromoCodeSection() {
+  const code = usePreviewSetting('promoCode');
+  const [draft, setDraft] = useState(code);
+  const tag = code ? promoCodeTag(code) : null;
+  return (
+    <Section title="Promo code" icon={<PreviewSectionIcon icon={Ticket} />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Promo code
+            <small className="ui-help-text">
+              A seller-issued code makes quotes free or discounted. Stored in selection.json and sent with every quote to the seller that issued it.
+            </small>
+          </span>
+          {tag ? <Tag tone={tag.tone}>{tag.text}</Tag> : undefined}
+        </div>
+      </div>
+      <form
+        className="ui-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = draft.trim();
+          if (value && value !== code) setPreviewSetting('promoCode', value);
+        }}
+      >
+        <FormField htmlFor="promo-code" label="Code">
+          <FormInput
+            id="promo-code"
+            value={draft}
+            placeholder="gyblos-promo-v1.…"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </FormField>
+        <FormActions align="start">
+          <Button type="submit" variant={BUTTON_VARIANT.SECONDARY} disabled={!draft.trim() || draft.trim() === code}>
+            Apply code
+          </Button>
+          <Button type="button" variant={BUTTON_VARIANT.SECONDARY} disabled={!code} onClick={() => { setDraft(''); setPreviewSetting('promoCode', ''); }}>
+            Remove
+          </Button>
+        </FormActions>
+      </form>
+    </Section>
+  );
+}
 function BuyerPreferences() {
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
@@ -115,6 +175,7 @@ function BuyerPreferences() {
           </div>
         </div>
       </Section>
+      <PromoCodeSection />
       <Section title="Developer" icon={<PreviewSectionIcon icon={Code} />}>
         <div className="preview-settings-rows">
           <div>

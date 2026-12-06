@@ -63,7 +63,9 @@ model or check a seller's availability.
 
 To name one seller, get its public NodeId and owner wallet from an independent,
 trusted source; the seller prints both with `gyblos doctor`. A discovery listing
-is not identity proof.
+is not identity proof. `gyblos buyer sellers` lists the NodeIds of the sellers
+the discovery index currently lists, but only as a convenience; it does not
+prove identity.
 
 ## Network
 

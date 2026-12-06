@@ -5,7 +5,11 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  MAINNET_USDC,
+  SOLANA_NETWORK_CAIP2,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   fetchSellers,
@@ -55,13 +59,36 @@ async function protocolNode() {
   const keys = generateKeyPairSync('ed25519');
   const signer = async (bytes: Uint8Array<ArrayBuffer>) =>
     Uint8Array.from(sign(null, bytes, keys.privateKey));
-  const template = indexNode().catalog(1).record;
+  const source = indexNode().catalog(1).record;
+  if (source.kind !== PUBLIC_RECORD_KINDS.CATALOG)
+    assert.fail('the fixture catalog must be a catalog record');
+  const template = source;
   const nodeId = Buffer.from(
     keys.publicKey.export({ format: 'jwk' }).x!,
     'base64url',
   ).toString('hex');
-  const catalogAt = async (sequence: number) => {
-    const record = { ...template, nodeId, sequence } as PublicCatalogV2;
+  const catalogAt = async (
+    sequence: number,
+    network?: string,
+    asset?: string,
+  ) => {
+    const record = {
+      ...template,
+      nodeId,
+      sequence,
+      ...(network === undefined && asset === undefined
+        ? {}
+        : {
+            models: template.models.map((model) => ({
+              ...model,
+              pricing: {
+                ...model.pricing,
+                ...(network === undefined ? {} : { network }),
+                ...(asset === undefined ? {} : { asset }),
+              },
+            })),
+          }),
+    } as PublicCatalogV2;
     return signPublicV2(record, signer);
   };
   const presenceFor = async (catalog: SignedPublicV2, sequence: number) =>
@@ -255,3 +282,50 @@ void test('a NodeId outside the index allowlist maps to the typed client code', 
     rejectsWith(DISCOVERY_ERROR_CODES.PUBLISH_NOT_ALLOWED, 403),
   );
 });
+
+eachStorage(
+  'a catalog priced in another mint surfaces as CATALOG_ASSET_MISMATCH',
+  async (harness: IndexHarness) => {
+    const fetch = clientFetch(harness.app);
+    const node = await protocolNode();
+    const mainnet = SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET];
+    await assert.rejects(
+      publishRecord({
+        baseUrl: DISCOVERY_INDEX_URL,
+        record: await node.catalogAt(1, mainnet),
+        fetch,
+      }),
+      rejectsWith(DISCOVERY_ERROR_CODES.CATALOG_ASSET_MISMATCH, 400),
+    );
+    await publishRecord({
+      baseUrl: DISCOVERY_INDEX_URL,
+      record: await node.catalogAt(1, mainnet, MAINNET_USDC),
+      fetch,
+    });
+  },
+  { network: SOLANA_NETWORKS.MAINNET },
+);
+
+eachStorage(
+  'a catalog priced on another network surfaces as CATALOG_NETWORK_MISMATCH',
+  async (harness: IndexHarness) => {
+    const fetch = clientFetch(harness.app);
+    const node = await protocolNode();
+    await assert.rejects(
+      publishRecord({
+        baseUrl: DISCOVERY_INDEX_URL,
+        record: await node.catalogAt(
+          1,
+          SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET],
+        ),
+        fetch,
+      }),
+      rejectsWith(DISCOVERY_ERROR_CODES.CATALOG_NETWORK_MISMATCH, 400),
+    );
+    await publishRecord({
+      baseUrl: DISCOVERY_INDEX_URL,
+      record: await node.catalogAt(2),
+      fetch,
+    });
+  },
+);

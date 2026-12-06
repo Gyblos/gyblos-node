@@ -40,8 +40,8 @@ After that it opens normally.
 2. Open Gyblos. macOS says it cannot verify the developer; choose **Done**.
 3. Open **System Settings → Privacy & Security**, scroll to the message about Gyblos, choose
    **Open Anyway**, and confirm with your password.
-4. Chat opens. The app creates its data folder by itself; you don't choose or open a folder, and it
-   doesn't ask to unlock a wallet.
+4. The wallet setup opens; see [Set up and back up your wallet](#first-open). The app creates its data
+   folder by itself; you don't choose or open a folder.
 
 After an update, macOS may warn you again before the app opens. Opening the app never asks for
 "Gyblos Safe Storage": wallet access is a separate step, described in [Protected wallet](#protected-wallet).
@@ -61,6 +61,37 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 ```
 
 On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside the folder.
+
+## Set up and back up your wallet [#first-open]
+
+The first time the app opens, including the first time after you update from an earlier version, it
+asks you to set up a wallet and back it up before Chat, sellers and API keys open. No payment is made
+here.
+
+1. Choose **Set up or unlock wallet**. Your system may ask for access to its secure storage, as described
+   in [Protected wallet](#protected-wallet). If you already have a backup file, choose **Restore a backup**
+   instead.
+2. Enter a backup password of at least 12 characters, confirm it, and choose **Save encrypted file…**.
+   The password encrypts only this file: you don't need it to use Gyblos every day. Keep the file
+   somewhere other than this computer. If you forget the password, no one can open the file, Gyblos
+   included.
+3. Enter the password and choose **Choose file and verify…** with the file you just saved. If you saved a
+   file earlier, **Verify a saved file** in step 2 takes you here.
+
+When the backup is verified, choose **Open Gyblos**. The app remembers on this computer that setup is
+done and doesn't show it again; it keeps no key or password for that.
+
+**Skip for now** in steps 2 and 3 opens the app without a backup after you confirm **Skip anyway**.
+Without a verified backup, a lost, broken or reset computer means the wallet and its funds are gone.
+After you skip, the app works as usual: you can add funds and use paid sellers. Until the active
+wallet has a verified backup, **Usage & payments** shows a reminder; **Back up now** returns to the
+setup, and **Back to Gyblos** leaves it.
+
+**Restore a backup** asks for the file and its password, then makes the restored wallet the active one.
+On a computer without a wallet, the app first creates a protected wallet, then adds the restored one.
+The reminder in **Usage & payments** stays until you verify a backup of the restored wallet.
+
+On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
 ## Chat [#using-it]
 
@@ -103,7 +134,7 @@ To create a key and connect your tools, see [Connect your coding tools](/en/buye
 
 ## Payments [#payments]
 
-Free answers need no funding or transaction, and no wallet. Paid answers are paid from the active
+Free answers need no funding or transaction. Paid answers are paid from the active
 [protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
 memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
@@ -149,9 +180,19 @@ keeps showing **Recovering** and retries on its own. If a later step is refused,
 an unreadable result, recovery stops and doesn't retry on its own: the channel shows **Recovery stopped**
 and when you can choose **Try again**.
 
+## Promo code [#promo-code]
+
+A seller may hand you a promo code for the offers it runs. Open **Settings → Promo code**, paste the code
+and choose **Apply code**. The section shows what the code does — **Free** or the percentage off the listed
+prices — and the day it expires. The code is saved privately in your buyer home and sent only with quote
+requests to sellers run by the owner that signed it, so offers from other owners quote their listed prices.
+It works until its own expiry and binds to the first buyer node that redeems it. Choose **Remove** to stop
+using it. A saved code reaches the buyer the next time it starts.
+
 ## Protected wallet [#protected-wallet]
 
-The wallet starts locked, and free chat never needs it. To use it:
+You set up the wallet the first time the app opens ([Set up and back up your wallet](#first-open)).
+After that it starts locked each time, and free chat doesn't need it unlocked. To unlock it:
 
 1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**
@@ -165,7 +206,8 @@ The wallet starts locked, and free chat never needs it. To use it:
 
 Unlocking lets the local buyer pay from the active wallet until you quit the app. Every payment still
 follows your maximums and budgets. **Add funds** shows the wallet's address, and **Copy address** copies
-it, only after you save and verify its backup, because only that backup can recover the funds. Existing
+it, even before the wallet has a verified backup. Without that backup, losing this computer loses the
+funds, so back up before you add more than you can afford to lose. Existing
 wallets and recovery records are kept. The app asks for a file only when you choose to back up or restore
 the wallet. If a system dialog is open when you quit, the app may wait for it: answer or cancel it to
 finish closing.

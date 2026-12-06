@@ -21,7 +21,7 @@ import {
   recoveryStartable,
   recoveryView,
 } from '../recovery-view';
-import { BackupBeforeFunding, BuyerFundingAddress } from './BuyerFunding';
+import { BuyerFundingAddress, UnlockBeforeFunding } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
 import { FormActions } from './Form';
@@ -245,7 +245,7 @@ function SolNeeded({
       {step === RECOVERY_FUNDING.UNAVAILABLE && (
         <p>Buyer wallet unavailable.</p>
       )}
-      {step === RECOVERY_FUNDING.BACKUP && <BackupBeforeFunding />}
+      {step === RECOVERY_FUNDING.UNLOCK && <UnlockBeforeFunding />}
       {step === RECOVERY_FUNDING.ADDRESS && funding && (
         <BuyerFundingAddress funding={funding} />
       )}

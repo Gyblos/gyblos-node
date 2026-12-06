@@ -27,7 +27,6 @@ import {
   CHAT_STORAGE_STATE,
   DESKTOP_ACTIVITY,
   PAYMENT_METHOD,
-  type PaymentMethod,
 } from '../constants';
 import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
 import { chatPaymentLabel } from '../network-view';
@@ -108,7 +107,6 @@ type Props = {
   onAutoModel?: (name: string) => void;
   onBrowseModels: () => void;
   onAuthorize: () => DemoAuthorizationStatus;
-  paymentMethod: PaymentMethod;
   paymentControl: ReactNode;
   onBusyChange: (busy: boolean) => void;
 };
@@ -167,7 +165,6 @@ export function Chat({
   onAutoModel,
   onBrowseModels,
   onAuthorize,
-  paymentMethod,
   paymentControl,
   onBusyChange,
   showToolbar = true,
@@ -286,7 +283,6 @@ export function Chat({
       active,
       activeId,
       model,
-      paymentMethod,
       confirmedPolicy,
       replacement,
       session.draftRevision,
@@ -324,7 +320,7 @@ export function Chat({
     : model;
   const thinking = usingX402
     ? null
-    : chatReasoningChoice(composerModel, paymentMethod, reasoning);
+    : chatReasoningChoice(composerModel, reasoning);
   const chosenTools = selectedTools.filter((id) => connectedTools.includes(id));
   const lastUser = [...session.messages]
     .reverse()

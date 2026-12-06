@@ -9,6 +9,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
   type PaymentSessionTerms,
   type SessionBuyer,
@@ -39,15 +40,16 @@ import {
   disposeAbsent,
 } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
-import { renewReturnedChannel } from './buyer-return-renewal';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
   prepareRenewal,
+  replaceReturned,
   switchingPermitted,
   verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
+import { checkWalletBalance } from './buyer-wallet-check';
 import type { OpeningGrantView } from './desktop-opening';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
@@ -111,6 +113,7 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   active: boolean;
 }
+export { checkWalletBalance };
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
@@ -123,24 +126,23 @@ async function openCurrent<Remote extends BatchDestination>(
   await checkPinnedChannel(options, stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
-    await renewReturnedChannel(state, quote, stored, signal, start, extended);
-    const renewed = await options.inspect();
-    if (!renewed || renewed.notCreated || renewed.openingReturned)
-      return sessionFail(SESSION_CODES.UNVERIFIED);
-    return openCurrent(state, quote, signal, start, extended);
+    return replaceReturned(state, quote, stored, signal, start, extended, () =>
+      openCurrent(state, quote, signal, start, extended),
+    );
   }
   const terms =
     stored?.terms ??
     (quote ? newSessionTerms(quote, options.policy, options.now()) : undefined);
   if (!terms) return sessionFail(SESSION_CODES.UNAVAILABLE);
+  const destination = options.destination(terms);
+  const backend = await getBackend(state, signal, start);
+  signal.throwIfAborted();
+  if (quote && !stored) await checkWalletBalance(backend, terms, signal);
   if (quote && !stored) await verifyOpeningQuote(options, quote, terms);
   const preparation =
     quote && !stored
       ? await prepareOpening(options, quote, terms, signal, extended, start)
       : options.preparation;
-  signal.throwIfAborted();
-  const destination = options.destination(terms);
-  const backend = await getBackend(state, signal, start);
   signal.throwIfAborted();
   const financial = await start(() => backend.create(terms));
   try {
@@ -270,6 +272,12 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
+  const snapshot = opened.financial.snapshot();
+  const refundable =
+    snapshot.state === SESSION_STATES.CLOSED || plan.retired
+      ? 0n
+      : BigInt(opened.terms.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
+  await checkWalletBalance(backend, plan.terms, signal, refundable);
   if (
     state.options.policy.fundedChannelId &&
     !(await state.options.beginOpening?.(quote.offer.requestId))
