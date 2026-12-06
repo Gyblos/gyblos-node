@@ -60,6 +60,7 @@ export type OfferPricing =
       perBuyerCap: number;
       // The longest answer one request may ask for; the model's context bounds it too.
       maxOutputTokens: number;
+      promoRequired?: boolean;
     };
 
 export interface NodeOffer {
@@ -71,7 +72,12 @@ export interface NodeOffer {
 
 const OFFER_KEYS = ['model', 'custom', 'engine', 'reasoning', 'price', 'free'];
 const PRICE_KEYS = ['input_per_mtok', 'output_per_mtok', 'currency'];
-const FREE_KEYS = ['daily_token_cap', 'per_buyer_cap', 'max_output_tokens'];
+const FREE_KEYS = [
+  'daily_token_cap',
+  'per_buyer_cap',
+  'max_output_tokens',
+  'promo_required',
+];
 // Default for models without verified catalog levels; verified models default to their catalog level.
 const UNVERIFIED_DEFAULT_REASONING: readonly ReasoningLevel[] = [
   REASONING_LEVELS.OFF,
@@ -285,6 +291,9 @@ function freePricing(
     optional(free, 'max_output_tokens', path, (item, at) =>
       outputLimit(item, at, issues),
     ) ?? DEFAULT_MAX_OUTPUT_TOKENS;
+  const promoRequired = optional(free, 'promo_required', path, (item, at) =>
+    flag(item, at, issues),
+  );
   unknownKeys(free, path, FREE_KEYS, issues);
   if (
     dailyTokenCap !== undefined &&
@@ -303,6 +312,7 @@ function freePricing(
     dailyTokenCap,
     perBuyerCap,
     maxOutputTokens,
+    ...(promoRequired === undefined ? {} : { promoRequired }),
   };
 }
 

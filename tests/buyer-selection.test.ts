@@ -91,7 +91,10 @@ void test('valid withdrawal tombstones the catalog; invalid static config is rej
       () => parseBuyerSelectionConfig({ ...run.config, unknown: true }),
       { code: BUYER_SELECTION_CODES.INVALID },
     );
-    assert.deepEqual(parseBuyerSelectionConfig(run.config), run.config);
+    assert.deepEqual(parseBuyerSelectionConfig(run.config), {
+      ...run.config,
+      session: { ...run.config.session, automaticChannels: true },
+    });
   } finally {
     await run.wire.close();
   }

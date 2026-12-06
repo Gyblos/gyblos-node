@@ -35,7 +35,12 @@ async function quote() {
 void test('session policy explicitly authorizes one capped deposit and a finite lifetime', () => {
   assert.deepEqual(
     parseBuyerSessionPolicy({ depositAtomic: '1000', lifetimeMs: 3600000 }),
-    { depositAtomic: '1000', lifetimeMs: 3600000, withdrawDelaySeconds: 900 },
+    {
+      depositAtomic: '1000',
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+      automaticChannels: true,
+    },
   );
 });
 void test('session policy rejects ambiguous amounts, excessive authority and unknown fields', () => {
@@ -170,4 +175,23 @@ void test('a channel whose treasury is not its network fee treasury is never use
         checkChannelAuthority(policy, changed, '0', now, signed.offer.nodeId),
       (error) => error instanceof UnsentChannelLimitError,
     );
+});
+
+void test('session policy defaults automatic channels to on and persists an explicit off', () => {
+  const base = { depositAtomic: '1000', lifetimeMs: 3600000 };
+  assert.equal(parseBuyerSessionPolicy(base).automaticChannels, true);
+  assert.equal(
+    parseBuyerSessionPolicy({ ...base, automaticChannels: false })
+      .automaticChannels,
+    false,
+  );
+  assert.equal(
+    parseBuyerSessionPolicy({ ...base, automaticChannels: true })
+      .automaticChannels,
+    true,
+  );
+  assert.throws(
+    () => parseBuyerSessionPolicy({ ...base, automaticChannels: 'no' }),
+    { code: SESSION_CODES.INVALID },
+  );
 });

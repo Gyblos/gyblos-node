@@ -273,7 +273,7 @@ void test('recovery amounts use the shared USDC formatter', () => {
   );
 });
 
-void test('the SOL top-up shows the address only for a backed-up wallet that matches the payer', () => {
+void test('the SOL top-up shows the address only for an unlocked wallet that matches the payer', () => {
   const ready = {
     status: WALLET_STATUS.READY,
     address: mainnetFunding.payer,
@@ -298,14 +298,14 @@ void test('the SOL top-up shows the address only for a backed-up wallet that mat
       ...ready,
       backupVerified: false,
     }),
-    RECOVERY_FUNDING.BACKUP,
+    RECOVERY_FUNDING.ADDRESS,
   );
   assert.equal(
     recoveryFundingStep(mainnetFunding, payer, false, {
       ...ready,
       address: other,
     }),
-    RECOVERY_FUNDING.BACKUP,
+    RECOVERY_FUNDING.UNLOCK,
   );
   assert.equal(
     recoveryFundingStep(mainnetFunding, other, false, {
@@ -320,7 +320,7 @@ void test('the SOL top-up shows the address only for a backed-up wallet that mat
   );
 });
 
-void test('the SOL notice asks for SOL on the funding network only when the address or back-up step shows', () => {
+void test('the SOL notice asks for SOL on the funding network only when the address or unlock step shows', () => {
   const short = { ...gone, solLamports: '0' };
   const ask = /Send a little/;
   for (const step of [RECOVERY_FUNDING.LOADING, RECOVERY_FUNDING.UNAVAILABLE])
@@ -330,7 +330,7 @@ void test('the SOL notice asks for SOL on the funding network only when the addr
     /Send a little real SOL on Solana mainnet to this wallet first\.$/,
   );
   assert.match(
-    recoverySolNotice(short, '10000', RECOVERY_FUNDING.BACKUP, DEVNET),
+    recoverySolNotice(short, '10000', RECOVERY_FUNDING.UNLOCK, DEVNET),
     /Send a little devnet SOL to this wallet first\.$/,
   );
   assert.match(

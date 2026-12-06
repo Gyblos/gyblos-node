@@ -208,6 +208,25 @@ export const CONTROL_LIMITS = {
 } as const;
 export const CONTROL_AVAILABILITY = 'ready';
 
+export const PROMO_CODE = {
+  version: 1,
+  prefix: 'gyblos-promo-v1',
+  domain: 'gyblos/promo-code/v1\n',
+  segments: 3,
+  maxTokenCharacters: 1024,
+  nonceBytes: 16,
+  signatureBytes: 64,
+  maxDiscountBps: 10000,
+} as const;
+export const PROMO_CODE_CODES = {
+  INVALID: 'INVALID_PROMO_CODE',
+  SIGNATURE: 'INVALID_PROMO_CODE_SIGNATURE',
+  OWNER: 'PROMO_CODE_OWNER_MISMATCH',
+  EXPIRED: 'EXPIRED_PROMO_CODE',
+} as const;
+export type PromoCodeCode =
+  (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
+
 export const CONTROL_METERING_MODES = {
   RECOUNTED: 'recounted',
   DECLARED: 'declared',

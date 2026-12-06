@@ -132,6 +132,9 @@ function offerSettings(
         dailyTokenCap: pricing.dailyTokenCap,
         perBuyerCap: pricing.perBuyerCap,
         maxOutputTokens: pricing.maxOutputTokens,
+        ...(pricing.promoRequired === undefined
+          ? {}
+          : { promoRequired: pricing.promoRequired }),
       },
     },
     engine,

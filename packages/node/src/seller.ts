@@ -38,6 +38,7 @@ import type { createSellerEngine } from './engine-registry';
 import { NodeError } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
 import {
@@ -319,6 +320,7 @@ export async function startSeller(
     const control = await prepareSellerControl({
       owner,
       sequence: publicSequence,
+      promoLedger: await loadPromoRedemptions(process.env),
       catalogMs: publicationConfig
         ? SELLER_PUBLIC_RECORDS.catalogMs
         : undefined,

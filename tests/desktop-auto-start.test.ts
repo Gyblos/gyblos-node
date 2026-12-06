@@ -51,6 +51,7 @@ void test('desktop creates private zero-price open settings once, preserving the
       depositAtomic: '1000000',
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
+      automaticChannels: true,
     });
     assert.deepEqual(config.request.priceCeilings, {
       inputAtomicPerMtok: '0',

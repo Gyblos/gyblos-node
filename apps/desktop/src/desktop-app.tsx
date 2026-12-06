@@ -1,5 +1,11 @@
 import { Check, CheckCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -59,6 +65,14 @@ import {
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
+import {
+  backupPending,
+  backupVerified,
+  ONBOARDING_MARKER,
+  readOnboardingMarker,
+  writeOnboardingMarker,
+  type OnboardingMarker,
+} from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
@@ -72,6 +86,7 @@ import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
+import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
@@ -187,6 +202,23 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [marker, setMarker] = useState(() =>
+    readOnboardingMarker(localStorage),
+  );
+  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const finishOnboarding = useCallback((next: OnboardingMarker) => {
+    writeOnboardingMarker(localStorage, next);
+    setMarker(next);
+    setOnboarding(false);
+  }, []);
+  const pendingBackup = backupPending(wallet, marker);
+  const verifiedWallet = backupVerified(wallet);
+  useEffect(() => {
+    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+      return;
+    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    setMarker(ONBOARDING_MARKER.VERIFIED);
+  }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
@@ -352,6 +384,15 @@ export function DesktopApp() {
   function paymentSelector() {
     return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
+  if (onboarding)
+    return (
+      <WalletOnboarding
+        light={light}
+        style={frameStyle}
+        onFinish={finishOnboarding}
+        onCancel={marker ? () => setOnboarding(false) : undefined}
+      />
+    );
   return (
     <div
       style={frameStyle}
@@ -463,6 +504,9 @@ export function DesktopApp() {
             />
           )}
           {view === UI_VIEW.TOOLS && <Applications />}
+          {view === UI_VIEW.PAYMENTS && pendingBackup && (
+            <BackupReminder onBackup={() => setOnboarding(true)} />
+          )}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}

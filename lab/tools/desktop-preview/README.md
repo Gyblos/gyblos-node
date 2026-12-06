@@ -27,10 +27,18 @@ its Recover deposit dialog; add `sol=low` for a wallet without the SOL that
 recovery fees need. `fullscreen=1` hides the macOS window controls, as in full
 screen. Account-wide settings start off: use `fallback=on` for the free-model
 fallback and `testnet=hidden` for the post-launch network menu without Testnet.
-The Testnet switch stays in the URL across reloads; other example changes last
-only until the page reloads. A copied API key is deliberately invalid.
-Connection examples can be copied from the setup guide on the Connections
-screen.
+Use `promo=free` on the Settings screen for an active free promo code example,
+or `promo=<code>` with any code. The Testnet switch stays in the URL across
+reloads; other example changes last only until the page reloads. A copied API
+key is deliberately invalid. Connection examples can be copied from the setup
+guide on the Connections screen.
+
+The desktop app opens on the first-run wallet onboarding until the wallet backup
+is verified or explicitly skipped. The preview skips it unless `onboarding` is
+set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
+no verified backup, and `unavailable` without secure storage. `verify=fail`
+makes the first verify attempt fail. Saving, verifying and restoring are
+synthetic; no file dialog opens.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

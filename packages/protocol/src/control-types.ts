@@ -48,6 +48,7 @@ export interface ControlOfferParams {
   // The buyer's estimate of the request's input tokens: an offer too slow to read it in time refuses the
   // quote, before any prompt is sent. Only the size travels, never the text.
   inputTokens?: number;
+  promoCode?: string;
 }
 interface Query {
   version: typeof CONTROL_VERSION;

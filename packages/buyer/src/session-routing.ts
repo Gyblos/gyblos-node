@@ -13,7 +13,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
-import { connectFreeControl } from './free-selection';
+import { connectFreeControl } from './control';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';

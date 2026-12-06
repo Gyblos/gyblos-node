@@ -19,15 +19,21 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.EXISTING_CHANNEL} on | off
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
+       gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
+       gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off   (saves a signed promo code for discounted or free quotes)
+
+The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json].
 `;
 
 export const BUYER_ROUTES: BuyerRoutes = {
-  [BUYER_COMMANDS.START]: async () => {
+  [BUYER_COMMANDS.START]: async (args) => {
     const { startBuyer } = await import('@gyblos/buyer/buyer-startup');
-    return (await import('./buyer-free-main')).main(startBuyer);
+    return (await import('./buyer-free-main')).main(startBuyer, [...args]);
   },
-  [BUYER_COMMANDS.FREE]: async () => (await import('./buyer-free-main')).main(),
-  [BUYER_COMMANDS.CHAT]: async () => (await import('./buyer-chat-cli')).main(),
+  [BUYER_COMMANDS.FREE]: async (args) =>
+    (await import('./buyer-free-main')).main(undefined, [...args]),
+  [BUYER_COMMANDS.CHAT]: async (args) =>
+    (await import('./buyer-chat-cli')).main(undefined, [...args]),
   [BUYER_COMMANDS.INIT]: async (args) =>
     (await import('./buyer-init')).main([...args]),
   [BUYER_COMMANDS.SETUP]: async () => (await import('./buyer-setup')).main(),
@@ -44,6 +50,10 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-agent-cli')).main([...args]),
   [BUYER_COMMANDS.WITHDRAW]: async (args) =>
     (await import('./buyer-withdraw-paid')).withdrawCommand([...args]),
+  [BUYER_COMMANDS.SELLERS]: async (args) =>
+    (await import('./buyer-sellers-cli')).main([...args]),
+  [BUYER_COMMANDS.CODE]: async (args) =>
+    (await import('./buyer-code-cli')).main([...args]),
 };
 
 export async function run(
@@ -53,7 +63,7 @@ export async function run(
     out: process.stdout,
     err: process.stderr,
   },
-): Promise<1 | undefined> {
+): Promise<number | undefined> {
   const [command, ...rest] = args;
   if (command !== undefined && BUYER_HELP_FLAGS.includes(command)) {
     output.out.write(USAGE);
@@ -64,6 +74,6 @@ export async function run(
     output.err.write(USAGE);
     return 1;
   }
-  await routes[known](rest);
-  return undefined;
+  const result = await routes[known](rest);
+  return typeof result === 'number' ? result : undefined;
 }
