@@ -53,8 +53,8 @@ evidence, and file or update an issue before repeating it.
    `pnpm desktop:build` for a development-run validation or
    `pnpm desktop:package` for the packaged-app validation. Start the development
    artifact with `pnpm desktop:start`. Packaged artifacts are under
-   `apps/desktop/packages/`: open `Gyblos-darwin-arm64/Gyblos.app` on macOS or
-   run `gyblos-desktop-win32-x64/gyblos-desktop.exe` on Windows. Do not use a
+   `apps/desktop/dist/packages/`: open `Gyblos-darwin-arm64/Gyblos.app` on macOS
+   or run `gyblos-desktop-win32-x64/gyblos-desktop.exe` on Windows. Do not use a
    smoke run: smoke uses a temporary profile and does not register the portal
    service.
 2. A native macOS machine for the required run. Windows has its own checklist
@@ -163,11 +163,13 @@ deviations and bugs filed:
    variable through a hidden prompt or local secret mechanism, never in the
    command line. Check the keyed route:
 
-   ```bash
-   curl -sS -o /dev/null -w '%{http_code}\n' \
-     --config <(printf 'header = "Authorization: Bearer %s"\n' "$GYBLOS_API_KEY") \
-     "https://<host>/v1/models"
+   ```sh
+   node --input-type=module -e "const r = await fetch(process.env.PUBLIC_BASE_URL + '/models', { headers: { authorization: 'Bearer ' + process.env.GYBLOS_API_KEY } }); console.log(r.status)"
    ```
+
+   Set `PUBLIC_BASE_URL` to `https://<host>/v1` and `GYBLOS_API_KEY` through a
+   hidden prompt or private environment mechanism. The key is not in the Node
+   process arguments; record only the printed status.
 
    Pass requires `200`. Record only the status.
 
@@ -337,10 +339,12 @@ Run these while sharing is online, and again after one failure drill.
 5. **Sleep and wake.** With sharing online, sleep the machine long enough for
    network connections to drop, then wake it. Record the app state, readiness,
    process state and the external keyless result before any manual action. The
-   user-facing copy says sharing stops when the computer sleeps. If the tunnel
-   silently returns to service after wake, or the state remains `online` while
-   the public route is dead, record that mismatch as a finding; do not mark the
-   behavior passed by assumption.
+   public documentation says sharing is unavailable while the computer is asleep
+   and may reconnect when it wakes. Record exactly what happens before any
+   manual action; do not treat either automatic reconnection or continued
+   unavailability as a failure by itself while the product decision is pending.
+   A state that claims `online` while the public route remains dead is a
+   finding, as is any mismatch with the in-app copy then under test.
 
 ## 5. Failure drills
 
