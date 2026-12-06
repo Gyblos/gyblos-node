@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { tunnelCredential } from '@gyblos/buyer/portal-tunnel';
 import {
   TUNNEL_CODES,
   type TunnelCode,
@@ -16,12 +17,7 @@ import {
   PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
-import {
-  ensurePrivateDirectory,
-  writePrivateFile,
-} from '@gyblos/runtime/private-file';
-
-import { syntheticBuyer } from './support/buyer-portal-upstream';
+import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
 
 class Port extends EventEmitter {
   posted: unknown[] = [];
@@ -100,18 +96,13 @@ void test('the tunnel sidecar reports ready only after connector readiness and d
   );
 });
 
-void test('the desktop sidecar keeps the connector token in memory and removes a stale persisted copy', async (t) => {
-  const directory = await home(t);
-  const layout = buyerTunnelLayout({ GYBLOS_HOME: directory });
-  await ensurePrivateDirectory(layout.root);
-  await writePrivateFile(layout.token, 'stale-token-canary', 4096);
+async function runSidecarOnce(directory: string, token: string) {
   const port = new Port();
-  let capturedToken = '';
   const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
-      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
+      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: token,
     },
     'https://portal.example.com',
     () => {},
@@ -127,8 +118,7 @@ void test('the desktop sidecar keeps the connector token in memory and removes a
         async drain() {},
         async close() {},
       }),
-      launch: (token, _environment, readiness) => {
-        capturedToken = token;
+      launch: (_token, _environment, readiness) => {
         setTimeout(() => readiness(true), 0);
         return {
           exited: new Promise(() => {}),
@@ -140,11 +130,36 @@ void test('the desktop sidecar keeps the connector token in memory and removes a
   const deadline = performance.now() + 5000;
   while (!port.posted.length && performance.now() < deadline)
     await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal(capturedToken, 'synthetic-token-canary');
+  assert.deepEqual(port.posted[0], {
+    kind: PORTAL_SIDECAR.READY,
+    url: 'http://127.0.0.1:4040',
+    port: 4040,
+  });
   port.emit('message', { data: PORTAL_SIDECAR.STOP });
   await running;
+}
+
+void test('a shared home keeps the CLI token untouched and a desktop-only home creates no copy', async (t) => {
+  const shared = await home(t);
+  const sharedLayout = buyerTunnelLayout({ GYBLOS_HOME: shared });
+  await ensurePrivateDirectory(sharedLayout.root);
+  const cliToken = 'cli-token-canary';
   assert.equal(
-    await readFile(layout.token, 'utf8').then(
+    await tunnelCredential(
+      sharedLayout,
+      { GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: cliToken },
+      { persist: true },
+    ),
+    cliToken,
+  );
+  assert.equal(await readFile(sharedLayout.token, 'utf8'), cliToken);
+  await runSidecarOnce(shared, 'desktop-token-canary');
+  assert.equal(await readFile(sharedLayout.token, 'utf8'), cliToken);
+  const clean = await home(t);
+  const cleanLayout = buyerTunnelLayout({ GYBLOS_HOME: clean });
+  await runSidecarOnce(clean, 'desktop-token-canary');
+  assert.equal(
+    await readFile(cleanLayout.token, 'utf8').then(
       () => 'present',
       () => undefined,
     ),

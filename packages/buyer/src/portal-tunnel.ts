@@ -50,12 +50,10 @@ export async function tunnelCredential(
   environment: NodeJS.ProcessEnv,
   retention: { persist: boolean },
 ) {
-  const saved = await readTunnelFile(layout, layout.token, TUNNEL.maxToken);
-  if (!retention.persist && saved !== undefined)
-    await rm(layout.token, { force: true });
-  const token =
-    environment[TUNNEL.tokenEnvironment] ??
-    (retention.persist ? saved : undefined);
+  const saved = retention.persist
+    ? await readTunnelFile(layout, layout.token, TUNNEL.maxToken)
+    : undefined;
+  const token = environment[TUNNEL.tokenEnvironment] ?? saved;
   if (
     !token ||
     !PORTAL_TUNNEL_SIDECAR.TOKEN_PATTERN.test(token) ||

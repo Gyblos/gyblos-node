@@ -174,7 +174,6 @@ async function openTunnel(
   await ensurePrivatePaymentPaths({
     directory: layout.root,
     lock: layout.lock,
-    state: layout.token,
     scan: layout.state,
   });
   const lock = await acquireProcessLock(layout.lock);
