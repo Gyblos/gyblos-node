@@ -58,7 +58,7 @@ function channelDepositError(value: string) {
   const atomic = channelDepositAtomic(value);
   if (atomic === null) return 'Enter a valid USDC amount.';
   return atomic < CHANNEL_DEPOSIT_MINIMUM || atomic > CHANNEL_DEPOSIT_MAXIMUM
-    ? 'Enter ' +
+    ? 'Enter an amount from ' +
         atomicToUsdc(CHANNEL_DEPOSIT_MINIMUM) +
         ' to ' +
         atomicToUsdc(CHANNEL_DEPOSIT_MAXIMUM) +
@@ -74,30 +74,33 @@ function ChannelDeposit({ disabled }: { disabled: boolean }) {
     <div>
       <span>
         Deposit per channel
-        <small
-          id="channel-deposit-help"
-          className={error ? 'preview-field-error' : 'ui-help-text'}
-          role={error ? 'alert' : undefined}
-        >
-          {error || (disabled ? 'Applies when channels are on.' : 'Each new channel opens with this deposit.')}
+        <small id="channel-deposit-help" className="ui-help-text">
+          {disabled ? 'Applies when channels are on.' : 'Each new channel opens with this deposit.'}
         </small>
       </span>
       <div className="preview-setting-control">
-        <CompactAmount
-          id="channel-deposit"
-          unit="USDC"
-          value={value}
-          onChange={(next) => {
-            setValue(next);
-            setError(channelDepositError(next));
-          }}
-          parse={channelDepositAtomic}
-          format={atomicToUsdc}
-          step={CHANNEL_DEPOSIT_MINIMUM}
-          invalid={!!error}
-          describedBy="channel-deposit-help"
-          disabled={disabled}
-        />
+        <div className="preview-deposit-field">
+          <CompactAmount
+            id="channel-deposit"
+            unit="USDC"
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              setError(channelDepositError(next));
+            }}
+            parse={channelDepositAtomic}
+            format={atomicToUsdc}
+            step={CHANNEL_DEPOSIT_MINIMUM}
+            invalid={!!error}
+            describedBy={error ? 'channel-deposit-error' : 'channel-deposit-help'}
+            disabled={disabled}
+          />
+          {error && (
+            <p id="channel-deposit-error" className="preview-field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -49,7 +49,7 @@ const SHORT = {
   network: 'mainnet',
 } as const;
 
-void test('a short wallet shows the inline shortfall turn with the copy field and refresh action, and keeps the draft in chat', async () => {
+void test('a short wallet shows the inline shortfall turn with the copy button and refresh action, and keeps the draft in chat', async () => {
   const html = await page(SHORT);
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
   assert.ok(turn);
@@ -57,9 +57,10 @@ void test('a short wallet shows the inline shortfall turn with the copy field an
     turn,
     /Not enough USDC to open a channel: need 1\.00, you have 0\.20 \(mainnet\)\./,
   );
-  assert.match(turn, /<label for="[^"]*">Wallet address<\/label>/);
-  assert.match(turn, /aria-label="Copy wallet address"/);
-  assert.doesNotMatch(turn, /Set up or unlock wallet/);
+  assert.match(turn, /Copy wallet address/);
+  assert.doesNotMatch(turn, /Wallet address/);
+  assert.doesNotMatch(turn, /aria-label="Response details"/);
+  assert.doesNotMatch(turn, /Unlock wallet/);
   assert.match(turn, /Refresh balance/);
   assert.doesNotMatch(turn, /Send again/);
   assert.doesNotMatch(turn, /Review in Payments/);
@@ -71,7 +72,7 @@ void test('a short wallet shows the inline shortfall turn with the copy field an
   );
 });
 
-void test('a locked wallet shows unlock advice and the unlock action instead of the copy field, never a backup prompt', async () => {
+void test('a locked wallet shows unlock advice and the Unlock wallet action instead of the copy button, never a backup prompt', async () => {
   const html = await page({ ...SHORT, 'wallet-state': 'locked' });
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
   assert.ok(turn);
@@ -79,7 +80,8 @@ void test('a locked wallet shows unlock advice and the unlock action instead of 
     turn,
     /Your wallet is locked\. Unlock it to copy the address and open a channel\./,
   );
-  assert.match(turn, /Set up or unlock wallet/);
+  assert.match(turn, /Unlock wallet/);
+  assert.doesNotMatch(turn, /Set up or unlock wallet/);
   assert.doesNotMatch(turn, /Copy wallet address/);
   assert.doesNotMatch(turn, /backup|verify/i);
 });
@@ -104,7 +106,9 @@ void test('the refreshed-enough state offers Send again for the kept draft', asy
   assert.ok(turn);
   assert.match(turn, /Balance refreshed: 2\.00 USDC \(mainnet\)/);
   assert.match(turn, /Send again/);
-  assert.match(turn, /Copy wallet address/);
+  assert.match(turn, /Refresh balance/);
+  assert.doesNotMatch(turn, /Copy wallet address/);
+  assert.doesNotMatch(turn, /Wallet address/);
   assert.match(html, /How should I handle an empty file\?/);
 });
 
@@ -150,10 +154,12 @@ void test('the edited deposit shows its value and an out-of-range deposit shows 
     [PREVIEW_CHANNELS.DEPOSIT]: '2',
   });
   assert.match(outOfRange, /id="channel-deposit"[^>]*aria-invalid="true"/);
+  assert.match(outOfRange, /aria-describedby="channel-deposit-error"/);
   assert.match(
     outOfRange,
-    /class="preview-field-error" role="alert"[^>]*>Enter 0\.01 to 1 USDC\./,
+    /id="channel-deposit-error" class="preview-field-error" role="alert"[^>]*>Enter an amount from 0\.01 to 1 USDC\./,
   );
+  assert.match(outOfRange, /Each new channel opens with this deposit\./);
 });
 
 void test('the design-system screen shows the short-wallet turn component', async () => {

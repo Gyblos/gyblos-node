@@ -109,20 +109,20 @@ newer draft in its conversation.
 
 Open `?screen=chat&review=short-wallet&network=mainnet` for a paid turn refused
 because the wallet holds 0.20 of the 1.00 USDC channel deposit. The failed turn
-shows the inline shortfall message with the wallet's CopyField (Copy wallet
-address), Refresh balance and, once the balance suffices, Send again; the draft
-stays in the composer and the app never navigates to Usage & payments. Add
-`refresh=checking` for the spinner while the balance is being re-read, or
-`refresh=enough` for the refreshed-enough state (2 USDC, Send again). Add
-`channels=off` for the automatic-channels switch off state, where the turn
-reports "Automatic channels are off" with actions to open a channel or go to
-Settings. Add `wallet-state=locked` for a locked paying wallet: the turn gives
-unlock advice with a "Set up or unlock wallet" action instead of the copy field,
-and never asks for a backup. The Settings screen has the matching "Open payment
-channels automatically" switch and an editable "Deposit per channel" (1 USDC by
-default, 0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25`
-for an edited value or `deposit=2` for the out-of-range error. With
-`channels=off` the deposit stays visible but disabled.
+shows the inline shortfall message with a Copy wallet address button (the
+address is only copied, never shown), Refresh balance and, once the balance
+suffices, Send again; the draft stays in the composer and the app never
+navigates to Usage & payments. Add `refresh=checking` for the spinner while the
+balance is being re-read, or `refresh=enough` for the refreshed-enough state (2
+USDC, Send again). Add `channels=off` for the automatic-channels switch off
+state, where the turn reports "Automatic channels are off" with actions to open
+a channel or go to Settings. Add `wallet-state=locked` for a locked paying
+wallet: the turn gives unlock advice with an "Unlock wallet" action instead of
+the copy button, and never asks for a backup. The Settings screen has the
+matching "Open payment channels automatically" switch and an editable "Deposit
+per channel" (1 USDC by default, 0.01 to 1 USDC) in its own Payment channels
+section; use `deposit=0.25` for an edited value or `deposit=2` for the
+out-of-range error. With `channels=off` the deposit stays visible but disabled.
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

@@ -142,6 +142,17 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ),
       funds.CHAT_FUNDS_REWRITES,
     );
+  if (target === `${base}/src/ui/ChatAnswer.tsx`)
+    return replaceEach(source, [
+      [
+        '      <IconButton\n        label="Response details"',
+        '      {message.text && (\n      <IconButton\n        label="Response details"',
+      ],
+      [
+        '        <Info size={14} />\n      </IconButton>\n    </div>',
+        '        <Info size={14} />\n      </IconButton>\n      )}\n    </div>',
+      ],
+    ]);
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
       const pattern = new RegExp(`  ${name}: '[^']+',`);

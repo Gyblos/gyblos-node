@@ -2,7 +2,7 @@ import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
 import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
@@ -18,7 +18,7 @@ import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
-import { CopyField, FormActions, FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput } from './Form';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
@@ -754,14 +754,20 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
   const fundable = fundingAllowed(wallet, shortfall.address);
   const pinnedChecking = new URLSearchParams(location.search).get(PREVIEW_REFRESH.QUERY) === PREVIEW_REFRESH.CHECKING;
   const [checking, setChecking] = useState(pinnedChecking);
-  const addressId = useId();
+  const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const usdc = (value: bigint) => (Number(value) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
   async function copyAddress() {
-    const copied = await window.desktopFunding
+    const ok = await window.desktopFunding
       ?.copyAddress(shortfall.address)
       .catch(() => false);
-    setNotice(copied ? 'Address copied.' : 'Could not copy.');
+    if (ok) setCopied(true);
+    setNotice(ok ? 'Address copied.' : 'Could not copy.');
   }
   async function refreshBalance() {
     setChecking(true);
@@ -788,7 +794,7 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
         <Notice tone={TONE.WARNING}>{PREVIEW_COPY.unlockWallet}</Notice>
         <div className="answer-actions">
           <Button variant={BUTTON_VARIANT.PRIMARY} disabled={busy} onClick={() => void activate()}>
-            {busy ? 'Waiting for device approval…' : 'Set up or unlock wallet'}
+            {busy ? 'Waiting for device approval…' : 'Unlock wallet'}
           </Button>
         </div>
       </>
@@ -800,17 +806,16 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
           ? 'Balance refreshed: ' + previewUsdc(atomic) + ' (' + shortfall.network + ') — enough to open a channel. Your draft is kept.'
           : PREVIEW_COPY.shortWallet(usdc(required), usdc(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
       </Notice>
-      <CopyField
-        id={addressId}
-        label="Wallet address"
-        value={shortfall.address}
-        actionLabel="Copy wallet address"
-        onCopy={() => void copyAddress()}
-      />
       <span className="sr-only" role="status">
         {notice}
       </span>
       <div className="answer-actions">
+        {!enough && (
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => void copyAddress()}>
+            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            {copied ? 'Copied' : 'Copy wallet address'}
+          </Button>
+        )}
         <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
           {checking && <PreviewInlineSpinner />}
           {checking ? 'Checking balance…' : 'Refresh balance'}
