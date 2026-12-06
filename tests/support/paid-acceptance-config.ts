@@ -2,8 +2,13 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import { DEVNET, DEVNET_USDC, FILE_MODES, rolePathIn } from '@gyblos/config';
+import {
+  DEVNET,
+  DEVNET_USDC,
+  FILE_MODES,
+  ROLE_FILES,
+  rolePathIn,
+} from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { MODEL } from '@gyblos/engine-ollama/model';
@@ -56,7 +61,7 @@ export async function paidBuyerConfiguration(
   maxAtomic: string = PAID_ACCEPTANCE.maxAtomic,
 ) {
   await writeFile(
-    rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
+    rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
     serializeBuyerConfigDocument({
       session: BUYER_SESSION_DEFAULT_POLICY,
       request: {

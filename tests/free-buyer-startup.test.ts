@@ -6,7 +6,6 @@ import test from 'node:test';
 
 import { SecretKey } from '@number0/iroh';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { startFreeBuyer } from '@gyblos/buyer/free-startup';
 import { FILE_MODES, ROLE_FILES } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
@@ -47,10 +46,7 @@ void test(
           mode: FILE_MODES.privateFile,
         });
       const writeConfig = (value: unknown) =>
-        writeBuyerConfig(
-          join(roleDirectory, BUYER_SELECTION.configFile),
-          value,
-        );
+        writeBuyerConfig(join(roleDirectory, ROLE_FILES.buyerConfig), value);
       await write(ROLE_FILES.roleConfig, {
         schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
         role: P2P_ROLES.BUYER,

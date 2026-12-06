@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { address } from '@solana/kit';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
-import { BUYER_SELECTION, PAID_BUYER } from '@gyblos/buyer/constants';
+import { PAID_BUYER } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -16,6 +16,7 @@ import {
   batchPoolPathsIn,
   DEVNET_USDC,
   FILE_MODES,
+  ROLE_FILES,
   rolePathIn,
   SELLER_DISCOVERY,
 } from '@gyblos/config';
@@ -185,7 +186,7 @@ export async function httpMultisellerHost(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const config = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),

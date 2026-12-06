@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
@@ -46,7 +45,7 @@ void test(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const config = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),

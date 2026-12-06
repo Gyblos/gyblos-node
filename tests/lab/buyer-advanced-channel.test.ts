@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { BUYER_SELECTION, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
@@ -109,7 +109,7 @@ void test(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
     const config = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(path, 'utf8')),
@@ -219,7 +219,7 @@ for (const pinned of [false, true])
       const path = rolePathIn(
         process.env,
         P2P_ROLES.BUYER,
-        BUYER_SELECTION.configFile,
+        ROLE_FILES.buyerConfig,
       );
       const config = parseBuyerSelectionConfig(
         parseBuyerConfigToml(await readFile(path, 'utf8')),
