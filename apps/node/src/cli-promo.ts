@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+
 import { NodeError } from '@gyblos/node/errors';
 import { readPromoRedemptions } from '@gyblos/node/promo-redemptions';
 import {
@@ -18,6 +20,12 @@ const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> 
 ${SELLER_PROMO_COMMANDS.MINT} prints <count> signed codes, one per line: 10000 bps is 100% free, 500 is 5% off.
 Codes are not stored, so copy them now. ${SELLER_PROMO_COMMANDS.LIST} shows each batch and how many codes it used.
 `;
+
+export function printTokens(tokens: readonly string[], fd = 1) {
+  const bytes = Buffer.from(`${tokens.join('\n')}\n`);
+  let written = 0;
+  while (written < bytes.length) written += writeSync(fd, bytes, written);
+}
 
 function percent(discountBps: number) {
   return `${discountBps / SELLER_PROMO_LIMITS.BPS_PER_PERCENT}%`;
@@ -44,7 +52,7 @@ async function mint(args: readonly string[], context: CliContext) {
   const options = mintArgs(args);
   const { batch, tokens } = await mintPromoBatch(context.env, options);
   try {
-    context.stdout(`${tokens.join('\n')}\n`);
+    printTokens(tokens);
   } catch {
     throw new PromoBatchError('Could not write the codes to stdout.');
   }

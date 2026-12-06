@@ -178,14 +178,14 @@ export async function mintPromoBatch(
       ),
     );
   }
-  const batch: PromoBatch = {
+  const batch = parseBatch({
     id: randomBytes(PROMO_BATCH.ID_BYTES).toString('hex'),
     owner: key.address,
     createdAt,
     expiresAt,
     discountBps: checked.discountBps,
     nonces,
-  };
+  });
   const lock = await acquireProcessLock(unlockPath(environment));
   try {
     await lock.verify();

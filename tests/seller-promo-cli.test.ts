@@ -37,7 +37,7 @@ import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 
 import { runCli } from '../apps/node/src/cli';
-import { promoCommand } from '../apps/node/src/cli-promo';
+import { printTokens, promoCommand } from '../apps/node/src/cli-promo';
 import { SELLER_PROMO_COMMANDS } from '../apps/node/src/constants';
 import { sellerHome, writeRedemptions } from './support/seller-promo-home';
 
@@ -186,6 +186,30 @@ void test('list counts only its own redemption keys', () => {
   );
 });
 
+void test('mint never writes a batch its own reader refuses', async (t) => {
+  const fixture = await sellerHome();
+  t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  const realNow = Date.now;
+  Date.now = () => 0;
+  try {
+    await assert.rejects(
+      mintPromoBatch(fixture.environment, {
+        count: 1,
+        discountBps: 500,
+        days: 1,
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof NodeError);
+        assert.equal(error.code, NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
+        return true;
+      },
+    );
+  } finally {
+    Date.now = realNow;
+  }
+  assert.deepEqual(await readPromoBatches(fixture.environment), []);
+});
+
 void test('the seller CLI router runs promo against the environment it is given', async (t) => {
   const fixture = await sellerHome();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));
@@ -203,18 +227,7 @@ void test('the seller CLI router runs promo against the environment it is given'
   });
   assert.equal(code, 0, err.join(''));
   assert.equal(JSON.parse(out.join(''))[0].count, 1);
-  const said: string[] = [];
-  assert.equal(
-    await promoCommand(['mint', '1', '5000', '1'], {
-      env: fixture.environment,
-      stdout: () => {
-        throw new Error('closed');
-      },
-      stderr: (text) => said.push(text),
-    }),
-    1,
-  );
-  assert.match(said.join(''), /Could not write the codes/u);
+  assert.throws(() => printTokens(['gyblos-promo-v1.x.y'], 9999));
 });
 
 void test('minting stops at a full batch file instead of dropping codes', async (t) => {

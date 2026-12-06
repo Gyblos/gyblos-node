@@ -87,6 +87,10 @@ exchange rate, the expiry date and which code went to whom.
 - A corrupt or unreadable `promo-redemptions.json` fails closed:
   `PROMO_REDEMPTIONS_UNAVAILABLE` and no new redemption. Restore the last backup
   instead of deleting the file, or a buyer can reuse a code.
+- If the seller directory's mode refuses a private write, or another `mint`
+  holds `promo-batches.lock`, the command exits 1 with
+  `PRIVATE_FILE_UNAVAILABLE` and stores nothing; check the home's mode, or run
+  it again once the other command ends.
 - A corrupt or unreadable `promo-batches.json` fails closed:
   `PROMO_BATCHES_UNAVAILABLE` and no new batch. `gyblos seller promo list` is
   read-only, so it never rewrites the file. At 100 batches or 256 KiB, `mint`
