@@ -159,6 +159,7 @@ void test(
               GYBLOS_GUIDED: '0',
               GYBLOS_MODIFY_PATH: '0',
               GYBLOS_FAKE_LOG: log,
+              PSModuleAnalysisCachePath: join(root, 'ModuleAnalysisCache'),
             },
           },
         ).then(
