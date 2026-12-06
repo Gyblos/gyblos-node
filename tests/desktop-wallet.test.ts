@@ -8,6 +8,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -222,19 +223,24 @@ void test('desktop wallet discarding an unpublished claim refuses another direct
   if (process.platform === 'win32')
     return context.skip('POSIX symlink fixture');
   const { parent } = await fixture(context);
-  const directory = join(parent, 'claimed', WALLET.DIRECTORY);
-  const replacement = join(parent, 'replacement');
-  await mkdir(directory, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
-  await mkdir(replacement, { mode: WALLET.PRIVATE_DIRECTORY });
-  const claim = await lstat(directory);
-  await rm(directory, { recursive: true });
-  await symlink(replacement, directory);
-  await assert.rejects(discardUnpublishedWallet(directory, claim));
-  assert.equal((await lstat(directory)).isSymbolicLink(), true);
-  await rm(directory);
-  await mkdir(directory, { mode: WALLET.PRIVATE_DIRECTORY });
-  await assert.rejects(discardUnpublishedWallet(directory, claim));
-  assert.equal((await lstat(directory)).isDirectory(), true);
+  const linked = join(parent, 'linked', WALLET.DIRECTORY);
+  const target = join(parent, 'target');
+  await mkdir(linked, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await mkdir(target, { mode: WALLET.PRIVATE_DIRECTORY });
+  const linkedClaim = await lstat(linked);
+  await rm(linked, { recursive: true });
+  await symlink(target, linked);
+  await assert.rejects(discardUnpublishedWallet(linked, linkedClaim));
+  assert.equal((await lstat(linked)).isSymbolicLink(), true);
+  const replaced = join(parent, 'replaced', WALLET.DIRECTORY);
+  const held = join(parent, 'held', WALLET.DIRECTORY);
+  await mkdir(replaced, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await mkdir(join(parent, 'held'), { mode: WALLET.PRIVATE_DIRECTORY });
+  const replacedClaim = await lstat(replaced);
+  await rename(replaced, held);
+  await mkdir(replaced, { mode: WALLET.PRIVATE_DIRECTORY });
+  await assert.rejects(discardUnpublishedWallet(replaced, replacedClaim));
+  assert.equal((await lstat(replaced)).isDirectory(), true);
 });
 
 void test('desktop wallet rejects tampered ciphertext and mismatched provider without rewriting', async (context) => {
