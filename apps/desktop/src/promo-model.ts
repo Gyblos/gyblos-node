@@ -49,6 +49,22 @@ export function promoState(terms: PromoTerms | null, now: number): PromoState {
   };
 }
 
+export function parsePromoTerms(
+  value: unknown,
+): { discountBps: number; expiresAt: number } | null {
+  try {
+    const row = controlObject(value, ['terms']);
+    if (row.terms === null) return null;
+    const terms = controlObject(row.terms, ['discountBps', 'expiresAt']);
+    const discountBps = boundedBps(terms.discountBps);
+    const expiresAt = boundedExpiry(terms.expiresAt);
+    if (discountBps === null || expiresAt === null) return null;
+    return { discountBps, expiresAt };
+  } catch {
+    return null;
+  }
+}
+
 export function parsePromoState(value: unknown): PromoState | null {
   try {
     const row = controlObject(value, [
@@ -103,6 +119,7 @@ export function promoDiscount(state: PromoState): string {
   if (!state.saved) return 'None';
   if (state.expired) return 'Expired';
   if (state.discountBps >= PROMO_CODE.maxDiscountBps) return 'Free';
+  if (state.discountBps <= 0) return 'Active';
   const percent = (state.discountBps / 100)
     .toFixed(2)
     .replace(/0+$/, '')

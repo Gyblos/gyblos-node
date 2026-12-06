@@ -23,6 +23,7 @@ import {
   parsePromoOutcome,
   parsePromoRequest,
   parsePromoState,
+  PROMO_REASON,
 } from './promo-model';
 import { parseRecoveryChannels } from './recovery-model';
 import { DESKTOP_RECOVERY } from './recovery/constants';
@@ -173,7 +174,7 @@ contextBridge.exposeInMainWorld('desktopPromo', {
     parsePromoState(await ipcRenderer.invoke(DESKTOP_PROMO.STATUS_CHANNEL)),
   set: async (request: unknown) => {
     const parsed = parsePromoRequest(request);
-    if (!parsed) return null;
+    if (!parsed) return { ok: false, reason: PROMO_REASON.REJECTED };
     return parsePromoOutcome(
       await ipcRenderer.invoke(DESKTOP_PROMO.SET_CHANNEL, parsed),
     );

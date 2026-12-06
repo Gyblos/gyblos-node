@@ -23,6 +23,7 @@ import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
+  BUYER_SIDECAR_EXIT,
   buyerAtomic,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
@@ -82,18 +83,8 @@ export async function startBuyerWorker() {
   }
   if (process.argv[2] === BUYER_SIDECAR.PROMO_STATUS) {
     const terms = await promoTerms(process.env).catch(() => null);
-    const now = Date.now();
-    const state =
-      terms === null
-        ? { saved: false, discountBps: 0, expiresAt: 0, expired: false }
-        : {
-            saved: true,
-            discountBps: terms.discountBps,
-            expiresAt: terms.expiresAt,
-            expired: terms.expiresAt > 0 && terms.expiresAt <= now,
-          };
     await new Promise<void>((done) =>
-      process.stdout.write(JSON.stringify(state), () => done()),
+      process.stdout.write(JSON.stringify({ terms }), () => done()),
     );
     process.exit(0);
   }
@@ -102,20 +93,27 @@ export async function startBuyerWorker() {
     if (!port) {
       process.exit(1);
     } else {
-      const { exists } = await checkBuyerInit(process.env);
-      if (!exists) {
-        process.exit(2);
+      const usable = await checkBuyerInit(process.env).then(
+        ({ exists }) => exists,
+        () => false,
+      );
+      if (!usable) {
+        process.exit(BUYER_SIDECAR_EXIT.PROMO_NOT_INITIALIZED);
       } else {
         port.once('message', (event: { data: unknown }) => {
-          const input: unknown = event.data;
-          const value =
-            input &&
+          const input = event.data;
+          const code =
+            input !== null &&
             typeof input === 'object' &&
             'code' in input &&
-            (input as { code: unknown }).code
-              ? (input as { code: string }).code
-              : null;
-          void setPromoCode(process.env, value).then(
+            (input.code === null || typeof input.code === 'string')
+              ? input.code
+              : undefined;
+          if (code === undefined) {
+            process.exit(1);
+            return;
+          }
+          void setPromoCode(process.env, code).then(
             () => process.exit(0),
             () => process.exit(1),
           );

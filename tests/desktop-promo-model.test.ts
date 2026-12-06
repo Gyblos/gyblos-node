@@ -5,6 +5,7 @@ import {
   parsePromoOutcome,
   parsePromoRequest,
   parsePromoState,
+  parsePromoTerms,
   PROMO_REASON,
   promoDiscount,
   promoExpiry,
@@ -52,6 +53,30 @@ void test('promoState separates an empty home from a saved code', async () => {
     expiresAt: EXPIRY,
     expired: true,
   });
+});
+
+void test('parsePromoTerms reads the sidecar terms and nothing else', () => {
+  assert.deepEqual(
+    parsePromoTerms({ terms: { discountBps: 2500, expiresAt: EXPIRY } }),
+    {
+      discountBps: 2500,
+      expiresAt: EXPIRY,
+    },
+  );
+  assert.equal(parsePromoTerms({ terms: null }), null);
+  assert.equal(
+    parsePromoTerms({ terms: { discountBps: -1, expiresAt: EXPIRY } }),
+    null,
+  );
+  assert.equal(parsePromoTerms({ terms: { discountBps: 0 } }), null);
+  assert.equal(
+    parsePromoTerms({
+      terms: { discountBps: 0, expiresAt: EXPIRY, code: 'x' },
+    }),
+    null,
+  );
+  assert.equal(parsePromoTerms({}), null);
+  assert.equal(parsePromoTerms(null), null);
 });
 
 void test('parsePromoState accepts only bounded states', () => {

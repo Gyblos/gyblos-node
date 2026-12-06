@@ -50,6 +50,9 @@ export const BUYER_SIDECAR = {
   RECOVERED: 'buyer-recovered',
   NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
 } as const;
+export const BUYER_SIDECAR_EXIT = {
+  PROMO_NOT_INITIALIZED: 2,
+} as const;
 
 export function isBuyerSessionConfigFailure(
   kind: unknown,
