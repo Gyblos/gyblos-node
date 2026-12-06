@@ -22,11 +22,8 @@ declare global {
     };
   }
 }
-export const APP_MODE = {
-  SOLO: 'solo',
-  PORTAL: 'portal',
-} as const;
-export type AppMode = (typeof APP_MODE)[keyof typeof APP_MODE];
+export { APP_MODE, portalModeOptions } from './portal-mode';
+export type { AppMode } from './portal-mode';
 export const PORTAL_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',

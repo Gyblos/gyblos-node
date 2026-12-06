@@ -7,3 +7,10 @@ export function desktopPortalSharingEnabled(
 ): boolean {
   return environment[DESKTOP_FEATURE.PORTAL_SHARING] === '1';
 }
+
+export function desktopPortalRegistration<T>(
+  enabled: boolean,
+  register: () => T,
+): T | null {
+  return enabled ? register() : null;
+}

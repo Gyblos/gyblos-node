@@ -78,6 +78,7 @@ import { Portal } from './ui/Portal';
 import {
   APP_MODE,
   PORTAL_SECTION,
+  portalModeOptions,
   type AppMode,
   type PortalSection,
 } from './ui/portal-shared';
@@ -100,6 +101,7 @@ import { WALLET_STATUS } from './wallet/model';
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
   const portalSharing = window.desktopWindow?.portalSharing === true;
+  const modeOptions = portalModeOptions(portalSharing);
   const [route, setRoute] = useState(createNavigation);
   const [mode, setMode] = useState<AppMode>(APP_MODE.SOLO);
   const [portalSection, setPortalSection] = useState<PortalSection>(
@@ -484,7 +486,7 @@ export function DesktopApp() {
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
         leading={
-          portalSharing ? (
+          modeOptions.length > 0 ? (
             <SegmentedControl
               label="App mode"
               className="pk-mode-switch"
@@ -499,10 +501,11 @@ export function DesktopApp() {
                   SLIDE_SURFACE.WORKSPACE,
                 );
               }}
-              options={[
-                { value: APP_MODE.SOLO, label: 'Solo', icon: User },
-                { value: APP_MODE.PORTAL, label: 'Portal', icon: Globe },
-              ]}
+              options={modeOptions.map((value) =>
+                value === APP_MODE.SOLO
+                  ? { value, label: 'Solo', icon: User }
+                  : { value, label: 'Portal', icon: Globe },
+              )}
             />
           ) : undefined
         }

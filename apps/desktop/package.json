@@ -21,6 +21,7 @@
     "./usage-period": "./src/ui/usage-period.ts",
     "./serial-run": "./src/ui/serial-run.ts",
     "./portal-usage": "./src/ui/portal-usage.ts",
+    "./portal-mode": "./src/ui/portal-mode.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
     "./x402-budget": "./src/x402-budget.ts",
