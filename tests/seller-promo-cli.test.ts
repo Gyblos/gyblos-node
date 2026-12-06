@@ -293,6 +293,26 @@ void test(
   },
 );
 
+void test(
+  'a stdout file that cannot take the batch is not reported as success',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const fixture = await sellerHome();
+    t.after(() => rm(fixture.root, { recursive: true, force: true }));
+    const home = fixture.environment.GYBLOS_HOME;
+    const run = spawnSync(
+      'bash',
+      [
+        '-c',
+        `ulimit -f 1; GYBLOS_HOME=${home} ${process.execPath} --import tsx apps/node/src/bin.ts seller promo mint 5 500 7 > ${fixture.root}/codes.txt`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /Could not write the codes to stdout/u);
+  },
+);
+
 void test('gyblos seller promo mints and lists through the command line', async (t) => {
   const fixture = await sellerHome();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));

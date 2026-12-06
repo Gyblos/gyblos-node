@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+
 import { NodeError } from '@gyblos/node/errors';
 import { readPromoRedemptions } from '@gyblos/node/promo-redemptions';
 import {
@@ -19,23 +21,22 @@ ${SELLER_PROMO_COMMANDS.MINT} prints <count> signed codes, one per line: 10000 b
 Codes are not stored, so copy them now. ${SELLER_PROMO_COMMANDS.LIST} shows each batch and how many codes it used.
 `;
 
+const PAUSE = new Int32Array(
+  new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
+);
+
 export function writeStdout(text: string) {
-  return new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const failed = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    };
-    process.stdout.once('error', failed);
-    process.stdout.write(text, (error) => {
-      if (error) failed(error);
-      else {
-        settled = true;
-        resolve();
-      }
-    });
-  });
+  const bytes = Buffer.from(text);
+  let written = 0;
+  while (written < bytes.length) {
+    try {
+      written += writeSync(1, bytes, written);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
+      Atomics.wait(PAUSE, 0, 0, 2);
+    }
+  }
+  return Promise.resolve();
 }
 
 function percent(discountBps: number) {
