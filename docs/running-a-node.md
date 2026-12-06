@@ -1117,9 +1117,9 @@ sent with every quote request, but only to sellers whose owner signed the code
 and only while the code verifies and has not expired, so promo-required free
 offers and discounted offers apply the code's terms.
 
-Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset and
-`request.max_tokens` to at most 32768 (default 4096, the sellers' default answer
-limit; a seller refuses to quote above its own `free.max_output_tokens`).
+Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
+set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
+answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
 and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
@@ -1313,11 +1313,11 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
-> up to `maxAtomic` of the buyer wallet's USDC per request, and an on-chain
-> payment cannot be undone. Run the paid buyer only on a machine you control,
-> with a wallet that holds only what you mean to spend. To rotate the token,
-> stop the buyer, delete `api-token` and start it again; `pnpm buyer:free` needs
-> no token.
+> up to `request.max_usdc` of the buyer wallet's USDC per request, and an
+> on-chain payment cannot be undone. Run the paid buyer only on a machine you
+> control, with a wallet that holds only what you mean to spend. To rotate the
+> token, stop the buyer, delete `api-token` and start it again;
+> `pnpm buyer:free` needs no token.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),

@@ -165,7 +165,7 @@ export async function runBuyerInit(
   const preflight = await terminal.preflight();
   if (preflight.exists) {
     terminal.write(
-      `Buyer settings already exist at ${JSON.stringify(preflight.path)}. Edit the buyer config.toml to reconfigure; keep the buyer home, keys and journals. A separate GYBLOS_HOME creates a separate identity.\n`,
+      `Buyer settings already exist at ${JSON.stringify(preflight.path)}. Edit the buyer config.toml to reconfigure (an older selection.json is converted on first start); keep the buyer home, keys and journals. A separate GYBLOS_HOME creates a separate identity.\n`,
     );
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
   }
