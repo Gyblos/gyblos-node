@@ -1,6 +1,3 @@
-// Protects authorized usage against self-signed receipts: a paid amount counts only when the receipt
-// names a Gyblos channel the chain index holds, with the same payer and mint, and the channel's
-// receipts claim no more than its deposit.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -54,7 +51,6 @@ function collector(database: Database) {
   });
 }
 
-// One bilateral paid receipt, signed by two fresh node keys, as anyone can make.
 async function uploadPaid(
   app: ReturnType<typeof collector>,
   amountAtomic: string,

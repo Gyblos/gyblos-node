@@ -2,6 +2,7 @@
 // written straight into the node:sqlite D1, so each formula is checked against known inputs.
 import { createHash } from 'node:crypto';
 
+import { DEVNET_CHAIN } from './metrics-collector';
 import type { SqliteD1 } from './metrics-collector-d1';
 
 export const DAY = '2026-11-16';
@@ -34,6 +35,7 @@ export interface ReceiptFixture {
   amountAtomic?: string;
   feeAtomic?: string;
   requestId?: string;
+  channelDeposit?: string;
 }
 
 export function insertReceipt(
@@ -42,6 +44,21 @@ export function insertReceipt(
 ) {
   const key = hex(`receipt-${++sequence}`);
   const receivedAt = fixture.receivedAt ?? DAY_START + HOUR;
+  const channel = fixture.paid ? hex(`channel-${sequence}`) : null;
+  if (fixture.channelDeposit !== undefined)
+    database.raw
+      .prepare(
+        `INSERT INTO collector_chain_channels (channel, payer, payee, mint, gyblos, deposit_atomic,
+          last_signature, last_slot, updated_at)
+         VALUES (?, ?, 'Payee', ?, 1, ?, '', 0, ?)`,
+      )
+      .run(
+        channel,
+        fixture.payer ?? null,
+        DEVNET_CHAIN.usdc,
+        fixture.channelDeposit,
+        receivedAt,
+      );
   database.raw
     .prepare(
       `INSERT INTO collector_receipts (receipt_key, seller_node_id, buyer_node_id, request_id,
@@ -51,7 +68,7 @@ export function insertReceipt(
         seller_received_at, first_token_ms, total_ms, receipt_json, seller_reported_at,
         buyer_reported_at, inserted_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'owner', ?, ?, ?, 'off', 'ollama', 1, ?, ?, ?, ?, ?, ?,
-        NULL, NULL, NULL, ?, ?, ?, ?, '{}', ?, NULL, ?, ?)`,
+        ?, ?, ?, ?, ?, ?, ?, '{}', ?, NULL, ?, ?)`,
     )
     .run(
       key,
@@ -72,6 +89,9 @@ export function insertReceipt(
       fixture.reasoningTokens === undefined ? 0 : fixture.reasoningTokens,
       fixture.amountAtomic ?? '0',
       fixture.feeAtomic ?? '0',
+      fixture.paid ? DEVNET_CHAIN.caip2 : null,
+      fixture.paid ? DEVNET_CHAIN.usdc : null,
+      channel,
       fixture.payer ?? null,
       receivedAt,
       fixture.firstTokenMs === undefined ? 150 : fixture.firstTokenMs,

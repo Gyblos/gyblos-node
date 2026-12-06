@@ -67,6 +67,7 @@ function seedModels(database: ReturnType<typeof createCollectorD1>) {
     paid: true,
     payer: 'Wallet',
     amountAtomic: '9',
+    channelDeposit: '9',
     receivedAt: NEXT_DAY + 2 * HOUR,
   });
 }
@@ -132,6 +133,7 @@ void test('a seller window buckets one seller per side without buyer counts, lik
     paid: true,
     payer: 'Wallet',
     amountAtomic: '4',
+    channelDeposit: '4',
     receivedAt: NEXT_DAY + 2 * HOUR,
   });
   insertReceipt(database, { seller: SELLER_B, receivedAt: NEXT_DAY + HOUR });
