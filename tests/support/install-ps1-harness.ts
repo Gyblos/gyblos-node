@@ -110,11 +110,12 @@ export async function fixture(root: string) {
   };
 }
 
-export async function pinned(root: string, sha: string) {
+export async function pinned(root: string, sha: string, ollamaUrl: string) {
   const source = await readFile(join(REPOSITORY_ROOT, 'install.ps1'), 'utf8');
   const text = source
     .replace(/^\$NativeVersion = .*$/m, `$NativeVersion = '${VERSION}'`)
-    .replace(/^\$NativeSha256 = .*$/m, `$NativeSha256 = '${sha}'`);
+    .replace(/^\$NativeSha256 = .*$/m, `$NativeSha256 = '${sha}'`)
+    .replace(/^\$Ollama = .*$/m, `$Ollama = '${ollamaUrl}'`);
   const path = join(root, 'install.ps1');
   await writeFile(path, text);
   return path;
@@ -138,7 +139,6 @@ export const ps1Env = (
   USERPROFILE: account,
   LOCALAPPDATA: local,
   GYBLOS_RELEASE_URL: serverUrl,
-  GYBLOS_OLLAMA_URL: ollamaUrl,
   GYBLOS_RELAY_TOKEN: TOKEN,
   GYBLOS_GUIDED: '0',
   GYBLOS_MODIFY_PATH: '0',
@@ -191,7 +191,7 @@ export async function mainnetRoot() {
   const local = join(account, 'AppData', 'Local');
   await mkdir(local, { recursive: true });
   const log = join(root, 'commands.log');
-  const script = await pinned(root, server.sha);
+  const script = await pinned(root, server.sha, server.ollamaUrl);
   const env = (extra: Record<string, string> = {}) =>
     ps1Env(account, local, server.url, server.ollamaUrl, log, extra);
   return {

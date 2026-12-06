@@ -1,5 +1,3 @@
-// Owns install.ps1 on real Windows (skipped elsewhere), against a local release server, a fake Ollama on
-// 127.0.0.1:11434 and a fake packaged seller whose gyblos.cmd records its commands: a pinned release is
 // downloaded, checked and unpacked into %LOCALAPPDATA%\Gyblos behind an app\current junction; the home is
 // readable only by this account; config.toml and seller.env are written once, without a byte order mark
 // and without printing the relay token; setup, tokenizer, doctor (with seller.env) and the service run in
@@ -62,7 +60,9 @@ void test(
       );
       assert.equal(await pathsArePrivate([home]), ACL_VERDICTS.EXPOSED);
 
-      const wrong = await installer(await pinned(root, 'a'.repeat(64)));
+      const wrong = await installer(
+        await pinned(root, 'a'.repeat(64), server.ollamaUrl),
+      );
       assert.equal(wrong.code, 1, wrong.output);
       assert.match(wrong.output, /does not match the checksum/);
       assert.deepEqual(
@@ -70,7 +70,7 @@ void test(
         [],
       );
 
-      const script = await pinned(root, server.sha);
+      const script = await pinned(root, server.sha, server.ollamaUrl);
       const first = await installer(script);
       assert.equal(first.code, 0, first.output);
       assert.ok(!first.output.includes(TOKEN));

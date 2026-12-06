@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { RUN_MODES } from '@gyblos/config';
 import { updateNotice } from '@gyblos/node-app/cli-update';
+
+import {
+  daemonReady,
+  installUnit,
+  status,
+  system,
+  withHome,
+} from './support/status-fixture';
 
 const latest = (body: unknown) => ({
   fetch: async () => new Response(JSON.stringify(body), { status: 200 }),
@@ -35,3 +45,24 @@ void test('updateNotice adds the network flag to the update command on a mainnet
     assert.doesNotMatch(text, /Network mainnet/);
   }
 });
+
+void test('seller status on a mainnet packaged home suggests updating with --network mainnet', () =>
+  withHome(async (home) => {
+    await writeFile(
+      join(home.home, 'config.toml'),
+      'version = 1\n\n[node]\nnetwork = "mainnet"\n',
+    );
+    await daemonReady(home);
+    await installUnit(home);
+    const answer = latest({ tag_name: 'v0.1.0-beta.7' });
+    const released = await status(
+      home,
+      system(home, { fetch: answer.fetch }),
+      [],
+      { GYBLOS_VERSION: '0.1.0-beta.6', GYBLOS_PACKAGED: '1' },
+    );
+    assert.match(
+      released.stdout,
+      /run `sh install\.sh --network mainnet update` where you installed the seller/,
+    );
+  }));

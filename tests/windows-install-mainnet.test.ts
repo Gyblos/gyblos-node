@@ -5,7 +5,12 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config';
+import {
+  DEVNET_USDC,
+  MAINNET_USDC,
+  ROLE_FILES,
+  ROLE_KEY_FILES,
+} from '@gyblos/config';
 
 import {
   commandsOf,
@@ -27,7 +32,8 @@ void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|m
   assert.match(source, /\[-Network devnet\|mainnet\]/);
   assert.match(source, /\$null \| & \$Release seller rpc set/);
   assert.match(source, /' -Network mainnet'/);
-  assert.match(source, /\$env:GYBLOS_OLLAMA_URL/);
+  assert.doesNotMatch(source, /GYBLOS_OLLAMA_URL/);
+  assert.match(source, /^\$Ollama = 'http:\/\/127\.0\.0\.1:11434'$/m);
   assert.match(source, /seller\\node\.key/);
   assert.match(
     source,
@@ -37,6 +43,13 @@ void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|m
   assert.match(source, /-ceq 'node'/);
   assert.match(source, /\^\\\[\(\[\^\\\]\]\*\)\\\]/);
   assert.match(source, /Normalize-Home/);
+  for (const file of [
+    ROLE_FILES.nodeKey,
+    ROLE_KEY_FILES.owner,
+    ROLE_KEY_FILES.authorizer,
+    ROLE_KEY_FILES.facilitator,
+  ])
+    assert.ok(source.includes(`seller\\${file}`), file);
 });
 
 const RPC = 'https://rpc.example.com/v1?key=secret123';

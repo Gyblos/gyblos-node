@@ -1964,7 +1964,7 @@
   "tests/transport-wire.test.ts": 2,
   "tests/upto-claim-window.test.ts": 1,
   "tests/windows-acl.test.ts": 6,
-  "tests/windows-install.test.ts": 8,
+  "tests/windows-install.test.ts": 6,
   "tests/windows-package.test.ts": 11,
   "tests/windows-seller.test.ts": 9,
   "tests/windows-service.test.ts": 14,

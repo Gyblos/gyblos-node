@@ -36,7 +36,7 @@ $Releases = if ($env:GYBLOS_RELEASE_URL) { $env:GYBLOS_RELEASE_URL.TrimEnd('/') 
 $Mint = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
 $MainnetMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 $Model = 'qwen3:0.6b'
-$Ollama = if ($env:GYBLOS_OLLAMA_URL) { $env:GYBLOS_OLLAMA_URL.TrimEnd('/') } else { 'http://127.0.0.1:11434' }
+$Ollama = 'http://127.0.0.1:11434'
 $CosignMajor = 3
 # packages/transport-iroh/src/constants.ts RELAY_TOKEN_LENGTH.
 $RelayTokenMin = 32

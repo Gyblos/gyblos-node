@@ -14,7 +14,12 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config';
+import {
+  DEVNET_USDC,
+  MAINNET_USDC,
+  ROLE_FILES,
+  ROLE_KEY_FILES,
+} from '@gyblos/config';
 
 import { harness, SCRIPT } from './support/install-harness';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
@@ -36,6 +41,17 @@ void test('the installer pins the canonical USDC mints of packages/config/src/ne
     installer.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
   assert.equal(value('MINT'), DEVNET_USDC);
   assert.equal(value('MAINNET_MINT'), MAINNET_USDC);
+});
+
+void test('the installer refuses the seller key files of packages/config ROLE_FILES/ROLE_KEY_FILES', () => {
+  const installer = readFileSync(SCRIPT, 'utf8');
+  for (const file of [
+    ROLE_FILES.nodeKey,
+    ROLE_KEY_FILES.owner,
+    ROLE_KEY_FILES.authorizer,
+    ROLE_KEY_FILES.facilitator,
+  ])
+    assert.ok(installer.includes(`seller/${file}`), file);
 });
 
 void test('--network mainnet installs a fresh mainnet home: mainnet config and mint, RPC note and env, real SOL, commands carry the flag', async () => {
