@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -17,6 +19,7 @@ import { test } from 'node:test';
 
 import {
   createWalletService,
+  discardUnpublishedWallet,
   parseWalletSummary,
   WALLET,
   WALLET_PROVIDER,
@@ -172,7 +175,7 @@ void test('desktop wallet denied or changed OS key retains original bytes and ne
   );
 });
 
-void test('desktop wallet encryption failure leaves an interrupted marker rather than regenerating', async (context) => {
+void test('desktop wallet creation failure publishes no marker and stays retryable', async (context) => {
   const { root, protection } = await fixture(context);
   const broken = {
     ...protection,
@@ -182,12 +185,62 @@ void test('desktop wallet encryption failure leaves an interrupted marker rather
   };
   assert.equal(
     (await createWalletService(root, broken).summary()).status,
-    WALLET_STATUS.RECOVERY_REQUIRED,
+    WALLET_STATUS.UNAVAILABLE,
+  );
+  await assert.rejects(lstat(join(root, WALLET.DIRECTORY)), {
+    code: 'ENOENT',
+  });
+  assert.equal(
+    (await createWalletService(root, broken).summary()).status,
+    WALLET_STATUS.UNAVAILABLE,
   );
   assert.equal(
     (await createWalletService(root, protection).summary()).status,
-    WALLET_STATUS.RECOVERY_REQUIRED,
+    WALLET_STATUS.READY,
   );
+});
+
+void test('desktop wallet discarding an unpublished claim never removes a stored record', async (context) => {
+  const { parent, root, protection } = await fixture(context);
+  await createWalletService(root, protection).summary();
+  const stored = join(root, WALLET.DIRECTORY);
+  await assert.rejects(discardUnpublishedWallet(stored, await lstat(stored)));
+  assert.equal(
+    (await createWalletService(root, protection).summary()).status,
+    WALLET_STATUS.READY,
+  );
+  const staged = join(parent, 'staged', WALLET.DIRECTORY);
+  await mkdir(staged, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await writeFile(join(staged, WALLET.STAGING), '{}', {
+    mode: WALLET.PRIVATE_FILE,
+  });
+  const claim = await lstat(staged);
+  await discardUnpublishedWallet(staged, claim);
+  await assert.rejects(lstat(staged), { code: 'ENOENT' });
+});
+
+void test('desktop wallet discarding an unpublished claim refuses another directory at the same path', async (context) => {
+  if (process.platform === 'win32')
+    return context.skip('POSIX symlink fixture');
+  const { parent } = await fixture(context);
+  const linked = join(parent, 'linked', WALLET.DIRECTORY);
+  const target = join(parent, 'target');
+  await mkdir(linked, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await mkdir(target, { mode: WALLET.PRIVATE_DIRECTORY });
+  const linkedClaim = await lstat(linked);
+  await rm(linked, { recursive: true });
+  await symlink(target, linked);
+  await assert.rejects(discardUnpublishedWallet(linked, linkedClaim));
+  assert.equal((await lstat(linked)).isSymbolicLink(), true);
+  const replaced = join(parent, 'replaced', WALLET.DIRECTORY);
+  const held = join(parent, 'held', WALLET.DIRECTORY);
+  await mkdir(replaced, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await mkdir(join(parent, 'held'), { mode: WALLET.PRIVATE_DIRECTORY });
+  const replacedClaim = await lstat(replaced);
+  await rename(replaced, held);
+  await mkdir(replaced, { mode: WALLET.PRIVATE_DIRECTORY });
+  await assert.rejects(discardUnpublishedWallet(replaced, replacedClaim));
+  assert.equal((await lstat(replaced)).isDirectory(), true);
 });
 
 void test('desktop wallet rejects tampered ciphertext and mismatched provider without rewriting', async (context) => {

@@ -56,6 +56,8 @@
     "./wallet-restore": "./src/wallet/restore.ts",
     "./wallet-library": "./src/wallet/library.ts",
     "./wallet-session": "./src/wallet/session.ts",
+    "./wallet-diagnostics": "./src/wallet/diagnostics.ts",
+    "./wallet-constants": "./src/wallet/constants.ts",
     "./wallet-settings-model": "./src/wallet/settings-model.ts",
     "./wallet-handlers": "./src/wallet/handlers.ts",
     "./node-status": "./src/node-status.ts",
