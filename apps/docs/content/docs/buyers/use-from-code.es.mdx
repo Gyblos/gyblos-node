@@ -334,6 +334,8 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
 Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: true`. Puedes reintentar con seguridad.
 
+En una solicitud paga, una vez iniciada la ruta de pago, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT`; un plazo que venza antes de iniciar la ruta de pago sigue respondiendo `FREE_BUYER_TIMEOUT`. Su `gyblos_never_sent` es true solo cuando se comprueba que la solicitud no se despachó a ningún vendedor (ninguna escritura PREPARE, OPEN o EXECUTE salió del comprador); una solicitud despachada o sin evidencia lleva `gyblos_never_sent: false` con `x-should-retry: false`, para que los SDK no reenvíen un prompt que quizá ya se pagó.
+
 Cuando la wallet no alcanza para fondear un canal de pago, el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta y reenvía la misma solicitud.
 
 La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
