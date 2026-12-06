@@ -110,6 +110,15 @@ async function fixture(root: string) {
   };
 }
 
+async function timed(file: string, args: string[], options: Parameters<typeof run>[2]) {
+  const started = Date.now();
+  try {
+    return await run(file, args, options);
+  } finally {
+    console.log(`[t] process wall ${Date.now() - started} ms`);
+  }
+}
+
 async function pinned(root: string, sha: string) {
   const source = await readFile(join(REPOSITORY_ROOT, 'install.ps1'), 'utf8');
   const text = source
@@ -132,14 +141,14 @@ void test(
       await mkdir(local, { recursive: true });
       const log = join(root, 'commands.log');
       const installer = async (script: string, ...args: string[]) =>
-        run(
+        timed(
           POWERSHELL,
           [
             '-NoProfile',
             '-ExecutionPolicy',
             'Bypass',
             '-Command',
-            `& { $t0 = Get-Date; Set-PSBreakpoint -Command * -Action { $f = Get-PSCallStack | Select-Object -Skip 1 -First 1; [Console]::Error.WriteLine(('[t] {0:N2} {1} {2}' -f ((Get-Date) - $t0).TotalSeconds, $f.Command, $f.Location)) } | Out-Null; & '${script}' ${args.join(' ')}; exit $LASTEXITCODE }`,
+            `& { $p = Get-Process -Id $PID; [Console]::Error.WriteLine(('[t] startup {0:N2}' -f ((Get-Date) - $p.StartTime).TotalSeconds)); & '${script}' ${args.join(' ')}; $c = $LASTEXITCODE; [Console]::Error.WriteLine(('[t] script end {0:N2}' -f ((Get-Date) - $p.StartTime).TotalSeconds)); exit $c }`,
           ],
           {
             cwd: root,
@@ -184,6 +193,18 @@ void test(
         const started = Date.now();
         await run(POWERSHELL, ['-NoProfile', '-Command', 'exit 0']);
         console.log(`[t] bare powershell ${Date.now() - started} ms`);
+        const restricted = Date.now();
+        await run(POWERSHELL, ['-NoProfile', '-Command', 'exit 0'], {
+          env: {
+            SystemRoot: process.env.SystemRoot,
+            PATH: process.env.PATH,
+            TEMP: process.env.TEMP,
+            TMP: process.env.TMP,
+            USERPROFILE: root,
+            LOCALAPPDATA: root,
+          },
+        });
+        console.log(`[t] restricted-env powershell ${Date.now() - restricted} ms`);
       }
       const wrong = await installer(await pinned(root, 'a'.repeat(64)));
       assert.equal(wrong.code, 1, wrong.output);
