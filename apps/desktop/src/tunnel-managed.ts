@@ -87,11 +87,12 @@ export class ManagedTunnel {
       this.connectorReady = false;
     }
   }
-  private async refreshConfigured() {
+  private async refreshConfigured(current: () => boolean) {
     try {
-      this.configured = (await this.store.read()) !== undefined;
+      const configured = (await this.store.read()) !== undefined;
+      if (current()) this.configured = configured;
     } catch {
-      this.configured = false;
+      if (current()) this.configured = false;
     }
   }
   private writeSetup(setup: TunnelSetup, current: () => boolean) {
@@ -175,9 +176,9 @@ export class ManagedTunnel {
         try {
           const written = await this.writeSetup({ publicUrl, token }, current);
           if (written) this.configured = true;
-          else await this.refreshConfigured();
+          else await this.refreshConfigured(current);
         } catch (error) {
-          await this.refreshConfigured();
+          await this.refreshConfigured(current);
           throw error;
         }
       }

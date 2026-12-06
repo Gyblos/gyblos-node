@@ -474,6 +474,61 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.OPEN_GUIDE }]);
   assert.equal(guideOpened, 1);
 });
+void test('a stale configured refresh cannot overwrite a newer successful retry', async () => {
+  const managed = new ManagedDouble();
+  let saved: ReturnType<typeof setup> | undefined;
+  let firstWrite = true;
+  let firstRefresh = true;
+  let refreshStarted = () => {};
+  let releaseRefresh: (
+    value: ReturnType<typeof setup> | undefined,
+  ) => void = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    refreshStarted = resolve;
+  });
+  const refreshRead = new Promise<ReturnType<typeof setup> | undefined>(
+    (resolve) => {
+      releaseRefresh = resolve;
+    },
+  );
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    async read() {
+      if (firstRefresh) {
+        firstRefresh = false;
+        refreshStarted();
+        return refreshRead;
+      }
+      return saved;
+    },
+    async write(next: ReturnType<typeof setup>) {
+      this.writes.push(next);
+      if (firstWrite) {
+        firstWrite = false;
+        throw new Error('synthetic first write failure');
+      }
+      saved = next;
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const first = tunnel.enable({
+    publicUrl: 'https://first.example.com',
+    token: TOKEN,
+  });
+  await refreshGate;
+  await tunnel.disable();
+  const retry = tunnel.enable({
+    publicUrl: 'https://retry.example.com',
+    token: 'retry-token-canary',
+  });
+  assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
+  releaseRefresh(undefined);
+  await first;
+  const status = await tunnel.status();
+  assert.equal(status.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(status.configured, true);
+});
+
 void test('a failed origin write prevents the replacement launch', async () => {
   const managed = new ManagedDouble();
   const store = {
