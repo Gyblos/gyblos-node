@@ -99,6 +99,7 @@ import { WALLET_STATUS } from './wallet/model';
 
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
+  const portalSharing = window.desktopWindow?.portalSharing === true;
   const [route, setRoute] = useState(createNavigation);
   const [mode, setMode] = useState<AppMode>(APP_MODE.SOLO);
   const [portalSection, setPortalSection] = useState<PortalSection>(
@@ -483,25 +484,27 @@ export function DesktopApp() {
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
         leading={
-          <SegmentedControl
-            label="App mode"
-            className="pk-mode-switch"
-            value={mode}
-            onChange={(next) => {
-              setMode(next);
-              const landing =
-                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
-              animateChange(
-                () => setRoute(resetAt(landing)),
-                SLIDE_DIRECTION.FORWARD,
-                SLIDE_SURFACE.WORKSPACE,
-              );
-            }}
-            options={[
-              { value: APP_MODE.SOLO, label: 'Solo', icon: User },
-              { value: APP_MODE.PORTAL, label: 'Portal', icon: Globe },
-            ]}
-          />
+          portalSharing ? (
+            <SegmentedControl
+              label="App mode"
+              className="pk-mode-switch"
+              value={mode}
+              onChange={(next) => {
+                setMode(next);
+                const landing =
+                  next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
+                animateChange(
+                  () => setRoute(resetAt(landing)),
+                  SLIDE_DIRECTION.FORWARD,
+                  SLIDE_SURFACE.WORKSPACE,
+                );
+              }}
+              options={[
+                { value: APP_MODE.SOLO, label: 'Solo', icon: User },
+                { value: APP_MODE.PORTAL, label: 'Portal', icon: Globe },
+              ]}
+            />
+          ) : undefined
         }
       >
         {paypalBusy &&

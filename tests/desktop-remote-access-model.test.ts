@@ -20,6 +20,7 @@ void test('the remote access status validator accepts the exact mockup state mac
       inFlight: null,
       ready: state === REMOTE_ACCESS_STATE.ONLINE,
       draining: false,
+      configured: true,
     });
     assert.equal(status.state, state);
   }
@@ -29,6 +30,7 @@ void test('the remote access status validator accepts the exact mockup state mac
     inFlight: 2,
     ready: true,
     draining: true,
+    configured: true,
   });
   assert.equal(online.inFlight, 2);
   assert.equal(online.draining, true);

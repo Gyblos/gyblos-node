@@ -51,12 +51,29 @@ export class ManagedTunnel {
   private connectorObserved = false;
   private starting = false;
   private generation = 0;
+  private configured = false;
+  private configurationVersion = 0;
+  private opened: Promise<void> | undefined;
   private writes: Promise<void> = Promise.resolve();
   constructor(
     private readonly portal: ManagedTunnelProcess,
     private readonly store: TunnelStore,
     private readonly home: string,
   ) {}
+  private openConfiguration() {
+    if (this.opened) return this.opened;
+    const version = this.configurationVersion;
+    this.opened = this.store.read().then(
+      (saved) => {
+        if (version === this.configurationVersion)
+          this.configured = saved !== undefined;
+      },
+      () => {
+        if (version === this.configurationVersion) this.configured = false;
+      },
+    );
+    return this.opened;
+  }
   private reconcile() {
     if (
       this.portal.status().state === PORTAL_STATES.FAILED &&
@@ -71,13 +88,18 @@ export class ManagedTunnel {
   }
   private writeSetup(setup: TunnelSetup, current: () => boolean) {
     const write = this.writes.then(async () => {
-      if (!current()) return;
+      if (!current()) return false;
       await this.store.write(setup);
+      return true;
     });
-    this.writes = write.catch(() => {});
+    this.writes = write.then(
+      () => {},
+      () => {},
+    );
     return write;
   }
-  status(): RemoteAccessStatus {
+  async status(): Promise<RemoteAccessStatus> {
+    if (this.configurationVersion === 0) await this.openConfiguration();
     this.reconcile();
     const available =
       this.state === REMOTE_ACCESS_STATE.ONLINE && this.connectorReady;
@@ -87,6 +109,7 @@ export class ManagedTunnel {
       inFlight: null,
       ready: available,
       draining: this.draining,
+      configured: this.configured,
     };
   }
   connectorReadiness(ready: boolean) {
@@ -105,6 +128,7 @@ export class ManagedTunnel {
       this.state === REMOTE_ACCESS_STATE.ONLINE
     )
       return this.status();
+    this.configurationVersion++;
     const generation = ++this.generation;
     const current = () =>
       generation === this.generation &&
@@ -118,16 +142,18 @@ export class ManagedTunnel {
     let opening: Promise<unknown> | undefined;
     try {
       await this.writes;
-      const saved =
-        input.publicUrl === undefined || input.token === undefined
-          ? await this.store.read()
-          : undefined;
+      const useSaved =
+        input.publicUrl === undefined || input.token === undefined;
+      const saved = useSaved ? await this.store.read() : undefined;
+      if (useSaved) this.configured = saved !== undefined;
       const publicUrl = input.publicUrl ?? saved?.publicUrl;
       const token = input.token ?? saved?.token;
       if (!publicUrl || !token)
         throw new Error('Missing remote access configuration');
-      if (input.publicUrl !== undefined || input.token !== undefined)
-        await this.writeSetup({ publicUrl, token }, current);
+      if (input.publicUrl !== undefined || input.token !== undefined) {
+        const written = await this.writeSetup({ publicUrl, token }, current);
+        if (written) this.configured = true;
+      }
       if (!current()) return this.status();
       opening = this.portal.start(this.home, { publicUrl, token });
       void opening.catch(() => {});

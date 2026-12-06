@@ -58,6 +58,7 @@
     "./startup-window": "./src/startup-window.ts",
     "./startup-progress": "./src/startup-progress.ts",
     "./startup-state": "./src/ui/startup-state.ts",
+    "./feature-flags": "./src/feature-flags.ts",
     "./wallet-backup": "./src/wallet/backup/index.ts",
     "./wallet-setup": "./src/wallet/setup.ts",
     "./wallet-setup-model": "./src/wallet/setup-model.ts",

@@ -14,6 +14,7 @@ import {
   DESKTOP_UPDATE,
   STARTUP_PROGRESS,
 } from './constants';
+import { desktopPortalSharingEnabled } from './feature-flags';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
 import { parsePaymentReferences } from './payment-reference-model';
@@ -47,6 +48,7 @@ import {
 
 contextBridge.exposeInMainWorld('desktopWindow', {
   platform: windowPlatform(process.platform),
+  portalSharing: desktopPortalSharingEnabled(),
 });
 
 contextBridge.exposeInMainWorld('desktopStartup', {

@@ -10,7 +10,7 @@ import type { TunnelStartInput } from './tunnel-managed';
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
 interface TunnelActions {
-  status(): RemoteAccessStatus;
+  status(): Promise<RemoteAccessStatus>;
   enable(input: Partial<TunnelStartInput>): Promise<RemoteAccessStatus>;
   disable(): Promise<RemoteAccessStatus>;
 }
@@ -33,7 +33,7 @@ export function createRemoteAccessHandler(
     async run(event: Sender, args: readonly unknown[]) {
       const input = request(event, args);
       if (input.action === REMOTE_ACCESS_ACTION.STATUS)
-        return structuredClone(tunnel.status());
+        return structuredClone(await tunnel.status());
       if (input.action === REMOTE_ACCESS_ACTION.DISABLE)
         return structuredClone(await tunnel.disable());
       if (
@@ -46,11 +46,11 @@ export function createRemoteAccessHandler(
             : {}),
           ...(input.token !== undefined ? { token: input.token } : {}),
         });
-        return structuredClone(tunnel.status());
+        return structuredClone(await tunnel.status());
       }
-      const url = tunnel.status().url;
-      if (url) copy(url + ROUTES.agentBase);
-      return structuredClone(tunnel.status());
+      const status = await tunnel.status();
+      if (status.url) copy(status.url + ROUTES.agentBase);
+      return structuredClone(status);
     },
   };
 }
