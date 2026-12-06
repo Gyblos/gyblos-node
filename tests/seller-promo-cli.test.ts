@@ -227,6 +227,17 @@ void test('the seller CLI router runs promo against the environment it is given'
   });
   assert.equal(code, 0, err.join(''));
   assert.equal(JSON.parse(out.join(''))[0].count, 1);
+  out.length = 0;
+  assert.equal(
+    await promoCommand(['mint', '1', '5000', '1'], {
+      env: fixture.environment,
+      stdout: (text) => out.push(text),
+      stderr: (text) => err.push(text),
+    }),
+    0,
+    err.join(''),
+  );
+  assert.match(out.join(''), /^gyblos-promo-v1\./u);
   assert.throws(() => printTokens(['gyblos-promo-v1.x.y'], 9999));
 });
 

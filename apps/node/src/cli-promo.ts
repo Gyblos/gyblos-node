@@ -52,7 +52,7 @@ async function mint(args: readonly string[], context: CliContext) {
   const options = mintArgs(args);
   const { batch, tokens } = await mintPromoBatch(context.env, options);
   try {
-    printTokens(tokens);
+    (context.writeAll ?? context.stdout)(`${tokens.join('\n')}\n`);
   } catch {
     throw new PromoBatchError('Could not write the codes to stdout.');
   }

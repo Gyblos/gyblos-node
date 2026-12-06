@@ -11,6 +11,7 @@ import type { StatusSystem } from './status-system';
 export interface CliContext {
   env: Readonly<Record<string, string | undefined>>;
   stdout: (text: string) => void;
+  writeAll?: (text: string) => void;
   stderr: (text: string) => void;
   cwd?: string;
   doctor?: DoctorProbes;
