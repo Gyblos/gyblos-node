@@ -109,6 +109,8 @@ Other programs that speak the OpenAI or Anthropic API use the same address and d
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+This compact example puts the key in curl's process arguments while curl runs. Prefer a secret-aware client or a private curl configuration for a real key.
+
 ## Keep one paid channel [#existing-channel]
 
 ```sh
