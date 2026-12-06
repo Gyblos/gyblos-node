@@ -112,4 +112,6 @@ is [apps/docs](../apps/docs/README.md).
   synthetic acceptance runs and published evidence.
 
 The [named tunnel runbook](buyer-tunnel.md) covers operator setup, health and
-shutdown.
+shutdown. The
+[desktop tunnel validation runbook](buyer-portal-tunnel-validation.md) covers
+the authorized real-tunnel acceptance procedure.

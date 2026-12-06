@@ -138,7 +138,7 @@ Status includes requests in flight, whether the portal is draining, and process-
 
 ## Named tunnel preview
 
-With a Cloudflare account and domain, you can share the buyer through a named tunnel. Point the tunnel's published hostname at `http://127.0.0.1:4034`. Start the authenticated buyer, supply the connector token once in the private environment variable `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN`, and run `gyblos buyer tunnel start --public-url https://portal.example.com` with your own HTTPS origin. The command runs its own portal. Use `--upstream-port 4033` for the desktop buyer. Keep the command running while sharing. Check the connector with `gyblos buyer tunnel status` and stop it with `gyblos buyer tunnel stop`. Recipients connect with their limited API key and the public Base URL ending in `/v1`.
+Follow the [Cloudflare dashboard walkthrough](/en/buyers/portal#cloudflare) to create the remotely managed tunnel and publish its route to the portal at `http://127.0.0.1:4034`; never publish an upstream buyer port directly (`4031` for the CLI buyer or `4033` for the desktop buyer). For CLI use, start the authenticated buyer, supply the connector token once in the private environment variable `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN`, and run `gyblos buyer tunnel start --public-url https://portal.example.com` with your own HTTPS origin. The command runs its own portal. Use `--upstream-port 4033` for the desktop buyer. Keep the command running while sharing. Check the connector with `gyblos buyer tunnel status` and stop it with `gyblos buyer tunnel stop`. Recipients connect with their limited API key and the public Base URL ending in `/v1`.
 
 Sharing: requests through this portal pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.
 
@@ -148,4 +148,4 @@ Sharing: the tunnel provider ends the encrypted connection before this computer,
 
 On macOS and Linux, if the CLI exits abruptly, the loopback portal port stays reserved through connector teardown. If status reports `TUNNEL_STATE_UNAVAILABLE`, disable the published route and confirm the connector has exited before restarting. A successful stop applies to the targeted supervisor. If a replacement stops before reaching readiness, status can still report uncertainty about the previous supervisor. On Windows, crash cleanup is best effort.
 
-For direct HTTPS with Caddy on your VPS, see [Share through a portal](/en/buyers/portal).
+For the no-third-party option, direct HTTPS with Caddy on your VPS, see [Share through a portal](/en/buyers/portal).

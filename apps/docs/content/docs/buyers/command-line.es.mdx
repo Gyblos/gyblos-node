@@ -144,7 +144,7 @@ El estado indica cuántas solicitudes siguen en curso, si el portal está espera
 
 ## Vista previa del túnel con nombre
 
-Si tienes una cuenta de Cloudflare y un dominio, puedes compartir el comprador mediante un túnel con nombre. Apunta el hostname publicado del túnel a `http://127.0.0.1:4034`. Inicia el comprador autenticado, proporciona una vez el token del conector en la variable de entorno privada `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` y ejecuta `gyblos buyer tunnel start --public-url https://portal.example.com` con tu propio origen HTTPS. El comando inicia su propio portal. Usa `--upstream-port 4033` para el comprador de escritorio. Mantén el comando en ejecución mientras compartes. Consulta el estado del conector con `gyblos buyer tunnel status` y detenlo con `gyblos buyer tunnel stop`. Cada destinatario usa su clave con límite de gasto y la URL base pública terminada en `/v1`.
+Sigue la [guía del panel de Cloudflare](/es/buyers/portal#cloudflare) para crear el túnel administrado remotamente y publicar su ruta hacia el portal en `http://127.0.0.1:4034`; nunca publiques directamente un puerto upstream del comprador (`4031` para el comprador de la CLI o `4033` para el de escritorio). Para usar la CLI, inicia el comprador autenticado, proporciona una vez el token del conector en la variable de entorno privada `GYBLOS_CLOUDFLARE_TUNNEL_TOKEN` y ejecuta `gyblos buyer tunnel start --public-url https://portal.example.com` con tu propio origen HTTPS. El comando inicia su propio portal. Usa `--upstream-port 4033` para el comprador de escritorio. Mantén el comando en ejecución mientras compartes. Consulta el estado del conector con `gyblos buyer tunnel status` y detenlo con `gyblos buyer tunnel stop`. Cada destinatario usa su clave con límite de gasto y la URL base pública terminada en `/v1`.
 
 Las solicitudes pasan por este equipo. Quien lo administra técnicamente puede leer las instrucciones y las respuestas. Explícaselo a quienes reciban una clave.
 
@@ -154,4 +154,4 @@ El proveedor del túnel termina la conexión cifrada antes de que llegue a este 
 
 En macOS y Linux, si la CLI termina de forma abrupta, el puerto local del portal sigue reservado durante el cierre del conector. Si el estado indica `TUNNEL_STATE_UNAVAILABLE`, desactiva la ruta publicada y confirma que el conector haya terminado antes de reiniciar. Un cierre correcto corresponde al supervisor al que se envió la orden. Si un supervisor de reemplazo se detiene antes de estar listo, el estado del anterior puede seguir sin confirmarse. En Windows, el cierre del conector tras un fallo no está garantizado.
 
-Para usar HTTPS directo con Caddy en tu VPS, consulta [Comparte el comprador mediante un portal](/es/buyers/portal).
+Para usar la opción sin terceros, HTTPS directo con Caddy en tu VPS, consulta [Comparte el comprador mediante un portal](/es/buyers/portal).

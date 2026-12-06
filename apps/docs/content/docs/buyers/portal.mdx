@@ -1,6 +1,6 @@
 ---
 title: Share your buyer through a portal
-description: Connect trusted tools to a shared buyer using a limited key, and configure direct HTTPS with Caddy on your VPS.
+description: Connect trusted tools to a shared buyer using a limited key, publish it through a Cloudflare named tunnel, or configure direct HTTPS with Caddy on your VPS.
 ---
 
 The buyer portal is a post-launch preview on the portal integration branch. As the owner, you fund requests from every tool using your buyer. Create a separate limited key for each recipient or service. Give that recipient the key privately and the public base URL, for example `https://portal.example.com/v1`. They enter both in their own tool. You can revoke the key independently. See the [buyer command-line guide](/en/buyers/command-line) for key commands.
@@ -13,10 +13,34 @@ Sharing: requests through this portal pass through this computer. You can techni
 
 Gyblos records structural counts, spending per key and status flags. It never records prompts or responses at the portal. The seller answering the request can read it. A key label is assigned by its owner and identifies the delegation in the owner's records.
 
+## Set up a Cloudflare tunnel for the desktop app [#cloudflare]
+
+This is the one-time provider setup for desktop Portal sharing. After it, the Sharing switch uses the saved tunnel token and public URL. You need a free Cloudflare account and a domain you control; a remotely managed named tunnel is available on the free plan. The domain must use Cloudflare's nameservers; the domain itself does not have to be bought from Cloudflare.
+
+1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) or create a free account. If your domain is not yet in the account, add it, choose the Free plan when prompted, review the DNS records Cloudflare imports, and follow the dashboard instructions to change the nameservers at your registrar. Nameserver changes can take time to propagate; wait until Cloudflare shows the domain as active.
+2. Go to **Networking → Tunnels** and select **Create a tunnel**. If the dashboard asks for a connector type, choose **Cloudflared**. Give the tunnel a name and create it. This creates a remotely managed named tunnel.
+3. The dashboard shows connector installation instructions. Do not run that installation command: the desktop app downloads and runs its own pinned connector. Open the tunnel's **Overview** tab, find the **Tunnel token** card, and copy the token. Keep it private; anyone with it can run this tunnel.
+4. Open the tunnel's **Routes** tab, select **Add route**, then **Published application**. Enter an unused subdomain such as `portal`, select your domain, and leave the path blank. In **Service URL**, choose the `HTTP` service type and enter `127.0.0.1:4034` (the service is `http://127.0.0.1:4034`). Save the route.
+
+   The verified route is Cloudflare → `127.0.0.1:4034` (the portal, which checks keys) → the desktop buyer upstream on `127.0.0.1:4033`. Never publish port `4033`: that buyer port does not enforce the portal's authentication and limits.
+
+5. In the desktop app's Sharing setup, enter the tunnel token and the HTTPS origin for the hostname you just published, such as `https://portal.example.com`. Enter the bare origin only: no trailing slash, path or `/v1`. Turn on sharing and confirm. The first start needs internet access so the app can download the pinned connector; later starts verify the downloaded copy.
+6. Wait until Sharing is online. Before giving anyone a key, replace the example hostname with yours and run this credential-free check from another computer or network:
+
+   ```sh
+   curl -i https://portal.example.com/v1/models
+   ```
+
+   Require **HTTP 401** and **`PORTAL_UNAUTHORIZED`** in the JSON `error.code` field. If either differs, do not hand out a key. Check that the public hostname belongs to this tunnel, that the service URL is exactly `http://127.0.0.1:4034`, and that Sharing is online, then repeat the check.
+
+7. When the check passes, create one limited key per recipient and privately give each recipient their key and the public base URL ending in `/v1`. The connector token stays with you; recipients never need it.
+
+As the owner, you fund requests from every tool using your buyer. Sharing stops when the app closes or the computer sleeps, and keys work only while the computer is on, awake and online.
+
+Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send. See [Data and privacy](/en/reference/data-and-privacy).
+
 ## Direct HTTPS on your VPS
 
-With direct HTTPS, the client’s encrypted connection ends on the operator’s Caddy server. On a VPS, use separate accounts and private homes for the buyer and portal. Caddy runs under its own account. A CDN that terminates TLS can also read the traffic. See the [operator deployment guide](https://github.com/Gyblos/gyblos-node/blob/develop/docs/buyer-portal-caddy.md).
+Advanced operators who do not want a third-party tunnel provider in the traffic path can terminate TLS themselves with Caddy. With direct HTTPS, the client’s encrypted connection ends on the operator’s Caddy server. On a VPS, use separate accounts and private homes for the buyer and portal. Caddy runs under its own account. A CDN that terminates TLS can also read the traffic. See the [operator deployment guide](https://github.com/Gyblos/gyblos-node/blob/develop/docs/buyer-portal-caddy.md).
 
 Before handing out a key, verify that Caddy points to the portal port (4034 by default). Request `GET /v1/models` at the public HTTPS origin without credentials. Require HTTP 401 and the JSON `error.code` value `PORTAL_UNAUTHORIZED`. Check the route before sharing if either differs.
-
-If you use a named tunnel instead, follow the [tunnel setup instructions](/en/buyers/command-line#named-tunnel-preview). Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send. See [Data and privacy](/en/reference/data-and-privacy).
