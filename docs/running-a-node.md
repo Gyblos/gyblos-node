@@ -157,13 +157,13 @@ keys with private permissions. The devnet USDC mint is:
 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; `install.sh` uses the
-same value, and `pnpm buyer:init` uses it unless `--network mainnet`. Setup
-never overwrites existing keys. An existing role with a different role or mint
-stops with an error; a different mint needs its own `GYBLOS_HOME`. Setup records
-`GYBLOS_RPC_URL` as the role's `rpcUrl` when one is set; otherwise the default
-RPC follows the mint: mainnet USDC uses the mainnet RPC and other mints use the
-devnet RPC.
+This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installers use
+the same value (`install.sh` and `install.ps1`), and `pnpm buyer:init` uses it
+unless `--network mainnet`. Setup never overwrites existing keys. An existing
+role with a different role or mint stops with an error; a different mint needs
+its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl`
+when one is set; otherwise the default RPC follows the mint: mainnet USDC uses
+the mainnet RPC and other mints use the devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
@@ -650,29 +650,30 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
-`sh install.sh --network mainnet` installs the mainnet pilot seller instead
-(approved sellers only, at most 1 USDC per payment channel, and no independent
-security audit; see [Network](configuration.md#network)). Mainnet mode never
-reuses or converts a home that is not already mainnet: it refuses a devnet,
-foreign or partial home, and continues only in a home whose `config.toml`
-already says `network = "mainnet"`, so a failed install or an `update` resumes
-there; the reverse is refused too — a plain devnet run (including `update`) on a
-mainnet home stops and tells you to pass `--network mainnet`. A new mainnet
-seller needs an empty folder (`GYBLOS_DIR` with Docker, `GYBLOS_HOME` with the
-packaged seller); with Docker the keys live in the `<folder>_gyblos` compose
-volume, so a reused folder name reuses its keys. The installer writes
-`network = "mainnet"` into `config.toml` and creates fresh seller keys with the
-mainnet USDC mint (`MAINNET_USDC` in `packages/config/src/network.ts`) before
-any key exists, and states that a dependable mainnet RPC is required — set
-`GYBLOS_RPC_URL` in the run's environment (with Docker the installer writes it
-into the private `seller.env`, updating the saved value on a rerun; the packaged
-seller's setup reads it from the environment directly), and a rerun on a home
-that already has seller keys saves it as the seller's RPC through
-`gyblos seller rpc set`, which reads the variable in scripts — or run
-`gyblos seller rpc set` on the installed seller. Registration, funding and every
-signing step stay interactive and explicit, with real SOL instead of the devnet
-faucet. `update` keeps the network of the install it updates. Without the flag,
-the install is devnet, unchanged.
+`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
+installs the mainnet pilot seller instead (approved sellers only, at most 1 USDC
+per payment channel, and no independent security audit; see
+[Network](configuration.md#network)). Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there; the
+reverse is refused too — a plain devnet run (including `update`) on a mainnet
+home stops and tells you to pass `--network mainnet` (on Windows,
+`-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
+with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
+in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
+keys. The installer writes `network = "mainnet"` into `config.toml` and creates
+fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
+`packages/config/src/network.ts`) before any key exists, and states that a
+dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
+environment (with Docker the installer writes it into the private `seller.env`,
+updating the saved value on a rerun; the packaged seller's setup reads it from
+the environment directly), and a rerun on a home that already has seller keys
+saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
+variable in scripts — or run `gyblos seller rpc set` on the installed seller.
+Registration, funding and every signing step stay interactive and explicit, with
+real SOL instead of the devnet faucet. `update` keeps the network of the install
+it updates. Without the flag, the install is devnet, unchanged.
 
 With Docker, it:
 
@@ -819,6 +820,12 @@ script:
   by your account, SYSTEM and Administrators, which `gyblos setup` and doctor
   check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
   a byte order mark.
+
+`install.ps1 -Network mainnet` installs the mainnet pilot seller with the same
+home checks, mainnet mint, RPC handling and resume rules as
+`install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
+a rerun on a home that already has seller keys saves it as the seller's RPC with
+`gyblos seller rpc set`).
 
 Ollama, the keys, the tokenizer, doctor, the
 [service](#running-the-seller-as-a-service), registering and `publish` work as

@@ -7,13 +7,19 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config';
+import {
+  DEVNET_USDC,
+  MAINNET_USDC,
+  ROLE_FILES,
+  ROLE_KEY_FILES,
+} from '@gyblos/config';
 
 import { harness, SCRIPT } from './support/install-harness';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
@@ -35,6 +41,17 @@ void test('the installer pins the canonical USDC mints of packages/config/src/ne
     installer.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
   assert.equal(value('MINT'), DEVNET_USDC);
   assert.equal(value('MAINNET_MINT'), MAINNET_USDC);
+});
+
+void test('the installer refuses the seller key files of packages/config ROLE_FILES/ROLE_KEY_FILES', () => {
+  const installer = readFileSync(SCRIPT, 'utf8');
+  for (const file of [
+    ROLE_FILES.nodeKey,
+    ROLE_KEY_FILES.owner,
+    ROLE_KEY_FILES.authorizer,
+    ROLE_KEY_FILES.facilitator,
+  ])
+    assert.ok(installer.includes(`seller/${file}`), file);
 });
 
 void test('--network mainnet installs a fresh mainnet home: mainnet config and mint, RPC note and env, real SOL, commands carry the flag', async () => {
@@ -181,6 +198,38 @@ void test('a partial home with files but no mainnet config.toml is refused', asy
       readFileSync(join(install.directory, 'seller.env'), 'utf8'),
       '# mine\n',
     );
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('a home holding seller key files but no role.json, seller.env or config.toml is refused', async () => {
+  const install = await harness();
+  try {
+    for (const key of [
+      'node.key',
+      'owner.json',
+      'authorizer.json',
+      'facilitator.json',
+    ]) {
+      rmSync(join(install.directory, 'seller'), {
+        recursive: true,
+        force: true,
+      });
+      mkdirSync(join(install.directory, 'seller'), { recursive: true });
+      writeFileSync(join(install.directory, 'seller', key), 'key\n');
+      const before = install.calls().length;
+      const refused = install.run({}, ['--network', 'mainnet']);
+      assert.equal(refused.status, 1, refused.output, key);
+      assert.match(refused.stderr, /does not reuse or convert/, key);
+      assert.ok(
+        !install
+          .calls()
+          .slice(before)
+          .some((call) => call.includes('setup')),
+        `no keys were created for ${key}`,
+      );
+    }
   } finally {
     await install.cleanup();
   }
