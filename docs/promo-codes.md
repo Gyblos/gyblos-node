@@ -35,14 +35,14 @@ and seller behavior is described in [Running a node](running-a-node.md).
 
 ```sh
 export GYBLOS_HOME=~/.gyblos/pilot-seller
-(umask 077; rm -f ~/pilot-codes.txt; gyblos seller promo mint 10 10000 30 > ~/pilot-codes.txt)
-chmod 600 ~/pilot-codes.txt
+codes=$(mktemp ~/pilot-codes.XXXXXX)
+gyblos seller promo mint 10 10000 30 > "$codes"
 ```
 
-`umask 077` and the `rm -f` make the redirect create a new file unreadable by
-other users from its first byte: a shell that already has `022`, or a readable
-file left from an earlier batch, would otherwise expose the codes until `chmod`
-runs.
+`mktemp` creates the file with mode `600` before the redirect, so the codes are
+private from their first byte whatever the shell's `umask` is, and a batch
+already saved is never deleted or overwritten (a `mktemp` name is unique; with
+`set -C` the shell still refuses to clobber an existing file).
 
 Arguments, in order: `count` (1 to 1000), `discountBps` (1 to 10000) and `days`
 (1 to 3650). The command prints one token per line on stdout and a one-line
