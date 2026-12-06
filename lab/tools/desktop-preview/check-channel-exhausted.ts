@@ -8,6 +8,7 @@ export async function checkChannelExhausted(
   settingsView: string,
   sendAction: string,
   replacementCode: string,
+  otherTitle: string,
 ) {
   const maxAttempts = 220;
   const pollMs = 50;
@@ -31,6 +32,17 @@ export async function checkChannelExhausted(
         !el.closest('[inert]') &&
         !el.closest('[aria-hidden="true"]'),
     );
+  const setAmount = (selector: string, next: string) => {
+    const field = document.querySelector<HTMLInputElement>(selector);
+    if (!field) throw new Error('Missing field ' + selector);
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    )?.set;
+    if (!setter) throw new Error('Missing input value setter');
+    setter.call(field, next);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   const pick = (title: string) => {
     const option = choice(title);
     const input = option?.querySelector<HTMLInputElement>('input');
@@ -143,6 +155,77 @@ export async function checkChannelExhausted(
     });
     if (!('reply' in result) || !result.reply)
       throw new Error('A paid send after a continuation was refused');
+  } else if (scenario === 'stop-then-ask') {
+    await wait(
+      () => turnText().includes('only your current channel is used'),
+      'Chat did not show the stop message',
+    );
+    const change = button('Change setting');
+    if (!change)
+      throw new Error('The stop message does not offer Change setting');
+    change.click();
+    await wait(
+      () => current() === settingsView,
+      'Change setting did not open Settings',
+    );
+    await wait(
+      () => Boolean(choice(askTitle)),
+      'Settings did not show the choice',
+    );
+    pick(askTitle);
+    await wait(
+      () => window.previewSettings?.whenExhausted === askValue,
+      'The changed choice was not kept',
+    );
+    await go(chatView);
+    await wait(
+      () => turnText().includes('Ask me is on.'),
+      'Chat kept the stop message after the setting changed',
+    );
+    if (!button('Open a channel'))
+      throw new Error(
+        'The changed setting did not offer a replacement channel',
+      );
+  } else if (scenario === 'note-scope') {
+    await wait(
+      () => document.querySelectorAll('.preview-continued-note').length === 1,
+      'The continued turn is missing its note',
+    );
+    const other = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('button'),
+    ).find((el) => el.textContent?.includes(otherTitle));
+    if (!other) throw new Error('Missing another conversation');
+    other.click();
+    await wait(
+      () => document.querySelectorAll('.preview-continued-note').length === 0,
+      'Another conversation claims a channel continuation',
+    );
+  } else if (scenario === 'deposit-above-limit') {
+    await wait(
+      () => Boolean(document.querySelector('#continue-limit')),
+      'Missing continue limit field',
+    );
+    setAmount('#channel-deposit', '0.25');
+    await wait(
+      () => window.previewSettings?.channelDepositAtomic === '250000',
+      'A smaller deposit was not saved',
+    );
+    setAmount('#continue-limit', '0.5');
+    await wait(
+      () => window.previewSettings?.continueAtomic === '500000',
+      'A valid limit was not saved',
+    );
+    if (document.querySelector('#continue-limit-error'))
+      throw new Error('A valid limit showed an error');
+    setAmount('#channel-deposit', '1');
+    await wait(
+      () => Boolean(document.querySelector('#continue-limit-error')),
+      'Raising the deposit did not flag the saved limit',
+    );
+    const shown =
+      document.querySelector('#continue-limit-error')?.textContent ?? '';
+    if (!shown.includes('Enter at least 1 USDC.'))
+      throw new Error('Wrong continue limit error: ' + shown);
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

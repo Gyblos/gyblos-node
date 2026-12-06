@@ -10,12 +10,14 @@ import {
   PREVIEW,
   PREVIEW_CHANNELS,
   PREVIEW_CONTINUE,
+  PREVIEW_EXHAUSTED,
   PREVIEW_EXHAUSTED_STATE,
   PREVIEW_FAILURE,
   PREVIEW_FUNDING,
   PREVIEW_QUERY,
   PREVIEW_REFRESH,
   PREVIEW_SHORT_WALLET,
+  type PreviewExhaustedChoice,
 } from './constants';
 
 declare global {
@@ -59,6 +61,20 @@ export function previewExhaustedFixture(
           : null;
   if (!state) return;
   Object.assign(window, { previewExhausted: { state, seller } });
+}
+
+export function previewExhaustedDefault(
+  query: URLSearchParams,
+): PreviewExhaustedChoice | null {
+  const review = query.get('review');
+  if (review === PREVIEW_FAILURE.STOP_CURRENT_CHANNEL)
+    return PREVIEW_EXHAUSTED.STOP;
+  if (
+    review === PREVIEW_FAILURE.CONTINUE_LIMIT ||
+    review === PREVIEW_FAILURE.CONTINUED
+  )
+    return PREVIEW_EXHAUSTED.CONTINUE;
+  return null;
 }
 
 export function previewExhaustedSendGate(

@@ -125,9 +125,7 @@ function ChannelContinueLimit() {
   const depositAtomic = usePreviewSetting('channelDepositAtomic');
   const saved = usePreviewSetting('continueAtomic');
   const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
-  const [error, setError] = useState(() =>
-    continueLimitError(atomicToUsdc(BigInt(saved)), depositAtomic),
-  );
+  const error = continueLimitError(value, depositAtomic);
   return (
     <div>
       <span>
@@ -144,10 +142,8 @@ function ChannelContinueLimit() {
             value={value}
             onChange={(next) => {
               setValue(next);
-              const nextError = continueLimitError(next, depositAtomic);
-              setError(nextError);
               const atomic = channelDepositAtomic(next);
-              if (!nextError && atomic !== null)
+              if (!continueLimitError(next, depositAtomic) && atomic !== null)
                 setPreviewSetting('continueAtomic', String(atomic));
             }}
             parse={channelDepositAtomic}

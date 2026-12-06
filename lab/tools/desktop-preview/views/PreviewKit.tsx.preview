@@ -8,8 +8,8 @@ import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_EXHAUSTED_STATE, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
-import { previewChannelDepositAtomic, previewContinueAtomic, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
@@ -501,11 +501,13 @@ declare global {
   }
 }
 const settingsListeners = new Set<() => void>();
-function previewExhaustedChoice(value: string | null): PreviewExhaustedChoice {
+function previewExhaustedChoice(
+  value: string | null,
+): PreviewExhaustedChoice | null {
   return (
     Object.values(PREVIEW_EXHAUSTED).find(
       (choice) => choice === value && choice !== PREVIEW_EXHAUSTED.QUERY_KEY,
-    ) ?? PREVIEW_EXHAUSTED.CONTINUE
+    ) ?? null
   );
 }
 function settingsState() {
@@ -517,7 +519,10 @@ function settingsState() {
     promoCode: query.get('promo') ?? '',
     automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
     channelDepositAtomic: previewChannelDepositAtomic(query),
-    whenExhausted: previewExhaustedChoice(query.get(PREVIEW_EXHAUSTED.QUERY_KEY)),
+    whenExhausted:
+      previewExhaustedChoice(query.get(PREVIEW_EXHAUSTED.QUERY_KEY)) ??
+      previewExhaustedDefault(query) ??
+      PREVIEW_EXHAUSTED.CONTINUE,
     continueAtomic: previewContinueAtomic(query),
   };
   return window.previewSettings;
@@ -948,12 +953,11 @@ export function PreviewContinuedNote() {
 
 export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void }) {
   const choice = usePreviewSetting('whenExhausted');
-  const state = window.previewExhausted?.state ?? PREVIEW_EXHAUSTED_STATE.LIMIT;
   const seller = window.previewExhausted?.seller ?? previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now());
   const deposit = BigInt(usePreviewSetting('channelDepositAtomic'));
   const limit = BigInt(usePreviewSetting('continueAtomic'));
   const [askOpen, setAskOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_CHANNEL_DIALOG.QUERY) === PREVIEW_CHANNEL_DIALOG.OPEN);
-  if (choice === PREVIEW_EXHAUSTED.STOP || state === PREVIEW_EXHAUSTED_STATE.STOP)
+  if (choice === PREVIEW_EXHAUSTED.STOP)
     return (
       <>
         <Notice tone={TONE.WARNING}>{PREVIEW_COPY.stopChannel}</Notice>

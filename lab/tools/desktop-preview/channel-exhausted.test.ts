@@ -54,7 +54,7 @@ async function probe(params: Record<string, string>, invoke: string) {
   });
 }
 
-const PERSIST_ARGS = `${JSON.stringify('Ask me')}, ${JSON.stringify('Continue with the same seller')}, ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, ${JSON.stringify(PREVIEW_EXHAUSTED.CONTINUE)}, ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', ''`;
+const PERSIST_ARGS = `${JSON.stringify('Ask me')}, ${JSON.stringify('Continue with the same seller')}, ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, ${JSON.stringify(PREVIEW_EXHAUSTED.CONTINUE)}, ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', ''`;
 const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
 
 void test('settings offers one three-way choice, Continue by default with a 5 USDC limit', async () => {
@@ -252,7 +252,7 @@ void test('a paid send stops when the channel cannot continue and answers after 
       'connection-state': 'ready',
       network: 'mainnet',
     },
-    `checkChannelExhausted('paid-send', '', '', '', '', '', '', ${SEND_ARGS})`,
+    `checkChannelExhausted('paid-send', '', '', '', '', '', '', ${SEND_ARGS}, '')`,
   );
   assert.equal(limited.error, undefined);
   assert.equal(limited.passed, 'yes');
@@ -263,8 +263,49 @@ void test('a paid send stops when the channel cannot continue and answers after 
       'connection-state': 'ready',
       network: 'mainnet',
     },
-    `checkChannelExhausted('continued-send', '', '', '', '', '', '', ${JSON.stringify(X402_ACTION.SEND)}, '')`,
+    `checkChannelExhausted('continued-send', '', '', '', '', '', '', ${JSON.stringify(X402_ACTION.SEND)}, '', '')`,
   );
   assert.equal(continued.error, undefined);
   assert.equal(continued.passed, 'yes');
+});
+
+void test('stop follows a changed setting instead of pinning the fixture', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      review: PREVIEW_FAILURE.STOP_CURRENT_CHANNEL,
+      'connection-state': 'ready',
+      network: 'mainnet',
+    },
+    `checkChannelExhausted('stop-then-ask', ${JSON.stringify('Ask me')}, '', ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, '', ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', '')`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the continuation note stays on the turn that opened the channel', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      review: PREVIEW_FAILURE.CONTINUED,
+      'connection-state': 'ready',
+      network: 'mainnet',
+    },
+    `checkChannelExhausted('note-scope', '', '', '', '', '', '', '', '', ${JSON.stringify('Product launch plan')})`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('raising the deposit flags a saved continue limit below it', async () => {
+  const result = await probe(
+    {
+      screen: 'settings',
+      'connection-state': 'ready',
+      network: 'mainnet',
+    },
+    `checkChannelExhausted('deposit-above-limit', '', '', '', '', '', '', '', '', '')`,
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
 });

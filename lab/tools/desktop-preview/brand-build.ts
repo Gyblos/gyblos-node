@@ -9,7 +9,7 @@ import type { InlineConfig, Plugin } from 'vite';
 import { replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
 import {
-  PREVIEW_EXHAUSTED_STATE,
+  PREVIEW_CONTINUED_TURN,
   PREVIEW_NETWORK_EVENT,
   PREVIEW_RECOVERY,
 } from './constants';
@@ -160,9 +160,9 @@ export function transformBrand(source: string, id: string, desktop: string) {
         ],
         [
           '      {props.recovery}',
-          "      {window.previewExhausted?.state === '" +
-            PREVIEW_EXHAUSTED_STATE.CONTINUED +
-            "' && <PreviewContinuedNote />}\n      {props.recovery}",
+          '      {message.id === ' +
+            JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
+            ' && <PreviewContinuedNote />}\n      {props.recovery}',
         ],
       ])
     );

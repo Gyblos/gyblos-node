@@ -86,6 +86,11 @@ export const PREVIEW_CONTINUE = {
   QUERY: 'continue',
   DEFAULT_ATOMIC: 5 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
 } as const;
+const PREVIEW_CONTINUED_TURN_ID = 'continued-turn';
+export const PREVIEW_CONTINUED_TURN = {
+  ID: PREVIEW_CONTINUED_TURN_ID,
+  ANSWER_ID: PREVIEW_CONTINUED_TURN_ID + '-assistant',
+} as const;
 export const PREVIEW_EXHAUSTED_STATE = {
   CONTINUED: 'continued',
   LIMIT: 'limit',

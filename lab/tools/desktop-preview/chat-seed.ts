@@ -10,7 +10,7 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { PREVIEW_FAILURE } from './constants';
+import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 
 const AGE_DAYS: Record<number, number> = {
   0: 4,
@@ -95,7 +95,7 @@ export function seedContinuedTurn(
   example: string | null,
 ) {
   if (example !== PREVIEW_FAILURE.CONTINUED) return false;
-  const id = 'continued-turn';
+  const id = PREVIEW_CONTINUED_TURN.ID;
   const conversation = chat.getSnapshot().activeId;
   if (
     !chat.startPayment(
