@@ -4,9 +4,9 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
-import { superviseTunnel, tunnelCode } from '@gyblos/buyer/gateway-tunnel';
-import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
-import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
+import { superviseTunnel, tunnelCode } from '@gyblos/buyer/portal-tunnel';
+import { connectorWorker } from '@gyblos/buyer/portal-tunnel-connector';
+import { TUNNEL_CODES } from '@gyblos/buyer/portal-tunnel-constants';
 import { launchConnector } from '@gyblos/node-app/buyer-tunnel-worker';
 import { isMain } from '@gyblos/runtime/process';
 

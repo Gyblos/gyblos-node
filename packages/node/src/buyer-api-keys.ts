@@ -22,6 +22,7 @@ import {
   type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 import {
   createDiagnostics,
   type DiagnosticSink,
@@ -233,10 +234,20 @@ export class BuyerApiKeys {
       });
     });
   }
-  private complete(id: string, charge: string, kind: BuyerKeyCharge) {
-    return this.serial(() => this.finish(id, charge, kind));
+  private complete(
+    id: string,
+    charge: string,
+    kind: BuyerKeyCharge,
+    usage?: InferenceUsage,
+  ) {
+    return this.serial(() => this.finish(id, charge, kind, usage));
   }
-  private async finish(id: string, charge: string, kind: BuyerKeyCharge) {
+  private async finish(
+    id: string,
+    charge: string,
+    kind: BuyerKeyCharge,
+    usage?: InferenceUsage,
+  ) {
     this.writable();
     const pending = this.state.pending.find((entry) => entry.id === id);
     if (
@@ -250,7 +261,7 @@ export class BuyerApiKeys {
       ...this.state,
       keys: this.state.keys.map((key) =>
         key.id === pending.keyId
-          ? parseCompletedKey(key, pending.maxAtomic, charge, kind)
+          ? parseCompletedKey(key, pending.maxAtomic, charge, kind, usage)
           : key,
       ),
       pending: this.state.pending.filter((entry) => entry.id !== id),
@@ -354,9 +365,13 @@ export class BuyerApiKeys {
           );
           await this.save({ ...this.state, pending });
         }),
-      complete: async (charge: string, kind: BuyerKeyCharge) => {
+      complete: async (
+        charge: string,
+        kind: BuyerKeyCharge,
+        usage?: InferenceUsage,
+      ) => {
         if (finished || !reserved) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-        await this.complete(id, charge, kind);
+        await this.complete(id, charge, kind, usage);
         finished = true;
         reserved = false;
       },

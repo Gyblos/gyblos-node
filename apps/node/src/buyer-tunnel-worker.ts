@@ -1,8 +1,8 @@
 import type { ChildProcess, ForkOptions } from 'node:child_process';
 
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
-import { CONNECTOR_WORKER } from '@gyblos/buyer/gateway-tunnel-connector';
-import { launchConnectorWorker } from '@gyblos/buyer/gateway-tunnel-launcher';
+import { CONNECTOR_WORKER } from '@gyblos/buyer/portal-tunnel-connector';
+import { launchConnectorWorker } from '@gyblos/buyer/portal-tunnel-launcher';
 
 export function launchConnector(
   token: string,

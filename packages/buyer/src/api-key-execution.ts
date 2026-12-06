@@ -24,6 +24,7 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type { InferenceUsage } from '@gyblos/protocol/inference';
 
 import type {
   ChatPayment,
@@ -62,7 +63,7 @@ export async function executeApiKeyFree(
   const result = await execute();
   if (operation?.reserved()) {
     if (result === undefined) await operation.releaseUnsent();
-    else await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
+    else await operation.complete('0', BUYER_KEY_CHARGE.SETTLED, result.usage);
   }
   return result;
 }
@@ -115,24 +116,26 @@ function charge(payment: ChatPayment) {
 async function complete(
   operation: BuyerApiKeyOperation,
   payment: ChatPayment | undefined,
+  usage: InferenceUsage | undefined,
 ) {
   if (!operation.reserved()) return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   if (payment) {
     const result = charge(payment);
-    await operation.complete(result.atomic, result.kind);
+    await operation.complete(result.atomic, result.kind, usage);
   } else {
     if (operation.maximum() !== '0')
       return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
-    await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
+    await operation.complete('0', BUYER_KEY_CHARGE.SETTLED, usage);
   }
 }
 export async function recordApiKeyPayment(
   operation: BuyerApiKeyOperation | undefined,
   payment: ChatPayment,
+  usage?: InferenceUsage,
 ) {
   if (!operation || operation.completed()) return;
   if (payment.verdict === SESSION_VERDICTS.APPROVED)
-    await complete(operation, payment);
+    await complete(operation, payment, usage);
 }
 export class UnsentKeyReview extends BuyerApiKeyError {
   constructor() {
@@ -164,7 +167,8 @@ export async function executeApiKey(
   const current = AbortSignal.any([signal, operation.signal]);
   try {
     const result = await execute(current, operation);
-    if (!operation.completed()) await complete(operation, result.payment);
+    if (!operation.completed())
+      await complete(operation, result.payment, result.usage);
     return result;
   } catch (error) {
     // A verified free route cannot create a financial obligation. Paid errors remain under review.

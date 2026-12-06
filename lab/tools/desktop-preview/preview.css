@@ -579,8 +579,77 @@ html .app.desktop-frame .pk-segmented-control button svg {
   flex: none;
 }
 html .app.desktop-frame .pk-mode-switch button {
-  min-width: 26px;
-  padding: 0 5px;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+html .app.desktop-frame .pk-mode-switch button svg {
+  width: 15px;
+  height: 15px;
+}
+.preview-portal-sharebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.preview-portal-sharebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.preview-portal-sharebar button {
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.preview-portal-sharebar-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.preview-portal-sharebar-state .pk-dot {
+  width: 9px;
+  height: 9px;
+}
+.pk-notice-wrap {
+  position: relative;
+}
+.pk-notice-wrap .pk-notice {
+  padding-right: 30px;
+}
+.pk-notice-dismiss {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.pk-notice-dismiss:hover {
+  opacity: 1;
+}
+.desktop-frame .preview-portal-page .ui-facts dd {
+  font-size: 13px;
+  font-weight: 500;
+}
+.preview-portal-page[data-locked='true']
+  .ui-section
+  > *:not(.preview-portal-sharebar) {
+  pointer-events: none;
+  opacity: 0.45;
 }
 @media (max-width: 760px) {
   html .app.desktop-frame .pk-mode-switch button {
@@ -597,7 +666,7 @@ html .app.desktop-frame .pk-mode-switch button {
   }
 }
 
-.desktop-frame .preview-crew-page {
+.desktop-frame .preview-portal-page {
   display: grid;
   gap: 20px;
   min-width: 0;
@@ -608,29 +677,29 @@ html[data-density] .app.desktop-frame .preview-network {
 html[data-density] .app.desktop-frame .preview-network button {
   border-radius: calc(var(--radius-control) - 2px);
 }
-.desktop-frame .preview-crew-note {
+.desktop-frame .preview-portal-note {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
 }
-html .app.desktop-frame[data-mode='crew'] {
+html .app.desktop-frame[data-mode='portal'] {
   --compact-navigation-width: 216px;
 }
-html .app.desktop-frame > .buyer-sidebar[data-mode='crew'] {
+html .app.desktop-frame > .buyer-sidebar[data-mode='portal'] {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   width: auto;
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed {
+html .app.desktop-frame[data-mode='portal'].sidebar-collapsed {
   grid-template-columns: 0 0 minmax(0, 1fr);
 }
-html .app.desktop-frame[data-mode='crew'].sidebar-collapsed > .buyer-sidebar {
+html .app.desktop-frame[data-mode='portal'].sidebar-collapsed > .buyer-sidebar {
   width: 0;
   min-width: 0;
   visibility: hidden;
 }
-html .app.desktop-frame .sidebar[data-mode='crew'] .preview-rail {
+html .app.desktop-frame .sidebar[data-mode='portal'] .preview-rail {
   align-items: stretch;
   gap: 3px;
   padding: var(--space-3);
@@ -752,13 +821,13 @@ html .app.desktop-frame .preview-key-kind {
 .desktop-frame .preview-key-revoked strong {
   font-weight: 500;
 }
-.desktop-frame .preview-crew-empty {
+.desktop-frame .preview-portal-empty {
   padding: 18px 0 8px;
   display: grid;
   gap: 12px;
   justify-items: start;
 }
-.desktop-frame .preview-crew-empty p {
+.desktop-frame .preview-portal-empty p {
   margin: 0;
   color: var(--muted);
   max-width: 52ch;
@@ -785,26 +854,26 @@ html .app.desktop-frame .preview-key-copy:hover {
   font-size: 12px;
 }
 
-.desktop-frame .preview-crew-group {
+.desktop-frame .preview-portal-group {
   display: grid;
   gap: var(--space-2);
   margin-block-start: var(--space-4);
 }
-.desktop-frame .preview-crew-group-title {
+.desktop-frame .preview-portal-group-title {
   margin: 0;
   font-size: 11px;
   font-weight: 500;
   color: var(--muted);
 }
-.preview-crew-onboarding {
+.preview-portal-onboarding {
   display: grid;
   gap: 10px;
   max-width: 640px;
 }
-.preview-crew-onboarding p {
+.preview-portal-onboarding p {
   margin: 0;
 }
-.preview-crew-onboarding ul {
+.preview-portal-onboarding ul {
   margin: 0;
   padding-left: 18px;
   display: grid;

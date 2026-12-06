@@ -330,3 +330,42 @@ void test('an abort after dispatch retains the full reservation across restart',
     await f.keys.close();
   }
 });
+
+void test('a paid session records the tokens of the answer it charged for', async () => {
+  const f = await fixture();
+  try {
+    const reply = await executeApiKey(
+      f.keys,
+      f.key.id,
+      new AbortController().signal,
+      async (_signal, operation) => {
+        assert.ok(operation);
+        await operation.reserve(quote);
+        const payment = {
+          verdict: SESSION_VERDICTS.APPROVED,
+          maxAtomic: '100',
+          expectedAtomic: '40',
+          chargedAtomic: null,
+          sellerAtomic: null,
+          feeAtomic: null,
+          refundedAtomic: null,
+          recorded: true,
+          session: {
+            approvedAtomic: '40',
+            cumulativeAtomic: '40',
+            depositAtomic: '100',
+          },
+        };
+        await recordApiKeyPayment(operation, payment, result.usage);
+        return { ...result, payment };
+      },
+    );
+    assert.equal(reply.text, 'synthetic');
+    const key = (await f.keys.snapshot()).keys[0]!;
+    assert.equal(key.approvedAtomic, '40');
+    assert.equal(key.tokensIn, 1);
+    assert.equal(key.tokensOut, 1);
+  } finally {
+    await f.keys.close();
+  }
+});

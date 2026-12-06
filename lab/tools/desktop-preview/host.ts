@@ -96,12 +96,12 @@ export function createPreviewHost(
   let selectedHome = ready;
   let keys = exampleKeys(
     query.get('keys') ??
-      (query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW ? 'crew' : null),
+      (query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.PORTAL ? 'portal' : null),
   );
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
   const answer =
-    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in Connections. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage and payments in Usage & payments.';
+    'Preview build — this reply is synthetic.\n\nYour **API key** and **Base URL** are in Connections.';
 
   const conversations = new ChatController('preview-first-chat');
   const records: X402Record[] = [];

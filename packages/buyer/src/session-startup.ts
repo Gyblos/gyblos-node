@@ -108,7 +108,7 @@ async function executePaidSession(
     recorded: true,
     session: result.approval,
   };
-  await recordApiKeyPayment(permission, payment);
+  await recordApiKeyPayment(permission, payment, result.value.usage);
   return { ...result.value, payment };
 }
 function sessionSelection(

@@ -7,19 +7,19 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
+import { superviseTunnel } from '@gyblos/buyer/portal-tunnel';
 import {
   TUNNEL_CODES,
   type TunnelCode,
-} from '@gyblos/buyer/gateway-tunnel-constants';
-import { readTunnelState } from '@gyblos/buyer/gateway-tunnel-state';
-import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+} from '@gyblos/buyer/portal-tunnel-constants';
+import { readTunnelState } from '@gyblos/buyer/portal-tunnel-state';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 
 import {
-  gatewayLatch,
+  portalLatch,
   syntheticBuyer,
   UPSTREAM_MODES,
-} from './support/buyer-gateway-upstream';
+} from './support/buyer-portal-upstream';
 
 const entry = fileURLToPath(
   new URL('../apps/node/src/bin.ts', import.meta.url),
@@ -56,7 +56,7 @@ async function command(home: string, args: string[], subcommand = 'tunnel') {
   return output;
 }
 
-void test('a supervised tunnel reports connector readiness, reuses the token and closes the gateway before the connector', async (t) => {
+void test('a supervised tunnel reports connector readiness, reuses the token and closes the portal before the connector', async (t) => {
   const home = await mkdtemp(join(await realpath(tmpdir()), 'gyblos-tunnel-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const upstream = await syntheticBuyer();
@@ -66,14 +66,14 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
     GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: canary,
   };
   const options = {
-    publicUrl: 'https://gateway.example.invalid',
+    publicUrl: 'https://portal.example.invalid',
     port: 0,
     upstreamPort: upstream.port,
   };
   const layout = buyerTunnelLayout(environment);
   for (let run = 0; run < 2; run++) {
-    const started = gatewayLatch<(ready: boolean) => void>();
-    const stopped = gatewayLatch<TunnelCode>();
+    const started = portalLatch<(ready: boolean) => void>();
+    const stopped = portalLatch<TunnelCode>();
     const lines: string[] = [];
     let port = 0;
     const supervisor = superviseTunnel(
@@ -95,7 +95,7 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
           async stop() {
             const refusing = await fetch(`http://127.0.0.1:${port}/healthz`);
             assert.equal(refusing.status, 503);
-            assert.match(await refusing.text(), /GATEWAY_SHUTTING_DOWN/);
+            assert.match(await refusing.text(), /PORTAL_SHUTTING_DOWN/);
             stopped.resolve(TUNNEL_CODES.EXIT);
           },
         };
@@ -112,12 +112,12 @@ void test('a supervised tunnel reports connector readiness, reuses the token and
       assert.equal(JSON.parse(before).ready, false);
       ready(true);
       await delay(500);
-      const gatewayStatus = JSON.parse(
-        await command(home, ['status', '--json'], 'gateway'),
+      const portalStatus = JSON.parse(
+        await command(home, ['status', '--json'], 'portal'),
       );
-      assert.equal(gatewayStatus.exposure.mode, 'public');
+      assert.equal(portalStatus.exposure.mode, 'public');
       assert.match(
-        await command(home, ['status'], 'gateway'),
+        await command(home, ['status'], 'portal'),
         /Exposure: public/,
       );
       const report: unknown = JSON.parse(
@@ -207,7 +207,7 @@ void test('the connector waits for readiness beyond process survival and exits o
   }
 });
 
-void test('tunnel status reports the starting supervisor while the gateway verifies its buyer', async (t) => {
+void test('tunnel status reports the starting supervisor while the portal verifies its buyer', async (t) => {
   const home = await mkdtemp(
     join(await realpath(tmpdir()), 'gyblos-tunnel-starting-'),
   );
@@ -221,7 +221,7 @@ void test('tunnel status reports the starting supervisor while the gateway verif
   };
   const result = superviseTunnel(
     {
-      publicUrl: 'https://gateway.example.invalid',
+      publicUrl: 'https://portal.example.invalid',
       port: 0,
       upstreamPort: upstream.port,
     },
@@ -265,7 +265,7 @@ void test('tunnel status reports the starting supervisor while the gateway verif
     assert.equal(state.ready, false);
   } finally {
     await ended.catch(() => {});
-    assert.match(String(await result), /GATEWAY_UPSTREAM_UNVERIFIED/);
+    assert.match(String(await result), /PORTAL_UPSTREAM_UNVERIFIED/);
   }
 });
 
@@ -281,8 +281,8 @@ void test(
     t.after(() => rm(home, { recursive: true, force: true }));
     const buyer = await syntheticBuyer();
     t.after(() => buyer.close());
-    const started = gatewayLatch<(ready: boolean) => void>();
-    const exited = gatewayLatch<TunnelCode>();
+    const started = portalLatch<(ready: boolean) => void>();
+    const exited = portalLatch<TunnelCode>();
     const callbacks: Array<() => void> = [];
     const stalled = (_fd: number, _text: string, done: () => void) => {
       callbacks.push(done);
@@ -298,7 +298,7 @@ void test(
       {
         port: 0,
         upstreamPort: buyer.port,
-        publicUrl: 'https://gateway.example.invalid',
+        publicUrl: 'https://portal.example.invalid',
       },
       { environment, out, err },
       (_token, _env, ready) => {

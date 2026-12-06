@@ -5,7 +5,7 @@ export const PORTS = {
   buyerProxy: 4031,
   seller: 4032,
   desktopBuyer: 4033,
-  buyerGateway: 4034,
+  buyerPortal: 4034,
 } as const;
 
 export const IPV6_LOOPBACK = '[::1]';

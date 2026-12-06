@@ -35,7 +35,7 @@ export const taskName = (
 ) =>
   `${role.taskName}-${createHash('sha256').update(accountHome.toLowerCase()).digest('hex').slice(0, SERVICE.taskHashCharacters)}`;
 
-export async function stopGatewayTask(
+export async function stopPortalTask(
   system: ServiceSystem,
   home: string,
   role: ServiceRole,

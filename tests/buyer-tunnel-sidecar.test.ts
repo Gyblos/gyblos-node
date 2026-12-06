@@ -8,15 +8,15 @@ import test from 'node:test';
 import {
   TUNNEL_CODES,
   type TunnelCode,
-} from '@gyblos/buyer/gateway-tunnel-constants';
-import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
+} from '@gyblos/buyer/portal-tunnel-constants';
+import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
 import {
-  GATEWAY_SIDECAR,
-  GATEWAY_TUNNEL_SIDECAR,
+  PORTAL_SIDECAR,
+  PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
-import { syntheticBuyer } from './support/buyer-gateway-upstream';
+import { syntheticBuyer } from './support/buyer-portal-upstream';
 
 class Port extends EventEmitter {
   posted: unknown[] = [];
@@ -29,19 +29,19 @@ async function home(t: test.TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
-void test('the tunnel sidecar reports ready only after connector readiness and drains the gateway before stopping the connector', async (t) => {
+void test('the tunnel sidecar reports ready only after connector readiness and drains the portal before stopping the connector', async (t) => {
   const directory = await home(t);
   const port = new Port();
   const order: string[] = [];
   let capturedToken = '';
   let exitCode = -1;
-  const running = runTunnelGatewaySidecar(
+  const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     (code) => {
       exitCode = code;
     },
@@ -79,13 +79,13 @@ void test('the tunnel sidecar reports ready only after connector readiness and d
     await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(port.posted, [
     {
-      kind: GATEWAY_SIDECAR.READY,
+      kind: PORTAL_SIDECAR.READY,
       url: 'http://127.0.0.1:4040',
       port: 4040,
     },
   ]);
   assert.equal(capturedToken, 'synthetic-token-canary');
-  port.emit('message', { data: GATEWAY_SIDECAR.STOP });
+  port.emit('message', { data: PORTAL_SIDECAR.STOP });
   await running;
   assert.equal(exitCode, 0);
   assert.deepEqual(order, ['launch', 'drain', 'connector-stop', 'close']);
@@ -101,7 +101,7 @@ void test('startup failure surfaces only a catalog code and diagnostics omit tok
   const token = 'synthetic-token-canary';
   const publicUrl = 'https://canary.example.com';
   let exitCode = -1;
-  await runTunnelGatewaySidecar(
+  await runTunnelPortalSidecar(
     port,
     { GYBLOS_HOME: directory, GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: token },
     publicUrl,
@@ -122,10 +122,10 @@ void test('startup failure surfaces only a catalog code and diagnostics omit tok
     (message) =>
       message &&
       typeof message === 'object' &&
-      (message as Record<string, unknown>).kind === GATEWAY_SIDECAR.ERROR,
+      (message as Record<string, unknown>).kind === PORTAL_SIDECAR.ERROR,
   );
   assert.ok(error);
-  assert.match(JSON.stringify(error), /TUNNEL_|GATEWAY_/);
+  assert.match(JSON.stringify(error), /TUNNEL_|PORTAL_/);
   const serialized = JSON.stringify({ records, posted: port.posted });
   assert.equal(serialized.includes(token), false);
   assert.equal(serialized.includes(publicUrl), false);
@@ -135,13 +135,13 @@ void test('a connector exit before readiness fails startup with the owned tunnel
   const directory = await home(t);
   const port = new Port();
   let exitCode = -1;
-  await runTunnelGatewaySidecar(
+  await runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     (code) => {
       exitCode = code;
     },
@@ -165,7 +165,7 @@ void test('a connector exit before readiness fails startup with the owned tunnel
   );
   assert.equal(exitCode, 1);
   assert.deepEqual(port.posted, [
-    { kind: GATEWAY_SIDECAR.ERROR, code: TUNNEL_CODES.EXIT },
+    { kind: PORTAL_SIDECAR.ERROR, code: TUNNEL_CODES.EXIT },
   ]);
 });
 
@@ -179,13 +179,13 @@ void test('startup cleanup failures are diagnosed and error publication follows 
     order.push('error');
     post(message);
   };
-  await runTunnelGatewaySidecar(
+  await runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     () => {},
     {
       start: async () => ({
@@ -218,17 +218,17 @@ void test('startup cleanup failures are diagnosed and error publication follows 
   assert.equal(order[0], 'close');
 });
 
-void test('STOP during connector startup interrupts the wait and the desktop gateway upstream remains explicit', async (t) => {
+void test('STOP during connector startup interrupts the wait and the desktop portal upstream remains explicit', async (t) => {
   const directory = await home(t);
   const port = new Port();
   const order: string[] = [];
-  const running = runTunnelGatewaySidecar(
+  const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     () => {},
     {
       start: async () => ({
@@ -248,7 +248,7 @@ void test('STOP during connector startup interrupts the wait and the desktop gat
       }),
       launch: () => {
         setTimeout(
-          () => port.emit('message', { data: GATEWAY_SIDECAR.STOP }),
+          () => port.emit('message', { data: PORTAL_SIDECAR.STOP }),
           0,
         );
         return {
@@ -263,9 +263,9 @@ void test('STOP during connector startup interrupts the wait and the desktop gat
   await running;
   assert.deepEqual(port.posted, []);
   assert.deepEqual(order, ['drain', 'connector-stop', 'close']);
-  const { desktopTunnelGatewayOptions } =
-    await import('@gyblos/buyer/gateway-tunnel-sidecar');
-  const options = desktopTunnelGatewayOptions(
+  const { desktopTunnelPortalOptions } =
+    await import('@gyblos/buyer/portal-tunnel-sidecar');
+  const options = desktopTunnelPortalOptions(
     { GYBLOS_HOME: directory },
     undefined,
   );

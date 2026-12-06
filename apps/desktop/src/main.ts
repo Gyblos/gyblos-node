@@ -9,10 +9,10 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
-import { registerDesktopGateway } from './gateway-host';
 import { registerDesktopNode } from './node-host';
 import { createDesktopQuitCoordinator } from './paypal-close-guard';
 import { registerDesktopPaypal } from './paypal-host';
+import { registerDesktopPortal } from './portal-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { cleanupDesktopSession } from './session-cleanup';
@@ -105,7 +105,7 @@ type DesktopServices = {
   paypal: ReturnType<typeof registerDesktopPaypal> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
-  gateway: ReturnType<typeof registerDesktopGateway> | null;
+  portal: ReturnType<typeof registerDesktopPortal> | null;
 };
 function createDesktopServices(): DesktopServices {
   return {
@@ -114,7 +114,7 @@ function createDesktopServices(): DesktopServices {
     paypal: null,
     chats: null,
     x402: null,
-    gateway: null,
+    portal: null,
   };
 }
 function installDesktopServices(
@@ -145,7 +145,7 @@ function installDesktopServices(
       wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
-    services.gateway = registerDesktopGateway(
+    services.portal = registerDesktopPortal(
       window,
       __dirname,
       app.getPath('userData'),
@@ -164,8 +164,8 @@ function registerDesktopQuit(
       (event) => services().paypal?.guard(event) ?? false,
       async () => {
         controller.abort();
-        const { wallet, node, paypal, chats, x402, gateway } = services();
-        await (gateway?.close() ?? Promise.resolve()).catch(() => undefined);
+        const { wallet, node, paypal, chats, x402, portal } = services();
+        await (portal?.close() ?? Promise.resolve()).catch(() => undefined);
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
-import { GATEWAY_STATES } from '@gyblos/desktop/gateway-managed';
+import { TUNNEL_CODES } from '@gyblos/buyer/portal-tunnel-constants';
+import { PORTAL_STATES } from '@gyblos/desktop/portal-managed';
 import { createRemoteAccessHandler } from '@gyblos/desktop/remote-access-handlers';
 import {
   tunnelWorkerArguments,
@@ -20,18 +20,18 @@ import {
 class ManagedDouble {
   starts: TunnelStartInput[] = [];
   stops = 0;
-  state: string = GATEWAY_STATES.STOPPED;
+  state: string = PORTAL_STATES.STOPPED;
   failWith: Error | undefined;
   async start(_home: string, input?: TunnelStartInput) {
     if (!input) throw new Error('missing input');
     this.starts.push(input);
     if (this.failWith) throw this.failWith;
-    this.state = GATEWAY_STATES.RUNNING;
+    this.state = PORTAL_STATES.RUNNING;
     return { url: 'http://127.0.0.1:4040', port: 4040 };
   }
   async stop() {
     this.stops++;
-    this.state = GATEWAY_STATES.STOPPED;
+    this.state = PORTAL_STATES.STOPPED;
   }
   async close() {
     await this.stop();
@@ -65,16 +65,16 @@ void test('status never starts the tunnel and enable reaches online with validat
   assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.OFF);
   assert.equal(managed.starts.length, 0);
   const starting = tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
   const status = await starting;
   assert.equal(status.state, REMOTE_ACCESS_STATE.ONLINE);
-  assert.equal(status.url, 'https://gateway.example.com');
+  assert.equal(status.url, 'https://portal.example.com');
   assert.equal(status.ready, true);
-  assert.deepEqual(managed.starts, [setup('https://gateway.example.com')]);
-  assert.deepEqual(store.writes, [setup('https://gateway.example.com')]);
+  assert.deepEqual(managed.starts, [setup('https://portal.example.com')]);
+  assert.deepEqual(store.writes, [setup('https://portal.example.com')]);
 });
 void test('a saved public URL enables sharing and a token is passed only as lifecycle input', async () => {
   const managed = new ManagedDouble();
@@ -99,14 +99,14 @@ void test('connector acquisition failure maps to binary-missing and retry is man
   managed.failWith = failure;
   const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
   const failed = await tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   assert.equal(failed.state, REMOTE_ACCESS_STATE.BINARY_MISSING);
   assert.equal(managed.starts.length, 1);
   managed.failWith = undefined;
   const retry = await tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   assert.equal(retry.state, REMOTE_ACCESS_STATE.ONLINE);
@@ -116,7 +116,7 @@ void test('disable waits for the supervised stop and exposes draining only durin
   const managed = new ManagedDouble();
   const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
   await tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   let release = () => {};
@@ -124,7 +124,7 @@ void test('disable waits for the supervised stop and exposes draining only durin
     await new Promise<void>((resolve) => {
       release = resolve;
     });
-    managed.state = GATEWAY_STATES.STOPPED;
+    managed.state = PORTAL_STATES.STOPPED;
   };
   const stopping = tunnel.disable();
   assert.equal(tunnel.status().draining, true);
@@ -178,7 +178,7 @@ void test('saved configuration and crash reconciliation use the lifecycle error 
     publicUrl: 'https://first.example.com',
     token: TOKEN,
   });
-  managed.state = GATEWAY_STATES.FAILED;
+  managed.state = PORTAL_STATES.FAILED;
   const retry = tunnel.enable({
     publicUrl: 'https://first.example.com',
     token: TOKEN,
@@ -202,7 +202,7 @@ void test('an immediate retry status does not cancel a pending replacement', asy
     publicUrl: 'https://first.example.com',
     token: TOKEN,
   });
-  managed.state = GATEWAY_STATES.FAILED;
+  managed.state = PORTAL_STATES.FAILED;
   const retry = tunnel.enable({ token: 'synthetic-token-canary' });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
@@ -298,7 +298,7 @@ void test('a cancelled retry cannot clear the next retry startup guard', async (
     publicUrl: 'https://first.example.com',
     token: TOKEN,
   });
-  managed.state = GATEWAY_STATES.FAILED;
+  managed.state = PORTAL_STATES.FAILED;
   managed.stop = async () => {};
   const first = tunnel.enable();
   await new Promise((resolve) => setImmediate(resolve));
@@ -318,7 +318,7 @@ void test('loss of connector readiness withdraws the copyable URL without hiding
   const managed = new ManagedDouble();
   const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
   await tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   tunnel.connectorReadiness(false);
@@ -327,11 +327,11 @@ void test('loss of connector readiness withdraws the copyable URL without hiding
   assert.equal(unavailable.ready, false);
   assert.equal(unavailable.url, null);
   tunnel.connectorReadiness(true);
-  assert.equal(tunnel.status().url, 'https://gateway.example.com');
+  assert.equal(tunnel.status().url, 'https://portal.example.com');
 });
 void test('the worker launch keeps the connector token out of argv and inside the private environment', () => {
   const input = {
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: 'synthetic-token-canary',
   };
   const args = tunnelWorkerArguments(input);
@@ -395,7 +395,7 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
   const starting = await handler.run(event, [
     {
       action: REMOTE_ACCESS_ACTION.ENABLE,
-      publicUrl: 'https://gateway.example.com',
+      publicUrl: 'https://portal.example.com',
       token: TOKEN,
     },
   ]);
@@ -408,7 +408,7 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     await new Promise((resolve) => setImmediate(resolve));
   assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.ONLINE);
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.COPY_URL }]);
-  assert.deepEqual(copied, ['https://gateway.example.com/v1']);
+  assert.deepEqual(copied, ['https://portal.example.com/v1']);
 });
 void test('a failed origin write prevents the replacement launch', async () => {
   const managed = new ManagedDouble();
@@ -444,7 +444,7 @@ void test('a readiness withdrawal during startup is not overwritten by completio
   };
   const tunnel = new ManagedTunnel(managed, storeDouble(), '/synthetic-home');
   const opening = tunnel.enable({
-    publicUrl: 'https://gateway.example.com',
+    publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
   while (!began) await new Promise((resolve) => setImmediate(resolve));

@@ -8,14 +8,14 @@ import test from 'node:test';
 import {
   TUNNEL_CODES,
   type TunnelCode,
-} from '@gyblos/buyer/gateway-tunnel-constants';
-import { runTunnelGatewaySidecar } from '@gyblos/buyer/gateway-tunnel-sidecar';
+} from '@gyblos/buyer/portal-tunnel-constants';
+import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
 import {
-  GATEWAY_SIDECAR,
-  GATEWAY_TUNNEL_SIDECAR,
+  PORTAL_SIDECAR,
+  PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 
-import { syntheticBuyer } from './support/buyer-gateway-upstream';
+import { syntheticBuyer } from './support/buyer-portal-upstream';
 
 class Port extends EventEmitter {
   posted: unknown[] = [];
@@ -33,13 +33,13 @@ void test('post-ready connector readiness transitions are reported without endin
   const directory = await home(t);
   const port = new Port();
   let observe: ((ready: boolean) => void) | undefined;
-  const running = runTunnelGatewaySidecar(
+  const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     () => {},
     {
       start: async () => ({
@@ -68,31 +68,31 @@ void test('post-ready connector readiness transitions are reported without endin
   observe?.(false);
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(port.posted.at(-1), {
-    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    kind: PORTAL_TUNNEL_SIDECAR.READY_STATE,
     ready: false,
   });
   observe?.(true);
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(port.posted.at(-1), {
-    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    kind: PORTAL_TUNNEL_SIDECAR.READY_STATE,
     ready: true,
   });
-  port.emit('message', { data: GATEWAY_SIDECAR.STOP });
+  port.emit('message', { data: PORTAL_SIDECAR.STOP });
   await running;
 });
-void test('the production gateway factory uses a distinct gateway listener forwarding to the desktop buyer', async (t) => {
+void test('the production portal factory uses a distinct portal listener forwarding to the desktop buyer', async (t) => {
   const directory = await home(t);
   const upstream = await syntheticBuyer({ port: 4033 });
   t.after(() => upstream.close());
   const port = new Port();
   let listenerDescriptor: number | undefined;
-  const running = runTunnelGatewaySidecar(
+  const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     () => {},
     {
       launch: (_token, _environment, readiness, descriptor) => {
@@ -110,7 +110,7 @@ void test('the production gateway factory uses a distinct gateway listener forwa
     while (!port.posted.length && performance.now() < deadline)
       await new Promise((resolve) => setTimeout(resolve, 5));
     const ready = port.posted[0] as Record<string, unknown>;
-    assert.equal(ready.kind, GATEWAY_SIDECAR.READY);
+    assert.equal(ready.kind, PORTAL_SIDECAR.READY);
     assert.notEqual(ready.port, upstream.port);
     if (process.platform === 'win32')
       assert.equal(listenerDescriptor, undefined);
@@ -129,24 +129,24 @@ void test('the production gateway factory uses a distinct gateway listener forwa
     await response.arrayBuffer();
     assert.equal(upstream.forwarded().length, 1);
   } finally {
-    port.emit('message', { data: GATEWAY_SIDECAR.STOP });
+    port.emit('message', { data: PORTAL_SIDECAR.STOP });
     await running;
   }
 });
 
-void test('a post-ready connector crash finishes the gateway drain before publishing failure', async (t) => {
+void test('a post-ready connector crash finishes the portal drain before publishing failure', async (t) => {
   const directory = await home(t);
   const port = new Port();
   const order: string[] = [];
   let releaseDrain = () => {};
   let exitConnector: (code: TunnelCode) => void = () => {};
-  const running = runTunnelGatewaySidecar(
+  const running = runTunnelPortalSidecar(
     port,
     {
       GYBLOS_HOME: directory,
       GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
     },
-    'https://gateway.example.com',
+    'https://portal.example.com',
     () => {},
     {
       start: async () => ({
@@ -195,14 +195,14 @@ void test('a post-ready connector crash finishes the gateway drain before publis
   });
   await draining;
   assert.deepEqual(port.posted.at(-1), {
-    kind: GATEWAY_TUNNEL_SIDECAR.READY_STATE,
+    kind: PORTAL_TUNNEL_SIDECAR.READY_STATE,
     ready: false,
   });
   releaseDrain();
   await running;
   assert.deepEqual(order, ['drain', 'connector-stop', 'close']);
   assert.deepEqual(port.posted.at(-1), {
-    kind: GATEWAY_SIDECAR.ERROR,
+    kind: PORTAL_SIDECAR.ERROR,
     code: TUNNEL_CODES.EXIT,
   });
 });

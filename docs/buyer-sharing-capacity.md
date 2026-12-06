@@ -6,7 +6,7 @@ which constraints are accepted, which ones are worth designing away, and which
 invariants no scaling proposal may weaken. It feeds the key, custody and
 administration explorations ([buyer key evolution](buyer-key-evolution.md),
 [custody models](buyer-sharing-custody.md),
-[gateway administration](buyer-gateway-admin.md)) and coordinates with the node
+[portal administration](buyer-portal-admin.md)) and coordinates with the node
 performance and scaling track (#810) rather than repeating it.
 
 ## The constraints, from the code
@@ -49,19 +49,19 @@ work, which is currently about 9 to 10 seconds for a paid request (#774). A
 coding agent that is actively working sends a request every few seconds to a
 minute, so one busy agent can occupy a single paid channel on its own.
 
-**Decision (recommended):** the sharing story for the gateway's first release is
+**Decision (recommended):** the sharing story for the portal's first release is
 "a few trusted clients who tolerate queuing": roughly up to five people, of whom
 one or two are actively running an agent at the same time. Operators who share
 should run the multi-seller pool (`totalDepositAtomic`) so that two requests can
 run at once and Desktop Chat stops competing with keys for one channel (#659).
-The gateway documentation states this envelope, and the edge's limits (two
+The portal documentation states this envelope, and the edge's limits (two
 in-flight requests per key, three for the edge, which keeps the buyer's fourth
 slot for the owner) are sized to it
-([buyer gateway](buyer-gateway.md#control-table)).
+([buyer portal](buyer-portal.md#control-table)).
 
 Anything beyond that envelope (teams, many agents, public service) is not a
 sharing problem but the scaling program in #810, and it does not start in the
-gateway project.
+portal project.
 
 ## 2. Key capacity
 
@@ -113,12 +113,12 @@ Options considered:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Isolate review per key                   | Rejected alone: a key's next request may land on the same uncertain channel, and channel exactness, not key identity, is what is unknown                                                    |
 | Isolate review per channel, in pool mode | **Recommended for design (C2):** block only the uncertain channel and the reservations bound to it; other channels and keys continue, with the uncertain deposit still counted as committed |
-| Single-channel mode                      | Accepted as is: with one channel there is nothing to isolate. The gateway documentation tells sharing operators to use the pool                                                             |
+| Single-channel mode                      | Accepted as is: with one channel there is nothing to isolate. The portal documentation tells sharing operators to use the pool                                                              |
 | Fewer uncertain outcomes                 | Continue the existing work: bounded automatic settlement checks after an interruption, and the payment-session fixes in #810                                                                |
 
 Until C2 exists, the blast radius is documented honestly: one uncertain remote
 paid request can stop the whole buyer, owner included, and the operator resolves
-it locally ([buyer gateway](buyer-gateway.md#5-error-mapping)).
+it locally ([buyer portal](buyer-portal.md#5-error-mapping)).
 
 ## 4. Concurrency scaling
 
@@ -137,7 +137,7 @@ invariant:
 What raising them would mean for sharing: more parallel requests need more
 channels (more sellers, or more capacity per seller), more committed deposit
 across the pool, and fairness between keys at the buyer, not only at the edge,
-once the owner's local clients also compete. The gateway project does not raise
+once the owner's local clients also compete. The portal project does not raise
 any of these limits; it consumes whatever #810 delivers, and the edge's
 admission cap follows the buyer's (`FREE_BUYER.maxHttpRequests`).
 
@@ -169,7 +169,7 @@ to break one is rejected, not adjusted:
 | Constraint                                         | Decision                                                                               |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 1 request per channel                              | Accepted permanently (invariant)                                                       |
-| 1 to 2 requests per buyer, 1 generation per seller | Accepted for the gateway; raised only through #810                                     |
+| 1 to 2 requests per buyer, 1 generation per seller | Accepted for the portal; raised only through #810                                      |
 | 4 HTTP admissions                                  | Accepted; follows execution capacity                                                   |
 | 32 lifetime keys (revoked keys count)              | Design away: **C1**                                                                    |
 | 32 unresolved reservations                         | Accepted: far above the execution parallelism                                          |
@@ -188,6 +188,6 @@ or reject.
   uncertain channel and its bound reservations; other channels and keys
   continue. Payment-session work under the payment-session workflow, with
   regression tests for exactness and authority accounting.
-- **C3. Gateway documentation: sharing envelope.** State the envelope above and
-  recommend the pool for sharing operators. Part of the gateway documentation
+- **C3. Portal documentation: sharing envelope.** State the envelope above and
+  recommend the pool for sharing operators. Part of the portal documentation
   work, not a separate code change.

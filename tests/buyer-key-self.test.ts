@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { GATEWAY_ROUTES } from '@gyblos/buyer/gateway-constants';
+import { PORTAL_ROUTES } from '@gyblos/buyer/portal-constants';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { canonicalJson } from '@gyblos/protocol';
 import {
@@ -98,9 +98,9 @@ void test('GET /v1/key returns only the caller key usage with cache-control no-s
   }
 });
 
-void test('the gateway allowlist includes the key self-read as a free keyed route', () => {
+void test('the portal allowlist includes the key self-read as a free keyed route', () => {
   assert.ok(
-    GATEWAY_ROUTES.some(
+    PORTAL_ROUTES.some(
       (route) =>
         route.method === 'GET' &&
         route.path === BUYER_KEY_SELF.PATH &&

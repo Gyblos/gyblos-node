@@ -1,5 +1,4 @@
 // Reuses the mockup's compact Chat/Connect shell and palette for a compatibility view.
-// Chat, gateway, wallets and network discovery remain disabled in this probe.
 import { useEffect, useState } from 'react';
 
 import { PROBE_STATUS } from './constants';

@@ -7,7 +7,7 @@ whose money pays sellers. This note lays out the options, recommends one, and
 records why the others are rejected, so the question stops reopening. It builds
 on the [capacity](buyer-sharing-capacity.md) and
 [key evolution](buyer-key-evolution.md) notes and the
-[buyer gateway](buyer-gateway.md) design.
+[buyer portal](buyer-portal.md) design.
 
 ## How payment works today
 
@@ -25,7 +25,7 @@ on the [capacity](buyer-sharing-capacity.md) and
 A comparable P2P inference network goes further: organizations, workspaces with
 their own wallet identities inside one buyer process, budgets at key, member and
 workspace levels, and top-ups that let key holders fund their own usage. That
-model made its gateway a second financial authority with a spend feed (boot
+model made its portal a second financial authority with a spend feed (boot
 identifiers, cursors, dropped-event detection, in-memory holds, a settlement
 grace period). Whatever Gyblos does, the accounting stays in the buyer.
 
@@ -101,7 +101,7 @@ independent keys, each named for one person, under one owner.
 
 Where an owner needs separate budgets with separate wallets (for example,
 personal and team spending), the answer is separate buyer homes, each with its
-own wallet, ledger, buyer process and, when shared, its own gateway. That works
+own wallet, ledger, buyer process and, when shared, its own portal. That works
 with today's design and keeps each ledger's single scope. Rejected: a workspace
 model with several wallet identities inside one buyer process, which would put
 multiple payers behind one ledger, one runtime lock and one review block.
@@ -116,7 +116,7 @@ multiple payers behind one ledger, one runtime lock and one review block.
 > people use through it; any arrangement to be repaid is between them and
 > outside Gyblos.
 
-This applies to the buyer gateway and to any hosted gateway Gyblos or a third
+This applies to the buyer portal and to any hosted portal Gyblos or a third
 party might run: whoever runs a buyer pays with their own funds. It answers the
 target architecture's open question of "who holds the funds that pay sellers"
 for sharing: always the buyer's owner. This note is not legal advice; any

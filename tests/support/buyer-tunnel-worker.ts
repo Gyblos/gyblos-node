@@ -4,8 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
-import { connectorWorker } from '@gyblos/buyer/gateway-tunnel-connector';
-import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+import { connectorWorker } from '@gyblos/buyer/portal-tunnel-connector';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 import { ensurePrivateDirectory } from '@gyblos/runtime/private-file';
 import { isMain } from '@gyblos/runtime/process';
 

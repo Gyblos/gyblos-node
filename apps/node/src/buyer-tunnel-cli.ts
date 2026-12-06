@@ -1,25 +1,25 @@
 import { parseArgs } from 'node:util';
 
 import {
-  GATEWAY_DEFAULTS,
-  GATEWAY_SHARING_NOTICE,
-  GATEWAY_TUNNEL_NOTICE,
-} from '@gyblos/buyer/gateway-constants';
-import { superviseTunnel, tunnelCode } from '@gyblos/buyer/gateway-tunnel';
+  PORTAL_DEFAULTS,
+  PORTAL_SHARING_NOTICE,
+  PORTAL_TUNNEL_NOTICE,
+} from '@gyblos/buyer/portal-constants';
+import { superviseTunnel, tunnelCode } from '@gyblos/buyer/portal-tunnel';
 import {
   CONNECTOR_WORKER,
   connectorWorker,
-} from '@gyblos/buyer/gateway-tunnel-connector';
+} from '@gyblos/buyer/portal-tunnel-connector';
 import {
   TUNNEL_CODES,
   TUNNEL_COMMANDS,
-} from '@gyblos/buyer/gateway-tunnel-constants';
+} from '@gyblos/buyer/portal-tunnel-constants';
 import {
   httpsOrigin,
   readTunnelState,
   stopTunnel,
-} from '@gyblos/buyer/gateway-tunnel-state';
-import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+} from '@gyblos/buyer/portal-tunnel-state';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 
 import { foregroundNotice } from './buyer-tunnel-output';
 import { launchConnector } from './buyer-tunnel-worker';
@@ -27,9 +27,9 @@ import { launchConnector } from './buyer-tunnel-worker';
 const HELP = `Usage: gyblos buyer tunnel start --public-url https://<hostname> [--port <port>] [--upstream-port <port>]
        gyblos buyer tunnel status [--json]
        gyblos buyer tunnel stop
-${GATEWAY_SHARING_NOTICE}
+${PORTAL_SHARING_NOTICE}
 Gyblos records and displays structural counts, spending per key and status flags. It never records prompts or responses.
-${GATEWAY_TUNNEL_NOTICE}
+${PORTAL_TUNNEL_NOTICE}
 `;
 
 function ignoreOutputError() {}
@@ -54,7 +54,7 @@ function port(raw: string | undefined, fallback: number) {
   if (
     !/^\d{1,5}$/.test(raw) ||
     Number(raw) < 1 ||
-    Number(raw) > GATEWAY_DEFAULTS.maxPort
+    Number(raw) > PORTAL_DEFAULTS.maxPort
   )
     throw new Error(TUNNEL_CODES.OPTIONS);
   return Number(raw);
@@ -93,10 +93,10 @@ export async function main(args: readonly string[]) {
       await superviseTunnel(
         {
           publicUrl,
-          port: port(values.port, GATEWAY_DEFAULTS.port),
+          port: port(values.port, PORTAL_DEFAULTS.port),
           upstreamPort: port(
             values['upstream-port'],
-            GATEWAY_DEFAULTS.upstreamPort,
+            PORTAL_DEFAULTS.upstreamPort,
           ),
         },
         {

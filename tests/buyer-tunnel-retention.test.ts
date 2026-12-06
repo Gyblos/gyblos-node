@@ -9,15 +9,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { superviseTunnel } from '@gyblos/buyer/gateway-tunnel';
-import { TUNNEL_CODES } from '@gyblos/buyer/gateway-tunnel-constants';
-import {
-  readTunnelState,
-  stopTunnel,
-} from '@gyblos/buyer/gateway-tunnel-state';
-import { buyerTunnelLayout } from '@gyblos/config/home-gateway';
+import { superviseTunnel } from '@gyblos/buyer/portal-tunnel';
+import { TUNNEL_CODES } from '@gyblos/buyer/portal-tunnel-constants';
+import { readTunnelState, stopTunnel } from '@gyblos/buyer/portal-tunnel-state';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 
-import { gatewayLatch, syntheticBuyer } from './support/buyer-gateway-upstream';
+import { portalLatch, syntheticBuyer } from './support/buyer-portal-upstream';
 
 async function bindAndRelease(port: number) {
   const server = createServer();
@@ -40,7 +37,7 @@ function killFixture(pid: number) {
 }
 
 void test(
-  'a managed connector retains the gateway port across abrupt POSIX supervisor loss until it exits',
+  'a managed connector retains the portal port across abrupt POSIX supervisor loss until it exits',
   { skip: process.platform === 'win32', timeout: 20000 },
   async (t) => {
     const home = await mkdtemp(
@@ -218,8 +215,8 @@ void test('unconfirmed connector cleanup leaves a private snapshot so status rem
     /TUNNEL_ACQUISITION_FAILED/,
   );
   assert.equal(await readFile(layout.state, 'utf8'), unresolved);
-  const launched = gatewayLatch<void>();
-  const workerExit = gatewayLatch<typeof TUNNEL_CODES.ACQUIRE>();
+  const launched = portalLatch<void>();
+  const workerExit = portalLatch<typeof TUNNEL_CODES.ACQUIRE>();
   const restarting = superviseTunnel(
     {
       port: 0,

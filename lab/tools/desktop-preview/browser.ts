@@ -19,7 +19,7 @@ const SCREEN_VIEW: Partial<Record<string, View>> = {
   activity: UI_VIEW.ACTIVITY,
   payments: UI_VIEW.PAYMENTS,
   settings: UI_VIEW.SETTINGS,
-  crew: UI_VIEW.TOOLS,
+  portal: UI_VIEW.TOOLS,
   'design-system': UI_VIEW.SETTINGS,
 };
 declare global {
@@ -41,7 +41,7 @@ export function startPreview(examples: AgentExamples) {
   const screen = query.get('screen') ?? '';
   const target =
     SCREEN_VIEW[screen] ??
-    (!screen && query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.CREW
+    (!screen && query.get(PREVIEW_QUERY.MODE) === PREVIEW_MODE.PORTAL
       ? UI_VIEW.TOOLS
       : undefined);
   if (!target || target === UI_VIEW.CHAT) return;
