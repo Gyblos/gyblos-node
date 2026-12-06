@@ -16,6 +16,7 @@ import type {
 import type { PreparedBuyerSelection } from '@gyblos/buyer/selection-runtime';
 import { selectionStats } from '@gyblos/buyer/selection-stats';
 import { FILE_MODES, homeLayout } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { FREE_EXECUTION, FREE_STREAM } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
@@ -120,7 +121,7 @@ export async function createFreeBuyer(
         homeLayout(run.workspace.environment).roles.buyer,
         BUYER_SELECTION.configFile,
       );
-      await writeFile(path, JSON.stringify(config), {
+      await writeFile(path, serializeBuyerConfigDocument(config), {
         mode: FILE_MODES.privateFile,
       });
       const { prepareBuyerSelection } =

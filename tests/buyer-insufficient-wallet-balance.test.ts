@@ -6,6 +6,8 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
   InsufficientWalletBalanceError,
   type WalletBalanceShortfall,
@@ -298,7 +300,7 @@ void test('a renewal covered by the previous channel refundable is not an insuff
   );
 });
 
-void test('automatic channels off survives a selection.json round trip and on stays the default', async (t) => {
+void test('automatic channels off survives a config round trip and on stays the default', async (t) => {
   const run = await discoveryRun();
   t.after(() => run.wire.close());
   try {
@@ -307,13 +309,15 @@ void test('automatic channels off survives a selection.json round trip and on st
       session: { ...run.config.session, automaticChannels: false },
     };
     assert.equal(
-      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(off))).session
-        ?.automaticChannels,
+      parseBuyerSelectionConfig(
+        parseBuyerConfigToml(serializeBuyerConfigDocument(off)),
+      ).session?.automaticChannels,
       false,
     );
     assert.equal(
-      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(run.config))).session
-        ?.automaticChannels,
+      parseBuyerSelectionConfig(
+        parseBuyerConfigToml(serializeBuyerConfigDocument(run.config)),
+      ).session?.automaticChannels,
       true,
     );
   } finally {

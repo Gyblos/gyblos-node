@@ -8,7 +8,10 @@ import { address } from '@solana/kit';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import { BUYER_SELECTION, PAID_BUYER } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
 import {
   batchPoolPathsIn,
   DEVNET_USDC,
@@ -25,6 +28,8 @@ import { fetchSellers } from '@gyblos/discovery-http';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { roleSigner, setupRole } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
@@ -182,8 +187,8 @@ export async function httpMultisellerHost(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const config: BuyerSelectionConfig = JSON.parse(
-      await readFile(path, 'utf8'),
+    const config = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     config.sellers = sellers.map((seller) => ({
       owner: seller.role.owner,
@@ -213,7 +218,7 @@ export async function httpMultisellerHost(
       config.discovery.paidAuto = true;
     }
     const start = async () => {
-      await writeFile(path, JSON.stringify(config), {
+      await writeFile(path, serializeBuyerConfigDocument(config), {
         mode: FILE_MODES.privateFile,
       });
       buyer = await startBuyer({

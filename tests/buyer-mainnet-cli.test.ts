@@ -34,7 +34,7 @@ void test('mainnet init names the network, real USDC and the 1 USDC channel cap'
   await runBuyerInit(
     {
       preflight: async () => ({
-        path: '/synthetic/buyer/selection.json',
+        path: '/synthetic/buyer/config.toml',
         exists: false,
       }),
       read: async (question) => {

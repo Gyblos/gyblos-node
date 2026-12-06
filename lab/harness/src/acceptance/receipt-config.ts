@@ -12,6 +12,7 @@ import {
   SOLANA_NETWORKS,
 } from '@gyblos/config';
 import { SELLER_BADGES } from '@gyblos/core/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { setupRole } from '@gyblos/node/roles';
 import {
   DATA_RETENTION,
@@ -99,7 +100,7 @@ export async function writeReceiptBuyerConfig(
   };
   await writeFile(
     rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-    JSON.stringify(config),
+    serializeBuyerConfigDocument(config),
     { mode: FILE_MODES.privateFile },
   );
 }

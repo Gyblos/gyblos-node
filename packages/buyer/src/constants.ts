@@ -64,7 +64,6 @@ export const SELLER_FAILURES = {
   nodeIdChars: 8,
   msPerSecond: 1000,
 } as const;
-// The models one endpoint may serve (selection.json `models`): public names clients send as `model`.
 export const BUYER_MODELS = {
   maxModels: 32,
   maxAliases: 8,
@@ -74,14 +73,12 @@ export const BUYER_MODELS = {
   listedInErrors: 16,
 } as const;
 export const BUYER_SELECTION = {
-  configFile: ROLE_FILES.buyerSelection,
+  configFile: ROLE_FILES.buyerConfig,
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,
   maxDecisions: 1024,
   snapshotMs: 10000,
-  // How long quotes may race. A relay round trip to a distant seller took about 250 ms in the
-  // first real test, so the default leaves room; selection.json `quoteWindowMs` overrides it.
   windowMs: 3000,
   // How long another seller's quote waits for the one that served this conversation before.
   preferMs: 500,
@@ -208,7 +205,6 @@ export const PAID_WITHDRAW_CODES = {
       'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
   },
 } as const;
-// A deposit ceiling of zero: a free quote, or a selection.json that buys nothing.
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
   // The whole request, from selection to the seller's terminal.

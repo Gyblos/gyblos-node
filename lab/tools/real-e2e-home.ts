@@ -18,6 +18,7 @@ import {
 } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import {
   DATA_RETENTION,
   MODEL_IDS,
@@ -31,7 +32,6 @@ const SETUP_TIMEOUT_MS = 120_000;
 const TOKEN_WAIT_MS = 60_000;
 const TOKEN_POLL_MS = 500;
 const MAX_OUTPUT_TOKENS = 4096;
-const JSON_INDENT = 2;
 
 function selectionDocument() {
   return {
@@ -106,8 +106,8 @@ export async function provisionTestHome(home: string) {
     FILE_MODES.privateFile,
   );
   await writeOnce(
-    join(buyerDirectory, ROLE_FILES.buyerSelection),
-    JSON.stringify(selectionDocument(), null, JSON_INDENT),
+    join(buyerDirectory, ROLE_FILES.buyerConfig),
+    serializeBuyerConfigDocument(selectionDocument()),
   );
   const bin = ['--import', 'tsx', 'apps/node/src/bin.ts'];
   await runStep(

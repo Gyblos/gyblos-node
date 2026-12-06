@@ -34,6 +34,7 @@ import { BUYER_IDENTITY, IDENTITY_STATE } from '@gyblos/node/constants';
 import { openBuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
 import { canonicalJson } from '@gyblos/protocol';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import {
   discoveryHome,
   discoveryResponse,
@@ -61,10 +62,9 @@ async function fixture() {
   });
   const rpc = await startFakeRpc(chain);
   const config = { ...run.config, identity: { rpcUrl: rpc.url } };
-  await writeFile(
+  await writeBuyerConfig(
     join(homeLayout(environment).roles.buyer, BUYER_SELECTION.configFile),
-    JSON.stringify(config),
-    { mode: 0o600 },
+    config,
   );
   return {
     home,

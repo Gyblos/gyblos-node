@@ -57,7 +57,6 @@ export interface VerifiedSelectionDependencies {
   stats: Map<string, LocalSellerStats>;
   now?: () => number;
   random?: () => number;
-  // The default quote window; a selection.json quoteWindowMs takes precedence.
   windowMs?: number;
   snapshotMs?: number;
   verifyIdentity?: (

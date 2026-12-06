@@ -79,7 +79,9 @@ void test('the shared limits module remains a public package subpath', () => {
 void test('role file and key names inside a role directory are unchanged', () => {
   assert.deepEqual(ROLE_FILES, {
     roleConfig: 'role.json',
-    buyerSelection: 'selection.json',
+    buyerConfig: 'config.toml',
+    buyerSelectionLegacy: 'selection.json',
+    buyerSelectionMigrated: 'selection.json.migrated',
     buyerApiKeys: 'api-keys.json',
     buyerApiKeysLock: 'api-keys.lock',
     buyerInitLock: 'init.lock',

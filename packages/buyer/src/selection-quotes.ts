@@ -165,7 +165,6 @@ function raceAll(
   queries: Promise<unknown>[],
   signal?: AbortSignal,
 ) {
-  // The operator's selection.json wins over the caller's default.
   const windowMs =
     config.quoteWindowMs ?? dependencies.windowMs ?? BUYER_SELECTION.windowMs;
   const outerMs =

@@ -36,6 +36,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { freeSellerFixture } from './support/free-seller';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
@@ -208,7 +209,7 @@ function quoteStartup(desktop: boolean) {
         nodeId: secret.public().toString(),
         buyer: source.request.params.buyer,
       });
-      await save(BUYER_SELECTION.configFile, config);
+      await writeBuyerConfig(join(buyer, BUYER_SELECTION.configFile), config);
       host = await startBuyer({
         preparePaidTokenizer: desktop,
         port: 0,

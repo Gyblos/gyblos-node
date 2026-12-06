@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -14,6 +14,7 @@ import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { sessionRig } from './support/batch-session';
+import { readBuyerConfig, writeBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
 
 void test('the Auto CLI updates only discovery and explicit tariffs and refuses malformed changes', async (t) => {
@@ -29,7 +30,8 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
     environment: fixture.environment,
     prepareRole: async () => role(),
   });
-  const read = () => readFile(fixture.path, 'utf8');
+  const read = () =>
+    readBuyerConfig<ReturnType<typeof buildBuyerInit>>(fixture.path);
   const run = (...args: string[]) =>
     spawnSync(
       process.execPath,
@@ -40,7 +42,7 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
   const enabled = run('0.052', '0.208');
   assert.equal(enabled.status, 0, enabled.stderr);
   const updated = await read();
-  assert.deepEqual(JSON.parse(updated), {
+  assert.deepEqual(updated, {
     ...before,
     discovery: { ...before.discovery, paidAuto: true },
     request: {
@@ -52,9 +54,9 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
     },
   });
   assert.notEqual(run('-1', '1').status, 0);
-  assert.equal(await read(), updated);
+  assert.deepEqual(await read(), updated);
   assert.equal(run('off').status, 0);
-  assert.deepEqual(JSON.parse(await read()).discovery, before.discovery);
+  assert.deepEqual((await read()).discovery, before.discovery);
 });
 
 void test('operator renewal budget persists only while the home is stopped', async (t) => {
@@ -64,7 +66,8 @@ void test('operator renewal budget persists only while the home is stopped', asy
     { ...answers(), maxUsdc: '0.01' },
     { environment: fixture.environment, prepareRole: async () => role() },
   );
-  const read = async () => JSON.parse(await readFile(fixture.path, 'utf8'));
+  const read = () =>
+    readBuyerConfig<ReturnType<typeof buildBuyerInit>>(fixture.path);
   const before = await read();
   await setBuyerRenewalBudget(fixture.environment, '3000000');
   assert.deepEqual(await read(), {
@@ -92,7 +95,8 @@ void test('existing-channel-only needs a funded channel, excludes renewal and is
     { ...answers(), maxUsdc: '0.01' },
     { environment: fixture.environment, prepareRole: async () => role() },
   );
-  const read = async () => JSON.parse(await readFile(fixture.path, 'utf8'));
+  const read = () =>
+    readBuyerConfig<ReturnType<typeof buildBuyerInit>>(fixture.path);
   const before = await read();
   await assert.rejects(setBuyerExistingChannelOnly(fixture.environment, true), {
     message: /open, unexpired funded channel/,
@@ -101,21 +105,21 @@ void test('existing-channel-only needs a funded channel, excludes renewal and is
     { renewalBudgetAtomic: '3000000' },
     { totalDepositAtomic: '3000000' },
   ]) {
-    await writeFile(
-      fixture.path,
-      JSON.stringify({ ...before, session: { ...before.session, ...extra } }),
-    );
+    await writeBuyerConfig(fixture.path, {
+      ...before,
+      session: { ...before.session, ...extra },
+    });
     await assert.rejects(
       setBuyerExistingChannelOnly(fixture.environment, true),
       { message: /single-channel mode without a renewal budget/ },
     );
   }
-  await writeFile(fixture.path, JSON.stringify(before));
+  await writeBuyerConfig(fixture.path, before);
   const pinned = {
     ...before,
     session: { ...before.session, fundedChannelId: owner },
   };
-  await writeFile(fixture.path, JSON.stringify(pinned));
+  await writeBuyerConfig(fixture.path, pinned);
   const buyer = await withBuyerRuntime(fixture.environment, async () => ({
     close: async () => {},
   }));
@@ -143,12 +147,8 @@ void test('existing-channel-only saves the open channel and a later renewal budg
   await rig.open();
   const channelId = rig.buyer.snapshot().channelId;
   assert.ok(channelId);
-  const path = rolePathIn(
-    environment,
-    P2P_ROLES.BUYER,
-    ROLE_FILES.buyerSelection,
-  );
-  const read = async () => JSON.parse(await readFile(path, 'utf8'));
+  const path = rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig);
+  const read = () => readBuyerConfig<ReturnType<typeof buildBuyerInit>>(path);
   const before = await read();
   await setBuyerExistingChannelOnly(environment, true);
   assert.deepEqual(await read(), {

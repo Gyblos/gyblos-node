@@ -341,7 +341,6 @@ export const NODE_CONFIG_FLAGS = {
 // after it expires, an outage excludes the seller and previously unseen revocations are checked again.
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
-  // selection.json identity.reuseMs may lower it to 0, or raise it to an hour at most.
   maxFreshLookupMs: 3_600_000,
 } as const;
 

@@ -318,7 +318,7 @@ file names and the lab home; the other files hold one area each:
 $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
   seller.env, service.log   the seller service's private environment and log
-  buyer/     role.json, node.key, selection.json, api-keys.json,
+  buyer/     role.json, node.key, config.toml, api-keys.json,
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
   seller/    role.json, node.key, owner key (a paid seller also has payment

@@ -4,7 +4,11 @@ import {
   setBuyerRenewalBudget,
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
-import { BUYER_COMMANDS, BUYER_SELECTION } from '@gyblos/buyer/constants';
+import {
+  readBuyerConfigDocument,
+  writeBuyerConfigDocument,
+} from '@gyblos/buyer/buyer-config-file';
+import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
@@ -12,11 +16,7 @@ import {
   usdcToAtomic,
 } from '@gyblos/node/node-config-price';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import {
-  acquireProcessLock,
-  readPrivateFile,
-  writePrivateFile,
-} from '@gyblos/runtime/private-file';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
@@ -69,22 +69,17 @@ async function configure(args: string[], mode: SettingsCommand) {
     return;
   }
   const update = autoUpdate(args);
-  const { path, exists } = await checkBuyerInit(process.env);
+  const { exists } = await checkBuyerInit(process.env);
   if (!exists) throw new AutoSettingsError('Run `gyblos buyer init` first.');
   const lock = await acquireProcessLock(
     rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
-    if (!data) throw new AutoSettingsError('Missing buyer settings.');
-    const value: unknown = JSON.parse(data);
-    const next = update(value);
+    const document = await readBuyerConfigDocument(process.env);
+    if (!document) throw new AutoSettingsError('Missing buyer settings.');
+    const next = update(document.value);
     await lock.verify();
-    await writePrivateFile(
-      path,
-      JSON.stringify(next, null, 2) + '\n',
-      BUYER_SELECTION.maxConfigBytes,
-    );
+    await writeBuyerConfigDocument(document.path, next);
     console.log('Auto settings saved. Restart the buyer to apply them.');
   } finally {
     await lock.release();

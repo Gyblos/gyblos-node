@@ -17,6 +17,7 @@ import {
 } from '@gyblos/node/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { controlFixture } from './support/control-fixture';
 import { endpoint } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
@@ -45,6 +46,11 @@ void test(
         writeFile(join(roleDirectory, name), JSON.stringify(value), {
           mode: FILE_MODES.privateFile,
         });
+      const writeConfig = (value: unknown) =>
+        writeBuyerConfig(
+          join(roleDirectory, BUYER_SELECTION.configFile),
+          value,
+        );
       await write(ROLE_FILES.roleConfig, {
         schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
         role: P2P_ROLES.BUYER,
@@ -61,7 +67,7 @@ void test(
         catalogDigest: _digest,
         ...request
       } = source.request.params;
-      await write(BUYER_SELECTION.configFile, {
+      await writeConfig({
         request: {
           ...request,
           maxTokens: 10,
