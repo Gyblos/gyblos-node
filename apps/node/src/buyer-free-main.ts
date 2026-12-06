@@ -45,7 +45,7 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the buyer identity state or its configuration is unavailable',
   [FREE_BUYER_STARTUP.MAX_TOKENS]: `request.max_tokens in the buyer config.toml must be at most ${FREE_OUTPUT_TOKENS.max}`,
   [FREE_BUYER_STARTUP.REASONING]:
-    'request.reasoning must be "off" and lowestReasoning null',
+    'request.reasoning must be "off" and request.lowest_reasoning unset',
   [FREE_BUYER_STARTUP.NODE_KEY]:
     'node.key is missing, unreadable or does not match role.json',
   [FREE_BUYER_STARTUP.PORT_IN_USE]: `port ${PORTS.buyerProxy} is in use; stop the process using it first`,

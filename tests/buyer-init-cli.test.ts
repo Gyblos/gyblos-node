@@ -6,8 +6,15 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { runBuyerInit } from '@gyblos/node-app/buyer-init';
-import { buildBuyerInit, type BuyerInitAnswers } from '@gyblos/node/buyer-init';
-import { BUYER_INIT_MODES } from '@gyblos/node/buyer-init-constants';
+import {
+  buildBuyerInit,
+  BuyerInitError,
+  type BuyerInitAnswers,
+} from '@gyblos/node/buyer-init';
+import {
+  BUYER_INIT_CODES,
+  BUYER_INIT_MODES,
+} from '@gyblos/node/buyer-init-constants';
 
 import { home, owner, sellerNodeId } from './support/buyer-init';
 
@@ -111,6 +118,29 @@ void test('the actual executable offers offline help and refuses unattended init
   } finally {
     await rm(fixture.directory, { recursive: true, force: true });
   }
+});
+
+void test('wizard names the buyer config.toml when settings already exist', async () => {
+  let output = '';
+  await assert.rejects(
+    runBuyerInit({
+      preflight: async () => ({
+        path: '/synthetic/buyer/config.toml',
+        exists: true,
+      }),
+      read: async () => undefined,
+      write: (text) => {
+        output += text;
+      },
+      initialize: async () => {
+        throw new Error('existing settings are never rewritten');
+      },
+    }),
+    (error: unknown) =>
+      error instanceof BuyerInitError && error.code === BUYER_INIT_CODES.EXISTS,
+  );
+  assert.match(output, /config\.toml/);
+  assert.doesNotMatch(output, /selection file/i);
 });
 
 void test('wizard can explicitly clear nullable model fields while keeping blank answers as defaults', async () => {
