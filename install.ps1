@@ -21,7 +21,7 @@
 # only by this account, SYSTEM and Administrators. Existing config.toml and seller.env are kept: rerunning
 # resumes a failed install and updates the seller. The relay token is written only to seller.env and never
 # printed.
-param([string]$Command = '')
+param([string]$Command = '', [string]$Network = '')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
@@ -34,6 +34,7 @@ $ReleaseIssuer = 'https://token.actions.githubusercontent.com'
 $Releases = if ($env:GYBLOS_RELEASE_URL) { $env:GYBLOS_RELEASE_URL.TrimEnd('/') } else { 'https://github.com/Gyblos/gyblos-node/releases' }
 # Devnet USDC (packages/config/src/network.ts DEVNET_USDC).
 $Mint = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
+$MainnetMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 $Model = 'qwen3:0.6b'
 $Ollama = 'http://127.0.0.1:11434'
 $CosignMajor = 3
@@ -63,7 +64,8 @@ function Die([string]$Text) {
 function Gyblos { & (Join-Path $App 'current\bin\gyblos.cmd') @args }
 function Installer([string]$Arguments) {
   $prefix = if ($env:GYBLOS_HOME) { "`$env:GYBLOS_HOME='$SellerHome'; " } else { '' }
-  "${prefix}powershell -ExecutionPolicy Bypass -File '$Self'$(if ($Arguments) { " $Arguments" })"
+  $net = if ($Net -eq 'mainnet') { ' -Network mainnet' } else { '' }
+  "${prefix}powershell -ExecutionPolicy Bypass -File '$Self'$net$(if ($Arguments) { " $Arguments" })"
 }
 function Typed([string]$Arguments) {
   $prefix = if ($env:GYBLOS_HOME) { "`$env:GYBLOS_HOME='$SellerHome'; " } else { '' }
@@ -71,6 +73,72 @@ function Typed([string]$Arguments) {
 }
 
 function Write-Text([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, $Utf8) }
+
+function Config-Network([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  $table = ''
+  foreach ($line in [IO.File]::ReadAllLines($Path)) {
+    $trimmed = $line.Trim()
+    if ($trimmed -match '^\[(.*)\]') { $table = $Matches[1].Trim(); continue }
+    if ($table -eq 'node' -and $trimmed -match '^network\s*=\s*"(mainnet|devnet)"\s*(#.*)?$') {
+      return $Matches[1]
+    }
+  }
+  return ''
+}
+
+function Check-HomeNetwork {
+  $config = Join-Path $SellerHome 'config.toml'
+  if ($Net -eq 'mainnet') {
+    if (Test-Path -LiteralPath $config) {
+      if ((Config-Network $config) -eq 'mainnet') { $script:Resumed = $true; return }
+      Die "mainnet mode only continues in a seller home whose config.toml says network = `"mainnet`"; $config does not. Start the mainnet seller in an empty folder (GYBLOS_HOME)."
+    }
+    foreach ($marker in @('seller.env', 'seller\role.json')) {
+      if (Test-Path -LiteralPath (Join-Path $SellerHome $marker)) {
+        Die "mainnet mode does not reuse or convert an existing seller home ($(Join-Path $SellerHome $marker)). Start the mainnet seller in an empty folder (GYBLOS_HOME)."
+      }
+    }
+  } elseif ((Test-Path -LiteralPath $config) -and (Config-Network $config) -eq 'mainnet') {
+    Die "this seller home is a mainnet seller ($config says network = `"mainnet`"); run this script with -Network mainnet to continue it."
+  }
+}
+
+function Installed-TaskHome {
+  $file = Join-Path $env:USERPROFILE 'AppData\Local\Gyblos\seller-service.cmd'
+  if (-not (Test-Path -LiteralPath $file)) { return '' }
+  $match = [regex]::Match([IO.File]::ReadAllText($file), ' --home "([^"]+)"')
+  if (-not $match.Success) { return '' }
+  return $match.Groups[1].Value
+}
+
+function Check-ServiceHome {
+  $other = Installed-TaskHome
+  if ($other -and $other.TrimEnd('\') -ne $SellerHome.TrimEnd('\')) {
+    Die "an account-level seller service already runs for another seller home ($other); it is left untouched. Uninstall it from that home first, or choose a different GYBLOS_HOME."
+  }
+}
+
+function Validate-RpcUrl {
+  $rpc = $env:GYBLOS_RPC_URL
+  if (-not $rpc) { return }
+  if ($rpc -notmatch '^https?://') { Die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' }
+}
+
+function Apply-SavedRpc {
+  $ErrorActionPreference = 'Continue'
+  $out = $null | & $Release seller rpc set 2>&1
+  $code = $LASTEXITCODE
+  if ($code -ne 0) {
+    if (($out | Out-String) -match "already uses this seller's RPC") {
+      Say "The seller's saved RPC already is this run's GYBLOS_RPC_URL."
+      return
+    }
+    $out | ForEach-Object { Say "$_" }
+    Die "could not save this run's GYBLOS_RPC_URL as the seller's RPC; fix what it says, or run $(Typed 'seller rpc set') with GYBLOS_RPC_URL set."
+  }
+  $out | ForEach-Object { Say "$_" }
+}
 
 function Check-Platform {
   if ($env:OS -ne 'Windows_NT') { Die 'install.ps1 is for Windows; on macOS and Linux use install.sh.' }
@@ -234,6 +302,10 @@ reasoning = ["off"]
 engine = { kind = "ollama", url = "http://127.0.0.1:11434/" }
 free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 '@
+  if ($Net -eq 'mainnet') {
+    $text = $text -replace 'network = "devnet"', 'network = "mainnet"'
+    $text = $text -replace 'devnet SOL', 'real SOL'
+  }
   Write-Text $path ($text -replace "`r`n", "`n")
   Say "Wrote $path"
 }
@@ -313,8 +385,12 @@ function Publishing {
 function Next-Steps {
   Say ''
   Say 'Next steps, to start selling:'
-  Say "  1. Send about 0.02 devnet SOL to the seller's owner $script:Owner"
-  Say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
+  Say "  1. Send about 0.02 $Sol to the seller's owner $script:Owner"
+  if ($Net -eq 'mainnet') {
+    Say '     It pays the one-time registration, about 0.01 SOL. Mainnet has no faucet.'
+  } else {
+    Say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
+  }
   Say '  2. Register with the gyb_ invite code from your invitation (asked for):'
   Say "       $(Typed 'seller register')"
   Say '  3. Publish to the discovery index:'
@@ -326,9 +402,14 @@ function Next-Steps {
 function Charge-Note {
   Say ''
   $to = if ($script:FeePayer) { " $script:FeePayer" } else { '' }
-  Say "To charge for your model later, first send about 0.05 devnet SOL to the fee payer$to"
-  Say '  (https://faucet.solana.com, choose devnet). It pays the payment token accounts and channel'
-  Say "  transactions; ``$(Typed 'doctor --online')`` says when it runs short. A free seller never needs it."
+  Say "To charge for your model later, first send about 0.05 $Sol to the fee payer$to"
+  if ($Net -eq 'mainnet') {
+    Say '  It pays the payment token accounts and channel transactions;'
+    Say "  ``$(Typed 'doctor --online')`` says when it runs short. A free seller never needs it."
+  } else {
+    Say '  (https://faucet.solana.com, choose devnet). It pays the payment token accounts and channel'
+    Say "  transactions; ``$(Typed 'doctor --online')`` says when it runs short. A free seller never needs it."
+  }
 }
 
 function Confirm([string]$Question) {
@@ -347,7 +428,11 @@ function Guided-Setup {
   Say 'Each step asks before it does anything. Press Ctrl+C at any time; run this script again to continue.'
   Say ''
   Say 'Step 1 of 2: register, with the gyb_ invite code from your invitation.'
-  Say "  The owner $script:Owner pays about 0.01 devnet SOL once; registration waits for it if needed."
+  if ($Net -eq 'mainnet') {
+    Say "  The owner $script:Owner pays about 0.01 SOL (real, mainnet) once; registration waits for it if needed."
+  } else {
+    Say "  The owner $script:Owner pays about 0.01 devnet SOL once; registration waits for it if needed."
+  }
   Gyblos seller register
   if ($LASTEXITCODE -ne 0) {
     Say ''
@@ -419,14 +504,14 @@ function Update-Installer {
   } finally {
     Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
   }
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $destination
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $destination $(if ($Net -eq 'mainnet') { @('-Network', 'mainnet') } else { @() })
   exit $LASTEXITCODE
 }
 
 # Keys and tokenizer; exit codes decide, not error output.
 function Prepare-Seller {
   $ErrorActionPreference = 'Continue'
-  & $Release setup --role seller --mint $Mint | Out-Null
+  & $Release setup --role seller --mint $MintArg | Out-Null
   if ($LASTEXITCODE -ne 0) { Die 'Creating the seller keys failed; fix what it says, then run this script again.' }
   & $Release tokenizer
   if ($LASTEXITCODE -ne 0) { Die 'Preparing the tokenizer failed; run this script again.' }
@@ -434,14 +519,31 @@ function Prepare-Seller {
 
 function Main {
   Check-Platform
+  Check-ServiceHome
+  Check-HomeNetwork
+  if ($Net -eq 'mainnet') {
+    Validate-RpcUrl
+    Say 'Mainnet install: a dependable mainnet RPC is required.'
+    Say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
+    Say '  Set `$env:GYBLOS_RPC_URL for this run; setup reads it from the environment, and a rerun on a home'
+    Say "  that already has seller keys saves it as the seller's RPC (seller rpc set)."
+    Say "  Later: $(Typed 'seller rpc set')"
+    Say ''
+  }
   Restrict-Home
   Install-Native
   Write-Config
   Write-Environment
   Check-Ollama
   Pull-Model
-  Say 'Creating the seller keys (kept if they exist)...'
+  if ($Net -eq 'mainnet') {
+    if ($Resumed) { Say 'Continuing the existing mainnet seller home...' } else { Say 'Creating fresh seller keys for this new mainnet home...' }
+  } else {
+    Say 'Creating the seller keys (kept if they exist)...'
+  }
+  $roleExists = $Net -eq 'mainnet' -and $env:GYBLOS_RPC_URL -and (Test-Path -LiteralPath (Join-Path $SellerHome 'seller\role.json'))
   Prepare-Seller
+  if ($roleExists) { Apply-SavedRpc }
   $doctor = With-SellerEnv { & $Release doctor 2>&1 }
   $ready = $LASTEXITCODE -eq 0
   $doctor | ForEach-Object { Say "$_" }
@@ -473,10 +575,17 @@ function Main {
 
 # The seller's commands find its home through GYBLOS_HOME like the service does.
 $env:GYBLOS_HOME = $SellerHome
+$Net = if ($Network) { $Network.ToLowerInvariant() } else { 'devnet' }
+if ($Net -notin @('devnet', 'mainnet')) {
+  Die "Unknown network '$Network'. Usage: install.ps1 [-Network devnet|mainnet] [publish|unpublish|update]"
+}
+$MintArg = if ($Net -eq 'mainnet') { $MainnetMint } else { $Mint }
+$Sol = if ($Net -eq 'mainnet') { 'real SOL' } else { 'devnet SOL' }
+$script:Resumed = $false
 switch ($Command) {
   '' { Main }
   'publish' { Check-Platform; Set-Publish 'true' }
   'unpublish' { Check-Platform; Set-Publish 'false' }
   'update' { Check-Platform; Update-Installer }
-  default { Die "Unknown command '$Command'. Usage: install.ps1 [publish|unpublish|update]" }
+  default { Die "Unknown command '$Command'. Usage: install.ps1 [-Network devnet|mainnet] [publish|unpublish|update]" }
 }
