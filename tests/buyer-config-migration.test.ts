@@ -114,6 +114,28 @@ void test('a legacy selection.json keeps the permissions it was read with', asyn
   );
 });
 
+void test('an existing config.toml wins over a leftover legacy file and is never replaced', async (t) => {
+  const fixture = await legacyHome();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const base = buildBuyerInit(answers());
+  const legacy = legacyDocument(base, base.session, await promoCode());
+  const paths = buyerConfigPaths(fixture.environment);
+  const legacyText = JSON.stringify(legacy);
+  await writeFile(paths.legacy, legacyText, { mode: FILE_MODES.privateFile });
+  const code = await promoCode();
+  const current = serializeBuyerConfigDocument({
+    ...legacy,
+    promoCode: code,
+  });
+  await writeFile(paths.config, current, { mode: FILE_MODES.privateFile });
+  assert.equal(
+    (await loadBuyerSelectionConfig(fixture.environment))?.promoCode,
+    code,
+  );
+  assert.equal(await readFile(paths.config, 'utf8'), current);
+  assert.equal(await readFile(paths.legacy, 'utf8'), legacyText);
+});
+
 void test('two concurrent migrations agree and rename the legacy file once', async (t) => {
   const fixture = await legacyHome();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));

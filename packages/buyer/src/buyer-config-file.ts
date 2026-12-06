@@ -5,10 +5,10 @@ import type { HomeEnvironment } from '@gyblos/config';
 import {
   buyerConfigPaths,
   readBuyerConfigFile,
-  readBuyerConfigText,
   readBuyerLegacyConfigText,
   writeBuyerConfigDocument,
 } from '@gyblos/node/buyer-config-file';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { assertRoleHome } from '@gyblos/node/home';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -71,6 +71,11 @@ async function migrateBuyerConfig(
   const repaired = options.repairLegacy ? options.repairLegacy(value) : value;
   const expected = parseBuyerSelectionConfig(repaired);
   try {
+    verifyMigratedBuyerConfig(serializeBuyerConfigDocument(repaired), expected);
+  } catch {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  }
+  try {
     await writeBuyerConfigDocument(paths.config, repaired, { exclusive: true });
   } catch {
     const existing = await readBuyerConfigFile(environment).catch(() => {
@@ -80,18 +85,12 @@ async function migrateBuyerConfig(
     await retireLegacyConfig(paths.legacy, paths.migrated);
     return existing;
   }
-  let written: Record<string, unknown>;
-  try {
-    const source = await readBuyerConfigText(paths.config);
-    if (source === undefined)
-      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    written = verifyMigratedBuyerConfig(source, expected);
-  } catch {
-    await unlink(paths.config).catch(() => {});
+  const written = await readBuyerConfigFile(environment).catch(() => {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  }
+  });
+  if (!written) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   await retireLegacyConfig(paths.legacy, paths.migrated);
-  return { path: paths.config, value: written };
+  return written;
 }
 
 export async function readBuyerConfigDocument(
