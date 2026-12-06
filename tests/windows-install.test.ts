@@ -159,7 +159,13 @@ void test(
               GYBLOS_GUIDED: '0',
               GYBLOS_MODIFY_PATH: '0',
               GYBLOS_FAKE_LOG: log,
-              PSModuleAnalysisCachePath: join(root, 'ModuleAnalysisCache'),
+              PSModulePath: join(
+                process.env.SystemRoot ?? 'C:\\Windows',
+                'System32',
+                'WindowsPowerShell',
+                'v1.0',
+                'Modules',
+              ),
             },
           },
         ).then(
