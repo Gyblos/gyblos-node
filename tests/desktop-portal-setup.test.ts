@@ -7,7 +7,7 @@ async function sharingSource() {
 }
 
 void test('the first-use setup collects the Cloudflare pair with inline validation and guidance', async () => {
-  const source = await sharingSource();
+  const source = (await sharingSource()).replace(/\s+/g, ' ');
   for (const copy of [
     'Set up Cloudflare once',
     'A named tunnel is required because quick tunnels cannot stream coding-tool answers.',
@@ -49,7 +49,7 @@ void test('setup submits the pair only to enable or retry and clears the token b
 });
 
 void test('the configured flow keeps one switch and offers partial rotation only while editable', async () => {
-  const source = await sharingSource();
+  const source = (await sharingSource()).replace(/\s+/g, ' ');
   assert.match(source, /remote\.status\?\.configured === false/);
   for (const copy of [
     'Cloudflare tunnel',

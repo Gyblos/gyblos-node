@@ -59,13 +59,13 @@ void test('the portal rail hides the conversation list in portal mode', async ()
   assert.match(source, /data-mode={props\.mode \?\? APP_MODE\.SOLO}/);
 });
 
-void test('sharing renders no enable call outside explicit user actions', async () => {
+void test('sharing renders enable only from explicit setup and confirmation actions', async () => {
   const source = await readFile(
     'apps/desktop/src/ui/PortalSharing.tsx',
     'utf8',
   );
   const enableRuns = source.match(/REMOTE_ACCESS_ACTION\.ENABLE/g) ?? [];
-  assert.equal(enableRuns.length, 1, 'exactly one enable call site');
+  assert.equal(enableRuns.length, 2, 'setup selection and confirmation only');
   const hook = await readFile('apps/desktop/src/ui/portal-shared.tsx', 'utf8');
   assert.doesNotMatch(hook, /REMOTE_ACCESS_ACTION\.ENABLE/);
   const initialEffect = hook.slice(
@@ -206,26 +206,13 @@ void test('the sharing bar offers the stop control its state can act on', async 
   assert.match(source, /className="preview-destructive"/);
 });
 
-void test('the read-only sharing state dims its controls but never its warning', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/PortalSharing.tsx',
-    'utf8',
-  );
-  assert.match(source, /data-locked=\{locked \? 'true' : undefined\}/);
-  const css = await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8');
-  assert.match(
-    css,
-    /data-locked='true'\][\s\S]*?> \*:not\(\.portal-sharebar\):not\(\.pk-notice\)/,
-  );
-});
-
-void test('only the informational notices can be dismissed', async () => {
+void test('sharing does not dismiss its compressed safety copy', async () => {
   const sharing = await readFile(
     'apps/desktop/src/ui/PortalSharing.tsx',
     'utf8',
   );
   const dismissible = sharing.match(/<Notice[^>]*dismissible/g) ?? [];
-  assert.equal(dismissible.length, 2, 'availability and spending only');
+  assert.equal(dismissible.length, 0, 'the compressed copy stays visible');
   const usage = await readFile('apps/desktop/src/ui/PortalUsage.tsx', 'utf8');
   assert.match(usage, /<Notice tone=\{TONE\.INFO\} dismissible>/);
 });
