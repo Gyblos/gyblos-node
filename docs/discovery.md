@@ -63,6 +63,7 @@ response text.
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `400` `INVALID_RECORD`, `INVALID_SIGNATURE`, `EXPIRED_RECORD`, `UNKNOWN_CATALOG`     | `DISCOVERY_` plus the same name                                                        |
 | `400 CATALOG_NETWORK_MISMATCH`                                                       | `DISCOVERY_CATALOG_NETWORK_MISMATCH`                                                   |
+| `400 CATALOG_ASSET_MISMATCH`                                                         | `DISCOVERY_CATALOG_ASSET_MISMATCH`                                                     |
 | `400` with an unreadable body or another code on publish                             | `DISCOVERY_RECORD_REJECTED`                                                            |
 | `400 HTTPS_REQUIRED`                                                                 | `DISCOVERY_INSECURE_URL`                                                               |
 | `409` on publish or read                                                             | `DISCOVERY_STALE_RECORD`                                                               |
@@ -383,7 +384,8 @@ Common rules:
   ahead of the index clock, with no expiry grace (`issuedAt <= now + 5 s`,
   `now < expiresAt`), and lives at most 600 s (catalog and withdrawal) or 90 s
   (presence). A catalog must price every offer on the index's own network
-  (`CATALOG_NETWORK_MISMATCH` otherwise).
+  (`CATALOG_NETWORK_MISMATCH` otherwise) and, where the index pins the mint, in
+  that mint (`CATALOG_ASSET_MISMATCH` otherwise).
 - **Sequence:** one high-water mark per NodeId, shared by all three kinds. A
   record at or below it is stale. The mark outlives the record by at least the
   600 s catalog lifetime, so stale replays stay rejected.
@@ -406,6 +408,7 @@ Common rules:
 | `400`  | `EXPIRED_RECORD`           | Not valid yet, expired, or lifetime too long.                   |
 | `400`  | `UNKNOWN_CATALOG`          | Reference does not match a live, non-withdrawn stored catalog.  |
 | `400`  | `CATALOG_NETWORK_MISMATCH` | A catalog prices its offers on another network than the index.  |
+| `400`  | `CATALOG_ASSET_MISMATCH`   | A catalog prices its offers in another mint than the index.     |
 | `400`  | `HTTPS_REQUIRED`           | The request did not use `https` (any route).                    |
 | `403`  | `PUBLISH_NOT_ALLOWED`      | The index does not admit this NodeId as a publisher.            |
 | `409`  | `STALE_RECORD`             | Sequence at or below the NodeId's high-water mark.              |
