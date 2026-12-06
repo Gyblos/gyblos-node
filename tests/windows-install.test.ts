@@ -213,8 +213,8 @@ void test(
       for (const [label, env] of variants) {
         for (let i = 0; i < 2; i += 1) {
           const started = Date.now();
-          await run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'Get-Date | Out-Null; Get-FileHash -LiteralPath $env:SystemRoot\\win.ini | Out-Null'], { cwd: root, env });
-          console.log(`[v] ${label} #${i + 1}: ${Date.now() - started} ms`);
+          const outcome = await run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '$a = Get-Date; Get-Date | Out-Null; $b = Get-Date; $null = Get-FileHash -LiteralPath (Join-Path $env:SystemRoot win.ini) -ErrorAction SilentlyContinue; $c = Get-Date; "first-cmd={0:N2}s filehash={1:N2}s psmp={2}" -f ($b - (Get-Process -Id $PID).StartTime).TotalSeconds, ($c - $b).TotalSeconds, $env:PSModulePath'], { cwd: root, env }).then((r) => r.stdout.trim(), (e: { stderr: string }) => `failed: ${e.stderr.split('\n')[0]}`);
+          console.log(`[v] ${label} #${i + 1}: ${Date.now() - started} ms ${outcome}`);
         }
       }
       const wrong = await installer(await pinned(root, 'a'.repeat(64)));
