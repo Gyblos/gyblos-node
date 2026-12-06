@@ -443,10 +443,13 @@ key, one address and one backup.
   selected wallet. Neither requires a verified backup. The host checks this as
   well as the renderer. The wallet summary's `fundingEnabled` field stays
   `false`.
-- **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
-  without a record, left by a failed first setup, and runs setup again. A failed
-  creation that leaves only that marker reports **unavailable** instead of
-  recovery. A directory holding any file is never removed.
+- **Interrupted setup.** Creation encrypts and verifies the key before it claims
+  `wallet-v1`, and it discards that claim when publication fails before any
+  record exists, so a refused OS prompt or a failed write reports
+  **unavailable** and leaves nothing to recover. Approved unlock also removes an
+  empty `wallet-v1` directory left by an earlier version and runs setup again. A
+  claim that cannot be discarded, because a record or another file appeared,
+  reports recovery. A directory holding any file is never removed.
 - **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings,
   API keys and payment records, including open channel state, but not the paying
   key. The next buyer home binds to the active wallet. Deleting `gyblos-wallet`

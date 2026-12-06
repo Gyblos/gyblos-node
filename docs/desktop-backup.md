@@ -139,8 +139,8 @@ migrated buyer key joins the wallet library.
 - Cancellation before the claim installs nothing. Cancellation or failure after
   it returns `RECOVERY_REQUIRED` and keeps the encrypted record or directory
   marker for inspection. The restorer performs no rollback, stale-marker removal
-  or retry. Only approved unlock removes an empty `wallet-v1` directory at the
-  wallet root.
+  or retry. Only approved unlock, or a creation discarding its own claim before
+  any record exists, removes an empty `wallet-v1` directory at the wallet root.
 - Filesystem errors are sanitized, and the restorer runs one operation at a
   time.
 
