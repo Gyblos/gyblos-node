@@ -189,22 +189,33 @@ void test(
       );
       assert.equal(await pathsArePrivate([home]), ACL_VERDICTS.EXPOSED);
 
-      for (let i = 0; i < 2; i += 1) {
-        const started = Date.now();
-        await run(POWERSHELL, ['-NoProfile', '-Command', 'exit 0']);
-        console.log(`[t] bare powershell ${Date.now() - started} ms`);
-        const restricted = Date.now();
-        await run(POWERSHELL, ['-NoProfile', '-Command', 'exit 0'], {
-          env: {
-            SystemRoot: process.env.SystemRoot,
-            PATH: process.env.PATH,
-            TEMP: process.env.TEMP,
-            TMP: process.env.TMP,
-            USERPROFILE: root,
-            LOCALAPPDATA: root,
-          },
-        });
-        console.log(`[t] restricted-env powershell ${Date.now() - restricted} ms`);
+      const base = {
+        SystemRoot: process.env.SystemRoot,
+        PATH: process.env.PATH,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
+        OS: 'Windows_NT',
+        PATHEXT: process.env.PATHEXT,
+        PROCESSOR_ARCHITECTURE: 'AMD64',
+        USERPROFILE: account,
+        LOCALAPPDATA: local,
+      };
+      const variants: [string, NodeJS.ProcessEnv | undefined][] = [
+        ['inherited', undefined],
+        ['installer env', base],
+        ['+ cache path', { ...base, PSModuleAnalysisCachePath: join(root, 'cache-a') }],
+        ['+ PSModulePath', { ...base, PSModulePath: process.env.PSModulePath }],
+        ['+ APPDATA ProgramData windir', { ...base, APPDATA: process.env.APPDATA, ProgramData: process.env.ProgramData, windir: process.env.windir }],
+        ['+ real LOCALAPPDATA USERPROFILE', { ...base, LOCALAPPDATA: process.env.LOCALAPPDATA, USERPROFILE: process.env.USERPROFILE }],
+        ['+ USERNAME COMPUTERNAME USERDOMAIN', { ...base, USERNAME: process.env.USERNAME, COMPUTERNAME: process.env.COMPUTERNAME, USERDOMAIN: process.env.USERDOMAIN }],
+        ['+ ProgramFiles', { ...base, ProgramFiles: process.env.ProgramFiles, 'ProgramFiles(x86)': process.env['ProgramFiles(x86)'], ProgramW6432: process.env.ProgramW6432, CommonProgramFiles: process.env.CommonProgramFiles }],
+      ];
+      for (const [label, env] of variants) {
+        for (let i = 0; i < 2; i += 1) {
+          const started = Date.now();
+          await run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'Get-Date | Out-Null; Get-FileHash -LiteralPath $env:SystemRoot\\win.ini | Out-Null'], { cwd: root, env });
+          console.log(`[v] ${label} #${i + 1}: ${Date.now() - started} ms`);
+        }
       }
       const wrong = await installer(await pinned(root, 'a'.repeat(64)));
       assert.equal(wrong.code, 1, wrong.output);
