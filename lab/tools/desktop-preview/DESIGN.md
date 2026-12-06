@@ -53,7 +53,7 @@ This table governs the mockup. The preview and desktop share the shipped `Notice
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
-`PreviewAgentLogos`, `previewIcon`
+`PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewFailedTurn`, `previewIcon`
 exist only in the preview views until a port is approved; shipped desktop code
 follows [`apps/desktop/DESIGN.md`](../../../apps/desktop/DESIGN.md).
 
@@ -76,6 +76,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | USDC amount input                 | `AmountEditor` / `CompactAmount` (`./PreviewKit`)                                                                                                                                                  | number inputs with custom steppers                     |
 | Status or label                   | `Tag` (`tone`, `dot`), `statusTone(text)`                                                                                                                                                          | colored spans, local status classes                    |
 | Replacement, fallback or warning  | `Notice` (`tone`)                                                                                                                                                                                  | inline warning paragraphs                              |
+| Short-wallet failed turn in chat  | `PreviewShortWalletTurn`, rendered by `PreviewFailedTurn` in the transcript (`./PreviewKit`)                                                                                                       | per-turn funds markup or navigating away from chat     |
 | Detail dialog header and totals   | `DetailSummary`                                                                                                                                                                                    | local status/total/key-value markup                    |
 | Key/value facts                   | `Facts` / `Pair` (`./Management`)                                                                                                                                                                  | hand-built `<dl>` grids                                |
 | Metrics                           | `StatGrid` + `StatCard` with `help`                                                                                                                                                                | custom metric cards                                    |

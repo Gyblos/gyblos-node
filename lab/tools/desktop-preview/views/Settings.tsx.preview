@@ -1,6 +1,6 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, FileText, Gauge, Info, Palette, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
+import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { ActionButton } from './ActionButton';
@@ -130,6 +130,7 @@ function BuyerPreferences() {
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
   const showTestnet = usePreviewSetting('showTestnet');
+  const automaticChannels = usePreviewSetting('automaticChannels');
   return (
     <>
       <Section title="Sellers" icon={<PreviewSectionIcon icon={Storefront} />}>
@@ -172,6 +173,24 @@ function BuyerPreferences() {
               <small className="ui-help-text">Chat and every API key. Answers come from a similar free model and always say so.</small>
             </span>
             <Switch label={PREVIEW_COPY.freeFallbackLabel} checked={freeFallback} onChange={(value) => setPreviewSetting('freeFallback', value)} />
+          </div>
+        </div>
+      </Section>
+      <Section title="Payment channels" icon={<PreviewSectionIcon icon={CurrencyCircleDollar} />}>
+        <div className="preview-settings-rows">
+          <div>
+            <span>
+              Open payment channels automatically
+              <IconButton
+                className="preview-info-tip"
+                label="About automatic channels"
+                title="Off, a paid request stops and asks before opening a channel."
+              >
+                <Question size={14} />
+              </IconButton>
+              <small className="ui-help-text">Each new channel opens with a 1 USDC deposit.</small>
+            </span>
+            <Switch label="Open payment channels automatically" checked={automaticChannels} onChange={(value) => setPreviewSetting('automaticChannels', value)} />
           </div>
         </div>
       </Section>

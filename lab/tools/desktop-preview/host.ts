@@ -30,6 +30,7 @@ import {
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
 import {
@@ -38,9 +39,9 @@ import {
   seedFailedTurn,
   sharedReviewFailure,
 } from './chat-seed';
-import { PREVIEW, PREVIEW_FAILURE } from './constants';
+import { PREVIEW, PREVIEW_FAILURE, PREVIEW_SHORT_WALLET } from './constants';
 import { exampleKeys } from './example-keys';
-import { previewFunding } from './funding';
+import { previewFunding, previewShortWalletFixture } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog } from './seller-listings';
@@ -167,6 +168,8 @@ export function createPreviewHost(
     },
   };
   const desktopWallet = previewWallet(query, payer);
+  previewShortWalletFixture(query, payer);
+  const shortWallet = query.get('review') === PREVIEW_FAILURE.SHORT_WALLET;
   const requestedNode = query.get('node-state');
   let nodeState =
     Object.values(LOCAL_NODE_STATE).find((value) => value === requestedNode) ??
@@ -257,6 +260,17 @@ export function createPreviewHost(
         await navigator.clipboard.writeText(DEVNET_USDC);
       if (failedTurn && request.action === X402_ACTION.SEND)
         return { ...buyerState(), ...sharedReviewFailure };
+      if (
+        shortWallet &&
+        request.action === X402_ACTION.SEND &&
+        BigInt(window.previewFunds?.atomic ?? 0) <
+          BigInt(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC)
+      )
+        return {
+          ...buyerState(),
+          error: 'Not enough USDC to open a channel.',
+          failureReason: PAID_EXECUTION_CODES.PEER,
+        };
       if (request.action === X402_ACTION.SEND) {
         await new Promise((resolve) =>
           window.setTimeout(resolve, PREVIEW.replyDelayMs),

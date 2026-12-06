@@ -55,6 +55,7 @@ export function seedFailedTurn(
     [PREVIEW_FAILURE.EXPIRED, PAID_EXECUTION_CODES.EXPIRED],
     [PREVIEW_FAILURE.DECLINED, SESSION_CODES.REQUEST_DECLINED],
     [PREVIEW_FAILURE.STOP, SESSION_CODES.REQUEST_DECLINED],
+    [PREVIEW_FAILURE.SHORT_WALLET, PAID_EXECUTION_CODES.PEER],
   ]);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';

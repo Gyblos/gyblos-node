@@ -61,8 +61,37 @@ export const PREVIEW = {
   port: 5196,
 } as const;
 
+export const PREVIEW_CHANNELS = {
+  QUERY: 'channels',
+  OFF: 'off',
+} as const;
+
+export const PREVIEW_REFRESH = {
+  QUERY: 'refresh',
+  CHECKING: 'checking',
+  ENOUGH: 'enough',
+} as const;
+
+export const PREVIEW_SHORT_WALLET = {
+  BALANCE_ATOMIC: 200_000,
+  REQUIRED_ATOMIC: PREVIEW_FUNDING.ATOMIC_PER_USDC,
+} as const;
+
+export interface PreviewShortWallet {
+  requiredAtomic: string;
+  balanceAtomic: string;
+  network: string;
+  address: string;
+}
+declare global {
+  interface Window {
+    previewShortWallet?: PreviewShortWallet;
+  }
+}
+
 export const PREVIEW_FAILURE = {
   SHARED: 'failed-turn',
+  SHORT_WALLET: 'short-wallet',
   STOP: 'live-stop',
   SHARED_UNSENT: 'unsent-shared-review',
   DECLINED: 'declined-turn',

@@ -2,18 +2,20 @@ import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
 import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET } from '../../../../lab/tools/desktop-preview/constants';
 import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
 import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
+import { COPY_RESULT, writeClipboardText } from './clipboard';
 import { Dropdown } from './Dropdown';
+import { FailedTurn } from './FailedTurn';
 import { FormActions, FormField, FormInput } from './Form';
 import { Facts, Pair } from './Management';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
@@ -311,6 +313,9 @@ export function PreviewKitShowcase() {
           <Switch label="Example switch on" checked onChange={() => undefined} />
         </div>
       </Panel>
+      <Panel title="Short-wallet failed turn">
+        <PreviewShortWalletTurn />
+      </Panel>
       <Panel title="Deltas and savings">
         <div className="pk-row">
           <Delta percent={12.4} suffix="this week" />
@@ -416,8 +421,10 @@ export const PREVIEW_COPY = {
   keyOutOfFunds: 'Out of funds. Add funds in Gyblos, or turn on "Use a free model when out of funds" in Settings.',
   pinnedUnavailable: (seller: string, replacement: string, mode: SellerMode) => seller + ' is unavailable. Using ' + replacement + ' (' + mode + ') for now.',
   pinnedNoReplacement: (seller: string) => seller + ' is unavailable. Choose another seller to continue.',
+  shortWallet: (need: string, have: string, network: string) => 'Not enough USDC to open a channel: need ' + need + ', you have ' + have + ' (' + network + ').',
+  channelsOff: 'Automatic channels are off. A paid request stops and asks before a channel opens.',
 } as const;
-type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string };
+type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string; automaticChannels: boolean };
 declare global {
   interface Window {
     previewSettings?: PreviewSettings;
@@ -432,6 +439,7 @@ function settingsState() {
     showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
     sellerMode: 'Auto',
     promoCode: query.get('promo') ?? '',
+    automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
   };
   return window.previewSettings;
 }
@@ -715,6 +723,92 @@ declare global {
     previewNavigate?: (view: View) => void;
   }
 }
+
+export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  const shortfall = window.previewShortWallet ?? {
+    requiredAtomic: String(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC),
+    balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
+    network: PREVIEW_NETWORK.MAINNET.toLowerCase(),
+    address: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
+  };
+  const automatic = usePreviewSetting('automaticChannels');
+  const atomic = usePreviewBalance();
+  const required = BigInt(shortfall.requiredAtomic);
+  const enough = atomic >= required;
+  const pinnedChecking = new URLSearchParams(location.search).get(PREVIEW_REFRESH.QUERY) === PREVIEW_REFRESH.CHECKING;
+  const [checking, setChecking] = useState(pinnedChecking);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const usdc = (value: bigint) => (Number(value) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
+  async function copyAddress() {
+    const result = await writeClipboardText(shortfall.address, {
+      writeText: async (text) => {
+        if (!(await window.desktopWallet?.copyAddress(text)))
+          throw new Error('Address copy unavailable.');
+      },
+    });
+    setCopied(result === COPY_RESULT.COPIED);
+  }
+  async function refreshBalance() {
+    setChecking(true);
+    await onRefreshBalance?.();
+    if (!pinnedChecking) setChecking(false);
+  }
+  if (!automatic)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsOff}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+            Open a channel
+          </Button>
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
+            Go to Settings
+          </Button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
+        {enough
+          ? 'Balance refreshed: ' + previewUsdc(atomic) + ' (' + shortfall.network + ') — enough to open a channel. Your draft is kept.'
+          : PREVIEW_COPY.shortWallet(usdc(required), usdc(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
+      </Notice>
+      <div className="answer-actions">
+        <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void copyAddress()}>
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {copied ? 'Copied' : 'Copy wallet address'}
+        </Button>
+        <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
+          {checking && <PreviewInlineSpinner />}
+          {checking ? 'Checking balance…' : 'Refresh balance'}
+        </Button>
+        {enough && (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onResendDraft}>
+            Send again
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function PreviewFailedTurn(props: ComponentProps<typeof FailedTurn> & { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  if (window.previewShortWallet && props.message.failureReason)
+    return (
+      <PreviewShortWalletTurn
+        onResendDraft={props.onResendDraft}
+        onRefreshBalance={props.onRefreshBalance}
+      />
+    );
+  return <FailedTurn {...props} />;
+}
+
 /** Placeholder lines shown under the progress label until the first words arrive. */
 export function PreviewAnswerSkeleton() {
   return (

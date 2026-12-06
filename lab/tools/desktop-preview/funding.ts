@@ -1,7 +1,14 @@
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 
-import { PREVIEW, PREVIEW_FUNDING, PREVIEW_QUERY } from './constants';
+import {
+  PREVIEW,
+  PREVIEW_FAILURE,
+  PREVIEW_FUNDING,
+  PREVIEW_QUERY,
+  PREVIEW_REFRESH,
+  PREVIEW_SHORT_WALLET,
+} from './constants';
 
 declare global {
   interface Window {
@@ -24,6 +31,29 @@ export function previewMainnet() {
     query.get(PREVIEW_QUERY.NETWORK) === PREVIEW_QUERY.NETWORK_MAINNET ||
     query.get(PREVIEW_QUERY.TESTNET) === PREVIEW_QUERY.TESTNET_HIDDEN
   );
+}
+
+export function previewShortWalletFixture(
+  query: URLSearchParams,
+  payer: string,
+) {
+  if (query.get('review') !== PREVIEW_FAILURE.SHORT_WALLET) return;
+  const refresh = query.get(PREVIEW_REFRESH.QUERY);
+  Object.assign(window, {
+    previewFunds: {
+      atomic:
+        refresh === PREVIEW_REFRESH.ENOUGH
+          ? PREVIEW_FUNDING.READY_ATOMIC
+          : PREVIEW_SHORT_WALLET.BALANCE_ATOMIC,
+      open: false,
+    },
+    previewShortWallet: {
+      requiredAtomic: String(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC),
+      balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
+      network: previewMainnet() ? 'mainnet' : 'devnet',
+      address: payer,
+    },
+  });
 }
 
 export function previewFunding(payer: string) {

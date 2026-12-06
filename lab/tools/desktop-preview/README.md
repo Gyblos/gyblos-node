@@ -107,6 +107,18 @@ shared-key spending record under review, an unfinished code block and a newer
 draft. Use `review=declined-turn` to edit a refused question while keeping a
 newer draft in its conversation.
 
+Open `?screen=chat&review=short-wallet&network=mainnet` for a paid turn refused
+because the wallet holds 0.20 of the 1.00 USDC channel deposit. The failed turn
+shows the inline shortfall message with Copy wallet address, Refresh balance
+and, once the balance suffices, Send again; the draft stays in the composer and
+the app never navigates to Usage & payments. Add `refresh=checking` for the
+spinner while the balance is being re-read, or `refresh=enough` for the
+refreshed-enough state (2 USDC, Send again). Add `channels=off` for the
+automatic-channels switch off state, where the turn reports "Automatic channels
+are off" with actions to open a channel or go to Settings. The Settings screen
+has the matching "Open payment channels automatically" switch in its own Payment
+channels section.
+
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the
 previous density.
