@@ -16,6 +16,14 @@ function stopChrome(child: ChildProcess, exited: boolean) {
   }
 }
 
+function chromeErrorDetail(stderr: string) {
+  const clean = Array.from(stderr.trim(), (char) =>
+    char < ' ' && char !== '\n' && char !== '\r' && char !== '\t' ? '' : char,
+  ).join('');
+  const bounded = clean.slice(0, PREVIEW_BROWSER.DOM_ERROR_MAX_CHARS);
+  return bounded ? 'stderr: ' + bounded : 'no captured stderr';
+}
+
 export async function render(
   root: string,
   url: URL,
@@ -63,7 +71,8 @@ export async function render(
       exited = true;
     });
     child.stderr.on('data', (chunk) => {
-      stderr += chunk;
+      if (stderr.length < PREVIEW_BROWSER.DOM_ERROR_MAX_CHARS)
+        stderr = (stderr + chunk).slice(0, PREVIEW_BROWSER.DOM_ERROR_MAX_CHARS);
     });
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
@@ -79,7 +88,7 @@ export async function render(
             'Chrome DOM capture exited with code ' +
               String(code) +
               ': ' +
-              stderr.trim(),
+              chromeErrorDetail(stderr),
           ),
         );
     });

@@ -32,8 +32,17 @@ export function previewRemoteAccess(
   let state =
     Object.values(PREVIEW_REMOTE).find((value) => value === requested) ??
     PREVIEW_REMOTE.OFF;
-  let configured = setupRequested !== PREVIEW_REMOTE_SETUP.UNSET;
+  const setupImplied = [
+    PREVIEW_REMOTE.STARTING,
+    PREVIEW_REMOTE.ONLINE,
+    PREVIEW_REMOTE.BINARY_MISSING,
+  ].some((value) => value === state);
+  let configured =
+    setupRequested !== PREVIEW_REMOTE_SETUP.UNSET || setupImplied;
+  let publicOrigin: string | null = null;
   let readyAt: number | null = null;
+  const remoteUrl = () =>
+    (publicOrigin ?? new URL(PREVIEW.remoteUrl).origin) + '/v1';
   const status = (): PreviewRemoteStatus => {
     if (readyAt !== null && Date.now() >= readyAt) {
       state = PREVIEW_REMOTE.ONLINE;
@@ -41,7 +50,7 @@ export function previewRemoteAccess(
     }
     return {
       state,
-      url: state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteUrl : null,
+      url: state === PREVIEW_REMOTE.ONLINE ? remoteUrl() : null,
       inFlight: state === PREVIEW_REMOTE.ONLINE ? PREVIEW.remoteInFlight : null,
       ready: state === PREVIEW_REMOTE.ONLINE,
       draining: false,
@@ -58,10 +67,11 @@ export function previewRemoteAccess(
         !Object.values(PREVIEW_REMOTE_ACTION).some((value) => value === action)
       )
         throw new Error('Invalid remote access request');
+      const publicUrl = parseRemotePublicUrl(request.publicUrl);
+      const token = parseRemoteAccessToken(request.token);
       if (
-        (request.publicUrl !== undefined &&
-          !parseRemotePublicUrl(request.publicUrl)) ||
-        (request.token !== undefined && !parseRemoteAccessToken(request.token))
+        (request.publicUrl !== undefined && !publicUrl) ||
+        (request.token !== undefined && !token)
       )
         throw new Error('Invalid remote access request');
       const current = status().state;
@@ -79,6 +89,7 @@ export function previewRemoteAccess(
           readyAt = null;
         } else {
           configured = true;
+          if (publicUrl) publicOrigin = publicUrl;
           state = PREVIEW_REMOTE.STARTING;
           readyAt = Date.now() + PREVIEW.remoteStartMs;
         }
@@ -91,7 +102,7 @@ export function previewRemoteAccess(
         action === PREVIEW_REMOTE_ACTION.COPY_URL &&
         current === PREVIEW_REMOTE.ONLINE
       )
-        await navigator.clipboard.writeText(PREVIEW.remoteUrl);
+        await navigator.clipboard.writeText(remoteUrl());
       return status();
     },
   };

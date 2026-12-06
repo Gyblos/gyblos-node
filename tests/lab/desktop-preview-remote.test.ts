@@ -6,6 +6,7 @@ import {
   PREVIEW,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
+  PREVIEW_REMOTE_SETUP,
 } from '../../lab/tools/desktop-preview/constants';
 import { previewRemoteAccess } from '../../lab/tools/desktop-preview/remote-access';
 
@@ -77,6 +78,68 @@ void test('enabling starts the tunnel, goes online after the delay and stops on 
   assert.equal(off.url, null);
 });
 
+void test('remote access keeps the submitted public origin across updates and restarts', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const bridge = previewRemoteAccess(null, PREVIEW_REMOTE_SETUP.UNSET);
+  const starting = await bridge.run({
+    action: PREVIEW_REMOTE_ACTION.ENABLE,
+    publicUrl: 'https://portal.example.com',
+    token: 'abc+/_=',
+  });
+  assert.equal(starting.state, PREVIEW_REMOTE.STARTING);
+  context.mock.timers.tick(PREVIEW.remoteStartMs);
+  const online = await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS });
+  assert.equal(online.url, 'https://portal.example.com/v1');
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.COPY_URL });
+  assert.deepEqual(writes, ['https://portal.example.com/v1']);
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.DISABLE });
+  await bridge.run({
+    action: PREVIEW_REMOTE_ACTION.ENABLE,
+    token: 'rotated+/_=',
+  });
+  context.mock.timers.tick(PREVIEW.remoteStartMs);
+  assert.equal(
+    (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).url,
+    'https://portal.example.com/v1',
+  );
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.DISABLE });
+  await bridge.run({
+    action: PREVIEW_REMOTE_ACTION.ENABLE,
+    publicUrl: 'https://rotated.example.com',
+  });
+  context.mock.timers.tick(PREVIEW.remoteStartMs);
+  assert.equal(
+    (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).url,
+    'https://rotated.example.com/v1',
+  );
+  writes.length = 0;
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.COPY_URL });
+  assert.deepEqual(writes, ['https://rotated.example.com/v1']);
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.DISABLE });
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.ENABLE });
+  context.mock.timers.tick(PREVIEW.remoteStartMs);
+  assert.equal(
+    (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).url,
+    'https://rotated.example.com/v1',
+  );
+});
+
+void test('live or unavailable remote fixtures imply saved setup', async () => {
+  for (const state of [
+    PREVIEW_REMOTE.STARTING,
+    PREVIEW_REMOTE.ONLINE,
+    PREVIEW_REMOTE.BINARY_MISSING,
+  ]) {
+    const status = await previewRemoteAccess(
+      state,
+      PREVIEW_REMOTE_SETUP.UNSET,
+    ).run({
+      action: PREVIEW_REMOTE_ACTION.STATUS,
+    });
+    assert.equal(status.configured, true);
+  }
+});
+
 void test('the starting fixture holds, errors retry and a missing helper never starts', async (context) => {
   context.mock.timers.enable({ apis: ['Date'], now: 0 });
   const starting = previewRemoteAccess(PREVIEW_REMOTE.STARTING);
@@ -104,18 +167,20 @@ void test('the synthetic public URL is reserved documentation space', () => {
   assert.match(new URL(PREVIEW.remoteUrl).hostname, /(^|\.)example\.com$/);
 });
 
-void test('the portal surface discloses availability, spending, privacy and edge evidence limits', async () => {
+void test('the portal surface keeps disclosure copy compressed and links the guide', async () => {
   const portal = await readFile(
     'lab/tools/desktop-preview/views/Portal.tsx.preview',
     'utf8',
   );
   assert.match(portal, /window\.desktopRemoteAccess/);
-  assert.match(portal, /stops when Gyblos closes or this computer sleeps/);
-  assert.match(portal, /Anyone with this URL and an API key can spend up to/);
-  assert.match(portal, /never what they ask or what they receive/);
+  assert.match(portal, /reachable from the internet while sharing is on/);
+  assert.match(
+    portal,
+    /Cloudflare can technically see this traffic, including API keys/,
+  );
+  assert.match(portal, /docs\.gyblos\.com\/en\/buyers\/portal/);
   assert.doesNotMatch(portal, /sees the prompts/);
   assert.match(portal, /counts and flags are grouped by key, never by person/);
-  assert.match(portal, /can technically read traffic/);
   assert.match(portal, /the URL stays reachable, but inference needs a key/);
   assert.match(portal, /preview-portal-sharebar/);
   assert.match(portal, /preview-portal-sharebar-actions/);

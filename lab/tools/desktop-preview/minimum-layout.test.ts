@@ -19,6 +19,7 @@ import {
   PREVIEW_FAILURE,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
+  PREVIEW_REMOTE_SETUP,
 } from './constants';
 import { previewRemoteAccess } from './remote-access';
 
@@ -66,7 +67,7 @@ async function minimumLayout(
 
 void test('an unconfigured remote access fixture requires a valid setup pair before starting', async (context) => {
   context.mock.timers.enable({ apis: ['Date'], now: 0 });
-  const bridge = previewRemoteAccess(null, 'unset');
+  const bridge = previewRemoteAccess(null, PREVIEW_REMOTE_SETUP.UNSET);
   const missing = await bridge.run({ action: PREVIEW_REMOTE_ACTION.ENABLE });
   assert.equal(missing.state, PREVIEW_REMOTE.ERROR);
   assert.equal(missing.configured, false);

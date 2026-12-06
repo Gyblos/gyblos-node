@@ -44,6 +44,7 @@ import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import {
+  DismissibleNotice,
   Notice,
   PreviewInlineSpinner,
   setPortalSection,
@@ -630,9 +631,8 @@ function sharedAmount(key: {
   );
 }
 type PortalView = 'list' | 'remote-on' | 'remote-off';
-function PortalSharing() {
+function PortalSharing({ remote }: { remote: RemoteController }) {
   const { state } = useUsdcApiKeys();
-  const remote = useRemoteAccess();
   const [view, setView] = useState<PortalView>('list');
   const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const online = remote.status?.state === PREVIEW_REMOTE.ONLINE;
@@ -783,9 +783,8 @@ function KindIcon({ type }: { type: string }) {
   );
 }
 type KeysView = 'list' | 'new' | 'share' | 'limit' | 'revoke';
-function PortalKeys() {
+function PortalKeys({ remote }: { remote: RemoteController }) {
   const { state, run, busy } = useUsdcApiKeys();
-  const remote = useRemoteAccess();
   const [view, setView] = useState<KeysView>('list');
   const [id, setId] = useState('');
   const snapshot = state.snapshot;
@@ -1086,9 +1085,8 @@ function PortalKeys() {
 function tokens(value: number | undefined) {
   return value === undefined ? '—' : value.toLocaleString('en-US');
 }
-function PortalUsage() {
+function PortalUsage({ remote }: { remote: RemoteController }) {
   const { state } = useUsdcApiKeys();
-  const remote = useRemoteAccess();
   const keys = (state.snapshot?.keys ?? []) as HolderKey[];
   const total = keys.reduce(
     (sum, item) => sum + (withMeta(item).requests ?? 0),
@@ -1209,11 +1207,11 @@ export function Portal() {
     mode !== PREVIEW_MODE.PORTAL || (off && section !== PORTAL_SECTION.SHARING);
   const body =
     section === PORTAL_SECTION.KEYS ? (
-      <PortalKeys />
+      <PortalKeys remote={remote} />
     ) : section === PORTAL_SECTION.USAGE ? (
-      <PortalUsage />
+      <PortalUsage remote={remote} />
     ) : (
-      <PortalSharing />
+      <PortalSharing remote={remote} />
     );
   return (
     <div

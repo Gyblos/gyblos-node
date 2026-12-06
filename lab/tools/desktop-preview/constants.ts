@@ -22,6 +22,7 @@ export const PREVIEW_REMOTE_SETUP = {
 export const PREVIEW_BROWSER = {
   DOM_TIMEOUT_MS: 60000,
   DOM_MAX_BYTES: 2_000_000,
+  DOM_ERROR_MAX_CHARS: 1000,
 } as const;
 
 export const PREVIEW_QUERY = {
