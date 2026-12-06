@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,11 +10,16 @@ import {
   type TunnelCode,
 } from '@gyblos/buyer/portal-tunnel-constants';
 import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
+import { buyerTunnelLayout } from '@gyblos/config/home-portal';
 import {
   PORTAL_SIDECAR,
   PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from '@gyblos/runtime/private-file';
 
 import { syntheticBuyer } from './support/buyer-portal-upstream';
 
@@ -94,6 +99,59 @@ void test('the tunnel sidecar reports ready only after connector readiness and d
     false,
   );
 });
+
+void test('the desktop sidecar keeps the connector token in memory and removes a stale persisted copy', async (t) => {
+  const directory = await home(t);
+  const layout = buyerTunnelLayout({ GYBLOS_HOME: directory });
+  await ensurePrivateDirectory(layout.root);
+  await writePrivateFile(layout.token, 'stale-token-canary', 4096);
+  const port = new Port();
+  let capturedToken = '';
+  const running = runTunnelPortalSidecar(
+    port,
+    {
+      GYBLOS_HOME: directory,
+      GYBLOS_CLOUDFLARE_TUNNEL_TOKEN: 'synthetic-token-canary',
+    },
+    'https://portal.example.com',
+    () => {},
+    {
+      start: async () => ({
+        url: 'http://127.0.0.1:4040',
+        port: 4040,
+        upstreamPort: 4033,
+        force() {},
+        listenerDescriptor() {
+          return 4;
+        },
+        async drain() {},
+        async close() {},
+      }),
+      launch: (token, _environment, readiness) => {
+        capturedToken = token;
+        setTimeout(() => readiness(true), 0);
+        return {
+          exited: new Promise(() => {}),
+          async stop() {},
+        };
+      },
+    },
+  );
+  const deadline = performance.now() + 5000;
+  while (!port.posted.length && performance.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(capturedToken, 'synthetic-token-canary');
+  port.emit('message', { data: PORTAL_SIDECAR.STOP });
+  await running;
+  assert.equal(
+    await readFile(layout.token, 'utf8').then(
+      () => 'present',
+      () => undefined,
+    ),
+    undefined,
+  );
+});
+
 void test('startup failure surfaces only a catalog code and diagnostics omit token, URL and raw error text', async (t) => {
   const directory = await home(t);
   const port = new Port();

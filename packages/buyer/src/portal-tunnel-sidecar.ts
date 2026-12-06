@@ -181,7 +181,13 @@ async function openTunnel(
   let portal: TunnelPortal | undefined;
   let connector: TunnelConnector | undefined;
   try {
-    const token = await tunnelCredential(layout, { ...environment });
+    const token = await tunnelCredential(
+      layout,
+      { ...environment },
+      {
+        persist: false,
+      },
+    );
     const start =
       dependencies.start ??
       (async (): Promise<TunnelPortal> =>
