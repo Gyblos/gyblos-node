@@ -3,6 +3,8 @@
 // provisions the role, `tokenizer` prepares the pinned tokenizer, `service-run` supervises the daemon for
 // the Windows service and `--version` prints the release;
 // everything else is the `gyblos` command.
+import { SELLER_PROMO } from '@gyblos/node/constants';
+
 import { UPDATE } from './cli-update';
 
 export const ENTRY_COMMANDS = {
@@ -28,6 +30,12 @@ export async function run(
   switch (command) {
     // Each command loads only its own modules, so the long-running daemon never loads the CLI.
     case ENTRY_COMMANDS.SELLER:
+      if (rest[0] === SELLER_PROMO) {
+        process.exitCode = await (
+          await import('./seller-promo-cli')
+        ).promoCommand(rest.slice(1));
+        return;
+      }
       if (rest[0] !== ENTRY_COMMANDS.START) return usage(args);
       if (rest.length > 1) return usage(args);
       return (await import('./daemon')).start();

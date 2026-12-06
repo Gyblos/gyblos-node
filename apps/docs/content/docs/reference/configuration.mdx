@@ -133,7 +133,9 @@ With `free.promo_required = true`, the offer stays free but only for buyers that
 signed with your owner key: the code is a bearer token carrying an expiry and a discount (basis points off
 the listed prices; 10,000 is 100% free, which is what a promo-required free offer serves). Each code binds to
 the first buyer node that redeems it; redemptions are recorded in `promo-redemptions.json` in the seller
-home. Buyers save the code with `gyblos buyer code` (or in the desktop app) and send it only with quote
+home. Mint a batch with `gyblos seller promo mint <count> <discountBps> <days>` and see what you issued, with
+how many codes a buyer already redeemed, with `gyblos seller promo list`. Buyers save the code with
+`gyblos buyer code` (or in the desktop app) and send it only with quote
 requests to sellers of the owner that signed it, only while it verifies and has not expired, and never on the
 retry after a refusal; a partial discount re-prices a paid offer inside the signed quote, so payment channels
 charge the discounted rates with no extra configuration.

@@ -38,6 +38,8 @@ export const NODE_ERROR_CODES = {
   RECEIPT_STORAGE_UNAVAILABLE: 'RECEIPT_STORAGE_UNAVAILABLE',
   RECEIPT_STORAGE_FULL: 'RECEIPT_STORAGE_FULL',
   PROMO_REDEMPTIONS_UNAVAILABLE: 'PROMO_REDEMPTIONS_UNAVAILABLE',
+  PROMO_BATCHES_LIMIT_REACHED: 'PROMO_BATCHES_LIMIT_REACHED',
+  PROMO_BATCHES_UNAVAILABLE: 'PROMO_BATCHES_UNAVAILABLE',
   // config.toml at seller startup; `pnpm gyblos config validate` explains file problems.
   NODE_CONFIG_INVALID: 'NODE_CONFIG_INVALID',
   SELLER_SETTING_UNSUPPORTED: 'SELLER_SETTING_UNSUPPORTED',
@@ -333,6 +335,17 @@ export const NODE_CONFIG_FLAGS = {
   buyerRelayOnly: '--buyer-relay-only',
   discoveryPublish: '--discovery-publish',
   discoveryUrl: '--discovery-url',
+} as const;
+
+export const SELLER_PROMO = 'promo';
+export const SELLER_PROMO_COMMANDS = {
+  MINT: 'mint',
+  LIST: 'list',
+} as const;
+export const SELLER_PROMO_LIMITS = {
+  MINT_ARGUMENTS: 3,
+  BPS_PER_PERCENT: 100,
+  JSON_FLAG: '--json',
 } as const;
 
 // A registry binding the buyer just read is reused for this long instead of reading it again for every

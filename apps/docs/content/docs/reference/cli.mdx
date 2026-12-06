@@ -34,6 +34,7 @@ Replace `COMMAND` with a command from the table below. The examples on this page
 | `gyblos seller register`                    | None                                                                                           | 0 registered or already registered; 1 failure                                                                                          |
 | `gyblos seller rpc`, `rpc set`, `rpc reset` | None                                                                                           | 0 shown or saved; 1 failure, nothing changed                                                                                           |
 | `gyblos seller verify github USER`          | `--gist URL`; or `--status`, `--cancel` without `USER`                                         | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
+| `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                  | 0 minted or listed; 1 usage error or an unreadable `promo-batches.json`                                                                |
 | `gyblos seller name NAME`                   | Or `--clear`, `--status` without `NAME`                                                        | 0 set, cleared or shown; 1 refused or failure                                                                                          |
 | `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout)                                         | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
 | `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                  | 0 success; 1 failure                                                                                                                   |
@@ -179,6 +180,20 @@ static code in brackets, such as `DISCOVERY_UNKNOWN_NODE` (register or publish t
 `DISCOVERY_STALE_CLAIM` (turn on automatic time on the computer; the message shows how far off the clock is
 when the index reports its time) or `DISCOVERY_PROFILE_HELD` (an index operator removed the name). See
 [Data and privacy](/en/reference/data-and-privacy#seller-name) for what becomes public.
+
+## seller promo [#seller-promo]
+
+`gyblos seller promo mint COUNT DISCOUNT_BPS DAYS` signs `COUNT` promo codes with this seller's owner key and
+prints them one per line. A code makes a quote free (`10000` basis points) or discounts it; `COUNT` runs from
+1 to 1000, `DISCOUNT_BPS` from 1 to 10000 and `DAYS` from 1 to 3650. The codes are not stored, so copy them
+when they are printed: the seller home keeps `promo-batches.json` with each batch's terms and nonces, never
+the tokens themselves.
+
+`gyblos seller promo list` shows every batch with its discount, creation time, expiry and how many of its
+codes a buyer already redeemed; `--json` prints the same rows for scripts. A code works only with sellers of
+the owner that signed it, and each one binds to the first buyer node that uses it. Buyers save a code with
+`gyblos buyer code` or in the desktop app; a free offer can require one with
+[`free.promo_required`](/en/reference/configuration).
 
 ## seller init [#init-flags-for-a-native-checkout]
 

@@ -108,6 +108,8 @@ void test('role file and key names inside a role directory are unchanged', () =>
     githubVerification: 'github-verification.json',
     sellerPromoRedemptions: 'promo-redemptions.json',
     sellerPromoRedemptionsLock: 'promo-redemptions.lock',
+    sellerPromoBatches: 'promo-batches.json',
+    sellerPromoBatchesLock: 'promo-batches.lock',
   });
   assert.deepEqual(ROLE_KEY_FILES, {
     buyer: 'buyer.json',

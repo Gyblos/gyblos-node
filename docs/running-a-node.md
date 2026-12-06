@@ -1363,12 +1363,15 @@ seconds.
 Set `free.promo_required = true` on a free offer to serve it only to buyers
 presenting a valid promo code: a `gyblos-promo-v1` token signed with your owner
 key (see `packages/protocol/SPEC.md`), carrying an expiry and a discount in
-basis points (10,000 = 100% free). The buyer saves the code with
-`gyblos buyer code <code>` (the desktop app writes the same setting) and sends
-it with every quote request; each code binds to the first buyer node that
-redeems it, recorded in `promo-redemptions.json` in the seller home. A partial
-discount re-prices a paid offer inside the signed quote, so payment channels
-charge the discounted rates.
+basis points (10,000 = 100% free). You mint a batch with
+`gyblos seller promo mint <count> <discountBps> <days>` and read back what you
+issued, with how many codes a buyer already redeemed, with
+`gyblos seller promo list`; [Promo codes](promo-codes.md) is the full runbook.
+The buyer saves the code with `gyblos buyer code <code>` (the desktop app writes
+the same setting) and sends it with every quote request; each code binds to the
+first buyer node that redeems it, recorded in `promo-redemptions.json` in the
+seller home. A partial discount re-prices a paid offer inside the signed quote,
+so payment channels charge the discounted rates.
 
 Each offer learns how fast its engine reads a prompt, in input tokens per
 second, only from the engine's own timing of the input in each completed answer

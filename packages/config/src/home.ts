@@ -69,6 +69,8 @@ export const ROLE_FILES = {
   githubVerification: 'github-verification.json',
   sellerPromoRedemptions: 'promo-redemptions.json',
   sellerPromoRedemptionsLock: 'promo-redemptions.lock',
+  sellerPromoBatches: 'promo-batches.json',
+  sellerPromoBatchesLock: 'promo-batches.lock',
 } as const;
 
 // Solana key files inside a role directory: buyer for the buyer role, the other three for the seller.
