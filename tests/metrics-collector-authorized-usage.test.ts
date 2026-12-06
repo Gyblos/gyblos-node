@@ -24,6 +24,7 @@ import {
   fakeLimiter,
   signUpload,
 } from './support/metrics-collector';
+import { insertReceipt } from './support/metrics-collector-aggregates';
 import { createCollectorD1 } from './support/metrics-collector-d1';
 import { sellerUpload, T0 } from './support/receipt-upload';
 import {
@@ -183,6 +184,38 @@ void test('a paid amount counts only on an indexed Gyblos channel with the same 
       JSON.stringify(terms),
     );
   }
+});
+
+void test('an unrelated payer or mint receipt on the same channel does not suppress a genuine channel-backed receipt', async () => {
+  const database = createCollectorD1();
+  indexChannel(database, { deposit: '1000' });
+  const app = collector(database);
+  await uploadPaid(app, '400', RECEIVED);
+  insertReceipt(database, {
+    paid: true,
+    payer: receiptAddress(7),
+    channel: CHANNEL,
+    amountAtomic: '700',
+    receivedAt: RECEIVED,
+  });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    asset: receiptAddress(8),
+    channel: CHANNEL,
+    amountAtomic: '700',
+    receivedAt: RECEIVED,
+  });
+  await runAggregation(database, T0, DEVNET_CHAIN);
+
+  assert.deepEqual(paidDays(database), [
+    {
+      day: dayOf(RECEIVED),
+      bilateral: 3,
+      amount_atomic: 400,
+      fee_atomic: Number(settlementShares('400', FEE_BPS).feeAtomic),
+    },
+  ]);
 });
 
 void test('a channel indexed after its receipt was aggregated, or claimed past its deposit on another day, recomputes the day', async () => {
