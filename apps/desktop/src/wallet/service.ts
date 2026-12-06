@@ -1,5 +1,6 @@
 // Creates or reads one protected desktop wallet, returning public metadata only.
 // Interrupted or inaccessible records are retained for recovery, never replaced.
+import type { Stats } from 'node:fs';
 import { lstat, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -74,6 +75,7 @@ async function initialize(
   let created = false;
   let creating = false;
   let phase: WalletDiagnosticPhase = WALLET_DIAGNOSTIC_PHASES.PROTECT;
+  let claim: Stats | undefined;
   try {
     await ensureWalletRoot(root);
     try {
@@ -108,6 +110,7 @@ async function initialize(
     }
     existing = true;
     created = true;
+    claim = await lstat(directory);
     await syncWalletDirectory(root);
     await writeNewWallet(directory, record);
     phase = WALLET_DIAGNOSTIC_PHASES.VERIFY;
@@ -117,12 +120,13 @@ async function initialize(
     return persisted;
   } catch {
     if (creating) report?.(phase, WALLET_DIAGNOSTIC_CODES.CREATE_FAILED);
-    const discarded = created
-      ? await discardUnpublishedWallet(directory).then(
-          () => true,
-          () => false,
-        )
-      : false;
+    const discarded =
+      created && claim
+        ? await discardUnpublishedWallet(directory, claim).then(
+            () => true,
+            () => false,
+          )
+        : false;
     if (created && !discarded)
       report?.(
         WALLET_DIAGNOSTIC_PHASES.CLEANUP,

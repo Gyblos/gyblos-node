@@ -107,7 +107,18 @@ export async function writeNewWallet(directory: string, contents: string) {
   await syncWalletDirectory(directory);
 }
 
-export async function discardUnpublishedWallet(directory: string) {
+export async function discardUnpublishedWallet(
+  directory: string,
+  reserved: Stats,
+) {
+  const current = await lstat(directory);
+  if (
+    current.isSymbolicLink() ||
+    !current.isDirectory() ||
+    current.dev !== reserved.dev ||
+    current.ino !== reserved.ino
+  )
+    throw new Error('Invalid wallet storage.');
   for (const name of await readdir(directory))
     if (name !== WALLET.STAGING) throw new Error('Invalid wallet storage.');
   await rm(join(directory, WALLET.STAGING), { force: true });

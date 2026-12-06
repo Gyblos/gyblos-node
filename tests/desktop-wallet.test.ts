@@ -202,7 +202,8 @@ void test('desktop wallet creation failure publishes no marker and stays retryab
 void test('desktop wallet discarding an unpublished claim never removes a stored record', async (context) => {
   const { parent, root, protection } = await fixture(context);
   await createWalletService(root, protection).summary();
-  await assert.rejects(discardUnpublishedWallet(join(root, WALLET.DIRECTORY)));
+  const stored = join(root, WALLET.DIRECTORY);
+  await assert.rejects(discardUnpublishedWallet(stored, await lstat(stored)));
   assert.equal(
     (await createWalletService(root, protection).summary()).status,
     WALLET_STATUS.READY,
@@ -212,8 +213,28 @@ void test('desktop wallet discarding an unpublished claim never removes a stored
   await writeFile(join(staged, WALLET.STAGING), '{}', {
     mode: WALLET.PRIVATE_FILE,
   });
-  await discardUnpublishedWallet(staged);
+  const claim = await lstat(staged);
+  await discardUnpublishedWallet(staged, claim);
   await assert.rejects(lstat(staged), { code: 'ENOENT' });
+});
+
+void test('desktop wallet discarding an unpublished claim refuses another directory at the same path', async (context) => {
+  if (process.platform === 'win32')
+    return context.skip('POSIX symlink fixture');
+  const { parent } = await fixture(context);
+  const directory = join(parent, 'claimed', WALLET.DIRECTORY);
+  const replacement = join(parent, 'replacement');
+  await mkdir(directory, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await mkdir(replacement, { mode: WALLET.PRIVATE_DIRECTORY });
+  const claim = await lstat(directory);
+  await rm(directory, { recursive: true });
+  await symlink(replacement, directory);
+  await assert.rejects(discardUnpublishedWallet(directory, claim));
+  assert.equal((await lstat(directory)).isSymbolicLink(), true);
+  await rm(directory);
+  await mkdir(directory, { mode: WALLET.PRIVATE_DIRECTORY });
+  await assert.rejects(discardUnpublishedWallet(directory, claim));
+  assert.equal((await lstat(directory)).isDirectory(), true);
 });
 
 void test('desktop wallet rejects tampered ciphertext and mismatched provider without rewriting', async (context) => {
