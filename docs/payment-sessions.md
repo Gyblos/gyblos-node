@@ -77,13 +77,15 @@ profile with a zero ceiling can still serve free requests.
 }
 ```
 
-| Field                  | Meaning                                                            | Allowed values                                                  |
-| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `depositAtomic`        | Deposit for each seller channel, in atomic units                   | New channels: `10000` to `1000000` (0.01 to 1 USDC)             |
-| `totalDepositAtomic`   | Optional authority shared by several sellers                       | Positive atomic decimal string                                  |
-| `lifetimeMs`           | How long the seller serves the session                             | 5 minutes to 24 hours                                           |
-| `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close           | 900 to 3600; 900 when omitted                                   |
-| `automaticChannels`    | Open (or replace) a channel automatically for a chosen paid seller | `true` when omitted; `false` requires the explicit consent path |
+| Field                  | Meaning                                                                                             | Allowed values                                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `depositAtomic`        | Deposit for each seller channel, in atomic units                                                    | New channels: `10000` to `1000000` (0.01 to 1 USDC)                                                                                                                 |
+| `totalDepositAtomic`   | Optional authority shared by several sellers                                                        | Positive atomic decimal string                                                                                                                                      |
+| `lifetimeMs`           | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                               |
+| `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                                       |
+| `automaticChannels`    | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                                     |
+| `renewalBudgetAtomic`  | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Omitted (off) when not set; when set, a positive atomic decimal string of at least `depositAtomic`, and not together with `totalDepositAtomic` or `fundedChannelId` |
+| `fundedChannelId`      | Existing-channel-only: use only this already funded channel                                         | Omitted when not set; when set, a channel address, and not together with `totalDepositAtomic` or `renewalBudgetAtomic`                                              |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the

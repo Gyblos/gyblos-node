@@ -1,6 +1,11 @@
 {
   "title": "Buyers",
-  "pages": ["desktop-app", "use-from-code", "command-line"],
+  "pages": [
+    "desktop-app",
+    "use-from-code",
+    "command-line",
+    "payment-channel-settings"
+  ],
   "defaultOpen": true,
   "icon": "plug"
 }
