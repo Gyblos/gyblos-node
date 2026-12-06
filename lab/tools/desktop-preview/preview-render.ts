@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const CHROME_CLOSE_GRACE_MS = 500;
-const CHROME_ERROR_TAIL = 1000;
 const CHROME_EXIT_MS = 3000;
 const CHROME_KILL_GRACE_MS = 1000;
 const PAGE_TIMEOUT_MS = 20_000;
@@ -12,12 +11,7 @@ const QUIET_MS = 150;
 const POLL_MS = 25;
 
 interface EvaluateResult {
-  exceptionDetails?: {
-    text?: string;
-    exception?: {
-      description?: string;
-    };
-  };
+  exceptionDetails?: unknown;
   result?: {
     value?: unknown;
   };
@@ -77,7 +71,7 @@ class DevToolsSocket {
       const text =
         typeof event.data === 'string' ? event.data : String(event.data);
       const parsed = JSON.parse(text) as {
-        error?: { message?: string };
+        error?: unknown;
         id?: number;
         result?: unknown;
       };
@@ -86,9 +80,7 @@ class DevToolsSocket {
       if (!response) return;
       this.pending.delete(parsed.id);
       if (parsed.error) {
-        response.reject(
-          new Error(parsed.error.message ?? 'DevTools command failed'),
-        );
+        response.reject(new Error('DevTools command failed'));
       } else {
         response.resolve(parsed.result);
       }
@@ -146,14 +138,7 @@ async function chromeProcess(chrome: string, args: string[]) {
     });
     child.once('error', reject);
     child.once('exit', (code) => {
-      reject(
-        new Error(
-          'Chrome exited before DevTools: ' +
-            String(code) +
-            '\n' +
-            output.slice(-CHROME_ERROR_TAIL),
-        ),
-      );
+      reject(new Error('Chrome exited before DevTools: ' + String(code)));
     });
   });
   try {
@@ -203,11 +188,7 @@ async function evaluate<Result>(
     sessionId,
   );
   if (evaluated.exceptionDetails) {
-    throw new Error(
-      evaluated.exceptionDetails.exception?.description ??
-        evaluated.exceptionDetails.text ??
-        'DevTools evaluation failed',
-    );
+    throw new Error('DevTools evaluation failed');
   }
   return evaluated.result?.value as Result;
 }
