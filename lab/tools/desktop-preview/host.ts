@@ -20,12 +20,6 @@ import {
   USDC_API_ACTION,
   type UsdcApiState,
 } from '@gyblos/desktop/usdc-api-model';
-import {
-  BACKUP_RESULT,
-  parseWalletSummary,
-  WALLET_STATUS,
-} from '@gyblos/desktop/wallet';
-import { WALLET_SETTINGS_RESULT } from '@gyblos/desktop/wallet-settings-model';
 import { windowPlatform } from '@gyblos/desktop/window-chrome';
 import {
   emptyX402,
@@ -50,6 +44,7 @@ import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog } from './seller-listings';
+import { previewWallet } from './wallet-host';
 
 export function createPreviewHost(
   search: string,
@@ -171,25 +166,7 @@ export function createPreviewHost(
       return { available: true, generation: 1, savedSequence: generation };
     },
   };
-  const wallet = parseWalletSummary({
-    status: WALLET_STATUS.READY,
-    address: payer,
-    backupVerified: query.get('backup') !== 'needed',
-    fundingEnabled: false,
-  });
-  const desktopWallet = {
-    summary: async () => clone(wallet),
-    collection: async () => ({
-      wallet: clone(wallet),
-      wallets: [clone(wallet)],
-    }),
-    copyAddress: async () => {
-      await navigator.clipboard.writeText(payer);
-      return true;
-    },
-    manage: async () => WALLET_SETTINGS_RESULT.CANCELLED,
-    backup: async () => BACKUP_RESULT.CANCELLED,
-  };
+  const desktopWallet = previewWallet(query, payer);
   const requestedNode = query.get('node-state');
   let nodeState =
     Object.values(LOCAL_NODE_STATE).find((value) => value === requestedNode) ??

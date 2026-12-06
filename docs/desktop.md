@@ -310,6 +310,7 @@ Custody starts only on request:
    KWallet.
 
 Denied or unavailable access is not retried until another explicit action.
+
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
 missing original inside a retained wallet library never generates a replacement.
@@ -323,15 +324,42 @@ background polling.
   `@gyblos/config` owns. Only OS-encrypted private material is on disk.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
-  host action, and only after its backup is verified.
+  host action, with or without a verified backup.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
-> **Warning:** **Add funds** shows the paying address only when the active
-> wallet is unlocked, is the address the local buyer pays from and has a
-> verified backup. Wallet details still display each address so you can tell
-> wallets apart, and the app cannot block an external transfer to an address
-> that lacks a backup.
+> **Warning:** **Add funds** shows the paying address when the active wallet is
+> unlocked and is the address the local buyer pays from, even without a verified
+> backup. Funds in a wallet without a verified backup are lost with the
+> computer; the buyer's explicit skip is the only safeguard, and a reminder
+> stays until a backup is verified.
+
+### First-run wallet gate
+
+Until the profile has an onboarding marker, the main window renders a
+full-window wallet setup instead of the app
+(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`).
+Its steps are **Set up or unlock wallet** (or **Restore a backup**), **Save
+encrypted file…** and **Choose file and verify…**. The renderer cannot tell a
+new profile from a locked existing wallet, so the first step covers both. The
+gate ends when:
+
+- the backup is verified (marker `verified`);
+- a restore adds and selects the restored wallet (marker `restored`); or
+- the buyer confirms **Skip anyway** in the backup or verify step (marker
+  `skipped`).
+
+The marker is a non-secret `localStorage` value in the renderer profile. It
+holds no address, key or password and only decides whether the gate shows, so a
+later launch never needs device approval to open the app. Funding follows
+`fundingAllowed`, which needs only an unlocked active wallet that the local
+buyer pays from. After a skip or restore, and whenever the unlocked active
+wallet has no verified backup, **Usage & payments** shows a reminder whose
+**Back up now** reopens the gate. Funding, paid sellers, paid Auto and API keys
+are not locked. A reopened gate offers **Back to Gyblos** instead of **Skip for
+now**. When the wallet later reports a verified backup, the marker becomes
+`verified`. On first run, secure storage that is unavailable or needs recovery
+keeps the gate open with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
@@ -411,9 +439,9 @@ key, one address and one backup.
   until it restarts.
 - **Funding.** **Add funds** (its address, **Copy address** and the Circle
   faucet) and **Copy paying wallet address** require a ready active wallet that
-  is the paying address and has a verified backup; the wallet's own **Copy
-  address** requires the selected wallet's verified backup. The host checks this
-  as well as the renderer. The wallet summary's `fundingEnabled` field stays
+  is the paying address; the wallet's own **Copy address** requires a ready
+  selected wallet. Neither requires a verified backup. The host checks this as
+  well as the renderer. The wallet summary's `fundingEnabled` field stays
   `false`.
 - **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
   without a record, left by a failed first setup, and runs setup again. A failed

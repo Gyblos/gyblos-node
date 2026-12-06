@@ -304,3 +304,28 @@ export const TURN_ACTIVITY = {
   REVEAL_MS: 180,
   SHOW_CLOCK_MS: 1000,
 } as const;
+
+export const ONBOARDING = { STORAGE_KEY: 'gyblos-wallet-onboarding' } as const;
+export const ONBOARDING_MARKER = {
+  VERIFIED: 'verified',
+  SKIPPED: 'skipped',
+  RESTORED: 'restored',
+} as const;
+export const ONBOARDING_PROGRESS = {
+  NONE: 'none',
+  SAVED: 'saved',
+  VERIFIED: 'verified',
+  RESTORE: 'restore',
+  RESTORED: 'restored',
+} as const;
+export const ONBOARDING_STAGE = {
+  SETUP: 'setup',
+  LOADING: 'loading',
+  BACKUP: 'backup',
+  VERIFY: 'verify',
+  DONE: 'done',
+  RESTORE: 'restore',
+  RESTORED: 'restored',
+  UNAVAILABLE: 'unavailable',
+  OPEN: 'open',
+} as const;

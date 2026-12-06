@@ -35,17 +35,14 @@ async function copyAddress(address: string) {
     throw new Error('Address copy unavailable.');
 }
 
-function WalletFacts({
-  address,
-  backupVerified,
-}: Pick<WalletSummary, 'address' | 'backupVerified'>) {
+function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
   return (
     <dl className="wallet-facts">
       <div className="wallet-fact-address">
         <dt>Wallet address</dt>
         <dd className="wallet-address">
           <code>{address ?? 'Not available'}</code>
-          {address && backupVerified && (
+          {address && (
             <CopyButton
               key={address}
               value={address}
@@ -108,10 +105,7 @@ export function WalletDetails({
         {locked ? (
           <WalletAccess />
         ) : ready ? (
-          <WalletFacts
-            address={wallet.address}
-            backupVerified={wallet.backupVerified}
-          />
+          <WalletFacts address={wallet.address} />
         ) : (
           <Note>
             {wallet.status === WALLET_STATUS.LOADING
