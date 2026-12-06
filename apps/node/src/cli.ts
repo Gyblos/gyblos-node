@@ -26,50 +26,27 @@ import type { GenesisReader } from '@gyblos/node/seller-chain';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
 import { COLUMN, issueLine, URL_HIDDEN, urlOrigin } from './cli-format';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
 import { logsCommand } from './cli-logs';
+import { promoCommand } from './cli-promo';
 import { registerCommand, type FundsWait } from './cli-register';
 import { rpcCommand } from './cli-rpc';
 import { nameCommand } from './cli-seller-name';
 import { serviceCommand, type ServiceSystem } from './cli-service';
 import { statusCommand } from './cli-status';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
-import { EXIT } from './constants';
+import { EXIT, SELLER_PROMO } from './constants';
 import type { StatusSystem } from './status-system';
 
-export interface CliContext {
-  env: Readonly<Record<string, string | undefined>>;
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  // Defaults to the process working directory; tests inject a temporary one.
-  cwd?: string;
-  // Loopback and devnet probes for `doctor`; tests inject fakes.
-  doctor?: DoctorProbes;
-  // The operating system for `seller service`; tests inject a fake.
-  service?: ServiceSystem;
-  // Terminal questions for `seller init`; without one it takes flags and defaults only.
-  prompt?: Prompt;
-  // The service manager, index and clock for `seller status`; tests inject fakes.
-  status?: StatusSystem;
-  // The index for `seller register`; tests inject a fake.
-  fetch?: DiscoveryFetch;
-  // A synthetic identity registration can be injected by offline tests.
-  registerIdentity?: () => Promise<boolean>;
-  // How `seller register` waits for the owner's SOL on a terminal; tests inject a fake.
-  waitForFunds?: FundsWait;
-  // Ctrl+C on the terminal the prompt reads; stops a wait for SOL.
-  interrupt?: AbortSignal;
-  // The chain an RPC serves, for `seller rpc set`; tests inject a fake.
-  genesis?: GenesisReader;
-  // The GitHub CLI, clock and wait for `seller verify github` (index and gist reads use `fetch`).
-  verify?: VerifyOptions;
-}
+export type { CliContext } from './cli-context';
 
-const USAGE =
-  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer\n       gyblos --version\n       gyblos config validate [--config <path>]\n       gyblos doctor [--online]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run]\n       gyblos seller service restart [--dry-run]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--publish|--no-publish] [--force]\n       gyblos seller status [--online]   (--online also looks the seller up in the discovery index)\n       gyblos seller register   (the invite from GYBLOS_INVITE, or asked for on a terminal)\n       gyblos seller rpc [set|reset]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] | --status | --cancel   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
+const USAGE =
+  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer\n       gyblos --version\n       gyblos config validate [--config <path>]\n       gyblos doctor [--online]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run]\n       gyblos seller service restart [--dry-run]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--publish|--no-publish] [--force]\n       gyblos seller status [--online]   (--online also looks the seller up in the discovery index)\n       gyblos seller register   (the invite from GYBLOS_INVITE, or asked for on a terminal)\n       gyblos seller rpc [set|reset]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
+
 const INIT_OPTIONS = {
   engine: { type: 'string' },
   url: { type: 'string' },
@@ -298,6 +275,7 @@ function sellerRoute(args: readonly string[], context: CliContext) {
   if (args[1] === 'rpc') return rpcCommand(args.slice(2), context);
   if (args[1] === 'verify') return verifyCommand(args.slice(2), context);
   if (args[1] === 'name') return nameCommand(args.slice(2), context);
+  if (args[1] === SELLER_PROMO) return promoCommand(args.slice(2), context);
   return undefined;
 }
 

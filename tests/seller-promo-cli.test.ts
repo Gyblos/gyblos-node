@@ -18,10 +18,7 @@ import { createKeyPairSignerFromBytes } from '@solana/kit';
 
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
-import {
-  NODE_ERROR_CODES,
-  SELLER_PROMO_COMMANDS,
-} from '@gyblos/node/constants';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import {
   loadPromoRedemptions,
@@ -34,77 +31,15 @@ import {
   PromoBatchError,
   readPromoBatches,
   summarizeBatches,
+  type PromoBatch,
 } from '@gyblos/node/seller-promo-batches';
 import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 
-import { printTokens } from '../apps/node/src/seller-promo-cli';
-
-async function sellerHome() {
-  const root = await mkdtemp(join(tmpdir(), 'gyblos-promo-batches-'));
-  const home = join(root, 'home');
-  const seller = join(home, 'seller');
-  await mkdir(seller, { recursive: true, mode: 0o700 });
-  await chmod(home, 0o700);
-  await chmod(seller, 0o700);
-  const keys = generateKeyPairSync('ed25519');
-  const jwk = keys.privateKey.export({ format: 'jwk' });
-  assert.ok(jwk.d && jwk.x);
-  const bytes = Uint8Array.from([
-    ...Buffer.from(jwk.d, 'base64url'),
-    ...Buffer.from(jwk.x, 'base64url'),
-  ]);
-  const signer = await createKeyPairSignerFromBytes(bytes);
-  await writeFile(
-    join(seller, ROLE_FILES.nodeKey),
-    JSON.stringify(Array(32).fill(7)),
-    {
-      mode: 0o600,
-    },
-  );
-  await writeFile(join(seller, 'owner.json'), JSON.stringify([...bytes]), {
-    mode: 0o600,
-  });
-  await writeFile(
-    join(seller, ROLE_FILES.roleConfig),
-    JSON.stringify({
-      schemaVersion: 1,
-      role: 'seller',
-      rpcUrl: 'https://example.invalid',
-      mint: '11111111111111111111111111111112',
-      assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
-      nodeId: '01'.repeat(32),
-      owner: signer.address,
-    }),
-  );
-  const environment = { GYBLOS_HOME: home };
-  return { root, environment, owner: signer.address };
-}
-
-async function writeRedemptions(
-  environment: { GYBLOS_HOME: string },
-  nonce: string,
-) {
-  const seller = rolePathIn(environment, P2P_ROLES.SELLER, '');
-  const ledger = await loadPromoRedemptions(environment);
-  const buyer = 'b'.repeat(64);
-  assert.equal(ledger.redeem(nonce, buyer), true);
-  const file = join(seller, ROLE_FILES.sellerPromoRedemptions);
-  for (let attempt = 0; attempt < 40; attempt++) {
-    let stored: unknown;
-    try {
-      stored = JSON.parse(await readFile(file, 'utf8'));
-    } catch {
-      stored = undefined;
-    }
-    if (stored !== null && typeof stored === 'object') {
-      const held = new Map(Object.entries(stored)).get(nonce);
-      if (held === buyer) return buyer;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error('redemption file never received the nonce');
-}
+import { runCli } from '../apps/node/src/cli';
+import { promoCommand } from '../apps/node/src/cli-promo';
+import { SELLER_PROMO_COMMANDS } from '../apps/node/src/constants';
+import { sellerHome, writeRedemptions } from './support/seller-promo-home';
 
 void test('minting writes nonces only and prints codes signed by the seller owner', async (t) => {
   const fixture = await sellerHome();
@@ -251,8 +186,35 @@ void test('list counts only its own redemption keys', () => {
   );
 });
 
-void test('codes that cannot be written to stdout fail instead of reporting success', () => {
-  assert.throws(() => printTokens(['gyblos-promo-v1.x.y'], 9999));
+void test('the seller CLI router runs promo against the environment it is given', async (t) => {
+  const fixture = await sellerHome();
+  t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  await mintPromoBatch(fixture.environment, {
+    count: 1,
+    discountBps: PROMO_CODE.maxDiscountBps,
+    days: 2,
+  });
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await runCli(['seller', 'promo', 'list', '--json'], {
+    env: fixture.environment,
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+  });
+  assert.equal(code, 0, err.join(''));
+  assert.equal(JSON.parse(out.join(''))[0].count, 1);
+  const said: string[] = [];
+  assert.equal(
+    await promoCommand(['mint', '1', '5000', '1'], {
+      env: fixture.environment,
+      stdout: () => {
+        throw new Error('closed');
+      },
+      stderr: (text) => said.push(text),
+    }),
+    1,
+  );
+  assert.match(said.join(''), /Could not write the codes/u);
 });
 
 void test('minting stops at a full batch file instead of dropping codes', async (t) => {
@@ -361,17 +323,54 @@ void test('gyblos seller promo mints and lists through the command line', async 
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /100% off/u);
   assert.match(listed.stdout, /0\/2 redeemed/u);
+  const [batch] = await readPromoBatches(fixture.environment);
   const json = run(SELLER_PROMO_COMMANDS.LIST, '--json');
   assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(
-    JSON.parse(json.stdout).map((row: { count: number; redeemed: number }) => [
-      row.count,
-      row.redeemed,
-    ]),
-    [[2, 0]],
+  assert.deepEqual(JSON.parse(json.stdout), [
+    {
+      id: batch!.id,
+      discountBps: PROMO_CODE.maxDiscountBps,
+      createdAt: batch!.createdAt,
+      expiresAt: batch!.expiresAt,
+      count: 2,
+      redeemed: 0,
+    },
+  ]);
+  const batchesFile = rolePathIn(
+    fixture.environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerPromoBatches,
   );
-  const usage = run(SELLER_PROMO_COMMANDS.MINT, '2', '10000');
-  assert.equal(usage.status, 1);
-  assert.match(usage.stderr, /Usage: gyblos seller promo mint/u);
-  assert.equal(run().status, 1);
+  const before = await stat(batchesFile);
+  run(SELLER_PROMO_COMMANDS.LIST);
+  const after = await stat(batchesFile);
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mtimeMs, before.mtimeMs);
+  const said: string[] = [];
+  const printed: string[] = [];
+  const call = (args: string[]) =>
+    promoCommand(args, {
+      env: fixture.environment,
+      stdout: (text) => printed.push(text),
+      stderr: (text) => said.push(text),
+    });
+  for (const args of [
+    [SELLER_PROMO_COMMANDS.MINT, '2', '10000'],
+    [SELLER_PROMO_COMMANDS.LIST, 'extra'],
+    ['bogus'],
+    [],
+  ]) {
+    said.length = 0;
+    printed.length = 0;
+    assert.equal(await call(args), 1, args.join(' '));
+    assert.deepEqual(printed, []);
+    assert.ok(said.length > 0);
+  }
+  await rm(batchesFile);
+  printed.length = 0;
+  assert.equal(await call([SELLER_PROMO_COMMANDS.LIST]), 0);
+  assert.deepEqual(printed, ['No promo codes minted.\n']);
+  printed.length = 0;
+  assert.equal(await call([SELLER_PROMO_COMMANDS.LIST, '--json']), 0);
+  assert.deepEqual(JSON.parse(printed.join('')), []);
 });

@@ -1,0 +1,106 @@
+import { NodeError } from '@gyblos/node/errors';
+import { readPromoRedemptions } from '@gyblos/node/promo-redemptions';
+import {
+  mintPromoBatch,
+  PromoBatchError,
+  readPromoBatches,
+  summarizeBatches,
+  type PromoMintOptions,
+} from '@gyblos/node/seller-promo-batches';
+import { PrivateFileError } from '@gyblos/runtime/private-file';
+
+import type { CliContext } from './cli-context';
+import { EXIT, SELLER_PROMO_COMMANDS, SELLER_PROMO_LIMITS } from './constants';
+
+const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> <discountBps> <days>
+       gyblos seller promo ${SELLER_PROMO_COMMANDS.LIST} [--json]
+
+${SELLER_PROMO_COMMANDS.MINT} prints <count> signed codes, one per line: 10000 bps is 100% free, 500 is 5% off.
+Codes are not stored, so copy them now. ${SELLER_PROMO_COMMANDS.LIST} shows each batch and how many codes it used.
+`;
+
+function percent(discountBps: number) {
+  return `${discountBps / SELLER_PROMO_LIMITS.BPS_PER_PERCENT}%`;
+}
+
+function mintArgs(args: readonly string[]): PromoMintOptions {
+  if (args.length !== SELLER_PROMO_LIMITS.MINT_ARGUMENTS)
+    throw new PromoBatchError();
+  const options = {
+    count: Number(args[0]),
+    discountBps: Number(args[1]),
+    days: Number(args[2]),
+  };
+  if (
+    !Number.isSafeInteger(options.count) ||
+    !Number.isSafeInteger(options.discountBps) ||
+    !Number.isSafeInteger(options.days)
+  )
+    throw new PromoBatchError();
+  return options;
+}
+
+async function mint(args: readonly string[], context: CliContext) {
+  const options = mintArgs(args);
+  const { batch, tokens } = await mintPromoBatch(context.env, options);
+  try {
+    context.stdout(`${tokens.join('\n')}\n`);
+  } catch {
+    throw new PromoBatchError('Could not write the codes to stdout.');
+  }
+  context.stderr(
+    `Minted ${tokens.length} code(s) at ${percent(batch.discountBps)} off, valid until ${new Date(batch.expiresAt).toISOString()}.\n`,
+  );
+  return EXIT.ok;
+}
+
+async function list(args: readonly string[], context: CliContext) {
+  if (
+    args.length > 1 ||
+    (args.length === 1 && args[0] !== SELLER_PROMO_LIMITS.JSON_FLAG)
+  )
+    throw new PromoBatchError();
+  const summaries = summarizeBatches(
+    await readPromoBatches(context.env),
+    await readPromoRedemptions(context.env),
+  );
+  if (args[0] === SELLER_PROMO_LIMITS.JSON_FLAG) {
+    const rows = summaries.map(({ batch, redeemed }) => ({
+      id: batch.id,
+      discountBps: batch.discountBps,
+      createdAt: batch.createdAt,
+      expiresAt: batch.expiresAt,
+      count: batch.nonces.length,
+      redeemed,
+    }));
+    context.stdout(`${JSON.stringify(rows, null, 2)}\n`);
+    return EXIT.ok;
+  }
+  if (summaries.length === 0) context.stdout('No promo codes minted.\n');
+  for (const { batch, redeemed } of summaries)
+    context.stdout(
+      `${batch.id}  ${percent(batch.discountBps)} off  minted ${new Date(batch.createdAt).toISOString()}  expires ${new Date(batch.expiresAt).toISOString()}  ${redeemed}/${batch.nonces.length} redeemed\n`,
+    );
+  return EXIT.ok;
+}
+
+export async function promoCommand(
+  args: readonly string[],
+  context: CliContext,
+): Promise<number> {
+  try {
+    if (args[0] === SELLER_PROMO_COMMANDS.MINT)
+      return await mint(args.slice(1), context);
+    if (args[0] === SELLER_PROMO_COMMANDS.LIST)
+      return await list(args.slice(1), context);
+    throw new PromoBatchError();
+  } catch (error) {
+    if (error instanceof PromoBatchError)
+      context.stderr(error.message === '' ? USAGE : `${error.message}\n`);
+    else if (error instanceof NodeError) context.stderr(`${error.code}\n`);
+    else if (error instanceof PrivateFileError)
+      context.stderr(`${error.code}\n`);
+    else context.stderr('Could not use the seller promo codes.\n');
+    return EXIT.failure;
+  }
+}

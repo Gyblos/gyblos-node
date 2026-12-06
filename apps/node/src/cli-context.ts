@@ -1,0 +1,26 @@
+import type { DiscoveryFetch } from '@gyblos/discovery-http';
+import type { GenesisReader } from '@gyblos/node/seller-chain';
+import type { DoctorProbes } from '@gyblos/node/seller-doctor';
+
+import type { Prompt } from './cli-init';
+import type { FundsWait } from './cli-register';
+import type { ServiceSystem } from './cli-service';
+import type { VerifyOptions } from './cli-verify-github';
+import type { StatusSystem } from './status-system';
+
+export interface CliContext {
+  env: Readonly<Record<string, string | undefined>>;
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+  cwd?: string;
+  doctor?: DoctorProbes;
+  service?: ServiceSystem;
+  prompt?: Prompt;
+  status?: StatusSystem;
+  fetch?: DiscoveryFetch;
+  registerIdentity?: () => Promise<boolean>;
+  waitForFunds?: FundsWait;
+  interrupt?: AbortSignal;
+  genesis?: GenesisReader;
+  verify?: VerifyOptions;
+}

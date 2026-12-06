@@ -61,9 +61,7 @@ function checkedOptions(options: PromoMintOptions): PromoMintOptions {
     !positive(options.discountBps, PROMO_CODE.maxDiscountBps) ||
     !positive(options.days, PROMO_BATCH.MAX_DAYS)
   )
-    throw new PromoBatchError(
-      'Usage: gyblos seller promo mint <count> <discountBps> <days>',
-    );
+    throw new PromoBatchError();
   return options;
 }
 function batchPath(environment: HomeEnvironment) {

@@ -337,17 +337,6 @@ export const NODE_CONFIG_FLAGS = {
   discoveryUrl: '--discovery-url',
 } as const;
 
-export const SELLER_PROMO = 'promo';
-export const SELLER_PROMO_COMMANDS = {
-  MINT: 'mint',
-  LIST: 'list',
-} as const;
-export const SELLER_PROMO_LIMITS = {
-  MINT_ARGUMENTS: 3,
-  BPS_PER_PERCENT: 100,
-  JSON_FLAG: '--json',
-} as const;
-
 // A registry binding the buyer just read is reused for this long instead of reading it again for every
 // candidate and request: public devnet RPCs rate-limit the repeated reads, which turned every seller
 // unverified on a buyer's second request. The reuse is re-evaluated against the durable state each time;
