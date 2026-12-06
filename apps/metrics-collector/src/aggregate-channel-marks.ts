@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { CollectorDatabase } from './d1-client';
@@ -37,8 +37,23 @@ export function channelMarks(
         database
           .selectDistinct(day(receiptDay))
           .from(receipts)
-          .innerJoin(sameChannel, eq(sameChannel.channelId, receipts.channelId))
-          .where(and(gte(sameChannel.updatedAt, since), isNotNull(receiptDay))),
+          .where(
+            and(
+              inArray(
+                receipts.channelId,
+                database
+                  .selectDistinct({ channel: sameChannel.channelId })
+                  .from(sameChannel)
+                  .where(
+                    and(
+                      gte(sameChannel.updatedAt, since),
+                      isNotNull(sameChannel.channelId),
+                    ),
+                  ),
+              ),
+              isNotNull(receiptDay),
+            ),
+          ),
       )
       .onConflictDoNothing(),
   ];
