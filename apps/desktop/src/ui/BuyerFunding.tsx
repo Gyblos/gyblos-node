@@ -48,12 +48,11 @@ export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   );
 }
 
-export function BackupBeforeFunding() {
+export function UnlockBeforeFunding() {
   return (
     <p>
-      Back up your wallet before adding funds. In Usage &amp; payments, open
-      Details, unlock the wallet, then save and verify its backup. Only that
-      backup can recover these funds.
+      Unlock the wallet the local buyer pays from before adding funds. In Usage
+      &amp; payments, open Details and unlock it.
     </p>
   );
 }
@@ -79,7 +78,7 @@ export function AddFundsBody({
   if (!fundingAllowed(wallet, funding.payer))
     return (
       <div className="ui-form">
-        <BackupBeforeFunding />
+        <UnlockBeforeFunding />
       </div>
     );
   if (funding.network === MAINNET) return <MainnetFunds funding={funding} />;

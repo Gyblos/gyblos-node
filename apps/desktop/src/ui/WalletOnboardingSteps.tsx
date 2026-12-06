@@ -286,13 +286,7 @@ export function Restore({ flow }: { flow: Onboarding }) {
   );
 }
 
-export function AddressField({
-  address,
-  copyable,
-}: {
-  address: string;
-  copyable: boolean;
-}) {
+export function AddressField({ address }: { address: string }) {
   const id = useId();
   const [notice, setNotice] = useState('');
   return (
@@ -302,7 +296,6 @@ export function AddressField({
         label="Wallet address"
         value={address}
         actionLabel="Copy wallet address"
-        disabled={!copyable}
         onCopy={() => {
           void window.desktopWallet
             ?.copyAddress(address)

@@ -97,10 +97,7 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
         </ol>
       )}
       {finished && flow.wallet.address && (
-        <AddressField
-          address={flow.wallet.address}
-          copyable={flow.wallet.backupVerified}
-        />
+        <AddressField address={flow.wallet.address} />
       )}
       {finished && (
         <div className="wallet-onboarding-actions">

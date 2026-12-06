@@ -61,7 +61,7 @@ export function previewWallet(query: URLSearchParams, payer: string) {
       return collection();
     },
     copyAddress: async () => {
-      if (!wallet.address || !wallet.backupVerified) return false;
+      if (!wallet.address) return false;
       await navigator.clipboard.writeText(wallet.address);
       return true;
     },
