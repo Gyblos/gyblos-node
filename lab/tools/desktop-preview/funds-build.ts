@@ -12,7 +12,15 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
 export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   [
     "import { ChatComposer } from './ChatComposer';",
-    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, usePreviewFunds } from './PreviewKit';",
+    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, PreviewFailedTurn, usePreviewFunds } from './PreviewKit';",
+  ],
+  [
+    '                          <FailedTurn\n',
+    '                          <PreviewFailedTurn\n',
+  ],
+  [
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                          />',
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                            onResendDraft={() => void submit()}\n                            onRefreshBalance={() => void refresh()}\n                          />',
   ],
   [
     '  const canSend =\n    !limitNotice &&',

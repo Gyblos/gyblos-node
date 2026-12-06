@@ -1,20 +1,26 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
-import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
+import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
+import { fundingAllowed } from '../wallet/model';
 import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
+import { FailedTurn } from './FailedTurn';
 import { FormActions, FormField, FormInput } from './Form';
+import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
@@ -25,7 +31,7 @@ import type { View } from './model-types';
 import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
-import { Button, IconButton, MenuItem, SearchField } from './UI';
+import { Button, ChoiceCard, IconButton, MenuItem, SearchField } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 
@@ -55,6 +61,55 @@ export function Switch({ label, checked, onChange }: { label: string; checked: b
     </Button>
   );
 }
+
+export type PreviewChoiceOption<T extends string> = {
+  value: T;
+  title: string;
+  description: string;
+  icon: Icon;
+};
+export function PreviewChoiceCards<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: readonly PreviewChoiceOption<T>[];
+  onChange(value: T): void;
+}) {
+  return (
+    <fieldset className="ui-choice-grid preview-choice-stack" role="radiogroup" aria-label={label}>
+      {options.map(({ value: option, title, description, icon: Glyph }) => (
+        <ChoiceCard
+          key={option}
+          name={'preview-choice-' + label}
+          title={title}
+          description={description}
+          leading={<Glyph size={24} aria-hidden="true" />}
+          selected={option === value}
+          onSelect={() => onChange(option)}
+        />
+      ))}
+    </fieldset>
+  );
+}
+export const PREVIEW_EXHAUSTED_OPTIONS: readonly PreviewChoiceOption<PreviewExhaustedChoice>[] = [
+  {
+    value: PREVIEW_EXHAUSTED.CONTINUE,
+    title: 'Continue with the same seller',
+    description: 'A new channel with the same seller opens when this one runs out, up to the continue limit.',
+    icon: ArrowsClockwise,
+  },
+  {
+    value: PREVIEW_EXHAUSTED.ASK,
+    title: 'Ask me',
+    description: 'A paid request that needs a new channel stops and asks first.',
+    icon: Question,
+  },
+  {
+    value: PREVIEW_EXHAUSTED.STOP,
+    title: 'Stop: only use my current channel',
+    description: 'When this channel runs out, requests stop until you change this.',
+    icon: Prohibit,
+  },
+];
 
 /** Signed percentage; `lowerIsBetter` colors a decrease green (prices, latency) and an increase red. */
 export function Delta({ percent, lowerIsBetter = false, suffix }: { percent: number; lowerIsBetter?: boolean; suffix?: string }) {
@@ -277,6 +332,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 
 export function PreviewKitShowcase() {
   const [filter, setFilter] = useState<'all' | 'chat' | 'api'>('all');
+  const [exhausted, setExhausted] = useState<PreviewExhaustedChoice>(PREVIEW_EXHAUSTED.CONTINUE);
   const usd = (value: number) => value.toFixed(3) + ' USDC';
   return (
     <div className="pk-showcase">
@@ -310,6 +366,17 @@ export function PreviewKitShowcase() {
           <Switch label="Example switch off" checked={false} onChange={() => undefined} />
           <Switch label="Example switch on" checked onChange={() => undefined} />
         </div>
+      </Panel>
+      <Panel title="Short-wallet failed turn">
+        <PreviewShortWalletTurn />
+      </Panel>
+      <Panel title="When a channel runs out">
+        <PreviewChoiceCards
+          label="When a channel runs out"
+          value={exhausted}
+          options={PREVIEW_EXHAUSTED_OPTIONS}
+          onChange={setExhausted}
+        />
       </Panel>
       <Panel title="Deltas and savings">
         <div className="pk-row">
@@ -355,7 +422,7 @@ export function PreviewKitShowcase() {
 /* Synthetic buyer balance for the funds-needed flow; it never reads or moves real funds. */
 declare global {
   interface Window {
-    previewFunds?: { atomic: number; open: boolean; host?: FundsHost };
+    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean; host?: FundsHost };
   }
 }
 export const FUNDS_HOST = { CHAT: 'chat', PAYMENTS: 'payments' } as const;
@@ -377,7 +444,7 @@ function subscribeFunds(listener: () => void) {
     fundsListeners.delete(listener);
   };
 }
-function updateFunds(next: Partial<{ atomic: number; open: boolean; host: FundsHost }>) {
+function updateFunds(next: Partial<{ atomic: number; open: boolean; channelOpen: boolean; host: FundsHost }>) {
   window.previewFunds = { ...fundsState(), ...next };
   fundsListeners.forEach((listener) => listener());
 }
@@ -389,6 +456,9 @@ export function usePreviewBalance() {
 }
 export function previewUsdc(atomic: number) {
   return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2) + ' USDC';
+}
+export function previewUsdcDigits(atomic: bigint) {
+  return (Number(atomic) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
 }
 type FundsModel = { id: string; name: string; free: boolean };
 export function usePreviewFunds(model: { name: string; free: boolean }, applies: boolean, models: readonly FundsModel[]) {
@@ -416,15 +486,30 @@ export const PREVIEW_COPY = {
   keyOutOfFunds: 'Out of funds. Add funds in Gyblos, or turn on "Use a free model when out of funds" in Settings.',
   pinnedUnavailable: (seller: string, replacement: string, mode: SellerMode) => seller + ' is unavailable. Using ' + replacement + ' (' + mode + ') for now.',
   pinnedNoReplacement: (seller: string) => seller + ' is unavailable. Choose another seller to continue.',
+  shortWallet: (need: string, have: string, network: string) => 'Not enough USDC to open a channel: need ' + need + ', you have ' + have + ' (' + network + ').',
+  channelsOff: 'Automatic channels are off. A paid request stops and asks before a channel opens.',
+  unlockWallet: 'Your wallet is locked. Unlock it to copy the address and open a channel.',
+  openChannel: (seller: string, deposit: string) => 'Open a channel with ' + seller + ' for ' + deposit + ' USDC?',
+  continued: (seller: string, deposit: string) => 'Continued with a new ' + deposit + ' USDC channel with ' + seller + '.',
+  continueLimit: (limit: string, seller: string) => 'Continue limit reached: ' + limit + ' USDC for new channels with ' + seller + '.',
+  askReplacement: (seller: string, deposit: string) => 'Ask me is on. A new channel with ' + seller + ' for ' + deposit + ' USDC is needed to continue.',
+  stopChannel: 'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
 } as const;
-type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string };
 declare global {
   interface Window {
-    previewSettings?: PreviewSettings;
     previewChatSeed?: { ages: Record<string, number>; pinned: string[]; unread: string[] };
   }
 }
 const settingsListeners = new Set<() => void>();
+function previewExhaustedChoice(
+  value: string | null,
+): PreviewExhaustedChoice | null {
+  return (
+    Object.values(PREVIEW_EXHAUSTED).find(
+      (choice) => choice === value && choice !== PREVIEW_EXHAUSTED.QUERY_KEY,
+    ) ?? null
+  );
+}
 function settingsState() {
   const query = new URLSearchParams(location.search);
   window.previewSettings ??= {
@@ -432,6 +517,13 @@ function settingsState() {
     showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
     sellerMode: 'Auto',
     promoCode: query.get('promo') ?? '',
+    automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
+    channelDepositAtomic: previewChannelDepositAtomic(query),
+    whenExhausted:
+      previewExhaustedChoice(query.get(PREVIEW_EXHAUSTED.QUERY_KEY)) ??
+      previewExhaustedDefault(query) ??
+      PREVIEW_EXHAUSTED.CONTINUE,
+    continueAtomic: previewContinueAtomic(query),
   };
   return window.previewSettings;
 }
@@ -715,6 +807,220 @@ declare global {
     previewNavigate?: (view: View) => void;
   }
 }
+
+export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: {
+  seller: string;
+  deposit: string;
+  open: boolean;
+  close(): void;
+  confirm(): void;
+}) {
+  return (
+    <MotionPresence>
+      {open && (
+        <Modal
+          title="Open a channel"
+          description={PREVIEW_COPY.openChannel(seller, deposit)}
+          size="sm"
+          close={close}
+        >
+          <FormActions>
+            <Button onClick={close}>Cancel</Button>
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={confirm}>
+              Open channel
+            </Button>
+          </FormActions>
+        </Modal>
+      )}
+    </MotionPresence>
+  );
+}
+
+export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  const wallet = useDesktopWallet();
+  const { busy, activate } = useDesktopWalletActions();
+  const shortfall = window.previewShortWallet ?? {
+    balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
+    network: PREVIEW_NETWORK.MAINNET.toLowerCase(),
+    address: wallet.address ?? PREVIEW_ONBOARDING.ADDRESS,
+    seller: previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now()),
+  };
+  const automatic = usePreviewSetting('automaticChannels');
+  const deposit = usePreviewSetting('channelDepositAtomic');
+  const atomic = usePreviewBalance();
+  const required = BigInt(deposit);
+  const enough = atomic >= required;
+  const fundable = fundingAllowed(wallet, shortfall.address);
+  const pinnedChecking = new URLSearchParams(location.search).get(PREVIEW_REFRESH.QUERY) === PREVIEW_REFRESH.CHECKING;
+  const [checking, setChecking] = useState(pinnedChecking);
+  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [askOpen, setAskOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_CHANNEL_DIALOG.QUERY) === PREVIEW_CHANNEL_DIALOG.OPEN);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copyAddress() {
+    const ok = await window.desktopFunding
+      ?.copyAddress(shortfall.address)
+      .catch(() => false);
+    if (ok) setCopied(true);
+    setNotice(ok ? 'Address copied.' : 'Could not copy.');
+  }
+  async function refreshBalance() {
+    setChecking(true);
+    await onRefreshBalance?.();
+    if (!pinnedChecking) setChecking(false);
+  }
+  if (!automatic)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsOff}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => setAskOpen(true)}>
+            Open a channel
+          </Button>
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
+            Go to Settings
+          </Button>
+        </div>
+        <PreviewChannelDialog
+          seller={shortfall.seller}
+          deposit={atomicToUsdc(required)}
+          open={askOpen}
+          close={() => setAskOpen(false)}
+          confirm={() => {
+            setAskOpen(false);
+            updateFunds({ channelOpen: true });
+            onResendDraft?.();
+          }}
+        />
+      </>
+    );
+  if (!fundable)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.unlockWallet}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} disabled={busy} onClick={() => void activate()}>
+            {busy ? 'Waiting for device approval…' : 'Unlock wallet'}
+          </Button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
+        {enough
+          ? 'Balance refreshed: ' + previewUsdc(atomic) + ' (' + shortfall.network + ') — enough to open a channel. Your draft is kept.'
+          : PREVIEW_COPY.shortWallet(previewUsdcDigits(required), previewUsdcDigits(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
+      </Notice>
+      <span className="sr-only" role="status">
+        {notice}
+      </span>
+      <div className="answer-actions">
+        {!enough && (
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => void copyAddress()}>
+            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            {copied ? 'Copied' : 'Copy wallet address'}
+          </Button>
+        )}
+        <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
+          {checking && <PreviewInlineSpinner />}
+          {checking ? 'Checking balance…' : 'Refresh balance'}
+        </Button>
+        {enough && (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onResendDraft}>
+            Send again
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function PreviewContinuedNote() {
+  const deposit = BigInt(usePreviewSetting('channelDepositAtomic'));
+  const seller = window.previewExhausted?.seller ?? previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now());
+  return (
+    <p className="preview-continued-note" role="status">
+      <ArrowsClockwise size={14} aria-hidden="true" />
+      {PREVIEW_COPY.continued(seller, previewUsdcDigits(deposit))}
+    </p>
+  );
+}
+
+export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void }) {
+  const choice = usePreviewSetting('whenExhausted');
+  const seller = window.previewExhausted?.seller ?? previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now());
+  const deposit = BigInt(usePreviewSetting('channelDepositAtomic'));
+  const limit = BigInt(usePreviewSetting('continueAtomic'));
+  const [askOpen, setAskOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_CHANNEL_DIALOG.QUERY) === PREVIEW_CHANNEL_DIALOG.OPEN);
+  if (choice === PREVIEW_EXHAUSTED.STOP)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.stopChannel}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
+            Change setting
+          </Button>
+        </div>
+      </>
+    );
+  if (choice === PREVIEW_EXHAUSTED.ASK)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.askReplacement(seller, atomicToUsdc(deposit))}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => setAskOpen(true)}>
+            Open a channel
+          </Button>
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
+            Go to Settings
+          </Button>
+        </div>
+        <PreviewChannelDialog
+          seller={seller}
+          deposit={atomicToUsdc(deposit)}
+          open={askOpen}
+          close={() => setAskOpen(false)}
+          confirm={() => {
+            setAskOpen(false);
+            updateFunds({ channelOpen: true });
+            onResendDraft?.();
+          }}
+        />
+      </>
+    );
+  return (
+    <>
+      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.continueLimit(previewUsdcDigits(limit), seller)}</Notice>
+      <div className="answer-actions">
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)}>
+          Raise limit
+        </Button>
+        <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => setPreviewSetting('whenExhausted', PREVIEW_EXHAUSTED.ASK)}>
+          Ask me
+        </Button>
+      </div>
+    </>
+  );
+}
+
+export function PreviewFailedTurn(props: ComponentProps<typeof FailedTurn> & { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  if (window.previewExhausted)
+    return <PreviewExhaustedTurn onResendDraft={props.onResendDraft} />;
+  if (window.previewShortWallet && props.message.failureReason)
+    return (
+      <PreviewShortWalletTurn
+        onResendDraft={props.onResendDraft}
+        onRefreshBalance={props.onRefreshBalance}
+      />
+    );
+  return <FailedTurn {...props} />;
+}
+
 /** Placeholder lines shown under the progress label until the first words arrive. */
 export function PreviewAnswerSkeleton() {
   return (
@@ -816,10 +1122,11 @@ export function PreviewConnectEntry() {
     </button>
   );
 }
-export function CompactAmount({ id, value, onChange, unit, parse, format, step, invalid, placeholder, describedBy, onEnter, onEscape }: {
+export function CompactAmount({ id, value, onChange, unit, parse, format, step, invalid, placeholder, describedBy, onEnter, onEscape, disabled = false }: {
   id: string; value: string; onChange(value: string): void; unit: string;
   parse(value: string): bigint | null; format(atomic: bigint): string; step: bigint;
   invalid: boolean; placeholder?: string; describedBy?: string; onEnter?(): void; onEscape?(): void;
+  disabled?: boolean;
 }) {
   const atomic = value.trim() ? parse(value.trim()) : null;
   const nudge = (direction: bigint) => {
@@ -828,7 +1135,7 @@ export function CompactAmount({ id, value, onChange, unit, parse, format, step, 
   };
   return (
     <div className="preview-compact-amount" data-invalid={invalid}>
-      <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value}
+      <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value} disabled={disabled}
         aria-invalid={invalid} aria-describedby={describedBy}
         onChange={event => onChange(event.target.value.replace(',', '.'))}
         onKeyDown={event => {
@@ -838,8 +1145,8 @@ export function CompactAmount({ id, value, onChange, unit, parse, format, step, 
         }} />
       <span className="preview-amount-unit">{unit}</span>
       <span className="preview-steppers">
-        <IconButton label={'Decrease by ' + format(step) + ' ' + unit} disabled={!atomic} onClick={() => nudge(-1n)}><Minus size={14} /></IconButton>
-        <IconButton label={'Increase by ' + format(step) + ' ' + unit} onClick={() => nudge(1n)}><Plus size={14} /></IconButton>
+        <IconButton label={'Decrease by ' + format(step) + ' ' + unit} disabled={disabled || !atomic} onClick={() => nudge(-1n)}><Minus size={14} /></IconButton>
+        <IconButton label={'Increase by ' + format(step) + ' ' + unit} disabled={disabled} onClick={() => nudge(1n)}><Plus size={14} /></IconButton>
       </span>
     </div>
   );

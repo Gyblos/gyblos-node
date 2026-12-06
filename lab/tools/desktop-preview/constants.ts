@@ -61,8 +61,100 @@ export const PREVIEW = {
   port: 5196,
 } as const;
 
+export const PREVIEW_CHANNELS = {
+  QUERY: 'channels',
+  OFF: 'off',
+  DEPOSIT: 'deposit',
+} as const;
+
+export const PREVIEW_CHANNEL_DIALOG = {
+  QUERY: 'channel-dialog',
+  OPEN: 'open',
+} as const;
+
+export const PREVIEW_EXHAUSTED = {
+  QUERY_KEY: 'exhausted',
+  CONTINUE: 'continue',
+  ASK: 'ask',
+  STOP: 'stop',
+} as const;
+export type PreviewExhaustedChoice = Exclude<
+  (typeof PREVIEW_EXHAUSTED)[keyof typeof PREVIEW_EXHAUSTED],
+  typeof PREVIEW_EXHAUSTED.QUERY_KEY
+>;
+export const PREVIEW_CONTINUE = {
+  QUERY: 'continue',
+  DEFAULT_ATOMIC: 5 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+} as const;
+const PREVIEW_CONTINUED_TURN_ID = 'continued-turn';
+export const PREVIEW_CONTINUED_TURN = {
+  ID: PREVIEW_CONTINUED_TURN_ID,
+  ANSWER_ID: PREVIEW_CONTINUED_TURN_ID + '-assistant',
+} as const;
+export const PREVIEW_EXHAUSTED_STATE = {
+  CONTINUED: 'continued',
+  LIMIT: 'limit',
+  STOP: 'stop',
+} as const;
+export interface PreviewExhausted {
+  state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
+  seller: string;
+}
+declare global {
+  interface Window {
+    previewExhausted?: PreviewExhausted;
+  }
+}
+
+export const PREVIEW_WALLET_STATE = {
+  QUERY: 'wallet-state',
+  LOCKED: 'locked',
+} as const;
+
+export const PREVIEW_REFRESH = {
+  QUERY: 'refresh',
+  CHECKING: 'checking',
+  ENOUGH: 'enough',
+} as const;
+
+export const PREVIEW_SHORT_WALLET = {
+  BALANCE_ATOMIC: 200_000,
+} as const;
+
+export interface PreviewShortWallet {
+  balanceAtomic: string;
+  network: string;
+  address: string;
+  seller: string;
+}
+declare global {
+  interface Window {
+    previewShortWallet?: PreviewShortWallet;
+  }
+}
+
+export interface PreviewSettings {
+  freeFallback: boolean;
+  showTestnet: boolean;
+  sellerMode: string;
+  promoCode: string;
+  automaticChannels: boolean;
+  channelDepositAtomic: string;
+  whenExhausted: PreviewExhaustedChoice;
+  continueAtomic: string;
+}
+declare global {
+  interface Window {
+    previewSettings?: PreviewSettings;
+  }
+}
+
 export const PREVIEW_FAILURE = {
   SHARED: 'failed-turn',
+  SHORT_WALLET: 'short-wallet',
+  CONTINUED: 'continued',
+  CONTINUE_LIMIT: 'continue-limit',
+  STOP_CURRENT_CHANNEL: 'stop-current-channel',
   STOP: 'live-stop',
   SHARED_UNSENT: 'unsent-shared-review',
   DECLINED: 'declined-turn',

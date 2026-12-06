@@ -9,7 +9,7 @@ import {
   WALLET_SETTINGS_RESULT,
 } from '@gyblos/desktop/wallet-settings-model';
 
-import { PREVIEW_ONBOARDING } from './constants';
+import { PREVIEW_ONBOARDING, PREVIEW_WALLET_STATE } from './constants';
 
 const clone = <T>(value: T) => structuredClone(value);
 function action(request: unknown) {
@@ -20,8 +20,10 @@ function action(request: unknown) {
 
 export function previewWallet(query: URLSearchParams, payer: string) {
   const onboarding = query.get(PREVIEW_ONBOARDING.QUERY);
+  const locked =
+    query.get(PREVIEW_WALLET_STATE.QUERY) === PREVIEW_WALLET_STATE.LOCKED;
   const initialStatus =
-    onboarding === PREVIEW_ONBOARDING.NEW
+    locked || onboarding === PREVIEW_ONBOARDING.NEW
       ? WALLET_STATUS.LOCKED
       : onboarding === PREVIEW_ONBOARDING.UNAVAILABLE
         ? WALLET_STATUS.UNAVAILABLE

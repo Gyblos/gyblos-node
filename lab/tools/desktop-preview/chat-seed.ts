@@ -1,12 +1,16 @@
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import type { ChatController } from '@gyblos/desktop/chat-controller';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
+import {
+  RESPONSE_COST_KIND,
+  RESPONSE_COST_UNIT,
+} from '@gyblos/desktop/response-metrics';
 import type { X402Result } from '@gyblos/desktop/x402-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { PREVIEW_FAILURE } from './constants';
+import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 
 const AGE_DAYS: Record<number, number> = {
   0: 4,
@@ -55,6 +59,9 @@ export function seedFailedTurn(
     [PREVIEW_FAILURE.EXPIRED, PAID_EXECUTION_CODES.EXPIRED],
     [PREVIEW_FAILURE.DECLINED, SESSION_CODES.REQUEST_DECLINED],
     [PREVIEW_FAILURE.STOP, SESSION_CODES.REQUEST_DECLINED],
+    [PREVIEW_FAILURE.SHORT_WALLET, PAID_EXECUTION_CODES.PEER],
+    [PREVIEW_FAILURE.CONTINUE_LIMIT, SESSION_CODES.REPLACEMENT_REQUIRED],
+    [PREVIEW_FAILURE.STOP_CURRENT_CHANNEL, SESSION_CODES.REPLACEMENT_REQUIRED],
   ]);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';
@@ -78,6 +85,45 @@ export function seedFailedTurn(
     const failure = failures.get(example);
     if (failure) chat.failPayment(origin, id, '', failure);
   }
+  return true;
+}
+
+export function seedContinuedTurn(
+  chat: ChatController,
+  model: Parameters<ChatController['startPayment']>[1],
+  sessionId: string,
+  example: string | null,
+) {
+  if (example !== PREVIEW_FAILURE.CONTINUED) return false;
+  const id = PREVIEW_CONTINUED_TURN.ID;
+  const conversation = chat.getSnapshot().activeId;
+  if (
+    !chat.startPayment(
+      'Write a haiku about payment channels.',
+      model,
+      id,
+      sessionId,
+    )
+  )
+    return false;
+  chat.completePayment(
+    conversation,
+    id,
+    'Channels open and close,\na deposit keeps the stream,\nwords arrive like rain.',
+    model,
+    {
+      inputTokens: 42,
+      outputTokens: 64,
+      firstTokenMs: null,
+      generationMs: null,
+      responseMs: 1240,
+      cost: {
+        amount: '0',
+        unit: RESPONSE_COST_UNIT.USDC,
+        kind: RESPONSE_COST_KIND.SETTLED,
+      },
+    },
+  );
   return true;
 }
 

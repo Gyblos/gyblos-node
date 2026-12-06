@@ -61,6 +61,27 @@ export function previewCatalog(
   };
 }
 
+const FINGERPRINT_EDGE = 4;
+export function previewSellerLabel(modelId: string, now: number): string {
+  const paid = previewCatalog(modelId, now, '')
+    .models.filter(
+      (item) =>
+        item.modelId === modelId && !item.free && item.sellerFingerprint,
+    )
+    .sort((first, second) =>
+      BigInt(first.inputAtomicPerMtok) + BigInt(first.outputAtomicPerMtok) <
+      BigInt(second.inputAtomicPerMtok) + BigInt(second.outputAtomicPerMtok)
+        ? -1
+        : 1,
+    );
+  const fingerprint = paid[0]?.sellerFingerprint ?? '';
+  return (
+    fingerprint.slice(0, FINGERPRINT_EDGE) +
+    '…' +
+    fingerprint.slice(-FINGERPRINT_EDGE)
+  );
+}
+
 // Desktop catalog bridge: an exact-model lookup returns only that model.
 export function previewDesktopCatalog(model: string, now: number) {
   const catalogResult = (catalogQuery: string) => {
