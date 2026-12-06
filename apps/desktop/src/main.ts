@@ -142,17 +142,18 @@ function installDesktopServices(
   signal: AbortSignal,
   network: SolanaNetwork,
 ) {
+  const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
     window,
     walletRoot,
     smoke,
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
+    sink,
   );
   services.wallet = wallet;
   if (!smoke) {
     const profile = app.getPath('userData');
-    const sink = services.diagnostics?.write;
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
     registerDesktopVersion(window, signal);
