@@ -36,6 +36,8 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
+- [Promo codes](promo-codes.md): minting, distributing and operating
+  seller-issued codes for the pilot.
 
 ## Discovery and identity
 
