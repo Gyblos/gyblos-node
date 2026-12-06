@@ -27,6 +27,16 @@ void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|m
   assert.match(source, /\[-Network devnet\|mainnet\]/);
   assert.match(source, /\$null \| & \$Release seller rpc set/);
   assert.match(source, /' -Network mainnet'/);
+  assert.match(source, /\$env:GYBLOS_OLLAMA_URL/);
+  assert.match(source, /seller\\node\.key/);
+  assert.match(
+    source,
+    /function Set-Publish\(\[string\]\$Value\) \{\s*Check-ServiceHome/,
+  );
+  assert.match(source, / -cmatch /);
+  assert.match(source, /-ceq 'node'/);
+  assert.match(source, /\^\\\[\(\[\^\\\]\]\*\)\\\]/);
+  assert.match(source, /Normalize-Home/);
 });
 
 const RPC = 'https://rpc.example.com/v1?key=secret123';
@@ -120,6 +130,19 @@ void test(
         await partial.done();
       }
 
+      const keyOnly = await mainnetRoot();
+      try {
+        await mkdir(join(keyOnly.home, 'seller'), { recursive: true });
+        await writeFile(join(keyOnly.home, 'seller', 'node.key'), 'key\r\n');
+        const refused = await keyOnly.run({}, '-Network', 'mainnet');
+        assert.equal(refused.code, 1, refused.output);
+        assert.match(refused.output, /does not reuse or convert/);
+        assert.match(refused.output, /node\.key/);
+        assert.deepEqual(await commandsOf(keyOnly.log).catch(() => []), []);
+      } finally {
+        await keyOnly.done();
+      }
+
       const stray = await mainnetRoot();
       try {
         await mkdir(stray.home, { recursive: true });
@@ -134,10 +157,10 @@ void test(
           join(stray.home, 'config.toml'),
           'version = 1\r\n\r\n[node]\r\nnetwork = "mainnet"\r\n',
         );
-        const spaced = await stray.run({}, '-Network', 'mainnet');
-        assert.equal(spaced.code, 0, spaced.output);
+        const plain = await stray.run({}, '-Network', 'mainnet');
+        assert.equal(plain.code, 0, plain.output);
         assert.match(
-          spaced.output,
+          plain.output,
           /Continuing the existing mainnet seller home/,
         );
         await writeFile(
@@ -150,6 +173,23 @@ void test(
           spacedHeader.output,
           /Continuing the existing mainnet seller home/,
         );
+        await writeFile(
+          join(stray.home, 'config.toml'),
+          'version = 1\r\n\r\n[node] # [x]\r\nnetwork = "mainnet"\r\n',
+        );
+        const commentedHeader = await stray.run({}, '-Network', 'mainnet');
+        assert.equal(commentedHeader.code, 0, commentedHeader.output);
+        assert.match(
+          commentedHeader.output,
+          /Continuing the existing mainnet seller home/,
+        );
+        await writeFile(
+          join(stray.home, 'config.toml'),
+          'version = 1\r\n\r\n[NODE]\r\nnetwork = "MAINNET"\r\n',
+        );
+        const wrongCase = await stray.run({}, '-Network', 'mainnet');
+        assert.equal(wrongCase.code, 1, wrongCase.output);
+        assert.match(wrongCase.output, /only continues in a seller home/);
       } finally {
         await stray.done();
       }
@@ -194,6 +234,38 @@ void test(
       const ok = await t.run({}, '-Network', 'mainnet');
       assert.equal(ok.code, 0, ok.output);
       assert.ok((await commandsOf(t.log)).includes('seller service install'));
+
+      await writeFile(
+        join(taskDir, 'seller-service.cmd'),
+        `@echo off\r\n"C:\\Gyblos\\app\\current\\bin\\gyblos.cmd" service-run --home "${t.home.replaceAll('\\', '/')}" --config "${join(t.home, 'config.toml').replaceAll('\\', '/')}"\r\n`,
+      );
+      const forwardSlash = await t.run({}, '-Network', 'mainnet');
+      assert.equal(forwardSlash.code, 0, forwardSlash.output);
+
+      const relative = await t.run(
+        { GYBLOS_HOME: 'relative-home' },
+        '-Network',
+        'mainnet',
+      );
+      assert.equal(relative.code, 0, relative.output);
+
+      const otherHome = join(t.root, 'other-home');
+      await writeFile(
+        join(taskDir, 'seller-service.cmd'),
+        `@echo off\r\n"C:\\Gyblos\\app\\current\\bin\\gyblos.cmd" service-run --home "${otherHome}" --config "${join(otherHome, 'config.toml')}"\r\n`,
+      );
+      const configBefore = await readFile(join(t.home, 'config.toml'), 'utf8');
+      const publish = await t.run({}, '-Network', 'mainnet', 'publish');
+      assert.equal(publish.code, 1, publish.output);
+      assert.match(publish.output, /another seller home/);
+      assert.equal(
+        await readFile(join(t.home, 'config.toml'), 'utf8'),
+        configBefore,
+      );
+      assert.equal(
+        await readFile(join(taskDir, 'seller-service.cmd'), 'utf8'),
+        `@echo off\r\n"C:\\Gyblos\\app\\current\\bin\\gyblos.cmd" service-run --home "${otherHome}" --config "${join(otherHome, 'config.toml')}"\r\n`,
+      );
     } finally {
       await t.done();
     }

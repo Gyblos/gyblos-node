@@ -162,7 +162,7 @@ El instalador puede hacer esta configuración por ti: `sh install.sh --network m
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) necesita un hogar de
 vendedor nuevo y vacío (rechaza un hogar que no sea ya de mainnet, y continúa en uno cuyo `config.toml` ya dice
 `network = "mainnet"`, así que una instalación fallida se reanuda ahí; una ejecución de devnet sobre un hogar de
-mainnet se rechaza y te dice que pases `--network mainnet`), escribe `network = "mainnet"` y configura
+mainnet se rechaza y te dice que pases `--network mainnet` (en Windows, `-Network mainnet`)), escribe `network = "mainnet"` y configura
 llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace
 falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
 lo escribe en el `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor

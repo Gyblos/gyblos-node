@@ -45,7 +45,7 @@ Los vendedores aprobados en el [piloto de mainnet](/es/sellers/get-paid#piloto-d
 `GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo) a una: el instalador se niega a reutilizar o convertir un hogar
 que no sea ya de mainnet, y continúa solo en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una
 instalación fallida se reanuda ahí. La dirección inversa también se rechaza: una ejecución de devnet (sin
-`--network`) sobre un hogar de mainnet se detiene y te dice que pases `--network mainnet`. Escribe `network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas
+`--network`) sobre un hogar de mainnet se detiene y te dice que pases `--network mainnet` (en Windows, `-Network mainnet`). Escribe `network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas
 con el mint de USDC de mainnet antes de que exista cualquier llave, y avisa de que se necesita un RPC de mainnet
 fiable: define `GYBLOS_RPC_URL` en el entorno antes de la ejecución (con Docker el instalador lo escribe en el
 `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor empaquetado lo lee

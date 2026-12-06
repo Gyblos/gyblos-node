@@ -1,10 +1,8 @@
-import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
   realpath,
   rm,
@@ -14,7 +12,6 @@ import { createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { TAR } from '../../tooling/native-build';
@@ -35,7 +32,7 @@ export const POWERSHELL = join(
 );
 export const WINDOWS = process.platform === 'win32';
 
-const FAKE_SELLER = [
+export const FAKE_SELLER = [
   '@echo off',
   '>>"%GYBLOS_FAKE_LOG%" echo %*',
   'if defined GYBLOS_RPC_URL >>"%GYBLOS_FAKE_LOG%" echo rpc url=%GYBLOS_RPC_URL%',
@@ -48,6 +45,14 @@ const FAKE_SELLER = [
   'exit /b 0',
   '',
 ].join('\r\n');
+
+const listen = (server: ReturnType<typeof createServer>, port: number) =>
+  new Promise<number>((done, fail) => {
+    server.once('error', fail);
+    server.listen(port, '127.0.0.1', () =>
+      done((server.address() as AddressInfo).port),
+    );
+  });
 
 export async function fixture(root: string) {
   const stage = join(root, 'stage');
@@ -82,19 +87,21 @@ export async function fixture(root: string) {
       );
     });
   });
-  const port = await new Promise<number>((done, fail) => {
-    files.once('error', fail);
-    files.listen(0, '127.0.0.1', () =>
-      done((files.address() as AddressInfo).port),
-    );
-  });
-  await new Promise<void>((done, fail) => {
-    ollama.once('error', fail);
-    ollama.listen(11434, '127.0.0.1', () => done());
-  });
+  let url = '';
+  let ollamaUrl = '';
+  try {
+    const port = await listen(files, 0);
+    url = `http://127.0.0.1:${port}`;
+    ollamaUrl = `http://127.0.0.1:${await listen(ollama, 0)}`;
+  } catch (error) {
+    files.close();
+    ollama.close();
+    throw error;
+  }
   return {
     sha,
-    url: `http://127.0.0.1:${port}`,
+    url,
+    ollamaUrl,
     releases,
     close: () => {
       files.close();
@@ -117,6 +124,7 @@ export const ps1Env = (
   account: string,
   local: string,
   serverUrl: string,
+  ollamaUrl: string,
   log: string,
   extra: Record<string, string> = {},
 ): NodeJS.ProcessEnv => ({
@@ -130,6 +138,7 @@ export const ps1Env = (
   USERPROFILE: account,
   LOCALAPPDATA: local,
   GYBLOS_RELEASE_URL: serverUrl,
+  GYBLOS_OLLAMA_URL: ollamaUrl,
   GYBLOS_RELAY_TOKEN: TOKEN,
   GYBLOS_GUIDED: '0',
   GYBLOS_MODIFY_PATH: '0',
@@ -154,12 +163,13 @@ export const ps1Env = (
 export const ps1 = (
   script: string,
   env: NodeJS.ProcessEnv,
+  cwd: string,
   ...args: string[]
 ) =>
   run(
     POWERSHELL,
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args],
-    { cwd: process.cwd(), env },
+    { cwd, env },
   ).then(
     (result) => ({ code: 0, output: result.stdout + result.stderr }),
     (error: { code: number; stdout: string; stderr: string }) => ({
@@ -182,6 +192,8 @@ export async function mainnetRoot() {
   await mkdir(local, { recursive: true });
   const log = join(root, 'commands.log');
   const script = await pinned(root, server.sha);
+  const env = (extra: Record<string, string> = {}) =>
+    ps1Env(account, local, server.url, server.ollamaUrl, log, extra);
   return {
     root,
     server,
@@ -189,10 +201,9 @@ export async function mainnetRoot() {
     home: join(account, '.gyblos'),
     log,
     script,
-    env: (extra: Record<string, string> = {}) =>
-      ps1Env(account, local, server.url, log, extra),
+    env,
     run: (extra: Record<string, string>, ...args: string[]) =>
-      ps1(script, ps1Env(account, local, server.url, log, extra), ...args),
+      ps1(script, env(extra), root, ...args),
     done: async () => {
       server.close();
       await rm(root, { recursive: true, force: true });

@@ -157,7 +157,7 @@ The installer can run this setup for you: `sh install.sh --network mainnet` (on 
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) needs a new, empty seller home (it
 refuses a home that is not already mainnet, and continues in one whose `config.toml` already says
 `network = "mainnet"`, so a failed install resumes there; a plain devnet run on a mainnet home is refused and
-tells you to pass `--network mainnet`), writes `network = "mainnet"` and sets up fresh keys
+tells you to pass `--network mainnet` (on Windows, `-Network mainnet`)), writes `network = "mainnet"` and sets up fresh keys
 with the mainnet USDC mint above before any key exists, and states that a dependable mainnet RPC is required:
 set `GYBLOS_RPC_URL` in the environment for the run (with Docker the installer writes it into the private
 `seller.env`, updating the saved value on a rerun; the packaged seller's setup reads it from the environment

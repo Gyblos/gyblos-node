@@ -980,7 +980,7 @@ refuse_foreign_home() {
     die "mainnet mode only continues in a seller home whose config.toml says network = \"mainnet\"; $dir/config.toml does not. Start the mainnet seller in an empty folder ($home_var)."
   fi
   found=
-  for marker in compose.yaml seller.env app seller/role.json; do
+  for marker in compose.yaml seller.env app seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
     if [ -e "$dir/$marker" ]; then
       found=$dir/$marker
       break

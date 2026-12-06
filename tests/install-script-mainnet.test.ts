@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -181,6 +182,38 @@ void test('a partial home with files but no mainnet config.toml is refused', asy
       readFileSync(join(install.directory, 'seller.env'), 'utf8'),
       '# mine\n',
     );
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('a home holding seller key files but no role.json, seller.env or config.toml is refused', async () => {
+  const install = await harness();
+  try {
+    for (const key of [
+      'node.key',
+      'owner.json',
+      'authorizer.json',
+      'facilitator.json',
+    ]) {
+      rmSync(join(install.directory, 'seller'), {
+        recursive: true,
+        force: true,
+      });
+      mkdirSync(join(install.directory, 'seller'), { recursive: true });
+      writeFileSync(join(install.directory, 'seller', key), 'key\n');
+      const before = install.calls().length;
+      const refused = install.run({}, ['--network', 'mainnet']);
+      assert.equal(refused.status, 1, refused.output, key);
+      assert.match(refused.stderr, /does not reuse or convert/, key);
+      assert.ok(
+        !install
+          .calls()
+          .slice(before)
+          .some((call) => call.includes('setup')),
+        `no keys were created for ${key}`,
+      );
+    }
   } finally {
     await install.cleanup();
   }

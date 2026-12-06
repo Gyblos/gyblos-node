@@ -45,7 +45,7 @@ Approved sellers in the [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) can 
 or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
 and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
 there. The reverse is refused too: a plain devnet run on a mainnet home stops and tells you to pass
-`--network mainnet`. It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
+`--network mainnet` (on Windows, `-Network mainnet`). It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
 mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
 environment before the run (with Docker the installer writes it into the private `seller.env`, updating the
 saved value on a rerun; the packaged seller's setup reads it from the environment directly), and a rerun on a home

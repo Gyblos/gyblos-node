@@ -299,6 +299,20 @@ const nextFor = (
   discovery: Awaited<ReturnType<typeof discoverySettings>>,
 ) => nextStep(listing, owner, runMode(output.env), discovery?.network);
 
+function statusUpdate(
+  output: StatusOutput,
+  system: StatusSystem,
+  discovery: Promise<Awaited<ReturnType<typeof discoverySettings>>>,
+) {
+  return updateNotice(
+    output.env,
+    system.fetch,
+    runMode(output.env),
+    system.platform,
+    discovery.then((settings) => settings?.network),
+  );
+}
+
 export async function statusCommand(
   options: { online: boolean },
   output: StatusOutput,
@@ -309,16 +323,12 @@ export async function statusCommand(
   if (!identity) return EXIT.failure;
   const now = system.now();
   // Started first so the request overlaps the local reads.
-  const update = updateNotice(
-    output.env,
-    system.fetch,
-    runMode(output.env),
-    system.platform,
-  );
+  const discoveryRead = discoverySettings(output);
+  const update = statusUpdate(output, system, discoveryRead);
   const [service, daemon, discovery] = await Promise.all([
     serviceState(system, output.env),
     readDaemonStatus(homeEnvironment),
-    discoverySettings(output),
+    discoveryRead,
   ]);
   const status = daemon.kind === 'read' ? daemon.status : undefined;
   output.stdout(`Seller ${identity.nodeId}\n`);

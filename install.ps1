@@ -36,7 +36,7 @@ $Releases = if ($env:GYBLOS_RELEASE_URL) { $env:GYBLOS_RELEASE_URL.TrimEnd('/') 
 $Mint = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
 $MainnetMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 $Model = 'qwen3:0.6b'
-$Ollama = 'http://127.0.0.1:11434'
+$Ollama = if ($env:GYBLOS_OLLAMA_URL) { $env:GYBLOS_OLLAMA_URL.TrimEnd('/') } else { 'http://127.0.0.1:11434' }
 $CosignMajor = 3
 # packages/transport-iroh/src/constants.ts RELAY_TOKEN_LENGTH.
 $RelayTokenMin = 32
@@ -79,8 +79,8 @@ function Config-Network([string]$Path) {
   $table = ''
   foreach ($line in [IO.File]::ReadAllLines($Path)) {
     $trimmed = $line.Trim()
-    if ($trimmed -match '^\[(.*)\]') { $table = $Matches[1].Trim(); continue }
-    if ($table -eq 'node' -and $trimmed -match '^network\s*=\s*"(mainnet|devnet)"\s*(#.*)?$') {
+    if ($trimmed -cmatch '^\[([^\]]*)\]') { $table = $Matches[1].Trim(); continue }
+    if ($table -ceq 'node' -and $trimmed -cmatch '^network\s*=\s*"(mainnet|devnet)"\s*(#.*)?$') {
       return $Matches[1]
     }
   }
@@ -94,7 +94,7 @@ function Check-HomeNetwork {
       if ((Config-Network $config) -eq 'mainnet') { $script:Resumed = $true; return }
       Die "mainnet mode only continues in a seller home whose config.toml says network = `"mainnet`"; $config does not. Start the mainnet seller in an empty folder (GYBLOS_HOME)."
     }
-    foreach ($marker in @('seller.env', 'seller\role.json')) {
+    foreach ($marker in @('seller.env', 'seller\role.json', 'seller\node.key', 'seller\owner.json', 'seller\authorizer.json', 'seller\facilitator.json')) {
       if (Test-Path -LiteralPath (Join-Path $SellerHome $marker)) {
         Die "mainnet mode does not reuse or convert an existing seller home ($(Join-Path $SellerHome $marker)). Start the mainnet seller in an empty folder (GYBLOS_HOME)."
       }
@@ -112,9 +112,13 @@ function Installed-TaskHome {
   return $match.Groups[1].Value
 }
 
+function Normalize-Home([string]$Path) {
+  try { return [IO.Path]::GetFullPath($Path).TrimEnd('\', '/', '.') } catch { return $Path.TrimEnd('\', '/', '.') }
+}
+
 function Check-ServiceHome {
   $other = Installed-TaskHome
-  if ($other -and $other.TrimEnd('\') -ne $SellerHome.TrimEnd('\')) {
+  if ($other -and (Normalize-Home $other) -ne (Normalize-Home $SellerHome)) {
     Die "an account-level seller service already runs for another seller home ($other); it is left untouched. Uninstall it from that home first, or choose a different GYBLOS_HOME."
   }
 }
@@ -454,6 +458,7 @@ function Guided-Setup {
 # Turns publishing on or off in config.toml, checks the result with the seller and restarts it; an invalid
 # result restores the original.
 function Set-Publish([string]$Value) {
+  Check-ServiceHome
   $path = Join-Path $SellerHome 'config.toml'
   if (-not (Test-Path -LiteralPath $path) -or -not (Test-Path -LiteralPath (Join-Path $App 'current'))) {
     Die "No packaged seller in ${SellerHome}: run install.ps1 first (GYBLOS_HOME names another home)."
