@@ -28,6 +28,7 @@ function harness(status: RemoteAccessStatus) {
       disable: () => Promise.resolve(status),
     },
     (value) => copied.push(value),
+    () => {},
   );
   return {
     copied,
