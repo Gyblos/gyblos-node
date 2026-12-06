@@ -151,4 +151,5 @@ void test('a confirmed skip leaves funding and paid sellers open and keeps a bac
   assert.doesNotMatch(app, /BACKUP_REQUIRED|BackupRequired|requireBackup/);
   assert.match(app, /pendingBackup && \(\s*<BackupReminder/);
   assert.doesNotMatch(gate, /stay\s+locked/);
+  assert.doesNotMatch(await source('x402-host.ts'), /Back up the paying/);
 });
