@@ -41,7 +41,7 @@ version of this file.
 | `gyblos seller start` (`pnpm node:start`)    | `GYBLOS_CONFIG` if set (it must exist), else `./config.toml` if present; the packaged release reads `config.toml` in its home instead |
 | `gyblos doctor`, `gyblos seller init`        | The same file as `gyblos seller start`                                                                                                |
 | `gyblos config validate`                     | `--config PATH`, else `./config.toml`; it ignores `GYBLOS_CONFIG`                                                                     |
-| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos seller start`; the buyer's role and `selection.json` own everything else                                     |
+| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos seller start`; the buyer's role and its own `config.toml` own everything else                                |
 
 Relative paths resolve against the working directory, which is the repository
 root under `pnpm node:start`. The rule lives in `nodeConfigPath`

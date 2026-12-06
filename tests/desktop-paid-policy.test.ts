@@ -5,7 +5,13 @@ import { test } from 'node:test';
 
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 
+import {
+  readBuyerConfig,
+  writeBuyerConfig,
+  writeBuyerConfigRaw,
+} from './support/buyer-config';
 import { home, role } from './support/buyer-init';
 
 void test('desktop applies an exact paid maximum and restores channel defaults for a legacy profile', async (t) => {
@@ -16,13 +22,13 @@ void test('desktop applies an exact paid maximum and restores channel defaults f
     prepareRole: async () => role(),
   };
   await prepareDesktopBuyer(options);
-  const initial = JSON.parse(await readFile(f.path, 'utf8'));
+  const initial = await readBuyerConfig(f.path);
   const { session: _session, ...legacy } = initial;
   legacy.request.maxAtomic = '1';
-  await writeFile(f.path, JSON.stringify(legacy));
+  await writeBuyerConfigRaw(f.path, legacy);
   const maximum = '9007199254740993';
   await prepareDesktopBuyer(options, maximum);
-  const updated = JSON.parse(await readFile(f.path, 'utf8'));
+  const updated = await readBuyerConfig(f.path);
   assert.deepEqual(updated, {
     ...legacy,
     request: { ...legacy.request, maxAtomic: maximum },
@@ -52,20 +58,20 @@ void test('desktop repairs an undersized deposit after confirmation and keeps in
     prepareRole: async () => role(),
   };
   await prepareDesktopBuyer(options);
-  const existing = JSON.parse(await readFile(f.path, 'utf8'));
+  const existing = await readBuyerConfig(f.path);
   existing.session = {
     ...existing.session,
     depositAtomic: '1',
     totalDepositAtomic: '2000000',
   };
-  await writeFile(f.path, JSON.stringify(existing));
+  await writeBuyerConfigRaw(f.path, existing);
   await prepareDesktopBuyer(options, '20000');
-  assert.deepEqual(JSON.parse(await readFile(f.path, 'utf8')).session, {
+  assert.deepEqual((await readBuyerConfig(f.path)).session, {
     ...BUYER_SESSION_DEFAULT_POLICY,
     totalDepositAtomic: '2000000',
   });
   existing.session.lifetimeMs = 'corrupt';
-  const corrupted = JSON.stringify(existing);
+  const corrupted = serializeBuyerConfigDocument(existing);
   await writeFile(f.path, corrupted);
   await assert.rejects(prepareDesktopBuyer(options, '20000'));
   assert.equal(await readFile(f.path, 'utf8'), corrupted);
@@ -79,7 +85,7 @@ void test('Payments turns shared paid Auto on and off with exact prices and pres
     prepareRole: async () => role(),
   };
   await prepareDesktopBuyer(options);
-  const before = JSON.parse(await readFile(f.path, 'utf8'));
+  const before = await readBuyerConfig(f.path);
   const rates = { inputAtomicPerMtok: '52000', outputAtomicPerMtok: '208000' };
   await assert.rejects(
     prepareDesktopBuyer(
@@ -89,14 +95,14 @@ void test('Payments turns shared paid Auto on and off with exact prices and pres
     ),
     /deposit/i,
   );
-  assert.deepEqual(JSON.parse(await readFile(f.path, 'utf8')), before);
+  assert.deepEqual(await readBuyerConfig(f.path), before);
   await prepareDesktopBuyer(options, '10000', rates);
-  const enabled = JSON.parse(await readFile(f.path, 'utf8'));
+  const enabled = await readBuyerConfig(f.path);
   assert.equal(enabled.discovery.paidAuto, true);
   assert.deepEqual(enabled.request.priceCeilings, rates);
   assert.deepEqual(enabled.session, before.session);
   await prepareDesktopBuyer(options, '10000', null);
-  const disabled = JSON.parse(await readFile(f.path, 'utf8'));
+  const disabled = await readBuyerConfig(f.path);
   assert.equal(disabled.discovery.paidAuto, undefined);
   assert.deepEqual(disabled.request, enabled.request);
 });

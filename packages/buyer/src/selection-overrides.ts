@@ -1,11 +1,11 @@
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 
+import type { loadBuyerSelectionConfig } from './buyer-config-file';
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_STARTUP,
   type FreeBuyerStartupReason,
 } from './constants';
-import type { loadBuyerSelectionConfig } from './selection-config';
 
 type SelectionConfig = NonNullable<
   Awaited<ReturnType<typeof loadBuyerSelectionConfig>>

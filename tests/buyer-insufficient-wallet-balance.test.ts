@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import {
+  parseBuyerConfigTomlDocument,
+  serializeBuyerConfig,
+} from '@gyblos/buyer/buyer-config-file';
 import { FREE_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -298,7 +302,7 @@ void test('a renewal covered by the previous channel refundable is not an insuff
   );
 });
 
-void test('automatic channels off survives a selection.json round trip and on stays the default', async (t) => {
+void test('automatic channels off survives a config round trip and on stays the default', async (t) => {
   const run = await discoveryRun();
   t.after(() => run.wire.close());
   try {
@@ -307,13 +311,15 @@ void test('automatic channels off survives a selection.json round trip and on st
       session: { ...run.config.session, automaticChannels: false },
     };
     assert.equal(
-      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(off))).session
-        ?.automaticChannels,
+      parseBuyerSelectionConfig(
+        parseBuyerConfigTomlDocument(serializeBuyerConfig(off)),
+      ).session?.automaticChannels,
       false,
     );
     assert.equal(
-      parseBuyerSelectionConfig(JSON.parse(JSON.stringify(run.config))).session
-        ?.automaticChannels,
+      parseBuyerSelectionConfig(
+        parseBuyerConfigTomlDocument(serializeBuyerConfig(run.config)),
+      ).session?.automaticChannels,
       true,
     );
   } finally {

@@ -6,6 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { address } from '@solana/kit';
 
+import {
+  parseBuyerConfigTomlDocument,
+  serializeBuyerConfig,
+} from '@gyblos/buyer/buyer-config-file';
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import { BUYER_SELECTION, PAID_BUYER } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -182,7 +186,7 @@ export async function httpMultisellerHost(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const config: BuyerSelectionConfig = JSON.parse(
+    const config = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
       await readFile(path, 'utf8'),
     );
     config.sellers = sellers.map((seller) => ({
@@ -213,7 +217,7 @@ export async function httpMultisellerHost(
       config.discovery.paidAuto = true;
     }
     const start = async () => {
-      await writeFile(path, JSON.stringify(config), {
+      await writeFile(path, serializeBuyerConfig(config), {
         mode: FILE_MODES.privateFile,
       });
       buyer = await startBuyer({

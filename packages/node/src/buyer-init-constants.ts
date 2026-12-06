@@ -1,5 +1,16 @@
 // Guided buyer setup owns its new input bounds; selection file bounds are shared with the runtime.
 export const BUYER_SELECTION_FILE = { maxBytes: 65_536 } as const;
+export const BUYER_CONFIG_TOML_CODES = {
+  INVALID: 'INVALID_BUYER_CONFIG_TOML',
+} as const;
+export const BUYER_CONFIG_VERSION = 1;
+export const CHANNEL_WHEN_EXHAUSTED = {
+  CONTINUE: 'continue',
+  NEXT: 'next',
+  STOP: 'stop',
+} as const;
+export type ChannelWhenExhausted =
+  (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED];
 export const BUYER_INIT_CODES = {
   INVALID: 'BUYER_INIT_INVALID',
   EXISTS: 'BUYER_INIT_EXISTS',

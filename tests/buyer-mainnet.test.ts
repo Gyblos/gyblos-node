@@ -41,6 +41,7 @@ import { openBuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
 import { setupRole, type RoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
+import { readBuyerConfig } from './support/buyer-config';
 import { inHome, setupBuyer } from './support/buyer-home';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
 import { startFakeRpc } from './support/identity-rpc-fake';
@@ -107,7 +108,7 @@ void test('initialization keeps a home on the chosen network and refuses a role 
       }
       await run;
       const saved = parseBuyerSelectionConfig(
-        JSON.parse(await readFile(fixture.path, 'utf8')),
+        await readBuyerConfig(fixture.path),
       );
       assert.equal(saved.request.network, MAINNET_CHAIN.caip2);
       assert.equal(saved.request.asset, MAINNET_CHAIN.usdc);

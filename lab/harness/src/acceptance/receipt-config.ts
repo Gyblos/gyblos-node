@@ -2,6 +2,7 @@
 import { readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
+import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   DEVNET,
@@ -99,7 +100,7 @@ export async function writeReceiptBuyerConfig(
   };
   await writeFile(
     rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-    JSON.stringify(config),
+    serializeBuyerConfig(config),
     { mode: FILE_MODES.privateFile },
   );
 }

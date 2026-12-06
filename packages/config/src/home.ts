@@ -40,7 +40,9 @@ export const HOME_FILES = {
 // File names inside one role directory.
 export const ROLE_FILES = {
   roleConfig: 'role.json',
-  buyerSelection: 'selection.json',
+  buyerConfig: 'config.toml',
+  buyerSelectionLegacy: 'selection.json',
+  buyerSelectionMigrated: 'selection.json.migrated',
   buyerApiKeys: 'api-keys.json',
   buyerApiKeysLock: 'api-keys.lock',
   buyerInitLock: 'init.lock',

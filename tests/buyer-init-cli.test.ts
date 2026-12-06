@@ -16,7 +16,7 @@ void test('wizard cancellation before answers or at confirmation performs no ini
     let writes = 0;
     await runBuyerInit({
       preflight: async () => ({
-        path: '/synthetic/buyer/selection.json',
+        path: '/synthetic/buyer/config.toml',
         exists: false,
       }),
       read: async (question) => {
@@ -40,7 +40,7 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
   await runBuyerInit(
     {
       preflight: async () => ({
-        path: '/synthetic/buyer/selection.json',
+        path: '/synthetic/buyer/config.toml',
         exists: false,
       }),
       read: async (question) => {
@@ -118,7 +118,7 @@ void test('wizard can explicitly clear nullable model fields while keeping blank
   await runBuyerInit(
     {
       preflight: async () => ({
-        path: '/synthetic/buyer/selection.json',
+        path: '/synthetic/buyer/config.toml',
         exists: false,
       }),
       read: async (question) => {

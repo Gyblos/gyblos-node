@@ -1,0 +1,302 @@
+import { parse, TomlError } from 'smol-toml';
+
+import {
+  BUYER_CONFIG_TOML_CODES,
+  BUYER_CONFIG_VERSION,
+  CHANNEL_WHEN_EXHAUSTED,
+  type ChannelWhenExhausted,
+} from './buyer-init-constants';
+import { atomicToUsdc, usdcToAtomic } from './node-config-price';
+
+export class BuyerConfigTomlError extends Error {
+  readonly code = BUYER_CONFIG_TOML_CODES.INVALID;
+  constructor() {
+    super(BUYER_CONFIG_TOML_CODES.INVALID);
+    this.name = 'BuyerConfigTomlError';
+  }
+}
+
+const MAX_DEPTH = 8;
+const ROOT_KEYS = [
+  'version',
+  'request',
+  'channels',
+  'sellers',
+  'pinned_node_id',
+  'discovery',
+  'identity',
+  'routing',
+  'models',
+  'quote_window_ms',
+  'failover',
+  'promo_code',
+] as const;
+const REQUEST_KEYS = [
+  'selection',
+  'reasoning',
+  'lowest_reasoning',
+  'network',
+  'asset',
+  'max_tokens',
+  'max_usdc',
+  'price_ceilings',
+  'minimum_badge',
+  'retention',
+] as const;
+const SELECTION_KEYS = ['model_id', 'variant', 'quantization'] as const;
+const PRICE_KEYS = ['input_usdc_per_mtok', 'output_usdc_per_mtok'] as const;
+const CHANNEL_KEYS = [
+  'automatic',
+  'deposit_usdc',
+  'when_exhausted',
+  'continue_budget_usdc',
+  'channel_id',
+  'total_deposit_usdc',
+  'lifetime_ms',
+  'withdraw_delay_seconds',
+] as const;
+const SELLER_KEYS = [
+  'owner',
+  'node_id',
+  'relay_url',
+  'direct_addresses',
+  'manual_trust',
+  'withdrawal',
+] as const;
+const DISCOVERY_KEYS = ['base_url', 'max_pages', 'open', 'paid_auto'] as const;
+const IDENTITY_KEYS = ['rpc_url', 'reuse_ms'] as const;
+const ROUTING_KEYS = [
+  'on_busy',
+  'allow_pinned_fallback',
+  'allow_higher_price_fallback',
+  'queue_wait_ms',
+] as const;
+const MODEL_KEYS = ['id', 'aliases', 'selection', 'max_tokens'] as const;
+
+export type Table = Record<string, unknown>;
+
+function fail(): never {
+  throw new BuyerConfigTomlError();
+}
+export function record(value: unknown): Table {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
+  return value as Table;
+}
+function table(value: unknown, keys: readonly string[]): Table {
+  const row = record(value);
+  for (const key of Reflect.ownKeys(row))
+    if (!keys.includes(key as string)) fail();
+  return row;
+}
+export function text(value: unknown): string {
+  if (typeof value !== 'string' || !value) fail();
+  return value;
+}
+function integer(value: unknown): number {
+  if (typeof value !== 'bigint') fail();
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) fail();
+  return parsed;
+}
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') fail();
+  return value;
+}
+export function array(value: unknown): unknown[] {
+  if (!Array.isArray(value)) fail();
+  return value;
+}
+function usdc(value: unknown): string {
+  if (typeof value !== 'string') fail();
+  try {
+    return usdcToAtomic(value).toString();
+  } catch {
+    return fail();
+  }
+}
+export function usdcOut(value: unknown): string {
+  try {
+    return atomicToUsdc(BigInt(text(value)));
+  } catch {
+    return fail();
+  }
+}
+function optionalText(row: Table, key: string): string | null {
+  return row[key] === undefined ? null : text(row[key]);
+}
+function selectionToInternal(value: unknown): Table {
+  const row = table(value, SELECTION_KEYS);
+  return {
+    modelId: text(row.model_id),
+    variant: optionalText(row, 'variant'),
+    quantization: optionalText(row, 'quantization'),
+  };
+}
+function pricesToInternal(value: unknown): Table {
+  const row = table(value, PRICE_KEYS);
+  return {
+    inputAtomicPerMtok: usdc(row.input_usdc_per_mtok),
+    outputAtomicPerMtok: usdc(row.output_usdc_per_mtok),
+  };
+}
+function requestToInternal(value: unknown): Table {
+  const row = table(value, REQUEST_KEYS);
+  return {
+    selection: selectionToInternal(row.selection),
+    reasoning: text(row.reasoning),
+    lowestReasoning: optionalText(row, 'lowest_reasoning'),
+    network: text(row.network),
+    asset: text(row.asset),
+    maxTokens: integer(row.max_tokens),
+    maxAtomic: usdc(row.max_usdc),
+    priceCeilings: pricesToInternal(row.price_ceilings),
+    minimumBadge: text(row.minimum_badge),
+    retention: array(row.retention).map(text),
+  };
+}
+function whenExhausted(value: unknown): ChannelWhenExhausted {
+  const mode = text(value);
+  for (const option of Object.values(CHANNEL_WHEN_EXHAUSTED))
+    if (mode === option) return option;
+  return fail();
+}
+function channelsToInternal(value: unknown): Table {
+  const row = table(value, CHANNEL_KEYS);
+  const mode =
+    row.when_exhausted === undefined
+      ? CHANNEL_WHEN_EXHAUSTED.NEXT
+      : whenExhausted(row.when_exhausted);
+  const session: Table = {
+    depositAtomic: usdc(row.deposit_usdc),
+    lifetimeMs: integer(row.lifetime_ms),
+  };
+  if (row.automatic !== undefined)
+    session.automaticChannels = flag(row.automatic);
+  if (row.withdraw_delay_seconds !== undefined)
+    session.withdrawDelaySeconds = integer(row.withdraw_delay_seconds);
+  if (row.total_deposit_usdc !== undefined)
+    session.totalDepositAtomic = usdc(row.total_deposit_usdc);
+  if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
+    if (row.continue_budget_usdc === undefined || row.channel_id !== undefined)
+      fail();
+    session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
+  } else if (mode === CHANNEL_WHEN_EXHAUSTED.STOP) {
+    if (row.channel_id === undefined || row.continue_budget_usdc !== undefined)
+      fail();
+    session.fundedChannelId = text(row.channel_id);
+  } else if (
+    row.continue_budget_usdc !== undefined ||
+    row.channel_id !== undefined
+  )
+    fail();
+  return session;
+}
+function sellerToInternal(value: unknown): Table {
+  const row = table(value, SELLER_KEYS);
+  return {
+    owner: text(row.owner),
+    nodeId: text(row.node_id),
+    relayUrl: optionalText(row, 'relay_url'),
+    directAddresses: array(row.direct_addresses).map(text),
+    ...(row.manual_trust !== undefined && {
+      manualTrust: flag(row.manual_trust),
+    }),
+    ...(row.withdrawal !== undefined && { withdrawal: record(row.withdrawal) }),
+  };
+}
+function discoveryToInternal(value: unknown): Table {
+  const row = table(value, DISCOVERY_KEYS);
+  const out: Table = {};
+  if (row.base_url !== undefined) out.baseUrl = text(row.base_url);
+  if (row.max_pages !== undefined) out.maxPages = integer(row.max_pages);
+  if (row.open !== undefined) {
+    if (row.open !== true) fail();
+    out.open = true;
+  }
+  if (row.paid_auto !== undefined) {
+    if (row.paid_auto !== true) fail();
+    out.paidAuto = true;
+  }
+  return out;
+}
+function identityToInternal(value: unknown): Table {
+  const row = table(value, IDENTITY_KEYS);
+  return {
+    rpcUrl: text(row.rpc_url),
+    ...(row.reuse_ms !== undefined && { reuseMs: integer(row.reuse_ms) }),
+  };
+}
+function routingToInternal(value: unknown): Table {
+  const row = table(value, ROUTING_KEYS);
+  return {
+    ...(row.on_busy !== undefined && { onBusy: text(row.on_busy) }),
+    ...(row.allow_pinned_fallback !== undefined && {
+      allowPinnedFallback: flag(row.allow_pinned_fallback),
+    }),
+    ...(row.allow_higher_price_fallback !== undefined && {
+      allowHigherPriceFallback: flag(row.allow_higher_price_fallback),
+    }),
+    ...(row.queue_wait_ms !== undefined && {
+      queueWaitMs: integer(row.queue_wait_ms),
+    }),
+  };
+}
+function modelToInternal(value: unknown): Table {
+  const row = table(value, MODEL_KEYS);
+  return {
+    id: text(row.id),
+    ...(row.aliases !== undefined && { aliases: array(row.aliases).map(text) }),
+    selection: selectionToInternal(row.selection),
+    ...(row.max_tokens !== undefined && { maxTokens: integer(row.max_tokens) }),
+  };
+}
+function toInternal(document: unknown): Table {
+  const root = table(document, ROOT_KEYS);
+  if (
+    root.version === undefined ||
+    integer(root.version) !== BUYER_CONFIG_VERSION
+  )
+    fail();
+  return {
+    request: requestToInternal(root.request),
+    sellers: array(root.sellers).map(sellerToInternal),
+    ...(root.channels !== undefined && {
+      session: channelsToInternal(root.channels),
+    }),
+    ...(root.pinned_node_id !== undefined && {
+      pinnedNodeId: text(root.pinned_node_id),
+    }),
+    ...(root.discovery !== undefined && {
+      discovery: discoveryToInternal(root.discovery),
+    }),
+    ...(root.identity !== undefined && {
+      identity: identityToInternal(root.identity),
+    }),
+    ...(root.routing !== undefined && {
+      routing: routingToInternal(root.routing),
+    }),
+    ...(root.models !== undefined && {
+      models: array(root.models).map(modelToInternal),
+    }),
+    ...(root.quote_window_ms !== undefined && {
+      quoteWindowMs: integer(root.quote_window_ms),
+    }),
+    ...(root.failover !== undefined && { failover: text(root.failover) }),
+    ...(root.promo_code !== undefined && { promoCode: text(root.promo_code) }),
+  };
+}
+
+export function parseBuyerConfigToml(source: string): Table {
+  let document: unknown;
+  try {
+    document = parse(source, {
+      unsafeKeyBehaviour: 'throw',
+      maxDepth: MAX_DEPTH,
+      integersAsBigInt: true,
+    });
+  } catch (error) {
+    if (!(error instanceof TomlError)) throw error;
+    fail();
+  }
+  return toInternal(document);
+}

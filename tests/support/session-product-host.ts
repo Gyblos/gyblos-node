@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
+import {
+  parseBuyerConfigTomlDocument,
+  serializeBuyerConfig,
+} from '@gyblos/buyer/buyer-config-file';
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -168,7 +172,7 @@ export async function sessionProductHost(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const selection: BuyerSelectionConfig = JSON.parse(
+    const selection = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
       await readFile(path, 'utf8'),
     );
     if (conversation?.maxTokens)
@@ -183,7 +187,7 @@ export async function sessionProductHost(
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
     };
-    await writeFile(path, JSON.stringify(selection), {
+    await writeFile(path, serializeBuyerConfig(selection), {
       mode: FILE_MODES.privateFile,
     });
     const start = async () => {
@@ -229,11 +233,11 @@ export async function sessionProductHost(
         buyer = undefined;
         await seller?.stop();
         await startSeller();
-        const current: BuyerSelectionConfig = JSON.parse(
+        const current = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
           await readFile(path, 'utf8'),
         );
         current.sellers[0]!.directAddresses = binding.directAddresses();
-        await writeFile(path, JSON.stringify(current), {
+        await writeFile(path, serializeBuyerConfig(current), {
           mode: FILE_MODES.privateFile,
         });
         return start();

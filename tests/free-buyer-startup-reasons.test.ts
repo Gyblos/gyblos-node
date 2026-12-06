@@ -1,5 +1,4 @@
 // Each buyer:free startup refusal reports its own static reason, so a broken state file is never blamed
-// on selection.json. In-process against a disposable home with a fake endpoint; no network or relay.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -15,6 +14,7 @@ import { generateKeyPairSigner } from '@solana/kit';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
@@ -95,9 +95,8 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
     assert.equal(setup.status, 0, setup.stderr);
     const role = await readFile(join(buyer, 'role.json'), 'utf8');
     const { nodeId } = JSON.parse(role) as { nodeId: string };
-    const selection = join(buyer, 'selection.json');
-    const write = (value: unknown) =>
-      writeFile(selection, JSON.stringify(value));
+    const selection = join(buyer, 'config.toml');
+    const write = (value: unknown) => writeBuyerConfig(selection, value);
 
     await write(SELECTION);
     await writeFile(join(buyer, 'selection-stats.json'), '{"rows":');
@@ -182,7 +181,7 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
   }
 });
 
-void test('free startup uses one validated selection snapshot if the file changes during startup', async (context) => {
+void test('free startup reads the buyer config exactly once', async (context) => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-free-snapshot-'));
   const previousHome = process.env.GYBLOS_HOME;
   const previousLab = process.env.GYBLOS_LAB_HOME;
@@ -228,26 +227,22 @@ void test('free startup uses one validated selection snapshot if the file change
         'nodeId' in role &&
         typeof role.nodeId === 'string',
     );
-    const selection = join(buyer, 'selection.json');
-    await writeFile(selection, JSON.stringify(SELECTION), { mode: 0o600 });
-    const original = fs.readFile;
-    let reads = 0;
+    const selection = join(buyer, 'config.toml');
+    await writeBuyerConfig(selection, SELECTION);
+    const original = fs.open;
+    let opens = 0;
     context.mock.method(
       fs,
-      'readFile',
-      async (...args: Parameters<typeof readFile>) => {
-        const result = await original(...args);
-        if (String(args[0]) === selection) {
-          reads++;
-          if (reads === 1) await writeFile(selection, '{');
-        }
-        return result;
+      'open',
+      async (...args: Parameters<typeof fs.open>) => {
+        if (String(args[0]) === selection) opens++;
+        return original(...args);
       },
     );
     syncBuiltinESMExports();
     const { startFreeBuyer } = await import('@gyblos/buyer/free-startup');
     host = await startFreeBuyer({ bind: fakeBind(role.nodeId), port: 0 });
-    assert.equal(reads, 1);
+    assert.equal(opens, 1);
   } finally {
     context.mock.restoreAll();
     syncBuiltinESMExports();

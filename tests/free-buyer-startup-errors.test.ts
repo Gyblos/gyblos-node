@@ -1,5 +1,4 @@
 // `pnpm buyer:free` startup failures name the missing piece and the next step instead of one generic
-// code (in the first real run a missing selection.json only printed FREE_BUYER_CONFIGURATION_REQUIRED).
 // Spawns the real entry against a disposable home; no network, relay or wallet funding.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -8,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
@@ -77,22 +77,19 @@ void test('buyer:free explains each startup failure without printing the home pa
     assert.equal(setup.status, 0, setup.stderr);
     const noSelection = start(home);
     assert.match(noSelection.stderr, /SELECTION_CONFIG_MISSING/);
-    assert.match(noSelection.stderr, /selection\.json/);
+    assert.match(noSelection.stderr, /config\.toml/);
 
-    const path = join(home, 'buyer', 'selection.json');
-    await writeFile(path, '{"request":');
+    const path = join(home, 'buyer', 'config.toml');
+    await writeFile(path, 'version = [broken', { mode: 0o600 });
     assert.match(start(home).stderr, /SELECTION_CONFIG_INVALID/);
 
-    await writeFile(
-      path,
-      JSON.stringify({
-        ...SELECTION,
-        request: { ...SELECTION.request, maxTokens: 32769 },
-      }),
-    );
+    await writeBuyerConfig(path, {
+      ...SELECTION,
+      request: { ...SELECTION.request, maxTokens: 32769 },
+    });
     assert.match(start(home).stderr, /SELECTION_MAX_TOKENS_TOO_HIGH/);
 
-    await writeFile(path, JSON.stringify(SELECTION));
+    await writeBuyerConfig(path, SELECTION);
     // The relay token is optional; one that is set must still be well formed.
     const badToken = start(home, { GYBLOS_RELAY_TOKEN: 'short' });
     assert.match(badToken.stderr, /INVALID_RELAY_TOKEN_LENGTH/);

@@ -49,10 +49,6 @@ export function role(): RoleConfig {
 export async function home() {
   const directory = await mkdtemp(join(tmpdir(), 'buyer-init-'));
   const environment = { GYBLOS_HOME: join(directory, 'home') };
-  const path = rolePathIn(
-    environment,
-    P2P_ROLES.BUYER,
-    ROLE_FILES.buyerSelection,
-  );
+  const path = rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig);
   return { directory, environment, path };
 }

@@ -90,7 +90,7 @@ function PromoCodeSection() {
           <span>
             Promo code
             <small className="ui-help-text">
-              A seller-issued code makes quotes free or discounted. Stored in selection.json and sent with every quote to the seller that issued it.
+              A seller-issued code makes quotes free or discounted. Stored in the buyer config.toml and sent with every quote to the seller that issued it.
             </small>
           </span>
           {tag ? <Tag tone={tag.tone}>{tag.text}</Tag> : undefined}

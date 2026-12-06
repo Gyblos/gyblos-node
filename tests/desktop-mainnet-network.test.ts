@@ -43,6 +43,7 @@ import {
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { readBuyerConfig } from './support/buyer-config';
 import { home, role } from './support/buyer-init';
 import { devnetClient, devnetEnvironment } from './support/desktop-network';
 import { budget, policy, token } from './support/desktop-paid-chat';
@@ -201,9 +202,7 @@ void test('the buyer utility learns its network from the desktop and mints that 
     network: SOLANA_NETWORKS.MAINNET,
     prepareRole: async () => ({ ...role(), mint: MAINNET_USDC }),
   });
-  const written = parseBuyerSelectionConfig(
-    JSON.parse(await readFile(f.path, 'utf8')),
-  );
+  const written = parseBuyerSelectionConfig(await readBuyerConfig(f.path));
   assert.equal(
     written.discovery?.baseUrl,
     DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],

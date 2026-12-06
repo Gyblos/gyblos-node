@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 
-import { loadBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { chainForCaip2 } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
@@ -126,7 +126,7 @@ export async function main(
   );
   if (!config) {
     err(
-      'selection.json is missing or unreadable; run `gyblos buyer init` first.\n',
+      'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.\n',
     );
     return 1;
   }

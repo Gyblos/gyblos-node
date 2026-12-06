@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import {
+  parseBuyerConfigTomlDocument,
+  serializeBuyerConfig,
+} from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
@@ -106,11 +110,11 @@ void test(
       P2P_ROLES.BUYER,
       BUYER_SELECTION.configFile,
     );
-    const config: BuyerSelectionConfig = JSON.parse(
+    const config = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
       await readFile(path, 'utf8'),
     );
     config.pinnedNodeId = stored.terms.sellerNodeId;
-    await writeFile(path, JSON.stringify(config));
+    await writeFile(path, serializeBuyerConfig(config));
     const original = host.finance.observeChannel;
     host.finance.observeChannel = async (...args) =>
       args[2] === stored.snapshot.channelId
@@ -216,11 +220,11 @@ for (const pinned of [false, true])
         P2P_ROLES.BUYER,
         BUYER_SELECTION.configFile,
       );
-      const config: BuyerSelectionConfig = JSON.parse(
+      const config = parseBuyerConfigTomlDocument<BuyerSelectionConfig>(
         await readFile(path, 'utf8'),
       );
       if (pinned) config.pinnedNodeId = config.sellers[0]!.nodeId;
-      await writeFile(path, JSON.stringify(config));
+      await writeFile(path, serializeBuyerConfig(config));
       await host.restartBuyer();
       const first = await ask(64);
       assert.equal(first.status, 200, await first.clone().text());

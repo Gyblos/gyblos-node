@@ -22,6 +22,7 @@ import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 import { signPromoCode } from '@gyblos/protocol/promo-code';
 import type { Signer } from '@gyblos/protocol/signing';
 
+import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
 
 const NOW = 1_800_000_000_000;
@@ -73,7 +74,7 @@ void test('setPromoCode persists and removes the code in the buyer home', async 
   });
   const { key, signer } = await signerFor();
   const code = await makeCode(signer, key.address);
-  const read = async () => JSON.parse(await readFile(fixture.path, 'utf8'));
+  const read = () => readBuyerConfig(fixture.path);
   await setPromoCode(fixture.environment, code);
   assert.equal((await read()).promoCode, code);
   await assert.rejects(setPromoCode(fixture.environment, 'garbage'));
@@ -97,7 +98,7 @@ void test('gyblos buyer code saves and removes the code through the CLI', async 
       ['--import', 'tsx', 'apps/node/src/bin.ts', 'buyer', 'code', ...args],
       { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
     );
-  const read = async () => JSON.parse(await readFile(fixture.path, 'utf8'));
+  const read = () => readBuyerConfig(fixture.path);
   const saved = run(code);
   assert.equal(saved.status, 0, saved.stderr);
   assert.equal((await read()).promoCode, code);

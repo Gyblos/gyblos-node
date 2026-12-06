@@ -1,7 +1,7 @@
 # Guided buyer setup
 
 `pnpm buyer:init` prepares a local buyer from a checkout: it creates the buyer
-identity and writes its `selection.json`. It makes no discovery or RPC request,
+identity and writes its `config.toml`. It makes no discovery or RPC request,
 starts no engine, downloads nothing and sends no payment transaction.
 
 Prerequisites: a checkout with dependencies installed
@@ -141,8 +141,8 @@ relay). Choosing another relay in the form does not add it to that list, so set
 `GYBLOS_RELAYS` before setup and use the same value for chat. The Gyblos relays
 admit every client, so chat needs no relay token. `GYBLOS_RELAY_TOKEN` is only
 for a relay that requires one: set it privately in the buyer's environment, and
-never put it in `selection.json`, a shared command or a recording. Setup does
-not ask for, print or save it. See [Relays](running-a-node.md#relays).
+never put it in `config.toml`, a shared command or a recording. Setup does not
+ask for, print or save it. See [Relays](running-a-node.md#relays).
 
 The 8004 RPC you enter does not change the payment RPC. Paid execution uses the
 `rpcUrl` in the buyer's `role.json`, which role setup takes from
@@ -151,18 +151,20 @@ public RPC of its network (see [Network](#network)).
 
 ## Local files
 
-Setup saves `selection.json` in the buyer home: `.local/gyblos/buyer/` from a
+Setup saves `config.toml` in the buyer home: `.local/gyblos/buyer/` from a
 checkout, or `$GYBLOS_HOME/buyer/` when `GYBLOS_HOME` is set. It creates or
 reuses the buyer identity with the USDC mint of its network; existing
 identities, journals and other state are kept. The
-[`selection.json` reference](running-a-node.md#optional-buyer-selection-and-discovery)
-lists every field.
+[`config.toml` reference](running-a-node.md#optional-buyer-config-toml-and-discovery)
+lists every key. If an older `selection.json` is present instead, the buyer
+converts it once at startup and renames it to `selection.json.migrated`.
 
 The buyer directory is private (0700) and the settings file is private (0600).
-Setup never overwrites settings: it refuses an existing `selection.json`,
-including a symlink, before the first question and again when it saves. There is
-no force option. To reconfigure, edit the existing file and keep its private
-mode.
+Setup never overwrites settings: it refuses an existing `config.toml` (or a
+legacy `selection.json`), including a symlink, before the first question and
+again when it saves. There is no force option. To reconfigure, edit the existing
+file and keep its private mode. Rewrites by `gyblos buyer` subcommands or the
+desktop app replace the whole file, so hand-added comments are not preserved.
 
 Cancelling before confirmation changes nothing. If setup is interrupted after
 confirmation, new identity files may remain; a rerun reuses them. Inspect the
@@ -174,8 +176,8 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_INVALID`: an invalid form value, an unsupported bound or an unsafe
   URL. The message names the field, never its value, and the terminal repeats
   the question.
-- `BUYER_INIT_EXISTS`: settings already exist and are preserved. Edit
-  `selection.json` to reconfigure.
+- `BUYER_INIT_EXISTS`: settings already exist and are preserved. Edit the buyer
+  `config.toml` to reconfigure.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.

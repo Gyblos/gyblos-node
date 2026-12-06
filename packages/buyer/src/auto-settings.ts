@@ -10,13 +10,12 @@ import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
-import {
-  acquireProcessLock,
-  readPrivateFile,
-  writePrivateFile,
-} from '@gyblos/runtime/private-file';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
-import { BUYER_SELECTION } from './constants';
+import {
+  readBuyerConfigDocument,
+  writeBuyerConfigDocument,
+} from './buyer-config-file';
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class AutoSettingsError extends Error {}
@@ -149,18 +148,14 @@ function updateStoppedBuyer(
       rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
     );
     try {
-      const { path, exists } = await checkBuyerInit(environment);
+      const { exists } = await checkBuyerInit(environment);
       if (!exists)
         throw new AutoSettingsError('Run `gyblos buyer init` first.');
-      const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
-      if (!data) throw new AutoSettingsError('Missing buyer settings.');
-      const next = await update(JSON.parse(data));
+      const document = await readBuyerConfigDocument(environment);
+      if (!document) throw new AutoSettingsError('Missing buyer settings.');
+      const next = await update(document.value);
       await lock.verify();
-      await writePrivateFile(
-        path,
-        JSON.stringify(next, null, 2) + '\n',
-        BUYER_SELECTION.maxConfigBytes,
-      );
+      await writeBuyerConfigDocument(document.path, next);
     } finally {
       await lock.release();
     }

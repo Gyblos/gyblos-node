@@ -29,7 +29,7 @@ function wizard(answer?: (question: string) => string | undefined) {
   let saved: BuyerInitAnswers | undefined;
   const terminal = {
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async (question: string) => {

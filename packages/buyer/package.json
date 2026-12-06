@@ -30,6 +30,7 @@
     "./selection-snapshots": "./src/selection-snapshots.ts",
     "./selection-cache": "./src/selection-cache.ts",
     "./selection-config": "./src/selection-config.ts",
+    "./buyer-config-file": "./src/buyer-config-file.ts",
     "./model-routes": "./src/model-routes.ts",
     "./selection-stats": "./src/selection-stats.ts",
     "./offer-race": "./src/offer-race.ts",
@@ -68,6 +69,7 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
     "@number0/iroh": "1.2.0",
-    "@gyblos/discovery-http": "workspace:*"
+    "@gyblos/discovery-http": "workspace:*",
+    "smol-toml": "1.9.1"
   }
 }

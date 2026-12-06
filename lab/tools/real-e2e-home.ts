@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import {
   DEVNET,
@@ -31,7 +32,6 @@ const SETUP_TIMEOUT_MS = 120_000;
 const TOKEN_WAIT_MS = 60_000;
 const TOKEN_POLL_MS = 500;
 const MAX_OUTPUT_TOKENS = 4096;
-const JSON_INDENT = 2;
 
 function selectionDocument() {
   return {
@@ -106,8 +106,8 @@ export async function provisionTestHome(home: string) {
     FILE_MODES.privateFile,
   );
   await writeOnce(
-    join(buyerDirectory, ROLE_FILES.buyerSelection),
-    JSON.stringify(selectionDocument(), null, JSON_INDENT),
+    join(buyerDirectory, ROLE_FILES.buyerConfig),
+    serializeBuyerConfig(selectionDocument()),
   );
   const bin = ['--import', 'tsx', 'apps/node/src/bin.ts'];
   await runStep(

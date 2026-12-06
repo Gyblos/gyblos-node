@@ -2,6 +2,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { serializeBuyerConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { DEVNET, DEVNET_USDC, FILE_MODES, rolePathIn } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -56,7 +57,7 @@ export async function paidBuyerConfiguration(
 ) {
   await writeFile(
     rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-    JSON.stringify({
+    serializeBuyerConfig({
       session: BUYER_SESSION_DEFAULT_POLICY,
       request: {
         selection: {
