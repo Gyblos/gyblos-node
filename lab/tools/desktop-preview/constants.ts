@@ -15,6 +15,15 @@ export const PREVIEW_NETWORK = {
 
 export const PREVIEW_REMOTE = REMOTE_ACCESS_STATE;
 export const PREVIEW_REMOTE_ACTION = REMOTE_ACCESS_ACTION;
+export const PREVIEW_REMOTE_SETUP = {
+  CONFIGURED: 'configured',
+  UNSET: 'unset',
+} as const;
+export const PREVIEW_BROWSER = {
+  DOM_TIMEOUT_MS: 60000,
+  DOM_MAX_BYTES: 2_000_000,
+  DOM_ERROR_MAX_CHARS: 1000,
+} as const;
 
 export const PREVIEW_QUERY = {
   NETWORK: 'network',
@@ -23,6 +32,7 @@ export const PREVIEW_QUERY = {
   TESTNET_HIDDEN: 'hidden',
   MODE: 'mode',
   SECTION: 'section',
+  SETUP: 'setup',
 } as const;
 export const PREVIEW_USDC_ACTION = {
   UPDATE_LIMIT: 'update-limit',

@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 
 import { PAYPAL_ACTION } from '@gyblos/desktop/paypal-model';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
@@ -16,34 +14,14 @@ import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buildPreview } from './build';
-import { PREVIEW_FAILURE } from './constants';
-
-async function render(
-  root: string,
-  url: URL,
-  width: number,
-  reduceMotion = false,
-) {
-  const { stdout } = await promisify(execFile)(
-    process.env.CHROME_BIN || 'google-chrome',
-    [
-      '--headless',
-      ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
-      '--disable-background-networking',
-      '--no-first-run',
-      '--allow-file-access-from-files',
-      '--disable-extensions',
-      '--hide-scrollbars',
-      '--dump-dom',
-      '--virtual-time-budget=12000',
-      '--window-size=' + width + ',900',
-      '--user-data-dir=' + join(root, 'browser'),
-      url.href,
-    ],
-    { timeout: 60000, maxBuffer: 2_000_000 },
-  );
-  return stdout;
-}
+import { render } from './chrome-dom';
+import {
+  PREVIEW_FAILURE,
+  PREVIEW_REMOTE,
+  PREVIEW_REMOTE_ACTION,
+  PREVIEW_REMOTE_SETUP,
+} from './constants';
+import { previewRemoteAccess } from './remote-access';
 
 async function minimumLayout(
   head = '',
@@ -86,6 +64,73 @@ async function minimumLayout(
     await rm(root, { recursive: true, force: true });
   }
 }
+
+void test('an unconfigured remote access fixture requires a valid setup pair before starting', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const bridge = previewRemoteAccess(null, PREVIEW_REMOTE_SETUP.UNSET);
+  const missing = await bridge.run({ action: PREVIEW_REMOTE_ACTION.ENABLE });
+  assert.equal(missing.state, PREVIEW_REMOTE.ERROR);
+  assert.equal(missing.configured, false);
+  await assert.rejects(
+    bridge.run({
+      action: PREVIEW_REMOTE_ACTION.RETRY,
+      publicUrl: 'http://portal.example.com',
+      token: 'abc+/_=',
+    }),
+    /Invalid remote access request/,
+  );
+  await assert.rejects(
+    bridge.run({
+      action: PREVIEW_REMOTE_ACTION.RETRY,
+      publicUrl: 'https://portal.example.com',
+      token: 'not a token',
+    }),
+    /Invalid remote access request/,
+  );
+  assert.equal(
+    (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).state,
+    PREVIEW_REMOTE.ERROR,
+  );
+  const starting = await bridge.run({
+    action: PREVIEW_REMOTE_ACTION.RETRY,
+    publicUrl: 'https://portal.example.com',
+    token: 'abc+/_=',
+  });
+  assert.equal(starting.state, PREVIEW_REMOTE.STARTING);
+  assert.equal(starting.configured, true);
+  context.mock.timers.tick(3000);
+  assert.equal(
+    (await bridge.run({ action: PREVIEW_REMOTE_ACTION.STATUS })).state,
+    PREVIEW_REMOTE.ONLINE,
+  );
+  await bridge.run({ action: PREVIEW_REMOTE_ACTION.DISABLE });
+  const restarted = await bridge.run({ action: PREVIEW_REMOTE_ACTION.ENABLE });
+  assert.equal(restarted.state, PREVIEW_REMOTE.STARTING);
+});
+
+void test('the portal setup proposal keeps the Cloudflare steps and canonical disclosures visible', async () => {
+  const portal = await readFile(
+    'lab/tools/desktop-preview/views/Portal.tsx.preview',
+    'utf8',
+  );
+  assert.match(portal, /Use a domain on Cloudflare/);
+  assert.match(portal, /Create a named tunnel/);
+  assert.match(portal, /http:\/\/127\.0\.0\.1:4034/);
+  assert.match(portal, /Copy the connector token once/);
+  assert.match(portal, /bare HTTPS origin/);
+  assert.match(portal, /reachable from the internet while sharing is on/);
+  assert.match(
+    portal,
+    /Cloudflare can technically see this traffic, including API keys/,
+  );
+  assert.match(portal, /docs\.gyblos\.com\/en\/buyers\/portal/);
+  assert.match(portal, /Update setup/);
+  assert.match(portal, /Leave a field empty to keep its saved value/);
+  assert.doesNotMatch(
+    portal,
+    /zero-setup|automatically creates your tunnel|no setup|<strong>Cost<\/strong>|The dashboard shows request counts|Nothing is shared by opening|Anyone with this URL and an API key/i,
+  );
+});
 
 void test('the desktop renderer fits its model picker and Limits controls at native minimum width', async () => {
   assert.equal((await minimumLayout()).passed, String(DESKTOP.MIN_WIDTH));

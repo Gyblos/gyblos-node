@@ -116,8 +116,11 @@ The shell has exactly two modes. Solo holds chat, models, connections, usage
 and payments; Portal is a three-destination sharing surface plus the global
 Settings, and the conversation panel is hidden. Portal's rail destinations are
 Sharing, Keys and Usage. Sharing owns the endpoint alone: exposure state,
-start and stop, the public URL, and a one-line key summary that links into
-Keys. Keys is the single actionable inventory — one table ordered by holder
+first-use Cloudflare setup and later pair rotation, start and stop, the public
+URL, and a one-line key summary that links into Keys. First-use setup pairs a
+four-step Cloudflare guide with the shared form field pattern; after the pair
+exists, the compact tunnel row owns replacement while sharing is off or in
+error, and the existing sharebar returns to one primary start/stop action. Keys is the single actionable inventory — one table ordered by holder
 kind (person, team, agents or backend, each with its own glyph), every row
 carrying the masked key with copy, state, first-class spending limit with
 usage demoted, last use, and the actions at point of need: adjust the limit,

@@ -49,6 +49,7 @@ import {
   PREVIEW_FAILURE,
   PREVIEW_MODE,
   PREVIEW_QUERY,
+  PREVIEW_REMOTE_SETUP,
   PREVIEW_USDC_ACTION,
 } from './constants';
 import { exampleKeys } from './example-keys';
@@ -430,7 +431,12 @@ export function createPreviewHost(
     desktopX402,
     previewAccountBudget: { current: accountBudget, baseline: accountBudget() },
     desktopUsdcApiKeys,
-    desktopRemoteAccess: previewRemoteAccess(query.get('remote')),
+    desktopRemoteAccess: previewRemoteAccess(
+      query.get('remote'),
+      query.get(PREVIEW_QUERY.SETUP) === PREVIEW_REMOTE_SETUP.UNSET
+        ? PREVIEW_REMOTE_SETUP.UNSET
+        : PREVIEW_REMOTE_SETUP.CONFIGURED,
+    ),
     ...createPaypalPreview(ready, answer, now, agentExamples.paypal),
   };
 }
