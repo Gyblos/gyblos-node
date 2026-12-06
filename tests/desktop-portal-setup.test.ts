@@ -115,16 +115,26 @@ void test('the setup layout keeps the approved wide and narrow geometry', async 
   );
 });
 
-void test('an unconfigured startup error returns to setup instead of a dead retry', async () => {
+void test('an unconfigured startup error explains the failure and returns to setup without a dead retry', async () => {
   const source = (await sharingSource()).replace(/\s+/g, ' ');
   assert.match(
     source,
-    /state === REMOTE_ACCESS_STATE\.ERROR && configured &&\s*\(?\s*<SharingError/,
+    /state === REMOTE_ACCESS_STATE\.ERROR &&\s*\(?\s*<SharingError/,
   );
   const errorStart = source.indexOf('function SharingError');
   const errorEnd = source.indexOf('function SharingMissing', errorStart);
   const error = source.slice(errorStart, errorEnd);
   assert.match(error, /saved pair/);
+  assert.ok(
+    error.includes('The setup was not saved') ||
+      error.includes('setup was not saved'),
+    'unconfigured failure explains that setup was not saved',
+  );
+  assert.match(error, /configured[\s\S]*?Try again/);
+  assert.doesNotMatch(
+    error,
+    /!configured[\s\S]{0,240}REMOTE_ACCESS_ACTION\.RETRY/,
+  );
 });
 
 void test('the feature gates are behavioral rather than source text alone', async () => {

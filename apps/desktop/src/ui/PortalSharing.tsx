@@ -39,21 +39,39 @@ function SharingOnline({ remote }: { remote: RemoteController }) {
     </>
   );
 }
-function SharingError({ remote }: { remote: RemoteController }) {
+function SharingError({
+  remote,
+  configured,
+}: {
+  remote: RemoteController;
+  configured: boolean;
+}) {
   return (
     <>
       <Notice tone={TONE.DANGER}>
-        The public address stopped responding. Your API keys still work on this
-        computer. Try again with the saved pair.
+        {configured ? (
+          <>
+            The public address stopped responding. Your API keys still work on
+            this computer. Try again with the saved pair.
+          </>
+        ) : (
+          <>
+            The setup was not saved, so sharing did not start. Your API keys
+            still work on this computer. Check the tunnel values and submit them
+            again.
+          </>
+        )}
       </Notice>
-      <FormActions align="start">
-        <Button
-          disabled={remote.busy}
-          onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
-        >
-          Try again
-        </Button>
-      </FormActions>
+      {configured && (
+        <FormActions align="start">
+          <Button
+            disabled={remote.busy}
+            onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
+          >
+            Try again
+          </Button>
+        </FormActions>
+      )}
     </>
   );
 }
@@ -158,14 +176,12 @@ function SharingHero({
         <SharingBar remote={remote} onEnable={onEnable} onDisable={onDisable} />
       )}
       {state === REMOTE_ACCESS_STATE.OFF && <SharingOnboarding />}
-      {needsSetup && (
-        <>
-          <Notice tone={TONE.INFO}>
-            A named Cloudflare tunnel is required before sharing can start.
-          </Notice>
-          <PortalSetupPanel remote={remote} />
-        </>
+      {needsSetup && state !== REMOTE_ACCESS_STATE.ERROR && (
+        <Notice tone={TONE.INFO}>
+          A named Cloudflare tunnel is required before sharing can start.
+        </Notice>
       )}
+      {needsSetup && <PortalSetupPanel remote={remote} />}
       {configured &&
         state !== REMOTE_ACCESS_STATE.BINARY_MISSING &&
         !editingSetup && (
@@ -189,8 +205,8 @@ function SharingHero({
           <InlineSpinner /> Opening a public address…
         </p>
       )}
-      {state === REMOTE_ACCESS_STATE.ERROR && configured && (
-        <SharingError remote={remote} />
+      {state === REMOTE_ACCESS_STATE.ERROR && (
+        <SharingError remote={remote} configured={configured} />
       )}
       {state === REMOTE_ACCESS_STATE.ONLINE && (
         <SharingOnline remote={remote} />
