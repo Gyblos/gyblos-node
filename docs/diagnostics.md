@@ -141,16 +141,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
 
-- **Desktop wallet creation.** Component `desktop-wallet`, operation `create`. A
-  first-time creation that fails before its record is published records one
-  `WALLET_CREATE_FAILED` in the phase it reached: `store` (root and directory
-  checks), `protect` (encryption or its verification), `publish` (claiming
-  `wallet-v1` and writing the record) or `verify` (reading the record back).
-  When the attempt's own directory cannot be discarded, because a record or
-  another file appeared, a second `WALLET_CREATE_CLEANUP_FAILED` with phase
-  `cleanup` follows and the directory is kept. Records hold no key, path,
-  address or error text, and a diagnostics failure never changes the reported
-  wallet status.
+- **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
+  An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
+  the phase it reached: `protect` (encryption or its verification), `publish`
+  (claiming `wallet-v1` and writing the record) or `verify` (reading the
+  published record back, so this phase follows the write). An attempt that only
+  reads an existing wallet records nothing, including one whose record cannot be
+  decrypted. When the attempt's own directory cannot be discarded — it holds a
+  record or another file, the path no longer names the directory the attempt
+  created, or the removal itself fails — a second `WALLET_CREATE_CLEANUP_FAILED`
+  with phase `cleanup` follows and the directory is kept. Records hold no key,
+  path, address or error text, and a diagnostics failure never changes the
+  reported wallet status.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
