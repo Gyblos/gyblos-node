@@ -242,6 +242,11 @@ void test(
       const forwardSlash = await t.run({}, '-Network', 'mainnet');
       assert.equal(forwardSlash.code, 0, forwardSlash.output);
 
+      const relativeHome = join(t.root, 'relative-home');
+      await writeFile(
+        join(taskDir, 'seller-service.cmd'),
+        `@echo off\r\n"C:\\Gyblos\\app\\current\\bin\\gyblos.cmd" service-run --home "${relativeHome}" --config "${join(relativeHome, 'config.toml')}"\r\n`,
+      );
       const relative = await t.run(
         { GYBLOS_HOME: 'relative-home' },
         '-Network',
