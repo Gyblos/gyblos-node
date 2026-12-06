@@ -200,18 +200,15 @@ void test(
         USERPROFILE: account,
         LOCALAPPDATA: local,
       };
+      const sys32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'Modules');
       const variants: [string, NodeJS.ProcessEnv | undefined][] = [
-        ['inherited', undefined],
         ['installer env', base],
-        ['+ cache path', { ...base, PSModuleAnalysisCachePath: join(root, 'cache-a') }],
-        ['+ PSModulePath', { ...base, PSModulePath: process.env.PSModulePath }],
-        ['+ APPDATA ProgramData windir', { ...base, APPDATA: process.env.APPDATA, ProgramData: process.env.ProgramData, windir: process.env.windir }],
-        ['+ real LOCALAPPDATA USERPROFILE', { ...base, LOCALAPPDATA: process.env.LOCALAPPDATA, USERPROFILE: process.env.USERPROFILE }],
-        ['+ USERNAME COMPUTERNAME USERDOMAIN', { ...base, USERNAME: process.env.USERNAME, COMPUTERNAME: process.env.COMPUTERNAME, USERDOMAIN: process.env.USERDOMAIN }],
-        ['+ ProgramFiles', { ...base, ProgramFiles: process.env.ProgramFiles, 'ProgramFiles(x86)': process.env['ProgramFiles(x86)'], ProgramW6432: process.env.ProgramW6432, CommonProgramFiles: process.env.CommonProgramFiles }],
+        ['+ PSModulePath system32', { ...base, PSModulePath: sys32 }],
+        ['+ PSModulePath system32 + ProgramFiles', { ...base, PSModulePath: `${sys32};${process.env.ProgramFiles}\\WindowsPowerShell\\Modules` }],
+        ['+ inherited PSModulePath', { ...base, PSModulePath: process.env.PSModulePath }],
       ];
       for (const [label, env] of variants) {
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < 3; i += 1) {
           const started = Date.now();
           const outcome = await run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '$a = Get-Date; Get-Date | Out-Null; $b = Get-Date; $null = Get-FileHash -LiteralPath (Join-Path $env:SystemRoot win.ini) -ErrorAction SilentlyContinue; $c = Get-Date; "first-cmd={0:N2}s filehash={1:N2}s psmp={2}" -f ($b - (Get-Process -Id $PID).StartTime).TotalSeconds, ($c - $b).TotalSeconds, $env:PSModulePath'], { cwd: root, env }).then((r) => r.stdout.trim(), (e: { stderr: string }) => `failed: ${e.stderr.split('\n')[0]}`);
           console.log(`[v] ${label} #${i + 1}: ${Date.now() - started} ms ${outcome}`);
