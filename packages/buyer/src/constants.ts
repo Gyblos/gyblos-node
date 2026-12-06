@@ -20,6 +20,8 @@ export const BUYER_COMMANDS = {
   EXISTING_CHANNEL: 'existing-channel',
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
+  SELLERS: 'sellers',
+  CODE: 'code',
 } as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',
@@ -284,6 +286,7 @@ export const FREE_BUYER_STARTUP = {
   // The explicit paid entry serves only `request.selection`; a `models` list needs the automatic buyer.
   PAID_MODELS: 'BUYER_PAID_MODELS_UNSUPPORTED',
   PAID_KEY: 'BUYER_WALLET_KEY_INVALID',
+  SELLER_UNKNOWN: 'BUYER_SELLER_UNKNOWN',
   TOKENIZER: BUYER_API.TOKENIZER_UNAVAILABLE,
   // Unreadable, or held by another buyer process.
   JOURNAL: 'BUYER_PAYMENT_JOURNAL_UNAVAILABLE',

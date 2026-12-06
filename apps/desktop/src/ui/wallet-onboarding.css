@@ -1,0 +1,115 @@
+html .app.desktop-frame.wallet-onboarding {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: auto;
+  padding-bottom: var(--shell-header-height);
+  background: var(--pk-rail);
+  color: var(--ink);
+}
+.wallet-onboarding .wallet-onboarding-drag {
+  flex: none;
+  height: var(--shell-header-height);
+  -webkit-app-region: drag;
+}
+.wallet-onboarding .wallet-onboarding-sheet {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: var(--pk-comfort-padding);
+  width: min(520px, calc(100% - 32px));
+  margin: auto;
+  padding: 28px var(--pk-comfort-padding);
+  border: 1px solid var(--line);
+  border-radius: var(--pk-radius-sheet);
+  background: var(--bg);
+}
+.wallet-onboarding .wallet-onboarding-sheet > header {
+  display: grid;
+  gap: 6px;
+}
+.wallet-onboarding .wallet-onboarding-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.wallet-onboarding .wallet-onboarding-brand .pk-tag {
+  margin-left: auto;
+}
+.wallet-onboarding h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.wallet-onboarding h1:focus {
+  outline: none;
+}
+.wallet-onboarding .wallet-onboarding-sheet > header small,
+.wallet-onboarding .wallet-onboarding-sheet > footer {
+  color: var(--muted);
+  font-size: 13px;
+}
+.wallet-onboarding .wallet-onboarding-sheet > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.wallet-onboarding .wallet-onboarding-points {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.wallet-onboarding .wallet-onboarding-points p {
+  margin: 0;
+}
+.desktop-frame .wallet-onboarding-modal-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.desktop-frame
+  .ui-button.wallet-onboarding-destructive.wallet-onboarding-destructive {
+  border-color: transparent;
+  background: var(--pk-danger);
+  color: var(--bg);
+}
+.desktop-frame .ui-button.wallet-onboarding-destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pk-danger), var(--ink) 12%);
+}
+.desktop-frame .wallet-onboarding-form {
+  display: grid;
+  gap: 12px;
+}
+.desktop-frame .wallet-onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wallet-onboarding .preview-steps li[aria-current='step'] > span {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+html .app.desktop-frame .wallet-onboarding-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+html .app.desktop-frame .wallet-onboarding-reminder .pk-notice {
+  flex: 1 1 320px;
+  margin: 0;
+}

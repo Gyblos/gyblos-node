@@ -194,7 +194,7 @@ function poolTerms<Remote extends BatchDestination>(
       const cause = new PaymentSessionError(SESSION_CODES.CLOSED);
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
-    await checkPoolBudget(state.options.policy, pool, existing, terms);
+    await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
     return { terms, fresh };
   });
 }

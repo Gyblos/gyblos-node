@@ -202,6 +202,57 @@ void test('a mainnet chain index reads mainnet endpoints only and an unknown net
   assert.deepEqual(hosts, []);
 });
 
+void test('scheduled chain index runs sharing a verified set ask each keyed endpoint its genesis hash once', async () => {
+  const genesisAsks: string[] = [];
+  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname === new URL(MAINNET.rpcUrl).hostname)
+      return new Response('forbidden', { status: 403 });
+    const body = JSON.parse(String(init?.body)) as {
+      id: number;
+      method: string;
+    };
+    if (body.method === 'getGenesisHash') genesisAsks.push(url.hostname);
+    return Response.json({
+      jsonrpc: '2.0',
+      id: body.id,
+      result: body.method === 'getGenesisHash' ? MAINNET.genesis : [],
+    });
+  }) as typeof fetch;
+  const bindings = {
+    [COLLECTOR_DB_BINDING]: createCollectorD1(),
+    [COLLECTOR_NETWORK_BINDING]: 'mainnet',
+    COLLECTOR_SOLANA_RPC_URL: 'https://mainnet.helius-rpc.com/?api-key=k',
+  };
+  const verified = new Set<string>();
+  for (const now of [1000, 2_000_000]) {
+    const result = await scheduledChainIndex(
+      bindings,
+      now,
+      fetcher,
+      () => Promise.resolve(),
+      verified,
+    );
+    assert.ok(result);
+  }
+  assert.deepEqual(genesisAsks, ['mainnet.helius-rpc.com']);
+
+  const wrong = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { id: number };
+    return Response.json({ jsonrpc: '2.0', id: body.id, result: 'other' });
+  }) as typeof fetch;
+  const refused = new Set<string>();
+  const refusedRun = await scheduledChainIndex(
+    { ...bindings, [COLLECTOR_DB_BINDING]: createCollectorD1() },
+    3_000_000,
+    wrong,
+    () => Promise.resolve(),
+    refused,
+  );
+  assert.equal(refusedRun, undefined);
+  assert.equal(refused.size, 0);
+});
+
 void test('the RPC probe of a mainnet collector checks the public mainnet endpoint', async () => {
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) !== MAINNET.rpcUrl)

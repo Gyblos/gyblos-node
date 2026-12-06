@@ -11,7 +11,10 @@ import {
 } from '@gyblos/node/batch-buyer';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { bounded } from '@gyblos/node/buyer-operation';
-import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
@@ -149,6 +152,14 @@ export function classifyPaidError(
     error instanceof BatchChannelError
   )
     return unavailable(error.code, false);
+  if (error instanceof InsufficientWalletBalanceError)
+    return {
+      code: error.code,
+      status: HTTP_STATUS.paymentRequired,
+      neverSent: true,
+      stop: {},
+      wallet: error.shortfall,
+    };
   if (error instanceof PaidBuyerError) {
     if (error.code === PAID_BUYER_CODES.UNSUPPORTED)
       return {

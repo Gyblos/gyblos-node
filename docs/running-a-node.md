@@ -937,11 +937,14 @@ endpoints on `127.0.0.1:4031`:
 
 Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
-`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
-packaged release runs the same commands as `gyblos buyer <command>`, with its
-home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
-does not, because that script already passes `start`. Client setup, formats,
-tools, coding agents and errors are in
+`auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
+its own. `sellers` lists the configured and discovered sellers (`--model`,
+`--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
+`--no-auto-channel` (`chat` also `--json`). The packaged release runs the same
+commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -986,6 +989,9 @@ are refused. It contains:
 - `pinnedNodeId` (optional): use one seller ("choose myself"). A pinned seller
   still passes every filter; `PINNED_SELLER_IN_COOLDOWN` includes
   `cooldownUntil`.
+- `promoCode` (optional): a signed promo code, sent only with quote requests to
+  sellers whose owner signed it and only while it verifies and has not expired.
+  A seller that refuses the code is asked once more without it.
 - `failover` (optional): `"safe"` (default) or `"never"`. With `"safe"`, a free
   request whose seller dropped or stalled after the prompt was sent, before any
   visible text, goes to another seller. `"never"` keeps a sent prompt on one
@@ -1028,7 +1034,10 @@ mode 0600. It holds no prompts, offers or payment payloads.
 configuration, `node.key` and `selection.json`. It does not load a wallet signer
 or tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 `selection.json` allows paid quotes. `pinnedNodeId`, retention filters and
-configured relays still apply.
+configured relays still apply. A `promoCode` saved with `gyblos buyer code` is
+sent with every quote request, but only to sellers whose owner signed the code
+and only while the code verifies and has not expired, so promo-required free
+offers and discounted offers apply the code's terms.
 
 Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
 to at most 32768 (default 4096, the sellers' default answer limit; a seller
@@ -1319,6 +1328,16 @@ context. The engine's deadline has two parts: time to read the prompt, 10 ms per
 counted input token (a 7000-token agent prompt gets 70 seconds more), and time
 to answer, which grows with the requested answer. Together they stay under 170
 seconds.
+
+Set `free.promo_required = true` on a free offer to serve it only to buyers
+presenting a valid promo code: a `gyblos-promo-v1` token signed with your owner
+key (see `packages/protocol/SPEC.md`), carrying an expiry and a discount in
+basis points (10,000 = 100% free). The buyer saves the code with
+`gyblos buyer code <code>` (the desktop app writes the same setting) and sends
+it with every quote request; each code binds to the first buyer node that
+redeems it, recorded in `promo-redemptions.json` in the seller home. A partial
+discount re-prices a paid offer inside the signed quote, so payment channels
+charge the discounted rates.
 
 Each offer learns how fast its engine reads a prompt, in input tokens per
 second, only from the engine's own timing of the input in each completed answer

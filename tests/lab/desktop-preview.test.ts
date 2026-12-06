@@ -13,9 +13,14 @@ import {
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
 import {
+  ONBOARDING,
+  ONBOARDING_MARKER,
+} from '@gyblos/desktop/onboarding-state';
+import {
   parseUsdcApiState,
   USDC_API_ACTION,
 } from '@gyblos/desktop/usdc-api-model';
+import { parseWalletSummary, WALLET_STATUS } from '@gyblos/desktop/wallet';
 import { parseWalletCollection } from '@gyblos/desktop/wallet-settings-model';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 
@@ -46,6 +51,7 @@ async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
   const window: Record<string, unknown> = { setTimeout, clearTimeout };
+  const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
@@ -59,6 +65,10 @@ async function fixture(search = '?state=ready&connection-state=ready') {
       }
     },
     location: { search },
+    localStorage: {
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    },
     crypto: webcrypto,
     navigator: {
       clipboard: {
@@ -89,8 +99,21 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations });
+  return Object.assign(call, { clipboardWrites, observations, storage });
 }
+void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
+  const opened = await fixture();
+  assert.equal(
+    opened.storage.get(ONBOARDING.STORAGE_KEY),
+    ONBOARDING_MARKER.VERIFIED,
+  );
+  const gated = await fixture('?onboarding=new');
+  assert.equal(gated.storage.has(ONBOARDING.STORAGE_KEY), false);
+  assert.equal(
+    parseWalletSummary(await gated('desktopWallet', 'summary')).status,
+    WALLET_STATUS.LOCKED,
+  );
+});
 void test('preview restores example conversation history with a completed response', async () => {
   const call = await fixture();
   const result = parseChatArchiveLoad(

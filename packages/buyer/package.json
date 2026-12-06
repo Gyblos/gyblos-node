@@ -52,6 +52,7 @@
     "./quote-selection": "./src/quote-selection.ts",
     "./desktop-startup": "./src/desktop-startup.ts",
     "./auto-settings": "./src/auto-settings.ts",
+    "./promo-settings": "./src/promo-settings.ts",
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts"

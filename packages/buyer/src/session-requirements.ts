@@ -113,6 +113,8 @@ export interface BuyerStartupOptions {
   bind?: typeof bindEndpoint;
   port?: number;
   onSellerFailure?: SellerFailureReporter;
+  pinnedNodeId?: string;
+  automaticChannels?: boolean;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
 }

@@ -1,5 +1,6 @@
 // Shared deposit authority counts spent plus still-committed funds; only proved refunds return credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlAtomic, controlHex } from '@gyblos/protocol/control-validation';
 import {
@@ -359,6 +360,18 @@ export async function openBatchBuyerPool(
       exclusive(async () =>
         budget(store.read().entries, total, context.unfunded),
       ),
+    availableBalance: (terms, signal) =>
+      exclusive(() => poolAvailableBalance(options, terms, signal)),
     dispose: () => exclusive(store.dispose),
   };
+}
+async function poolAvailableBalance(
+  options: BatchPoolOptions,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+) {
+  const backend = await options.backend(
+    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
+  );
+  return backend.availableBalance?.(terms, signal) ?? null;
 }

@@ -21,7 +21,7 @@ export type RecoveryView = (typeof RECOVERY_VIEW)[keyof typeof RECOVERY_VIEW];
 export const RECOVERY_FUNDING = {
   LOADING: 'loading',
   UNAVAILABLE: 'unavailable',
-  BACKUP: 'backup',
+  UNLOCK: 'unlock',
   ADDRESS: 'address',
 } as const;
 export const RECOVERY_ERRORS = {
@@ -60,7 +60,7 @@ export function recoveryFundingStep(
     return loading ? RECOVERY_FUNDING.LOADING : RECOVERY_FUNDING.UNAVAILABLE;
   return fundingAllowed(wallet, funding.payer)
     ? RECOVERY_FUNDING.ADDRESS
-    : RECOVERY_FUNDING.BACKUP;
+    : RECOVERY_FUNDING.UNLOCK;
 }
 export function recoverySolNotice(
   channel: RecoveryChannel,
@@ -79,7 +79,7 @@ export function recoverySolNotice(
         ' for network fees, and this wallet has ' +
         solAmount(channel.solLamports ?? '0') +
         '.';
-  if (step !== RECOVERY_FUNDING.ADDRESS && step !== RECOVERY_FUNDING.BACKUP)
+  if (step !== RECOVERY_FUNDING.ADDRESS && step !== RECOVERY_FUNDING.UNLOCK)
     return need;
   return (
     need +

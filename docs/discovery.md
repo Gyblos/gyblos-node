@@ -62,6 +62,7 @@ response text.
 | Index answer                                                                         | Client code                                                                            |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `400` `INVALID_RECORD`, `INVALID_SIGNATURE`, `EXPIRED_RECORD`, `UNKNOWN_CATALOG`     | `DISCOVERY_` plus the same name                                                        |
+| `400 CATALOG_NETWORK_MISMATCH`                                                       | `DISCOVERY_CATALOG_NETWORK_MISMATCH`                                                   |
 | `400` with an unreadable body or another code on publish                             | `DISCOVERY_RECORD_REJECTED`                                                            |
 | `400 HTTPS_REQUIRED`                                                                 | `DISCOVERY_INSECURE_URL`                                                               |
 | `409` on publish or read                                                             | `DISCOVERY_STALE_RECORD`                                                               |
@@ -381,7 +382,8 @@ Common rules:
   kind, and lifetimes against the index clock. A record may be issued up to 5 s
   ahead of the index clock, with no expiry grace (`issuedAt <= now + 5 s`,
   `now < expiresAt`), and lives at most 600 s (catalog and withdrawal) or 90 s
-  (presence).
+  (presence). A catalog must price every offer on the index's own network
+  (`CATALOG_NETWORK_MISMATCH` otherwise).
 - **Sequence:** one high-water mark per NodeId, shared by all three kinds. A
   record at or below it is stale. The mark outlives the record by at least the
   600 s catalog lifetime, so stale replays stay rejected.
@@ -396,19 +398,20 @@ Common rules:
   allowlist or registration). It may refuse an unadmitted claimed `nodeId` with
   `403` before verifying the signature.
 
-| Status | Body                    | Meaning                                                         |
-| ------ | ----------------------- | --------------------------------------------------------------- |
-| `201`  | `{"ok":true}`           | Stored.                                                         |
-| `400`  | `INVALID_RECORD`        | Wrong content type, shape, encoding or size of the record.      |
-| `400`  | `INVALID_SIGNATURE`     | Signature does not verify.                                      |
-| `400`  | `EXPIRED_RECORD`        | Not valid yet, expired, or lifetime too long.                   |
-| `400`  | `UNKNOWN_CATALOG`       | Reference does not match a live, non-withdrawn stored catalog.  |
-| `400`  | `HTTPS_REQUIRED`        | The request did not use `https` (any route).                    |
-| `403`  | `PUBLISH_NOT_ALLOWED`   | The index does not admit this NodeId as a publisher.            |
-| `409`  | `STALE_RECORD`          | Sequence at or below the NodeId's high-water mark.              |
-| `413`  | `PAYLOAD_TOO_LARGE`     | Body over 34,816 bytes.                                         |
-| `429`  | `RATE_LIMITED`          | Per-IP, per-NodeId or capacity limit; `Retry-After` in seconds. |
-| `503`  | `DISCOVERY_UNAVAILABLE` | Storage, limits or publishing not configured, or a failure.     |
+| Status | Body                       | Meaning                                                         |
+| ------ | -------------------------- | --------------------------------------------------------------- |
+| `201`  | `{"ok":true}`              | Stored.                                                         |
+| `400`  | `INVALID_RECORD`           | Wrong content type, shape, encoding or size of the record.      |
+| `400`  | `INVALID_SIGNATURE`        | Signature does not verify.                                      |
+| `400`  | `EXPIRED_RECORD`           | Not valid yet, expired, or lifetime too long.                   |
+| `400`  | `UNKNOWN_CATALOG`          | Reference does not match a live, non-withdrawn stored catalog.  |
+| `400`  | `CATALOG_NETWORK_MISMATCH` | A catalog prices its offers on another network than the index.  |
+| `400`  | `HTTPS_REQUIRED`           | The request did not use `https` (any route).                    |
+| `403`  | `PUBLISH_NOT_ALLOWED`      | The index does not admit this NodeId as a publisher.            |
+| `409`  | `STALE_RECORD`             | Sequence at or below the NodeId's high-water mark.              |
+| `413`  | `PAYLOAD_TOO_LARGE`        | Body over 34,816 bytes.                                         |
+| `429`  | `RATE_LIMITED`             | Per-IP, per-NodeId or capacity limit; `Retry-After` in seconds. |
+| `503`  | `DISCOVERY_UNAVAILABLE`    | Storage, limits or publishing not configured, or a failure.     |
 
 ### `POST /registrations`
 
