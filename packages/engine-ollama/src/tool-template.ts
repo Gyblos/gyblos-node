@@ -58,7 +58,7 @@ function checkedJson(value: unknown): void {
 function toolLine(tool: ToolDefinition): string {
   checked(tool.name);
   checked(tool.description ?? '');
-  const parameters: unknown = JSON.parse(checked(tool.parameters));
+  const parameters: unknown = JSON.parse(tool.parameters);
   checkedJson(parameters);
   return pythonJson({
     type: 'function',
