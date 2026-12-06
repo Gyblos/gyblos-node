@@ -169,7 +169,9 @@ void test('buyer startup hints name stored config.toml keys', () => {
   );
   assert.match(reasoning, /request\.reasoning/);
   assert.match(reasoning, /request\.lowest_reasoning/);
+  assert.match(reasoning, /unset/);
   assert.doesNotMatch(reasoning, /lowestReasoning/);
+  assert.doesNotMatch(reasoning, /null/);
 });
 
 void test('every root buyer script runs the one buyer executable with its own subcommand', async () => {

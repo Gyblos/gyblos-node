@@ -139,7 +139,7 @@ void test('wizard names the buyer config.toml when settings already exist', asyn
     (error: unknown) =>
       error instanceof BuyerInitError && error.code === BUYER_INIT_CODES.EXISTS,
   );
-  assert.match(output, /config\.toml/);
+  assert.match(output, /Edit the buyer config\.toml/);
   assert.doesNotMatch(output, /selection file/i);
 });
 

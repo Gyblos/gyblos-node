@@ -1080,8 +1080,8 @@ modes refuse to start unless every listed model meets the paid limits.
 deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
-nullable `variant` and `quantization`, `[request]` accepts a nullable
-`lowest_reasoning`, `[channels]` accepts `automatic`, `total_deposit_usdc`,
+optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
+(omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
 `when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
 `manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
 `open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
@@ -1257,8 +1257,8 @@ details matter when you change or debug the endpoint:
 app) verifies each signed quote and executes it accordingly. A quote with both
 prices zero runs free, with no payment transaction. A quote with a positive
 price opens a payment channel, within the `config.toml` ceilings. A positive
-`maxAtomic` is a ceiling, not a mode: the buyer still takes free quotes. Payment
-preparation starts only when a positive quote wins.
+`request.max_usdc` is a ceiling, not a mode: the buyer still takes free quotes.
+Payment preparation starts only when a positive quote wins.
 
 Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
 set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
@@ -1271,8 +1271,8 @@ needs:
   funds, and each payment channel holds at most 1 USDC during the pilot. No
   Gyblos command funds a role;
 - `request.selection.model_id` matching an eligible seller offer, reasoning
-  `off`, `network` the role's network and `asset` the role's mint, with
-  `request.max_usdc` the maximum charge for one response and
+  `off`, `request.network` the role's network and `request.asset` the role's
+  mint, with `request.max_usdc` the maximum charge for one response and
   `request.price_ceilings` the highest prices it accepts (protocol fee
   included).
 
