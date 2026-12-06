@@ -10,10 +10,13 @@ import {
   acquireProcessLock,
   checkPrivateDirectory,
   ensurePrivateDirectory,
-  writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { BUYER_INIT_CODES, BUYER_SELECTION_FILE } from './buyer-init-constants';
+import {
+  buyerConfigPaths,
+  writeBuyerConfigDocument,
+} from './buyer-config-file';
+import { BUYER_INIT_CODES } from './buyer-init-constants';
 import { buildBuyerInit, BuyerInitError } from './buyer-init-plan';
 import { assertRoleHome } from './home';
 import { parseRoleConfig, type RoleConfig } from './roles';
@@ -34,12 +37,13 @@ export async function checkBuyerInit(environment: HomeEnvironment) {
   try {
     await assertRoleHome(P2P_ROLES.BUYER, environment);
     await checkPrivateDirectory(rolePathIn(environment, P2P_ROLES.BUYER, ''));
-    const path = rolePathIn(
-      environment,
-      P2P_ROLES.BUYER,
-      ROLE_FILES.buyerSelection,
-    );
-    return { path, exists: await selectionExists(path) };
+    const paths = buyerConfigPaths(environment);
+    return {
+      path: paths.config,
+      exists:
+        (await selectionExists(paths.config)) ||
+        (await selectionExists(paths.legacy)),
+    };
   } catch {
     throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
   }
@@ -61,8 +65,11 @@ async function selectionExists(path: string) {
   }
   return true;
 }
-async function requireNewFile(path: string) {
-  if (await selectionExists(path))
+async function requireNewFile(paths: { config: string; legacy: string }) {
+  if (
+    (await selectionExists(paths.config)) ||
+    (await selectionExists(paths.legacy))
+  )
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
 }
 export async function checkBuyerRpc(
@@ -90,12 +97,9 @@ export async function initializeBuyer(
       rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
     );
     try {
-      const path = rolePathIn(
-        environment,
-        P2P_ROLES.BUYER,
-        ROLE_FILES.buyerSelection,
-      );
-      await requireNewFile(path);
+      const paths = buyerConfigPaths(environment);
+      const path = paths.config;
+      await requireNewFile(paths);
       options.signal?.throwIfAborted();
       const role = parseRoleConfig(await options.prepareRole());
       options.signal?.throwIfAborted();
@@ -109,12 +113,7 @@ export async function initializeBuyer(
       options.signal?.throwIfAborted();
       await lock.verify();
       options.signal?.throwIfAborted();
-      await writePrivateFile(
-        path,
-        JSON.stringify(plan, null, 2) + '\n',
-        BUYER_SELECTION_FILE.maxBytes,
-        { exclusive: true },
-      );
+      await writeBuyerConfigDocument(path, plan, { exclusive: true });
       return { path, buyer: role.buyer, nodeId: role.nodeId };
     } finally {
       await lock.release();

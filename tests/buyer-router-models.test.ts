@@ -1,7 +1,3 @@
-// One buyer endpoint serving several models by name: the selection.json `models` list, the model list clients
-// read, routing each request (and its stream) to the named model's selection and answer limit, aliases,
-// a clear 404 for a name it does not serve, and the free path quoting the routed model. Injected executors
-// and loopback ports only; no seller or network.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -35,7 +31,7 @@ const RESULT: FreeExecutionResult = {
   finishReason: ENGINE_DONE_REASONS.STOP,
 };
 
-void test('selection.json may list several models by name; names must be unique and limits bounded', async (t) => {
+void test('the buyer config may list several models by name; names must be unique and limits bounded', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);
   const models = [

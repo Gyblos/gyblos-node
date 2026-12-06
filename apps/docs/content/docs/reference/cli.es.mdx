@@ -34,6 +34,7 @@ Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta p
 | `gyblos seller register`                    | Ninguna                                                                                            | 0 registrado o ya registrado; 1 fallo                                                                                                                    |
 | `gyblos seller rpc`, `rpc set`, `rpc reset` | Ninguna                                                                                            | 0 mostrado o guardado; 1 fallo, sin cambios                                                                                                              |
 | `gyblos seller verify github USER`          | `--gist URL`; o `--status`, `--cancel` sin `USER`                                                  | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
+| `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                      | 0 acuñado o listado; 1 error de uso, `promo-batches.json` ilegible o lleno, o `PRIVATE_FILE_UNAVAILABLE`                                                 |
 | `gyblos seller name NAME`                   | O `--clear`, `--status` sin `NAME`                                                                 | 0 puesto, quitado o mostrado; 1 rechazado o fallo                                                                                                        |
 | `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo)                                | 0 escrito; 1 fallo; 130 pregunta cancelada                                                                                                               |
 | `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                      | 0 éxito; 1 fallo                                                                                                                                         |
@@ -181,6 +182,20 @@ vendedor), `DISCOVERY_STALE_CLAIM` (activa la hora automática del equipo; el me
 desvía el reloj cuando el índice informa su hora) o `DISCOVERY_PROFILE_HELD` (un operador del índice quitó
 el nombre). Consulta [Datos y privacidad](/es/reference/data-and-privacy#nombre-del-vendedor) para saber qué
 se vuelve público.
+
+## seller promo [#seller-promo]
+
+`gyblos seller promo mint COUNT DISCOUNT_BPS DAYS` firma `COUNT` códigos promocionales con la llave de owner
+de este vendedor y los imprime uno por línea. Un código deja una quote gratis (`10000` puntos base) o con
+descuento; `COUNT` va de 1 a 1000, `DISCOUNT_BPS` de 1 a 10000 y `DAYS` de 1 a 3650. Los códigos no se
+guardan, así que cópialos al imprimirse: el home del vendedor guarda `promo-batches.json` con las condiciones
+y los nonces de cada lote, nunca los tokens.
+
+`gyblos seller promo list` muestra cada lote con su descuento, su fecha de creación, su vencimiento y cuántos
+de sus códigos ya canjeó un comprador; `--json` imprime las mismas filas para scripts. Un código funciona solo
+con vendedores del owner que lo firmó, y cada uno se liga al primer nodo comprador que lo usa. Los
+compradores guardan el código con `gyblos buyer code` o en la app de escritorio; una oferta gratis puede
+exigirlo con [`free.promo_required`](/es/reference/configuration).
 
 ## seller init [#opciones-de-init-para-un-checkout-nativo]
 

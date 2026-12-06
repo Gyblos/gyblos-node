@@ -1,5 +1,6 @@
 // Public testable desktop wallet contracts; importing them never initializes a wallet.
 export { createWalletService } from './service';
+export { discardUnpublishedWallet } from './files';
 export {
   focusExistingWindow,
   prepareWalletProfile,

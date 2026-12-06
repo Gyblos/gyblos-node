@@ -16,7 +16,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 import { onShutdown } from '@gyblos/runtime/process';
 
-import type { CliContext } from './cli';
+import type { CliContext } from './cli-context';
 import { EXIT, LOG_ROLES } from './constants';
 
 const USAGE =

@@ -1,0 +1,81 @@
+import { lstat, readFile } from 'node:fs/promises';
+
+import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  readPrivateFile,
+  writePrivateFile,
+} from '@gyblos/runtime/private-file';
+
+import { serializeBuyerConfigDocument } from './buyer-config-serialize';
+import {
+  BuyerConfigTomlError,
+  parseBuyerConfigToml,
+} from './buyer-config-toml';
+import { BUYER_SELECTION_FILE } from './buyer-init-constants';
+
+export function buyerConfigPaths(environment: HomeEnvironment) {
+  return {
+    config: rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
+    legacy: rolePathIn(
+      environment,
+      P2P_ROLES.BUYER,
+      ROLE_FILES.buyerSelectionLegacy,
+    ),
+    migrated: rolePathIn(
+      environment,
+      P2P_ROLES.BUYER,
+      ROLE_FILES.buyerSelectionMigrated,
+    ),
+  };
+}
+
+export async function readBuyerConfigText(
+  path: string,
+): Promise<string | undefined> {
+  try {
+    return await readPrivateFile(path, BUYER_SELECTION_FILE.maxBytes);
+  } catch {
+    throw new BuyerConfigTomlError();
+  }
+}
+
+export async function readBuyerLegacyConfigText(
+  path: string,
+): Promise<string | undefined> {
+  try {
+    const info = await lstat(path);
+    if (
+      !info.isFile() ||
+      info.isSymbolicLink() ||
+      info.size > BUYER_SELECTION_FILE.maxBytes
+    )
+      throw new BuyerConfigTomlError();
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+export async function readBuyerConfigFile(
+  environment: HomeEnvironment,
+): Promise<{ path: string; value: Record<string, unknown> } | undefined> {
+  const paths = buyerConfigPaths(environment);
+  const text = await readBuyerConfigText(paths.config);
+  if (text === undefined) return undefined;
+  return { path: paths.config, value: parseBuyerConfigToml(text) };
+}
+
+export async function writeBuyerConfigDocument(
+  path: string,
+  value: unknown,
+  options: { exclusive?: boolean } = {},
+): Promise<void> {
+  await writePrivateFile(
+    path,
+    serializeBuyerConfigDocument(value),
+    BUYER_SELECTION_FILE.maxBytes,
+    options,
+  );
+}

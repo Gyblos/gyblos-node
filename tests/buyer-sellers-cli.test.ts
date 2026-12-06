@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
@@ -9,15 +8,16 @@ import { homeLayout } from '@gyblos/config/home';
 import { main as chatMain } from '@gyblos/node-app/buyer-chat-cli';
 import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
 import { fakeFetch } from './support/discovery-fixture';
 
 async function sellersHome() {
   const home = await discoveryHome();
   const run = await discoveryRun();
-  await writeFile(
-    join(homeLayout(home.environment).roles.buyer, 'selection.json'),
-    JSON.stringify(run.config),
+  await writeBuyerConfig(
+    join(homeLayout(home.environment).roles.buyer, 'config.toml'),
+    run.config,
   );
   return { home, run };
 }
@@ -153,7 +153,7 @@ void test('chat --seller and --no-auto-channel reach the buyer startup options',
   assert.equal(captured?.automaticChannels, false);
 });
 
-void test('gyblos buyer sellers without selection.json prints the init hint and exits 1', async (t) => {
+void test('gyblos buyer sellers without a buyer config prints the init hint and exits 1', async (t) => {
   const home = await discoveryHome();
   t.after(async () => {
     await home.close();

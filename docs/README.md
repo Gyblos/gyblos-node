@@ -23,7 +23,7 @@ is [apps/docs](../apps/docs/README.md).
 - [Configuration](configuration.md): the `config.toml` file, its validation and
   `gyblos doctor`.
 - [Guided buyer setup](buyer-init.md): `pnpm buyer:init` and the buyer's
-  `selection.json`.
+  `config.toml`.
 - [Diagnostics](diagnostics.md): content-free operational logs and how to read
   them.
 
@@ -36,6 +36,8 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
+- [Promo codes](promo-codes.md): minting, distributing and operating
+  seller-issued codes for the pilot.
 
 ## Discovery and identity
 

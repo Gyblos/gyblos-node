@@ -23,6 +23,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import { loadBuyerSelectionConfig } from './buyer-config-file';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import {
   BUYER_SELECTION_CODES,
@@ -36,10 +37,7 @@ import { buyerReceipts } from './free-receipt-runtime';
 import { freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
-import {
-  BuyerSelectionError,
-  loadBuyerSelectionConfig,
-} from './selection-config';
+import { BuyerSelectionError } from './selection-config';
 import {
   mergeSelectionOverrides,
   selectionStateReason,
@@ -107,7 +105,6 @@ export async function buyerRole() {
     );
   }
 }
-// selection.json is checked on its own so that state files beside it are never blamed on it.
 async function selectionConfig() {
   try {
     return await loadBuyerSelectionConfig(process.env);

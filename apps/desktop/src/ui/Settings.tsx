@@ -182,8 +182,8 @@ function PromoCodeSection() {
             Promo code
             <small className="ui-help-text">
               A seller-issued code makes quotes free or discounted. Saved in
-              selection.json and sent only to sellers run by the owner that
-              signed it.
+              config.toml and sent only to sellers run by the owner that signed
+              it.
             </small>
           </span>
           {label ? <Tag tone={tone}>{label}</Tag> : undefined}

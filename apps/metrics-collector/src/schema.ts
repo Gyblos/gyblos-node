@@ -129,6 +129,7 @@ export const receipts = sqliteTable(
       table.requestId,
       table.sellerNodeId,
     ),
+    index('collector_receipts_by_channel').on(table.channelId),
   ],
 );
 

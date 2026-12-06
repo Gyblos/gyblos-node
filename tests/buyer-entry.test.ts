@@ -163,6 +163,17 @@ void test('buyer startup hints name the installed commands', () => {
   );
 });
 
+void test('buyer startup hints name stored config.toml keys', () => {
+  const reasoning = startupMessage(
+    new FreeBuyerStartupError(FREE_BUYER_STARTUP.REASONING),
+  );
+  assert.match(reasoning, /request\.reasoning/);
+  assert.match(reasoning, /request\.lowest_reasoning/);
+  assert.match(reasoning, /unset/);
+  assert.doesNotMatch(reasoning, /lowestReasoning/);
+  assert.doesNotMatch(reasoning, /null/);
+});
+
 void test('every root buyer script runs the one buyer executable with its own subcommand', async () => {
   const manifest: unknown = JSON.parse(await readFile('package.json', 'utf8'));
   assert.ok(manifest && typeof manifest === 'object' && 'scripts' in manifest);

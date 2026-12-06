@@ -96,22 +96,24 @@ What happens on chain:
 
 ## Require identity as a buyer
 
-`pnpm buyer:init` writes an `identity` object into the buyer's `selection.json`,
+`pnpm buyer:init` writes an `[identity]` table into the buyer's `config.toml`,
 so a buyer created that way verifies every seller. To add it by hand:
 
-```json
-"identity": { "rpcUrl": "https://api.devnet.solana.com", "reuseMs": 300000 }
+```toml
+[identity]
+rpc_url = "https://api.devnet.solana.com"
+reuse_ms = 300000
 ```
 
-| Field     | Meaning                                                                                                                                                          |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rpcUrl`  | Required. The devnet RPC the buyer reads the registry from: `https`, or `http` on loopback, without credentials, query or fragment. No implicit RPC URL is used  |
-| `reuseMs` | Optional. How long an admitted binding is reused before the next read, 0 to 3,600,000 ms; default 300,000 (`BUYER_IDENTITY` in `packages/node/src/constants.ts`) |
+| Key        | Meaning                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpc_url`  | Required. The devnet RPC the buyer reads the registry from: `https`, or `http` on loopback, without credentials, query or fragment. No implicit RPC URL is used  |
+| `reuse_ms` | Optional. How long an admitted binding is reused before the next read, 0 to 3,600,000 ms; default 300,000 (`BUYER_IDENTITY` in `packages/node/src/constants.ts`) |
 
 Each entry in `sellers` names the NodeId and the expected `owner`. With
 `identity` set, each seller needs independent registry verification unless its
-entry sets `"manualTrust": true`. The rest of `selection.json` is described in
-[running-a-node.md](running-a-node.md#optional-buyer-selection-and-discovery).
+entry sets `manual_trust = true`. The rest of `config.toml` is described in
+[running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
 The buyer checks identity before it admits an index record, before it opens a
 control connection, after it gets a quote, and immediately before free execution
@@ -206,8 +208,8 @@ Trust rules:
 - `manualTrust: true` skips the lookup and returns manual provenance. It never
   erases a floor or tombstone, and it cannot bypass unsafe or failed storage.
 - An expected `owner` alone is never a fallback when the lookup fails. Adopting
-  a newly verified owner requires changing the expected owner in
-  `selection.json`; the denied lookup still advances the stored floor.
+  a newly verified owner requires changing the expected owner in `config.toml`;
+  the denied lookup still advances the stored floor.
 - With open discovery, the buyer admits indexed candidates only after
   independent registry verification and signed record and quote checks. Index
   claims never create trust or reset identity history.

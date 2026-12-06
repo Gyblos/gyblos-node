@@ -339,10 +339,18 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
   receipts. A receipt without a reasoning count adds to `reasoning_unknown`,
   never to zero.
 - **Authorized usage:** the sum of `amountAtomic` and `feeAtomic` of paid
-  receipts **both sides signed** (bilateral), in USDC atomic units. A
-  seller-only paid receipt counts as a request but adds no amount: only the
-  seller signed it. It is not revenue: settled USDC comes only from the
-  [chain index](#chain-index).
+  receipts **both sides signed** (bilateral), in USDC atomic units, whose
+  channel is backed on chain: the [chain index](#chain-index) holds the
+  receipt's `channelId` as a Gyblos channel (`gyblos = 1`) with the same payer
+  and mint (the receipt's asset) and a read deposit, and the bilateral receipts
+  naming that channel claim at most that deposit in total. Node keys are free,
+  so two keys agreeing on a receipt proves nothing; any other paid receipt (a v1
+  receipt, which names no channel, a channel the index does not hold, or one
+  claimed past its deposit) counts as a request but adds no amount, and a
+  seller-only paid receipt adds none either: only the seller signed it. A day is
+  recomputed when a channel its receipts name is indexed or updated, or another
+  receipt names the same channel. It is not revenue: settled USDC comes only
+  from the chain index.
 - **Buyers:** free buyers are distinct NodeIds; paid buyers are distinct wallets
   (`payer`, or the NodeId when a paid receipt names none). Free and paid are
   separate rows and are never added up.
@@ -1099,9 +1107,10 @@ activity that day has no row.
 
 The explorer reads these aggregates through `GET /v1/stats/chain` (see
 [Chain stats](#chain-stats)). Each deployment counts its own network's fee and
-program treasuries (see [the network facts](configuration.md#network)), and
-nothing reconciles paid receipts against settled amounts: no node signs paid
-receipt v2.
+program treasuries (see [the network facts](configuration.md#network)). Paid
+receipts are matched to indexed channels only to decide whether their amounts
+count as authorized usage (see the formulas); they are never reconciled against
+settled amounts.
 
 ## Order of checks
 
@@ -1243,8 +1252,8 @@ a balanced distribute payout), against the SQLite-backed D1 test harness:
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
-agg.day1             40          9            3        6           6
-agg.days31           760         39           33       6           66
+agg.day1             42          9            3        6           6
+agg.days31           762         39           33       6           66
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
 window.chain30       5           1            1        8           5

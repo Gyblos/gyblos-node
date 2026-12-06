@@ -10,7 +10,6 @@ import { SecretKey } from '@number0/iroh';
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import {
   BUYER_EXECUTION_FIELD,
-  BUYER_SELECTION,
   FREE_BUYER_STARTUP,
 } from '@gyblos/buyer/constants';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -36,6 +35,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
+import { writeBuyerConfig } from './support/buyer-config';
 import { freeSellerFixture } from './support/free-seller';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
@@ -208,7 +208,7 @@ function quoteStartup(desktop: boolean) {
         nodeId: secret.public().toString(),
         buyer: source.request.params.buyer,
       });
-      await save(BUYER_SELECTION.configFile, config);
+      await writeBuyerConfig(join(buyer, ROLE_FILES.buyerConfig), config);
       host = await startBuyer({
         preparePaidTokenizer: desktop,
         port: 0,

@@ -6,13 +6,12 @@ import {
   verifyPromoCode,
   type PromoCodePayload,
 } from '@gyblos/protocol/promo-code';
-import {
-  acquireProcessLock,
-  readPrivateFile,
-  writePrivateFile,
-} from '@gyblos/runtime/private-file';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
-import { BUYER_SELECTION } from './constants';
+import {
+  readBuyerConfigDocument,
+  writeBuyerConfigDocument,
+} from './buyer-config-file';
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class PromoSettingsError extends Error {}
@@ -46,21 +45,17 @@ export async function setPromoCode(
   code: string | null,
 ) {
   if (code !== null) checkedCode(code);
-  const { path, exists } = await checkBuyerInit(environment);
+  const { exists } = await checkBuyerInit(environment);
   if (!exists) throw new PromoSettingsError('Run `gyblos buyer init` first.');
   const lock = await acquireProcessLock(
     rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
-    if (!data) throw new PromoSettingsError('Missing buyer settings.');
-    const next = withPromoCode(JSON.parse(data), code);
+    const document = await readBuyerConfigDocument(environment);
+    if (!document) throw new PromoSettingsError('Missing buyer settings.');
+    const next = withPromoCode(document.value, code);
     await lock.verify();
-    await writePrivateFile(
-      path,
-      `${JSON.stringify(next, null, 2)}\n`,
-      BUYER_SELECTION.maxConfigBytes,
-    );
+    await writeBuyerConfigDocument(document.path, next);
   } finally {
     await lock.release();
   }
@@ -69,11 +64,9 @@ export async function setPromoCode(
 async function readPromoCode(
   environment: HomeEnvironment,
 ): Promise<string | null> {
-  const { path, exists } = await checkBuyerInit(environment);
-  if (!exists) return null;
-  const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
-  if (!data) return null;
-  return parseBuyerSelectionConfig(JSON.parse(data)).promoCode ?? null;
+  const document = await readBuyerConfigDocument(environment);
+  if (!document) return null;
+  return parseBuyerSelectionConfig(document.value).promoCode ?? null;
 }
 
 export async function promoTerms(environment: HomeEnvironment): Promise<{

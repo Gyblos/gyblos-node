@@ -33,24 +33,24 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the buyer role directory or role.json is invalid (owner, mode or content)',
   [FREE_BUYER_STARTUP.NOT_BUYER]:
     'the role.json in the buyer directory does not describe a buyer',
-  [FREE_BUYER_STARTUP.SELECTION_MISSING]: `create selection.json in the buyer home (.local/gyblos/buyer by default); see ${BUYER_DOCS}`,
+  [FREE_BUYER_STARTUP.SELECTION_MISSING]: `create config.toml in the buyer home (.local/gyblos/buyer by default); see ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.DEPOSIT_MINIMUM]: BUYER_DEPOSIT_MINIMUM_HINT,
-  [FREE_BUYER_STARTUP.SESSION_REQUIRED]: `paid settings require a session in selection.json. Add depositAtomic and lifetimeMs as described in docs/payment-sessions.md#explicit-startup-policy`,
-  [FREE_BUYER_STARTUP.SELECTION_INVALID]: `selection.json is not valid; compare it with ${BUYER_DOCS}`,
+  [FREE_BUYER_STARTUP.SESSION_REQUIRED]: `paid settings require a [channels] table in the buyer config.toml. Set deposit_usdc and lifetime_ms as described in docs/payment-sessions.md#explicit-startup-policy`,
+  [FREE_BUYER_STARTUP.SELECTION_INVALID]: `the buyer config.toml is not valid; compare it with ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.STATS_INVALID]:
     'selection-stats.json in the buyer home is unreadable or invalid',
   [FREE_BUYER_STARTUP.DISCOVERY_STATE]:
     'discovery-state-v2.json in the buyer home is unavailable; see docs/discovery.md',
   [FREE_BUYER_STARTUP.IDENTITY_STATE]:
     'the buyer identity state or its configuration is unavailable',
-  [FREE_BUYER_STARTUP.MAX_TOKENS]: `request.maxTokens in selection.json must be at most ${FREE_OUTPUT_TOKENS.max}`,
+  [FREE_BUYER_STARTUP.MAX_TOKENS]: `request.max_tokens in the buyer config.toml must be at most ${FREE_OUTPUT_TOKENS.max}`,
   [FREE_BUYER_STARTUP.REASONING]:
-    'request.reasoning must be "off" and lowestReasoning null',
+    'request.reasoning must be "off" and request.lowest_reasoning unset',
   [FREE_BUYER_STARTUP.NODE_KEY]:
     'node.key is missing, unreadable or does not match role.json',
   [FREE_BUYER_STARTUP.PORT_IN_USE]: `port ${PORTS.buyerProxy} is in use; stop the process using it first`,
   [FREE_BUYER_STARTUP.PAID_NETWORK]:
-    'request.network and asset must match the network of the role mint (mainnet for mainnet USDC, devnet otherwise), and role.json rpcUrl must serve that network',
+    'request.network and request.asset must match the network of the role mint (mainnet for mainnet USDC, devnet otherwise), and role.json rpcUrl must serve that network',
   [FREE_BUYER_STARTUP.PAID_MODEL]:
     'a Qwen3 model is bought recounted with its pinned tokenizer, never on declared usage; other models are bought only on declared usage',
   [FREE_BUYER_STARTUP.PAID_MODELS]:

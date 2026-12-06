@@ -3,12 +3,10 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { BuyerIdentityVerifier } from '@gyblos/node/identity-verifier';
 
+import { loadBuyerSelectionConfig } from './buyer-config-file';
 import { buyerDiscoveryState } from './discovery-storage';
 import { prepareBuyerIdentity } from './identity';
-import {
-  loadBuyerSelectionConfig,
-  type BuyerSelectionConfig,
-} from './selection-config';
+import type { BuyerSelectionConfig } from './selection-config';
 import { selectionStats } from './selection-stats';
 
 export interface PreparedBuyerSelection {
@@ -24,7 +22,6 @@ export async function prepareBuyerSelection(
   if (!config) return undefined;
   return prepareConfiguredBuyerSelection(environment, config);
 }
-// Compose state from the validated startup snapshot; never reopen selection.json here.
 export async function prepareConfiguredBuyerSelection(
   environment: HomeEnvironment,
   config: BuyerSelectionConfig,

@@ -1,4 +1,9 @@
 // Canonical desktop wallet states and local record limits; no payment policy.
+import {
+  DIAGNOSTIC_LEVELS,
+  type DiagnosticLevel,
+} from '@gyblos/runtime/constants';
+
 import { BACKUP } from './backup/constants';
 
 export const WALLET_STATUS = {
@@ -136,3 +141,29 @@ export const WALLET_SETTINGS = {
   CHANNEL: 'desktop:wallet-settings',
   COLLECTION_CHANNEL: 'desktop:wallet-collection',
 } as const;
+
+export const WALLET_DIAGNOSTICS = {
+  component: 'desktop-wallet',
+  operation: 'create',
+} as const;
+export const WALLET_DIAGNOSTIC_PHASES = {
+  PROTECT: 'protect',
+  PUBLISH: 'publish',
+  VERIFY: 'verify',
+  CLEANUP: 'cleanup',
+} as const;
+export const WALLET_DIAGNOSTIC_CODES = {
+  CREATE_FAILED: 'WALLET_CREATE_FAILED',
+  CLEANUP_FAILED: 'WALLET_CREATE_CLEANUP_FAILED',
+} as const;
+export type WalletDiagnosticPhase =
+  (typeof WALLET_DIAGNOSTIC_PHASES)[keyof typeof WALLET_DIAGNOSTIC_PHASES];
+export type WalletDiagnosticCode =
+  (typeof WALLET_DIAGNOSTIC_CODES)[keyof typeof WALLET_DIAGNOSTIC_CODES];
+export const WALLET_DIAGNOSTIC_CODE_LEVELS: Record<
+  WalletDiagnosticCode,
+  DiagnosticLevel
+> = {
+  [WALLET_DIAGNOSTIC_CODES.CREATE_FAILED]: DIAGNOSTIC_LEVELS.WARN,
+  [WALLET_DIAGNOSTIC_CODES.CLEANUP_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
+};

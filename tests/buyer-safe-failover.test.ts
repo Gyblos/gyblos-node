@@ -162,7 +162,7 @@ void test('a prompt goes to at most three sellers', async () => {
   assert.deepEqual(asked, ['a', 'b', 'c']);
 });
 
-void test('selection.json takes failover "safe" or "never" only', async () => {
+void test('the buyer config takes failover "safe" or "never" only', async () => {
   const run = await selectionFixture();
   try {
     const base = JSON.parse(JSON.stringify(run.config)) as Record<

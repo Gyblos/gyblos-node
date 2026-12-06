@@ -1,6 +1,3 @@
-// The buyer's quote window: long enough by default for a seller reached through a distant relay
-// (the first real test measured about 250 ms per relay round trip), and set per buyer with
-// `quoteWindowMs` in selection.json within fixed bounds. Synthetic loopback sellers; real timers.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -43,7 +40,7 @@ void test('by default a quote that takes one second still wins the race', async 
   assert.ok(BUYER_SELECTION.windowMs >= 3000);
 });
 
-void test('selection.json accepts quoteWindowMs only as an integer within bounds', async () => {
+void test('the buyer config accepts quote_window_ms only as an integer within bounds', async () => {
   const run = await selectionFixture();
   try {
     const base = JSON.parse(JSON.stringify(run.config)) as Record<

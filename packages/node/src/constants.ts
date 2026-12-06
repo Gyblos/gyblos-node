@@ -38,6 +38,8 @@ export const NODE_ERROR_CODES = {
   RECEIPT_STORAGE_UNAVAILABLE: 'RECEIPT_STORAGE_UNAVAILABLE',
   RECEIPT_STORAGE_FULL: 'RECEIPT_STORAGE_FULL',
   PROMO_REDEMPTIONS_UNAVAILABLE: 'PROMO_REDEMPTIONS_UNAVAILABLE',
+  PROMO_BATCHES_LIMIT_REACHED: 'PROMO_BATCHES_LIMIT_REACHED',
+  PROMO_BATCHES_UNAVAILABLE: 'PROMO_BATCHES_UNAVAILABLE',
   // config.toml at seller startup; `pnpm gyblos config validate` explains file problems.
   NODE_CONFIG_INVALID: 'NODE_CONFIG_INVALID',
   SELLER_SETTING_UNSUPPORTED: 'SELLER_SETTING_UNSUPPORTED',
@@ -341,7 +343,6 @@ export const NODE_CONFIG_FLAGS = {
 // after it expires, an outage excludes the seller and previously unseen revocations are checked again.
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
-  // selection.json identity.reuseMs may lower it to 0, or raise it to an hour at most.
   maxFreshLookupMs: 3_600_000,
 } as const;
 

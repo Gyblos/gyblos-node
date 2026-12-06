@@ -165,7 +165,7 @@ export async function runBuyerInit(
   const preflight = await terminal.preflight();
   if (preflight.exists) {
     terminal.write(
-      `Buyer settings already exist at ${JSON.stringify(preflight.path)}. Edit that selection file to reconfigure; keep the buyer home, keys and journals. A separate GYBLOS_HOME creates a separate identity.\n`,
+      `Buyer settings already exist at ${JSON.stringify(preflight.path)}. Edit the buyer config.toml to reconfigure (an older selection.json alone is converted on first start); keep the buyer home, keys and journals. A separate GYBLOS_HOME creates a separate identity.\n`,
     );
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
   }
@@ -212,7 +212,7 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
   [BUYER_INIT_CODES.INVALID]:
     'Review the form values; see docs/buyer-init.md. Existing state was preserved.',
   [BUYER_INIT_CODES.EXISTS]:
-    'Existing settings were preserved. Edit selection.json to reconfigure; keep the buyer home, keys and journals.',
+    'Existing settings were preserved. Edit the buyer config.toml to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
   [BUYER_INIT_CODES.NETWORK]:

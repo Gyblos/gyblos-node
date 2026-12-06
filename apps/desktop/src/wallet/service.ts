@@ -1,12 +1,22 @@
 // Creates or reads one protected desktop wallet, returning public metadata only.
 // Interrupted or inaccessible records are retained for recovery, never replaced.
+import type { Stats } from 'node:fs';
 import { lstat, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { BACKUP_ERROR } from './backup/constants';
 import { BackupError } from './backup/error';
-import { WALLET, WALLET_STATUS } from './constants';
 import {
+  WALLET,
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+  WALLET_STATUS,
+  type WalletDiagnosticPhase,
+} from './constants';
+import type { WalletReport } from './diagnostics';
+import {
+  alreadyExists,
+  discardUnpublishedWallet,
   ensureWalletRoot,
   isMissing,
   readWalletRecord,
@@ -57,10 +67,15 @@ export async function readExistingWallet(
 async function initialize(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletReport,
 ): Promise<WalletSummary> {
   if (!protection) return walletSummary(WALLET_STATUS.UNAVAILABLE);
   const directory = join(root, WALLET.DIRECTORY);
   let existing = false;
+  let created = false;
+  let creating = false;
+  let phase: WalletDiagnosticPhase = WALLET_DIAGNOSTIC_PHASES.PROTECT;
+  let claim: Stats | undefined;
   try {
     await ensureWalletRoot(root);
     try {
@@ -72,30 +87,55 @@ async function initialize(
     if (!(await protection.available()))
       return walletSummary(WALLET_STATUS.UNAVAILABLE);
     if (existing) return await load(directory, protection);
-    // This marker prevents replacement after an interrupted initialization.
-    await mkdir(directory, { mode: WALLET.PRIVATE_DIRECTORY });
-    existing = true;
-    await syncWalletDirectory(root);
+    creating = true;
     const secret = createWalletSecret();
     const address = walletAddress(secret);
     const ciphertext = await protection.encrypt(secret);
     if ((await protection.decrypt(ciphertext)) !== secret)
       throw new Error('Wallet encryption verification failed.');
-    await writeNewWallet(
-      directory,
-      JSON.stringify({
-        format: WALLET.FORMAT,
-        provider: protection.provider,
-        ciphertext: ciphertext.toString('base64'),
-      }),
-    );
+    const record = JSON.stringify({
+      format: WALLET.FORMAT,
+      provider: protection.provider,
+      ciphertext: ciphertext.toString('base64'),
+    });
+    phase = WALLET_DIAGNOSTIC_PHASES.PUBLISH;
+    // This marker prevents replacement after an interrupted initialization.
+    try {
+      await mkdir(directory, { mode: WALLET.PRIVATE_DIRECTORY });
+    } catch (error) {
+      if (!alreadyExists(error)) throw error;
+      creating = false;
+      existing = true;
+      return await load(directory, protection);
+    }
+    existing = true;
+    created = true;
+    claim = await lstat(directory);
+    await syncWalletDirectory(root);
+    await writeNewWallet(directory, record);
+    phase = WALLET_DIAGNOSTIC_PHASES.VERIFY;
     const persisted = await load(directory, protection);
     if (persisted.address !== address)
       throw new Error('Wallet identity mismatch.');
     return persisted;
   } catch {
+    if (creating) report?.(phase, WALLET_DIAGNOSTIC_CODES.CREATE_FAILED);
+    const discarded =
+      created && claim
+        ? await discardUnpublishedWallet(directory, claim).then(
+            () => true,
+            () => false,
+          )
+        : false;
+    if (created && !discarded)
+      report?.(
+        WALLET_DIAGNOSTIC_PHASES.CLEANUP,
+        WALLET_DIAGNOSTIC_CODES.CLEANUP_FAILED,
+      );
     return walletSummary(
-      existing ? WALLET_STATUS.RECOVERY_REQUIRED : WALLET_STATUS.UNAVAILABLE,
+      existing && !discarded
+        ? WALLET_STATUS.RECOVERY_REQUIRED
+        : WALLET_STATUS.UNAVAILABLE,
     );
   }
 }
@@ -104,10 +144,11 @@ export function createWalletService(
   root: string,
   protection: WalletProtection | null,
   prepared?: Promise<WalletSummary>,
+  report?: WalletReport,
 ) {
   // A supplied startup identity disables all lazy initialization for secret reads.
   let pending: Promise<WalletSummary> | undefined = prepared;
-  const identity = () => (pending ??= initialize(root, protection));
+  const identity = () => (pending ??= initialize(root, protection, report));
   async function withSecret<T>(
     consume: (secret: string, address: string) => Promise<T>,
   ) {

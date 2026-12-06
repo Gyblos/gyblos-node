@@ -2,16 +2,17 @@
 import { readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   DEVNET,
   DEVNET_USDC,
   FILE_MODES,
   homeLayout,
+  ROLE_FILES,
   rolePathIn,
   SOLANA_NETWORKS,
 } from '@gyblos/config';
 import { SELLER_BADGES } from '@gyblos/core/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { setupRole } from '@gyblos/node/roles';
 import {
   DATA_RETENTION,
@@ -98,8 +99,8 @@ export async function writeReceiptBuyerConfig(
     identity: { rpcUrl, reuseMs: 0 },
   };
   await writeFile(
-    rolePathIn(process.env, P2P_ROLES.BUYER, BUYER_SELECTION.configFile),
-    JSON.stringify(config),
+    rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
+    serializeBuyerConfigDocument(config),
     { mode: FILE_MODES.privateFile },
   );
 }

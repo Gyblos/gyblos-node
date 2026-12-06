@@ -10,7 +10,7 @@ void test('initialization failure hints explain existing settings and incompatib
   const existing = buyerInitMessage(
     new BuyerInitError(BUYER_INIT_CODES.EXISTS),
   );
-  assert.match(existing, /edit.*selection\.json/i);
+  assert.match(existing, /edit.*config\.toml/i);
   assert.match(existing, /preserv/i);
   const unavailable = buyerInitMessage(
     new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE),

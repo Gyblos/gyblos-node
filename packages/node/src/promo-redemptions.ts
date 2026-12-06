@@ -40,9 +40,9 @@ async function persist(
   }
 }
 
-export async function loadPromoRedemptions(
+async function readRedemptionRows(
   environment: HomeEnvironment,
-): Promise<PromoRedemptionLedger> {
+): Promise<unknown> {
   const path = rolePathIn(
     environment,
     P2P_ROLES.SELLER,
@@ -52,19 +52,33 @@ export async function loadPromoRedemptions(
   try {
     data = await readPrivateFile(path, MAX_REDEMPTION_BYTES);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') data = undefined;
-    else throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
   }
+  if (data === undefined) return undefined;
   let rows: unknown;
-  if (data !== undefined) {
-    try {
-      rows = JSON.parse(data);
-    } catch {
-      throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
-    }
-    if (rows === null || typeof rows !== 'object' || Array.isArray(rows))
-      throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
+  try {
+    rows = JSON.parse(data);
+  } catch {
+    throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
   }
+  if (rows === null || typeof rows !== 'object' || Array.isArray(rows))
+    throw new NodeError(NODE_ERROR_CODES.PROMO_REDEMPTIONS_UNAVAILABLE);
+  return rows;
+}
+
+export async function readPromoRedemptions(
+  environment: HomeEnvironment,
+): Promise<Record<string, string>> {
+  return PromoRedemptionLedger.restore(
+    await readRedemptionRows(environment),
+  ).snapshot();
+}
+
+export async function loadPromoRedemptions(
+  environment: HomeEnvironment,
+): Promise<PromoRedemptionLedger> {
+  const rows = await readRedemptionRows(environment);
   const ledger = PromoRedemptionLedger.restore(rows);
   ledger.setOnRedeem(() => {
     void persist(environment, ledger).catch(() => ledger.poison());

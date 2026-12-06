@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { BUYER_SELECTION, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchSession,
@@ -104,13 +109,13 @@ void test(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
-    const config: BuyerSelectionConfig = JSON.parse(
-      await readFile(path, 'utf8'),
+    const config = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     config.pinnedNodeId = stored.terms.sellerNodeId;
-    await writeFile(path, JSON.stringify(config));
+    await writeFile(path, serializeBuyerConfigDocument(config));
     const original = host.finance.observeChannel;
     host.finance.observeChannel = async (...args) =>
       args[2] === stored.snapshot.channelId
@@ -214,13 +219,13 @@ for (const pinned of [false, true])
       const path = rolePathIn(
         process.env,
         P2P_ROLES.BUYER,
-        BUYER_SELECTION.configFile,
+        ROLE_FILES.buyerConfig,
       );
-      const config: BuyerSelectionConfig = JSON.parse(
-        await readFile(path, 'utf8'),
+      const config = parseBuyerSelectionConfig(
+        parseBuyerConfigToml(await readFile(path, 'utf8')),
       );
       if (pinned) config.pinnedNodeId = config.sellers[0]!.nodeId;
-      await writeFile(path, JSON.stringify(config));
+      await writeFile(path, serializeBuyerConfigDocument(config));
       await host.restartBuyer();
       const first = await ask(64);
       assert.equal(first.status, 200, await first.clone().text());

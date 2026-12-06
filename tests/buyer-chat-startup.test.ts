@@ -21,7 +21,7 @@ for (const [name, error, hint] of [
   [
     'missing selection',
     new FreeBuyerStartupError(FREE_BUYER_STARTUP.SELECTION_MISSING),
-    /selection\.json/,
+    /config\.toml/,
   ],
   [
     'unknown failure',

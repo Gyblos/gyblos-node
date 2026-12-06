@@ -96,7 +96,6 @@ function parseRoute(value: unknown, request: SellerRequest): ModelRoute {
   };
 }
 
-// selection.json `models`: 1 to BUYER_MODELS.maxModels routes, every name unique across ids and aliases.
 export function parseModelRoutes(
   value: unknown,
   request: SellerRequest,

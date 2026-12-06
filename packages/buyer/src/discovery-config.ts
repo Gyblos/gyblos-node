@@ -15,7 +15,6 @@ export interface BuyerDiscoveryConfig {
   baseUrl: string;
   maxPages: number;
   // Also use sellers found only in the index, never configured here: each must hold a registered
-  // identity (selection.json `identity` is required) and is reached through the configured relay.
   open?: true;
   paidAuto?: true;
 }

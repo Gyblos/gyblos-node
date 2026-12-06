@@ -13,6 +13,7 @@ import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
+import { readBuyerConfig } from './support/buyer-config';
 import { home, role } from './support/buyer-init';
 import { devnetClient, devnetEnvironment } from './support/desktop-network';
 
@@ -42,7 +43,7 @@ void test('desktop creates private zero-price open settings once, preserving the
   try {
     await prepareDesktopBuyer(options);
     const bytes = await readFile(f.path, 'utf8');
-    const config = parseBuyerSelectionConfig(JSON.parse(bytes));
+    const config = parseBuyerSelectionConfig(await readBuyerConfig(f.path));
     assert.deepEqual(config.sellers, []);
     assert.equal(config.discovery?.open, true);
     assert.ok(config.identity);

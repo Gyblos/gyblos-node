@@ -7,17 +7,17 @@ import type { Endpoint } from '@number0/iroh';
 import { address, getAddressDecoder } from '@solana/kit';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { selectWinner } from '@gyblos/buyer/free-selection';
 import { prepareBuyerSelection } from '@gyblos/buyer/selection-runtime';
 import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
-import { homeLayout } from '@gyblos/config/home';
+import { homeLayout, ROLE_FILES } from '@gyblos/config/home';
 import { parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_METHODS, FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
 
 import { sessionRig } from './support/batch-session';
+import { writeBuyerConfig } from './support/buyer-config';
 import { discoveryHome, discoveryResponse } from './support/buyer-discovery';
 import { selectionFixture } from './support/buyer-selection';
 import { socketStream } from './support/control-loopback';
@@ -78,10 +78,9 @@ async function paidRig(t: test.TestContext) {
     identity: { rpcUrl: rpc.url },
     discovery: { baseUrl: 'https://index.test/api/v1/discovery', maxPages: 3 },
   };
-  await writeFile(
-    join(homeLayout(environment).roles.buyer, BUYER_SELECTION.configFile),
-    JSON.stringify(config),
-    { mode: 0o600 },
+  await writeBuyerConfig(
+    join(homeLayout(environment).roles.buyer, ROLE_FILES.buyerConfig),
+    config,
   );
   const prepared = await prepareBuyerSelection(environment);
   if (!prepared?.identity || !prepared.discovery)
