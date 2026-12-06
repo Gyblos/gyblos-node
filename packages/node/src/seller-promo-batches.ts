@@ -24,6 +24,7 @@ export const PROMO_BATCH = {
   MAX_BYTES: 262144,
   MS_PER_DAY: 86_400_000,
   ID_BYTES: 8,
+  MAX_DATE_MS: 8_640_000_000_000_000,
 } as const;
 
 export type PromoBatch = {
@@ -103,8 +104,8 @@ function parseBatch(value: unknown): PromoBatch {
     owner === '' ||
     typeof createdAt !== 'number' ||
     typeof expiresAt !== 'number' ||
-    !positive(createdAt, Number.MAX_SAFE_INTEGER) ||
-    !positive(expiresAt, Number.MAX_SAFE_INTEGER) ||
+    !positive(createdAt, PROMO_BATCH.MAX_DATE_MS) ||
+    !positive(expiresAt, PROMO_BATCH.MAX_DATE_MS) ||
     !positive(discountBps, PROMO_CODE.maxDiscountBps) ||
     !Array.isArray(nonces) ||
     !nonces.every(validNonce)
@@ -211,7 +212,7 @@ export function summarizeBatches(
 ): PromoBatchSummary[] {
   return batches.map((batch) => ({
     batch,
-    redeemed: batch.nonces.filter((nonce) => redeemed[nonce] !== undefined)
+    redeemed: batch.nonces.filter((nonce) => Object.hasOwn(redeemed, nonce))
       .length,
   }));
 }

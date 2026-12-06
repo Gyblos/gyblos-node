@@ -212,6 +212,7 @@ void test('a corrupt or foreign batch file fails closed instead of minting over 
     JSON.stringify(asBatch({ discountBps: 10001 })),
     JSON.stringify(asBatch({ nonces: ['AB'] })),
     JSON.stringify(asBatch({ createdAt: -1 })),
+    JSON.stringify(asBatch({ createdAt: Number.MAX_SAFE_INTEGER })),
     JSON.stringify(asBatch({ id: '' })),
     JSON.stringify(asBatch({ owner: 7 })),
   ].map((text) => `${text}\n`);
@@ -233,6 +234,21 @@ void test('a corrupt or foreign batch file fails closed instead of minting over 
       });
     assert.equal(await readFile(file, 'utf8'), text);
   }
+});
+
+void test('list counts only its own redemption keys', () => {
+  const batch: PromoBatch = {
+    id: 'aa',
+    owner: '5F2P',
+    createdAt: 1,
+    expiresAt: 2,
+    discountBps: 500,
+    nonces: ['__proto__', 'constructor', 'toString'],
+  };
+  assert.deepEqual(
+    summarizeBatches([batch], {}).map((summary) => summary.redeemed),
+    [0],
+  );
 });
 
 void test('codes that cannot be written to stdout fail instead of reporting success', () => {

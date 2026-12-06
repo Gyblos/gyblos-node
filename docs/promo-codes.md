@@ -44,9 +44,9 @@ shell that already has `022` would leave codes readable until `chmod` runs.
 
 Arguments, in order: `count` (1 to 1000), `discountBps` (1 to 10000) and `days`
 (1 to 3650). The command prints one token per line on stdout and a one-line
-summary on stderr (owner, discount, expiry); a wrong argument count or an
-invalid value prints usage on stderr and exits non-zero. `mint` works on any
-seller home, including the default one.
+summary on stderr (discount and expiry); a wrong argument count or an invalid
+value prints usage on stderr and exits non-zero. `mint` works on any seller
+home, including the default one.
 
 `gyblos seller promo list` shows every batch the home issued with its discount,
 creation time, expiry and how many of its codes a buyer already redeemed;
