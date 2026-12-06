@@ -221,8 +221,10 @@ the local lock before any deposit, records the new channel as used before
 dispatch, and the pin follows the new channel across restarts with no
 unrestricted window. The grant is refused for any other question, seller, owner
 or ceiling, and a delegated API key can never carry it. Dismissing the grant
-produces zero openings and zero sends; an uncertain opening stays under review
-with no second deposit and no replay.
+produces zero openings and zero sends. Arming again replaces a grant that has
+not opened anything yet; while a granted opening is in flight a new grant is
+refused. An uncertain opening stays under review with no second deposit and no
+replay: the journal, not the grant, is what refuses the second deposit.
 
 ```sh
 pnpm gyblos buyer existing-channel on

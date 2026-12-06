@@ -171,7 +171,9 @@ Run it while the buyer runs and existing-channel-only mode is on. It prints a si
 owner request that carries that id as `gyblos_opening_intent` together with the question whose digest you authorized:
 that request may open one replacement channel for the pinned seller, within the deposit, lifetime and per-response
 ceilings you set, and the buyer then keeps using the new channel, also after a restart. Any other question, seller
-or amount is refused before any deposit, and API keys can't carry the intent. Dismissing the grant opens nothing.
+or amount is refused before any deposit, and an API-key request can't use the intent. Running `authorize` again
+replaces a grant that has not opened anything, and is refused while a granted opening is in flight. Dismissing the
+grant opens nothing.
 
 ## Recover a deposit [#withdraw]
 

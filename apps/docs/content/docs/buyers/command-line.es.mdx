@@ -176,7 +176,9 @@ un solo uso. Envía exactamente una petición del propietario que lleve ese iden
 junto con la pregunta cuyo resumen autorizaste: esa petición puede abrir un canal de reemplazo para el vendedor
 fijado, dentro de los topes de depósito, duración y por respuesta que definiste, y el comprador seguirá usando el
 canal nuevo, también tras reiniciar. Cualquier otra pregunta, vendedor o importe se rechaza antes de cualquier
-depósito, y las claves API no pueden llevar la intención. Descartar la autorización no abre nada.
+depósito, y una petición con clave API no puede usar la intención. Ejecutar `authorize` de nuevo reemplaza una
+autorización que no haya abierto nada, y se rechaza mientras haya una apertura autorizada en curso. Descartar la
+autorización no abre nada.
 
 ## Recupera un depósito [#withdraw]
 

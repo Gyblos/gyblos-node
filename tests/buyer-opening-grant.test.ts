@@ -12,7 +12,8 @@ import {
   parseOpeningGrantRequest,
 } from '@gyblos/buyer/opening-grant';
 import { initializeBuyer } from '@gyblos/node/buyer-init';
-import { desktopOpening, OPENING_STATES } from '@gyblos/node/desktop-opening';
+import { OPENING_STATES } from '@gyblos/node/constants';
+import { desktopOpening } from '@gyblos/node/desktop-opening';
 
 import { sessionRig } from './support/batch-session';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
@@ -160,7 +161,16 @@ void test('a used grant moves the effective pin to its replacement channel', asy
   );
   const second = await armBuyerOpeningGrant(environment, grantInput);
   const secondView = await openingGrantView(environment, second);
-  assert.equal(secondView?.grant?.previousChannelId, channelId);
+  assert.equal(secondView?.grant?.previousChannelId, replacement);
+  assert.equal(
+    grantAuthorizes(secondView, {
+      pin: replacement,
+      nodeId: sellerNodeId,
+      owner,
+      maxAtomic: '50000',
+    }),
+    true,
+  );
   assert.equal(
     await effectiveFundedChannelId(environment, channelId),
     replacement,
@@ -187,4 +197,31 @@ void test('the CLI arms one grant and prints its intent', async (t) => {
   assert.equal(view?.grant?.previousChannelId, channelId);
   assert.equal(run('authorize').status, 1);
   assert.equal(run('authorize', 'not json').status, 1);
+});
+
+void test('a later intent without a grant keeps the effective pin on the replacement', async (t) => {
+  const { environment, channelId } = await pinnedFixture(t);
+  const replacement = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const opening = desktopOpening(environment);
+  const granted = await armBuyerOpeningGrant(environment, grantInput);
+  await opening.begin(granted);
+  await opening.consume(granted, {
+    channelId: replacement,
+    sellerNodeId,
+    requestId: 'ef'.repeat(16),
+    baseAtomic: '0',
+    previousChannelId: channelId,
+  });
+  const legacy = await armBuyerOpeningGrant(environment, grantInput);
+  await opening.begin(legacy);
+  await opening.consume(legacy, {
+    channelId: replacement,
+    sellerNodeId,
+    requestId: 'ef'.repeat(16),
+    baseAtomic: '0',
+  });
+  assert.equal(
+    await effectiveFundedChannelId(environment, channelId),
+    replacement,
+  );
 });

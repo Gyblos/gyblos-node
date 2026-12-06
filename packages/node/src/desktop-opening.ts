@@ -20,13 +20,8 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-export const OPENING_STATES = {
-  ARMED: 'armed',
-  OPENING: 'opening',
-  USED: 'used',
-  RETIRED: 'retired',
-} as const;
-export type OpeningState = (typeof OPENING_STATES)[keyof typeof OPENING_STATES];
+import { OPENING_STATES, type OpeningState } from './constants';
+
 const MAX_BYTES = 1024;
 export interface OpeningGrant {
   previousChannelId: string;
@@ -69,7 +64,12 @@ function grant(value: unknown): OpeningGrant {
   ]);
   const depositAtomic = controlAtomic(row.depositAtomic);
   const perResponseMax = controlAtomic(row.perResponseMax);
-  if (depositAtomic === '0' || perResponseMax === '0') controlFail();
+  if (
+    depositAtomic === '0' ||
+    perResponseMax === '0' ||
+    BigInt(depositAtomic) > BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
+  )
+    controlFail();
   return {
     previousChannelId: controlAddress(row.previousChannelId),
     sellerNodeId: controlHex(row.sellerNodeId),
@@ -140,6 +140,17 @@ interface OpeningIo {
   bindingOf(payload: string | undefined): DesktopRequestBinding | undefined;
   view(record: OpeningRecord): OpeningGrantView;
 }
+function recordText(record: OpeningRecord) {
+  const head = record.state + record.id;
+  if (record.payload)
+    return [head, record.payload, ...(record.used ? [record.used] : [])].join(
+      '\n',
+    );
+  if (!record.used) return head;
+  return record.state === OPENING_STATES.USED
+    ? [head, record.used].join('\n')
+    : [head, '', record.used].join('\n');
+}
 function openingIo(paths: ReturnType<typeof desktopOpeningPaths>): OpeningIo {
   const grantOf = (payload: string | undefined) => {
     try {
@@ -161,26 +172,20 @@ function openingIo(paths: ReturnType<typeof desktopOpeningPaths>): OpeningIo {
       if (!text) return undefined;
       const lines = text.split('\n');
       const head = lines[0]!;
-      const payload = lines.length > 1 && lines[1] ? lines[1] : undefined;
-      const used = lines.length > 2 && lines[2] ? lines[2] : undefined;
+      const second = lines[1] || undefined;
+      const third = lines[2] || undefined;
       for (const state of Object.values(OPENING_STATES)) {
-        if (head.startsWith(state)) {
-          const id = head.slice(state.length);
-          if (isOpeningIntent(id)) return { state, id, payload, used };
-        }
+        if (!head.startsWith(state)) continue;
+        const id = head.slice(state.length);
+        if (!isOpeningIntent(id)) return undefined;
+        return state === OPENING_STATES.USED
+          ? { state, id, used: second }
+          : { state, id, payload: second, used: third };
       }
       return undefined;
     },
     write(record) {
-      return writePrivateFile(
-        paths.state,
-        [
-          record.state + record.id,
-          record.payload ?? '',
-          ...(record.used ? [record.used] : []),
-        ].join('\n'),
-        MAX_BYTES,
-      );
+      return writePrivateFile(paths.state, recordText(record), MAX_BYTES);
     },
     grantOf,
     bindingOf,
@@ -277,23 +282,19 @@ async function beginOp(
   paths: ReturnType<typeof desktopOpeningPaths>,
   id: string,
 ): Promise<boolean> {
-  try {
-    return await withLock(io, paths, id, async (current) => {
-      if (!current || current.id !== id) return false;
-      if (current.state === OPENING_STATES.OPENING) return true;
-      if (current.state !== OPENING_STATES.ARMED) return false;
-      await io.write({
-        state: OPENING_STATES.OPENING,
-        id,
-        payload: current.payload,
-        ...(current.used && { used: current.used }),
-      });
-      return true;
+  if (!isOpeningIntent(id)) return false;
+  return withLock(io, paths, id, async (current) => {
+    if (!current || current.id !== id) return false;
+    if (current.state === OPENING_STATES.OPENING) return true;
+    if (current.state !== OPENING_STATES.ARMED) return false;
+    await io.write({
+      state: OPENING_STATES.OPENING,
+      id,
+      payload: current.payload,
+      ...(current.used && { used: current.used }),
     });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error) return false;
-    throw error;
-  }
+    return true;
+  });
 }
 async function armOp(
   io: OpeningIo,
@@ -302,6 +303,12 @@ async function armOp(
   grantRecord?: OpeningGrant,
 ) {
   return withLock(io, paths, id, async (current) => {
+    if (
+      grantRecord &&
+      current?.state === OPENING_STATES.OPENING &&
+      io.grantOf(current.payload)
+    )
+      return false;
     await io.write({
       state: OPENING_STATES.ARMED,
       id,
@@ -325,16 +332,20 @@ async function consumeOp(
         current.state !== OPENING_STATES.OPENING)
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
-    const payload = ref ? JSON.stringify(binding(ref)) : undefined;
+    const next = ref ? binding(ref) : undefined;
+    const carried = io.bindingOf(current.used);
+    const used = next
+      ? {
+          ...next,
+          ...(next.previousChannelId || !carried?.previousChannelId
+            ? {}
+            : { previousChannelId: carried.previousChannelId }),
+        }
+      : carried;
     await io.write({
       state: OPENING_STATES.USED,
       id,
-      payload,
-      ...(payload
-        ? { used: payload }
-        : current.used
-          ? { used: current.used }
-          : {}),
+      ...(used && { used: JSON.stringify(used) }),
     });
     return true;
   });
@@ -344,19 +355,7 @@ async function referenceOp(io: OpeningIo, id: string) {
   const current = await io.read();
   if (current?.state !== OPENING_STATES.USED || current.id !== id)
     return undefined;
-  return io.bindingOf(current.payload);
-}
-async function grantOp(io: OpeningIo, id: string) {
-  if (!isOpeningIntent(id)) return undefined;
-  const current = await io.read();
-  if (
-    !current ||
-    current.id !== id ||
-    (current.state !== OPENING_STATES.ARMED &&
-      current.state !== OPENING_STATES.OPENING)
-  )
-    return undefined;
-  return io.grantOf(current.payload);
+  return io.bindingOf(current.used);
 }
 async function inspectOp(io: OpeningIo) {
   const current = await io.read();
@@ -376,7 +375,6 @@ export function desktopOpening(
     whileArmed: <T>(id: string, operation: () => Promise<T>) =>
       whileArmedOp(io, paths, id, operation),
     armed: (id: string) => stateIs(io, id, OPENING_STATES.ARMED),
-    opening: (id: string) => stateIs(io, id, OPENING_STATES.OPENING),
     begin: (id: string) => beginOp(io, paths, id),
     arm: (id: string, grantRecord?: OpeningGrant) =>
       armOp(io, paths, id, grantRecord),
@@ -391,7 +389,6 @@ export function desktopOpening(
         OPENING_STATES.OPENING,
       ]),
     reference: (id: string) => referenceOp(io, id),
-    grant: (id: string) => grantOp(io, id),
     inspect: () => inspectOp(io),
     view: (id: string) => viewOp(io, id),
     consume: (id: string, ref?: DesktopRequestBinding) =>

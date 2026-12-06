@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -19,8 +20,12 @@ async function pinnedRig(t: test.TestContext) {
       nodeId?: string;
       maxAtomic?: string;
       replacementAuthorized?: boolean;
+      grantArmed?: boolean;
       replacementDepositAtomic?: string;
-      status?: typeof SESSION_STATES.OPEN | typeof SESSION_STATES.CLOSED;
+      status?:
+        | typeof SESSION_STATES.OPEN
+        | typeof SESSION_STATES.CLOSED
+        | typeof BATCH_CHANNEL_STATUS.ADVANCED;
     } = {},
   ) =>
     paidChannelEligibility(
@@ -33,6 +38,7 @@ async function pinnedRig(t: test.TestContext) {
         owner: rig.terms.owner,
         maxAtomic: options.maxAtomic ?? '200',
         replacementAuthorized: options.replacementAuthorized,
+        grantArmed: options.grantArmed,
         ...(options.replacementDepositAtomic && {
           replacementDepositAtomic: options.replacementDepositAtomic,
         }),
@@ -71,7 +77,7 @@ void test('an armed grant makes a settled, expired or exhausted pinned channel e
   const channelId = rig.buyer.snapshot().channelId!;
   await rig.seller().close();
   const settled = await decide(channelId, {
-    replacementAuthorized: true,
+    grantArmed: true,
     replacementDepositAtomic: '15000',
     status: SESSION_STATES.CLOSED,
   });
@@ -81,7 +87,7 @@ void test('an armed grant makes a settled, expired or exhausted pinned channel e
   assert.equal(reads(), 1);
   rig.time(rig.terms.expiresAt + 1);
   const expired = await decide(channelId, {
-    replacementAuthorized: true,
+    grantArmed: true,
     replacementDepositAtomic: '15000',
   });
   assert.equal(expired.blocker, null);
@@ -90,7 +96,7 @@ void test('an armed grant makes a settled, expired or exhausted pinned channel e
   rig.time(1_800_000_000_000);
   const exhausted = await decide(channelId, {
     maxAtomic: '19999',
-    replacementAuthorized: true,
+    grantArmed: true,
     replacementDepositAtomic: '19000',
   });
   assert.equal(exhausted.blocker, null);
@@ -127,7 +133,7 @@ void test('a grant never authorizes another seller or a deposit below the minimu
     (
       await decide(channelId, {
         nodeId: '56'.repeat(32),
-        replacementAuthorized: true,
+        grantArmed: true,
         replacementDepositAtomic: '15000',
       })
     ).blocker,
@@ -136,7 +142,7 @@ void test('a grant never authorizes another seller or a deposit below the minimu
   assert.equal(
     (
       await decide(channelId, {
-        replacementAuthorized: true,
+        grantArmed: true,
         replacementDepositAtomic: '5000',
       })
     ).blocker,
@@ -146,7 +152,7 @@ void test('a grant never authorizes another seller or a deposit below the minimu
   assert.equal(
     (
       await decide(channelId, {
-        replacementAuthorized: true,
+        grantArmed: true,
         replacementDepositAtomic: '5000',
         status: SESSION_STATES.CLOSED,
       })
@@ -154,4 +160,40 @@ void test('a grant never authorizes another seller or a deposit below the minimu
     SESSION_CODES.REPLACEMENT_REQUIRED,
   );
   assert.equal(reads(), 2);
+});
+
+void test('automatic channels alone never make a pinned channel renewable', async (t) => {
+  const { rig, decide } = await pinnedRig(t);
+  await rig.open();
+  await rig.serve(1, '40');
+  const channelId = rig.buyer.snapshot().channelId!;
+  rig.time(rig.terms.expiresAt + 1);
+  const expired = await decide(channelId, {
+    replacementAuthorized: true,
+    replacementDepositAtomic: '15000',
+  });
+  assert.notEqual(expired.blocker, null);
+  assert.equal(expired.renewalDepositAtomic, undefined);
+  await rig.seller().close();
+  const settled = await decide(channelId, {
+    replacementAuthorized: true,
+    replacementDepositAtomic: '15000',
+    status: SESSION_STATES.CLOSED,
+  });
+  assert.notEqual(settled.blocker, null);
+  assert.equal(settled.renewalDepositAtomic, undefined);
+});
+
+void test('an armed grant never replaces a channel with unattributed settlement', async (t) => {
+  const { rig, decide } = await pinnedRig(t);
+  await rig.open();
+  await rig.serve(1, '40');
+  const channelId = rig.buyer.snapshot().channelId!;
+  const advanced = await decide(channelId, {
+    grantArmed: true,
+    replacementDepositAtomic: '15000',
+    status: BATCH_CHANNEL_STATUS.ADVANCED,
+  });
+  assert.equal(advanced.blocker, SESSION_CODES.STATUS_UNKNOWN);
+  assert.equal(advanced.renewalDepositAtomic, undefined);
 });

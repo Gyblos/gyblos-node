@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { desktopOpeningPaths } from '@gyblos/config/home-desktop';
+import { OPENING_STATES } from '@gyblos/node/constants';
 import {
   desktopOpening,
   grantMatchesRequest,
-  OPENING_STATES,
   type OpeningGrant,
 } from '@gyblos/node/desktop-opening';
 
@@ -34,13 +35,12 @@ void test('an armed grant persists its binding and moves armed to opening to use
   const id = randomUUID();
   await opening.arm(id, grant);
   assert.equal(await opening.armed(id), true);
-  assert.equal(await opening.opening(id), false);
-  assert.deepEqual(await opening.grant(id), grant);
+  assert.deepEqual((await opening.view(id))?.grant, grant);
   assert.deepEqual((await opening.inspect())?.grant, grant);
   assert.equal(await opening.begin(id), true);
   assert.equal(await opening.armed(id), false);
-  assert.equal(await opening.opening(id), true);
-  assert.deepEqual(await opening.grant(id), grant);
+  assert.equal((await opening.view(id))?.state, OPENING_STATES.OPENING);
+  assert.deepEqual((await opening.view(id))?.grant, grant);
   assert.equal(await opening.begin(id), true);
   assert.equal(await opening.begin(randomUUID()), false);
   const channelId = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -88,6 +88,7 @@ void test('arming rejects malformed grants and retire/declined keep their transi
   const opening = desktopOpening(environment);
   const id = randomUUID();
   await assert.rejects(opening.arm(id, { ...grant, depositAtomic: '0' }));
+  await assert.rejects(opening.arm(id, { ...grant, depositAtomic: '1000001' }));
   await assert.rejects(
     opening.arm(id, { ...grant, questionDigest: 'not-hex' }),
   );
@@ -102,6 +103,71 @@ void test('arming rejects malformed grants and retire/declined keep their transi
   assert.equal(await opening.retire(other), true);
   assert.equal((await opening.view(other))?.state, OPENING_STATES.RETIRED);
   assert.equal(await opening.view(randomUUID()), undefined);
+});
+
+void test('arming another grant keeps an earlier granted opening in flight', async (t) => {
+  const { environment, directory } = await tempHome();
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const opening = desktopOpening(environment);
+  const first = randomUUID();
+  await opening.arm(first, grant);
+  assert.equal(await opening.begin(first), true);
+  assert.equal(await opening.arm(randomUUID(), grant), false);
+  assert.equal((await opening.view(first))?.state, OPENING_STATES.OPENING);
+  const second = randomUUID();
+  assert.equal(await opening.arm(second), true);
+  assert.equal((await opening.view(second))?.state, OPENING_STATES.ARMED);
+  assert.equal((await opening.view(first))?.state, undefined);
+});
+
+void test('a grantless arm writes the single line an older build reads', async (t) => {
+  const { environment, directory } = await tempHome();
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const opening = desktopOpening(environment);
+  const id = randomUUID();
+  await opening.arm(id);
+  await opening.begin(id);
+  const paths = desktopOpeningPaths(environment);
+  assert.equal(
+    await readFile(paths.state, 'utf8'),
+    OPENING_STATES.OPENING + id,
+  );
+  await opening.consume(id);
+  assert.equal(await readFile(paths.state, 'utf8'), OPENING_STATES.USED + id);
+});
+
+void test('a used record written by an older build keeps its channel binding', async (t) => {
+  const { environment, directory } = await tempHome();
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const opening = desktopOpening(environment);
+  const id = randomUUID();
+  await opening.arm(id);
+  const paths = desktopOpeningPaths(environment);
+  const binding = {
+    channelId: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    sellerNodeId: grant.sellerNodeId,
+    requestId: 'ef'.repeat(16),
+    baseAtomic: '0',
+  };
+  await writeFile(
+    paths.state,
+    OPENING_STATES.USED + id + '\n' + JSON.stringify(binding),
+    { mode: 0o600 },
+  );
+  assert.equal((await opening.view(id))?.channelId, binding.channelId);
+  assert.deepEqual(await opening.reference(id), binding);
+});
+
+void test('begin surfaces a private-file failure instead of claiming the grant was not begun', async (t) => {
+  const { environment, directory } = await tempHome();
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const opening = desktopOpening(environment);
+  const id = randomUUID();
+  await opening.arm(id, grant);
+  const paths = desktopOpeningPaths(environment);
+  await rm(paths.state);
+  await mkdir(paths.state);
+  await assert.rejects(opening.begin(id), { name: 'PrivateFileError' });
 });
 
 void test('grantMatchesRequest binds the seller, owner, pin, ceiling and question digest', () => {

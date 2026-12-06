@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { OPENING_STATES } from '@gyblos/node/constants';
 import {
   desktopOpening,
   grantMatchesRequest,
-  OPENING_STATES,
   type OpeningGrant,
   type OpeningGrantView,
 } from '@gyblos/node/desktop-opening';
+import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
 import {
   controlAddress,
   controlAtomic,
@@ -92,10 +93,19 @@ export async function armBuyerOpeningGrant(
       'The grant exceeds the deposit or lifetime ceiling of the channel policy.',
     );
   const intent = randomUUID();
-  await desktopOpening(environment).arm(intent, {
-    ...request,
-    previousChannelId: session.fundedChannelId,
-  });
+  if (
+    !(await desktopOpening(environment).arm(intent, {
+      ...request,
+      previousChannelId:
+        (await effectiveFundedChannelId(
+          environment,
+          session.fundedChannelId,
+        )) ?? session.fundedChannelId,
+    }))
+  )
+    throw new AutoSettingsError(
+      'An earlier replacement deposit is still in flight; reconcile it before authorizing another.',
+    );
   return intent;
 }
 
@@ -120,7 +130,10 @@ export async function effectiveFundedChannelId(
 export async function effectiveRenewalPolicy(
   environment: HomeEnvironment,
   session:
-    | { fundedChannelId?: string; depositAtomic: string; lifetimeMs: number }
+    | Pick<
+        BuyerSessionPolicy,
+        'fundedChannelId' | 'depositAtomic' | 'lifetimeMs'
+      >
     | undefined,
 ) {
   if (!session) return undefined;

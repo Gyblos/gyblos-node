@@ -1,5 +1,4 @@
 // Incremental verification uses the shared inference pipeline; approval is durable before transport sends it.
-import { createHash } from 'node:crypto';
 
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
@@ -37,6 +36,7 @@ import {
 import { verifyDecline } from './buyer-declined-request';
 import { bounded } from './buyer-operation';
 import { PaidUndeliveredError } from './buyer-paid-error';
+import { buyerQuestionDigest } from './buyer-question-digest';
 import { sessionApproval } from './session-accounting';
 
 function priced(
@@ -163,21 +163,6 @@ function blockCallbacks<Remote extends BatchDestination>(
       paid = intent.terminal;
     },
   };
-}
-export function buyerQuestionDigest(
-  messages: FreeExecutionBuildInput['messages'],
-  keyId: string | undefined,
-) {
-  return createHash('sha256')
-    .update(
-      canonicalJson([
-        keyId ?? null,
-        messages
-          .filter((message) => message.role === FREE_CHAT_ROLES.USER)
-          .map((message) => message.content),
-      ]),
-    )
-    .digest('hex');
 }
 export async function runBuyerBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,

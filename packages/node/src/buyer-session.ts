@@ -83,7 +83,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
   switchingAllowed?(requestId: string): Promise<boolean>;
-  openingGrant?(requestId: string): Promise<OpeningGrantView | undefined>;
+  openingGrant?(): Promise<OpeningGrantView | undefined>;
   beginOpening?(requestId: string): Promise<boolean>;
   resolveFundedChannel?(): Promise<string | undefined>;
   openingSupportsBlocks?: boolean;

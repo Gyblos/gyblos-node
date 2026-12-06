@@ -16,7 +16,6 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   RefusedChannelPreparation,
@@ -27,14 +26,12 @@ import {
 } from './buyer-channel-prepare';
 import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
+import { buyerQuestionDigest } from './buyer-question-digest';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import { checkWalletBalance } from './buyer-wallet-check';
-import {
-  grantMatchesRequest,
-  OPENING_STATES,
-  type OpeningGrant,
-} from './desktop-opening';
+import { OPENING_STATES } from './constants';
+import { grantMatchesRequest, type OpeningGrant } from './desktop-opening';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
@@ -94,7 +91,7 @@ export async function verifyOpeningGrant<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
 ) {
-  const view = await options.openingGrant?.(quote.offer.requestId);
+  const view = await options.openingGrant?.();
   if (!view?.grant) return;
   if (
     !grantMatchesRequest(view.grant, {
@@ -351,7 +348,7 @@ export async function pinnedOpeningGrant<Remote extends BatchDestination>(
   quote: SignedOfferV2,
 ): Promise<OpeningGrant | undefined> {
   if (!options.policy.fundedChannelId) return undefined;
-  const view = await options.openingGrant?.(quote.offer.requestId);
+  const view = await options.openingGrant?.();
   if (
     !view ||
     view.state !== OPENING_STATES.ARMED ||

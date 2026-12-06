@@ -13,7 +13,8 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded } from './buyer-operation';
 import type { Current, State } from './buyer-session';
-import { OPENING_STATES, type OpeningGrantView } from './desktop-opening';
+import { OPENING_STATES } from './constants';
+import { type OpeningGrantView } from './desktop-opening';
 
 export async function checkPinnedChannel<Remote extends BatchDestination>(
   options: State<Remote>['options'],
@@ -22,9 +23,7 @@ export async function checkPinnedChannel<Remote extends BatchDestination>(
 ) {
   const pin =
     (await options.resolveFundedChannel?.()) ?? options.policy.fundedChannelId;
-  const grant = quote
-    ? await options.openingGrant?.(quote.offer.requestId)
-    : undefined;
+  const grant = quote ? await options.openingGrant?.() : undefined;
   checkFundedChannel(pin, stored, quote, grant, options.policy.fundedChannelId);
 }
 

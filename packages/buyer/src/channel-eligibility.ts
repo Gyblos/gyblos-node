@@ -75,6 +75,7 @@ interface Selection {
   maxAtomic?: string;
   requestId?: string;
   replacementAuthorized?: boolean;
+  grantArmed?: boolean;
   replacementDepositAtomic?: string;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
@@ -114,7 +115,7 @@ function grantReplacement(
 ): PaidChannelEligibility | undefined {
   const policy = selection.renewalPolicy;
   if (
-    !selection.replacementAuthorized ||
+    !selection.grantArmed ||
     !policy?.fundedChannelId ||
     stored.terms.sellerNodeId !== selection.nodeId ||
     retiredSeller(stored, selection.nodeId)
@@ -281,6 +282,8 @@ function unopened(
   switching: boolean,
   entries: readonly unknown[],
 ): PaidChannelEligibility {
+  if (current === BATCH_CHANNEL_STATUS.ADVANCED)
+    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   const replacement = grantReplacement(stored, selection);
   if (replacement) return replacement;
   if (
@@ -345,13 +348,9 @@ export async function paidChannelEligibility(
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
-      return blockedOrReplaced(
-        stored,
-        selection,
-        stored.archivedProof
-          ? SESSION_CODES.CLOSED
-          : SESSION_CODES.STATUS_UNKNOWN,
-      );
+      return stored.archivedProof
+        ? blockedOrReplaced(stored, selection, SESSION_CODES.CLOSED)
+        : unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (now() >= terms.expiresAt)
       return blockedOrReplaced(stored, selection, SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))

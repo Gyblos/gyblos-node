@@ -10,7 +10,7 @@ import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
-import { buyerQuestionDigest } from '@gyblos/node/batch-block-buyer';
+import { buyerQuestionDigest } from '@gyblos/node/buyer-question-digest';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';

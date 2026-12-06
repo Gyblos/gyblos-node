@@ -81,7 +81,7 @@
     "./buyer-init-constants": "./src/buyer-init-constants.ts",
     "./batch-session": "./src/batch-session.ts",
     "./batch-buyer": "./src/batch-buyer.ts",
-    "./batch-block-buyer": "./src/batch-block-buyer.ts",
+    "./buyer-question-digest": "./src/buyer-question-digest.ts",
     "./batch-seller": "./src/batch-seller.ts",
     "./buyer-session-pool": "./src/buyer-session-pool.ts",
     "./buyer-runtime": "./src/buyer-runtime.ts",
