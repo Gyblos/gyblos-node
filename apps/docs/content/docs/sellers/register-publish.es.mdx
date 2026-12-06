@@ -135,9 +135,10 @@ En un vendedor nativo, ejecuta `gyblos seller status --online`. La línea de des
 Durante la beta, el índice solo lista vendedores cuya identidad canjeó una invitación. Cuando el índice
 rechaza tu vendedor, `gyblos seller status` agrega `publishing refused: DISCOVERY_PUBLISH_NOT_ALLOWED` a
 la línea de descubrimiento (desde beta.12; las versiones anteriores no muestran el motivo). El índice
-también rechaza un catálogo con precios de otra red con `DISCOVERY_CATALOG_NETWORK_MISMATCH`, y un catálogo
-con precios en un mint de otra red con `DISCOVERY_CATALOG_ASSET_MISMATCH`; comprueba que el vendedor publica
-en el índice de su propia red y cobra en el USDC de esa red. Si el vendedor sigue
+también rechaza un catálogo con precios de otra red con `DISCOVERY_CATALOG_NETWORK_MISMATCH`; comprueba
+que el vendedor publica en el índice de su propia red. El índice de mainnet rechaza además un catálogo con
+precios en un mint que mainnet no tiene, con `DISCOVERY_CATALOG_ASSET_MISMATCH`; el de devnet acepta
+cualquier mint. Si el vendedor sigue
 en `not found in the index` dos minutos después de arrancar, comprueba que `gyblos seller register` mostró
 `Registered` o `Already registered` para esta misma identidad, y ejecútalo de nuevo si no fue así. Si lo
 mostró y el vendedor sigue sin aparecer, pide ayuda en el [Telegram de Gyblos](https://t.me/gyblos) con tu

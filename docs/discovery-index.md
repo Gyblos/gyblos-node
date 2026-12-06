@@ -203,12 +203,14 @@ signed a record; clients re-verify everything.
   limit, content type, strict JSON, the admission check on the claimed NodeId
   (`403`), then shape, lifetime and the self-signature. A catalog must price its
   offers on the index's own network, else `400 CATALOG_NETWORK_MISMATCH`, and in
-  the mint that network pins (`MAINNET_USDC` on mainnet; devnet accepts any
-  mint), else `400 CATALOG_ASSET_MISMATCH`. Only then is the stored high-water
-  mark checked: stale replays are `409`. Catalog references follow, then one
-  atomic write checks freshness, the current catalog, capacity and the NodeId
-  allowance together. Invalid references are `400` without spending allowance; a
-  full NodeId budget is `429` without advancing the sequence.
+  the mint that network pins (mainnet USDC on mainnet; devnet accepts any mint),
+  else `400 CATALOG_ASSET_MISMATCH`. A mainnet seller configured with another
+  mint stops being listed when this rule reaches the index. Only then is the
+  stored high-water mark checked: stale replays are `409`. Catalog references
+  follow, then one atomic write checks freshness, the current catalog, capacity
+  and the NodeId allowance together. Invalid references are `400` without
+  spending allowance; a full NodeId budget is `429` without advancing the
+  sequence.
 - **Strict JSON.** Invalid UTF-8, a BOM, duplicate members, nesting deeper than
   16, non-canonical or unsafe numbers, `-0` and bad escapes are
   `400 INVALID_RECORD`. Post the signed envelope compact (no padding, no

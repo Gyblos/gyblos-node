@@ -408,7 +408,7 @@ Common rules:
 | `400`  | `EXPIRED_RECORD`           | Not valid yet, expired, or lifetime too long.                   |
 | `400`  | `UNKNOWN_CATALOG`          | Reference does not match a live, non-withdrawn stored catalog.  |
 | `400`  | `CATALOG_NETWORK_MISMATCH` | A catalog prices its offers on another network than the index.  |
-| `400`  | `CATALOG_ASSET_MISMATCH`   | A catalog prices its offers in another mint than the index.     |
+| `400`  | `CATALOG_ASSET_MISMATCH`   | The index pins a mint and the catalog prices in another.        |
 | `400`  | `HTTPS_REQUIRED`           | The request did not use `https` (any route).                    |
 | `403`  | `PUBLISH_NOT_ALLOWED`      | The index does not admit this NodeId as a publisher.            |
 | `409`  | `STALE_RECORD`             | Sequence at or below the NodeId's high-water mark.              |

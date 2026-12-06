@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  MAINNET_USDC,
   SOLANA_NETWORK_CAIP2,
   SOLANA_NETWORKS,
-  SOLANA_PRICE_MINTS,
 } from '@gyblos/config/network';
 
 import {
@@ -27,7 +27,7 @@ void test('a catalog priced on another network is refused with CATALOG_NETWORK_M
   assert.equal(harness.entries.length, 0);
   const matching = seller.catalog(1, {
     network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.MAINNET],
-    asset: SOLANA_PRICE_MINTS[SOLANA_NETWORKS.MAINNET][0],
+    asset: MAINNET_USDC,
   });
   assert.equal((await harness.publish(matching)).status, 201);
   assert.equal(harness.entries.length, 1);

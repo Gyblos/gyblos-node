@@ -6,9 +6,9 @@ import test from 'node:test';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import {
+  MAINNET_USDC,
   SOLANA_NETWORK_CAIP2,
   SOLANA_NETWORKS,
-  SOLANA_PRICE_MINTS,
 } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
@@ -299,11 +299,7 @@ eachStorage(
     );
     await publishRecord({
       baseUrl: DISCOVERY_INDEX_URL,
-      record: await node.catalogAt(
-        1,
-        mainnet,
-        SOLANA_PRICE_MINTS[SOLANA_NETWORKS.MAINNET][0],
-      ),
+      record: await node.catalogAt(1, mainnet, MAINNET_USDC),
       fetch,
     });
   },

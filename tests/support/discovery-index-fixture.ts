@@ -107,6 +107,7 @@ interface CatalogOptions {
   issuedAt?: number;
   network?: string;
   asset?: string;
+  assets?: string[];
 }
 
 // One synthetic node key; records are signed over the protocol's v2 signing bytes.
@@ -134,19 +135,20 @@ export function indexNode() {
         issuedAt = T0,
         network = SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
         asset = '11111111111111111111111111111111',
+        assets,
       }: CatalogOptions = {},
     ) {
       const record: PublicCatalogV2 = {
         ...header(sequence, issuedAt, 600_000),
         kind: PUBLIC_RECORD_KINDS.CATALOG,
-        models: models.map((modelId) => ({
+        models: models.map((modelId, index) => ({
           modelId,
           variant: null,
           quantization: 'Q4_K_M',
           contextTokens: 2048,
           pricing: {
             network,
-            asset,
+            asset: assets?.[index] ?? asset,
             unit: V2_PRICING.unit,
             inputAtomicPerMtok: '0',
             outputAtomicPerMtok: '2',

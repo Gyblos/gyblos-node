@@ -35,7 +35,7 @@ export const SOLANA_NETWORK_CAIP2 = {
   [SOLANA_NETWORKS.MAINNET]: MAINNET,
 } as const satisfies Record<SolanaNetwork, string>;
 
-export const SOLANA_PRICE_MINTS = {
+export const SOLANA_PINNED_PRICE_MINTS = {
   [SOLANA_NETWORKS.DEVNET]: [],
   [SOLANA_NETWORKS.MAINNET]: [MAINNET_USDC],
 } as const satisfies Record<SolanaNetwork, readonly string[]>;

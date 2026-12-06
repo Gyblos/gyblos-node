@@ -3,7 +3,7 @@
 // It stores only signed public data and never sees or keeps the client address.
 import {
   SOLANA_NETWORK_CAIP2,
-  SOLANA_PRICE_MINTS,
+  SOLANA_PINNED_PRICE_MINTS,
   type SolanaNetwork,
 } from '@gyblos/config/network';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
@@ -54,7 +54,7 @@ function checkCatalogPriceAsset(
   network: SolanaNetwork,
 ) {
   if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return;
-  const accepted = SOLANA_PRICE_MINTS[network];
+  const accepted = SOLANA_PINNED_PRICE_MINTS[network];
   if (accepted.length === 0) return;
   if (
     record.models.every((model) =>
