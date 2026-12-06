@@ -9,9 +9,10 @@ import {
   desktopBuyerNetwork,
   startDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
-import { promoStatus, setPromoCode } from '@gyblos/buyer/promo-settings';
+import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { solanaChain } from '@gyblos/config/chain';
+import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
   bindBuyerPayer,
   keylessBuyerRole,
@@ -80,24 +81,48 @@ export async function startBuyerWorker() {
     }
   }
   if (process.argv[2] === BUYER_SIDECAR.PROMO_STATUS) {
-    const status = await promoStatus(process.env).catch(() => null);
+    const terms = await promoTerms(process.env).catch(() => null);
+    const now = Date.now();
+    const state =
+      terms === null
+        ? { saved: false, discountBps: 0, expiresAt: 0, expired: false }
+        : {
+            saved: true,
+            discountBps: terms.discountBps,
+            expiresAt: terms.expiresAt,
+            expired: terms.expiresAt > 0 && terms.expiresAt <= now,
+          };
     await new Promise<void>((done) =>
-      process.stdout.write(JSON.stringify(status), () => done()),
+      process.stdout.write(JSON.stringify(state), () => done()),
     );
     process.exit(0);
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_PROMO) {
-    let success = false;
-    try {
-      const raw = process.argv[3] ?? '';
-      const value = raw === 'null' ? null : raw;
-      if (value === null || typeof value === 'string') {
-        await setPromoCode(process.env, value);
-        success = true;
+    const port = process.parentPort;
+    if (!port) {
+      process.exit(1);
+    } else {
+      const { exists } = await checkBuyerInit(process.env);
+      if (!exists) {
+        process.exit(2);
+      } else {
+        port.once('message', (event: { data: unknown }) => {
+          const input: unknown = event.data;
+          const value =
+            input &&
+            typeof input === 'object' &&
+            'code' in input &&
+            (input as { code: unknown }).code
+              ? (input as { code: string }).code
+              : null;
+          void setPromoCode(process.env, value).then(
+            () => process.exit(0),
+            () => process.exit(1),
+          );
+        });
       }
-    } finally {
-      process.exit(success ? 0 : 1);
     }
+    return;
   }
   const payer = memoryBuyerPayer(process.env);
   if (process.argv[2] === BUYER_SIDECAR.RECOVER)

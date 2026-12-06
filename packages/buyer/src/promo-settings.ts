@@ -66,7 +66,7 @@ export async function setPromoCode(
   }
 }
 
-export async function readPromoCode(
+async function readPromoCode(
   environment: HomeEnvironment,
 ): Promise<string | null> {
   const { path, exists } = await checkBuyerInit(environment);
@@ -76,20 +76,15 @@ export async function readPromoCode(
   return parseBuyerSelectionConfig(JSON.parse(data)).promoCode ?? null;
 }
 
-export async function promoStatus(environment: HomeEnvironment): Promise<{
-  code: string;
+export async function promoTerms(environment: HomeEnvironment): Promise<{
   discountBps: number;
   expiresAt: number;
 } | null> {
-  const code = await readPromoCode(environment);
-  if (code === null) return null;
   try {
+    const code = await readPromoCode(environment);
+    if (code === null) return null;
     const payload = parsePromoCodeToken(code).payload;
-    return {
-      code,
-      discountBps: payload.discountBps,
-      expiresAt: payload.expiresAt,
-    };
+    return { discountBps: payload.discountBps, expiresAt: payload.expiresAt };
   } catch {
     return null;
   }

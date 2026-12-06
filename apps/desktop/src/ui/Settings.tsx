@@ -11,7 +11,13 @@ import { useEffect, useState } from 'react';
 
 import { PROMO_CODE } from '@gyblos/protocol/constants';
 
-import type { PromoState } from '../promo-model';
+import {
+  PROMO_REASON,
+  promoDiscount,
+  promoExpiry,
+  type PromoReason,
+  type PromoState,
+} from '../promo-model';
 import { Appearance } from './Appearance';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions, FormField, FormInput } from './Form';
@@ -20,7 +26,7 @@ import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
-import { TONE, type Tone } from './status-tone';
+import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
 
@@ -105,27 +111,18 @@ export function Settings({
   );
 }
 
-function promoDiscount(discountBps: number): { text: string; tone: Tone } {
-  if (discountBps >= PROMO_CODE.maxDiscountBps)
-    return { text: 'Free', tone: TONE.NEUTRAL };
-  if (discountBps <= 0) return { text: 'Active', tone: TONE.NEUTRAL };
-  const percent = (discountBps / 100)
-    .toFixed(2)
-    .replace(/0+$/, '')
-    .replace(/\.$/, '');
-  return { text: '-' + percent + '%', tone: TONE.INFO };
-}
-function expiryLabel(expiresAt: number) {
-  if (expiresAt <= 0) return null;
-  const date = new Date(expiresAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString().slice(0, 10);
+function promoFailure(reason: PromoReason) {
+  if (reason === PROMO_REASON.NOT_INITIALIZED)
+    return 'Start the buyer once — send a message or open Usage & payments — then try again.';
+  if (reason === PROMO_REASON.REJECTED)
+    return 'That code was not accepted. Check it and try again.';
+  return 'Could not save the promo code.';
 }
 function PromoCodeSection() {
-  const [state, setState] = useState<PromoState | undefined>(undefined);
+  const [state, setState] = useState<PromoState | null | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<PromoReason | null>(null);
   useEffect(() => {
     const bridge = window.desktopPromo;
     if (!bridge) {
@@ -149,25 +146,34 @@ function PromoCodeSection() {
     const bridge = window.desktopPromo;
     if (!bridge || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     void bridge.set({ code }).then(
-      (value) => {
+      (outcome) => {
         setBusy(false);
-        if (!value) setFailed(true);
-        else {
-          setState(value);
-          setDraft('');
+        if (!outcome) {
+          setFailure(PROMO_REASON.UNAVAILABLE);
+          return;
         }
+        if (!outcome.ok) {
+          setFailure(outcome.reason);
+          return;
+        }
+        setState(outcome.state);
+        setDraft('');
       },
       () => {
         setBusy(false);
-        setFailed(true);
+        setFailure(PROMO_REASON.UNAVAILABLE);
       },
     );
   };
-  const code = state?.code ?? null;
-  const discount = promoDiscount(state?.discountBps ?? 0);
-  const expiry = state ? expiryLabel(state.expiresAt) : null;
+  const label = state ? promoDiscount(state) : null;
+  const tone = state?.expired
+    ? TONE.WARNING
+    : state?.saved && state.discountBps < PROMO_CODE.maxDiscountBps
+      ? TONE.INFO
+      : TONE.NEUTRAL;
+  const expiry = state ? promoExpiry(state) : null;
   return (
     <Section title="Promo code" icon={<Ticket size={16} weight="bold" />}>
       <div className="preview-settings-rows">
@@ -176,17 +182,21 @@ function PromoCodeSection() {
             Promo code
             <small className="ui-help-text">
               A seller-issued code makes quotes free or discounted. Saved in
-              selection.json and sent only to the seller that issued it.
+              selection.json and sent only to sellers run by the owner that
+              signed it.
             </small>
           </span>
-          {code ? <Tag tone={discount.tone}>{discount.text}</Tag> : undefined}
+          {label ? <Tag tone={tone}>{label}</Tag> : undefined}
         </div>
       </div>
-      {code && expiry ? (
-        <p className="ui-help-text">Active until {expiry}.</p>
+      {expiry ? (
+        <p className="ui-help-text">
+          {state?.expired ? 'Expired on ' : 'Expires on '}
+          {expiry}. Saved codes reach the buyer the next time it starts.
+        </p>
       ) : undefined}
-      {failed ? (
-        <Notice tone={TONE.DANGER}>Could not save the promo code.</Notice>
+      {failure ? (
+        <Notice tone={TONE.DANGER}>{promoFailure(failure)}</Notice>
       ) : undefined}
       <form
         className="ui-form"
@@ -218,7 +228,7 @@ function PromoCodeSection() {
           <Button
             type="button"
             variant={BUTTON_VARIANT.SECONDARY}
-            disabled={busy || !code || !window.desktopPromo}
+            disabled={busy || !state?.saved || !window.desktopPromo}
             onClick={() => save(null)}
           >
             Remove

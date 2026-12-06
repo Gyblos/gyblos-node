@@ -1,105 +1,145 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createSignableMessage, generateKeyPairSigner } from '@solana/kit';
-
 import {
+  parsePromoOutcome,
   parsePromoRequest,
   parsePromoState,
+  PROMO_REASON,
+  promoDiscount,
+  promoExpiry,
   promoState,
 } from '@gyblos/desktop/promo-model';
 import { PROMO_CODE } from '@gyblos/protocol/constants';
+import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
+
 import {
-  parsePromoCodeToken,
-  signPromoCode,
-} from '@gyblos/protocol/promo-code';
-import type { Signer } from '@gyblos/protocol/signing';
+  makeCode,
+  PROMO_EXPIRY,
+  PROMO_NOW,
+  signerFor,
+} from './support/promo-code';
 
-const NOW = 1_800_000_000_000;
+const NOW = PROMO_NOW;
+const EXPIRY = PROMO_EXPIRY;
 
-async function signerFor() {
-  const key = await generateKeyPairSigner();
-  const signer: Signer = async (bytes) => {
-    const signatures = await key.signMessages([createSignableMessage(bytes)]);
-    return signatures[0]![key.address]!;
-  };
-  return { key, signer };
-}
-
-async function code(discountBps = 10000) {
+async function code(
+  discountBps = PROMO_CODE.maxDiscountBps,
+  expiresAt = EXPIRY,
+) {
   const { key, signer } = await signerFor();
-  return signPromoCode(
-    {
-      version: PROMO_CODE.version,
-      owner: key.address,
-      nonce: 'ef'.repeat(PROMO_CODE.nonceBytes),
-      expiresAt: NOW + 60_000,
-      discountBps,
-    },
-    signer,
-  );
+  return makeCode(signer, key.address, discountBps, expiresAt);
 }
 
-void test('promoState carries the signed terms the Settings screen shows', async () => {
+void test('promoState separates an empty home from a saved code', async () => {
   const token = await code();
   const payload = parsePromoCodeToken(token).payload;
-  assert.deepEqual(promoState(token, payload), {
-    code: token,
+  assert.deepEqual(promoState(null, NOW), {
+    saved: false,
+    discountBps: 0,
+    expiresAt: 0,
+    expired: false,
+  });
+  assert.deepEqual(promoState(payload, NOW), {
+    saved: true,
     discountBps: PROMO_CODE.maxDiscountBps,
-    expiresAt: NOW + 60_000,
+    expiresAt: EXPIRY,
+    expired: false,
   });
-  assert.deepEqual(promoState(null, null), {
-    code: null,
-    discountBps: 0,
-    expiresAt: 0,
-  });
-  assert.deepEqual(promoState(token, null), {
-    code: token,
-    discountBps: 0,
-    expiresAt: 0,
+  assert.deepEqual(promoState(payload, EXPIRY + 1), {
+    saved: true,
+    discountBps: PROMO_CODE.maxDiscountBps,
+    expiresAt: EXPIRY,
+    expired: true,
   });
 });
 
-void test('parsePromoState accepts only bounded codes, discounts and expiry', async () => {
-  const token = await code(2500);
+void test('parsePromoState accepts only bounded states', () => {
   assert.deepEqual(
-    parsePromoState({ code: token, discountBps: 2500, expiresAt: NOW }),
-    { code: token, discountBps: 2500, expiresAt: NOW },
-  );
-  assert.deepEqual(
-    parsePromoState({ code: null, discountBps: 0, expiresAt: 0 }),
-    { code: null, discountBps: 0, expiresAt: 0 },
+    parsePromoState({
+      saved: true,
+      discountBps: 2500,
+      expiresAt: EXPIRY,
+      expired: false,
+    }),
+    { saved: true, discountBps: 2500, expiresAt: EXPIRY, expired: false },
   );
   assert.equal(parsePromoState(null), null);
   assert.equal(
     parsePromoState({
-      code: token,
-      discountBps: PROMO_CODE.maxDiscountBps + 1,
-      expiresAt: NOW,
+      saved: true,
+      discountBps: -1,
+      expiresAt: EXPIRY,
+      expired: false,
     }),
-    null,
-  );
-  assert.equal(
-    parsePromoState({ code: 42, discountBps: 0, expiresAt: 0 }),
     null,
   );
   assert.equal(
     parsePromoState({
-      code: 'x'.repeat(PROMO_CODE.maxTokenCharacters + 1),
-      discountBps: 0,
-      expiresAt: NOW,
+      saved: true,
+      discountBps: PROMO_CODE.maxDiscountBps + 1,
+      expiresAt: EXPIRY,
+      expired: false,
     }),
     null,
   );
   assert.equal(
-    parsePromoState({ code: token, discountBps: 0.5, expiresAt: NOW }),
+    parsePromoState({
+      saved: true,
+      discountBps: 0,
+      expiresAt: -1,
+      expired: false,
+    }),
     null,
   );
   assert.equal(
-    parsePromoState({ code: token, discountBps: 0, expiresAt: -1 }),
+    parsePromoState({
+      saved: 'yes',
+      discountBps: 0,
+      expiresAt: 0,
+      expired: false,
+    }),
     null,
   );
-  assert.equal(parsePromoState({ code: token }), null);
+  assert.equal(
+    parsePromoState({ saved: true, discountBps: 0, expiresAt: 0 }),
+    null,
+  );
+});
+
+void test('parsePromoOutcome reports saved state or a closed reason', () => {
+  const state = {
+    saved: true,
+    discountBps: 10000,
+    expiresAt: EXPIRY,
+    expired: false,
+  };
+  assert.deepEqual(parsePromoOutcome({ ok: true, state }), { ok: true, state });
+  assert.deepEqual(
+    parsePromoOutcome({ ok: false, reason: PROMO_REASON.NOT_INITIALIZED }),
+    {
+      ok: false,
+      reason: 'not-initialized',
+    },
+  );
+  assert.deepEqual(
+    parsePromoOutcome({ ok: false, reason: PROMO_REASON.REJECTED }),
+    {
+      ok: false,
+      reason: 'rejected',
+    },
+  );
+  assert.deepEqual(
+    parsePromoOutcome({ ok: false, reason: PROMO_REASON.UNAVAILABLE }),
+    {
+      ok: false,
+      reason: 'unavailable',
+    },
+  );
+  assert.equal(parsePromoOutcome({ ok: false, reason: 'other' }), null);
+  assert.equal(parsePromoOutcome({ ok: true, state: null }), null);
+  assert.equal(parsePromoOutcome(null), null);
+  assert.equal(parsePromoOutcome({ ok: true }), null);
 });
 
 void test('parsePromoRequest trims a code and refuses anything but a code or clear', async () => {
@@ -116,4 +156,65 @@ void test('parsePromoRequest trims a code and refuses anything but a code or cle
   );
   assert.equal(parsePromoRequest({}), null);
   assert.equal(parsePromoRequest('clear'), null);
+});
+
+void test('the section labels a saved, discounted and expired code', () => {
+  assert.equal(
+    promoDiscount({
+      saved: false,
+      discountBps: 0,
+      expiresAt: 0,
+      expired: false,
+    }),
+    'None',
+  );
+  assert.equal(
+    promoDiscount({
+      saved: true,
+      discountBps: 10000,
+      expiresAt: EXPIRY,
+      expired: false,
+    }),
+    'Free',
+  );
+  assert.equal(
+    promoDiscount({
+      saved: true,
+      discountBps: 2500,
+      expiresAt: EXPIRY,
+      expired: false,
+    }),
+    '-25%',
+  );
+  assert.equal(
+    promoDiscount({
+      saved: true,
+      discountBps: 1250,
+      expiresAt: EXPIRY,
+      expired: false,
+    }),
+    '-12.5%',
+  );
+  assert.equal(
+    promoDiscount({
+      saved: true,
+      discountBps: 10000,
+      expiresAt: EXPIRY,
+      expired: true,
+    }),
+    'Expired',
+  );
+  assert.equal(
+    promoExpiry({ saved: false, discountBps: 0, expiresAt: 0, expired: false }),
+    null,
+  );
+  assert.match(
+    promoExpiry({
+      saved: true,
+      discountBps: 10000,
+      expiresAt: EXPIRY,
+      expired: false,
+    }) ?? '',
+    /2027/,
+  );
 });

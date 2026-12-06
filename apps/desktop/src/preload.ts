@@ -20,6 +20,7 @@ import { LOCAL_NODE, parseLocalNodeState } from './node-status';
 import { parseProbeResult } from './probe-model';
 import {
   DESKTOP_PROMO,
+  parsePromoOutcome,
   parsePromoRequest,
   parsePromoState,
 } from './promo-model';
@@ -173,7 +174,7 @@ contextBridge.exposeInMainWorld('desktopPromo', {
   set: async (request: unknown) => {
     const parsed = parsePromoRequest(request);
     if (!parsed) return null;
-    return parsePromoState(
+    return parsePromoOutcome(
       await ipcRenderer.invoke(DESKTOP_PROMO.SET_CHANNEL, parsed),
     );
   },

@@ -37,6 +37,7 @@ import {
 } from './wallet/lifecycle';
 import { windowChrome } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
+import { buyerEnvironment } from './x402-managed';
 
 function createProbeWindow(startup = false) {
   const window = new BrowserWindow({
@@ -187,7 +188,13 @@ function installDesktopServices(
         window,
         directory: __dirname,
         profile: home,
-        environment: { GYBLOS_HOME: home },
+        environment: buyerEnvironment(
+          home,
+          process.env.GYBLOS_RELAY_TOKEN || undefined,
+          process.env,
+          app.isPackaged ? app.getVersion() : undefined,
+          selected,
+        ),
       });
     };
     openBuyer(network);
@@ -202,6 +209,8 @@ function installDesktopServices(
           services.x402 = null;
           services.recovery?.();
           services.recovery = null;
+          services.promo?.();
+          services.promo = null;
           await current.close().catch(() => {});
           return true;
         },

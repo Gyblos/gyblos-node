@@ -1,5 +1,6 @@
 import { PROMO_CODE } from '@gyblos/protocol/constants';
 import { controlObject } from '@gyblos/protocol/control-validation';
+import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 
 export const DESKTOP_PROMO = {
   STATUS_CHANNEL: 'desktop:promo-status',
@@ -7,13 +8,22 @@ export const DESKTOP_PROMO = {
   SETTLE_MS: 30000,
   MAX_OUTPUT_BYTES: 8192,
 } as const;
-
+export const PROMO_REASON = {
+  NOT_INITIALIZED: 'not-initialized',
+  REJECTED: 'rejected',
+  UNAVAILABLE: 'unavailable',
+} as const;
+export type PromoReason = (typeof PROMO_REASON)[keyof typeof PROMO_REASON];
 export type PromoState = {
-  code: string | null;
+  saved: boolean;
   discountBps: number;
   expiresAt: number;
-} | null;
+  expired: boolean;
+};
+export type PromoOutcome =
+  { ok: true; state: PromoState } | { ok: false; reason: PromoReason };
 export type PromoRequest = { code: string | null };
+type PromoTerms = { discountBps: number; expiresAt: number };
 
 function boundedBps(value: unknown) {
   return typeof value === 'number' &&
@@ -29,57 +39,93 @@ function boundedExpiry(value: unknown) {
     : null;
 }
 
-export function promoState(
-  code: string | null,
-  payload: { discountBps: number; expiresAt: number } | null,
-): PromoState {
-  if (code === null) return { code: null, discountBps: 0, expiresAt: 0 };
+export function promoState(terms: PromoTerms | null, now: number): PromoState {
+  const expiresAt = terms === null ? 0 : (boundedExpiry(terms.expiresAt) ?? 0);
   return {
-    code,
-    discountBps: boundedBps(payload?.discountBps) ?? 0,
-    expiresAt: boundedExpiry(payload?.expiresAt) ?? 0,
+    saved: terms !== null,
+    discountBps: terms === null ? 0 : (boundedBps(terms.discountBps) ?? 0),
+    expiresAt,
+    expired: expiresAt > 0 && expiresAt <= now,
   };
 }
 
-export function parsePromoState(value: unknown): PromoState {
-  if (value === null) return null;
+export function parsePromoState(value: unknown): PromoState | null {
   try {
-    const row = controlObject(value, ['code', 'discountBps', 'expiresAt']);
-    const code =
-      row.code === null
-        ? null
-        : typeof row.code === 'string' &&
-            row.code.length <= PROMO_CODE.maxTokenCharacters
-          ? row.code
-          : undefined;
+    const row = controlObject(value, [
+      'saved',
+      'discountBps',
+      'expiresAt',
+      'expired',
+    ]);
     const discountBps = boundedBps(row.discountBps);
     const expiresAt = boundedExpiry(row.expiresAt);
-    if (code === undefined || discountBps === null || expiresAt === null)
+    if (
+      typeof row.saved !== 'boolean' ||
+      typeof row.expired !== 'boolean' ||
+      discountBps === null ||
+      expiresAt === null
+    )
       return null;
-    return { code, discountBps, expiresAt };
+    return { saved: row.saved, discountBps, expiresAt, expired: row.expired };
   } catch {
     return null;
   }
 }
 
+export function parsePromoOutcome(value: unknown): PromoOutcome | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = new Map(Object.entries(value));
+  const ok = entries.get('ok');
+  if (ok === true) {
+    const state = parsePromoState(entries.get('state'));
+    return state === null ? null : { ok: true, state };
+  }
+  if (ok !== false) return null;
+  const reason = Object.values(PROMO_REASON).find(
+    (candidate) => candidate === entries.get('reason'),
+  );
+  return reason === undefined ? null : { ok: false, reason };
+}
 export function parsePromoRequest(value: unknown): PromoRequest | null {
   try {
     const row = controlObject(value, ['code']);
     if (row.code === null) return { code: null };
     if (typeof row.code !== 'string') return null;
     const code = row.code.trim();
-    if (!code || code.length > PROMO_CODE.maxTokenCharacters) return null;
+    parsePromoCodeToken(code);
     return { code };
   } catch {
     return null;
   }
 }
 
+export function promoDiscount(state: PromoState): string {
+  if (!state.saved) return 'None';
+  if (state.expired) return 'Expired';
+  if (state.discountBps >= PROMO_CODE.maxDiscountBps) return 'Free';
+  const percent = (state.discountBps / 100)
+    .toFixed(2)
+    .replace(/0+$/, '')
+    .replace(/\.$/, '');
+  return '-' + percent + '%';
+}
+
+export function promoExpiry(state: PromoState): string | null {
+  if (!state.saved || state.expiresAt <= 0) return null;
+  const date = new Date(state.expiresAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 declare global {
   interface Window {
     desktopPromo?: {
-      status(): Promise<PromoState>;
-      set(request: PromoRequest): Promise<PromoState>;
+      status(): Promise<PromoState | null>;
+      set(request: PromoRequest): Promise<PromoOutcome | null>;
     };
   }
 }
