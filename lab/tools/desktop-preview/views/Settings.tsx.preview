@@ -3,6 +3,9 @@
 import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
+
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
 import { PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
@@ -16,6 +19,7 @@ import { Button, IconButton, MenuItem, PagePanel } from './UI';
 import {
   CODE_LANGUAGE,
   CodeBlock,
+  CompactAmount,
   PREVIEW_COPY,
   PREVIEW_EVENT,
   PreviewKitShowcase,
@@ -39,7 +43,68 @@ function chooseFont(font: (typeof FONTS)[number]) {
   location.search = params.toString();
 }
 
+const CHANNEL_DEPOSIT_MINIMUM = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+const CHANNEL_DEPOSIT_MAXIMUM = BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic);
+
+function channelDepositAtomic(value: string) {
+  try {
+    return usdcToAtomic(value.trim());
+  } catch {
+    return null;
+  }
+}
+
+function channelDepositError(value: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return atomic < CHANNEL_DEPOSIT_MINIMUM || atomic > CHANNEL_DEPOSIT_MAXIMUM
+    ? 'Enter ' +
+        atomicToUsdc(CHANNEL_DEPOSIT_MINIMUM) +
+        ' to ' +
+        atomicToUsdc(CHANNEL_DEPOSIT_MAXIMUM) +
+        ' USDC.'
+    : '';
+}
+
+function ChannelDeposit({ disabled }: { disabled: boolean }) {
+  const saved = usePreviewSetting('channelDepositAtomic');
+  const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
+  const [error, setError] = useState(() => channelDepositError(atomicToUsdc(BigInt(saved))));
+  return (
+    <div>
+      <span>
+        Deposit per channel
+        <small
+          id="channel-deposit-help"
+          className={error ? 'preview-field-error' : 'ui-help-text'}
+          role={error ? 'alert' : undefined}
+        >
+          {error || (disabled ? 'Applies when channels are on.' : 'Each new channel opens with this deposit.')}
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <CompactAmount
+          id="channel-deposit"
+          unit="USDC"
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            setError(channelDepositError(next));
+          }}
+          parse={channelDepositAtomic}
+          format={atomicToUsdc}
+          step={CHANNEL_DEPOSIT_MINIMUM}
+          invalid={!!error}
+          describedBy="channel-deposit-help"
+          disabled={disabled}
+        />
+      </div>
+    </div>
+  );
+}
+
 const BUYER_CONFIG_PATH = '~/.gyblos/buyer/config.toml';
+
 function buyerConfig(mode: SellerMode, freeFallback: boolean, showTestnet: boolean) {
   const key = (value: SellerMode) => value.toLowerCase().replaceAll(' ', '_');
   return [
@@ -180,18 +245,21 @@ function BuyerPreferences() {
         <div className="preview-settings-rows">
           <div>
             <span>
-              Open payment channels automatically
-              <IconButton
-                className="preview-info-tip"
-                label="About automatic channels"
-                title="Off, a paid request stops and asks before opening a channel."
-              >
-                <Question size={14} />
-              </IconButton>
-              <small className="ui-help-text">Each new channel opens with a 1 USDC deposit.</small>
+              <span className="preview-label-tip">
+                Open payment channels automatically
+                <IconButton
+                  className="preview-info-tip"
+                  label="About automatic channels"
+                  title="Off, a paid request stops and asks before opening a channel."
+                >
+                  <Question size={14} />
+                </IconButton>
+              </span>
+              <small className="ui-help-text">A paid request opens a channel by itself when the deposit is covered.</small>
             </span>
             <Switch label="Open payment channels automatically" checked={automaticChannels} onChange={(value) => setPreviewSetting('automaticChannels', value)} />
           </div>
+          <ChannelDeposit disabled={!automaticChannels} />
         </div>
       </Section>
       <PromoCodeSection />

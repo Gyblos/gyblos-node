@@ -2,21 +2,24 @@ import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
 import { ArrowCircleUp, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, PushPin, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_DENSITY, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET } from '../../../../lab/tools/desktop-preview/constants';
 import { previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
+import { fundingAllowed } from '../wallet/model';
 import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
-import { COPY_RESULT, writeClipboardText } from './clipboard';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
-import { FormActions, FormField, FormInput } from './Form';
+import { CopyField, FormActions, FormField, FormInput } from './Form';
+import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
@@ -423,8 +426,9 @@ export const PREVIEW_COPY = {
   pinnedNoReplacement: (seller: string) => seller + ' is unavailable. Choose another seller to continue.',
   shortWallet: (need: string, have: string, network: string) => 'Not enough USDC to open a channel: need ' + need + ', you have ' + have + ' (' + network + ').',
   channelsOff: 'Automatic channels are off. A paid request stops and asks before a channel opens.',
+  unlockWallet: 'Your wallet is locked. Unlock it to copy the address and open a channel.',
 } as const;
-type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string; automaticChannels: boolean };
+type PreviewSettings = { freeFallback: boolean; showTestnet: boolean; sellerMode: SellerMode; promoCode: string; automaticChannels: boolean; channelDepositAtomic: string };
 declare global {
   interface Window {
     previewSettings?: PreviewSettings;
@@ -432,6 +436,15 @@ declare global {
   }
 }
 const settingsListeners = new Set<() => void>();
+function channelDepositAtomic(query: URLSearchParams) {
+  const deposit = query.get(PREVIEW_CHANNELS.DEPOSIT);
+  if (!deposit) return BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  try {
+    return String(usdcToAtomic(deposit));
+  } catch {
+    return BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  }
+}
 function settingsState() {
   const query = new URLSearchParams(location.search);
   window.previewSettings ??= {
@@ -440,6 +453,7 @@ function settingsState() {
     sellerMode: 'Auto',
     promoCode: query.get('promo') ?? '',
     automaticChannels: query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF,
+    channelDepositAtomic: channelDepositAtomic(query),
   };
   return window.previewSettings;
 }
@@ -725,33 +739,29 @@ declare global {
 }
 
 export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  const wallet = useDesktopWallet();
+  const { busy, activate } = useDesktopWalletActions();
   const shortfall = window.previewShortWallet ?? {
-    requiredAtomic: String(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC),
+    requiredAtomic: BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
     balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
     network: PREVIEW_NETWORK.MAINNET.toLowerCase(),
-    address: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
+    address: wallet.address ?? PREVIEW_ONBOARDING.ADDRESS,
   };
   const automatic = usePreviewSetting('automaticChannels');
   const atomic = usePreviewBalance();
   const required = BigInt(shortfall.requiredAtomic);
   const enough = atomic >= required;
+  const fundable = fundingAllowed(wallet, shortfall.address);
   const pinnedChecking = new URLSearchParams(location.search).get(PREVIEW_REFRESH.QUERY) === PREVIEW_REFRESH.CHECKING;
   const [checking, setChecking] = useState(pinnedChecking);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1000);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const addressId = useId();
+  const [notice, setNotice] = useState('');
   const usdc = (value: bigint) => (Number(value) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
   async function copyAddress() {
-    const result = await writeClipboardText(shortfall.address, {
-      writeText: async (text) => {
-        if (!(await window.desktopWallet?.copyAddress(text)))
-          throw new Error('Address copy unavailable.');
-      },
-    });
-    setCopied(result === COPY_RESULT.COPIED);
+    const copied = await window.desktopFunding
+      ?.copyAddress(shortfall.address)
+      .catch(() => false);
+    setNotice(copied ? 'Address copied.' : 'Could not copy.');
   }
   async function refreshBalance() {
     setChecking(true);
@@ -772,6 +782,17 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
         </div>
       </>
     );
+  if (!fundable)
+    return (
+      <>
+        <Notice tone={TONE.WARNING}>{PREVIEW_COPY.unlockWallet}</Notice>
+        <div className="answer-actions">
+          <Button variant={BUTTON_VARIANT.PRIMARY} disabled={busy} onClick={() => void activate()}>
+            {busy ? 'Waiting for device approval…' : 'Set up or unlock wallet'}
+          </Button>
+        </div>
+      </>
+    );
   return (
     <>
       <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
@@ -779,11 +800,17 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
           ? 'Balance refreshed: ' + previewUsdc(atomic) + ' (' + shortfall.network + ') — enough to open a channel. Your draft is kept.'
           : PREVIEW_COPY.shortWallet(usdc(required), usdc(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
       </Notice>
+      <CopyField
+        id={addressId}
+        label="Wallet address"
+        value={shortfall.address}
+        actionLabel="Copy wallet address"
+        onCopy={() => void copyAddress()}
+      />
+      <span className="sr-only" role="status">
+        {notice}
+      </span>
       <div className="answer-actions">
-        <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void copyAddress()}>
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy wallet address'}
-        </Button>
         <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
           {checking && <PreviewInlineSpinner />}
           {checking ? 'Checking balance…' : 'Refresh balance'}
@@ -910,10 +937,11 @@ export function PreviewConnectEntry() {
     </button>
   );
 }
-export function CompactAmount({ id, value, onChange, unit, parse, format, step, invalid, placeholder, describedBy, onEnter, onEscape }: {
+export function CompactAmount({ id, value, onChange, unit, parse, format, step, invalid, placeholder, describedBy, onEnter, onEscape, disabled = false }: {
   id: string; value: string; onChange(value: string): void; unit: string;
   parse(value: string): bigint | null; format(atomic: bigint): string; step: bigint;
   invalid: boolean; placeholder?: string; describedBy?: string; onEnter?(): void; onEscape?(): void;
+  disabled?: boolean;
 }) {
   const atomic = value.trim() ? parse(value.trim()) : null;
   const nudge = (direction: bigint) => {
@@ -922,7 +950,7 @@ export function CompactAmount({ id, value, onChange, unit, parse, format, step, 
   };
   return (
     <div className="preview-compact-amount" data-invalid={invalid}>
-      <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value}
+      <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value} disabled={disabled}
         aria-invalid={invalid} aria-describedby={describedBy}
         onChange={event => onChange(event.target.value.replace(',', '.'))}
         onKeyDown={event => {
@@ -932,8 +960,8 @@ export function CompactAmount({ id, value, onChange, unit, parse, format, step, 
         }} />
       <span className="preview-amount-unit">{unit}</span>
       <span className="preview-steppers">
-        <IconButton label={'Decrease by ' + format(step) + ' ' + unit} disabled={!atomic} onClick={() => nudge(-1n)}><Minus size={14} /></IconButton>
-        <IconButton label={'Increase by ' + format(step) + ' ' + unit} onClick={() => nudge(1n)}><Plus size={14} /></IconButton>
+        <IconButton label={'Decrease by ' + format(step) + ' ' + unit} disabled={disabled || !atomic} onClick={() => nudge(-1n)}><Minus size={14} /></IconButton>
+        <IconButton label={'Increase by ' + format(step) + ' ' + unit} disabled={disabled} onClick={() => nudge(1n)}><Plus size={14} /></IconButton>
       </span>
     </div>
   );

@@ -39,7 +39,7 @@ import {
   seedFailedTurn,
   sharedReviewFailure,
 } from './chat-seed';
-import { PREVIEW, PREVIEW_FAILURE, PREVIEW_SHORT_WALLET } from './constants';
+import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding, previewShortWalletFixture } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
@@ -264,7 +264,7 @@ export function createPreviewHost(
         shortWallet &&
         request.action === X402_ACTION.SEND &&
         BigInt(window.previewFunds?.atomic ?? 0) <
-          BigInt(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC)
+          BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic)
       )
         return {
           ...buyerState(),

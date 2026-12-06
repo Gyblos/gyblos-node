@@ -1,3 +1,4 @@
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 
@@ -48,7 +49,7 @@ export function previewShortWalletFixture(
       open: false,
     },
     previewShortWallet: {
-      requiredAtomic: String(PREVIEW_SHORT_WALLET.REQUIRED_ATOMIC),
+      requiredAtomic: BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
       balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),
       network: previewMainnet() ? 'mainnet' : 'devnet',
       address: payer,

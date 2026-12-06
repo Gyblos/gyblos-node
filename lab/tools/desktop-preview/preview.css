@@ -424,6 +424,11 @@ html .app.desktop-frame .preview-pin[aria-pressed='true'] {
   align-items: center;
   gap: 10px;
 }
+.desktop-frame .preview-label-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 html .app.desktop-frame .pk-ring {
   width: 14px;
   height: 14px;

@@ -49,7 +49,7 @@ const SHORT = {
   network: 'mainnet',
 } as const;
 
-void test('a short wallet shows the inline shortfall turn with copy and refresh actions and keeps the draft in chat', async () => {
+void test('a short wallet shows the inline shortfall turn with the copy field and refresh action, and keeps the draft in chat', async () => {
   const html = await page(SHORT);
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
   assert.ok(turn);
@@ -57,10 +57,9 @@ void test('a short wallet shows the inline shortfall turn with copy and refresh 
     turn,
     /Not enough USDC to open a channel: need 1\.00, you have 0\.20 \(mainnet\)\./,
   );
-  assert.match(
-    turn,
-    /<button[^>]*>Copy wallet address<\/button>|Copy wallet address/,
-  );
+  assert.match(turn, /<label for="[^"]*">Wallet address<\/label>/);
+  assert.match(turn, /aria-label="Copy wallet address"/);
+  assert.doesNotMatch(turn, /Set up or unlock wallet/);
   assert.match(turn, /Refresh balance/);
   assert.doesNotMatch(turn, /Send again/);
   assert.doesNotMatch(turn, /Review in Payments/);
@@ -70,6 +69,19 @@ void test('a short wallet shows the inline shortfall turn with copy and refresh 
     html,
     /aria-current="page"[^>]*aria-label="Usage &amp; payments"|aria-label="Usage &amp; payments"[^>]*aria-current="page"/,
   );
+});
+
+void test('a locked wallet shows unlock advice and the unlock action instead of the copy field, never a backup prompt', async () => {
+  const html = await page({ ...SHORT, 'wallet-state': 'locked' });
+  const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
+  assert.ok(turn);
+  assert.match(
+    turn,
+    /Your wallet is locked\. Unlock it to copy the address and open a channel\./,
+  );
+  assert.match(turn, /Set up or unlock wallet/);
+  assert.doesNotMatch(turn, /Copy wallet address/);
+  assert.doesNotMatch(turn, /backup|verify/i);
 });
 
 void test('the checking state shows the balance spinner on the failed turn', async () => {
@@ -109,17 +121,39 @@ void test('the switch-off state reports automatic channels are off with channel 
   assert.doesNotMatch(turn, /Not enough USDC to open a channel/);
 });
 
-void test('settings shows the automatic-channels switch in its own section, on by default and off with channels=off', async () => {
+void test('settings shows the automatic-channels switch and an editable deposit, on by default and disabled when off', async () => {
   const on = await rawPage({ screen: 'settings' });
   assert.match(on, /Payment channels/);
   assert.match(on, /Open payment channels automatically/);
-  assert.match(on, /1 USDC deposit/);
   assert.match(on, /role="switch"[^>]*aria-checked="true"/);
+  assert.match(on, /Deposit per channel/);
+  assert.match(on, /id="channel-deposit"[^>]*value="1"/);
+  assert.doesNotMatch(on, /id="channel-deposit"[^>]*disabled/);
   const off = await rawPage({
     screen: 'settings',
     [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
   });
   assert.match(off, /role="switch"[^>]*aria-checked="false"/);
+  assert.match(off, /id="channel-deposit"[^>]*disabled=""/);
+  assert.match(off, /id="channel-deposit"[^>]*value="1"/);
+});
+
+void test('the edited deposit shows its value and an out-of-range deposit shows inline validation', async () => {
+  const edited = await rawPage({
+    screen: 'settings',
+    [PREVIEW_CHANNELS.DEPOSIT]: '0.25',
+  });
+  assert.match(edited, /id="channel-deposit"[^>]*aria-invalid="false"/);
+  assert.match(edited, /id="channel-deposit"[^>]*value="0.25"/);
+  const outOfRange = await rawPage({
+    screen: 'settings',
+    [PREVIEW_CHANNELS.DEPOSIT]: '2',
+  });
+  assert.match(outOfRange, /id="channel-deposit"[^>]*aria-invalid="true"/);
+  assert.match(
+    outOfRange,
+    /class="preview-field-error" role="alert"[^>]*>Enter 0\.01 to 1 USDC\./,
+  );
 });
 
 void test('the design-system screen shows the short-wallet turn component', async () => {

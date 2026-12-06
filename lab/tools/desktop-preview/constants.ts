@@ -64,6 +64,12 @@ export const PREVIEW = {
 export const PREVIEW_CHANNELS = {
   QUERY: 'channels',
   OFF: 'off',
+  DEPOSIT: 'deposit',
+} as const;
+
+export const PREVIEW_WALLET_STATE = {
+  QUERY: 'wallet-state',
+  LOCKED: 'locked',
 } as const;
 
 export const PREVIEW_REFRESH = {
@@ -74,7 +80,6 @@ export const PREVIEW_REFRESH = {
 
 export const PREVIEW_SHORT_WALLET = {
   BALANCE_ATOMIC: 200_000,
-  REQUIRED_ATOMIC: PREVIEW_FUNDING.ATOMIC_PER_USDC,
 } as const;
 
 export interface PreviewShortWallet {
