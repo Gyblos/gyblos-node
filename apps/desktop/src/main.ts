@@ -19,6 +19,7 @@ import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
+import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
@@ -115,6 +116,7 @@ type DesktopServices = {
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
   recovery: (() => void) | null;
+  promo: (() => void) | null;
   diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
 };
 async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
@@ -125,6 +127,7 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
     chats: null,
     x402: null,
     recovery: null,
+    promo: null,
     diagnostics: smoke
       ? null
       : await openLocalDiagnostics(
@@ -142,17 +145,18 @@ function installDesktopServices(
   signal: AbortSignal,
   network: SolanaNetwork,
 ) {
+  const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
     window,
     walletRoot,
     smoke,
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
+    sink,
   );
   services.wallet = wallet;
   if (!smoke) {
     const profile = app.getPath('userData');
-    const sink = services.diagnostics?.write;
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
     registerDesktopVersion(window, signal);
@@ -179,6 +183,13 @@ function installDesktopServices(
         listed: () => resolveOffer.listedSellers(),
         step: (channelId, payer) => x402.recover(channelId, payer),
       });
+      services.promo?.();
+      services.promo = registerDesktopPromo({
+        window,
+        directory: __dirname,
+        profile: home,
+        environment: { GYBLOS_HOME: home },
+      });
     };
     openBuyer(network);
     const store = desktopNetworkStore(profile);
@@ -192,6 +203,8 @@ function installDesktopServices(
           services.x402 = null;
           services.recovery?.();
           services.recovery = null;
+          services.promo?.();
+          services.promo = null;
           await current.close().catch(() => {});
           return true;
         },
@@ -221,8 +234,10 @@ function registerDesktopQuit(
     waitForWalletBeforeQuit(
       async () => {
         controller.abort();
-        const { wallet, node, chats, x402, recovery, diagnostics } = services();
+        const { wallet, node, chats, x402, recovery, promo, diagnostics } =
+          services();
         recovery?.();
+        promo?.();
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),

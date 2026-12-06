@@ -5,12 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createSignableMessage, generateKeyPairSigner } from '@solana/kit';
-
 import { scopedPromoCode } from '@gyblos/buyer/control';
 import {
   inspectPromoCode,
   PromoSettingsError,
+  promoTerms,
   setPromoCode,
   withPromoCode,
 } from '@gyblos/buyer/promo-settings';
@@ -19,40 +18,10 @@ import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import { loadPromoRedemptions } from '@gyblos/node/promo-redemptions';
 import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
-import { signPromoCode } from '@gyblos/protocol/promo-code';
-import type { Signer } from '@gyblos/protocol/signing';
 
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
-
-const NOW = 1_800_000_000_000;
-
-async function signerFor() {
-  const key = await generateKeyPairSigner();
-  const signer: Signer = async (bytes) => {
-    const signatures = await key.signMessages([createSignableMessage(bytes)]);
-    return signatures[0]![key.address]!;
-  };
-  return { key, signer };
-}
-
-function makeCode(
-  signer: Signer,
-  owner: string,
-  discountBps = 10000,
-  expiresAt = NOW + 60_000,
-) {
-  return signPromoCode(
-    {
-      version: PROMO_CODE.version,
-      owner,
-      nonce: 'ef'.repeat(PROMO_CODE.nonceBytes),
-      expiresAt,
-      discountBps,
-    },
-    signer,
-  );
-}
+import { makeCode, PROMO_NOW as NOW, signerFor } from './support/promo-code';
 
 void test('the selection config parses and rejects promo codes structurally', async () => {
   const { key, signer } = await signerFor();
@@ -81,6 +50,26 @@ void test('setPromoCode persists and removes the code in the buyer home', async 
   assert.equal((await read()).promoCode, code);
   await setPromoCode(fixture.environment, null);
   assert.equal((await read()).promoCode, undefined);
+});
+
+void test('promoTerms reports only the terms, never the token, for the desktop bridge', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  assert.equal(await promoTerms(fixture.environment), null);
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  assert.equal(await promoTerms(fixture.environment), null);
+  const { key, signer } = await signerFor();
+  const code = await makeCode(signer, key.address, 2500);
+  await setPromoCode(fixture.environment, code);
+  assert.deepEqual(await promoTerms(fixture.environment), {
+    discountBps: 2500,
+    expiresAt: NOW + 60_000,
+  });
+  await setPromoCode(fixture.environment, null);
+  assert.equal(await promoTerms(fixture.environment), null);
 });
 
 void test('gyblos buyer code saves and removes the code through the CLI', async (t) => {

@@ -74,16 +74,16 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                            | Allowed values                                                                                 |
-| ------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string          | New channels: `"0.01"` to `"1"`                                                                |
-| `total_deposit_usdc`     | Optional authority shared by several sellers                       | Positive decimal USDC string                                                                   |
-| `lifetime_ms`            | How long the seller serves the session                             | 5 minutes to 24 hours                                                                          |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close           | 900 to 3600; 900 when omitted                                                                  |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller | `true` when omitted; `false` requires the explicit consent path                                |
-| `when_exhausted`         | What happens when the open channel can't cover the next request    | `"continue"` (with `continue_budget_usdc`), `"next"` (default) or `"stop"` (with `channel_id`) |
-| `continue_budget_usdc`   | Total spent on same-seller replacement channels (renewal budget)   | Positive decimal USDC string, at least one deposit; only with `"continue"`                     |
-| `channel_id`             | Use only this existing funded channel (existing-channel-only mode) | A channel address; only with `"stop"`                                                          |
+| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                        |
+| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                            |
+| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                   |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                           |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                         |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | `"next"` when omitted, `"continue"` (with `continue_budget_usdc`) or `"stop"` (with `channel_id`)                                                       |
+| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id` |
+| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                   |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the

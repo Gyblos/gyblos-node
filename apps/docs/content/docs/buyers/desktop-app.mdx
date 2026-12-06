@@ -144,6 +144,8 @@ wallet itself.
 
 To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. You can also set a total chat budget under **Usage & payments → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
 **Usage & payments → Limits → Manage chat budget**. Stopping a response doesn't prove that no charge occurred.
+For the channel settings behind paid answers (automatic opening, the deposit per channel, and what happens when
+a channel runs out), see [Payment channel settings](/en/buyers/payment-channel-settings).
 
 In **Models**, select a paid offer and choose **Check payment channel**. **Check status** refreshes the channel and wallet without sending your draft or opening a channel. When an older buyer profile has no channel settings, enter a maximum first. Desktop then checks the channel before you confirm the seller. If an API key reservation needs review, **Check status** also checks for finalized evidence. **Refresh wallet** only refreshes the displayed data. Chat checks a pinned paid seller again when you send and keeps your draft if spending is blocked. If the current wallet balance is unavailable, the app shows the last verified amount and time when available.
 
@@ -179,6 +181,15 @@ busy, the dialog says so and you can try again in a moment. If a step can't reac
 keeps showing **Recovering** and retries on its own. If a later step is refused, or a step fails or returns
 an unreadable result, recovery stops and doesn't retry on its own: the channel shows **Recovery stopped**
 and when you can choose **Try again**.
+
+## Promo code [#promo-code]
+
+A seller may hand you a promo code for the offers it runs. Open **Settings → Promo code**, paste the code
+and choose **Apply code**. The section shows what the code does — **Free** or the percentage off the listed
+prices — and the day it expires. The code is saved privately in your buyer home and sent only with quote
+requests to sellers run by the owner that signed it, so offers from other owners quote their listed prices.
+It works until its own expiry and binds to the first buyer node that redeems it. Choose **Remove** to stop
+using it. A saved code reaches the buyer the next time it starts.
 
 ## Protected wallet [#protected-wallet]
 

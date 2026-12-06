@@ -1,10 +1,14 @@
 // Regression cases use disposable keys and paths, never an installed user wallet.
 import assert from 'node:assert/strict';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createWalletService, WALLET } from '@gyblos/desktop/wallet';
+import {
+  createWalletService,
+  WALLET,
+  WALLET_STATUS,
+} from '@gyblos/desktop/wallet';
 import { createBackupCodec } from '@gyblos/desktop/wallet-backup';
 import { createWalletSetup } from '@gyblos/desktop/wallet-setup';
 import {
@@ -14,6 +18,8 @@ import {
 } from '@gyblos/desktop/wallet-setup-model';
 
 import { absent, fixture } from './support/wallet-restore';
+
+const CANARY = 'synthetic-keychain-canary';
 
 void test('first-run restoration accepts a valid multibyte portable-backup password', async () => {
   await fixture(async ({ home, root, identity, protection }) => {
@@ -131,5 +137,70 @@ void test('abort while checking store availability prevents a subsequent key rea
     await setup.summary;
     await setup.settled();
     assert.equal(reads, 0);
+  });
+});
+void test('a first-time setup that fails before the record exists leaves no marker and can retry', async () => {
+  await fixture(async ({ root, protection }) => {
+    const dialogs = { select: async () => null };
+    const signal = () => new AbortController().signal;
+    const failed = createWalletSetup(
+      root,
+      {
+        ...protection,
+        encrypt: async () => {
+          throw new Error(CANARY);
+        },
+      },
+      dialogs,
+      signal(),
+    );
+    await failed.run({ action: SETUP_ACTION.CREATE });
+    const unavailable = await failed.summary;
+    assert.equal(unavailable.status, WALLET_STATUS.UNAVAILABLE);
+    assert.equal(JSON.stringify(unavailable).includes(CANARY), false);
+    await absent(join(root, WALLET.DIRECTORY));
+    const unchecked = createWalletSetup(
+      root,
+      { ...protection, decrypt: async () => CANARY },
+      dialogs,
+      signal(),
+    );
+    await unchecked.run({ action: SETUP_ACTION.CREATE });
+    assert.equal((await unchecked.summary).status, WALLET_STATUS.UNAVAILABLE);
+    await absent(join(root, WALLET.DIRECTORY));
+    const restarted = createWalletSetup(root, protection, dialogs, signal());
+    assert.equal((await restarted.state()).status, SETUP_STATUS.CHOICE);
+    await restarted.run({ action: SETUP_ACTION.CREATE });
+    const created = await restarted.summary;
+    assert.equal(created.status, WALLET_STATUS.READY);
+    assert.match(created.address ?? '', /^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  });
+});
+void test('an existing wallet with an unreadable record still needs recovery and keeps it', async () => {
+  await fixture(async ({ root, protection }) => {
+    const original = await createWalletService(root, protection).summary();
+    const record = join(root, WALLET.DIRECTORY, WALLET.RECORD);
+    const before = await readFile(record);
+    const setup = createWalletSetup(
+      root,
+      {
+        ...protection,
+        decrypt: async () => {
+          throw new Error(CANARY);
+        },
+      },
+      { select: async () => null },
+      new AbortController().signal,
+    );
+    await setup.run({ action: SETUP_ACTION.CREATE });
+    const blocked = await setup.summary;
+    assert.equal(blocked.status, WALLET_STATUS.RECOVERY_REQUIRED);
+    assert.equal(blocked.address, null);
+    assert.equal(JSON.stringify(blocked).includes(CANARY), false);
+    assert.deepEqual(await readFile(record), before);
+    assert.deepEqual(
+      await createWalletService(root, protection).summary(),
+      original,
+    );
   });
 });

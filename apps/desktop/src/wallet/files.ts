@@ -1,6 +1,14 @@
 // Owns private local wallet records; never reads node role homes or follows symlinks.
 import { constants, type Stats } from 'node:fs';
-import { lstat, mkdir, open, rename } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { WALLET, WALLET_RESTORE_ERROR } from './constants';
@@ -8,6 +16,10 @@ import { WalletRestoreError } from './restore-error';
 
 export function isMissing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+
+export function alreadyExists(error: unknown) {
+  return error instanceof Error && 'code' in error && error.code === 'EEXIST';
 }
 
 export async function syncWalletDirectory(path: string) {
@@ -93,6 +105,24 @@ export async function writeNewWallet(directory: string, contents: string) {
   // Only the process that exclusively created the directory may publish once.
   await rename(path, join(directory, WALLET.RECORD));
   await syncWalletDirectory(directory);
+}
+
+export async function discardUnpublishedWallet(
+  directory: string,
+  reserved: Stats,
+) {
+  const current = await lstat(directory);
+  if (
+    current.isSymbolicLink() ||
+    !current.isDirectory() ||
+    current.dev !== reserved.dev ||
+    current.ino !== reserved.ino
+  )
+    throw new Error('Invalid wallet storage.');
+  for (const name of await readdir(directory))
+    if (name !== WALLET.STAGING) throw new Error('Invalid wallet storage.');
+  await rm(join(directory, WALLET.STAGING), { force: true });
+  await rmdir(directory);
 }
 
 async function assertReservedDirectory(directory: string, reserved: Stats) {
