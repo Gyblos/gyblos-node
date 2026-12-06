@@ -165,6 +165,10 @@ void test('parsePromoOutcome reports saved state or a closed reason', () => {
   assert.equal(parsePromoOutcome({ ok: true, state: null }), null);
   assert.equal(parsePromoOutcome(null), null);
   assert.equal(parsePromoOutcome({ ok: true }), null);
+  assert.equal(
+    parsePromoOutcome({ ok: true, state, reason: 'rejected' }),
+    null,
+  );
 });
 
 void test('parsePromoRequest trims a code and refuses anything but a code or clear', async () => {

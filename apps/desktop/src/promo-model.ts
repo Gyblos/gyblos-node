@@ -89,18 +89,24 @@ export function parsePromoState(value: unknown): PromoState | null {
 }
 
 export function parsePromoOutcome(value: unknown): PromoOutcome | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const entries = new Map(Object.entries(value));
-  const ok = entries.get('ok');
-  if (ok === true) {
-    const state = parsePromoState(entries.get('state'));
+  const saved = exact(value, ['ok', 'state']);
+  if (saved?.ok === true) {
+    const state = parsePromoState(saved.state);
     return state === null ? null : { ok: true, state };
   }
-  if (ok !== false) return null;
+  const failed = exact(value, ['ok', 'reason']);
+  if (failed?.ok !== false) return null;
   const reason = Object.values(PROMO_REASON).find(
-    (candidate) => candidate === entries.get('reason'),
+    (candidate) => candidate === failed.reason,
   );
   return reason === undefined ? null : { ok: false, reason };
+}
+function exact(value: unknown, keys: string[]) {
+  try {
+    return controlObject(value, keys);
+  } catch {
+    return undefined;
+  }
 }
 export function parsePromoRequest(value: unknown): PromoRequest | null {
   try {
