@@ -121,7 +121,7 @@ void test('a rerun on a home whose seller role already exists saves the new GYBL
     assert.ok(
       !install
         .calls()
-        .includes('compose run --rm seller gyblos seller rpc set'),
+        .includes('compose run -T --rm seller gyblos seller rpc set'),
       'a fresh install does not run seller rpc set',
     );
     const before = install.calls().length;
@@ -132,11 +132,11 @@ void test('a rerun on a home whose seller role already exists saves the new GYBL
     assert.equal(again.status, 0, again.output);
     const calls = install.calls().slice(before);
     assert.ok(
-      calls.includes('compose run --rm seller gyblos seller rpc'),
+      calls.includes('compose run -T --rm seller gyblos seller rpc'),
       calls.join('\n'),
     );
     assert.ok(
-      calls.includes('compose run --rm seller gyblos seller rpc set'),
+      calls.includes('compose run -T --rm seller gyblos seller rpc set'),
       calls.join('\n'),
     );
     assert.match(again.stdout, /Updated GYBLOS_RPC_URL/);
@@ -168,6 +168,38 @@ void test("a rerun whose GYBLOS_RPC_URL already is the seller's saved RPC does n
     assert.equal(again.status, 0, again.output);
     assert.match(again.stdout, /already is this run's GYBLOS_RPC_URL/);
     assert.equal(again.output.includes(RPC), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('under a terminal a rerun with an existing role applies the env RPC without prompting (-T, stdin closed)', async () => {
+  const install = await harness();
+  try {
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC }, [
+        '--network',
+        'mainnet',
+      ]).status,
+      0,
+    );
+    const pty = install.runPty(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2, GYBLOS_GUIDED: '0' },
+      ['--network', 'mainnet'],
+    );
+    assert.doesNotMatch(pty.output, /RPC URL:/);
+    assert.ok(
+      !install.calls().some((call) => call.startsWith('rpc set prompted=')),
+      install.calls().join('\n'),
+    );
+    assert.ok(
+      install
+        .calls()
+        .includes('compose run -T --rm seller gyblos seller rpc set'),
+      install.calls().join('\n'),
+    );
+    assert.ok(install.file('seller.env').includes(`GYBLOS_RPC_URL=${RPC2}`));
+    assert.equal(pty.output.includes(RPC2), false);
   } finally {
     await install.cleanup();
   }

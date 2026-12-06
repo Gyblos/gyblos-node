@@ -32,10 +32,22 @@ case "$*" in
   'compose run --rm seller setup --role seller --mint '*)
     if [ "\${FAKE_SETUP_EXIT:-0}" = 0 ]; then touch "$FAKE_DOCKER_LOG.role"; fi
     exit "\${FAKE_SETUP_EXIT:-0}" ;;
-  'compose run --rm seller gyblos seller rpc')
+  'compose run --rm seller gyblos seller rpc' | 'compose run -T --rm seller gyblos seller rpc')
     [ -f "$FAKE_DOCKER_LOG.role" ] || exit 1
     exit 0 ;;
-  'compose run --rm seller gyblos seller rpc set')
+  'compose run --rm seller gyblos seller rpc set' | 'compose run -T --rm seller gyblos seller rpc set')
+    case "$*" in
+      *-T*) ;;
+      *)
+        if [ -t 0 ]; then
+          printf 'Solana mainnet RPC URL: '
+          read prompted
+          [ -n "$prompted" ] || exit 1
+          printf 'rpc set prompted=%s\\n' "$prompted" >>"$FAKE_DOCKER_LOG"
+          exit 0
+        fi
+        ;;
+    esac
     if [ -n "\${FAKE_RPC_SET_STALE:-}" ]; then
       printf '%s\\n' "gyblos seller rpc set: GYBLOS_RPC_URL already uses this seller's RPC; run it on a terminal (for Docker, \`docker compose exec\` without -T) to be asked for the new one." >&2
       exit 1
@@ -103,6 +115,17 @@ export async function harness(
   mkdirSync(release);
   const directory = join(root, 'seller');
   const log = join(root, 'docker.log');
+  const baseEnv = (env: Record<string, string>) => ({
+    PATH: `${bin}:/usr/bin:/bin`,
+    HOME: root,
+    GYBLOS_DIR: directory,
+    GYBLOS_IMAGE: IMAGE,
+    FAKE_DOCKER_LOG: log,
+    FAKE_COSIGN_LOG: cosignLog,
+    FAKE_CURL_LOG: curlLog,
+    FAKE_RELEASE_DIR: release,
+    ...env,
+  });
   const run = (env: Record<string, string> = {}, args: string[] = []) => {
     const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } =
       {
@@ -111,19 +134,24 @@ export async function harness(
         // Its own session, so there is no controlling terminal to prompt on. spawnSync honors it, but its
         // options type omits it.
         detached: true,
-        env: {
-          PATH: `${bin}:/usr/bin:/bin`,
-          HOME: root,
-          GYBLOS_DIR: directory,
-          GYBLOS_IMAGE: IMAGE,
-          FAKE_DOCKER_LOG: log,
-          FAKE_COSIGN_LOG: cosignLog,
-          FAKE_CURL_LOG: curlLog,
-          FAKE_RELEASE_DIR: release,
-          ...env,
-        },
+        env: baseEnv(env),
       };
     const result = spawnSync('sh', [script, ...args], options);
+    return { ...result, output: result.stdout + result.stderr };
+  };
+  const runPty = (env: Record<string, string> = {}, args: string[] = []) => {
+    const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } =
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
+        env: baseEnv(env),
+      };
+    const result = spawnSync(
+      'script',
+      ['-q', '/dev/null', 'sh', script, ...args],
+      options,
+    );
     return { ...result, output: result.stdout + result.stderr };
   };
   const calls = () => {
@@ -154,6 +182,7 @@ export async function harness(
     downloads,
     directory,
     run,
+    runPty,
     calls,
     signatureChecks,
     file: (name: string) => readFileSync(join(directory, name), 'utf8'),

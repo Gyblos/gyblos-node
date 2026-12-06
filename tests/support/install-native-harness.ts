@@ -28,6 +28,13 @@ case "$*" in
     ;;
   'seller rpc set')
     printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG"
+    if [ -t 0 ]; then
+      printf 'Solana mainnet RPC URL: '
+      read prompted
+      [ -n "$prompted" ] || exit 1
+      printf 'rpc set prompted=%s\\n' "$prompted" >>"$FAKE_GYBLOS_LOG"
+      exit 0
+    fi
     [ -z "\${GYBLOS_RPC_URL:-}" ] || printf 'rpc set url=%s\\n' "$GYBLOS_RPC_URL" >>"$FAKE_GYBLOS_LOG"
     if [ -n "\${FAKE_RPC_SET_STALE:-}" ]; then
       printf '%s\\n' "gyblos seller rpc set: GYBLOS_RPC_URL already uses this seller's RPC." >&2
@@ -121,12 +128,25 @@ export async function nativeHarness() {
       },
       args,
     );
+  const runPty = (env: Record<string, string> = {}, args: string[] = []) =>
+    install.runPty(
+      {
+        FAKE_DOCKER_INFO_EXIT: '1',
+        GYBLOS_RELAY_TOKEN: NATIVE_TOKEN,
+        GYBLOS_GUIDED: '0',
+        FAKE_GYBLOS_LOG: gyblosLog,
+        FAKE_SYSTEM_LOG: systemLog,
+        ...env,
+      },
+      args,
+    );
   return {
     ...install,
     archive,
     publish,
     home,
     run,
+    runPty,
     gyblos: () => read(gyblosLog),
     system: () => read(systemLog),
   };

@@ -414,7 +414,7 @@ seller_cli() {
 }
 
 apply_saved_rpc() {
-  out=$("$@" 2>&1) || {
+  out=$("$@" </dev/null 2>&1) || {
     if printf '%s\n' "$out" | grep -q "already uses this seller's RPC"; then
       say "The seller's saved RPC already is this run's GYBLOS_RPC_URL."
       return 0
@@ -839,7 +839,7 @@ account_service_home() {
     [ -f "$unit" ] || return 0
     tr -d '\n' <"$unit" |
       sed -n 's/.*<key>GYBLOS_HOME<\/key>[[:space:]]*<string>\([^<]*\)<\/string>.*/\1/p' |
-      sed "s/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/&quot;/\"/g; s/&apos;/'/g"
+      sed "s/&lt;/</g; s/&gt;/>/g; s/&quot;/\"/g; s/&apos;/'/g; s/&amp;/\&/g"
   else
     unit=$HOME/.config/systemd/user/gyblos-seller.service
     [ -f "$unit" ] || return 0
@@ -1052,7 +1052,7 @@ main() {
   docker compose exec -T ollama ollama pull "$MODEL"
   role_exists=0
   if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ] &&
-    docker compose run --rm seller gyblos seller rpc >/dev/null 2>&1; then
+    docker compose run -T --rm seller gyblos seller rpc </dev/null >/dev/null 2>&1; then
     role_exists=1
   fi
   if [ "$network" = mainnet ]; then
@@ -1068,7 +1068,7 @@ main() {
   docker compose run --rm seller setup --role seller --mint "$mint" >/dev/null
   docker compose run --rm seller tokenizer
   if [ "$role_exists" = 1 ]; then
-    apply_saved_rpc docker compose run --rm seller gyblos seller rpc set
+    apply_saved_rpc docker compose run -T --rm seller gyblos seller rpc set
   fi
   # Kept to read the public owner for the next steps; doctor never prints a secret.
   ready=1
