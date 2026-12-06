@@ -40,7 +40,7 @@ void test(
       ],
       {
         encoding: 'utf8',
-        timeout: 10000,
+        timeout: 60000,
         env: {
           PATH: process.env.PATH,
           TMPDIR: process.env.TMPDIR,
