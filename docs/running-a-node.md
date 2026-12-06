@@ -1112,14 +1112,14 @@ mode 0600. It holds no prompts, offers or payment payloads.
 configuration, `node.key` and `config.toml`. It does not load a wallet signer or
 tokenizer, and it does not contact RPC. It enforces zero ceilings even if
 `config.toml` allows paid quotes. `pinned_node_id`, retention filters and
-configured relays still apply. A `promoCode` saved with `gyblos buyer code` is
+configured relays still apply. A `promo_code` saved with `gyblos buyer code` is
 sent with every quote request, but only to sellers whose owner signed the code
 and only while the code verifies and has not expired, so promo-required free
 offers and discounted offers apply the code's terms.
 
-Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
-to at most 32768 (default 4096, the sellers' default answer limit; a seller
-refuses to quote above its own `free.max_output_tokens`).
+Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset and
+`request.max_tokens` to at most 32768 (default 4096, the sellers' default answer
+limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
 and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
@@ -1270,10 +1270,11 @@ needs:
   [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
   funds, and each payment channel holds at most 1 USDC during the pilot. No
   Gyblos command funds a role;
-- `request.selection.modelId` matching an eligible seller offer, reasoning
+- `request.selection.model_id` matching an eligible seller offer, reasoning
   `off`, `network` the role's network and `asset` the role's mint, with
-  `maxAtomic` the maximum charge for one response and `priceCeilings` the
-  highest prices it accepts (protocol fee included).
+  `request.max_usdc` the maximum charge for one response and
+  `request.price_ceilings` the highest prices it accepts (protocol fee
+  included).
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use

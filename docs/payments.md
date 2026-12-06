@@ -17,7 +17,7 @@ channel checks and historical evidence are in [lab/README.md](../lab/README.md).
 ## Payment paths
 
 The signed quote decides the path. Both prices `"0"` means free; any positive
-price means paid. The buyer's `request.maxAtomic` is a spending ceiling, not a
+price means paid. The buyer's `request.max_usdc` is a spending ceiling, not a
 mode switch (see [Buyer routing](payment-sessions.md#buyer-routing)).
 
 | Path            | Who uses it                            | Channel                                      | Owner page                                 |
