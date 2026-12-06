@@ -76,6 +76,33 @@ void test('status never starts the tunnel and enable reaches online with validat
   assert.deepEqual(managed.starts, [setup('https://portal.example.com')]);
   assert.deepEqual(store.writes, [setup('https://portal.example.com')]);
 });
+void test('status reports whether a valid setup pair exists without exposing its credential', async () => {
+  const empty = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble(),
+    '/synthetic-home',
+  );
+  assert.equal((await empty.status()).configured, false);
+  const configured = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble('https://saved.example.com'),
+    '/synthetic-home',
+  );
+  const saved = await configured.status();
+  assert.equal(saved.configured, true);
+  assert.equal(JSON.stringify(saved).includes('synthetic-token-canary'), false);
+  const firstUse = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble(),
+    '/synthetic-home',
+  );
+  await firstUse.enable({
+    publicUrl: 'https://portal.example.com',
+    token: TOKEN,
+  });
+  assert.equal((await firstUse.status()).configured, true);
+});
+
 void test('a saved public URL enables sharing and a token is passed only as lifecycle input', async () => {
   const managed = new ManagedDouble();
   const store = storeDouble('https://saved.example.com');
