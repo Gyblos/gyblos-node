@@ -79,6 +79,13 @@ function unlockPath(environment: HomeEnvironment) {
     ROLE_FILES.sellerPromoBatchesLock,
   );
 }
+function validNonce(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length === PROMO_CODE.nonceBytes * 2 &&
+    /^[0-9a-f]+$/u.test(value)
+  );
+}
 function parseBatch(value: unknown): PromoBatch {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new NodeError(NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
@@ -91,17 +98,17 @@ function parseBatch(value: unknown): PromoBatch {
   const nonces = row.get('nonces');
   if (
     typeof id !== 'string' ||
+    id === '' ||
     typeof owner !== 'string' ||
+    owner === '' ||
     typeof createdAt !== 'number' ||
     typeof expiresAt !== 'number' ||
-    typeof discountBps !== 'number' ||
-    !Array.isArray(nonces)
+    !positive(createdAt, Number.MAX_SAFE_INTEGER) ||
+    !positive(expiresAt, Number.MAX_SAFE_INTEGER) ||
+    !positive(discountBps, PROMO_CODE.maxDiscountBps) ||
+    !Array.isArray(nonces) ||
+    !nonces.every(validNonce)
   )
-    throw new NodeError(NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
-  const values = nonces.filter(
-    (nonce): nonce is string => typeof nonce === 'string',
-  );
-  if (values.length !== nonces.length)
     throw new NodeError(NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
   return {
     id,
@@ -109,14 +116,15 @@ function parseBatch(value: unknown): PromoBatch {
     createdAt,
     expiresAt,
     discountBps,
-    nonces: values,
+    nonces,
   };
 }
 function parseBatches(value: unknown): PromoBatch[] {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new NodeError(NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
-  const batches = new Map(Object.entries(value)).get('batches');
-  if (!Array.isArray(batches))
+  const row = new Map(Object.entries(value));
+  const batches = row.get('batches');
+  if (row.get('version') !== PROMO_BATCH.VERSION || !Array.isArray(batches))
     throw new NodeError(NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
   return batches.map(parseBatch);
 }

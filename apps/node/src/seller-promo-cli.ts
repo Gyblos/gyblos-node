@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+
 import {
   SELLER_PROMO_COMMANDS,
   SELLER_PROMO_LIMITS,
@@ -21,6 +23,12 @@ const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> 
 ${SELLER_PROMO_COMMANDS.MINT} prints <count> signed codes, one per line: 10000 bps is 100% free, 500 is 5% off.
 Codes are not stored, so copy them now. ${SELLER_PROMO_COMMANDS.LIST} shows each batch and how many codes it used.
 `;
+
+export function printTokens(tokens: readonly string[], fd = 1) {
+  const bytes = Buffer.from(`${tokens.join('\n')}\n`);
+  let written = 0;
+  while (written < bytes.length) written += writeSync(fd, bytes, written);
+}
 
 function percent(discountBps: number) {
   return `${discountBps / SELLER_PROMO_LIMITS.BPS_PER_PERCENT}%`;
@@ -46,7 +54,13 @@ function mintArgs(args: readonly string[]): PromoMintOptions {
 async function mint(args: readonly string[]): Promise<number> {
   const options = mintArgs(args);
   const { batch, tokens } = await mintPromoBatch(process.env, options);
-  for (const token of tokens) console.log(token);
+  try {
+    printTokens(tokens);
+  } catch {
+    throw new PromoBatchError(
+      'Could not write the codes to stdout. Mint a new batch and check the destination.',
+    );
+  }
   console.error(
     `Minted ${tokens.length} code(s) at ${percent(batch.discountBps)} off, valid until ${new Date(batch.expiresAt).toISOString()}.`,
   );

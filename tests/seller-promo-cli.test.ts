@@ -38,6 +38,8 @@ import {
 import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 
+import { printTokens } from '../apps/node/src/seller-promo-cli';
+
 async function sellerHome() {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-promo-batches-'));
   const home = join(root, 'home');
@@ -183,7 +185,7 @@ void test('minting refuses out-of-range options before touching the home', async
   assert.deepEqual(await readPromoBatches(fixture.environment), []);
 });
 
-void test('a corrupt batch file fails closed instead of minting over it', async (t) => {
+void test('a corrupt or foreign batch file fails closed instead of minting over it', async (t) => {
   const fixture = await sellerHome();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));
   const file = rolePathIn(
@@ -191,33 +193,50 @@ void test('a corrupt batch file fails closed instead of minting over it', async 
     P2P_ROLES.SELLER,
     ROLE_FILES.sellerPromoBatches,
   );
-  await writeFile(file, '{"version":1,"batches":[{"id":1}]}\n', {
-    mode: 0o600,
+  const row = {
+    id: 'aa',
+    owner: fixture.owner,
+    createdAt: 1,
+    expiresAt: 2,
+    discountBps: 500,
+    nonces: ['ef'.repeat(PROMO_CODE.nonceBytes)],
+  };
+  const asBatch = (change: Record<string, unknown>) => ({
+    version: PROMO_BATCH.VERSION,
+    batches: [row, { ...row, ...change }],
   });
-  await assert.rejects(
-    readPromoBatches(fixture.environment),
-    (error: unknown) => {
-      assert.ok(error instanceof NodeError);
-      assert.equal(error.code, NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
-      return true;
-    },
-  );
-  await assert.rejects(
-    mintPromoBatch(fixture.environment, {
-      count: 1,
-      discountBps: 500,
-      days: 1,
-    }),
-    (error: unknown) => {
-      assert.ok(error instanceof NodeError);
-      assert.equal(error.code, NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
-      return true;
-    },
-  );
-  assert.equal(
-    await readFile(file, 'utf8'),
-    '{"version":1,"batches":[{"id":1}]}\n',
-  );
+  const stored = [
+    '{"version":1,"batches":[{"id":1}]}',
+    JSON.stringify({ version: 2, batches: [row] }),
+    JSON.stringify(asBatch({ discountBps: 0 })),
+    JSON.stringify(asBatch({ discountBps: 10001 })),
+    JSON.stringify(asBatch({ nonces: ['AB'] })),
+    JSON.stringify(asBatch({ createdAt: -1 })),
+    JSON.stringify(asBatch({ id: '' })),
+    JSON.stringify(asBatch({ owner: 7 })),
+  ].map((text) => `${text}\n`);
+  for (const text of stored) {
+    await writeFile(file, text, { mode: 0o600 });
+    for (const read of [
+      () => readPromoBatches(fixture.environment),
+      async () =>
+        await mintPromoBatch(fixture.environment, {
+          count: 1,
+          discountBps: 500,
+          days: 1,
+        }),
+    ])
+      await assert.rejects(read(), (error: unknown) => {
+        assert.ok(error instanceof NodeError);
+        assert.equal(error.code, NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE);
+        return true;
+      });
+    assert.equal(await readFile(file, 'utf8'), text);
+  }
+});
+
+void test('codes that cannot be written to stdout fail instead of reporting success', () => {
+  assert.throws(() => printTokens(['gyblos-promo-v1.x.y'], 9999));
 });
 
 void test('minting stops at a full batch file instead of dropping codes', async (t) => {

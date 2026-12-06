@@ -35,9 +35,12 @@ and seller behavior is described in [Running a node](running-a-node.md).
 
 ```sh
 export GYBLOS_HOME=~/.gyblos/pilot-seller
-gyblos seller promo mint 10 10000 30 > ~/pilot-codes.txt
+(umask 077; gyblos seller promo mint 10 10000 30 > ~/pilot-codes.txt)
 chmod 600 ~/pilot-codes.txt
 ```
+
+`umask 077` creates the file unreadable by other users from its first byte; a
+shell that already has `022` would leave codes readable until `chmod` runs.
 
 Arguments, in order: `count` (1 to 1000), `discountBps` (1 to 10000) and `days`
 (1 to 3650). The command prints one token per line on stdout and a one-line
