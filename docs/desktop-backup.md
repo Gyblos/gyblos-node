@@ -22,7 +22,8 @@ In short:
 - **Restore backup** adds the backed-up wallet next to the current one; it never
   replaces it. **Use wallet** switches the active address.
 - The backup covers the key that pays sellers: the active wallet. **Add funds**
-  shows its address only after **Verify saved file** succeeds for it. Backup
+  shows its address with or without a verified backup; until **Verify saved
+  file** succeeds for it, **Usage & payments** shows a backup reminder. Backup
   status is not a spending authorization, and the wallet summary's
   `fundingEnabled` field stays `false`.
 

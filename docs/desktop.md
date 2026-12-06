@@ -324,15 +324,16 @@ background polling.
   `@gyblos/config` owns. Only OS-encrypted private material is on disk.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
-  host action, and only after its backup is verified.
+  host action, with or without a verified backup.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
-> **Warning:** **Add funds** shows the paying address only when the active
-> wallet is unlocked, is the address the local buyer pays from and has a
-> verified backup. Wallet details still display each address so you can tell
-> wallets apart, and the app cannot block an external transfer to an address
-> that lacks a backup.
+> **Warning:** **Add funds** shows the paying address when the active wallet is
+> unlocked and is the address the local buyer pays from, even without a verified
+> backup. Funds in a wallet without a verified backup are lost with the
+> computer. Funding used to require a verified backup (GYB-DOC-001); the founder
+> amended that decision on 2026-12-05, so the buyer's explicit skip is the only
+> safeguard and the reminder stays until a backup is verified.
 
 ### First-run wallet gate
 
@@ -351,14 +352,13 @@ gate ends when:
 
 The marker is a non-secret `localStorage` value in the renderer profile. It
 holds no address, key or password and only decides whether the gate shows, so a
-later launch never needs device approval to open the app. Funding still follows
-the host's remembered verification (`fundingAllowed`). After a skip or restore,
-and whenever the unlocked active wallet has no verified backup, **Add funds**
-and choosing a paid seller or paid Auto open **Back up your wallet first**, and
-**Usage & payments** shows a reminder whose **Back up now** reopens the gate. A
-reopened gate offers **Back to Gyblos** instead of **Skip for now**. Free chat
-keeps working. API keys that already exist are not locked by this renderer
-check. When the wallet later reports a verified backup, the marker becomes
+later launch never needs device approval to open the app. Funding follows
+`fundingAllowed`, which needs only an unlocked active wallet that the local
+buyer pays from. After a skip or restore, and whenever the unlocked active
+wallet has no verified backup, **Usage & payments** shows a reminder whose
+**Back up now** reopens the gate. Funding, paid sellers, paid Auto and API keys
+are not locked. A reopened gate offers **Back to Gyblos** instead of **Skip for
+now**. When the wallet later reports a verified backup, the marker becomes
 `verified`. On first run, secure storage that is unavailable or needs recovery
 keeps the gate open with **Try again**.
 
@@ -440,10 +440,10 @@ key, one address and one backup.
   until it restarts.
 - **Funding.** **Add funds** (its address, **Copy address** and the Circle
   faucet) and **Copy paying wallet address** require a ready active wallet that
-  is the paying address and has a verified backup; the wallet's own **Copy
-  address** requires the selected wallet's verified backup. The host checks this
-  as well as the renderer. The wallet summary's `fundingEnabled` field stays
-  `false`.
+  is the paying address; the wallet's own **Copy address** requires a ready
+  selected wallet. Neither requires a verified backup (GYB-DOC-001, amended
+  2026-12-05). The host checks this as well as the renderer. The wallet
+  summary's `fundingEnabled` field stays `false`.
 - **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
   without a record, left by a failed first setup, and runs setup again. A failed
   creation that leaves only that marker reports **unavailable** instead of

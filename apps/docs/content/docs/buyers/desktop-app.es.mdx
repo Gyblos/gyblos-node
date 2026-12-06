@@ -86,16 +86,14 @@ configuración terminó y no vuelve a mostrarla; para eso no guarda ninguna llav
 
 **Skip for now** en los pasos 2 y 3 abre la app sin copia de seguridad después de que confirmas **Skip
 anyway**. Sin una copia verificada, si el computador se pierde, se daña o se restablece, la billetera y
-sus fondos se pierden. El chat gratis funciona, pero **Add funds** y los vendedores pagados quedan
-bloqueados hasta verificar la copia. **Usage & payments** muestra un aviso; **Back up now** vuelve a la
-configuración y **Back to Gyblos** sale de ella. El mismo bloqueo se aplica cuando la billetera activa no
-tiene una copia verificada, por ejemplo después de cambiar a otra billetera. Las API keys que ya creaste
-siguen funcionando.
+sus fondos se pierden. Después de omitirla, la app
+funciona como siempre: puedes agregar fondos y usar vendedores pagados. Mientras la billetera activa no
+tenga una copia verificada, **Usage & payments** muestra un aviso; **Back up now** vuelve a la
+configuración y **Back to Gyblos** sale de ella.
 
 **Restore a backup** te pide el archivo y su contraseña, y luego deja activa la billetera restaurada. En
 un computador sin billetera, la app primero crea una billetera protegida y luego agrega la restaurada.
-Agregar fondos y los vendedores pagados esperan hasta que verifiques una copia de la billetera
-restaurada.
+El aviso en **Usage & payments** sigue hasta que verifiques una copia de la billetera restaurada.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -207,8 +205,9 @@ Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla.
 
 Desbloquearla permite que el comprador local pague desde la billetera activa hasta que cierres la app.
 Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera,
-y **Copy address** la copia, solo después de guardar y verificar su copia de seguridad, porque solo esa
-copia puede recuperar los fondos. Las billeteras y los registros de recuperación que ya existen se
+y **Copy address** la copia, aunque la billetera todavía no tenga una copia de seguridad verificada. Sin
+esa copia, si pierdes este computador pierdes los fondos, así que haz la copia antes de agregar más de lo
+que puedes perder. Las billeteras y los registros de recuperación que ya existen se
 conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera. Si hay
 un diálogo del sistema abierto cuando cierras la app, puede esperar a que termine: respóndelo o
 cancélalo para terminar de cerrarla.
