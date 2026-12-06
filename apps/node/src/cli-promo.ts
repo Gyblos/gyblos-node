@@ -21,12 +21,19 @@ Codes are not stored, so copy them now. ${SELLER_PROMO_COMMANDS.LIST} shows each
 
 export function writeStdout(text: string) {
   return new Promise<void>((resolve, reject) => {
-    const failed = (error: Error) => reject(error);
+    let settled = false;
+    const failed = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     process.stdout.once('error', failed);
     process.stdout.write(text, (error) => {
-      process.stdout.off('error', failed);
-      if (error) reject(error);
-      else resolve();
+      if (error) failed(error);
+      else {
+        settled = true;
+        resolve();
+      }
     });
   });
 }
