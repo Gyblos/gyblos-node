@@ -19,6 +19,10 @@ export const PREVIEW_REMOTE_SETUP = {
   CONFIGURED: 'configured',
   UNSET: 'unset',
 } as const;
+export const PREVIEW_BROWSER = {
+  DOM_TIMEOUT_MS: 60000,
+  DOM_MAX_BYTES: 2_000_000,
+} as const;
 
 export const PREVIEW_QUERY = {
   NETWORK: 'network',

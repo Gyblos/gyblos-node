@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 
 import { PAYPAL_ACTION } from '@gyblos/desktop/paypal-model';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
@@ -16,39 +14,13 @@ import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buildPreview } from './build';
+import { render } from './chrome-dom';
 import {
   PREVIEW_FAILURE,
   PREVIEW_REMOTE,
   PREVIEW_REMOTE_ACTION,
 } from './constants';
 import { previewRemoteAccess } from './remote-access';
-
-async function render(
-  root: string,
-  url: URL,
-  width: number,
-  reduceMotion = false,
-) {
-  const { stdout } = await promisify(execFile)(
-    process.env.CHROME_BIN || 'google-chrome',
-    [
-      '--headless',
-      ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
-      '--disable-background-networking',
-      '--no-first-run',
-      '--allow-file-access-from-files',
-      '--disable-extensions',
-      '--hide-scrollbars',
-      '--dump-dom',
-      '--virtual-time-budget=12000',
-      '--window-size=' + width + ',900',
-      '--user-data-dir=' + join(root, 'browser'),
-      url.href,
-    ],
-    { timeout: 60000, maxBuffer: 2_000_000 },
-  );
-  return stdout;
-}
 
 async function minimumLayout(
   head = '',
