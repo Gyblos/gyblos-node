@@ -34,7 +34,11 @@ import {
   selectAffordableAutoQuote,
   selectConfiguredThenOpen,
 } from './quote-selection';
-import { fittingSelect, freeSessionExecution } from './session-free';
+import {
+  fittingSelect,
+  freeSessionExecution,
+  type FreeSessionManager,
+} from './session-free';
 import { makeManager, type SessionState } from './session-manager';
 import {
   checkPaidSellerRequest,
@@ -64,6 +68,20 @@ interface SessionPortDependencies {
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
   select: BuyerRoutePorts<ChatResult>['select'];
+}
+
+type RouteContext = {
+  prepared: { config: Context['prepared']['config'] };
+  role: Context['role'];
+  dependencies: Context['dependencies'];
+};
+type RouteManager = PaidManager & FreeSessionManager;
+export interface RoutePortDependencies extends Omit<
+  SessionPortDependencies,
+  'context' | 'manager'
+> {
+  context: RouteContext;
+  manager: RouteManager;
 }
 
 export function sessionSelection(
@@ -264,7 +282,7 @@ export function sessionPorts(
   );
 }
 
-function routePorts({
+export function routePorts({
   context,
   manager,
   state,
@@ -277,7 +295,7 @@ function routePorts({
   retries,
   long,
   select,
-}: SessionPortDependencies): BuyerRoutePorts<ChatResult> {
+}: RoutePortDependencies): BuyerRoutePorts<ChatResult> {
   const config = context.prepared.config;
   const paidInput = withBatchOutputLimit(input);
   const freeExecution = freeSessionExecution(

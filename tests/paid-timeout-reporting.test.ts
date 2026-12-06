@@ -8,14 +8,10 @@ import type { ChatResult } from '@gyblos/buyer/free-sse';
 import {
   attemptRouteStarted,
   dispatchSent,
-  dispatchWrite,
   type ChatRequestDispatch,
 } from '@gyblos/buyer/model-routes';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
-import {
-  desktopPermissions,
-  type SessionState,
-} from '@gyblos/buyer/session-manager';
+import type { SessionState } from '@gyblos/buyer/session-manager';
 import {
   executePaidSession,
   freeAttemptSending,
@@ -23,12 +19,7 @@ import {
 import { HTTP_STATUS } from '@gyblos/config';
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import { sessionApproval } from '@gyblos/node/session-accounting';
-import {
-  BATCH_CHANNEL,
-  BATCH_METHODS,
-  BatchChannelError,
-  type BatchChannelRequest,
-} from '@gyblos/protocol/batch-channel';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   ENGINE_DONE_REASONS,
@@ -40,6 +31,7 @@ import {
   batchConversation,
   CONVERSATION_INPUT,
 } from './support/batch-conversation';
+import { selectionFixture } from './support/buyer-selection';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 const SETTINGS = {
@@ -267,129 +259,3 @@ for (const [name, route] of Object.entries(ROUTES)) {
     assert.equal(body.error.code, PAID_EXECUTION_CODES.TIMEOUT);
   });
 }
-
-void test('executePaidSession marks the request dispatched when the transport pre-write hook fires, so a later deadline answers never_sent false', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const quote = await f.quote(1);
-  const id = quote.offer.requestId;
-  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
-  const state: SessionState = { selections: new Map(), sending: new Map() };
-  const controller = new AbortController();
-  const manager: Parameters<typeof executePaidSession>[0] = {
-    preflight: async () => {},
-    checkChannel: async () => {},
-    execute: async (_quote, _input, signal) => {
-      state.sending.get(id)?.();
-      await stalled(signal);
-      throw signal.reason;
-    },
-  };
-  const timeout = new DOMException('Request timed out', 'TimeoutError');
-  setTimeout(() => controller.abort(timeout), 20);
-  await assert.rejects(
-    executePaidSession(
-      manager,
-      state,
-      { nodeId: quote.offer.nodeId, quote },
-      CONVERSATION_INPUT,
-      controller.signal,
-      undefined,
-      () => {},
-      undefined,
-      undefined,
-      undefined,
-      dispatch,
-    ),
-    (error: unknown) => error === timeout,
-  );
-  assert.equal(dispatch.paid, true);
-  assert.equal(dispatch.dispatched, true);
-  const view = classifyPaidError(timeout, dispatch);
-  assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
-  assert.equal(view?.neverSent, false);
-});
-
-void test('executePaidSession with no seller write leaves never_sent provably true', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const quote = await f.quote(1);
-  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
-  const state: SessionState = { selections: new Map(), sending: new Map() };
-  const controller = new AbortController();
-  const manager: Parameters<typeof executePaidSession>[0] = {
-    preflight: async () => {},
-    checkChannel: async () => {},
-    execute: async (_quote, _input, signal) => {
-      await stalled(signal);
-      throw signal.reason;
-    },
-  };
-  const timeout = new DOMException('Request timed out', 'TimeoutError');
-  setTimeout(() => controller.abort(timeout), 20);
-  await assert.rejects(
-    executePaidSession(
-      manager,
-      state,
-      { nodeId: quote.offer.nodeId, quote },
-      CONVERSATION_INPUT,
-      controller.signal,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      dispatch,
-    ),
-    (error: unknown) => error === timeout,
-  );
-  assert.equal(dispatch.paid, true);
-  assert.equal(dispatch.dispatched, false);
-  const view = classifyPaidError(timeout, dispatch);
-  assert.equal(view?.code, PAID_EXECUTION_CODES.TIMEOUT);
-  assert.equal(view?.neverSent, true);
-});
-
-void test('beforeInference marks the selected request dispatched', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const quote = await f.quote(1);
-  const id = quote.offer.requestId;
-  const dispatch: ChatRequestDispatch = { paid: true, dispatched: false };
-  const state: SessionState = {
-    selections: new Map([
-      [id, { nodeId: quote.offer.nodeId, quote, dispatch }],
-    ]),
-    sending: new Map(),
-  };
-  await desktopPermissions(state, false).beforeInference?.(
-    id,
-    {
-      channelId: '11'.repeat(16),
-      sellerNodeId: '34'.repeat(32),
-      requestId: id,
-      baseAtomic: '0',
-    },
-    'digest',
-  );
-  assert.equal(dispatch.dispatched, true);
-});
-
-void test('a PREPARE/OPEN write to a seller marks the request dispatched', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const quote = await f.quote(1);
-  const id = quote.offer.requestId;
-  const dispatch: ChatRequestDispatch = { paid: true, dispatched: false };
-  const selections: SessionState['selections'] = new Map([
-    [id, { nodeId: quote.offer.nodeId, quote, dispatch }],
-  ]);
-  const opening: BatchChannelRequest = {
-    version: BATCH_CHANNEL.version,
-    requestId: id,
-    method: BATCH_METHODS.OPEN,
-    params: { payload: 'synthetic opaque opening', quote },
-  };
-  dispatchWrite(selections, opening);
-  assert.equal(dispatch.dispatched, true);
-});

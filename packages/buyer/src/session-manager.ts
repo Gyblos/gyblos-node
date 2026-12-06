@@ -320,6 +320,7 @@ function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
     beforeDispatch: (request) => dispatchWrite(state.selections, request),
   };
 }
+export { sessionTransport };
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,
@@ -327,6 +328,8 @@ export function makeManager(
   state: SessionState,
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
+  const pooled = policy.totalDepositAtomic !== undefined;
+  const child = pooled ? options.pool : options.batch;
   const checkChannel = checkSelectedChannel(context, options, state);
   const chains = sessionChains(options);
   const common: Parameters<
@@ -336,12 +339,7 @@ export function makeManager(
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
-    openingSupportsBlocks:
-      (policy.totalDepositAtomic !== undefined
-        ? options.pool
-        : options.batch) === undefined
-        ? true
-        : undefined,
+    openingSupportsBlocks: child === undefined ? true : undefined,
     endpoint,
     now: Date.now,
     inspect: inspectSingle,
