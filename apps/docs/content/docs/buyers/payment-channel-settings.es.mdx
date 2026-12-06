@@ -5,33 +5,33 @@ description: Cómo tu comprador abre canales de pago, el depósito que guarda ca
 
 Un canal de pago es la cuenta en cadena que guarda tu depósito con un vendedor mientras chateas o llamas a la
 API (consulta el [glosario](/es/getting-started/glossary)). Esta página explica la configuración de canales que
-usa tu comprador, sus valores predeterminados y dónde cambias cada una: en la [app de escritorio](/es/buyers/desktop-app)
-o con el [comando `gyblos`](/es/buyers/command-line).
+usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlos: en la
+[app de escritorio](/es/buyers/desktop-app) o con el [comando `gyblos`](/es/buyers/command-line).
 
-| Configuración                                          | Predeterminado | App de escritorio                                         | Línea de comandos                                       |
-| ------------------------------------------------------ | -------------- | --------------------------------------------------------- | ------------------------------------------------------- |
-| Abrir canales automáticamente                          | Activado       | Confirmar un vendedor de pago abre el canal               | `--no-auto-channel` en `chat`, `start` y `free`         |
-| Depósito por canal                                     | 1 USDC         | Se muestra al confirmar un vendedor de pago               | `gyblos buyer init` escribe el predeterminado de 1 USDC |
-| Cuando un canal se agota: seguir con el mismo vendedor | Desactivado    | **Usage & payments → Limits → Automatic channel renewal** | `gyblos buyer budget <total USDC>`, o `off`             |
-| Cuando un canal se agota: detenerse en el canal actual | Desactivado    | Solo línea de comandos                                    | `gyblos buyer existing-channel on`, o `off`             |
+| Configuración                                                                      | Predeterminado                    | App de escritorio                                                                             | Línea de comandos                               |
+| ---------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Abrir canales automáticamente                                                      | Activado (no se cambia en la app) | Tras confirmar un vendedor de pago, tu primer mensaje de pago lo abre                         | `--no-auto-channel` en `chat`, `start` y `free` |
+| Depósito por canal                                                                 | 1 USDC                            | Se muestra al confirmar un vendedor de pago                                                   | Fijo en 1 USDC para perfiles nuevos             |
+| Cuando un canal se agota: seguir con el mismo vendedor (presupuesto de renovación) | Desactivado (sin definir)         | **Usage & payments → Limits → Automatic channel renewal** (comprador administrado por la app) | `gyblos buyer budget <total USDC>`, o `off`     |
+| Cuando un canal se agota: detenerse en el canal actual (solo canal existente)      | Desactivado (sin definir)         | No disponible en la app de escritorio                                                         | `gyblos buyer existing-channel on`, o `off`     |
 
 ## Abrir canales automáticamente [#automatic]
 
 Una respuesta de pago necesita un canal financiado. De forma predeterminada, tu comprador lo abre
-automáticamente: cuando eliges un vendedor de pago en la app de escritorio y confirmas sus tarifas y límites,
-el canal se abre sin preguntar nada más, y el comprador también puede reemplazar un canal que se agotó. Si la
-apertura automática está desactivada, el comprador nunca abre ni reemplaza un canal por su cuenta: la petición
-se detiene con un rechazo de "canal necesario" hasta que apruebes uno.
+automáticamente: tras confirmar un vendedor de pago en la app de escritorio, tu primer mensaje de pago abre el
+canal sin preguntar nada más, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
+automática está desactivada, el comprador nunca abre ni reemplaza un canal por su cuenta: la petición se
+detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal, por ejemplo ejecutando el comando
+sin `--no-auto-channel`.
 
 En la línea de comandos, agrega `--no-auto-channel` a `gyblos buyer chat`, `gyblos buyer start` o
 `gyblos buyer free` para ejecutar ese comando sin apertura automática.
 
 ## Depósito por canal [#deposit]
 
-Cada canal con un vendedor guarda un depósito. El valor predeterminado es 1 USDC, y un canal nuevo puede
-guardar entre 0.01 y 1 USDC; durante el piloto de mainnet, un canal nunca guarda más de 1 USDC. El depósito no
-se gasta de antemano: tú apruebas el uso de cada respuesta y la parte no gastada vuelve a tu billetera cuando
-el canal se cierra.
+Cada canal con un vendedor guarda un depósito. El valor predeterminado es 1 USDC y un canal nunca guarda más de
+1 USDC; un canal nuevo necesita al menos 0.01 USDC. El depósito no se gasta de antemano: tú apruebas el uso de
+cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
 Un perfil de comprador nuevo usa 1 USDC: la configuración guiada (`gyblos buyer init`) escribe ese valor
 predeterminado. La app de escritorio muestra el depósito configurado cuando confirmas un vendedor de pago en el
@@ -39,10 +39,10 @@ menú de modelos.
 
 ## Cuando un canal se agota [#runs-out]
 
-De forma predeterminada, el comprador sigue con el mismo vendedor dentro del total de un depósito: cuando un
-canal está lleno, cerrado o vencido, el comprador verifica el cobro final y el reembolso y puede abrir un
-reemplazo con el mismo vendedor. Cada depósito de reemplazo se reduce por lo que ya gastaste y no hay recarga
-automática. Dos opciones cambian ese comportamiento:
+De forma predeterminada, el depósito de un canal es toda tu autoridad de gasto con ese vendedor. Cuando un
+canal está lleno, las peticiones de pago se detienen con un rechazo de "canal necesario". Cuando un canal se
+cierra o vence con depósito restante, el comprador verifica el cobro final y el reembolso, y un reemplazo puede
+usar solo lo que queda de ese depósito. No hay recarga automática. Dos opciones cambian ese comportamiento:
 
 ### Seguir con el mismo vendedor: presupuesto de renovación [#renewal-budget]
 
@@ -52,10 +52,13 @@ gyblos buyer budget off
 ```
 
 Ejecútalo con el comprador detenido. El monto es un total de por vida en USDC: los cobros ya liquidados más el
-dépósito completo del próximo canal. Cada depósito se mantiene en o por debajo del depósito por canal, y el
+depósito completo del próximo canal. Cada depósito se mantiene en o por debajo del depósito por canal, y el
 presupuesto debe cubrir al menos un depósito. El chat y todas las claves API comparten el total, también tras
-reiniciar. `off` desactiva la renovación; mientras un canal siga abierto, el comprador entonces sigue usando el
-saldo restante de ese canal.
+reiniciar.
+
+`off` desactiva la renovación. Si un canal sigue abierto, el comprador queda limitado a ese canal (modo de solo
+canal existente) hasta que se agote. Para permitir un depósito nuevo, ejecuta `gyblos buyer existing-channel off`
+o define de nuevo un presupuesto de renovación.
 
 En la app de escritorio, deja que terminen las peticiones pendientes y abre **Usage & payments → Limits**. En
 **Automatic channel renewal**, elige **Set budget**, ingresa el presupuesto total de renovación en USDC y elige
@@ -75,8 +78,10 @@ se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o
 mismo vendedor. Las claves API no pueden cambiar este modo. `off` levanta la restricción.
 
 Las dos opciones de "cuando un canal se agota" no pueden estar activas al mismo tiempo: definir un presupuesto
-de renovación quita el modo de un solo canal existente, y activar ese modo exige que no haya ningún presupuesto
-de renovación. Ambas necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
+de renovación quita el modo de solo canal existente, y activar ese modo exige que no haya ningún presupuesto de
+renovación. Desactivar el presupuesto de renovación mientras un canal sigue abierto también activa el modo de
+solo canal existente y limita al comprador a ese canal. Ambas necesitan un comprador de un solo canal, sin un
+total compartido entre vendedores.
 
 ## Relacionado
 
