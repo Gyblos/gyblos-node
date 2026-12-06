@@ -49,7 +49,9 @@ instalación fallida se reanuda ahí. La dirección inversa también se rechaza:
 con el mint de USDC de mainnet antes de que exista cualquier llave, y avisa de que se necesita un RPC de mainnet
 fiable: define `GYBLOS_RPC_URL` en el entorno antes de la ejecución (con Docker el instalador lo escribe en el
 `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor empaquetado lo lee
-directamente del entorno), o ejecuta `gyblos seller rpc set` en el
+directamente del entorno), y una reejecución en un hogar que ya tiene llaves de vendedor guarda ese valor como el
+RPC guardado del vendedor con `gyblos seller rpc set` (en un script lee `GYBLOS_RPC_URL`); o ejecuta
+`gyblos seller rpc set` en el
 vendedor instalado — el RPC público de mainnet tiene límites de uso. El registro, la financiación y cada paso de
 firma siguen siendo interactivos y explícitos, con SOL real. El piloto limita lo que está en riesgo: solo vendedores
 aprobados, como máximo 1 USDC por canal de pago, y Gyblos no ha tenido una auditoría de seguridad independiente.

@@ -26,6 +26,14 @@ case "$*" in
     printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG"
     [ -z "\${GYBLOS_RPC_URL:-}" ] || printf 'setup rpc=%s\\n' "$GYBLOS_RPC_URL" >>"$FAKE_GYBLOS_LOG"
     ;;
+  'seller rpc set')
+    printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG"
+    [ -z "\${GYBLOS_RPC_URL:-}" ] || printf 'rpc set url=%s\\n' "$GYBLOS_RPC_URL" >>"$FAKE_GYBLOS_LOG"
+    if [ -n "\${FAKE_RPC_SET_STALE:-}" ]; then
+      printf '%s\\n' "gyblos seller rpc set: GYBLOS_RPC_URL already uses this seller's RPC." >&2
+      exit 1
+    fi
+    exit "\${FAKE_RPC_SET_EXIT:-0}" ;;
   *) printf '%s\\n' "$*" >>"$FAKE_GYBLOS_LOG" ;;
 esac
 case "$*" in
@@ -57,15 +65,20 @@ export async function nativeHarness() {
   for (const name of ['ollama', 'systemctl', 'launchctl'])
     executable(join(bin, name), LOGGING(name));
   executable(join(bin, 'uname'), FAKE_UNAME);
-  const publish = (version: string) => {
-    const name = `gyblos-${version}-linux-x64`;
-    const stage = join(install.root, 'stage', version);
+  const pins: Record<string, string> = {
+    'darwin-arm64': 'b'.repeat(64),
+    'linux-arm64': 'c'.repeat(64),
+    'linux-x64': '',
+  };
+  const publish = (version: string, platform = 'linux-x64') => {
+    const name = `gyblos-${version}-${platform}`;
+    const stage = join(install.root, 'stage', version, platform);
     mkdirSync(join(stage, name, 'bin'), { recursive: true });
     executable(join(stage, name, 'bin/gyblos'), FAKE_GYBLOS);
     const archive = join(install.release, `${name}.tar.gz`);
     spawnSync('tar', ['-czf', archive, '-C', stage, name]);
     writeFileSync(`${archive}.sigstore.json`, '{}');
-    const sha = createHash('sha256')
+    pins[platform] = createHash('sha256')
       .update(readFileSync(archive))
       .digest('hex');
     const pinned = spawnSync(
@@ -80,14 +93,17 @@ export async function nativeHarness() {
         encoding: 'utf8',
         env: {
           PATH: process.env.PATH,
-          NATIVE_PINS: `darwin-arm64=${'b'.repeat(64)} linux-x64=${sha} linux-arm64=${'c'.repeat(64)}`,
+          NATIVE_PINS: Object.entries(pins)
+            .map(([pin, sha]) => `${pin}=${sha}`)
+            .join(' '),
         },
       },
     );
     assert.equal(pinned.status, 0, pinned.stderr);
     return archive;
   };
-  const archive = publish(NATIVE_VERSION);
+  const archive = publish(NATIVE_VERSION, 'linux-x64');
+  publish(NATIVE_VERSION, 'darwin-arm64');
   const home = join(install.root, '.gyblos');
   const gyblosLog = join(install.root, 'gyblos.log');
   const systemLog = join(install.root, 'system.log');

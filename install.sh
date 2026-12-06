@@ -328,18 +328,15 @@ write_environment() {
   refuse_symlink seller.env
   if [ -e seller.env ]; then
     if [ "$network" = mainnet ] && [ "$mode" = docker ] && [ -n "${GYBLOS_RPC_URL:-}" ]; then
-      status=0
-      grep -q '^GYBLOS_RPC_URL=' seller.env || status=$?
-      case "$status" in
-        0) action=Updated ;;
-        1) action=Added ;;
-        *) die "cannot read $dir/seller.env; fix its owner and mode, then run this script again." ;;
-      esac
       tmp=$(mktemp "./.seller.env.XXXXXX") ||
         die "cannot create a temporary file in $dir."
       if ! awk '!/^GYBLOS_RPC_URL=/' seller.env >"$tmp"; then
         rm -f "$tmp"
         die "cannot read $dir/seller.env; fix its owner and mode, then run this script again."
+      fi
+      action=Added
+      if grep -q '^GYBLOS_RPC_URL=' seller.env; then
+        action=Updated
       fi
       printf '\nGYBLOS_RPC_URL=%s\n' "$GYBLOS_RPC_URL" >>"$tmp" ||
         { rm -f "$tmp"; die "cannot write the temporary seller.env copy."; }
@@ -414,6 +411,18 @@ seller_cli() {
   else
     docker compose exec seller gyblos "$@"
   fi
+}
+
+apply_saved_rpc() {
+  out=$("$@" 2>&1) || {
+    if printf '%s\n' "$out" | grep -q "already uses this seller's RPC"; then
+      say "The seller's saved RPC already is this run's GYBLOS_RPC_URL."
+      return 0
+    fi
+    printf '%s\n' "$out"
+    die "could not save this run's GYBLOS_RPC_URL as the seller's RPC; fix what it says, or run $(seller_typed 'seller rpc set') with GYBLOS_RPC_URL set."
+  }
+  printf '%s\n' "$out"
 }
 # The same, as the operator types it.
 # What a packaged seller's commands need besides `gyblos`: its home when not the default, and the mode
@@ -829,7 +838,8 @@ account_service_home() {
     unit=$HOME/Library/LaunchAgents/com.gyblos.seller.plist
     [ -f "$unit" ] || return 0
     tr -d '\n' <"$unit" |
-      sed -n 's/.*<key>GYBLOS_HOME<\/key>[[:space:]]*<string>\([^<]*\)<\/string>.*/\1/p'
+      sed -n 's/.*<key>GYBLOS_HOME<\/key>[[:space:]]*<string>\([^<]*\)<\/string>.*/\1/p' |
+      sed "s/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/&quot;/\"/g; s/&apos;/'/g"
   else
     unit=$HOME/.config/systemd/user/gyblos-seller.service
     [ -f "$unit" ] || return 0
@@ -842,7 +852,8 @@ main_native() {
   trap 'exit 130' INT TERM HUP
   native_target
   existing_service=$(account_service_home)
-  if [ -n "$existing_service" ] && [ "$existing_service" != "$dir" ]; then
+  if [ -n "$existing_service" ] &&
+    [ "$(printf '%s' "$existing_service" | sed 's:/*$::')" != "$(printf '%s' "$dir" | sed 's:/*$::')" ]; then
     die "an account-level seller service already runs for another seller home ($existing_service); it is left untouched. Uninstall it from that home first, or choose a different GYBLOS_HOME."
   fi
   if [ ! -d "$dir" ]; then
@@ -864,8 +875,15 @@ main_native() {
   else
     say 'Creating the seller keys (kept if they exist)…'
   fi
+  role_exists=0
+  if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ] && [ -f seller/role.json ]; then
+    role_exists=1
+  fi
   "$gyblos" setup --role seller --mint "$mint" >/dev/null
   "$gyblos" tokenizer
+  if [ "$role_exists" = 1 ]; then
+    apply_saved_rpc "$gyblos" seller rpc set
+  fi
   ready=1
   doctor=$(with_seller_env "$gyblos" doctor 2>&1) || ready=
   printf '%s\n' "$doctor"
@@ -1004,6 +1022,7 @@ install() {
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
     say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env"
     say "  (a rerun updates the saved value), with the packaged seller setup reads it from the environment."
+    say "  A rerun on a home that already has seller keys also saves it as the seller's RPC (seller rpc set)."
     say "  Later: $(seller_typed 'seller rpc set')"
     say ''
   fi
@@ -1031,6 +1050,11 @@ main() {
   wait_for_ollama
   say "Pulling $MODEL into Ollama…"
   docker compose exec -T ollama ollama pull "$MODEL"
+  role_exists=0
+  if [ "$network" = mainnet ] && [ -n "${GYBLOS_RPC_URL:-}" ] &&
+    docker compose run --rm seller gyblos seller rpc >/dev/null 2>&1; then
+    role_exists=1
+  fi
   if [ "$network" = mainnet ]; then
     if [ "$resumed" = 1 ]; then
       say 'Continuing the existing mainnet seller home…'
@@ -1043,6 +1067,9 @@ main() {
   # Quiet: doctor below prints the NodeId and owner to share.
   docker compose run --rm seller setup --role seller --mint "$mint" >/dev/null
   docker compose run --rm seller tokenizer
+  if [ "$role_exists" = 1 ]; then
+    apply_saved_rpc docker compose run --rm seller gyblos seller rpc set
+  fi
   # Kept to read the public owner for the next steps; doctor never prints a secret.
   ready=1
   doctor=$(docker compose run --rm seller gyblos doctor 2>&1) || ready=

@@ -30,7 +30,18 @@ case "$*" in
     [ -z "\${FAKE_DOCTOR_OUTPUT:-}" ] || printf '%s\\n' "$FAKE_DOCTOR_OUTPUT"
     exit "\${FAKE_DOCTOR_EXIT:-0}" ;;
   'compose run --rm seller setup --role seller --mint '*)
+    if [ "\${FAKE_SETUP_EXIT:-0}" = 0 ]; then touch "$FAKE_DOCKER_LOG.role"; fi
     exit "\${FAKE_SETUP_EXIT:-0}" ;;
+  'compose run --rm seller gyblos seller rpc')
+    [ -f "$FAKE_DOCKER_LOG.role" ] || exit 1
+    exit 0 ;;
+  'compose run --rm seller gyblos seller rpc set')
+    if [ -n "\${FAKE_RPC_SET_STALE:-}" ]; then
+      printf '%s\\n' "gyblos seller rpc set: GYBLOS_RPC_URL already uses this seller's RPC; run it on a terminal (for Docker, \`docker compose exec\` without -T) to be asked for the new one." >&2
+      exit 1
+    fi
+    printf '%s\\n' 'Using GYBLOS_RPC_URL.' 'Saved: this seller now uses https://other.example.com <path hidden>.'
+    exit "\${FAKE_RPC_SET_EXIT:-0}" ;;
   'compose run --rm seller gyblos config validate --config /config/config.toml')
     # An operator's Ctrl-C while validation runs.
     [ -z "\${FAKE_VALIDATE_INTERRUPT:-}" ] || { kill -INT 0; sleep 1; }

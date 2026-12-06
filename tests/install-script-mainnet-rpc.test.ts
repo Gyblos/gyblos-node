@@ -110,6 +110,69 @@ void test('resuming a mainnet home whose seller.env lacks GYBLOS_RPC_URL adds it
   }
 });
 
+void test('a rerun on a home whose seller role already exists saves the new GYBLOS_RPC_URL as the seller RPC, unprinted', async () => {
+  const install = await harness();
+  try {
+    const first = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC },
+      ['--network', 'mainnet'],
+    );
+    assert.equal(first.status, 0, first.output);
+    assert.ok(
+      !install
+        .calls()
+        .includes('compose run --rm seller gyblos seller rpc set'),
+      'a fresh install does not run seller rpc set',
+    );
+    const before = install.calls().length;
+    const again = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2 },
+      ['--network', 'mainnet'],
+    );
+    assert.equal(again.status, 0, again.output);
+    const calls = install.calls().slice(before);
+    assert.ok(
+      calls.includes('compose run --rm seller gyblos seller rpc'),
+      calls.join('\n'),
+    );
+    assert.ok(
+      calls.includes('compose run --rm seller gyblos seller rpc set'),
+      calls.join('\n'),
+    );
+    assert.match(again.stdout, /Updated GYBLOS_RPC_URL/);
+    assert.ok(install.file('seller.env').includes(`GYBLOS_RPC_URL=${RPC2}`));
+    assert.equal(again.output.includes(RPC2), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test("a rerun whose GYBLOS_RPC_URL already is the seller's saved RPC does not fail", async () => {
+  const install = await harness();
+  try {
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC }, [
+        '--network',
+        'mainnet',
+      ]).status,
+      0,
+    );
+    const again = install.run(
+      {
+        FAKE_DOCTOR_OUTPUT: DOCTOR,
+        GYBLOS_RPC_URL: RPC,
+        FAKE_RPC_SET_STALE: '1',
+      },
+      ['--network', 'mainnet'],
+    );
+    assert.equal(again.status, 0, again.output);
+    assert.match(again.stdout, /already is this run's GYBLOS_RPC_URL/);
+    assert.equal(again.output.includes(RPC), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
 void test('an unreadable seller.env is never replaced on a mainnet rerun', async () => {
   const install = await harness();
   try {
