@@ -234,7 +234,7 @@ void test('native: a launchd agent for the same home, XML-escaped, does not bloc
   }
 });
 
-void test('native: under a terminal a rerun with an existing role applies the env RPC without prompting (stdin closed)', async () => {
+void test('native: under a terminal a rerun with an existing role applies the env RPC without prompting (stdin closed)', async (t) => {
   const install = await nativeHarness();
   try {
     const url = 'https://rpc.example.com/v1?key=secret123';
@@ -249,6 +249,14 @@ void test('native: under a terminal a rerun with an existing role applies the en
       '--network',
       'mainnet',
     ]);
+    if (pty === null) {
+      t.skip('no supported script(1) on this platform');
+      return;
+    }
+    assert.ok(
+      pty.output.includes('PTY-OK'),
+      'the child really had a pseudo-terminal',
+    );
     assert.doesNotMatch(pty.output, /RPC URL:/);
     assert.ok(
       !install.gyblos().some((line) => line.startsWith('rpc set prompted=')),

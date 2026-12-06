@@ -90,6 +90,24 @@ case "$url" in http://127.0.0.1:11434/*) exit "\${FAKE_OLLAMA_EXIT:-0}" ;; esac
 cp "$FAKE_RELEASE_DIR/\${url##*/}" "$out"
 `;
 
+type ScriptFlavor = 'linux' | 'bsd';
+let flavor: ScriptFlavor | null | undefined;
+const scriptFlavor = (): ScriptFlavor | null => {
+  if (flavor !== undefined) return flavor;
+  const probe = (argv: string[]) => {
+    const result = spawnSync('script', argv, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return !result.error && result.stdout.includes('PTY-PROBE');
+  };
+  if (probe(['-q', '/dev/null', 'sh', '-c', 'echo PTY-PROBE'])) flavor = 'bsd';
+  else if (probe(['-q', '-e', '-c', 'echo PTY-PROBE', '/dev/null']))
+    flavor = 'linux';
+  else flavor = null;
+  return flavor;
+};
+
 // `copy` runs a copy of install.sh in the temporary directory, for commands that replace the script.
 export async function harness(
   options: { cosign?: boolean; curl?: boolean; copy?: boolean } = {},
@@ -140,6 +158,16 @@ export async function harness(
     return { ...result, output: result.stdout + result.stderr };
   };
   const runPty = (env: Record<string, string> = {}, args: string[] = []) => {
+    const flavor = scriptFlavor();
+    if (!flavor) return null;
+    const quoted = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+    const command = `test -t 0 && echo PTY-OK; exec sh ${quoted(script)} ${args
+      .map(quoted)
+      .join(' ')}`;
+    const argv =
+      flavor === 'linux'
+        ? ['-q', '-e', '-c', command, '/dev/null']
+        : ['-q', '/dev/null', 'sh', '-c', command];
     const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } =
       {
         encoding: 'utf8',
@@ -147,12 +175,11 @@ export async function harness(
         detached: true,
         env: baseEnv(env),
       };
-    const result = spawnSync(
-      'script',
-      ['-q', '/dev/null', 'sh', script, ...args],
-      options,
-    );
-    return { ...result, output: result.stdout + result.stderr };
+    const result = spawnSync('script', argv, options);
+    const output = result.stdout + result.stderr;
+    if (!output.includes('PTY-OK'))
+      throw new Error('script(1) did not give the child a pseudo-terminal');
+    return { ...result, output };
   };
   const calls = () => {
     try {

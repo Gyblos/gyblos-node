@@ -173,7 +173,7 @@ void test("a rerun whose GYBLOS_RPC_URL already is the seller's saved RPC does n
   }
 });
 
-void test('under a terminal a rerun with an existing role applies the env RPC without prompting (-T, stdin closed)', async () => {
+void test('under a terminal a rerun with an existing role applies the env RPC without prompting (-T, stdin closed)', async (t) => {
   const install = await harness();
   try {
     assert.equal(
@@ -186,6 +186,14 @@ void test('under a terminal a rerun with an existing role applies the env RPC wi
     const pty = install.runPty(
       { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_RPC_URL: RPC2, GYBLOS_GUIDED: '0' },
       ['--network', 'mainnet'],
+    );
+    if (pty === null) {
+      t.skip('no supported script(1) on this platform');
+      return;
+    }
+    assert.ok(
+      pty.output.includes('PTY-OK'),
+      'the child really had a pseudo-terminal',
     );
     assert.doesNotMatch(pty.output, /RPC URL:/);
     assert.ok(
