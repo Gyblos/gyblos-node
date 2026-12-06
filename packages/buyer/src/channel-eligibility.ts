@@ -95,8 +95,12 @@ function blockedOrReplaced(
   stored: BatchStoredSession,
   selection: Selection,
   blocker: ChannelBlocker,
+  replaceable = true,
 ): PaidChannelEligibility {
-  return grantReplacement(stored, selection) ?? unavailable(blocker);
+  return (
+    (replaceable ? grantReplacement(stored, selection) : undefined) ??
+    unavailable(blocker)
+  );
 }
 function bindingMismatch(
   terms: PaymentSessionTerms,
@@ -282,7 +286,7 @@ function unopened(
   switching: boolean,
   entries: readonly unknown[],
 ): PaidChannelEligibility {
-  if (current === BATCH_CHANNEL_STATUS.ADVANCED)
+  if (current === BATCH_CHANNEL_STATUS.ADVANCED && selection.grantArmed)
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   const replacement = grantReplacement(stored, selection);
   if (replacement) return replacement;
@@ -348,9 +352,14 @@ export async function paidChannelEligibility(
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
-      return stored.archivedProof
-        ? blockedOrReplaced(stored, selection, SESSION_CODES.CLOSED)
-        : unavailable(SESSION_CODES.STATUS_UNKNOWN);
+      return blockedOrReplaced(
+        stored,
+        selection,
+        stored.archivedProof
+          ? SESSION_CODES.CLOSED
+          : SESSION_CODES.STATUS_UNKNOWN,
+        stored.archivedProof,
+      );
     if (now() >= terms.expiresAt)
       return blockedOrReplaced(stored, selection, SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))
