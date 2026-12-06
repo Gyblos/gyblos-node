@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -17,6 +18,7 @@ import { test } from 'node:test';
 
 import {
   createWalletService,
+  discardUnpublishedWallet,
   parseWalletSummary,
   WALLET,
   WALLET_PROVIDER,
@@ -172,7 +174,7 @@ void test('desktop wallet denied or changed OS key retains original bytes and ne
   );
 });
 
-void test('desktop wallet encryption failure leaves an interrupted marker rather than regenerating', async (context) => {
+void test('desktop wallet creation failure publishes no marker and stays retryable', async (context) => {
   const { root, protection } = await fixture(context);
   const broken = {
     ...protection,
@@ -182,12 +184,36 @@ void test('desktop wallet encryption failure leaves an interrupted marker rather
   };
   assert.equal(
     (await createWalletService(root, broken).summary()).status,
-    WALLET_STATUS.RECOVERY_REQUIRED,
+    WALLET_STATUS.UNAVAILABLE,
+  );
+  await assert.rejects(lstat(join(root, WALLET.DIRECTORY)), {
+    code: 'ENOENT',
+  });
+  assert.equal(
+    (await createWalletService(root, broken).summary()).status,
+    WALLET_STATUS.UNAVAILABLE,
   );
   assert.equal(
     (await createWalletService(root, protection).summary()).status,
-    WALLET_STATUS.RECOVERY_REQUIRED,
+    WALLET_STATUS.READY,
   );
+});
+
+void test('desktop wallet discarding an unpublished claim never removes a stored record', async (context) => {
+  const { parent, root, protection } = await fixture(context);
+  await createWalletService(root, protection).summary();
+  await assert.rejects(discardUnpublishedWallet(join(root, WALLET.DIRECTORY)));
+  assert.equal(
+    (await createWalletService(root, protection).summary()).status,
+    WALLET_STATUS.READY,
+  );
+  const staged = join(parent, 'staged', WALLET.DIRECTORY);
+  await mkdir(staged, { recursive: true, mode: WALLET.PRIVATE_DIRECTORY });
+  await writeFile(join(staged, WALLET.STAGING), '{}', {
+    mode: WALLET.PRIVATE_FILE,
+  });
+  await discardUnpublishedWallet(staged);
+  await assert.rejects(lstat(staged), { code: 'ENOENT' });
 });
 
 void test('desktop wallet rejects tampered ciphertext and mismatched provider without rewriting', async (context) => {
