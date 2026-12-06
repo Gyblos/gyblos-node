@@ -3,6 +3,8 @@
 // on chain itself. The invite comes from GYBLOS_INVITE or a terminal question, never from the command line,
 // and is never printed; the index's origin is printed before anything is sent to it.
 import { HTTP_STATUS, runMode } from '@gyblos/config';
+import { SOLANA_CHAINS, solanaChain } from '@gyblos/config/chain';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -23,13 +25,18 @@ import {
 
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
-import { commandsFor, FAUCET, PUBLISH_STEP } from './cli-next';
+import { commandsFor, PUBLISH_STEP, solFunding } from './cli-next';
 import {
   registerOnChain,
   RegistrationDeclined,
   registrationSol,
 } from './cli-register-identity';
-import { EXIT, REGISTER, REGISTER_ERRORS } from './constants';
+import {
+  EXIT,
+  REGISTER,
+  REGISTER_ERRORS,
+  type RegisterErrorCode,
+} from './constants';
 import {
   discoverySettings,
   homeEnvironmentOf,
@@ -96,6 +103,49 @@ async function checkedInvite(
   return { value };
 }
 
+const indexBase = (url: string) => {
+  const parsed = new URL(url);
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+};
+
+async function registerSettings(
+  output: SellerOutput,
+  mint: string,
+): Promise<
+  | NonNullable<Awaited<ReturnType<typeof discoverySettings>>>
+  | { code: RegisterErrorCode; hint: string }
+> {
+  const discovery = await discoverySettings(output, true);
+  if (!discovery)
+    return {
+      code: REGISTER_ERRORS.CONFIG_INVALID,
+      hint: commandsFor(
+        runMode(output.env),
+        'configuration invalid; run `gyblos doctor`',
+      ),
+    };
+  const chain = solanaChain(discovery.network);
+  if (!chain.anyMint && mint !== chain.usdc)
+    return {
+      code: REGISTER_ERRORS.NETWORK_MISMATCH,
+      hint: commandsFor(
+        runMode(output.env),
+        `a ${chain.network} seller needs its own home set up with ${chain.network} USDC (\`gyblos setup --role seller --mint ${chain.usdc}\`); nothing was sent or signed`,
+      ),
+    };
+  const other = Object.values(SOLANA_CHAINS).find(
+    (entry) =>
+      entry.network !== chain.network &&
+      indexBase(entry.discoveryUrl) === indexBase(discovery.url),
+  );
+  if (other)
+    return {
+      code: REGISTER_ERRORS.NETWORK_MISMATCH,
+      hint: `discovery.url is the ${other.network} index; set it to the ${chain.network} discovery index (${chain.discoveryUrl}); nothing was sent or signed`,
+    };
+  return discovery;
+}
+
 class RegistrationUnavailable extends Error {
   constructor(
     readonly code?: NodeErrorCode,
@@ -108,13 +158,16 @@ class RegistrationUnavailable extends Error {
 function registrationUnavailableHint(
   error: RegistrationUnavailable,
   owner: string,
+  network: SolanaNetwork,
 ): string {
+  const { sol, faucet } = solFunding(network);
+  const send = `send ${sol} to the owner ${owner}${faucet ? ` (${faucet})` : ''}`;
   return error.code === NODE_ERROR_CODES.SELLER_REGISTRATION_FUNDS_REQUIRED &&
     error.missingLamports !== undefined &&
     error.requiredLamports !== undefined
-    ? `you need ${registrationSol(error.missingLamports)} more SOL for the estimated ${registrationSol(error.requiredLamports)} SOL registration; send devnet SOL to the owner ${owner} (${FAUCET}), then run this again`
+    ? `you need ${registrationSol(error.missingLamports)} more SOL for the estimated ${registrationSol(error.requiredLamports)} SOL registration; ${send}, then run this again`
     : error.code === NODE_ERROR_CODES.SELLER_REGISTRATION_SIMULATION_FAILED
-      ? `registration simulation failed; send devnet SOL to the owner ${owner} (${FAUCET}), then run this again to estimate the cost`
+      ? `registration simulation failed; ${send}, then run this again to estimate the cost`
       : 'registration is not confirmed; check the wallet and retry later without deleting its local state';
 }
 // Waits for the owner to hold the lamports, calling onWaiting once if it has to wait.
@@ -144,12 +197,14 @@ function waitingMessage(
   error: RegistrationUnavailable,
   owner: string,
   target: bigint,
+  network: SolanaNetwork,
 ) {
+  const { sol, faucet } = solFunding(network);
   const need =
     error.missingLamports !== undefined
       ? `needs ${registrationSol(error.missingLamports)} more SOL for the estimated ${registrationSol(target)} SOL registration`
-      : `needs devnet SOL (about ${registrationSol(target)} SOL) before the registration can be estimated`;
-  return `The owner ${owner} ${need}.\n  Send devnet SOL to it (${FAUCET}).\n  Waiting for it to arrive, checking every ${SELLER_FUNDS.pollText}. Press Ctrl+C to stop; run this again later and nothing is lost.\n`;
+      : `needs ${sol} (about ${registrationSol(target)} SOL) before the registration can be estimated`;
+  return `The owner ${owner} ${need}.\n  Send ${sol} to it${faucet ? ` (${faucet})` : ''}.\n  Waiting for it to arrive, checking every ${SELLER_FUNDS.pollText}. Press Ctrl+C to stop; run this again later and nothing is lost.\n`;
 }
 
 async function registerWithIdentity(
@@ -190,6 +245,7 @@ async function registerWaitingForFunds(
   owner: string,
   output: SellerOutput,
   waitForFunds: FundsWait | undefined,
+  network: SolanaNetwork,
 ) {
   for (let waits = 0; ; waits += 1) {
     try {
@@ -207,7 +263,7 @@ async function registerWaitingForFunds(
       )
         throw error;
       const result = await waitForFunds(owner, target, () =>
-        output.stdout(waitingMessage(error, owner, target)),
+        output.stdout(waitingMessage(error, owner, target, network)),
       );
       if (result === FUNDS_WAIT.ARRIVED)
         output.stdout('SOL received; continuing the registration.\n');
@@ -267,15 +323,8 @@ export async function registerCommand(
   };
   const identity = await sellerIdentity(homeEnvironmentOf(output), output);
   if (!identity) return EXIT.failure;
-  const discovery = await discoverySettings(output, true);
-  if (!discovery)
-    return fail(
-      REGISTER_ERRORS.CONFIG_INVALID,
-      commandsFor(
-        runMode(output.env),
-        'configuration invalid; run `gyblos doctor`',
-      ),
-    );
+  const discovery = await registerSettings(output, identity.mint);
+  if ('code' in discovery) return fail(discovery.code, discovery.hint);
   const invite = await checkedInvite(output, system.prompt);
   if ('code' in invite) return fail(invite.code, invite.hint);
   if (identity.payTo !== undefined && identity.payTo !== identity.owner)
@@ -288,7 +337,9 @@ export async function registerCommand(
   const prompt = system.prompt;
   const registerIdentity =
     system.registerIdentity ??
-    (prompt ? () => registerOnChain(output, identity, prompt) : undefined);
+    (prompt
+      ? () => registerOnChain(output, identity, prompt, discovery.network)
+      : undefined);
   const attempt = () =>
     registerSeller({
       baseUrl: discovery.url,
@@ -304,6 +355,7 @@ export async function registerCommand(
       identity.owner,
       output,
       fundsWait(system, identity.rpcUrl),
+      discovery.network,
     );
   } catch (error) {
     if (error instanceof RegistrationDeclined)
@@ -314,7 +366,7 @@ export async function registerCommand(
     if (error instanceof RegistrationUnavailable)
       return fail(
         REGISTER_ERRORS.IDENTITY_UNAVAILABLE,
-        registrationUnavailableHint(error, identity.owner),
+        registrationUnavailableHint(error, identity.owner, discovery.network),
       );
     if (!(error instanceof DiscoveryError)) throw error;
     const hint =

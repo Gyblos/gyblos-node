@@ -8,7 +8,7 @@ const address = '11111111111111111111111111111111';
 const ready = {
   status: WALLET_STATUS.READY,
   address,
-  backupVerified: false,
+  backupVerified: true,
   fundingEnabled: false,
 } as const;
 
@@ -16,6 +16,19 @@ void test('desktop wallet copy writes only its matching public address', () => {
   const writes: string[] = [];
   assert.equal(
     copyPublicWalletAddress(ready, [address], (text) => writes.push(text)),
+    true,
+  );
+  assert.deepEqual(writes, [address]);
+});
+
+void test('desktop wallet copy does not wait for a verified backup', () => {
+  const writes: string[] = [];
+  assert.equal(
+    copyPublicWalletAddress(
+      { ...ready, backupVerified: false },
+      [address],
+      (text) => writes.push(text),
+    ),
     true,
   );
   assert.deepEqual(writes, [address]);

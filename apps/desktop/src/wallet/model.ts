@@ -15,6 +15,10 @@ export function walletSummary(
   return { status, address, backupVerified: false, fundingEnabled: false };
 }
 
+export function fundingAllowed(wallet: WalletSummary, payer: string) {
+  return wallet.status === WALLET_STATUS.READY && wallet.address === payer;
+}
+
 export function parseWalletSummary(value: unknown): WalletSummary {
   const failed = () => walletSummary(WALLET_STATUS.UNAVAILABLE);
   if (!value || typeof value !== 'object' || Array.isArray(value))

@@ -1,5 +1,6 @@
 // Defers protected custody until explicitly approved; serializes wallet operations.
-// Native dialogs and all keys stay in the host; only public status crosses IPC.
+import type { HomeEnvironment } from '@gyblos/config/home';
+
 import { readBackupFile } from './backup-files';
 import type { BackupDialogs } from './backup-flow';
 import { BACKUP_RESULT, type BackupResult } from './backup-flow-model';
@@ -56,6 +57,10 @@ function operationFailure(
   }
   return WALLET_SETTINGS_RESULT.FAILED;
 }
+interface PayingOptions {
+  buyer?: HomeEnvironment;
+  changed?(): Promise<unknown>;
+}
 class DesktopWalletSession {
   private readonly library;
   private pending: Promise<unknown> | undefined;
@@ -67,8 +72,16 @@ class DesktopWalletSession {
     private readonly dialogs: BackupDialogs,
     private readonly signal: AbortSignal,
     private readonly approveAccess: () => Promise<boolean> = async () => false,
+    private readonly paying: PayingOptions = {},
   ) {
     this.library = createWalletLibrary(root, protection);
+  }
+  private async notify<T>(operation: Promise<T>) {
+    try {
+      return await operation;
+    } finally {
+      if (!this.signal.aborted) await this.paying.changed?.().catch(() => {});
+    }
   }
   private async reload() {
     if (this.signal.aborted) return unavailableCollection();
@@ -149,18 +162,34 @@ class DesktopWalletSession {
   async summary() {
     return (await this.collection()).wallet;
   }
+  snapshot() {
+    return this.signal.aborted
+      ? unavailableCollection().wallet
+      : this.current.wallet;
+  }
   activate(): Promise<WalletCollection> {
     if (this.signal.aborted) return Promise.resolve(unavailableCollection());
     if (this.current.wallet.status === WALLET_STATUS.READY)
       return this.collection();
-    this.activation ??= this.exclusive(
-      this.current,
-      unavailableCollection(),
-      () => this.prepare(),
+    this.activation ??= this.notify(
+      this.exclusive(this.current, unavailableCollection(), () =>
+        this.prepare(),
+      ),
     ).finally(() => {
       this.activation = undefined;
     });
     return this.activation;
+  }
+  async payingKey(address: string) {
+    await this.pending?.catch(() => {});
+    return this.exclusive(null, null, async () => {
+      if (this.current.wallet.status !== WALLET_STATUS.READY) return null;
+      try {
+        return await this.library.payingKey(address, this.signal);
+      } catch {
+        return null;
+      }
+    });
   }
   private async prepare() {
     try {
@@ -171,6 +200,7 @@ class DesktopWalletSession {
         this.root,
         this.protection,
         this.signal,
+        this.paying.buyer,
       );
       this.current = this.signal.aborted ? unavailableCollection() : value;
     } catch {
@@ -179,10 +209,12 @@ class DesktopWalletSession {
     return this.current;
   }
   run(value: unknown) {
-    return this.exclusive(
-      WALLET_SETTINGS_RESULT.BUSY,
-      WALLET_SETTINGS_RESULT.CANCELLED,
-      () => this.manage(value),
+    return this.notify(
+      this.exclusive(
+        WALLET_SETTINGS_RESULT.BUSY,
+        WALLET_SETTINGS_RESULT.CANCELLED,
+        () => this.manage(value),
+      ),
     );
   }
   backup(value: unknown) {
@@ -205,6 +237,7 @@ export function createDesktopWalletSession(
   dialogs: BackupDialogs,
   signal: AbortSignal,
   approveAccess?: () => Promise<boolean>,
+  paying?: PayingOptions,
 ) {
   return new DesktopWalletSession(
     root,
@@ -212,5 +245,6 @@ export function createDesktopWalletSession(
     dialogs,
     signal,
     approveAccess,
+    paying,
   );
 }

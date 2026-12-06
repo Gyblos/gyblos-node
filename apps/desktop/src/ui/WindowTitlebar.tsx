@@ -12,14 +12,22 @@ import {
   type ReactNode,
 } from 'react';
 
+import type { SolanaNetwork } from '@gyblos/config/network';
+
 import { WINDOW_PLATFORM } from '../constants';
+import { DESKTOP_NETWORKS, NETWORK_LABELS } from '../network-model';
+import { networkFocusIndex } from '../network-view';
 import { windowPlatform } from '../window-chrome';
 import type { ChatController } from './chat-controller';
 import { MAIN_NAV, UI_VIEW } from './constants';
 import { ConversationMenu } from './ConversationMenu';
+import { useDesktopNetwork } from './DesktopNetworkState';
 import type { View } from './model-types';
 import type { Navigation } from './navigation-state';
 import { IconButton } from './UI';
+
+const NETWORK_SWITCH_FAILED =
+  'Could not switch network. Finish open payments and try again.';
 
 type Props = {
   route: Navigation;
@@ -61,26 +69,58 @@ function useTitleBounds() {
   }, []);
   return header;
 }
-function PaymentNetworkLabel() {
+function PaymentNetworkLabel({ notify }: { notify(message: string): void }) {
+  const { network, pending, switchable, select } = useDesktopNetwork();
+  const choose = (next: SolanaNetwork) => {
+    void select(next).then((selected) => {
+      if (!selected) notify(NETWORK_SWITCH_FAILED);
+    });
+  };
   return (
     <div
       className="preview-network"
-      role="group"
-      aria-label="USDC payment network"
+      role="radiogroup"
+      aria-label="Payment network"
+      aria-busy={pending}
+      onKeyDown={(event) => {
+        const radios = [
+          ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            '[role="radio"]:not(:disabled)',
+          ),
+        ];
+        const index = networkFocusIndex(
+          event.key,
+          radios.findIndex((radio) => radio === document.activeElement),
+          radios.length,
+          event.altKey || event.ctrlKey || event.metaKey,
+        );
+        if (index === undefined) return;
+        event.preventDefault();
+        radios[index]?.focus();
+      }}
     >
-      <span className="preview-network-single" data-network="testnet">
-        <span className="preview-network-dot" aria-hidden="true" />
-        Testnet
-      </span>
-      <button
-        type="button"
-        disabled
-        data-network="mainnet"
-        title="Mainnet is unavailable"
-      >
-        <span className="preview-network-dot" aria-hidden="true" />
-        Mainnet
-      </button>
+      {DESKTOP_NETWORKS.map((item, index) => (
+        <button
+          key={item}
+          type="button"
+          role="radio"
+          aria-checked={network === item}
+          tabIndex={
+            network === item || (network === null && index === 0) ? 0 : -1
+          }
+          disabled={pending || (!switchable && network !== item)}
+          title={
+            !switchable && network !== item
+              ? NETWORK_LABELS[item] + ' is unavailable'
+              : undefined
+          }
+          data-network={NETWORK_LABELS[item].toLowerCase()}
+          onClick={() => choose(item)}
+        >
+          <span className="preview-network-dot" aria-hidden="true" />
+          {NETWORK_LABELS[item]}
+        </button>
+      ))}
     </div>
   );
 }
@@ -153,7 +193,7 @@ export function WindowTitlebar(props: Props) {
         {title}
       </h1>
       <div className="top-actions">
-        <PaymentNetworkLabel />
+        <PaymentNetworkLabel notify={props.notify} />
         {props.route.current === UI_VIEW.CHAT && (
           <ConversationMenu
             onNewChat={props.onNewChat}

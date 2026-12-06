@@ -93,9 +93,56 @@ async function withRenewalBudget(
   return next;
 }
 
-export function setBuyerRenewalBudget(
+async function storedOpenChannel(environment: HomeEnvironment) {
+  const stored = await inspectBatchSession(
+    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
+  ).catch(() => undefined);
+  if (
+    !stored ||
+    stored.notCreated ||
+    stored.openingReturned ||
+    stored.openingPending ||
+    stored.pending ||
+    stored.recoverable ||
+    stored.snapshot.state !== SESSION_STATES.OPEN ||
+    !stored.snapshot.channelId ||
+    Date.now() >= stored.terms.expiresAt
+  )
+    throw new AutoSettingsError(
+      'Existing-channel-only mode needs an open, unexpired funded channel.',
+    );
+  return stored.snapshot.channelId;
+}
+
+async function withExistingChannelOnly(
+  value: unknown,
+  enabled: boolean,
   environment: HomeEnvironment,
-  budget: string | null,
+) {
+  const config = parseBuyerSelectionConfig(value);
+  if (!config.session)
+    throw new AutoSettingsError(
+      'Set a channel policy before restricting the buyer to one channel.',
+    );
+  const raw = record(value);
+  const session = record(raw.session);
+  if (!enabled) delete session.fundedChannelId;
+  else if (
+    config.session.totalDepositAtomic !== undefined ||
+    config.session.renewalBudgetAtomic !== undefined
+  )
+    throw new AutoSettingsError(
+      'Existing-channel-only mode requires single-channel mode without a renewal budget.',
+    );
+  else session.fundedChannelId = await storedOpenChannel(environment);
+  const next = { ...raw, session };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+
+function updateStoppedBuyer(
+  environment: HomeEnvironment,
+  update: (value: unknown) => Promise<unknown>,
 ) {
   return withStoppedBuyer(environment, async () => {
     const lock = await acquireProcessLock(
@@ -107,8 +154,7 @@ export function setBuyerRenewalBudget(
         throw new AutoSettingsError('Run `gyblos buyer init` first.');
       const data = await readPrivateFile(path, BUYER_SELECTION.maxConfigBytes);
       if (!data) throw new AutoSettingsError('Missing buyer settings.');
-      const raw: unknown = JSON.parse(data);
-      const next = await withRenewalBudget(raw, budget, environment);
+      const next = await update(JSON.parse(data));
       await lock.verify();
       await writePrivateFile(
         path,
@@ -119,4 +165,22 @@ export function setBuyerRenewalBudget(
       await lock.release();
     }
   });
+}
+
+export function setBuyerRenewalBudget(
+  environment: HomeEnvironment,
+  budget: string | null,
+) {
+  return updateStoppedBuyer(environment, (raw) =>
+    withRenewalBudget(raw, budget, environment),
+  );
+}
+
+export function setBuyerExistingChannelOnly(
+  environment: HomeEnvironment,
+  enabled: boolean,
+) {
+  return updateStoppedBuyer(environment, (raw) =>
+    withExistingChannelOnly(raw, enabled, environment),
+  );
 }

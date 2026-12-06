@@ -6,6 +6,9 @@ export const BUYER_API = {
   RECONCILE_POOL_PATH: '/v1/gyblos/reconcile-pool',
   PAID_PREPARATION_PATH: '/v1/gyblos/prepare-paid-chat',
   PAID_PREPARATION_HEADER: 'gyblos-paid-preparation',
+  CANCEL_QUEUED_PATH: '/v1/gyblos/cancel-queued',
+  CANCEL_QUEUED_HEADER: 'gyblos-queued-cancellation',
+  QUEUE_ID_HEADER: 'gyblos-queue-id',
   CHANNEL_CHAT_PATH: '/v1/gyblos/channel-chat',
   AUTO: 'auto',
   EXPLICIT_FREE_HEADER: 'gyblos-explicit-free',
@@ -31,6 +34,10 @@ export const BUYER_API = {
 } as const;
 export const BUYER_SIDECAR = {
   SET_RENEWAL: 'set-renewal',
+  SET_PAYER: 'set-payer',
+  SET_PROMO: 'set-promo',
+  PROMO_STATUS: 'promo-status',
+  PAYER: 'buyer-payer',
   STOP_IF_IDLE: 'stop-if-idle',
   IDLE: 'buyer-idle',
   BUSY: 'buyer-busy',
@@ -39,6 +46,12 @@ export const BUYER_SIDECAR = {
   DEPOSIT_MINIMUM: 'BUYER_SESSION_DEPOSIT_BELOW_MINIMUM',
   SESSION_REQUIRED: 'PAID_SELECTION_REQUIRES_SESSION',
   STOP: 'buyer-stop',
+  RECOVER: 'recover',
+  RECOVERED: 'buyer-recovered',
+  NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
+} as const;
+export const BUYER_SIDECAR_EXIT = {
+  PROMO_NOT_INITIALIZED: 2,
 } as const;
 
 export function isBuyerSessionConfigFailure(

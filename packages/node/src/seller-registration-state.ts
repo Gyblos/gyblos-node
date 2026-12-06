@@ -1,8 +1,11 @@
 // Stores one seller-funded 8004 registration under a private, role-scoped process lock.
 // Never sends transactions or prints the retained asset key or signed bytes.
+import { isDeepStrictEqual } from 'node:util';
+
 import { createKeyPairSignerFromBytes, signature } from '@solana/kit';
 
 import { KEY_LIMITS } from '@gyblos/config';
+import { chainForCaip2 } from '@gyblos/config/chain';
 import {
   ROLE_FILES,
   rolePathIn,
@@ -12,6 +15,10 @@ import {
   verifyPreparedOwnerRegistration,
   type PreparedOwnerRegistration,
 } from '@gyblos/identity';
+import {
+  identityRegistry,
+  type IdentityRegistry,
+} from '@gyblos/identity/registry';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   acquireProcessLock,
@@ -39,6 +46,7 @@ function object(value: unknown): value is Record<string, unknown> {
 async function parse(
   source: string,
   identity: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ): Promise<RegistrationState> {
   const value: unknown = JSON.parse(source);
   if (
@@ -91,6 +99,7 @@ async function parse(
         lastValidBlockHeight: BigInt(pending.lastValidBlockHeight),
       },
       { ...identity, asset: asset.address },
+      registry,
     );
     state.prepared = {
       wire: pending.wire,
@@ -125,20 +134,28 @@ function withPrepared(
 async function readState(
   path: string,
   subject: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
   const source = await readPrivateFile(
     path,
     SELLER_REGISTRATION_STATE.maxBytes,
   );
-  return source === undefined ? undefined : parse(source, subject);
+  return source === undefined ? undefined : parse(source, subject, registry);
 }
 async function ensureSellerDirectory(environment: HomeEnvironment) {
   await ensurePrivateDirectory(rolePathIn(environment, P2P_ROLES.SELLER, '.'));
 }
+function assertConfiguredRegistry(registry: IdentityRegistry) {
+  const chain = chainForCaip2(registry.network);
+  if (!chain || !isDeepStrictEqual({ ...registry }, identityRegistry(chain)))
+    fail();
+}
 export async function openSellerRegistrationState(
   environment: HomeEnvironment,
   identity: { owner: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
+  assertConfiguredRegistry(registry);
   const subject = { owner: identity.owner, nodeId: identity.nodeId };
   const path = rolePathIn(
     environment,
@@ -173,10 +190,10 @@ export async function openSellerRegistrationState(
     queue = result.catch(() => {});
     return result;
   };
-  const read = () => readState(path, subject);
+  const read = () => readState(path, subject, registry);
   const save = async (state: RegistrationState) => {
     const text = JSON.stringify(state);
-    await parse(text, subject);
+    await parse(text, subject, registry);
     try {
       await writePrivateFile(path, text, SELLER_REGISTRATION_STATE.maxBytes);
     } catch {

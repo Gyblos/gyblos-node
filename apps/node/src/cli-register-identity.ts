@@ -1,5 +1,6 @@
 // Prompts before submitting the seller-funded 8004 registration.
 // Private keys and transaction bytes remain inside the node registration service.
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import {
   registerSellerIdentity,
   sellerRegistrationOperations,
@@ -21,17 +22,43 @@ const ACCEPT = new Set(['y', 'yes']);
 export const approves = (answer: string) =>
   ACCEPT.has(answer.trim().toLowerCase());
 
+export const registrationConfirmation =
+  (
+    output: Pick<SellerOutput, 'stdout'>,
+    prompt: Prompt,
+    network: SolanaNetwork,
+  ) =>
+  async (lamports: bigint) => {
+    const mainnet = network === SOLANA_NETWORKS.MAINNET;
+    output.stdout(
+      `Estimated registration cost: ${registrationSol(lamports)} SOL${mainnet ? ', paid in real SOL on Solana mainnet' : ''}.\n`,
+    );
+    return approves(
+      await prompt(
+        mainnet
+          ? 'Sign and submit this registration on Solana mainnet, paying real SOL? (yes/no): '
+          : 'Sign and submit this registration? (yes/no): ',
+      ),
+    );
+  };
+
 export async function registerOnChain(
   output: SellerOutput,
   identity: NonNullable<Awaited<ReturnType<typeof sellerIdentity>>>,
   prompt: Prompt,
+  network: SolanaNetwork,
 ) {
   const environment = homeEnvironmentOf(output);
   let declined = false;
+  const confirm = registrationConfirmation(output, prompt, network);
   const ready = await registerSellerIdentity({
     environment,
     identity: { owner: identity.owner, nodeId: identity.nodeId },
-    operations: sellerRegistrationOperations({ environment, role: identity }),
+    operations: sellerRegistrationOperations({
+      environment,
+      role: identity,
+      network,
+    }),
     onEstimate: (lamports) =>
       output.stdout(
         `Pre-simulation funding estimate: ${registrationSol(lamports)} SOL; the cost may change.\n`,
@@ -43,12 +70,7 @@ export async function registerOnChain(
         'Registration cost increased; run the command again to review the updated estimate.\n',
       ),
     confirm: async (lamports) => {
-      output.stdout(
-        `Estimated registration cost: ${registrationSol(lamports)} SOL.\n`,
-      );
-      declined = !approves(
-        await prompt('Sign and submit this registration? (yes/no): '),
-      );
+      declined = !(await confirm(lamports));
       return !declined;
     },
   });

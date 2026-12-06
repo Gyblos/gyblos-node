@@ -156,8 +156,6 @@ function failureReporter(
   };
 }
 
-// A failed connection closes in the background unless pinned or cancelled. Retain its native work,
-// drop the snapshot and record the cooldown returned to failure diagnostics.
 function connectFailed(
   seller: StaticControlSeller,
   clients: Map<string, BuyerControlClient>,
@@ -167,8 +165,9 @@ function connectFailed(
   pinned: boolean,
   signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return null;
   const client = clients.get(seller.nodeId);
-  if (client && !signal?.aborted && !pinned) {
+  if (client && !pinned) {
     clients.delete(seller.nodeId);
     const closing = client.close().catch(() => undefined);
     settling.push(closing);

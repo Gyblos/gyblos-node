@@ -1,8 +1,7 @@
-// Read-only 8004 boundary: pinned devnet registry, finalized account reads and bounded cancellation.
 // It never constructs/signs transactions, reads files, caches trust or treats an outage as missing identity.
 import type { Rpc, SolanaRpcApi } from '@solana/kit';
 
-import { DEVNET, DEVNET_GENESIS, FINALIZED_COMMITMENT } from '@gyblos/config';
+import { FINALIZED_COMMITMENT } from '@gyblos/config';
 import {
   IDENTITY_LOOKUP_FAILURES,
   IDENTITY_LOOKUP_KINDS,
@@ -11,14 +10,10 @@ import {
 } from '@gyblos/core/identity-policy';
 
 import { isCanonicalNodeId } from './binding';
-import {
-  DEVNET_REGISTRY,
-  IDENTITY_ERROR_CODES,
-  IDENTITY_RESOLUTION_LIMITS,
-  PROGRAMS,
-} from './constants';
+import { IDENTITY_ERROR_CODES, IDENTITY_RESOLUTION_LIMITS } from './constants';
 import { IdentityError } from './errors';
 import { assertIdentityReadActive } from './read';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 import { resolveNodeBinding } from './resolve';
 
 export type IdentityResolutionRpc = Pick<
@@ -28,12 +23,17 @@ export type IdentityResolutionRpc = Pick<
 export interface IdentityResolutionOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  registry?: IdentityRegistry;
 }
-export const IDENTITY_RESOLUTION_SCOPE: Readonly<IdentityRegistryScope> = {
-  network: DEVNET,
-  program: PROGRAMS.registry,
-  collection: DEVNET_REGISTRY.collection,
-};
+export function identityResolutionScope(
+  registry: IdentityRegistry,
+): IdentityRegistryScope {
+  return {
+    network: registry.network,
+    program: registry.program,
+    collection: registry.collection,
+  };
+}
 async function bounded<T>(operation: () => Promise<T>, signal: AbortSignal) {
   signal.throwIfAborted();
   let abort = () => {};
@@ -55,7 +55,8 @@ export async function readRegistryIdentity(
   nodeId: unknown,
   options: IdentityResolutionOptions = {},
 ): Promise<IdentityLookup> {
-  const scope = { ...IDENTITY_RESOLUTION_SCOPE };
+  const registry = options.registry ?? DEVNET_IDENTITY_REGISTRY;
+  const scope = identityResolutionScope(registry);
   const queryNodeId =
     typeof nodeId === 'string' && isCanonicalNodeId(nodeId) ? nodeId : null;
   const unavailable = (
@@ -87,7 +88,8 @@ export async function readRegistryIdentity(
     ...(options.signal ? [options.signal] : []),
   ]);
   const readOptions = {
-    collection: DEVNET_REGISTRY.collection,
+    collection: registry.collection,
+    registry,
     commitment: FINALIZED_COMMITMENT,
     signal,
     deadline: deadlineAt,
@@ -97,7 +99,7 @@ export async function readRegistryIdentity(
       assertIdentityReadActive(readOptions);
       const genesis = await rpc.getGenesisHash().send({ abortSignal: signal });
       assertIdentityReadActive(readOptions);
-      if (genesis !== DEVNET_GENESIS)
+      if (genesis !== registry.genesis)
         return unavailable(IDENTITY_LOOKUP_FAILURES.NETWORK);
       const binding = await resolveNodeBinding(rpc, nodeId, readOptions);
       assertIdentityReadActive(readOptions);

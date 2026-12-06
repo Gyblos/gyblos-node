@@ -1,4 +1,3 @@
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import {
   DISCOVERY_READ_LIMITS,
   PUBLIC_RECORD_LIMITS,
@@ -12,9 +11,10 @@ import {
   controlInteger,
 } from '@gyblos/protocol/control-validation';
 
-import { DISCOVERY_URL } from './config';
-import { ALL_TIME, FETCH, UNITS } from './constants';
+import { type ExplorerNetwork } from './config';
+import { ALL_TIME, UNITS } from './constants';
 import type { OfferedModel } from './discovery-shape';
+import { fetchJson } from './fetch-json';
 import type { RangeDays } from './range';
 import { requestNow } from './request-now';
 import { flag, record, SourceShapeError } from './validate';
@@ -46,48 +46,21 @@ export interface OfferPriceHistory {
   to: number;
 }
 
-async function fetchHistory(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(FETCH.timeoutMs),
-  });
-  if (!response.ok || !response.body)
-    throw new SourceShapeError('offer history');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let size = 0;
-  let json = '';
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > DISCOVERY_READ_LIMITS.maxResponseBytes) {
-        await reader.cancel();
-        throw new SourceShapeError('offer history size');
-      }
-      json += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(json + decoder.decode()) as unknown;
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 function addOffer(
   series: Map<string, OfferPriceSeries>,
   raw: unknown,
   nodeId: string,
   at: number,
   end: number,
+  network: ExplorerNetwork,
   selected?: Identity,
 ) {
   const offer = record(raw, 'offer');
   const pricing = record(offer.pricing, 'offer.pricing');
   if (
     pricing.unit !== V2_PRICING.unit ||
-    pricing.network !== DEVNET ||
-    pricing.asset !== DEVNET_USDC
+    pricing.network !== network.caip2 ||
+    pricing.asset !== network.usdc
   )
     return;
   const modelId = controlIdentifier(offer.modelId);
@@ -147,11 +120,10 @@ function historyWindow(
   return { from, to };
 }
 
-export async function getOfferPriceHistory({
-  model,
-  nodeId,
-  days,
-}: HistoryQuery): Promise<OfferPriceHistory> {
+export async function getOfferPriceHistory(
+  { model, nodeId, days }: HistoryQuery,
+  network: ExplorerNetwork,
+): Promise<OfferPriceHistory> {
   try {
     const field = nodeId === undefined ? 'model' : 'node';
     const value =
@@ -161,8 +133,11 @@ export async function getOfferPriceHistory({
     const now = requestNow();
     const count =
       days === ALL_TIME ? DISCOVERY_READ_LIMITS.maxOfferHistoryDays : days;
-    const url = `${DISCOVERY_URL}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
-    const source = record(await fetchHistory(url), 'offer history');
+    const url = `${network.discoveryUrl}/offers/history?${field}=${encodeURIComponent(value)}&days=${count}`;
+    const source = record(
+      await fetchJson(url, 'offer history'),
+      'offer history',
+    );
     const retainedFrom = controlInteger(source.from);
     const snapshot = controlInteger(source.generatedAt);
     if (
@@ -195,7 +170,7 @@ export async function getOfferPriceHistory({
         period.offers,
         PUBLIC_RECORD_LIMITS.maxModels,
       ))
-        addOffer(series, offer, seller, at, end, model);
+        addOffer(series, offer, seller, at, end, network, model);
     }
     for (const group of series.values())
       group.points.sort((left, right) => left.at - right.at);

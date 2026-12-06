@@ -190,3 +190,24 @@ export async function finalizedKeyCharge(
     ? attributable(current, ref)
     : earlierKeyCharge(current, ref, BigInt(settlement.chargedAtomic));
 }
+export async function declinedKeyCharge(
+  paths: BatchPaths,
+  ref: KeyReservation,
+  scope: BuyerKeyScope,
+  buyerNodeId: string,
+) {
+  const record = await readBatchRecord(paths);
+  if (
+    !record?.channelId ||
+    record.terms.buyer !== scope.payer ||
+    record.terms.network !== scope.network ||
+    record.terms.mint !== scope.mint ||
+    record.terms.buyerNodeId !== buyerNodeId ||
+    record.terms.sellerNodeId !== ref.sellerNodeId ||
+    record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] !==
+      ref.requestId ||
+    Object.hasOwn(record.requests, ref.requestId)
+  )
+    return undefined;
+  return String(0n);
+}

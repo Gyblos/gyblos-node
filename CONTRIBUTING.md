@@ -6,7 +6,8 @@ vault and without any AI tool. The short path:
 1. Pick an issue or propose a change.
 2. Fork the repository and create a worktree and branch from `develop`.
 3. Make a narrow change, with a failing test first for a behavior change.
-4. Run `pnpm check` and report the counts.
+4. Run the checks that cover your change, then `pnpm check` on the final head
+   before asking for a merge, and report the counts.
 5. Open a pull request into `develop`.
 
 [AGENTS.md](AGENTS.md) holds the repository rules: package ownership, checks,
@@ -38,13 +39,12 @@ git clone https://github.com/YOUR-USER/gyblos-node.git
 cd gyblos-node
 git remote add upstream https://github.com/Gyblos/gyblos-node.git
 git fetch upstream
-git worktree add --detach ../gyblos-contribution upstream/develop
+git worktree add --no-track -b feat/describe-the-change ../gyblos-contribution upstream/develop
 cd ../gyblos-contribution
-git switch -c feat/describe-the-change
 ```
 
 `origin` is your fork; `upstream` is the authoritative repository. Use a prefix
-such as `feat/` or `fix/`. A separate worktree per task keeps unrelated changes
+such as `feat/` or `fix/`. An isolated worktree per task keeps unrelated changes
 apart.
 
 Set the public Git author identity you want before committing. GitHub provides
@@ -53,17 +53,21 @@ authorship is public.
 
 ## Set up Node.js and pnpm
 
-The project needs Node.js 24.22.1 or newer and the pnpm version pinned in
-[package.json](package.json). Check the tools your terminal selects:
+The development checks need exactly Node.js 24.22.1, the release the packaged
+seller ships with and the one CI selects, and the pnpm version pinned in
+[package.json](package.json). The product runs on 24.22.1 or newer, but the
+packaged-seller tests build the seller with the host Node and refuse any other
+version ([tooling/native-build.ts](tooling/native-build.ts)). Check the tools
+your terminal selects:
 
 ```sh
 node --version
 pnpm --version
 ```
 
-If Node is older, select a newer Node 24 with your version manager (for example
-`nvm install 24 && nvm use 24`) and open a new terminal. If pnpm is missing or
-reports another version, follow the
+If `node --version` reports anything other than `v24.22.1`, select it with your
+version manager — for example `nvm install 24.22.1 && nvm use 24.22.1` — and
+open a new terminal. If pnpm is missing or reports another version, follow the
 [pnpm installation guide](https://pnpm.io/installation). Then install the
 dependencies:
 
@@ -87,13 +91,20 @@ belongs.
 - Keep commits small and coherent.
 - For a docs site page (`apps/docs/content/docs`), update the English and the
   Spanish file together. Preview with `pnpm docs:dev` and check the export with
-  `pnpm docs:test`.
+  `pnpm docs:build && pnpm docs:test`.
 - Never run `gate:*`, funding, devnet or deployment commands to validate a
   change.
 
 ## Verify
 
-1. Run the full checks:
+1. While you iterate, run the test files that cover the change, for example
+   `node --import tsx --test tests/<file>.test.ts`.
+
+2. Before pushing, run `pnpm typecheck` and the suite your change lives in:
+   `pnpm test` for product and package code, `pnpm test:lab` for the lab, both
+   when it crosses them.
+
+3. Before asking for merge approval, run the full checks on the final head:
 
    ```sh
    pnpm check
@@ -101,14 +112,16 @@ belongs.
 
    `pnpm check` runs typecheck, the Worker dry-run bundles (`pnpm workers:check`),
    lint (including the tooling tests, skill check, import boundaries and
-   drizzle-kit's migration check) and every product, standalone package and lab
-   test.
+   drizzle-kit's migration check), every product, standalone package and lab
+   test, and the docs site build and export tests. CI runs the same suite on
+   every pull request; this local run is what keeps the head a person approves
+   fully verified.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 
-2. If you changed the desktop app, also run `pnpm desktop:build`.
+4. If you changed the desktop app, also run `pnpm desktop:build`.
 
-3. Report the passed, failed, cancelled and skipped counts for product, lab and
+5. Report the passed, failed, cancelled and skipped counts for product, lab and
    tooling tests separately. Explain every skipped or unavailable check; a
    skipped native case proves nothing on that host.
 
@@ -193,7 +206,7 @@ right to Gyblos or third-party trademarks beyond its stated terms.
 
 | Area                       | Supported                                                         | Verified by CI                                                                                                          |
 | -------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Development checks         | Node.js 24.22.1+ and the pinned pnpm                              | Linux on every PR into `develop` or `main`, plus targeted Windows x64 tests of the seller and native transport.         |
+| Development checks         | Node.js 24.22.1 and the pinned pnpm                               | Linux on every PR into `develop` or `main`, plus targeted Windows x64 tests of the seller and native transport.         |
 | Native transport (Iroh)    | macOS ARM64, Linux x64/ARM64, Windows x64; no Intel Mac binding   | Linux, and Windows for the transport and free execution tests.                                                          |
 | Desktop wallet and backups | macOS, Linux and Windows                                          | A manual workflow (`desktop-platforms.yml`); it uses simulated OS encryption, so it does not prove keystore protection. |
 | Desktop packages           | macOS arm64, Windows x64, Linux x64 (`.deb`, `.tar.gz`); unsigned | `desktop-packages.yml`, run by hand, on packaging changes and for each release.                                         |

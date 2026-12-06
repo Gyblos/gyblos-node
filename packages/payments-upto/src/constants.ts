@@ -1,6 +1,11 @@
 // Owns the payments-upto catalogs: which port call a failure happened in, the fields of a seller's
 // own payment description, and the ledger file bounds and timing.
 import { TRANSACTION_SIZE_LIMIT } from '@solana/kit';
+import {
+  SOLANA_DEVNET_CAIP2,
+  SOLANA_MAINNET_CAIP2,
+  SOLANA_TESTNET_CAIP2,
+} from '@x402/svm';
 import { UPTO_WITHDRAW_STEPS } from 'x402-upto-metered';
 
 export const PAYMENT_PHASES = { ADMIT: 'admit', SETTLE: 'settle' } as const;
@@ -15,6 +20,11 @@ export const BATCH_BUYER_CHECKPOINTS = {
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
 } as const;
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
+export const SESSION_NETWORKS = [
+  SOLANA_DEVNET_CAIP2,
+  SOLANA_TESTNET_CAIP2,
+  SOLANA_MAINNET_CAIP2,
+] as const;
 export const BUYER_OBSERVATION_RPC_METHODS = [
   'getLatestBlockhash',
   'getSlot',
@@ -118,6 +128,14 @@ export const BUYER_WITHDRAW = {
   // When a failed channel is worth trying again.
   failedRetrySeconds: 30,
 } as const;
+export const WITHDRAW_PHASES = {
+  POOL: 'pool',
+  OPENING: 'opening',
+  OBSERVATION: 'observation',
+  WITHDRAWAL: 'withdrawal',
+} as const;
+export type WithdrawPhase =
+  (typeof WITHDRAW_PHASES)[keyof typeof WITHDRAW_PHASES];
 
 // Bound the SDK opening far below the journal capacity; use the SDK's Solana packet limit.
 export const BATCH_OPENING_LIMITS = {
@@ -135,7 +153,16 @@ export const BATCH_RENEWAL_STATE = {
   version: 3,
   maxHistory: 16,
   settlementAndPreparationBytes: 4096,
+  retiredWithdrawalBytes: 4096,
 } as const;
+export const BATCH_SCAN_STATE = {
+  version: 1,
+  maxBytes: 4096,
+} as const;
+export const BATCH_CHANNEL_STATUS = {
+  ADVANCED: 'advanced',
+} as const;
+
 // Financial admission is active-channel bounded; a separate finite index retains closed-buyer proof.
 export const BATCH_SELLER_REGISTRY = {
   version: 1,
@@ -170,6 +197,13 @@ export const BATCH_SDK_DIAGNOSTIC_CODES = [
   'invalid_batch_settlement_svm_refund_transaction',
   'invalid_batch_settlement_svm_payout_attribution_ambiguous',
 ] as const;
+
+export const BATCH_POOL_DIAGNOSTICS = {
+  component: 'buyer-pool',
+  operation: 'recover',
+  phase: 'catalog',
+  code: 'BATCH_POOL_CATALOG_REFUSED',
+} as const;
 
 // Set on a seller opening failure whose release could not be written, so the host can record it
 // separately while the opening failure stays the reported error.

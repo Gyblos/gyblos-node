@@ -12,6 +12,7 @@ export {
   openBatchSellerBackend,
 } from './batch-session-backend';
 export {
+  declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,
 } from './batch-request-review';
@@ -28,6 +29,7 @@ export {
   type BatchRecoveryResult,
 } from './batch-recovery';
 export { recoverBatchPool } from './batch-pool-recovery';
+export { BatchRecoveryError } from './errors';
 export type {
   BatchBuyerBackend,
   BatchSellerBackend,
@@ -49,6 +51,9 @@ export type {
 
 export { batchSdkDiagnosticCode } from './batch-sdk-diagnostics';
 export {
+  BATCH_CHANNEL_STATUS,
   BATCH_SDK_DIAGNOSTIC_CODES,
   OPENING_RELEASE_FAILED,
+  WITHDRAW_PHASES,
+  type WithdrawPhase,
 } from './constants';

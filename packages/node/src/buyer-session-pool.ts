@@ -185,14 +185,16 @@ function poolTerms<Remote extends BatchDestination>(
       state.options.endpoint.id().toString(),
       state.options.now(),
     );
+    const retired =
+      state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     if (
-      (batchSessionTerminal(stored) && !fresh) ||
+      ((batchSessionTerminal(stored) || retired) && !fresh) ||
       (state.options.now() >= terms.expiresAt && !stored?.openingPending)
     ) {
       const cause = new PaymentSessionError(SESSION_CODES.CLOSED);
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
-    await checkPoolBudget(state.options.policy, pool, existing, terms);
+    await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
     return { terms, fresh };
   });
 }

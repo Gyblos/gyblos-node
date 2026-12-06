@@ -17,12 +17,28 @@ an unconfigured example. Subsequent navigation uses the normal desktop controls.
 The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
 `limit=0&keys=empty` for the free-models-only limit without earlier spending.
 Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
-review the balance while its synthetic check is still in progress. Account-wide
-settings start off: use `fallback=on` for the free-model fallback and
-`testnet=hidden` for the post-launch network menu without Testnet. The Testnet
-switch stays in the URL across reloads; other example changes last only until
-the page reloads. A copied API key is deliberately invalid. Connection examples
-can be copied from the setup guide on the Connections screen.
+review the balance while its synthetic check is still in progress. On Mainnet,
+`funding=under` (0.40 USDC) and `funding=cap` (1 USDC, the pilot maximum per
+seller channel) show the amounts in Add funds; `review=funds` opens that dialog
+on Usage & payments. `recovery=gone`, `recovery=waiting`, `recovery=halted` (a
+step failed and waits for Try again) or `recovery=done` adds a seller channel
+whose seller is gone to the Usage & payments overview; `review=recovery` opens
+its Recover deposit dialog; add `sol=low` for a wallet without the SOL that
+recovery fees need. `fullscreen=1` hides the macOS window controls, as in full
+screen. Account-wide settings start off: use `fallback=on` for the free-model
+fallback and `testnet=hidden` for the post-launch network menu without Testnet.
+Use `promo=free` on the Settings screen for an active free promo code example,
+or `promo=<code>` with any code. The Testnet switch stays in the URL across
+reloads; other example changes last only until the page reloads. A copied API
+key is deliberately invalid. Connection examples can be copied from the setup
+guide on the Connections screen.
+
+The desktop app opens on the first-run wallet onboarding until the wallet backup
+is verified or explicitly skipped. The preview skips it unless `onboarding` is
+set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
+no verified backup, and `unavailable` without secure storage. `verify=fail`
+makes the first verify attempt fail. Saving, verifying and restoring are
+synthetic; no file dialog opens.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
@@ -89,8 +105,7 @@ combined with `node-state=error` or `backup=needed`.
 Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
 shared-key spending record under review, an unfinished code block and a newer
 draft. Use `review=declined-turn` to edit a refused question while keeping a
-newer draft in its conversation. Use `review=paypal-turn` for an interrupted
-PayPal response.
+newer draft in its conversation.
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

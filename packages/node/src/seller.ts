@@ -4,13 +4,12 @@
 import { EndpointTicket } from '@number0/iroh';
 
 import {
-  DEVNET,
   DIAGNOSTICS,
-  PROTOCOL_FEE,
   ROLE_FILES,
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
 } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import {
   CONTROL_CODES,
@@ -39,6 +38,7 @@ import type { createSellerEngine } from './engine-registry';
 import { NodeError } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
 import {
@@ -53,7 +53,7 @@ import {
   roleSigner,
   type RoleConfig,
 } from './roles';
-import type { SellerPayments } from './seller-chain';
+import { assertSellerPaymentTerms, type SellerPayments } from './seller-chain';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   liveSellerOffer,
@@ -118,7 +118,7 @@ export async function startSeller(
     // refuse startup with SELLER_PAID_EXECUTION_UNAVAILABLE.
     payments?: (
       role: RoleConfig,
-      limits?: { maxSessions: number },
+      context: { network: SolanaNetwork; maxSessions: number },
     ) => Promise<SellerPayments>;
   } = {},
 ) {
@@ -156,7 +156,10 @@ export async function startSeller(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
-    const observations = uploadObservationBuffer(process.env);
+    const observations = uploadObservationBuffer(
+      process.env,
+      settings.chain.caip2,
+    );
     const telemetry = createLocalTelemetry({
       enabled: settings.telemetryFile,
       environment: process.env,
@@ -202,20 +205,11 @@ export async function startSeller(
     if (sellsPaid && payments) {
       await stage('payments');
       paid = await payments(config, {
+        network: settings.chain.network,
         maxSessions: settings.limits.maxSessions,
       });
       disposers.push(paid.close);
-      const terms = paid.description;
-      if (
-        terms.network !== DEVNET ||
-        terms.mint !== config.mint ||
-        terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-        terms.treasury !== PROTOCOL_FEE.treasury ||
-        [terms.feePayer, terms.authorizer].includes(terms.payTo)
-      )
-        throw new NodeError(
-          NODE_ERROR_CODES.SELLER_PAYMENT_DESCRIPTION_INVALID,
-        );
+      assertSellerPaymentTerms(paid.description, config.mint, settings.chain);
     }
     const sessions = paid?.sessions
       ? await startSellerSessionHost({
@@ -320,16 +314,19 @@ export async function startSeller(
       role: P2P_ROLES.SELLER,
       signer: nodeSigner,
       observations,
+      caip2: settings.chain.caip2,
     });
     if (uploader) disposers.push(uploader.close);
     const control = await prepareSellerControl({
       owner,
       sequence: publicSequence,
+      promoLedger: await loadPromoRedemptions(process.env),
       catalogMs: publicationConfig
         ? SELLER_PUBLIC_RECORDS.catalogMs
         : undefined,
       nodeId: config.nodeId,
       nodeSigner,
+      network: settings.chain.caip2,
       // Quotes name the payment server's own terms when selling paid; free quotes never use them.
       mint: paid?.description.mint ?? config.mint,
       payTo: paid?.description.payTo ?? config.payTo ?? owner.address,

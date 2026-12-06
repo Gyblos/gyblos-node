@@ -35,19 +35,19 @@ endpoints.
 The default form asks only for a seller's NodeId and, when you give one, that
 seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 
-| Field                                                     | Short setup                  | Default                           |
-| --------------------------------------------------------- | ---------------------------- | --------------------------------- |
-| Seller NodeId (Enter for any registered seller)           | asked                        | none: any seller in the index     |
-| Seller owner wallet                                       | asked when a NodeId is given | none                              |
-| Model ID                                                  | uses the default             | `qwen3-0.6b`                      |
-| Variant                                                   | uses the default             | none                              |
-| Quantization                                              | uses the default             | `Q4_K_M`                          |
-| Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                            |
-| Maximum spend per request in USDC                         | uses the default             | `0`                               |
-| Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                       |
-| Discovery index URL                                       | uses the default             | `https://discovery.gyblos.com/v1` |
-| Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/`   |
-| 8004 devnet RPC URL                                       | uses the default             | `https://api.devnet.solana.com`   |
+| Field                                                     | Short setup                  | Default                         |
+| --------------------------------------------------------- | ---------------------------- | ------------------------------- |
+| Seller NodeId (Enter for any registered seller)           | asked                        | none: any seller in the index   |
+| Seller owner wallet                                       | asked when a NodeId is given | none                            |
+| Model ID                                                  | uses the default             | `qwen3-0.6b`                    |
+| Variant                                                   | uses the default             | none                            |
+| Quantization                                              | uses the default             | `Q4_K_M`                        |
+| Maximum output tokens (1 to 32768)                        | uses the default             | `4096`                          |
+| Maximum spend per request in USDC                         | uses the default             | `0`                             |
+| Maximum input and output price in USDC per million tokens | uses the default             | `0` and `0`                     |
+| Discovery index URL                                       | uses the default             | the network's Gyblos index      |
+| Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
+| 8004 registry RPC URL                                     | uses the default             | the network's public RPC        |
 
 Guided setup and desktop setup both save a payment session with a 1 USDC deposit
 and a one-hour lifetime. The initial request ceiling is zero. Existing paid
@@ -63,7 +63,32 @@ model or check a seller's availability.
 
 To name one seller, get its public NodeId and owner wallet from an independent,
 trusted source; the seller prints both with `gyblos doctor`. A discovery listing
-is not identity proof.
+is not identity proof. `gyblos buyer sellers` lists the NodeIds of the sellers
+the discovery index currently lists, but only as a convenience; it does not
+prove identity.
+
+## Network
+
+Setup prepares a devnet buyer by default. `pnpm buyer:init --network mainnet`
+prepares a buyer that pays on Solana mainnet. The network sets the request's
+network and asset (mainnet USDC on mainnet), the 8004 registry the buyer checks
+sellers in, the default discovery index (`https://discovery.gyblos.com/v1` on
+devnet, `https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default
+RPC: `https://api.devnet.solana.com` on devnet and
+`https://api.mainnet-beta.solana.com` on mainnet.
+
+A buyer home stays on one network, because its role's mint binds it: mainnet
+USDC means mainnet, any other mint means devnet. Setup refuses a role of the
+other network (`BUYER_INIT_UNAVAILABLE`). Use a separate `GYBLOS_HOME` for each
+network. Before it saves, the terminal setup also reads the genesis hash from
+the role's RPC (`rpcUrl` in `role.json`, taken from `GYBLOS_RPC_URL` when the
+role is created) and refuses an RPC that does not answer or serves another
+network (`BUYER_INIT_NETWORK_MISMATCH`).
+
+On mainnet, paid answers spend real USDC from the buyer wallet, and the wallet
+also needs SOL for fees. During the pilot each payment channel holds at most 1
+USDC, which is also the default deposit. Setup prints this before the first
+question.
 
 ## Answering the questions
 
@@ -85,9 +110,9 @@ accepts free quotes only, and `buyer:chat` shows the mode
 
 The ceiling applies per request and includes the protocol fee. A positive
 ceiling does not force payment: the buyer still chooses free or paid execution
-from each verified signed quote. Paid execution needs devnet SOL and devnet USDC
-in the buyer wallet. In the CLI, only recounted quotes need the pinned
-tokenizer. `pnpm buyer:init` neither funds the wallet nor downloads the
+from each verified signed quote. Paid execution needs SOL and USDC of the
+buyer's network in the buyer wallet. In the CLI, only recounted quotes need the
+pinned tokenizer. `pnpm buyer:init` neither funds the wallet nor downloads the
 tokenizer; run `pnpm buyer:setup` to prepare the tokenizer for the CLI. Before
 sending any paid chat through the buyer it manages, the desktop app waits for
 that buyer to verify its local tokenizer, downloading both pinned files
@@ -121,15 +146,15 @@ not ask for, print or save it. See [Relays](running-a-node.md#relays).
 
 The 8004 RPC you enter does not change the payment RPC. Paid execution uses the
 `rpcUrl` in the buyer's `role.json`, which role setup takes from
-`GYBLOS_RPC_URL` (default `https://api.devnet.solana.com`) when it first creates
-the role.
+`GYBLOS_RPC_URL` when it first creates the role. Without it, the role uses the
+public RPC of its network (see [Network](#network)).
 
 ## Local files
 
 Setup saves `selection.json` in the buyer home: `.local/gyblos/buyer/` from a
 checkout, or `$GYBLOS_HOME/buyer/` when `GYBLOS_HOME` is set. It creates or
-reuses the buyer identity with the devnet USDC mint; existing identities,
-journals and other state are kept. The
+reuses the buyer identity with the USDC mint of its network; existing
+identities, journals and other state are kept. The
 [`selection.json` reference](running-a-node.md#optional-buyer-selection-and-discovery)
 lists every field.
 
@@ -154,6 +179,9 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.
+- `BUYER_INIT_NETWORK_MISMATCH`: the role's RPC did not answer or serves another
+  network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
+  an RPC of that network, or use a separate `GYBLOS_HOME`.
 
 A separate `GYBLOS_HOME` creates a separate buyer identity. It does not move
 balances, payment history or replay state, so keep the old home for any pending

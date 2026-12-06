@@ -11,7 +11,6 @@ import {
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
 import {
   AGENT_SETUP,
   AGENT_TOOLS,
@@ -22,6 +21,7 @@ import {
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
+import { usdcMint } from '../network/model';
 import {
   usdcApiAmount as amount,
   USDC_API,
@@ -72,7 +72,7 @@ function NewKey({
 }) {
   const [name, setName] = useState('');
   const [limit, setLimit] = useState<string>(
-    scope.mint === DEVNET_USDC ? USDC_API.DEFAULT_LIMIT : '0',
+    usdcMint(scope.mint) ? USDC_API.DEFAULT_LIMIT : '0',
   );
   const atomic = keyLimit(limit, scope);
   const valid =
@@ -258,7 +258,19 @@ export function UsdcApiKeys({
               <StatePanel
                 title="Spending needs review"
                 description="Resolve the pending operation to use your keys."
-                action={<Button onClick={onPayments}>Review payments</Button>}
+                action={
+                  <Button
+                    onClick={() =>
+                      void run({
+                        action: USDC_API_ACTION.CHECK_PAYMENTS,
+                      }).then((result) => {
+                        if (!result || result.snapshot?.blocked) onPayments();
+                      })
+                    }
+                  >
+                    Review payments
+                  </Button>
+                }
               />
             )}
             <section

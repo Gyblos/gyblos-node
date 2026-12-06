@@ -16,7 +16,6 @@ import {
 } from '@gyblos/desktop/funding-model';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
-import { buyerUsdcBalance } from '@gyblos/payments-upto/buyer-funding';
 import {
   BUYER_API,
   type BuyerApiPolicy,
@@ -25,6 +24,7 @@ import {
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
+import { devnetUsdcBalance } from './support/desktop-network';
 
 async function channelFundingRemaining(
   environment: HomeEnvironment,
@@ -61,7 +61,7 @@ function rpc(account: unknown, genesis: string = DEVNET_GENESIS) {
 }
 void test('an empty devnet buyer account shows the full deposit shortfall', async () => {
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', rpc(null)),
+    await devnetUsdcBalance(payer, 'https://example.invalid', rpc(null)),
     '0',
   );
   assert.equal(depositShortfall('999999', '1000000'), '1');
@@ -80,11 +80,11 @@ void test('only the verified spendable devnet token account supplies the exact b
     data: { program: 'spl-token', parsed: { type: 'account', info } },
   };
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', rpc(account)),
+    await devnetUsdcBalance(payer, 'https://example.invalid', rpc(account)),
     '9007199254740993',
   );
   assert.equal(
-    await buyerUsdcBalance(
+    await devnetUsdcBalance(
       payer,
       'https://example.invalid',
       rpc({ ...account, owner: payer }),
@@ -92,7 +92,7 @@ void test('only the verified spendable devnet token account supplies the exact b
     null,
   );
   assert.equal(
-    await buyerUsdcBalance(
+    await devnetUsdcBalance(
       payer,
       'https://example.invalid',
       rpc(null, 'other'),
@@ -100,7 +100,7 @@ void test('only the verified spendable devnet token account supplies the exact b
     null,
   );
   assert.equal(
-    await buyerUsdcBalance(payer, 'https://example.invalid', async () => {
+    await devnetUsdcBalance(payer, 'https://example.invalid', async () => {
       throw new Error('private');
     }),
     null,
@@ -125,10 +125,11 @@ void test('only the same connected devnet buyer can copy or open the fixed Circl
   });
   const service = fundingHandlers({
     accepts: () => accepted,
+    fundable: async () => true,
     policy,
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => balance,
-    resolveOffer: () => undefined,
+    resolveOffer: async () => undefined,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     copy: (text) => {
       actions.push(text);
@@ -334,6 +335,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
   const { policy, seller } = await fundedChannel(t);
   const service = fundingHandlers({
     accepts: () => true,
+    fundable: async () => true,
     policy: () => ({
       ...policy,
       payer,
@@ -343,7 +345,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
-    resolveOffer: () => seller,
+    resolveOffer: async () => seller,
     remaining: async () => ({ blocker: null, channelRemainingAtomic: null }),
     switching: async () => {
       throw new Error('unreadable');

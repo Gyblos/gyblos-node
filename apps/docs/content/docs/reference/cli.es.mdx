@@ -128,13 +128,13 @@ se suban algunos. En una versión publicada, status también avisa cuando hay un
 [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones)).
 
 `seller register` lee el código de invitación desde una terminal interactiva o desde `GYBLOS_INVITE`, nunca
-desde un argumento de la línea de comandos. Pregunta antes de firmar y enviar un registro en devnet que
-cuesta SOL, y no cambia `config.toml` ni publica. Lee [Registra y publica](/es/sellers/register-publish)
+desde un argumento de la línea de comandos. Pregunta antes de firmar y enviar un registro que cuesta SOL en la red configurada del vendedor, y no cambia `config.toml` ni publica. Lee [Registra y publica](/es/sellers/register-publish)
 antes de ejecutarlo.
 
 `seller rpc` muestra el origen del RPC de Solana que usa el vendedor. `seller rpc set` pide la URL en una
 terminal interactiva (un script sin terminal usa `GYBLOS_RPC_URL`), nunca la recibe como argumento, la guarda solo después de que
-responde como devnet y no cambia nada más; `seller rpc reset` vuelve al RPC público de devnet. El vendedor
+responde como la red del vendedor (mainnet si se configuró con USDC de mainnet, devnet si no) y no cambia nada más;
+`seller rpc reset` vuelve al RPC público de esa red. El vendedor
 lee el RPC guardado al arrancar. Después de `set` o `reset`, reinícialo según cómo lo ejecutes:
 
 - **Docker:** ejecuta `docker compose restart seller` desde la carpeta del vendedor.
@@ -269,6 +269,10 @@ Vuelve a ejecutar el instalador desde donde lo guardaste:
 
 En Windows, ejecuta los mismos subcomandos con
 `powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+
+Ambos instaladores aceptan la red como opción (por defecto devnet): `sh install.sh --network mainnet` en macOS
+y Linux, `install.ps1 -Network mainnet` en Windows; mira el
+[piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet).
 
 El instalador lee estas variables opcionales:
 

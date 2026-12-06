@@ -36,8 +36,6 @@ is [apps/docs](../apps/docs/README.md).
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
   created in the desktop app.
-- [PayPal Sandbox prototype](paypal-sandbox.md): a local single-seller prototype
-  with simulated payments.
 
 ## Discovery and identity
 
@@ -55,6 +53,8 @@ is [apps/docs](../apps/docs/README.md).
 ## Desktop app
 
 - [Desktop app](desktop.md): building, running and packaging the Electron app.
+- [Desktop signing](desktop-signing.md): the Apple and Microsoft accounts,
+  certificates, secrets and variables that sign release packages.
 - [Desktop wallet backup](desktop-backup.md): the encrypted wallet backup
   format.
 
@@ -78,6 +78,8 @@ is [apps/docs](../apps/docs/README.md).
   endpoints, security model and storage.
 - [Metrics collector](metrics-collector.md): the metrics collector Worker that
   receives receipts and observations and serves public stats.
+- [Public service alerts](public-service-alerts.md): uptime monitors, Worker
+  problem-code alerts and their first checks.
 - [Repository maintenance](repository-maintenance.md): maintainer
   responsibilities for the public repository.
 - [AI security review](../tooling/security-review/README.md): the automated

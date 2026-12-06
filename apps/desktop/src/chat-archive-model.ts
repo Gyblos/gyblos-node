@@ -2,9 +2,13 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
-import { activityId } from './activity-model';
-import { CHAT_FAILURE, CHAT_STORAGE, chatFailureReason } from './constants';
-import { PAYMENT_METHOD, type PaymentMethod } from './paypal-model';
+import {
+  CHAT_FAILURE,
+  CHAT_STORAGE,
+  chatFailureReason,
+  PAYMENT_METHOD,
+  type PaymentMethod,
+} from './constants';
 import { parseResponseMetrics } from './response-metrics';
 import { modelArtwork } from './ui/announced-models';
 import {
@@ -70,6 +74,12 @@ function text(
 function id(value: unknown): value is string {
   return typeof value === 'string' && CHAT_STORAGE.ID_PATTERN.test(value);
 }
+function sessionId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    CHAT_STORAGE.PAYMENT_SESSION_ID_PATTERN.test(value)
+  );
+}
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
@@ -81,6 +91,31 @@ function parseModel(value: unknown): Omit<ChatModel, 'image'> | null {
     typeof item.free === 'boolean'
     ? { id: item.id, name: item.name, free: item.free }
     : null;
+}
+function unsupportedPaymentMethodMessage(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'paymentMethod' in value &&
+    typeof value.paymentMethod === 'string' &&
+    !Object.values(PAYMENT_METHOD).some(
+      (entry) => entry === value.paymentMethod,
+    )
+  );
+}
+export function hasUnsupportedPaymentMethodMessages(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('sessions' in value))
+    return false;
+  const sessions: unknown = value.sessions;
+  if (!Array.isArray(sessions)) return false;
+  return sessions.some(
+    (session) =>
+      typeof session === 'object' &&
+      session !== null &&
+      'messages' in session &&
+      Array.isArray(session.messages) &&
+      session.messages.some(unsupportedPaymentMethodMessage),
+  );
 }
 function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
@@ -103,7 +138,7 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     (entry) => entry === item.paymentMethod,
   );
   const paymentId =
-    activityId(item.paymentSessionId) ||
+    sessionId(item.paymentSessionId) ||
     (method === PAYMENT_METHOD.USDC &&
       typeof item.paymentSessionId === 'string' &&
       BUYER_API.POLICY_PATTERN.test(item.paymentSessionId));
@@ -116,14 +151,9 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     ('failureReason' in item &&
       (!failureReason ||
         role !== CHAT_ROLE.ASSISTANT ||
-        (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED) ||
-        (failureReason === CHAT_FAILURE.PAYPAL_PROMPT_TOO_LONG ||
-        failureReason === CHAT_FAILURE.PAYPAL_PROMPT_INVALID
-          ? method !== PAYMENT_METHOD.PAYPAL
-          : method !== PAYMENT_METHOD.USDC &&
-            failureReason !== CHAT_FAILURE.INTERRUPTED))) ||
+        (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED))) ||
     ('metrics' in item && (!metrics || role !== CHAT_ROLE.ASSISTANT)) ||
-    ('reasoning' in item && (!reasoning || method !== PAYMENT_METHOD.USDC)) ||
+    ('reasoning' in item && !reasoning) ||
     !text(item.text) ||
     !Array.isArray(item.tools) ||
     item.tools.length > TOOLS.length ||
@@ -172,6 +202,7 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     return null;
   const messages: ArchivedMessage[] = [];
   for (const value of item.messages) {
+    if (unsupportedPaymentMethodMessage(value)) continue;
     const message = parseMessage(value);
     if (!message || messages.some((entry) => entry.id === message.id))
       return null;
@@ -200,6 +231,15 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
   let characters = 0;
   let messages = 0;
   for (const value of item.sessions) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'messages' in value &&
+      Array.isArray(value.messages)
+    ) {
+      messages += value.messages.length;
+      if (messages > CHAT_STORAGE.MAX_MESSAGES) return null;
+    }
     const session = parseConversation(value);
     if (!session || sessions.some((entry) => entry.id === session.id))
       return null;
@@ -210,7 +250,6 @@ export function parseChatArchive(value: unknown): ChatArchive | null {
         (total, message) => total + message.text.length,
         0,
       );
-    messages += session.messages.length;
     if (
       characters > CHAT_STORAGE.MAX_BYTES ||
       messages > CHAT_STORAGE.MAX_MESSAGES
@@ -270,9 +309,7 @@ export function restoreChatArchive(archive: ChatArchive): ChatSnapshot {
           }),
         state:
           message.state === MESSAGE_STATE.PENDING
-            ? message.paymentMethod === PAYMENT_METHOD.PAYPAL
-              ? MESSAGE_STATE.FAILED
-              : MESSAGE_STATE.STOPPED
+            ? MESSAGE_STATE.STOPPED
             : message.state,
         model: { ...message.model, image: modelArtwork(message.model.id) },
       })),

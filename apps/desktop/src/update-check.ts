@@ -35,7 +35,7 @@ function newer(candidate: string, current: string) {
   }
   return next.pre.length > running.pre.length;
 }
-async function records(response: Response) {
+async function latest(response: Response) {
   if (!response.ok || !response.body) throw new Error('Release unavailable');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -49,9 +49,9 @@ async function records(response: Response) {
       chunks.push(part.value);
     }
     const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    return Array.isArray(data) && data.length <= DESKTOP_UPDATE.MAX_RELEASES
-      ? data
-      : [];
+    return data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
@@ -68,26 +68,23 @@ export async function checkDesktopUpdate(
   if (!version(current) || signal?.aborted) return { current, available };
   try {
     const deadline = AbortSignal.timeout(DESKTOP_UPDATE.TIMEOUT_MS);
-    const response = await request(DESKTOP_UPDATE.RELEASES, {
+    const response = await request(DESKTOP_UPDATE.LATEST, {
       method: 'GET',
       headers: { accept: 'application/vnd.github+json' },
       redirect: 'error',
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     });
-    for (const raw of await records(response)) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-      const row = raw as Record<string, unknown>;
-      if (
-        row.draft !== false ||
-        typeof row.tag_name !== 'string' ||
-        !row.tag_name.startsWith('v') ||
-        !Array.isArray(row.assets)
-      )
-        continue;
+    const row = await latest(response);
+    if (
+      row?.draft === false &&
+      typeof row.tag_name === 'string' &&
+      row.tag_name.startsWith('v') &&
+      Array.isArray(row.assets)
+    ) {
       const tag = row.tag_name.slice(1);
-      if (!newer(tag, available ?? current)) continue;
       const base = 'gyblos-desktop-' + tag + '-' + platform + '-' + arch;
       if (
+        newer(tag, current) &&
         row.assets.some(
           (asset: unknown) =>
             asset &&

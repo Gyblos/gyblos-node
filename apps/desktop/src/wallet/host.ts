@@ -8,9 +8,12 @@ import {
   type BrowserWindow,
 } from 'electron';
 
+import type { HomeEnvironment } from '@gyblos/config/home';
+
 import { BACKUP_FLOW } from './backup-flow-model';
-import { WALLET } from './constants';
+import { WALLET, WALLET_STATUS } from './constants';
 import { createWalletHandlers } from './handlers';
+import { fundingAllowed } from './model';
 import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
 import { WALLET_SETTINGS } from './settings-model';
@@ -72,7 +75,9 @@ export function registerDesktopWallet(
   root: string,
   smoke: boolean,
   signal: AbortSignal,
+  buyer?: HomeEnvironment,
 ) {
+  const listeners = new Set<() => Promise<unknown>>();
   const session = smoke
     ? null
     : createDesktopWalletSession(
@@ -81,6 +86,11 @@ export function registerDesktopWallet(
         walletDialogs(window),
         signal,
         () => approveWalletAccess(window, signal),
+        {
+          ...(buyer && { buyer }),
+          changed: () =>
+            Promise.all([...listeners].map((listener) => listener())),
+        },
       );
   const handlers = createWalletHandlers(
     session,
@@ -113,5 +123,19 @@ export function registerDesktopWallet(
   );
   return {
     settled: () => session?.settled() ?? Promise.resolve(),
+    async active() {
+      const wallet = await session?.summary();
+      return wallet?.status === WALLET_STATUS.READY ? wallet.address : null;
+    },
+    payingKey: (address: string) =>
+      session?.payingKey(address) ?? Promise.resolve(null),
+    fundable: (payer: string) =>
+      !!session && fundingAllowed(session.snapshot(), payer),
+    onChange(listener: () => Promise<unknown>) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }

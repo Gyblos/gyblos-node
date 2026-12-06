@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 
-import { PAYPAL_ACTION } from '@gyblos/desktop/paypal-model';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -17,33 +14,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buildPreview } from './build';
 import { PREVIEW_FAILURE } from './constants';
-
-async function render(
-  root: string,
-  url: URL,
-  width: number,
-  reduceMotion = false,
-) {
-  const { stdout } = await promisify(execFile)(
-    process.env.CHROME_BIN || 'google-chrome',
-    [
-      '--headless',
-      ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
-      '--disable-background-networking',
-      '--no-first-run',
-      '--allow-file-access-from-files',
-      '--disable-extensions',
-      '--hide-scrollbars',
-      '--dump-dom',
-      '--virtual-time-budget=12000',
-      '--window-size=' + width + ',900',
-      '--user-data-dir=' + join(root, 'browser'),
-      url.href,
-    ],
-    { timeout: 60000, maxBuffer: 2_000_000 },
-  );
-  return stdout;
-}
+import { render } from './preview-render';
 
 async function minimumLayout(
   head = '',
@@ -97,6 +68,15 @@ void test('the minimum-width probe measures the live pane while a slide snapshot
   );
   assert.equal(passed, String(DESKTOP.MIN_WIDTH));
   assert.ok(Number(skipped) > 0);
+});
+
+void test('a sidebar route change with motion on runs inside one native view transition', async () => {
+  const result = await minimumLayout(
+    '',
+    'check-view-transition.ts',
+    'checkViewTransition()',
+  );
+  assert.equal(result.passed, 'verified');
 });
 
 void test('the design-system dialog hides the action tooltip while its label is visible', async () => {
@@ -164,8 +144,6 @@ void test('a restored USDC failure renders one recovery explanation and preserve
 for (const example of [
   PREVIEW_FAILURE.SHARED,
   PREVIEW_FAILURE.STOP,
-  PREVIEW_FAILURE.PAYPAL,
-  PREVIEW_FAILURE.PAYPAL_PROMPT,
   PREVIEW_FAILURE.CLOSED,
   PREVIEW_FAILURE.BINDING,
   PREVIEW_FAILURE.DECLINED,
@@ -196,7 +174,7 @@ for (const example of [
       await writeFile(
         join(output, 'probe.mjs'),
         stripTypeScriptTypes(probe) +
-          `\ncheckFailedTurn(${JSON.stringify(PREVIEW_FAILURE)}, ${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(X402_ACTION.REVIEW)}, ${JSON.stringify(PAYPAL_ACTION.SEND)}).catch(error => { document.documentElement.dataset.recoveryPassed = error.message; });`,
+          `\ncheckFailedTurn(${JSON.stringify(PREVIEW_FAILURE)}, ${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(X402_ACTION.REVIEW)}).catch(error => { document.documentElement.dataset.recoveryPassed = error.message; });`,
       );
       const entry = join(output, 'index.html');
       const html = await readFile(entry, 'utf8');
@@ -213,7 +191,7 @@ for (const example of [
         review,
         ...(proof && { 'status-proof': proof }),
       }).toString();
-      const result = await render(root, url, DESKTOP.MIN_WIDTH);
+      const result = await render(root, url, DESKTOP.MIN_WIDTH, true);
       assert.equal(/data-recovery-passed="([^"]+)"/.exec(result)?.[1], 'yes');
     } finally {
       await rm(root, { recursive: true, force: true });

@@ -11,10 +11,6 @@ import {
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
 } from '@gyblos/node/buyer-session';
-import {
-  buyerSessionChain,
-  buyerSessionPoolChain,
-} from '@gyblos/node/buyer-session-chain';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -35,7 +31,6 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import {
-  observeChannelAt,
   paidChannelEligibility,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
@@ -47,32 +42,44 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
+import {
+  dispatchSent,
+  dispatchWrite,
+  type ChatRequestDispatch,
+} from './model-routes';
+import { pinnedFallback } from './pinned-policy';
+import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
   prepareChosenMeter,
+  sessionChains,
   sessionMeter,
   type BuyerStartupOptions,
 } from './session-requirements';
+import * as retiring from './session-retirement';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
-type Options = BuyerStartupOptions;
-type Winner = Awaited<ReturnType<typeof selectWinner>>;
-export interface SessionState {
+type BuyerSession = BuyerSessionOptions<ReturnType<typeof sellerAddress>>;
+type Transport = NonNullable<BuyerSession['transport']>;
+type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
+  permission?: BuyerApiKeyOperation;
+  progress?: () => void;
+  dispatch?: ChatRequestDispatch;
+};
+
+export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   openingIntent?: AsyncLocalStorage<string | undefined>;
-  selections: Map<
-    string,
-    Winner & { permission?: BuyerApiKeyOperation; progress?: () => void }
-  >;
+  selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
 function trustedQuote(
   context: Context,
   state: SessionState,
-): BuyerSessionOptions<ReturnType<typeof sellerAddress>>['verify'] {
+): BuyerSession['verify'] {
   const { prepared } = context;
   return async (quote, signal) => {
     const selected = state.selections.get(quote.offer.requestId);
@@ -115,7 +122,7 @@ function activeMeter(state: SessionState): ChatTokenizer {
 function sessionReceipts(
   context: Context,
   state: SessionState,
-): BuyerSessionOptions<ReturnType<typeof sellerAddress>>['receipt'] {
+): BuyerSession['receipt'] {
   return (evidence, quote) => {
     const selected = state.selections.get(quote.offer.requestId);
     if (selected)
@@ -130,7 +137,7 @@ function sessionDestination(
   context: Context,
   state: SessionState,
   policy: NonNullable<Context['prepared']['config']['session']>,
-): BuyerSessionOptions<ReturnType<typeof sellerAddress>>['destination'] {
+): BuyerSession['destination'] {
   const { prepared, relayOnly } = context;
   return (terms) => {
     const seller = prepared.config.sellers.find(
@@ -156,11 +163,11 @@ function sessionDestination(
       : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
 }
-function desktopPermissions(
+export function desktopPermissions(
   state: SessionState,
   paidAuto: boolean,
 ): Pick<
-  BuyerSessionOptions<ReturnType<typeof sellerAddress>>,
+  BuyerSession,
   'financialPermission' | 'switchingAllowed' | 'onDeclined' | 'beforeInference'
 > {
   return {
@@ -179,9 +186,9 @@ function desktopPermissions(
       if (intent) await desktopOpening(process.env).declined(intent);
     },
     beforeInference: async (id, ref, executionDigest) => {
-      await state.selections
-        .get(id)
-        ?.permission?.bindExecution(id, executionDigest);
+      const selected = state.selections.get(id);
+      dispatchSent(selected?.dispatch);
+      await selected?.permission?.bindExecution(id, executionDigest);
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).consume(intent, ref);
     },
@@ -205,10 +212,11 @@ function inspectSingle() {
 }
 function pickerChannel(
   context: Context,
-  options: Options,
+  options: BuyerStartupOptions,
   state: SessionState,
 ) {
   const config = context.prepared.config;
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
@@ -236,19 +244,18 @@ function pickerChannel(
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,
-      options.observeChannel ?? observeChannelAt(context.role.rpcUrl),
+      observe,
       signal,
     );
   };
 }
 function checkSelectedChannel(
   context: Context,
-  options: Options,
+  options: BuyerStartupOptions,
   state: SessionState,
 ) {
   const { config } = context.prepared;
-  const observe =
-    options.observeChannel ?? observeChannelAt(context.role.rpcUrl);
+  const observe = retiring.observe(state, options, context.role.rpcUrl);
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -260,14 +267,11 @@ function checkSelectedChannel(
       {
         ...quote.offer,
         payer: quote.offer.buyer,
-        pinnedNodeId:
-          config.session?.totalDepositAtomic !== undefined &&
-          config.routing?.allowPinnedFallback
-            ? undefined
-            : config.pinnedNodeId,
+        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         renewalPolicy: config.session,
         replacementAuthorized: await sellerReplacementAuthorized(
-          config.discovery?.paidAuto === true,
+          config.discovery?.paidAuto === true ||
+            config.session?.automaticChannels !== false,
           delegated,
           intent,
         ),
@@ -288,7 +292,7 @@ function checkSelectedChannel(
 }
 function sessionAuthorization(
   state: SessionState,
-): BuyerSessionOptions<ReturnType<typeof sellerAddress>>['authorizeRequest'] {
+): BuyerSession['authorizeRequest'] {
   return async (quote, signal) => {
     const permission = state.selections.get(quote.offer.requestId)?.permission;
     await reserveApiKey(permission, quote, signal);
@@ -306,12 +310,7 @@ async function unresolvedPool(totalDepositAtomic: string | undefined) {
       !entry.stored || entry.uncertain || !batchSessionTerminal(entry.stored),
   );
 }
-function sessionTransport(
-  state: SessionState,
-  relayOnly: boolean,
-): NonNullable<
-  BuyerSessionOptions<ReturnType<typeof sellerAddress>>['transport']
-> {
+function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
   return {
     relayOnly,
     relayAllowed,
@@ -319,16 +318,21 @@ function sessionTransport(
       state.selections.get(request.quote.offer.requestId)?.progress?.(),
     beforeExecute: (request) =>
       state.sending.get(request.quote.offer.requestId)?.(),
+    beforeDispatch: (request) => dispatchWrite(state.selections, request),
   };
 }
+export { sessionTransport };
 export function makeManager(
   context: Context,
-  options: Options,
+  options: BuyerStartupOptions,
   policy: NonNullable<Context['prepared']['config']['session']>,
   state: SessionState,
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
+  const pooled = policy.totalDepositAtomic !== undefined;
+  const child = pooled ? options.pool : options.batch;
   const checkChannel = checkSelectedChannel(context, options, state);
+  const chains = sessionChains(options);
   const common: Parameters<
     typeof createBuyerSessionManager<ReturnType<typeof sellerAddress>>
   >[0] = {
@@ -336,21 +340,16 @@ export function makeManager(
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
-    openingSupportsBlocks:
-      (policy.totalDepositAtomic !== undefined
-        ? options.pool
-        : options.batch) === undefined
-        ? true
-        : undefined,
+    openingSupportsBlocks: child === undefined ? true : undefined,
     endpoint,
     now: Date.now,
     inspect: inspectSingle,
-    backend: async () => (options.batch ?? buyerSessionChain)(role),
+    backend: async () => chains.batch(role),
     destination: sessionDestination(context, state, policy),
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
-    checkReusableChannel: checkChannel,
+    ...retiring.channels(state, checkChannel),
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
@@ -361,28 +360,29 @@ export function makeManager(
       ? createBuyerSessionPool({
           ...common,
           inspect: () => inspectBatchPool(batchPoolPathsIn(process.env)),
-          pool: () =>
-            (options.pool ?? buyerSessionPoolChain)(
-              role,
-              policy.totalDepositAtomic!,
-            ),
+          pool: () => chains.pool(role, policy.totalDepositAtomic!),
         })
       : createBuyerSessionManager(common);
   if ('ownsRequest' in manager) state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
-  const check = createSessionPreflight(loadMeter, policy, () =>
-    context.endpoint.id().toString(),
+  const check = createSessionPreflight(
+    loadMeter,
+    policy,
+    () => context.endpoint.id().toString(),
+    options.payer,
   );
   return {
     ...manager,
-    checkChannel,
+    checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
+    pinned: pinnedConfirmation(context, options, state),
     confirmKeyCharge: keyProof(
       context,
       options,
       policy.renewalBudgetAtomic && 'reconcile' in manager
         ? manager.reconcile
         : undefined,
+      manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, common.inspect),
     preparePaidChat: async () => {

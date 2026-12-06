@@ -1,23 +1,46 @@
 'use client';
 
-// Owns the network selector in the header: devnet is the only network with data; mainnet is listed but
-// not selectable until it launches.
-import { NETWORKS } from '../lib/config';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTransition } from 'react';
+
+import { NETWORKS, type ExplorerNetwork } from '../lib/config';
+import { NETWORK } from '../lib/constants';
+import { storeCookie } from '../lib/cookie';
+import { networkSwitchHref } from '../lib/network-switch';
 import { Select } from './board/select';
 
-const OPTIONS = NETWORKS.map((network) => ({
-  id: network.id,
-  label: network.label.replace('Solana ', ''),
-  icon: network.icon,
-  ...(network.live ? {} : { hint: 'soon', disabled: true }),
-}));
-
-export function NetworkSelect() {
+export function NetworkSelect({
+  selected,
+  mainnetOpen,
+}: {
+  selected: ExplorerNetwork['id'];
+  mainnetOpen: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const [, startTransition] = useTransition();
+  const options = Object.values(NETWORKS).map((network) => ({
+    id: network.id,
+    label: network.label.replace('Solana ', ''),
+    icon: network.icon,
+    ...(network.id === NETWORKS.mainnet.id && !mainnetOpen
+      ? { hint: 'soon', disabled: true }
+      : {}),
+  }));
   return (
     <Select
       label="Network"
-      options={OPTIONS}
-      selected={NETWORKS[0].id}
+      options={options}
+      selected={selected}
+      onChange={(id) => {
+        if (id === selected || !storeCookie(NETWORK.cookie, id)) return;
+        const list = networkSwitchHref(
+          pathname,
+          new URLSearchParams(search.toString()),
+        );
+        startTransition(() => (list ? router.push(list) : router.refresh()));
+      }}
       triggerClassName="border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-raised"
     />
   );

@@ -1,5 +1,6 @@
 // Bounded host-side responses from the owner-authenticated loopback buyer.
 import { HTTP_STATUS, LOCALHOST, ROUTES } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import {
   BUYER_API,
@@ -9,6 +10,7 @@ import {
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { desktopBuyerFailure } from './buyer-error';
+import { recordNetwork } from './network/model';
 import type { X402Budget } from './x402-budget';
 import {
   DESKTOP_X402,
@@ -103,6 +105,26 @@ async function buyerPolicyAction(
   });
   await response.body?.cancel();
   return response.status;
+}
+export async function cancelQueuedChat(
+  connection: { url: URL; token: string; policy: BuyerApiPolicy },
+  request: typeof fetch,
+  id: string,
+) {
+  const response = await request(
+    new URL(BUYER_API.CANCEL_QUEUED_PATH, connection.url),
+    {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(DESKTOP_X402.STATUS_MS),
+      headers: {
+        ...chatHeaders(connection.token, connection.policy.policyId),
+        [BUYER_API.QUEUE_ID_HEADER]: id,
+      },
+    },
+  );
+  await response.body?.cancel();
+  return response.status === HTTP_STATUS.noContent;
 }
 export async function reconcileBuyerPool(
   connection: { url: URL; token: string; policy: BuyerApiPolicy },
@@ -221,13 +243,19 @@ export async function buyerConnection(
   url: URL,
   token: string,
   managed: boolean,
+  network: SolanaNetwork,
 ) {
   const policy = x402Policy(await readJson(response));
+  if (recordNetwork(policy.network) !== network)
+    throw new Error('Connect a buyer on the network selected in the app.');
   return {
     url,
     token,
     managed,
     policy,
+    cancelsQueued:
+      response.headers.get(BUYER_API.CANCEL_QUEUED_HEADER) ===
+      BUYER_API.CANCEL_QUEUED_PATH,
     reconcilesPool:
       response.headers.get(BUYER_API.RECONCILE_POOL_HEADER) ===
       BUYER_API.RECONCILE_POOL_PATH,

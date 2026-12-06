@@ -17,7 +17,9 @@ approval.
 ## Endpoints
 
 Routes sit at the root of the index host. The client base URL is
-`https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL` in `@gyblos/config`).
+`https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet (`DISCOVERY_INDEX_URLS` in
+`@gyblos/config/discovery`).
 
 | Route                              | Purpose                                                                                                       |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -28,7 +30,7 @@ Routes sit at the root of the index host. The client base URL is
 | `GET /v1/uptime?node=`             | Public uptime of one NodeId over the last day, week and month ([Uptime](#uptime)).                            |
 | `GET /v1/versions[?node=<NodeId>]` | Active seller counts by release, or one active seller’s declared release.                                     |
 | `GET /v1/network`                  | Every known seller, online, offline or unpublished, with counts ([Network](#network)).                        |
-| `GET /v1/network/history`          | Average and peak sellers online per UTC day ([Network history](#network-history)).                            |
+| `GET /v1/network/history`          | Average and peak sellers online per bucket of a window of whole hours ([Network history](#network-history)).  |
 | `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
 | `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
 | `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
@@ -68,12 +70,17 @@ database is bound (registrations live there). `/v1/health` reports the mode in
 | ------------ | ------------------------------------------ | ------------------------------------------------------------------ | --------------------------- |
 | `registered` | No usable allowlist secret, database bound | NodeIds admitted through `POST /v1/registrations`                  | `403 PUBLISH_NOT_ALLOWED`   |
 | `allowlist`  | The secret lists NodeIds                   | Listed NodeIds, plus registered NodeIds when the database is bound | `403 PUBLISH_NOT_ALLOWED`   |
-| `open`       | The secret is exactly `*`                  | Any NodeId with a valid self-signature                             | (none)                      |
+| `open`       | The secret is exactly `*` on devnet        | Any NodeId with a valid self-signature                             | (none)                      |
 | `closed`     | No usable allowlist secret and no database | Nobody: `POST /v1/records` answers `503` before the body is read   | `503 DISCOVERY_UNAVAILABLE` |
 
 The deployed Worker always binds the database, so in production the mode is
 `registered` unless an allowlist secret is set. Deleting the allowlist secret
 therefore does not stop publishing: registered NodeIds keep publishing.
+
+Only a devnet Worker (`DISCOVERY_NETWORK` missing or `devnet`) honors `*`. On
+the [mainnet index](#mainnet-index), or with any other `DISCOVERY_NETWORK`
+value, `*` counts as no allowlist and the mode stays `registered`, so a mistyped
+secret cannot open publishing to every NodeId.
 
 The allowlist secret holds comma-separated lowercase 64-hex NodeIds, at most
 1,000 (Cloudflare's 5 KB secret limit allows fewer in practice). Whitespace
@@ -152,14 +159,26 @@ default, 1 to 90), revoke NodeIds and readmit them with
 `pnpm index:revoke`, `pnpm index:restore`), which write to the remote database
 through Wrangler. A revoked NodeId's publishes and registrations are refused; an
 invite code never readmits it. `--dry-run` prints the compiled SQL without
-running anything.
+running anything. These scripts, `pnpm index:models`, `pnpm index:github-claims`
+and `pnpm index:seller-profiles` act on the devnet index; add `--env mainnet` to
+act on the [mainnet index](#mainnet-index) instead. Any other `--env` value is
+refused, and the scripts ignore `CLOUDFLARE_ENV`, so only `--env` selects the
+index.
 
 Registration needs two more pieces of configuration:
 
-- **RPC secret:** `DISCOVERY_SOLANA_RPC_URL`, a devnet RPC URL. The reader
-  refuses query strings, so a provider key must be in the URL path; a
-  `?api-key=` URL is refused. Without the secret, `/v1/registrations` answers
-  `503`. The public `api.devnet.solana.com` answers `403` to Workers.
+- **RPC secret:** `DISCOVERY_SOLANA_RPC_URL`, an RPC URL for the Worker's
+  network: devnet for `discovery.gyblos.com`, mainnet for the
+  [mainnet index](#mainnet-index). The reader refuses query strings, so a
+  provider key must be in the URL path; a `?api-key=` URL is refused. Without
+  the secret, `/v1/registrations` answers `503`. The public
+  `api.devnet.solana.com` answers `403` to Workers.
+- **Network:** the `DISCOVERY_NETWORK` variable picks the 8004 registry the
+  reader checks and the network a catalog's offers must be priced on, `devnet`
+  or `mainnet`. Without it the Worker reads devnet; any other value leaves
+  `/v1/registrations` at `503` and keeps open publishing off, and the catalog
+  check reads it as devnet. The RPC URL must serve the same network: a genesis
+  mismatch is also `503`.
 - **Workers runtime:** the reader comes from `@gyblos/identity`, which pulls
   `@gyblos/config`. The Worker sets `nodejs_compat` for its Node path helpers,
   and maps the reader's `redirect: 'error'` (unsupported on Workers) to
@@ -182,11 +201,16 @@ signed a record; clients re-verify everything.
   `wrangler dev` needs `--local-protocol https`.
 - **Publish order.** Per-IP limit, the 34,816-byte body cap (`413`), publish
   limit, content type, strict JSON, the admission check on the claimed NodeId
-  (`403`), then shape, lifetime and the self-signature. Only then is the stored
-  high-water mark checked: stale replays are `409`. Catalog references follow,
-  then one atomic write checks freshness, the current catalog, capacity and the
-  NodeId allowance together. Invalid references are `400` without spending
-  allowance; a full NodeId budget is `429` without advancing the sequence.
+  (`403`), then shape, lifetime and the self-signature. A catalog must price its
+  offers on the index's own network, else `400 CATALOG_NETWORK_MISMATCH`, and in
+  the mint that network pins (mainnet USDC; devnet pins none), else
+  `400 CATALOG_ASSET_MISMATCH`: a free-only mainnet seller set up with another
+  mint cannot be listed, and a seller with a paid offer is refused at startup
+  (`SELLER_PAYMENT_NETWORK_MISMATCH`). Only then is the stored high-water mark
+  checked: stale replays are `409`. Catalog references follow, then one atomic
+  write checks freshness, the current catalog, capacity and the NodeId allowance
+  together. Invalid references are `400` without spending allowance; a full
+  NodeId budget is `429` without advancing the sequence.
 - **Strict JSON.** Invalid UTF-8, a BOM, duplicate members, nesting deeper than
   16, non-canonical or unsafe numbers, `-0` and bad escapes are
   `400 INVALID_RECORD`. Post the signed envelope compact (no padding, no
@@ -243,7 +267,7 @@ Rate limits:
     share an entry) and `model`, in that order;
   - models, model catalog and network: the route alone;
   - uptime: `?node=<NodeId>`, however the query was spelled;
-  - network history: the effective `days`;
+  - network history: `start`, `end` and `cuts`, as the only accepted spelling;
   - offer history: `?node=<NodeId>` or `?model=<model>`, then the effective
     `days`;
   - GitHub claims: the route and the NodeId. A claim's new state can therefore
@@ -485,17 +509,20 @@ entry, because only the registry carries categories.
 
 ## Network history
 
-`GET /v1/network/history?days=7|30|90` (default 7; any other value or parameter
-is `400 INVALID_QUERY`) gives, for each UTC day oldest first, how many sellers
-were online on average and at peak:
+`GET /v1/network/history?start=<ms>&end=<ms>[&cuts=<ms>,<ms>…]` gives, for a
+window of whole hours split at the given cuts, how many sellers were online on
+average and at peak in each bucket, oldest first, so a client can ask for days
+that start at its own midnight:
 
 ```json
 {
-  "days": 7,
+  "start": 1795478400000,
+  "end": 1795564800000,
   "slotMs": 300000,
   "history": [
     {
-      "day": "2026-11-24",
+      "start": 1795478400000,
+      "end": 1795564800000,
       "state": "final",
       "averageOnline": 1.9861,
       "peak": 2,
@@ -504,39 +531,60 @@ were online on average and at peak:
       "expectedSlots": 288
     }
   ],
-  "generatedAt": 1800000001000
+  "generatedAt": 1795600000000
 }
 ```
 
+- Every instant is a multiple of one hour (`3600000`), written without leading
+  zeros, and the parameters come in exactly that order; points are strictly
+  increasing, `end` is at most the end of the current hour (`end - 1h < now`),
+  `start` is at most 92 days before that, and there are at most 100 buckets (99
+  cuts). Anything else, including a request without a window or with a `days`
+  parameter, is `400 INVALID_QUERY`.
+- **UTC days.** For the last N UTC days (N at most 91), set `end` to the current
+  time rounded up to a whole hour (`ceil(now / 3600000) × 3600000`), `start` to
+  the UTC midnight N−1 days before the last UTC midnight before `end`, and
+  `cuts` to every UTC midnight after `start` and before `end`: each bucket is
+  one UTC day, the last one today so far (at exactly midnight, `end` is that
+  midnight and the last bucket is yesterday).
 - It is read from the [uptime](#uptime) rows, so it counts NodeIds with an
   accepted presence in each five-minute slot. That is close to, but not the same
   as, the online rule of `/v1/network`, which also needs a current catalog.
-- `nodeSlots` is the sum over the day's slots of the NodeIds seen in each;
+- `nodeSlots` is the sum over the bucket's slots of the NodeIds seen in each;
   `averageOnline` is `nodeSlots / expectedSlots`, rounded to four decimals, and
-  `peak` is the most NodeIds seen in one slot.
-- `state` is `final` for a past day already summarized, `partial` for today
-  (counted live, `expectedSlots` is the slots so far, the current one included),
-  and `pending` for a past day not summarized yet (every number but
-  `expectedSlots` is `null`).
+  `peak` is the most NodeIds seen in one slot. `expectedSlots` counts the
+  bucket's slots up to the current one, included.
+- `state` is `final` for a bucket that ended at least 15 minutes ago, `partial`
+  for one still running or settling, and `pending` when any of its hours is
+  neither summarized nor counted live (every number but `expectedSlots` is
+  `null`).
 - `coveredSlots` counts the slots vouched for by the ten-minute cron, which
   writes a heartbeat (`discovery_index_heartbeat`, one row per hour with one bit
   per slot) for its own slot and the one before. It shows that the scheduled run
   happened, not that every request was served. An empty covered slot is a zero;
-  an uncovered one is unknown. Days before the heartbeat was deployed have
+  an uncovered one is unknown. Hours before the heartbeat was deployed have
   `coveredSlots: 0`.
-- **Daily summary.** After its heartbeat, each cron run summarizes up to four
-  missing past days of the last 90, newest first, into `discovery_network_days`
-  (one row per day). A day is summarized by the first run at least 15 minutes
-  after it ends, which is the 00:20 UTC run on schedule. The 00:00 run already
-  vouches for the day's last slot, so a run up to 15 minutes late still lands
-  before the summary, which is final. After a deploy, the 90 days fill in within
-  about four hours.
+- **Hourly summary.** Each cron run, after its heartbeat, summarizes the newest
+  run of missing settled hours of the last 92 days, up to 96 of them, into
+  `discovery_network_hours` (one row per hour), so on schedule it reads and
+  writes one hour. An hour is summarized by the first run at least 15 minutes
+  after it ends, which is the :20 run on schedule; the :00 run already vouches
+  for the hour's last slot, so a run up to 15 minutes late still lands before
+  the summary, which is final. After a deploy, the 92 days fill in within about
+  four hours.
+- **Live hours.** The hours at the end of a window that have no summary yet, at
+  most 24, are counted live: on schedule, the current hour (when the window
+  reaches it) and the one before it until the :20 run, and more when the cron is
+  late, so a stalled cron does not blank the current day. Any other hour without
+  a summary makes its bucket `pending`.
 - Failures log only the static codes `DISCOVERY_HEARTBEAT_FAILED` or
-  `DISCOVERY_NETWORK_ROLLUP_FAILED`. Heartbeat and summary rows are pruned with
-  the uptime rows, after them, so a missing table never stops uptime pruning.
-- **Cost.** One cache miss reads at most 90 summary rows, plus today's uptime
-  rows (one per NodeId and hour seen today) and at most 24 heartbeat rows. A
-  cron run reads the same for at most four past days.
+  `DISCOVERY_NETWORK_ROLLUP_FAILED` (once per failed hourly summary). Heartbeat
+  and summary rows are pruned with the uptime rows, after them, so a missing
+  table never stops uptime pruning.
+- **Cost.** One cache miss reads at most 2,208 hourly rows, plus the uptime rows
+  (one per NodeId and hour seen) and heartbeat rows of at most 24 hours, usually
+  one or two. A cron run reads the hourly rows of the last 92 days and the
+  uptime and heartbeat rows of the hours it summarizes.
 
 ## Offer history
 
@@ -926,7 +974,7 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Adds                                                                                     |
+| Migration                     | Change                                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
 | `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
@@ -940,6 +988,8 @@ Migrations, applied in order:
 | `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.          |
 | `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
 | `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
+| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                |
+| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.   |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -965,9 +1015,22 @@ whose body holds only reviewed data statements.
 
 Apply a migration before deploying code that needs it, and apply it to the
 remote database only with founder approval. Each migration adds tables, columns
-(with defaults) or indexes; `0002` also drops one unused index. The running
-version therefore keeps working while a migration applies, and a code rollback
-leaves the additions unused. Never edit an applied migration.
+(with defaults) or indexes, except that `0002` also drops one unused index and
+`0014` drops the `discovery_network_days` table. For additions, the running
+version keeps working while a migration applies, and a code rollback leaves the
+additions unused. Never edit an applied migration.
+
+`0014` goes the other way: first deploy the Worker that no longer reads or
+writes `discovery_network_days`, then apply `0014` to the remote database.
+Before that deploy, confirm that the deployed Explorer already asks for
+[windows](#network-history): an older one that sends `?days=` gets `400` and
+shows Sellers online as unavailable. A Worker older than that deploy still uses
+the table: with the table dropped, its daily summary fails (logging
+`DISCOVERY_NETWORK_ROLLUP_FAILED`), its `?days=` reads answer `503`, and its
+pruning stops before the hourly rows. So never apply `0014` before that deploy,
+and do not roll the Worker back past it once `0014` is applied; if an older
+Worker is ever needed again, first re-create the table with a new generated
+migration, with founder approval, and never edit `0014`.
 
 Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
@@ -1001,15 +1064,15 @@ statements, round trips (direct statements plus batches), batches, the most
 bound parameters in one statement (D1 refuses more than 100) and full scans:
 
 ```text
-operation            statements  round trips  batches  max params  full scans
--------------------  ----------  -----------  -------  ----------  ----------
-publish.catalog1     11          3            1        18          3
-publish.catalog64    11          3            1        68          3
-read.network         7           7            0        5           7
-read.models          1           1            0        5           1
-read.offerHistory    2           2            0        4           1
-read.networkHistory  3           3            0        14          0
-cron.rollup          13          13           0        14          0
+operation           statements  round trips  batches  max params  full scans
+------------------  ----------  -----------  -------  ----------  ----------
+publish.catalog1    11          3            1        18          3
+publish.catalog64   11          3            1        68          3
+read.network        7           7            0        5           7
+read.models         1           1            0        5           1
+read.offerHistory   2           2            0        4           1
+read.networkWindow  3           3            0        14          0
+cron.rollupHours    99          4            1        14          0
 ```
 
 `publish.catalog1` and `publish.catalog64` are a registered NodeId publishing
@@ -1018,13 +1081,13 @@ its first catalog, of 1 and of 64 models (the most a record allows); the
 batch of 7 statements to the first new NodeId per minute per instance and is not
 counted above. `read.network` lists two online sellers. The read rows bypass the
 response cache, `read.offerHistory` asks for the longest window of one node and
-`read.networkHistory` for 90 days. `cron.rollup` is a catch-up run that rolls up
-the most days a run allows; a run with nothing to roll up sends one statement,
-and the scheduled heartbeat write and GitHub claim recheck are not counted. The
-counts come from a small synthetic dataset; rows read grow with the data. A full
-scan is a statement whose local SQLite plan has a `SCAN` step, which includes
-small tables and intermediate results such as a `WITH` clause, so the count
-flags a plan change rather than a cost by itself.
+`read.networkWindow` for 90 one-day buckets. `cron.rollupHours` is a catch-up
+run that rolls up the most hours a run allows; a run with nothing to roll up
+sends one statement, and the scheduled heartbeat write and GitHub claim recheck
+are not counted. The counts come from a small synthetic dataset; rows read grow
+with the data. A full scan is a statement whose local SQLite plan has a `SCAN`
+step, which includes small tables and intermediate results such as a `WITH`
+clause, so the count flags a plan change rather than a cost by itself.
 
 `tests/d1-load.test.ts` caps every operation at these counts, so a change that
 sends more statements, round trips, batches, bound parameters or full scans
@@ -1034,8 +1097,11 @@ fails until the cap is raised on purpose.
 
 Deploying, applying remote migrations, changing secrets, rolling back and
 issuing invite codes for this service is a maintainer procedure kept outside the
-repository. The resource names and bindings are in
-`apps/discovery-index/wrangler.jsonc`. To check the deployed index:
+repository; the first deployment of the [mainnet index](#mainnet-index) is
+listed below. The resource names and bindings are in
+`apps/discovery-index/wrangler.jsonc`. Uptime and problem-code alerting for the
+public service is in [Public service alerts](public-service-alerts.md). To check
+the deployed index:
 
 ```sh
 curl -s https://discovery.gyblos.com/v1/health
@@ -1045,6 +1111,83 @@ The output is similar to the following:
 
 ```text
 {"ok":true,"records":4,"publish":"registered"}
+```
+
+### Mainnet index
+
+The mainnet index is the `mainnet` env of the same Worker in
+`apps/discovery-index/wrangler.jsonc`: Worker `gyblos-discovery-mainnet`, D1
+database `gyblos-discovery-mainnet`, its own rate-limit namespaces,
+`DISCOVERY_NETWORK` set to `mainnet` (the mainnet 8004 registry) and the custom
+domain `discovery-mainnet.gyblos.com`, whose DNS record Cloudflare creates on
+the first deploy. The devnet Worker, its database and its domain are unchanged.
+`pnpm workers:check` bundles both envs.
+
+Each step below needs founder approval. Run them from `apps/discovery-index`
+with Cloudflare credentials for the Gyblos account. Wrangler takes its env from
+`CLOUDFLARE_ENV` when `--env` is absent, so clear it first. Both secrets are set
+with `wrangler secret put`, never in `wrangler.jsonc`:
+
+```sh
+cd apps/discovery-index
+unset CLOUDFLARE_ENV
+```
+
+1. Apply the migrations to the mainnet database before the first deploy (the
+   scheduled recheck needs migration `0007`):
+
+   ```sh
+   pnpm exec wrangler d1 migrations apply gyblos-discovery-mainnet --env mainnet --remote
+   ```
+
+2. Deploy the mainnet Worker. Reads work at once. Until the RPC secret is set,
+   `/v1/registrations` answers `503`, so no NodeId is registered and nobody can
+   publish yet:
+
+   ```sh
+   pnpm exec wrangler deploy --env mainnet
+   ```
+
+3. Set the mainnet RPC URL. Paste a mainnet RPC URL with the provider key in its
+   path, never a `?api-key=` URL. With Alchemy, the devnet app key also serves
+   the mainnet endpoint once Solana mainnet is enabled on that app; check that
+   first:
+
+   ```sh
+   pnpm exec wrangler secret put DISCOVERY_SOLANA_RPC_URL --env mainnet
+   ```
+
+4. Optional, and not recommended on mainnet: set the publish allowlist
+   ([Publish modes](#publish-modes)). Leave it unset to keep the index in
+   `registered` mode, where only sellers admitted with an invite, and so bound
+   in the mainnet 8004 registry, publish. An allowlisted NodeId skips that
+   registration check, and `pnpm index:revoke --env mainnet` does not stop it:
+   only removing it from the secret does. If an exception is needed, paste the
+   NodeIds comma-separated; the mainnet index ignores `*`:
+
+   ```sh
+   pnpm exec wrangler secret put DISCOVERY_PUBLISH_ALLOWLIST --env mainnet
+   ```
+
+5. Check the mainnet index:
+
+   ```sh
+   curl -s https://discovery-mainnet.gyblos.com/v1/health
+   ```
+
+   The output is similar to the following; `publish` is `allowlist` once step 4
+   is done and `registered` without it:
+
+   ```text
+   {"ok":true,"records":0,"publish":"registered"}
+   ```
+
+Invite codes for mainnet sellers come from the same script with `--env mainnet`,
+run from the repository root:
+
+```sh
+cd ../..
+pnpm index:invite --contact <email or telegram handle> --env mainnet
 ```
 
 ## Seller release declarations

@@ -4,7 +4,12 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
-export const EXIT = { ok: 0, failure: 1, interrupted: 130 } as const;
+export const EXIT = {
+  ok: 0,
+  failure: 1,
+  interrupted: 130,
+  buyerWalletShortfall: 3,
+} as const;
 
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
@@ -230,7 +235,10 @@ export const REGISTER_ERRORS = {
   CONFIG_INVALID: 'REGISTER_CONFIG_INVALID',
   IDENTITY_UNAVAILABLE: 'REGISTER_IDENTITY_UNAVAILABLE',
   CANCELLED: 'REGISTER_CANCELLED',
+  NETWORK_MISMATCH: 'REGISTER_NETWORK_MISMATCH',
 } as const;
+export type RegisterErrorCode =
+  (typeof REGISTER_ERRORS)[keyof typeof REGISTER_ERRORS];
 
 export const LOG_ROLES = {
   BUYER: 'buyer',

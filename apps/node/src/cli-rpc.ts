@@ -1,14 +1,5 @@
-// `gyblos seller rpc [set|reset]`: shows, sets or resets the Solana RPC the seller reads from its role file at
-// startup. The public devnet RPC is the default; an operator with its own endpoint sets it here instead of
-// reinstalling. The URL comes from GYBLOS_RPC_URL or a terminal question, never an argument, because
-// providers embed API keys in it, and output shows only its origin. A URL is saved only once it answers as
-// devnet, so a seller never spends real SOL by mistake.
-import {
-  DEVNET_GENESIS,
-  DEVNET_RPC_URL,
-  LOOPBACK_HOST_NAMES,
-  NODE_ENVIRONMENT,
-} from '@gyblos/config';
+import { LOOPBACK_HOST_NAMES, NODE_ENVIRONMENT } from '@gyblos/config';
+import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
@@ -30,7 +21,7 @@ export interface RpcCommandContext {
 }
 
 const USAGE =
-  'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public devnet RPC)\n';
+  'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
 const RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
 const NO_SELLER =
@@ -60,9 +51,13 @@ const sameUrl = (left: string, right: string) => {
 // The new URL: asked on a terminal, always, since GYBLOS_RPC_URL may be the first install's value Docker's
 // seller.env keeps in the container. Without a terminal (a script), GYBLOS_RPC_URL, unless it is the RPC
 // already saved.
-async function urlOf(context: RpcCommandContext, current: string) {
+async function urlOf(
+  context: RpcCommandContext,
+  current: string,
+  chain: SolanaChain,
+) {
   if (context.prompt)
-    return (await context.prompt('Solana devnet RPC URL: ')).trim();
+    return (await context.prompt(`Solana ${chain.network} RPC URL: `)).trim();
   const given = context.env[NODE_ENVIRONMENT.rpcUrl]?.trim();
   if (given === undefined) return undefined;
   if (sameUrl(given, current)) return STALE;
@@ -70,7 +65,12 @@ async function urlOf(context: RpcCommandContext, current: string) {
   return given;
 }
 
-async function save(context: RpcCommandContext, raw: string, check = true) {
+async function save(
+  context: RpcCommandContext,
+  raw: string,
+  chain: SolanaChain,
+  check = true,
+) {
   let url: string;
   try {
     url = configurationRpcUrl(raw, NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
@@ -91,10 +91,10 @@ async function save(context: RpcCommandContext, raw: string, check = true) {
   const genesis = context.genesis ?? readGenesis;
   const served = check
     ? await genesis(url).catch(() => undefined)
-    : DEVNET_GENESIS;
-  if (served !== DEVNET_GENESIS) {
+    : chain.genesis;
+  if (served !== chain.genesis) {
     context.stderr(
-      `gyblos seller rpc: ${urlOrigin(url)} did not answer as Solana devnet; nothing was changed.\n`,
+      `gyblos seller rpc: ${urlOrigin(url)} did not answer as Solana ${chain.network}; nothing was changed.\n`,
     );
     return EXIT.failure;
   }
@@ -142,16 +142,17 @@ export async function rpcCommand(
     context.stderr(role);
     return EXIT.failure;
   }
+  const chain = chainForMint(role.mint);
   if (action === undefined) {
     const kind =
-      role.rpcUrl === DEVNET_RPC_URL ? ' (the public devnet RPC)' : '';
+      role.rpcUrl === chain.rpcUrl ? ` (the public ${chain.network} RPC)` : '';
     context.stdout(`This seller uses ${urlOrigin(role.rpcUrl)}${kind}.\n`);
     return EXIT.ok;
   }
   // The public RPC is the default every seller starts with: no need to reach it to go back to it.
   if (action === RPC_COMMANDS.RESET)
-    return save(context, DEVNET_RPC_URL, false);
-  const url = await urlOf(context, role.rpcUrl);
+    return save(context, chain.rpcUrl, chain, false);
+  const url = await urlOf(context, role.rpcUrl, chain);
   if (url === STALE) {
     context.stderr(STALE_MESSAGE);
     return EXIT.failure;
@@ -162,5 +163,5 @@ export async function rpcCommand(
     );
     return EXIT.failure;
   }
-  return save(context, url);
+  return save(context, url, chain);
 }

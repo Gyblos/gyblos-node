@@ -12,6 +12,8 @@ export const INDEX_ERRORS = {
   INVALID_SIGNATURE: 'INVALID_SIGNATURE',
   EXPIRED_RECORD: 'EXPIRED_RECORD',
   UNKNOWN_CATALOG: 'UNKNOWN_CATALOG',
+  CATALOG_NETWORK_MISMATCH: 'CATALOG_NETWORK_MISMATCH',
+  CATALOG_ASSET_MISMATCH: 'CATALOG_ASSET_MISMATCH',
   STALE_RECORD: 'STALE_RECORD',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   RATE_LIMITED: 'RATE_LIMITED',
@@ -179,9 +181,9 @@ export const PUBLISH_MODES = {
   OPEN: 'open',
 } as const;
 
-// Worker secret: a devnet Solana RPC URL the index reads the 8004 registry through. A provider key
-// belongs in the URL path (query strings are refused). Missing, /v1/registrations answers 503.
 export const DISCOVERY_SOLANA_RPC_BINDING = 'DISCOVERY_SOLANA_RPC_URL';
+
+export const DISCOVERY_NETWORK_BINDING = 'DISCOVERY_NETWORK';
 
 // Beta invites (vault: 20 Decisions/Alta de vendedores.md §2). The code is the prefix and 26 base32
 // characters (128 random bits); only its SHA-256 is stored.
@@ -275,14 +277,14 @@ export const NETWORK = {
   framingBytes: 256,
 } as const;
 export const NETWORK_HISTORY = {
-  dayOptions: [7, 30, 90],
-  defaultDays: 7,
-  maxDays: 90,
-  slotsPerDay: UPTIME.dayMs / UPTIME.slotMs,
   hoursPerDay: UPTIME.dayMs / UPTIME.hourMs,
   heartbeatSlots: 2,
   settleSlots: 3,
-  rollupDaysPerRun: 4,
+  rollupHoursPerRun: 96,
+  liveMaxHours: 24,
+  maxWindowDays: 92,
+  maxBuckets: 100,
+  windowQuery: { start: 'start', end: 'end', cuts: 'cuts', separator: ',' },
 } as const;
 export const NETWORK_DAY_STATES = {
   FINAL: 'final',

@@ -36,12 +36,11 @@ function chain() {
   });
 }
 
-void test('mainnet recovery and direct withdrawal remain disabled before RPC or reports', async () => {
+void test('mainnet recovery and withdrawal refuse an RPC that serves another network before reads or sends', async () => {
   await withJournal(async (journal) => {
     await journal.put(entry(SOLANA_MAINNET_CAIP2));
     const double = chain();
     let reports = 0;
-    let withdrawals = 0;
     await assert.rejects(
       reconcileUptoBuyer({
         journal,
@@ -57,41 +56,25 @@ void test('mainnet recovery and direct withdrawal remain disabled before RPC or 
       }),
       refused,
     );
-    await assert.rejects(
-      withdrawUptoBuyer({
-        journal,
-        network: SOLANA_MAINNET_CAIP2,
-        withdrawal: {
-          withdraw: async () => {
-            withdrawals++;
-            throw new Error('unexpected');
-          },
-        },
-        mint: ADDRESS,
-        treasury: ADDRESS,
-        protocolFeeBps: 300,
-        maxTimeoutSeconds: 120,
-        now: () => NOW,
-        report: async () => {
-          reports++;
-        },
-      }),
-      refused,
-    );
     assert.deepEqual(double.reads, []);
     assert.equal(reports, 0);
-    assert.equal(withdrawals, 0);
     assert.equal((await journal.list())[0]?.state, 'open');
   });
   const payer = await generateKeyPairSigner();
   const double = withdrawChain({ accounts: new Map(), blockTime: 0n });
-  assert.throws(
-    () =>
-      createUptoWithdrawal(double.rpc, {
-        payer,
-        network: SOLANA_MAINNET_CAIP2,
-        tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      }),
+  const withdrawal = createUptoWithdrawal(double.rpc, {
+    payer,
+    network: SOLANA_MAINNET_CAIP2,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  });
+  await assert.rejects(
+    withdrawal.withdraw({
+      channelId: ADDRESS,
+      mint: ADDRESS,
+      rentPayer: ADDRESS,
+      maxAtomic: '1',
+      splits: [{ recipient: ADDRESS, bps: 10_000 }],
+    }),
     refused,
   );
   assert.equal(double.sent.length, 0);

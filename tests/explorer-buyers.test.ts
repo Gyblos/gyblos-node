@@ -6,6 +6,7 @@ import {
   parseNetworkBuyers,
   type NetworkBuyers,
 } from '@gyblos/explorer/collector-shape';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { buyersText, newBuyersText } from '@gyblos/explorer/usage';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { createMetricsCollector } from '@gyblos/metrics-collector/app';
@@ -16,7 +17,7 @@ import {
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter } from './support/metrics-collector';
+import { DEVNET_CHAIN, fakeLimiter } from './support/metrics-collector';
 import {
   DAY,
   insertReceipt,
@@ -78,10 +79,11 @@ void test('the explorer reads the buyers the collector publishes', async () => {
   const database = createCollectorD1();
   for (let index = 0; index < AGGREGATES.minPublicBuyers; index++)
     insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: statsReader(database),
+    stats: statsReader(database, DEVNET_CHAIN),
     limiters: {
       [COLLECTOR_LIMITERS.IP]: fakeLimiter(),
       [COLLECTOR_LIMITERS.NODE]: fakeLimiter(),
@@ -124,7 +126,7 @@ void test('a malformed buyerTotals empties only the Buyers card, not the collect
       ),
     );
   }) as typeof fetch;
-  const snapshot = await getCompleteDays(7);
+  const snapshot = await getCompleteDays(7, false, NETWORKS.devnet);
   assert.equal(snapshot.error, null);
   assert.equal(snapshot.days.length, 1);
   assert.equal(snapshot.buyerTotals, null);
@@ -140,7 +142,7 @@ void test('All rejects collector responses that silently default to a bounded wi
       models: [],
     }),
   );
-  const result = await getCompleteDays('all');
+  const result = await getCompleteDays('all', false, NETWORKS.devnet);
   assert.ok(result.error);
 });
 
@@ -159,7 +161,7 @@ void test('All requests the entire published history without a fixed start date'
       models: [],
     });
   });
-  const result = await getCompleteDays('all');
+  const result = await getCompleteDays('all', false, NETWORKS.devnet);
   assert.equal(result.error, null);
   assert.equal(urls.length, 2);
   assert.ok(

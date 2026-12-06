@@ -5,6 +5,7 @@ import {
   NODE_ENVIRONMENT,
   RECEIPT_UPLOADER,
 } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   BUYER_SIDECAR,
   isBuyerSessionConfigFailure,
@@ -20,7 +21,8 @@ export function buyerEnvironment(
   relayToken: string | undefined,
   environment: Readonly<NodeJS.ProcessEnv>,
   // The packaged app's version: it turns on receipt uploads in the buyer, like a release CLI build.
-  releaseVersion?: string,
+  releaseVersion: string | undefined,
+  network: SolanaNetwork,
 ) {
   if (
     relayToken !== undefined &&
@@ -67,6 +69,7 @@ export function buyerEnvironment(
     ...(relayOnly !== undefined ? { [BUYER_RELAY_ONLY_ENV]: relayOnly } : {}),
     ...addresses,
     GYBLOS_HOME: home,
+    [BUYER_SIDECAR.NETWORK_ENVIRONMENT]: network,
     ...uploadEnvironment(environment, releaseVersion),
     ...(relayToken !== undefined ? { GYBLOS_RELAY_TOKEN: relayToken } : {}),
   };
@@ -76,7 +79,7 @@ export interface BuyerWorker {
   on(event: 'spawn', callback: () => void): unknown;
   on(event: 'message', callback: (message: unknown) => void): unknown;
   on(event: 'exit', callback: (code: number) => void): unknown;
-  postMessage(message: string): void;
+  postMessage(message: unknown): void;
   kill(): unknown;
 }
 interface Connection {
@@ -85,6 +88,7 @@ interface Connection {
 }
 interface Running {
   exit: Promise<void>;
+  post(message: unknown): boolean;
   stop(): void;
   stopWhenIdle(recover?: () => void): Promise<boolean>;
 }
@@ -133,6 +137,14 @@ function idleStop(worker: BuyerWorker, exit: Promise<void>, timeout: number) {
       clearTimeout(timer);
     }
   };
+}
+function send(worker: BuyerWorker, message: unknown) {
+  try {
+    worker.postMessage(message);
+    return true;
+  } catch {
+    return false;
+  }
 }
 function supervise(
   worker: BuyerWorker,
@@ -201,6 +213,8 @@ function supervise(
   return {
     ready,
     exit,
+    post: (message: unknown) =>
+      !exited && !stopping && accepted && send(worker, message),
     stopWhenIdle: idleStop(worker, exit, stopMs),
     stop() {
       if (exited || stopping) return;
@@ -248,6 +262,16 @@ export class ManagedBuyer {
   }
   async stopWhenIdle(recover?: () => void) {
     return (await this.running?.stopWhenIdle(recover)) ?? false;
+  }
+  async retireWhenIdle(recover?: () => void) {
+    if (this.closed) return true;
+    this.closed = true;
+    const idle = this.running ? await this.running.stopWhenIdle(recover) : true;
+    if (!idle) this.closed = false;
+    return idle;
+  }
+  post(message: unknown) {
+    return this.running?.post(message) ?? false;
   }
   async close() {
     this.closed = true;

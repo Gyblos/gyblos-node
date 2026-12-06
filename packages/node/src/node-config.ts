@@ -1,14 +1,16 @@
 // Parses and validates config.toml (schema version 1, GYB-DOC-026) into a typed NodeConfig. Strict: unknown
 // keys and inline secrets are refused; issues carry static codes and key paths, never input values.
+import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 
 import { parse, TomlError } from 'smol-toml';
+
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
 import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_VERSION,
-  NODE_NETWORKS,
 } from './constants';
 import {
   readDiagnosticSettings,
@@ -54,7 +56,7 @@ export type { NodeOffer, OfferModel, OfferPricing } from './node-config-offers';
 export interface NodeConfig {
   version: typeof NODE_CONFIG_VERSION;
   node: {
-    network: typeof NODE_NETWORKS.DEVNET;
+    network: SolanaNetwork;
     // Same meaning as GYBLOS_HOME: relative paths resolve against the working directory.
     dataDir?: string;
     payoutWallet?: string;
@@ -144,11 +146,10 @@ function readVersion(owner: Record<string, unknown>, issues: IssueList) {
 function readNetwork(value: unknown, path: ConfigPath, issues: IssueList) {
   if (typeof value !== 'string')
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
-  if (value === NODE_NETWORKS.MAINNET)
-    return issues.add(NODE_CONFIG_ISSUE_CODES.MAINNET_UNSUPPORTED, path);
-  if (value !== NODE_NETWORKS.DEVNET)
-    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path);
-  return NODE_NETWORKS.DEVNET;
+  return (
+    Object.values(SOLANA_NETWORKS).find((network) => network === value) ??
+    issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path)
+  );
 }
 
 function readNode(
@@ -345,7 +346,7 @@ export async function readNodeConfigFile(
 ): Promise<NodeConfigResult> {
   let handle: Awaited<ReturnType<typeof open>>;
   try {
-    handle = await open(path, 'r');
+    handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (error) {
     return fileIssue(fileErrorCode(error));
   }

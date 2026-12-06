@@ -1,6 +1,22 @@
 // Owns the metrics collector's canonical values: wire error codes, statuses, routes, limits and binding
 // names. Upload formats and signing domains belong to protocol; receipt policy belongs to core.
 import { LOOPBACK_HOST_NAMES } from '@gyblos/config/hosts';
+import {
+  CHANNEL_PROGRAM,
+  DEVNET,
+  DEVNET_GENESIS,
+  DEVNET_GYBLOS_TREASURY,
+  DEVNET_RPC_URL,
+  DEVNET_TREASURY_OWNER,
+  DEVNET_USDC,
+  MAINNET,
+  MAINNET_GENESIS,
+  MAINNET_GYBLOS_TREASURY,
+  MAINNET_RPC_URL,
+  MAINNET_TREASURY_OWNER,
+  MAINNET_USDC,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 
 // Static `error` values on the wire. Request input is never echoed.
 export const COLLECTOR_ERRORS = {
@@ -63,7 +79,7 @@ export type EnvelopeKind = (typeof ENVELOPE_KINDS)[keyof typeof ENVELOPE_KINDS];
 // Static code for unexpected failures; nothing else is reported.
 export const COLLECTOR_INTERNAL_ERROR = 'COLLECTOR_INTERNAL_ERROR';
 export const COLLECTOR_AGGREGATION_FAILED = 'COLLECTOR_AGGREGATION_FAILED';
-
+export const COLLECTOR_NETWORK_INVALID = 'COLLECTOR_NETWORK_INVALID';
 export const COLLECTOR_HEADERS = {
   CACHE_CONTROL: 'Cache-Control',
   CONTENT_TYPE: 'Content-Type',
@@ -109,6 +125,31 @@ export const COLLECTOR_LIMITS = {
 
 // Cloudflare bindings (wrangler.jsonc); every one is required and missing ones fail closed.
 export const COLLECTOR_DB_BINDING = 'COLLECTOR_DB';
+export const COLLECTOR_NETWORK_BINDING = 'COLLECTOR_NETWORK';
+export const COLLECTOR_CHAINS = {
+  [SOLANA_NETWORKS.DEVNET]: {
+    network: SOLANA_NETWORKS.DEVNET,
+    caip2: DEVNET,
+    genesis: DEVNET_GENESIS,
+    rpcUrl: DEVNET_RPC_URL,
+    usdc: DEVNET_USDC,
+    channelProgram: CHANNEL_PROGRAM,
+    feeTreasury: DEVNET_GYBLOS_TREASURY,
+    programTreasury: DEVNET_TREASURY_OWNER,
+  },
+  [SOLANA_NETWORKS.MAINNET]: {
+    network: SOLANA_NETWORKS.MAINNET,
+    caip2: MAINNET,
+    genesis: MAINNET_GENESIS,
+    rpcUrl: MAINNET_RPC_URL,
+    usdc: MAINNET_USDC,
+    channelProgram: CHANNEL_PROGRAM,
+    feeTreasury: MAINNET_GYBLOS_TREASURY,
+    programTreasury: MAINNET_TREASURY_OWNER,
+  },
+} as const;
+export type CollectorChain =
+  (typeof COLLECTOR_CHAINS)[keyof typeof COLLECTOR_CHAINS];
 export const COLLECTOR_LIMITERS = {
   // Per client address, before reading the body.
   IP: 'COLLECTOR_IP_LIMITER',
@@ -167,6 +208,11 @@ export const STATS_QUERY = {
   end: 'end',
   cuts: 'cuts',
   cutSeparator: ',',
+  limit: 'limit',
+  before: 'before',
+  model: 'model',
+  variant: 'variant',
+  quantization: 'quantization',
 } as const;
 export const WINDOWS = { maxBuckets: 100 } as const;
 export const ATOMIC_ZERO = '0';

@@ -1,5 +1,6 @@
 // Shared deposit authority counts spent plus still-committed funds; only proved refunds return credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlAtomic, controlHex } from '@gyblos/protocol/control-validation';
 import {
@@ -41,7 +42,8 @@ function budget(
       BigInt(entry.terms.depositAtomic) -
       (unfunded.has(entry.terms.sellerNodeId)
         ? BigInt(entry.terms.depositAtomic)
-        : BigInt(entry.refundedAtomic)),
+        : BigInt(entry.refundedAtomic)) +
+      BigInt(entry.priorSpentAtomic ?? '0'),
     0n,
   );
   return {
@@ -142,7 +144,7 @@ async function replacePoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, checked.depositAtomic);
+    await backend.renew(old.channelId, checked, total);
   } finally {
     await store.prepare(row);
     if (
@@ -358,6 +360,18 @@ export async function openBatchBuyerPool(
       exclusive(async () =>
         budget(store.read().entries, total, context.unfunded),
       ),
+    availableBalance: (terms, signal) =>
+      exclusive(() => poolAvailableBalance(options, terms, signal)),
     dispose: () => exclusive(store.dispose),
   };
+}
+async function poolAvailableBalance(
+  options: BatchPoolOptions,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+) {
+  const backend = await options.backend(
+    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
+  );
+  return backend.availableBalance?.(terms, signal) ?? null;
 }

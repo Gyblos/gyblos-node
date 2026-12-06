@@ -23,13 +23,13 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { RUN_MODES } from '@gyblos/config';
+import { updateNotice } from '@gyblos/node-app/cli-update';
 
 import {
   defaultServiceSystem,
   serviceCommand,
 } from '../apps/node/src/cli-service';
-import { updateNotice } from '../apps/node/src/cli-update';
-import { buildNative, hostTarget, NATIVE } from '../tooling/native-build';
+import { hostTarget, NATIVE } from '../tooling/native-build';
 import {
   buildNpmPackages,
   NPM,
@@ -37,9 +37,10 @@ import {
   wrapperScript,
 } from '../tooling/npm-packages';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
+import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 
 const run = promisify(execFile);
-const VERSION = '0.0.0-npm.1';
+const VERSION = PACKAGED_VERSION;
 
 void test(
   'npm packages: the wrapper runs this machine’s packaged seller from a global install',
@@ -49,7 +50,7 @@ void test(
     const root = await mkdtemp(join(tmpdir(), 'gyblos-npm-test-'));
     try {
       const archives = join(root, 'native');
-      await buildNative({
+      await sharedNativeBuild({
         version: VERSION,
         target,
         out: archives,

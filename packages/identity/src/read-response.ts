@@ -1,9 +1,15 @@
 // Validates the RPC account batch envelope before interpreting null accounts as absence.
 // Malformed provider data is a lookup failure, never a disqualified or revoked chain identity.
-import { getBase64Decoder, getBase64Encoder, isAddress } from '@solana/kit';
+import {
+  getBase64Decoder,
+  getBase64Encoder,
+  isAddress,
+  type Address,
+} from '@solana/kit';
 
-import { BASE64_ENCODING, IDENTITY_ERROR_CODES, PROGRAMS } from './constants';
+import { BASE64_ENCODING, IDENTITY_ERROR_CODES } from './constants';
 import { IdentityError } from './errors';
+import { DEVNET_IDENTITY_REGISTRY } from './registry';
 
 const BASE64_PATTERN =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -49,7 +55,10 @@ export function decodeAccountBatch(value: unknown, requested: number) {
   return accounts.map(account);
 }
 
-export function decodeProgramAccounts(value: unknown) {
+export function decodeProgramAccounts(
+  value: unknown,
+  program: Address = DEVNET_IDENTITY_REGISTRY.program,
+) {
   if (!Array.isArray(value)) return invalid();
   const rows: unknown[] = value;
   return rows.map((row) => {
@@ -63,7 +72,7 @@ export function decodeProgramAccounts(value: unknown) {
     )
       return invalid();
     const decoded = account(row.account);
-    if (!decoded || decoded.owner !== PROGRAMS.registry) return invalid();
+    if (!decoded || decoded.owner !== program) return invalid();
     return decoded;
   });
 }

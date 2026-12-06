@@ -5,6 +5,8 @@ import { LOCALHOST, PORTS } from '@gyblos/config/hosts';
 import { ROUTES } from '@gyblos/config/paths';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { solanaClusterLabel } from '../network-view';
+import { fundingAllowed } from '../wallet/model';
 import {
   DESKTOP_X402,
   effectiveX402Policy,
@@ -12,7 +14,7 @@ import {
   x402Amount,
   x402Asset,
   x402BudgetInput,
-  x402Explorer,
+  x402PolicyExplorer,
 } from '../x402-model';
 import { AutoSellerSettings } from './AutoSellerSettings';
 import { BudgetReview } from './BudgetReview';
@@ -24,6 +26,7 @@ import { Modal } from './Modal';
 import { Pagination } from './Pagination';
 import { Badge, Button } from './UI';
 import type { X402View } from './useX402';
+import { useDesktopWallet } from './WalletState';
 
 function useCopyPolicy(buyer: X402View, policyId?: string) {
   const [copyError, setCopyError] = useState('');
@@ -48,13 +51,17 @@ export function X402Payments({
   initialAmount?: string;
 }) {
   const { summary, policy } = buyer.state;
+  const wallet = useDesktopWallet();
   const activePolicy = effectiveX402Policy(summary, policy);
+  const shownPolicy = activePolicy ?? policy;
   const { copyError, copy } = useCopyPolicy(buyer, activePolicy?.policyId);
   return (
     <section className="ui-form" aria-label="x402 chat budget">
       <div className="ui-toolbar">
         <h2>Chat budget · x402</h2>
-        <Badge>Solana devnet</Badge>
+        {shownPolicy && (
+          <Badge>{solanaClusterLabel(shownPolicy.network)}</Badge>
+        )}
       </div>
       {!!policy?.autoRoutes?.length && (
         <AutoSellerSettings
@@ -69,13 +76,15 @@ export function X402Payments({
           <p>
             {activePolicy.model} · {x402Asset(activePolicy)}
           </p>
-          <CopyField
-            id="x402-payer"
-            actionLabel="Copy paying wallet address"
-            label="Paying wallet"
-            value={activePolicy.payer}
-            onCopy={() => copy(X402_ACTION.COPY_PAYER)}
-          />
+          {fundingAllowed(wallet, activePolicy.payer) && (
+            <CopyField
+              id="x402-payer"
+              actionLabel="Copy paying wallet address"
+              label="Paying wallet"
+              value={activePolicy.payer}
+              onCopy={() => copy(X402_ACTION.COPY_PAYER)}
+            />
+          )}
           <CopyField
             id="x402-mint"
             actionLabel="Copy token mint"
@@ -347,7 +356,7 @@ export function X402History({ buyer }: { buyer: X402View }) {
             <DataCell label="Payment ID">
               {record.transaction ? (
                 <a
-                  href={x402Explorer(record.transaction)}
+                  href={x402PolicyExplorer(record.transaction, record.policy)}
                   onClick={(event) => {
                     event.preventDefault();
                     void buyer.run({

@@ -7,10 +7,15 @@ it sends a prompt or a payment, so a listing or a seller's own claim never
 creates trust. The discovery index also checks the binding before it registers a
 seller.
 
-`packages/identity` (`@gyblos/identity`) is the adapter. It runs on devnet only
-and is built on `@solana/kit`, without Anchor or an indexer. The registry
-program, collection and genesis it trusts are pinned in `@gyblos/config`
-(`packages/config/src/identity.ts`).
+`packages/identity` (`@gyblos/identity`) is the adapter. It is built on
+`@solana/kit`, without Anchor or an indexer. Reads, registration and submission
+take an `IdentityRegistry` (`@gyblos/identity/registry`), and the low-level
+builders and PDA helpers take its program: the network, genesis, program, root
+and registry config and collection it trusts, pinned per network in
+`@gyblos/config` (`packages/config/src/identity.ts`, composed in
+`@gyblos/config/chain`). Without one it uses the devnet registry, which is what
+the discovery index and buyers use today. The seller passes the registry of its
+configured network.
 
 Identity establishes a binding between an owner and a NodeId. It does not
 establish model quality, capacity, reputation, payment authority or the
@@ -68,8 +73,9 @@ prompts and error codes are in
 
 What happens on chain:
 
-- The owner wallet funds the registration with devnet SOL. The command simulates
-  the transaction, shows the estimated cost and asks for `yes` before it signs.
+- The owner wallet funds the registration with SOL of the configured network
+  (devnet or mainnet; about 0.01 SOL on either). The command simulates the
+  transaction, shows the estimated cost and asks for `yes` before it signs.
   Nothing is signed or sent on any other answer.
 - One transaction creates the registry asset and writes an owner-signed
   `gyblos.nodeId` metadata entry. The entry carries the node key's signature
@@ -77,15 +83,16 @@ What happens on chain:
   registration time in milliseconds.
 - The asset key and the signed attempt are stored in
   `<home>/seller/registration-8004-v1.json` under a private lock
-  (`@gyblos/node/seller-registration`). Running the command again checks that
-  attempt first. It resends the same signed bytes when the outcome is unknown,
-  and builds a new attempt with the same asset, after fresh consent, only when
-  the old one has expired and the asset is absent.
+  (`@gyblos/node/seller-registration`), which accepts only the 8004 registry of
+  a configured network. Running the command again checks that attempt first. It
+  resends the same signed bytes when the outcome is unknown, and builds a new
+  attempt with the same asset, after fresh consent, only when the old one has
+  expired and the asset is absent.
 
-> **Warning:** Registration spends the owner's devnet SOL and can't be undone;
-> most of the cost is rent. Keep the registration file while an attempt is
-> unresolved: deleting it can lead to a second, separately paid asset. To stop
-> without spending, answer anything other than `yes`.
+> **Warning:** Registration spends the owner's SOL and can't be undone; most of
+> the cost is rent. Keep the registration file while an attempt is unresolved:
+> deleting it can lead to a second, separately paid asset. To stop without
+> spending, answer anything other than `yes`.
 
 ## Require identity as a buyer
 
@@ -126,8 +133,9 @@ owner and NodeId pairs in `sellers` are trusted as written.
 transactions, loads no signer, touches no local files and uses no discovery
 index. The caller supplies the RPC client.
 
-- **Pinned profile.** The reader refuses a wrong genesis before any account
-  scan. It never switches to mainnet or another deployment address.
+- **Pinned profile.** The reader refuses a genesis other than its registry's
+  before any account scan, and reads only that registry's program and
+  collection; the caller picks the registry, never the RPC.
 - **Finalized reads.** Account reads use finalized commitment. One lookup has an
   absolute deadline, 5 seconds by default and configurable from 1 ms to 30 s.
   Cancellation reaches the RPC, and a late result never becomes a success.

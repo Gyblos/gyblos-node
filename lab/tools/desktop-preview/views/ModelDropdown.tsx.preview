@@ -168,7 +168,6 @@ export function ModelDropdown({
   label,
   showBrowse = true,
   networkOnly = false,
-  contextLabel,
   refreshFunding,
 }: {
   model: ModelOption;
@@ -179,7 +178,6 @@ export function ModelDropdown({
   label?: string;
   showBrowse?: boolean;
   networkOnly?: boolean;
-  contextLabel?: string;
   refreshFunding?(): void;
 }) {
   const network =
@@ -188,7 +186,7 @@ export function ModelDropdown({
   const [active, setActive] = useState<string | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
   const balance = usePreviewBalance();
-  const broke = balance === 0 && !contextLabel;
+  const broke = balance === 0;
   // Without funds and with the account-wide free fallback off, paid-only models cannot be chosen.
   const fallback = usePreviewSetting('freeFallback');
   const needsFunds = (list: readonly ModelOption[]) => broke && !fallback && !list.some((item) => item.free);
@@ -328,9 +326,7 @@ export function ModelDropdown({
         <>
           <ModelImage artwork={model.image} name={model.name} />
           {model.name}
-          {contextLabel ? (
-            <Badge>Local</Badge>
-          ) : network && !listed ? null : auto ? (
+          {network && !listed ? null : auto ? (
             <Badge>Auto</Badge>
           ) : chosenTag.has(model.name) ? (
             <Badge>{chosenTag.get(model.name)}</Badge>
@@ -374,7 +370,7 @@ export function ModelDropdown({
                 const first = list[0];
                 if (!first) return null;
                 const selected = name === model.name || list.some((item) => item.id === model.id);
-                const several = list.length > 1 && !contextLabel;
+                const several = list.length > 1;
                 const locked = needsFunds(list) && !selected;
                 return (
                   <MenuItem
@@ -389,8 +385,7 @@ export function ModelDropdown({
                     disabled={locked}
                     title={locked ? PREVIEW_COPY.needsFunds : undefined}
                     label={name}
-                    detail={contextLabel}
-                    badge={contextLabel ? undefined : <ModelMenuBadges offers={list} countLabel={sellerCount(list)} locked={locked} />}
+                    badge={<ModelMenuBadges offers={list} countLabel={sellerCount(list)} locked={locked} />}
                     leading={<ModelImage artwork={first.image} name={name} />}
                     trailing={
                       <span className="preview-menu-trail">
@@ -419,9 +414,9 @@ export function ModelDropdown({
                 No models found
               </p>
             )}
-            {(showBrowse || (networkOnly && !contextLabel)) && (
+            {(showBrowse || networkOnly) && (
               <div className="preview-menu-actions">
-                {networkOnly && !contextLabel && (
+                {networkOnly && (
                   <MenuItem
                     footer
                     label="Add funds"

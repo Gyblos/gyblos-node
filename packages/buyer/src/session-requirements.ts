@@ -1,10 +1,16 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
-import { DEVNET, INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
+import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
+import { chainForMint } from '@gyblos/config/chain';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import {
+  buyerSessionChain,
+  buyerSessionPoolChain,
+} from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
@@ -49,7 +55,10 @@ export function checkPaidSellerRequest(
     request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);
-  if (request.network !== DEVNET || request.asset !== role.mint)
+  if (
+    request.network !== chainForMint(role.mint).caip2 ||
+    request.asset !== role.mint
+  )
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
@@ -100,11 +109,26 @@ export interface BuyerStartupOptions {
     totalDepositAtomic: string,
   ) => Promise<BatchBuyerPool>;
   batch?: (role: RoleConfig) => Promise<BuyerSessionBackend>;
+  payer?: BuyerPayer;
   bind?: typeof bindEndpoint;
   port?: number;
   onSellerFailure?: SellerFailureReporter;
+  pinnedNodeId?: string;
+  automaticChannels?: boolean;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
+}
+
+export function sessionChains(options: BuyerStartupOptions) {
+  return {
+    batch:
+      options.batch ??
+      ((role: RoleConfig) => buyerSessionChain(role, options.payer)),
+    pool:
+      options.pool ??
+      ((role: RoleConfig, totalDepositAtomic: string) =>
+        buyerSessionPoolChain(role, totalDepositAtomic, options.payer)),
+  };
 }
 
 function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
@@ -166,11 +190,13 @@ export function createSessionPreflight(
   load: ReturnType<typeof sessionMeter>,
   policy: BuyerSessionPolicy,
   peer: () => string,
+  payer?: BuyerPayer,
 ) {
   const check = async (
     quote: SignedOfferV2,
     input: Parameters<typeof recountSessionInput>[1],
   ) => {
+    await payer?.();
     // Only a recounted quote needs the pinned tokenizer; a declared one is bounded by bytes.
     const meter =
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED

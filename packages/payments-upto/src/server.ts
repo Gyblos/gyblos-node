@@ -20,10 +20,7 @@ import {
 
 import { DESCRIPTION_FIELDS, PAYMENT_PHASES } from './constants';
 import { paymentFailure } from './errors';
-import {
-  assertMainnetPilotDeposit,
-  assertPaymentNetworkEnabled,
-} from './mainnet';
+import { assertMainnetPilotDeposit } from './mainnet';
 import {
   uptoSellerTerms,
   uptoTermsFor,
@@ -63,7 +60,6 @@ export function createUptoPaymentServer(
   const settings = { ...options.settings };
   const { seller } = options;
   const now = options.now ?? Date.now;
-  assertPaymentNetworkEnabled(description.network);
   // Fails at construction on a malformed description rather than on the first request.
   uptoSellerTerms(description, settings);
   return {

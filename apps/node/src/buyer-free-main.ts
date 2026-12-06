@@ -1,4 +1,6 @@
 // Owns the free buyer process lifetime. Importing this entry creates no endpoint, timer or files.
+import { parseArgs } from 'node:util';
+
 import {
   FREE_BUYER_CODES,
   FREE_BUYER_STARTUP,
@@ -48,13 +50,15 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'node.key is missing, unreadable or does not match role.json',
   [FREE_BUYER_STARTUP.PORT_IN_USE]: `port ${PORTS.buyerProxy} is in use; stop the process using it first`,
   [FREE_BUYER_STARTUP.PAID_NETWORK]:
-    'paid mode is devnet only: role.json rpcUrl must serve devnet, and request.network and asset must match the role',
+    'request.network and asset must match the network of the role mint (mainnet for mainnet USDC, devnet otherwise), and role.json rpcUrl must serve that network',
   [FREE_BUYER_STARTUP.PAID_MODEL]:
     'a Qwen3 model is bought recounted with its pinned tokenizer, never on declared usage; other models are bought only on declared usage',
   [FREE_BUYER_STARTUP.PAID_MODELS]:
     'this explicit paid entry serves only request.selection; remove models or use the automatic buyer',
   [FREE_BUYER_STARTUP.PAID_KEY]:
     'the buyer wallet key is missing, unreadable or does not match role.json',
+  [FREE_BUYER_STARTUP.SELLER_UNKNOWN]:
+    'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
     'the public tokenizer is missing or altered; run `gyblos buyer setup`',
   [FREE_BUYER_STARTUP.JOURNAL]:
@@ -111,11 +115,39 @@ type BuyerStarter = (options: {
   onSellerFailure: (failure: SellerFailure) => void;
 }) => Promise<{ close(): Promise<void> }>;
 
-export async function main(start: BuyerStarter = startFreeBuyer) {
+function parseFreeArgs(argv: readonly string[] | undefined) {
+  try {
+    return parseArgs({
+      args: [...(argv ?? [])],
+      options: {
+        seller: { type: 'string' },
+        'no-auto-channel': { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    console.error(
+      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel]\n',
+    );
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
+export async function main(
+  start: BuyerStarter = startFreeBuyer,
+  argv?: readonly string[],
+) {
+  const parsed = parseFreeArgs(argv);
+  if (!parsed) return;
   let host: Awaited<ReturnType<BuyerStarter>>;
   try {
     host = await start({
       onSellerFailure: (failure) => console.error(sellerFailureLine(failure)),
+      ...(parsed.values.seller !== undefined
+        ? { pinnedNodeId: parsed.values.seller }
+        : {}),
+      ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
     });
   } catch (error) {
     console.error(startupMessage(error));

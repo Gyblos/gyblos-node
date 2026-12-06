@@ -15,7 +15,6 @@ import {
   usdcApiKeyBadge,
 } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -28,6 +27,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { desktopAgentFixture } from './support/desktop-agent';
+import { devnetClient } from './support/desktop-network';
 import { chunk, frame, policy } from './support/desktop-stream';
 
 void test('free seller selection does not tell a free-only buyer to add funds', () => {
@@ -135,7 +135,7 @@ void test('HTTP and streaming failures reach the desktop as static guidance with
       read: async () => undefined,
       write: async () => {},
     });
-    const client = new X402Client(budget, async (_url, options) => {
+    const client = devnetClient(budget, async (_url, options) => {
       if (options?.method !== 'POST') return Response.json(policy);
       posts++;
       const error = {
@@ -245,7 +245,7 @@ for (const [code, neverSent, reason] of [
       write: async () => {},
     });
     let posts = 0;
-    const client = new X402Client(budget, async (_url, options) => {
+    const client = devnetClient(budget, async (_url, options) => {
       if (options?.method !== 'POST') return Response.json(paid);
       posts++;
       return Response.json(

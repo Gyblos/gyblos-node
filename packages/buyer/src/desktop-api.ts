@@ -16,6 +16,8 @@ import {
   type InspectBuyerChannel,
 } from './channel-eligibility-http';
 import { CHAT_ROUTES } from './constants';
+import { hasEmptyBody, matchesPolicy } from './policy-request';
+import { cancelQueuedRequest, type QueuedChats } from './queued-cancellation';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export interface BuyerDesktopOptions {
@@ -125,6 +127,7 @@ function metadataRequest(
       .writeHead(HTTP_STATUS.ok, {
         'content-type': 'application/json',
         'cache-control': 'no-store',
+        [BUYER_API.CANCEL_QUEUED_HEADER]: BUYER_API.CANCEL_QUEUED_PATH,
         ...(reconcilePool && {
           [BUYER_API.RECONCILE_POOL_HEADER]: BUYER_API.RECONCILE_POOL_PATH,
         }),
@@ -144,7 +147,7 @@ function metadataRequest(
     (path === BUYER_API.CHANNEL_CHAT_PATH ||
       path === BUYER_API.CHAT_PATH ||
       request.headers['if-match'] !== undefined) &&
-    (!policy || request.headers['if-match'] !== '"' + policy.policyId + '"')
+    (!policy || !matchesPolicy(request, policy))
   ) {
     response
       .writeHead(BUYER_API.POLICY_CHANGED_STATUS, {
@@ -182,16 +185,12 @@ async function prepareRequest(
     response.writeHead(HTTP_STATUS.forbidden).end();
     return;
   }
-  if (
-    request.method !== 'POST' ||
-    request.headers['transfer-encoding'] !== undefined ||
-    Number(request.headers['content-length'] ?? 0) !== 0
-  ) {
+  if (request.method !== 'POST' || !hasEmptyBody(request)) {
     response.shouldKeepAlive = false;
     response.writeHead(HTTP_STATUS.badRequest).end();
     return;
   }
-  if (request.headers['if-match'] !== '"' + policy.policyId + '"') {
+  if (!matchesPolicy(request, policy)) {
     response.writeHead(BUYER_API.POLICY_CHANGED_STATUS).end();
     return;
   }
@@ -215,12 +214,24 @@ export function createDesktopApi(
     'preparePaidChat' | 'reconcilePool' | 'inspectChannel'
   > = {},
 ) {
+  const pending: QueuedChats = new Map();
   return {
+    pending,
     async handled(
       request: IncomingMessage,
       response: ServerResponse,
       owner: boolean,
     ) {
+      if (
+        cancelQueuedRequest(
+          request,
+          response,
+          authenticated && owner,
+          policy,
+          pending,
+        )
+      )
+        return true;
       if (request.url === BUYER_API.CHANNEL_ELIGIBILITY_PATH) {
         await inspectChannelRequest(
           request,

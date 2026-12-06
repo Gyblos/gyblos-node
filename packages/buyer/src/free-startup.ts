@@ -10,7 +10,6 @@ import type {
   ConfirmKeyCharge,
 } from '@gyblos/node/buyer-api-keys';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import { loadRole, nodeSecret, type RoleConfig } from '@gyblos/node/roles';
@@ -24,7 +23,7 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { ownedChat } from './chat-owned';
+import { ownedChat, type OwnedChat } from './chat-owned';
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_STARTUP,
@@ -41,6 +40,12 @@ import {
   BuyerSelectionError,
   loadBuyerSelectionConfig,
 } from './selection-config';
+import {
+  mergeSelectionOverrides,
+  selectionStateReason,
+  unknownPinnedSeller,
+  type SelectionOverrides,
+} from './selection-overrides';
 import { prepareConfiguredBuyerSelection } from './selection-runtime';
 import type { SellerFailureReporter } from './seller-failures';
 import { withBuyerDiagnostics } from './startup-diagnostics';
@@ -71,7 +76,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   requestMs?: number;
   classify?: ChatErrorClassifier;
-  chat(url: string): ReturnType<typeof ownedChat> & { automatic?: boolean };
+  chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
   close(): Promise<void>;
   inspect?(
@@ -116,28 +121,16 @@ async function selectionConfig() {
     return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
   }
 }
-function stateReason(error: unknown): FreeBuyerStartupReason {
-  const code = (error as { code?: string }).code;
-  if (code === BUYER_SELECTION_CODES.DISCOVERY_STATE)
-    return FREE_BUYER_STARTUP.DISCOVERY_STATE;
-  if (
-    code === BUYER_SELECTION_CODES.IDENTITY ||
-    code === BUYER_SELECTION_CODES.IDENTITY_STATE ||
-    code === NODE_ERROR_CODES.IDENTITY_STATE_UNAVAILABLE
-  )
-    return FREE_BUYER_STARTUP.IDENTITY_STATE;
-  // The config was already accepted, so a remaining INVALID comes from selection-stats.json.
-  if (code === BUYER_SELECTION_CODES.INVALID)
-    return FREE_BUYER_STARTUP.STATS_INVALID;
-  return FREE_BUYER_STARTUP.UNKNOWN;
-}
-export async function buyerSelection() {
+export async function buyerSelection(overrides?: SelectionOverrides) {
   const config =
     (await selectionConfig()) ?? refuse(FREE_BUYER_STARTUP.SELECTION_MISSING);
+  const merged = mergeSelectionOverrides(config, overrides);
+  if (unknownPinnedSeller(merged, overrides))
+    return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
   try {
-    return await prepareConfiguredBuyerSelection(process.env, config);
+    return await prepareConfiguredBuyerSelection(process.env, merged);
   } catch (error) {
-    return refuse(stateReason(error));
+    return refuse(selectionStateReason(error));
   }
 }
 function freeChat(
@@ -293,8 +286,8 @@ function checkFreeRequest(
     refuse(FREE_BUYER_STARTUP.REASONING);
 }
 // Buyer-only events (unserved demand, refusals, failures, experienced latency) feed the uploader.
-function buyerTelemetry(enabled: boolean, sink?: TelemetrySink) {
-  const observations = uploadObservationBuffer(process.env);
+function buyerTelemetry(enabled: boolean, caip2: string, sink?: TelemetrySink) {
+  const observations = uploadObservationBuffer(process.env, caip2);
   const telemetry = createLocalTelemetry({
     enabled,
     environment: process.env,
@@ -302,7 +295,7 @@ function buyerTelemetry(enabled: boolean, sink?: TelemetrySink) {
     sink,
     observers: observations ? [observations.sink] : [],
   });
-  return { telemetry, observations };
+  return { telemetry, uploads: { caip2, observations } };
 }
 
 async function startOwnedFreeBuyer(
@@ -312,14 +305,14 @@ async function startOwnedFreeBuyer(
     telemetry?: TelemetrySink;
     onSellerFailure?: SellerFailureReporter;
     execution?: BuyerExecutionFactory;
-  } = {},
+  } & SelectionOverrides = {},
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
   const role = await buyerRole();
   if (role.role !== P2P_ROLES.BUYER)
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
-  const prepared = await buyerSelection();
+  const prepared = await buyerSelection(options);
   const { request } = prepared.config;
   checkFreeRequest(request);
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
@@ -332,8 +325,9 @@ async function startOwnedFreeBuyer(
       externalAddress: process.env.GYBLOS_IROH_EXTERNAL_ADDR || undefined,
     },
   );
-  const { telemetry, observations } = buyerTelemetry(
+  const { telemetry, uploads } = buyerTelemetry(
     telemetryEnabled,
+    request.network,
     options.telemetry,
   );
   let receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined;
@@ -341,7 +335,7 @@ async function startOwnedFreeBuyer(
   try {
     if (endpoint.id().toString() !== role.nodeId)
       refuse(FREE_BUYER_STARTUP.NODE_KEY);
-    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, observations);
+    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, uploads);
     const dependencies = freeBuyerDependencies(prepared, {
       receipts,
       telemetry: telemetry.sink,

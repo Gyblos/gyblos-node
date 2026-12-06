@@ -50,7 +50,10 @@ level = "warn"
 Diagnostics are on by default at level `warn`. Levels, in order, are `debug`,
 `info`, `warn` and `error`; `debug` adds metadata only, never content. There is
 no environment override. The seller uses the same validated `[diagnostics]`
-settings for its local payment-channel records.
+settings for its local payment-channel records. The desktop main process reads
+them from `<userData>/config.toml`, and its withdraw utility from the selected
+network's buyer home (`<userData>/mainnet/config.toml` on mainnet); an
+unreadable file falls back to the defaults and never stops a withdraw.
 [configuration.md](configuration.md) has the key reference.
 
 `packages/config/src/home.ts` owns the paths:
@@ -77,6 +80,42 @@ settings for its local payment-channel records.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
+  `catalog`: a channel catalog that still refuses after journal-hint
+  reconciliation records one `error` — the typed session code when the failure
+  carries one, otherwise `BATCH_POOL_CATALOG_REFUSED` — only while a recovered
+  or named channel result still reaches the caller; when no hint produced one,
+  the refusal itself propagates. Channel identifiers and error text are never
+  kept.
+- **Buyer paid withdrawal.** Component `buyer-withdraw`, operation `withdraw`: a
+  `pnpm buyer:withdraw:paid` run records each channel row that carries a failure
+  code and the run's own thrown failure. The phase names the boundary that
+  refused: `setup` (role, lock and network checks), `pool` (local journal
+  accounting), `opening` (original-opening verification), `observation`
+  (finalized chain evidence) or `withdrawal` (signing and sending). Codes come
+  only from the session and node catalogs; unknown failures record
+  `BUYER_WITHDRAW_FAILED`. Channel-level refusals (`PAYMENT_SESSION_INVALID`,
+  `_BINDING`, `_BUSY`, `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`.
+  The printed per-channel JSON reports the same boundary in `failurePhase`; the
+  record itself holds no channel, wallet or endpoint values. The desktop app's
+  single-channel withdraw writes the same records from its utility process.
+- **Desktop recovery and network switch.** The desktop main process records into
+  `<userData>/buyer/diagnostics` on both networks. The buyer utility that runs a
+  withdraw step records its `buyer-withdraw` failures in the selected network's
+  buyer home: `<userData>/mainnet/buyer/diagnostics` on mainnet and
+  `<userData>/buyer/diagnostics` on devnet. Component `desktop-recovery`,
+  operation `withdraw`: phase `step` records a busy buyer (`RECOVERY_BUSY`), an
+  unavailable paying key (`RECOVERY_PAYER_MISSING`), a failed or timed-out
+  utility (`RECOVERY_STEP_FAILED`), a missing or unreadable result
+  (`RECOVERY_NO_RESULT`, `RECOVERY_STEP_UNREADABLE`), a refused or failed
+  withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
+  withdraw state (`RECOVERY_STATE_FAILED`); phase `list` records unreadable
+  withdraw state (`RECOVERY_STATE_FAILED`), and phases `list`, `start` and
+  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`,
+  operation `switch`, records `NETWORK_SAVE_FAILED` (phase `save`) and
+  `NETWORK_OPEN_FAILED` (phase `open`). Records hold no channel, wallet, path or
+  error message, and a diagnostics failure never changes the withdraw or the
+  switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
@@ -89,6 +128,12 @@ settings for its local payment-channel records.
     simulation failure for this attempt);
   - otherwise the typed session, payment or channel code;
   - otherwise `SELLER_CHANNEL_FAILED`.
+
+  A failed cleanup adds a second `error` record to the same operation, with the
+  same correlation ID, while the first record keeps the primary failure:
+  `SELLER_OPENING_RELEASE_FAILED` when a failed opening could not release its
+  channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
+  release its unbilled request (the buyer releases its side when it reconciles).
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never

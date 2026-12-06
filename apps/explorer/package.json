@@ -28,7 +28,9 @@
     "./model-catalog": "./lib/model-catalog.ts",
     "./network-status": "./lib/network-status.ts",
     "./model-page": "./lib/model-page.ts",
+    "./network": "./lib/network.ts",
     "./network-history": "./lib/network-history.ts",
+    "./network-switch": "./lib/network-switch.ts",
     "./offer-price-history": "./lib/offer-price-history.ts",
     "./offer-price-points": "./lib/offer-price-points.ts",
     "./offers": "./lib/offers.ts",
@@ -36,6 +38,7 @@
     "./period-bars": "./lib/period-bars.ts",
     "./paging": "./lib/paging.ts",
     "./range": "./lib/range.ts",
+    "./scheduled": "./scheduled.ts",
     "./seller-identity": "./lib/seller-identity.ts",
     "./seller-page": "./lib/seller-page.ts",
     "./seller-profile": "./lib/seller-profile.ts",
@@ -43,7 +46,8 @@
     "./sellers-online": "./lib/sellers-online.ts",
     "./stats-window": "./lib/stats-window.ts",
     "./time-zone": "./lib/time-zone.ts",
-    "./usage": "./lib/usage.ts"
+    "./usage": "./lib/usage.ts",
+    "./validate": "./lib/validate.ts"
   },
   "scripts": {
     "dev": "node scripts/build-registry.ts && next dev --port 4190",

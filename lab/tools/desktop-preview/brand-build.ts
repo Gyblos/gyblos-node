@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import type { InlineConfig, Plugin } from 'vite';
 
-import { transformCodeSamples } from './brand-code';
 import { replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
+import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
@@ -28,7 +28,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'SpendingHistory',
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
-    'ActivitySessionDetails',
     'ModelDropdown',
     'Settings',
     'SystemStatus',
@@ -38,25 +37,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
         new URL(`./views/${component}.tsx.preview`, import.meta.url),
         'utf8',
       );
-  }
-  if (target === `${base}/src/ui/PaypalSessionPanel.tsx`) {
-    return (
-      "import { usageChange } from '../../../../lab/tools/desktop-preview/usage';\ndeclare global { interface Window { previewPaypalBaseline: ReturnType<typeof paypalPaymentSummary> } }\n" +
-      replaceEach(source, [
-        [
-          'icon={Gauge}',
-          'icon={Gauge} change={usageChange(summary.limitCents, window.previewPaypalBaseline.limitCents)} comparison="Since the preview opened"',
-        ],
-        [
-          'icon={Receipt}',
-          'icon={Receipt} comparison="Since the preview opened" change={summary.capturedCents !== null ? usageChange(summary.capturedCents, window.previewPaypalBaseline.capturedCents) : usageChange(summary.usedCents, window.previewPaypalBaseline.usedCents)}',
-        ],
-        [
-          'icon={Wallet}',
-          'icon={Wallet} change={usageChange(summary.remainingCents, window.previewPaypalBaseline.remainingCents)} comparison="Since the preview opened"',
-        ],
-      ])
-    );
   }
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');
@@ -71,11 +51,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   }
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {
-    const routed = source.replace(
-      /<Payments\s+key=\{view\}[\s\S]*?x402=\{x402\}\s+session=\{paypal\}/,
-      "<Payments key={view} chat={chatController} initialTab={view === UI_VIEW.ACTIVITY ? 'activity' : undefined} selectedSession={activitySession} x402={x402} session={paypal}",
-    );
-    const footer = routed.replace(
+    const footer = source.replace(
       /<footer className="preview-status-bar"[\s\S]*?<\/footer>/,
       '<PreviewStatusBar version={manifest.version} status={<SystemStatus state={network.state} onRetry={network.retry} onPayments={() => navigate(UI_VIEW.PAYMENTS)} />} />',
     );
@@ -117,7 +93,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
             new URL('./views/NetworkSwitch.tsx.preview', import.meta.url),
             'utf8',
           ),
-        '<PaymentNetworkLabel />',
+        '<PaymentNetworkLabel notify={props.notify} />',
         '<PreviewNetwork />',
       ),
       layout.TITLEBAR_REWRITES,
@@ -125,18 +101,34 @@ export function transformBrand(source: string, id: string, desktop: string) {
   if (target === `${base}/src/x402-model.ts`)
     return replaceEach(source, [
       ["'USDC · devnet'", "'USDC'"],
-      ['Only Solana devnet is supported', 'Unsupported payment network'],
+      ["'USDC · mainnet'", "'USDC'"],
       [
-        'Connect a buyer with a devnet USDC channel configured in Payments.',
-        'Connect a buyer with a testnet USDC channel configured in Usage & payments.',
+        'Only Solana devnet and mainnet USDC are supported',
+        'Unsupported payment network',
+      ],
+      [
+        'Connect a buyer with a USDC payment channel configured in Payments.',
+        'Connect a buyer with a USDC payment channel configured in Usage & payments.',
       ],
       [
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  );",
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  ).replace(/0+$/, '').replace(/\\.$/, '');",
       ],
     ]);
-  const codeSample = transformCodeSamples(source, target, base);
-  if (codeSample !== undefined) return codeSample;
+  if (target === `${base}/src/ui/DesktopNetworkState.tsx`)
+    return replaceOnce(
+      source,
+      'void store.load();',
+      `void store.load();\n    const reload = () => void store.load();\n    window.addEventListener('${PREVIEW_NETWORK_EVENT}', reload);\n    return () => window.removeEventListener('${PREVIEW_NETWORK_EVENT}', reload);`,
+    );
+  if (target === `${base}/src/network-view.ts`)
+    return replaceOnce(source, "'Free · Gyblos network'", "''");
+  if (target === `${base}/src/ui/SellerRecovery.tsx`)
+    return replaceOnce(
+      source,
+      'useState<string | null>(null)',
+      `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
+    );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
     return source.replaceAll(
       'Could not open the devnet faucet.',
@@ -148,11 +140,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
         /\{active && usingX402 && x402 && [\s\S]*?<ComposerFunding[\s\S]*?\/>(?:\s*\))?\}/,
         '',
       ),
-      [
-        ["'x402 · devnet'", "'x402'"],
-        ["'Free · Gyblos network'", "''"],
-        ...funds.CHAT_FUNDS_REWRITES,
-      ],
+      funds.CHAT_FUNDS_REWRITES,
     );
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {

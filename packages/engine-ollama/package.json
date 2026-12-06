@@ -6,11 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",
-    "./agent": "./src/agent.ts",
     "./constants": "./src/constants.ts",
     "./engine": "./src/engine.ts",
     "./model": "./src/model.ts",
-    "./tool-template": "./src/tool-template.ts"
+    "./tool-template": "./src/tool-template.ts",
+    "./stream-counter": "./src/stream-counter.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

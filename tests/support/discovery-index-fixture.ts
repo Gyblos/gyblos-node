@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import test from 'node:test';
 
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   createDiscoveryIndex,
   type DiscoveryIndexOptions,
@@ -104,6 +105,9 @@ function signWith(
 interface CatalogOptions {
   models?: string[];
   issuedAt?: number;
+  network?: string;
+  asset?: string;
+  assets?: string[];
 }
 
 // One synthetic node key; records are signed over the protocol's v2 signing bytes.
@@ -126,19 +130,27 @@ export function indexNode() {
     signer: async (bytes: Uint8Array) => sign(null, bytes, keys.privateKey),
     catalog(
       sequence: number,
-      { models = [MODEL], issuedAt = T0 }: CatalogOptions = {},
+      {
+        models = [MODEL],
+        issuedAt = T0,
+        network = SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
+        asset = '11111111111111111111111111111111',
+        assets,
+      }: CatalogOptions = {},
     ) {
+      if (assets && assets.length !== models.length)
+        assert.fail('assets must match models');
       const record: PublicCatalogV2 = {
         ...header(sequence, issuedAt, 600_000),
         kind: PUBLIC_RECORD_KINDS.CATALOG,
-        models: models.map((modelId) => ({
+        models: models.map((modelId, index) => ({
           modelId,
           variant: null,
           quantization: 'Q4_K_M',
           contextTokens: 2048,
           pricing: {
-            network: 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
-            asset: '11111111111111111111111111111111',
+            network,
+            asset: assets?.[index] ?? asset,
             unit: V2_PRICING.unit,
             inputAtomicPerMtok: '0',
             outputAtomicPerMtok: '2',

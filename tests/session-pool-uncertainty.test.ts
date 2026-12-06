@@ -18,8 +18,8 @@ void test('failed delivery in A retains the global commitment and blocks B and f
     await buyer.close();
     await fixture.close();
   });
-  fixture.offers[0]!.generate(async () => {
-    throw new Error('Synthetic engine unavailable');
+  t.mock.method(fixture.a.seller(), 'accept', async () => {
+    throw new Error('Synthetic lost approval');
   });
   await assert.rejects(
     buyer.execute(

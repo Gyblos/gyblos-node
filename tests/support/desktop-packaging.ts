@@ -39,16 +39,37 @@ export async function syntheticDesktopPackaging(root: string) {
   ])
     await writeFile(join(root, 'dist', name), 'module.exports = {};');
   const fake = join(root, 'packager.mjs');
+  const packagerLoaded = join(root, 'packager-loaded');
+  const signingLog = join(root, 'signing.log');
   await writeFile(
     fake,
-    `import {cp,mkdir,rm} from 'node:fs/promises';
+    `import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
     import {join} from 'node:path';
+    await writeFile(${JSON.stringify(packagerLoaded)},'');
     export async function packager(options) {
       const out=join(options.out,options.name+'-'+options.platform+'-'+options.arch);
       await rm(out,{recursive:true,force:true});
       await mkdir(join(out,'resources'),{recursive:true});
       await cp(options.dir,join(out,'resources/app'),{recursive:true});
+      await writeFile(join(out,options.executableName+'.exe'),'synthetic-executable');
       return [out];
+    }`,
+  );
+  const osxSign = join(root, 'osx-sign.mjs');
+  await writeFile(
+    osxSign,
+    `import {appendFile} from 'node:fs/promises';
+    export async function sign(options) {
+      const record={...options,optionsForFile:options.optionsForFile('synthetic')};
+      await appendFile(${JSON.stringify(signingLog)},'sign '+JSON.stringify(record)+'\\n');
+    }`,
+  );
+  const notarize = join(root, 'notarize.mjs');
+  await writeFile(
+    notarize,
+    `import {appendFile} from 'node:fs/promises';
+    export async function notarize(options) {
+      await appendFile(${JSON.stringify(signingLog)},'notarize '+JSON.stringify(options)+'\\n');
     }`,
   );
   const hook = join(root, 'hooks.mjs');
@@ -58,6 +79,8 @@ export async function syntheticDesktopPackaging(root: string) {
     import {pathToFileURL} from 'node:url';
     const files=${JSON.stringify({
       '@electron/packager': fake,
+      '@electron/osx-sign': osxSign,
+      '@electron/notarize': notarize,
       '@number0/iroh': join(sdk, 'index.cjs'),
       '@number0/iroh-win32-x64-msvc/package.json': join(
         binding,
@@ -69,37 +92,48 @@ export async function syntheticDesktopPackaging(root: string) {
       return next(name,context);
     }});`,
   );
-  const entry = new URL(
-    '../../apps/desktop/scripts/package.ts',
-    import.meta.url,
-  );
+  const script = async (
+    name: string,
+    args: string[],
+    env: Record<string, string>,
+    target = 'win32-x64',
+  ) => {
+    await run(
+      process.execPath,
+      [
+        '--import',
+        import.meta.resolve('tsx'),
+        '--import',
+        hook,
+        new URL(`../../apps/desktop/scripts/${name}.ts`, import.meta.url)
+          .pathname,
+        '--target',
+        target,
+        ...args,
+      ],
+      {
+        cwd: root,
+        timeout: 30_000,
+        env: {
+          PATH: process.env.PATH,
+          HOME: root,
+          TMPDIR: root,
+          GYBLOS_HOME: join(root, 'home'),
+          ...env,
+        },
+      },
+    );
+  };
   return {
     renderer,
     archive: join(root, 'dist/release/gyblos-desktop-0.1.0-win32-x64.zip'),
-    async build() {
-      await run(
-        process.execPath,
-        [
-          '--import',
-          import.meta.resolve('tsx'),
-          '--import',
-          hook,
-          entry.pathname,
-          '--target',
-          'win32-x64',
-        ],
-        {
-          cwd: root,
-          timeout: 30_000,
-          env: {
-            PATH: process.env.PATH,
-            HOME: root,
-            TMPDIR: root,
-            GYBLOS_HOME: join(root, 'home'),
-          },
-        },
-      );
-    },
+    packagerLoaded,
+    signingLog,
+    build: (env: Record<string, string> = {}) => script('package', [], env),
+    sign: (env: Record<string, string>) => script('sign', [], env),
+    signMac: (env: Record<string, string>) =>
+      script('sign', [], env, 'darwin-arm64'),
+    archiveOnly: () => script('package', ['--archive-only'], {}),
   };
 }
 

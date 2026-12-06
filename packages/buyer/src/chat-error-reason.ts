@@ -1,0 +1,108 @@
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+
+import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
+import type { ChatErrorCode } from './free-sse';
+
+const reasons: Partial<Record<ChatErrorCode, string>> = {
+  [SELLER_SELECTION_CODES.INVALID]: 'The seller selection input was invalid.',
+  [SELLER_SELECTION_CODES.NO_CANDIDATES]:
+    'No seller is available for this model right now.',
+  [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET]:
+    'No seller fits the configured price limits.',
+  [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED]:
+    'No seller serves this model at the configured reasoning level.',
+  [SELLER_SELECTION_CODES.PINNED_REJECTED]:
+    'The pinned seller cannot serve this request.',
+  [SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN]:
+    'The pinned seller is cooling down.',
+  [FREE_BUYER_CODES.INVALID]: 'The request was invalid.',
+  [FREE_BUYER_CODES.CANCELLED]: 'The request was cancelled before it was sent.',
+  [FREE_BUYER_CODES.UNAVAILABLE]:
+    'No seller offer is available for this model.',
+  [FREE_BUYER_CODES.CONFIG]:
+    'The buyer needs configuration before serving requests.',
+  [FREE_BUYER_CODES.BUSY]: 'The buyer is busy with another request.',
+  [FREE_BUYER_CODES.INTERNAL]: 'The buyer hit an internal error.',
+  [FREE_BUYER_CODES.TOO_LARGE]:
+    "The request or the answer exceeded this endpoint's size limit.",
+  [FREE_BUYER_CODES.TIMEOUT]: 'The request timed out.',
+  [FREE_BUYER_CODES.MODEL]: 'This endpoint does not serve the requested model.',
+  [FREE_EXECUTION_CODES.INVALID]: 'The execution request was invalid.',
+  [FREE_EXECUTION_CODES.VERSION]: 'The execution version is not supported.',
+  [FREE_EXECUTION_CODES.LIMIT]:
+    "The request or response exceeded the seller's limits.",
+  [FREE_EXECUTION_CODES.BINDING]:
+    'The execution binding did not match the request.',
+  [FREE_EXECUTION_CODES.SIGNATURE]: 'The execution signature was invalid.',
+  [FREE_EXECUTION_CODES.EXPIRED]: "The seller's quote expired before use.",
+  [FREE_EXECUTION_CODES.PEER]:
+    'The seller could not be reached at its verified identity or allowed route.',
+  [FREE_EXECUTION_CODES.REPLAY]: 'The execution proof was already used.',
+  [FREE_EXECUTION_CODES.NOT_FREE]:
+    'The seller no longer serves this model for free.',
+  [FREE_EXECUTION_CODES.DAILY_CAP]:
+    'The seller has reached its free allowance for today.',
+  [FREE_EXECUTION_CODES.BUYER_CAP]:
+    "This buyer has reached the seller's free allowance.",
+  [FREE_EXECUTION_CODES.UNSUPPORTED]:
+    'The seller does not support this execution.',
+  [FREE_EXECUTION_CODES.BUSY]: 'The seller is busy with other requests.',
+  [FREE_EXECUTION_CODES.ENGINE]: "The seller's engine is unavailable.",
+  [FREE_EXECUTION_CODES.TIMEOUT]: 'The seller did not finish in time.',
+  [FREE_EXECUTION_CODES.CANCELLED]: 'The answer was stopped before completion.',
+  [FREE_EXECUTION_CODES.INTERNAL]: 'The seller hit an internal error.',
+  [FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE]:
+    'The seller could not continue the answer.',
+  [PAID_EXECUTION_CODES.INVALID]: 'The execution request was invalid.',
+  [PAID_EXECUTION_CODES.VERSION]: 'The execution version is not supported.',
+  [PAID_EXECUTION_CODES.LIMIT]:
+    "The request or response exceeded the seller's limits.",
+  [PAID_EXECUTION_CODES.BINDING]:
+    'The execution binding did not match the request.',
+  [PAID_EXECUTION_CODES.SIGNATURE]: 'The execution signature was invalid.',
+  [PAID_EXECUTION_CODES.EXPIRED]: "The seller's quote expired before use.",
+  [PAID_EXECUTION_CODES.PEER]:
+    'The seller could not be reached at its verified identity or allowed route.',
+  [PAID_EXECUTION_CODES.REPLAY]: 'The execution proof was already used.',
+  [PAID_EXECUTION_CODES.NOT_PAID]: "The seller's quote is not a paid offer.",
+  [PAID_EXECUTION_CODES.UNSUPPORTED]:
+    'The seller does not support this execution.',
+  [PAID_EXECUTION_CODES.BUSY]: 'The seller is busy with other requests.',
+  [PAID_EXECUTION_CODES.ENGINE]: "The seller's engine is unavailable.",
+  [PAID_EXECUTION_CODES.TIMEOUT]: 'The request timed out.',
+  [PAID_EXECUTION_CODES.CANCELLED]: 'The answer was stopped before completion.',
+  [PAID_EXECUTION_CODES.INTERNAL]: 'The seller hit an internal error.',
+  [PAID_EXECUTION_CODES.SELLER_CANNOT_CONTINUE]:
+    'The seller could not continue the answer.',
+  [PAID_EXECUTION_CODES.PAYMENT_MISMATCH]:
+    'The seller reported that the payment did not match the quote.',
+  [PAID_EXECUTION_CODES.PAYMENT_REJECTED]:
+    'The seller reported that the payment was rejected.',
+  [PAID_EXECUTION_CODES.PAYMENT_UNAVAILABLE]:
+    'The seller reported that the payment was unavailable.',
+  [PAID_EXECUTION_CODES.BUDGET_EXHAUSTED]:
+    'The request exceeded the allowed budget.',
+  [PAID_BUYER_CODES.TOKENIZER]: "The buyer's tokenizer is unavailable.",
+  [PAID_BUYER_CODES.UNRESOLVED]: 'An earlier payment still needs recovery.',
+  [PAID_BUYER_CODES.UNAVAILABLE]:
+    'No paid seller offer is available for this model.',
+  [PAID_BUYER_CODES.UNSUPPORTED]:
+    'This buyer is not configured to pay sellers.',
+  [PAID_BUYER_CODES.BUSY]: 'Another paid request is still running.',
+  [PAID_BUYER_CODES.UNAUTHORIZED]:
+    'The request was not authorized for this endpoint.',
+  [PAID_BUYER_CODES.PAYER_LOCKED]: "The buyer's payer is locked.",
+  [PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE]:
+    'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
+  [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
+  [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
+  [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:
+    "The request waited too long in the buyer's queue.",
+};
+export const chatErrorReason = (code: ChatErrorCode): string | undefined =>
+  Object.hasOwn(reasons, code) ? reasons[code] : undefined;

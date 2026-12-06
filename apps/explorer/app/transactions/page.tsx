@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = pageMetadata(
   'Transactions',
   PAGES.transactions,
-  'Every Gyblos payment channel transaction on Solana devnet, newest first: deposits, settlements, payouts with their split, and refunds.',
+  'Every Gyblos payment channel transaction on the chosen Solana network, newest first: deposits, settlements, payouts with their split, and refunds.',
 );
 
 export default async function TransactionsPage({

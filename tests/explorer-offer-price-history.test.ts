@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
-import { DISCOVERY_URL } from '@gyblos/explorer/config';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { zoneFormat } from '@gyblos/explorer/format';
 import { getOfferPriceHistory } from '@gyblos/explorer/offer-price-history';
 import { offerPricePoints } from '@gyblos/explorer/offer-price-points';
@@ -78,9 +78,12 @@ void test('offer history clips explicit valid periods, keeps gaps and exact matc
       period,
     ],
   });
-  const result = await getOfferPriceHistory({ model, days: 7 });
+  const result = await getOfferPriceHistory(
+    { model, days: 7 },
+    NETWORKS.devnet,
+  );
   assert.deepEqual(requests, [
-    `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=7`,
+    `${NETWORKS.devnet.discoveryUrl}/offers/history?model=lab%2Fmodel&days=7`,
   ]);
   assert.deepEqual(
     [result.error, result.truncated, result.from, result.to],
@@ -121,9 +124,9 @@ void test('offer history ends now for every range and stops an open offer at the
       generatedAt: snapshot,
       periods: [full],
     });
-    const result = await getOfferPriceHistory({ model, days });
+    const result = await getOfferPriceHistory({ model, days }, NETWORKS.devnet);
     assert.deepEqual(requests, [
-      `${DISCOVERY_URL}/offers/history?model=lab%2Fmodel&days=${count}`,
+      `${NETWORKS.devnet.discoveryUrl}/offers/history?model=lab%2Fmodel&days=${count}`,
     ]);
     assert.deepEqual(
       [
@@ -148,10 +151,13 @@ void test('seller history requests the longest supported window once and stops a
       { ...period, startedAt: to - 100, expiresAt: to + 1000, endedAt: null },
     ],
   });
-  const result = await getOfferPriceHistory({ nodeId, days: 'all' });
+  const result = await getOfferPriceHistory(
+    { nodeId, days: 'all' },
+    NETWORKS.devnet,
+  );
   assert.equal(result.error, false);
   assert.deepEqual(requests, [
-    `${DISCOVERY_URL}/offers/history?node=${nodeId}&days=92`,
+    `${NETWORKS.devnet.discoveryUrl}/offers/history?node=${nodeId}&days=92`,
   ]);
   assert.equal(result.series[0]?.points[0]?.end, to);
 });
@@ -167,12 +173,16 @@ void test('retained seller catalog periods establish history even without suppor
       },
     ],
   });
-  const result = await getOfferPriceHistory({ nodeId, days: 7 });
+  const result = await getOfferPriceHistory(
+    { nodeId, days: 7 },
+    NETWORKS.devnet,
+  );
   assert.equal(result.hasPeriods, true);
   assert.deepEqual(result.series, []);
   source({ ...body, node: nodeId, periods: [] });
   assert.equal(
-    (await getOfferPriceHistory({ nodeId, days: 7 })).hasPeriods,
+    (await getOfferPriceHistory({ nodeId, days: 7 }, NETWORKS.devnet))
+      .hasPeriods,
     false,
   );
 });
@@ -196,13 +206,19 @@ void test('offer history rejects mismatched scope, malformed prices, oversized p
     },
   ]) {
     source(invalid);
-    const result = await getOfferPriceHistory({ model, days: 7 });
+    const result = await getOfferPriceHistory(
+      { model, days: 7 },
+      NETWORKS.devnet,
+    );
     assert.equal(result.error, true);
     assert.equal(result.hasPeriods, false);
     assert.deepEqual(result.series, []);
   }
   globalThis.fetch = () => Promise.resolve(new Response(null, { status: 503 }));
-  assert.equal((await getOfferPriceHistory({ model, days: 7 })).error, true);
+  assert.equal(
+    (await getOfferPriceHistory({ model, days: 7 }, NETWORKS.devnet)).error,
+    true,
+  );
 });
 
 void test('an offer period across a fall-back change reads forward with its offsets', () => {

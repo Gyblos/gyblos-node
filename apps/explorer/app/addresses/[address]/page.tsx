@@ -15,11 +15,16 @@ import {
 import { addressLookup } from '../../../lib/address-lookup';
 import { getTransactionTable } from '../../../lib/chain-txs';
 import { txRow } from '../../../lib/chain-txs-shape';
-import { addressHref, explorerAddressUrl } from '../../../lib/config';
+import {
+  addressHref,
+  explorerAddressUrl,
+  type ExplorerNetwork,
+} from '../../../lib/config';
 import { DISPLAY, PAGING } from '../../../lib/constants';
 import { getDiscovery } from '../../../lib/discovery-render';
 import { short, type ZoneFormat } from '../../../lib/format';
 import { readQuery, tablePager, type ExplorerQuery } from '../../../lib/paging';
+import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
 import { githubByNode, namesByNode } from '../../../lib/seller-identity';
 
@@ -72,6 +77,38 @@ function RecipientTable({
   );
 }
 
+function AddressHeading({
+  address,
+  page,
+  network,
+}: {
+  address: string;
+  page: { programId: string; treasury: string };
+  network: ExplorerNetwork;
+}) {
+  return (
+    <>
+      <SectionTitle
+        title={
+          address === page.programId
+            ? 'Payments program'
+            : address === page.treasury
+              ? 'Program treasury'
+              : 'Address'
+        }
+        meta={network.label}
+      />
+      <p className="font-mono break-all">{address}</p>
+      <a
+        href={explorerAddressUrl(address, network)}
+        className="mt-2 inline-block text-sm text-muted underline underline-offset-2"
+      >
+        View on Solana Explorer ↗
+      </a>
+    </>
+  );
+}
+
 export default async function AddressPage({
   params,
   searchParams,
@@ -82,9 +119,10 @@ export default async function AddressPage({
   const { address } = await params;
   if (!addressLookup(address)) notFound();
   const query = readQuery(await searchParams, addressHref(address));
+  const { network } = await requestNetwork();
   const [discovery, page, { format }] = await Promise.all([
     getDiscovery(),
-    getTransactionTable(query, address),
+    getTransactionTable(query, address, network),
     requestTimeZone(),
   ]);
   const sellers = pagedRows(
@@ -97,23 +135,7 @@ export default async function AddressPage({
   const accounts = githubByNode(discovery.network);
   return (
     <PageFrame title={`Gyblos address ${short(address)}`} crumb="Address">
-      <SectionTitle
-        title={
-          address === page.programId
-            ? 'Payments program'
-            : address === page.treasury
-              ? 'Program treasury'
-              : 'Address'
-        }
-        meta="Solana devnet"
-      />
-      <p className="font-mono break-all">{address}</p>
-      <a
-        href={explorerAddressUrl(address)}
-        className="mt-2 inline-block text-sm text-muted underline underline-offset-2"
-      >
-        View on Solana Explorer ↗
-      </a>
+      <AddressHeading address={address} page={page} network={network} />
       {sellers.total > 0 && (
         <>
           <SectionTitle id={PAGING.anchors.sellers} title="Listed sellers" />

@@ -12,12 +12,12 @@ solo escribe la configuración y nunca crea ni recupera llaves.
 
 Un vendedor tiene cuatro llaves privadas: una llave de red y tres pares de llaves de Solana.
 
-| Llave                 | Archivo            | Para qué sirve                                                                                  |
-| --------------------- | ------------------ | ----------------------------------------------------------------------------------------------- |
-| Llave del nodo        | `node.key`         | La identidad del vendedor en la red, su **NodeId** público. Los compradores se conectan a ella. |
-| Dueño (`owner`)       | `owner.json`       | Inscrita en el 8004 agent registry, paga el registro y **recibe tus USDC**.                     |
-| Autorizador           | `authorizer.json`  | Firma los permisos de pago del vendedor. No guarda fondos.                                      |
-| Pagador de comisiones | `facilitator.json` | Paga las comisiones y la renta de Solana de tus transacciones de pago. Guarda SOL de devnet.    |
+| Llave                 | Archivo            | Para qué sirve                                                                                            |
+| --------------------- | ------------------ | --------------------------------------------------------------------------------------------------------- |
+| Llave del nodo        | `node.key`         | La identidad del vendedor en la red, su **NodeId** público. Los compradores se conectan a ella.           |
+| Dueño (`owner`)       | `owner.json`       | Inscrita en el 8004 agent registry, paga el registro y **recibe tus USDC**.                               |
+| Autorizador           | `authorizer.json`  | Firma los permisos de pago del vendedor. No guarda fondos.                                                |
+| Pagador de comisiones | `facilitator.json` | Paga las comisiones y la renta de Solana de tus transacciones de pago. Guarda SOL en la red del vendedor. |
 
 `gyblos doctor` muestra el NodeId público y las direcciones del dueño y del pagador de comisiones (`fee payer`).
 Esos datos se pueden compartir. Los archivos son llaves privadas: nunca los compartas ni los subas.

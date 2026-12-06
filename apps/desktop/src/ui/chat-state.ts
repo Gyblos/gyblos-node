@@ -2,8 +2,12 @@
 // Never makes inference, tool, payment or persistence calls.
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 
-import { CHAT_FAILURE, type ChatFailureReason } from '../constants';
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
+import {
+  CHAT_FAILURE,
+  PAYMENT_METHOD,
+  type ChatFailureReason,
+  type PaymentMethod,
+} from '../constants';
 import type { ResponseMetrics } from '../response-metrics';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
@@ -38,7 +42,7 @@ export type ChatMessage = {
   reasoning?: ReasoningLevel;
   metrics?: ResponseMetrics;
 };
-export type PaypalChatRun = {
+export type PaymentChatRun = {
   id: string;
   prompt: string;
   draftRevision: number;
@@ -62,7 +66,7 @@ export type ChatSession = {
   blocked: DemoAuthorizationStatus | null;
   messages: ChatMessage[];
   run: ChatRun | null;
-  paypalRun: PaypalChatRun | null;
+  paymentRun: PaymentChatRun | null;
 };
 export type ChatSnapshot = { sessions: ChatSession[]; activeId: string };
 export function createSession(id: string): ChatSession {
@@ -75,7 +79,7 @@ export function createSession(id: string): ChatSession {
     blocked: null,
     messages: [],
     run: null,
-    paypalRun: null,
+    paymentRun: null,
   };
 }
 export function sampleReply(prompt: string, tools: readonly ToolId[]) {
@@ -94,11 +98,10 @@ export function startRun(
   sentAt: number | null = null,
   reasoning?: ReasoningLevel,
 ): ChatSession {
-  if (session.run || session.paypalRun || !prompt.trim()) return session;
+  if (session.run || session.paymentRun || !prompt.trim()) return session;
   const text = prompt.trim();
   const choice = chatReasoningChoice(
     model,
-    PAYMENT_METHOD.USDC,
     reasoning ? { modelId: model.id, level: reasoning } : null,
   );
   const settings = choice ? { reasoning: choice.value } : {};
@@ -200,6 +203,17 @@ export function toggleToolSelection(
     : [...enabled, id];
 }
 
+export function restoredPaidDraft(session: ChatSession) {
+  const run = session.paymentRun;
+  return run && session.draftRevision === run.draftRevision
+    ? run.prompt
+    : session.draft;
+}
+
+export function endActivity({ activity }: ChatMessage, now: () => number) {
+  return activity ? { activity: { ...activity, ended: now() } } : {};
+}
+
 export function failPaidRun(
   session: ChatSession,
   id: string,
@@ -207,13 +221,27 @@ export function failPaidRun(
   failureReason: ChatFailureReason | undefined,
   now: () => number,
 ): ChatSession {
+  if (session.paymentRun?.id !== id) {
+    if (failureReason !== CHAT_FAILURE.NOT_SENT) return session;
+    const stopped = session.messages.find(
+      (message) =>
+        message.id === id + '-assistant' &&
+        message.paymentMethod === PAYMENT_METHOD.USDC &&
+        message.state === MESSAGE_STATE.STOPPED &&
+        !message.text,
+    );
+    if (!stopped) return session;
+    return {
+      ...session,
+      messages: session.messages.map((message) =>
+        message === stopped ? { ...message, failureReason } : message,
+      ),
+    };
+  }
   return {
     ...session,
-    draft:
-      session.draftRevision === session.paypalRun?.draftRevision
-        ? session.paypalRun.prompt
-        : session.draft,
-    paypalRun: null,
+    draft: restoredPaidDraft(session),
+    paymentRun: null,
     notice,
     noticeIsTurnFailure: true,
     messages: session.messages.map((message) =>
@@ -222,9 +250,7 @@ export function failPaidRun(
             ...message,
             state: MESSAGE_STATE.FAILED,
             failureReason: failureReason ?? CHAT_FAILURE.INTERRUPTED,
-            ...(message.activity && {
-              activity: { ...message.activity, ended: now() },
-            }),
+            ...endActivity(message, now),
           }
         : message,
     ),

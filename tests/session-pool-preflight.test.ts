@@ -6,6 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
@@ -65,6 +66,20 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   fixture.offers[0]!.generate(async () => {
     aStarted.resolve();
     await failA.promise;
+    return {
+      text: 'ok!',
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: 3,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  t.mock.method(fixture.a.seller(), 'accept', async () => {
     throw new Error('Synthetic A failure');
   });
   const aDone = assert.rejects(

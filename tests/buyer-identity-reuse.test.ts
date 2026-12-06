@@ -1,9 +1,17 @@
 // Exercises public identity reuse with deterministic clocks, synthetic signed accounts and loopback RPC.
 // No real chain, funded keys, discovery trust or operator data is used.
 import assert from 'node:assert/strict';
-import { readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { getAddressEncoder } from '@solana/kit';
 
@@ -223,6 +231,150 @@ void test('a cache check that cannot read the history falls back to the registry
     await rm(file);
     await writeFile(file, saved, { mode: 0o600 });
   } finally {
+    await f.close();
+  }
+});
+
+void test('repeated verification of an unchanged binding does not rewrite the identity state file', async () => {
+  const f = await fixture();
+  try {
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const path = join(
+      homeLayout(f.environment).roles.buyer,
+      ROLE_FILES.identityState,
+    );
+    const before = await stat(path);
+    assert.equal((await verifier.verify(f.subject)).ok, true);
+    const after = await stat(path);
+    assert.equal(after.ino, before.ino);
+  } finally {
+    await f.close();
+  }
+});
+
+void test('batch verification reads registries concurrently and commits durable rows in input order', async () => {
+  const f = await fixture();
+  try {
+    const extra = {
+      node: await fixedSigner(54),
+      owner: (await fixedSigner(55)).address,
+      asset: (await fixedSigner(56)).address,
+    };
+    const nodeId2 = Buffer.from(
+      getAddressEncoder().encode(extra.node.address),
+    ).toString('hex');
+    await addClaimant(f.chain, {
+      node: extra.node,
+      owner: extra.owner,
+      asset: extra.asset,
+      sequence: 1n,
+    });
+    let fast = 0;
+    f.rpc.state.delayForCall = (method, wire) => {
+      if (method === 'getGenesisHash') return 30;
+      if (!wire.includes(extra.asset)) return 60;
+      fast += 1;
+      return 5;
+    };
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const subjects = [f.subject, { nodeId: nodeId2, owner: extra.owner }];
+    const decisions = await verifier.verifyBatch?.(subjects);
+    assert.ok(decisions);
+    assert.deepEqual(
+      decisions.map((decision) => decision.ok),
+      [true, true],
+    );
+    assert.ok(fast > 0, 'the fast seller was never delayed');
+    const peak = f.rpc.state.peakInflight.get('getMultipleAccounts') ?? 0;
+    assert.ok(peak >= 2, `expected concurrent registry reads, peak ${peak}`);
+    const bytes = await readFile(
+      join(homeLayout(f.environment).roles.buyer, ROLE_FILES.identityState),
+      'utf8',
+    );
+    const rows = (
+      JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+    ).rows;
+    assert.deepEqual(
+      rows.map((row) => row.binding.nodeId),
+      [f.subject.nodeId, nodeId2],
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+void test('batch verification commits an early seller whose read completed before a later sibling abort', async () => {
+  const f = await fixture();
+  let releaseSiblingRead = () => {};
+  try {
+    const extra = {
+      node: await fixedSigner(54),
+      owner: (await fixedSigner(55)).address,
+      asset: (await fixedSigner(56)).address,
+    };
+    const nodeId2 = Buffer.from(
+      getAddressEncoder().encode(extra.node.address),
+    ).toString('hex');
+    await addClaimant(f.chain, {
+      node: extra.node,
+      owner: extra.owner,
+      asset: extra.asset,
+      sequence: 1n,
+    });
+    const siblingRead = new Promise<void>((resolve) => {
+      releaseSiblingRead = resolve;
+    });
+    let heldSiblingReads = 0;
+    f.rpc.state.holdForCall = (method, wire) => {
+      if (method !== 'getMultipleAccounts' || !wire.includes(extra.asset))
+        return undefined;
+      heldSiblingReads += 1;
+      return siblingRead;
+    };
+    const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc);
+    const statePath = join(
+      homeLayout(f.environment).roles.buyer,
+      ROLE_FILES.identityState,
+    );
+    const committedNodeIds = async () => {
+      const bytes = await readFile(statePath, 'utf8').catch(() => undefined);
+      if (bytes === undefined) return [];
+      return (
+        JSON.parse(bytes) as { rows: { binding: { nodeId: string } }[] }
+      ).rows.map((row) => row.binding.nodeId);
+    };
+    const controller = new AbortController();
+    const pending = verifier.verifyBatch?.(
+      [f.subject, { nodeId: nodeId2, owner: extra.owner }],
+      controller.signal,
+    );
+    assert.ok(pending);
+    void pending.catch(() => {});
+    const commitDeadline = performance.now() + 5000;
+    while (
+      (heldSiblingReads === 0 ||
+        !(await committedNodeIds()).includes(f.subject.nodeId)) &&
+      performance.now() < commitDeadline
+    )
+      await delay(10);
+    const committedBeforeAbort = await committedNodeIds();
+    assert.equal(
+      heldSiblingReads,
+      1,
+      'the sibling registry read was never held',
+    );
+    controller.abort();
+    releaseSiblingRead();
+    await assert.rejects(pending);
+    assert.deepEqual(
+      committedBeforeAbort,
+      [f.subject.nodeId],
+      'the early seller alone must be committed when the sibling read aborts',
+    );
+    assert.deepEqual(await committedNodeIds(), committedBeforeAbort);
+  } finally {
+    releaseSiblingRead();
     await f.close();
   }
 });

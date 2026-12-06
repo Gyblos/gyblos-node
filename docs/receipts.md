@@ -18,10 +18,17 @@ owned by the [protocol specification](../packages/protocol/SPEC.md).
 2. **Exchange.** The buyer fetches the seller's receipt over the receipt channel
    (`gyblos/receipt/1`, methods `receipt.get` and `receipt.confirm`). It checks
    the receipt against its own view of the execution, signs its observation and
-   sends the pair back. Both roles store the countersigned pair.
+   sends the pair back. Both roles store the countersigned pair. The seller
+   stores its receipt in the background after the answer; a lookup that arrives
+   while that store is still running is answered when it finishes, within the
+   seller's 500 ms budget, instead of with `RECEIPT_NOT_FOUND`.
 3. **Upload.** In release builds, each role's uploader sends its pending
-   receipts in signed batches to the metrics collector at
-   `https://collector.gyblos.com/v1`.
+   receipts in signed batches to its Solana network's metrics collector
+   (`COLLECTOR_URLS` in `@gyblos/config/collector`):
+   `https://collector.gyblos.com/v1` on devnet and
+   `https://collector-mainnet.gyblos.com/v1` on mainnet. A role whose network is
+   not a known Solana network uploads nothing, unless `GYBLOS_COLLECTOR_URL` is
+   set.
 4. **Classify.** The metrics collector verifies both signatures and counts each
    receipt as bilateral, disputed or seller-only, and free or paid. It never
    publishes individual receipts.

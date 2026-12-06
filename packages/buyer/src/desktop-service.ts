@@ -13,11 +13,21 @@ interface Host {
   pauseWhenIdle?(): boolean;
   close(): Promise<void>;
 }
+function payerKey(data: unknown) {
+  return data &&
+    typeof data === 'object' &&
+    'kind' in data &&
+    data.kind === BUYER_SIDECAR.PAYER &&
+    'key' in data
+    ? { key: data.key }
+    : null;
+}
 export async function runBuyerSidecar(
   port: ParentPort,
   start: () => Promise<Host>,
   token: () => Promise<string>,
   exit: (code: number) => void,
+  payer?: (key: unknown) => Promise<void>,
 ) {
   let stopping = false;
   let stop = () => {};
@@ -26,6 +36,11 @@ export async function runBuyerSidecar(
   });
   let host: Host | undefined;
   port.on('message', (event) => {
+    const delivered = payerKey(event.data);
+    if (delivered) {
+      if (payer) void payer(delivered.key);
+      return;
+    }
     if (event.data === BUYER_SIDECAR.STOP_IF_IDLE) {
       const idle = host?.pauseWhenIdle?.();
       port.postMessage({
@@ -67,6 +82,30 @@ export async function runBuyerSidecar(
     } catch {
       code = 1;
     }
+    exit(code);
+  }
+}
+export async function runBuyerRecovery(
+  port: ParentPort,
+  recover: (key: unknown) => Promise<unknown>,
+  exit: (code: number) => void,
+) {
+  let code = 1;
+  try {
+    const key = await new Promise<unknown>((resolve) => {
+      port.on('message', (event) => {
+        const delivered = payerKey(event.data);
+        if (delivered) resolve(delivered.key);
+      });
+    });
+    port.postMessage({
+      kind: BUYER_SIDECAR.RECOVERED,
+      result: await recover(key),
+    });
+    code = 0;
+  } catch {
+    port.postMessage({ kind: BUYER_SIDECAR.ERROR });
+  } finally {
     exit(code);
   }
 }

@@ -1,9 +1,9 @@
 # Architecture
 
-Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps and a
-lab. This page explains how they fit together: which package owns what, the
-dependency rule, how a request flows between a buyer and a seller, and where
-local data lives.
+Gyblos Node is a pnpm workspace of small TypeScript packages, nine apps, a
+BoardUI design-review workspace and a lab. This page explains how they fit
+together: which package owns what, the dependency rule, how a request flows
+between a buyer and a seller, and where local data lives.
 
 - The wire format is specified in
   [packages/protocol/SPEC.md](../packages/protocol/SPEC.md).
@@ -17,65 +17,73 @@ local data lives.
 
 ## Packages
 
-`pnpm-workspace.yaml` registers `packages/*`, `apps/*` and `lab/harness`. The
-layer of each package comes from `tooling/boundaries/config.ts`.
+`pnpm-workspace.yaml` registers `packages/*`, `apps/*`, `lab/harness` and
+`design/boardui`. The layer of each `packages/*` package comes from
+`tooling/boundaries/config.ts`.
 
-| Package                      | Layer      | Responsibility                                                                                                                                                                                                 |
-| ---------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/protocol`          | protocol   | Wire contracts: canonical JSON, signing domains, Iroh ALPNs, error codes, the model catalog, golden vectors. Ports: `Engine`, `PaymentClient`, `PaymentServer`, `ExecutionPolicy`, telemetry. No SDKs.         |
-| `packages/core`              | core       | Pure policy: pricing and metering, offer trust (`offers`), free admission, control admission and quotes, seller selection (`seller-selection*`), public receipt policy, shared engine HTTP helpers. No SDKs.   |
-| `packages/config`            | config     | Operator values: devnet addresses, ports, limits, relay, discovery index and collector URLs, `GYBLOS_*` variable names, and the local home layout (`home*.ts`).                                                |
-| `packages/runtime`           | runtime    | Platform helpers: atomic JSON writes, private rotating logs, processes, memory probes, the loopback `Host` guard, rate-limit IP keys (`ip-key`), the diagnostic envelope.                                      |
-| `packages/inference`         | inference  | The SDK-free execution lifecycle and conversation pipeline over protocol ports. Node supplies engines, economic policy and observation.                                                                        |
-| `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                   |
-| `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                        |
-| `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                  |
-| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).  |
-| `packages/payments-paypal`   | adapter    | Direct-merchant PayPal Sandbox authorization and capture for a local prototype. No live PayPal ([paypal-sandbox.md](paypal-sandbox.md)).                                                                       |
-| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                              |
-| `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                |
-| `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                          |
-| `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                     |
-| `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                             |
-| `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                           |
-| `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                     |
-| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing. |
-| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                         |
+| Package                      | Layer      | Responsibility                                                                                                                                                                                                      |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/protocol`          | protocol   | Wire contracts: canonical JSON, signing domains, Iroh ALPNs, error codes, the model catalog, golden vectors. Ports: `Engine`, `PaymentClient`, `PaymentServer`, `ExecutionPolicy`, telemetry. No SDKs.              |
+| `packages/core`              | core       | Pure policy: pricing and metering, offer trust (`offers`), free admission, control admission and quotes, seller selection (`seller-selection*`), public receipt policy, shared engine HTTP helpers. No SDKs.        |
+| `packages/config`            | config     | Operator values: chain facts per network (`chain.ts`, the only file that uses `@x402/svm`), devnet addresses, ports, limits, relay, discovery index and collector URLs, `GYBLOS_*` names, home layout (`home*.ts`). |
+| `packages/runtime`           | runtime    | Platform helpers: atomic JSON writes, private rotating logs, processes, memory probes, the loopback `Host` guard, rate-limit IP keys (`ip-key`), the diagnostic envelope.                                           |
+| `packages/inference`         | inference  | The SDK-free execution lifecycle and conversation pipeline over protocol ports. Node supplies engines, economic policy and observation.                                                                             |
+| `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                        |
+| `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                             |
+| `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                       |
+| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).       |
+| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                   |
+| `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                     |
+| `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                               |
+| `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                          |
+| `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                                  |
+| `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                                |
+| `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                          |
+| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.      |
+| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                              |
 
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
 to its entry in `pnpm-workspace.yaml`.
 
 ## Apps
 
-Apps are independent executables. They never import each other.
+Apps are independent executables. They never import each other. One deliberate
+build-time composition exception is part of the desktop build:
+`apps/desktop/scripts/build.ts` stages exactly
+`apps/buyer/src/desktop-worker.ts` as the buyer-owned utility executable. The
+boundary checker permits only that cross-app source/target pair as a build
+entrypoint; the exception is not an import license.
 
-| App                      | Run with                                                 | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/node`              | `pnpm gyblos <command>`, `pnpm node:start`, `pnpm buyer` | The seller daemon and the `gyblos` CLI (`seller start`, `doctor`, `logs`, `config validate`, `seller init/status/register/service`). Installs a systemd, launchd or Windows service. Its `buyer-*.ts` modules are the buyer command line over `packages/buyer`, which owns the buyer endpoint ([buyer-init.md](buyer-init.md)).                                                                                                                 |
-| `apps/buyer`             | `pnpm desktop:build`                                     | The desktop app's buyer utility process over `packages/buyer` ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                       |
-| `apps/desktop`           | `pnpm desktop:start`, `pnpm desktop:package`             | The desktop app (Electron): Chat, wallet, buyer API keys, activity and payments over a separately bundled local buyer ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                               |
-| `apps/discovery-index`   | Cloudflare Worker                                        | The discovery index at `discovery.gyblos.com` (Hono, D1). Verifies records only through protocol ([discovery-index.md](discovery-index.md)).                                                                                                                                                                                                                                                                                                    |
-| `apps/metrics-collector` | Cloudflare Worker                                        | The metrics collector at `collector.gyblos.com` (Hono, D1): receives signed receipts and observations, builds aggregates and serves public stats ([metrics-collector.md](metrics-collector.md)).                                                                                                                                                                                                                                                |
-| `apps/receipt-collector` | `pnpm --filter @gyblos/receipt-collector start`          | The local receipt receiver: a private loopback receiver for testing, with bounded retention ([receipts.md](receipts.md)).                                                                                                                                                                                                                                                                                                                       |
-| `apps/model-verifier`    | `pnpm model-verifier verify`                             | Checks that a seller's free offer serves the model it declares, as an external buyer, and signs a `pass`, `fail` or `inconclusive` result ([model-verifier.md](model-verifier.md)).                                                                                                                                                                                                                                                             |
-| `apps/docs`              | `pnpm docs:dev`, `pnpm docs:build`                       | The public docs site at `docs.gyblos.com`: a Fumadocs static export in English and Spanish ([README](../apps/docs/README.md)).                                                                                                                                                                                                                                                                                                                  |
-| `apps/explorer`          | `pnpm explorer:dev`                                      | The public metrics explorer at explorer.gyblos.com: a server-rendered Next.js app on Cloudflare Workers that reads the metrics collector's stats API (on-chain settlements included) and the discovery index through a scheduled run every 2 minutes into a KV snapshot. Pages: `/` (Network), `/sellers`, `/models`, `/transactions`, `/stats`, `/sellers/<NodeId>` and `/models/<slug>`; old `/` links to a moved table redirect to its page. |
+| App                      | Run with                                                 | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/node`              | `pnpm gyblos <command>`, `pnpm node:start`, `pnpm buyer` | The seller daemon and the `gyblos` CLI (`seller start`, `doctor`, `logs`, `config validate`, `seller init/status/register/service`). Installs a systemd, launchd or Windows service. Its `buyer-*.ts` modules are the buyer command line over `packages/buyer`, which owns the buyer endpoint ([buyer-init.md](buyer-init.md)).                                                                                                                                                                                                                                                                |
+| `apps/buyer`             | `pnpm desktop:build`                                     | The desktop app's buyer utility process over `packages/buyer` ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `apps/desktop`           | `pnpm desktop:start`, `pnpm desktop:package`             | The desktop app (Electron): Chat, wallet, buyer API keys, activity and payments over a separately bundled local buyer ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `apps/discovery-index`   | Cloudflare Worker                                        | The discovery index, one per network: `discovery.gyblos.com` (devnet) and `discovery-mainnet.gyblos.com` (mainnet) (Hono, D1). Verifies records only through protocol ([discovery-index.md](discovery-index.md)).                                                                                                                                                                                                                                                                                                                                                                              |
+| `apps/metrics-collector` | Cloudflare Worker                                        | The metrics collector at `collector.gyblos.com` (Hono, D1): receives signed receipts and observations, builds aggregates and serves public stats ([metrics-collector.md](metrics-collector.md)).                                                                                                                                                                                                                                                                                                                                                                                               |
+| `apps/receipt-collector` | `pnpm --filter @gyblos/receipt-collector start`          | The local receipt receiver: a private loopback receiver for testing, with bounded retention ([receipts.md](receipts.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `apps/model-verifier`    | `pnpm model-verifier verify`                             | Checks that a seller's free offer serves the model it declares, as an external buyer, and signs a `pass`, `fail` or `inconclusive` result ([model-verifier.md](model-verifier.md)).                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `apps/docs`              | `pnpm docs:dev`, `pnpm docs:build`                       | The public docs site at `docs.gyblos.com`: a Fumadocs static export in English and Spanish ([README](../apps/docs/README.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `apps/explorer`          | `pnpm explorer:dev`                                      | The public metrics explorer at explorer.gyblos.com: a server-rendered Next.js app on Cloudflare Workers that reads, for the Solana network chosen in its header (devnet, and mainnet once the Worker var `EXPLORER_MAINNET` is `on`), that network's metrics collector stats API (on-chain settlements included) and discovery index, the index through a scheduled run every 2 minutes into a KV snapshot per network. Pages: `/` (Network), `/sellers`, `/models`, `/transactions`, `/stats`, `/sellers/<NodeId>` and `/models/<slug>`; old `/` links to a moved table redirect to its page. |
 
 The Explorer’s model and seller detail pages also read advertised price history
 directly from the discovery index through `GET /v1/offers/history`, and its
-Network page reads the daily sellers online through `GET /v1/network/history`.
-The scheduled discovery read uses `GET /v1/models/catalog`, so every model shows
-the catalog's lab and family logo and, once Gyblos classifies it, its
-categories; search matches a model id, lab, family name or category. These live
-reads are separate from the scheduled discovery snapshot.
+Network page reads the sellers online per day in the chosen zone through a
+`GET /v1/network/history` window cut at midnight in that zone. The scheduled
+discovery read uses `GET /v1/models/catalog`, so every model shows the catalog's
+lab and family logo and, once Gyblos classifies it, its categories; search
+matches a model id, lab, family name or category, and
+`/models?category=<category>` filters the Models table by one category. These
+live reads are separate from the scheduled discovery snapshot.
 
 The Explorer shows times in the visitor's time zone or in UTC. A Local/UTC
 switch in the header stores the choice in the `gyblos_tz` cookie: the browser's
 IANA zone name with the mode, or only the mode in UTC mode, kept for one year.
 Server components read the cookie once per request and format every time in that
 zone, falling back to UTC when the cookie is missing, blocked or names an
-unknown zone; chart and table days stay UTC days. The cookie carries no
-identifier and is not stored by the server; the public privacy page lists it.
+unknown zone; chart and table days start at midnight in that zone, except the
+figures published only per complete UTC day. The cookie carries no identifier
+and is not stored by the server; the public privacy page lists it.
 
 Deploying a Worker or publishing a site is a maintainer action; see
 [public-decisions.md](public-decisions.md).
@@ -93,6 +101,17 @@ Deploying a Worker or publishing a site is a maintainer action; see
 | `scripts/`                              | Release and installer publishing scripts, run by maintainers.                                                                                                                                  |
 | `patches/`                              | Dependency patches, each justified in `pnpm-workspace.yaml`.                                                                                                                                   |
 
+### `design/boardui`
+
+`design/boardui` (`@gyblos/boardui-catalog`) is Explorer design-review tooling
+outside the product runtime. It owns the catalog `sync`, `typecheck` and
+`preview` commands used to review upstream BoardUI sources before Explorer
+adoption; the exact `boardui` CLI version and the workspace lockfile keep that
+review tooling reproducible. The detailed procedure stays in
+[design/boardui/README.md](../design/boardui/README.md); shipped Explorer
+component and shadcn-registry ownership stays in
+[apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
+
 `tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
 `tests/` or `tooling/`. "Gate" is a lab word only.
 
@@ -104,8 +123,26 @@ protocol ◀── core ◀── inference / adapters ◀── node ◀── 
 ```
 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).
-`pnpm boundaries` (part of `pnpm lint`) enforces it statically with
-dependency-cruiser: it parses source without running it, skips private and
+`pnpm boundaries` (part of `pnpm lint`) enforces it statically without running
+source: dependency-cruiser checks imports, and the checker statically enumerates
+executable JavaScript and TypeScript app build entrypoints for cross-app
+composition. Build composition is analyzed for the documented pnpm package
+scripts, where esbuild's working directory is the app package root; direct
+invocation outside that contract is not a supported build path. esbuild
+composition may use only direct named root imports of `build`, `buildSync` or
+`context`; namespace, default, deep-path, re-exported or runtime-loaded
+references fail closed, including dynamic import, CommonJS loading,
+`createRequire`, loader-hook registration, builtin-module factory access and
+directly referenced dynamic code execution (`eval`, `Function` or `node:vm`).
+Entrypoint options must be direct literals on the call, with literal
+in-repository executable input files. Input- or resolution-altering options
+(`stdin`, `inject`, `alias`, `loader`, plugins, TypeScript path remapping and
+working-directory configuration or mutation) and unknown options fail closed, as
+do indirect, dynamic, computed, absolute or platform-specific forms. This is a
+source-governance check, not a runtime sandbox: it does not prove behavior under
+deliberate runtime metaprogramming (for example prototype or reflected
+global-capability access), dynamically constructed code, child processes or
+workers, and non-code asset dependency graphs. The checker skips private and
 generated paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 
@@ -127,8 +164,8 @@ packages/buyer (endpoint, loopback)   ── Iroh ──▶ apps/node → packag
                                          or relay   ├─ paid execution via payment sessions (whole response or blocks)
                                                     └─ the seller's own engine (from config.toml)
 
-                both sides ──HTTPS──▶ discovery.gyblos.com (signed public records)
-                both sides ──HTTPS──▶ collector.gyblos.com (signed receipts and observations, release builds)
+                both sides ──HTTPS──▶ discovery.gyblos.com or discovery-mainnet.gyblos.com (signed public records)
+                both sides ──HTTPS──▶ collector.gyblos.com or collector-mainnet.gyblos.com (signed receipts and observations, release builds)
 ```
 
 Everything except the Iroh endpoint listens on loopback only. The seller runs
@@ -261,10 +298,12 @@ file names and the lab home; the other files hold one area each:
   The seller's durable upto payment ledger and the buyer's journal of the
   channels it authorized stay in the private per-role payments directory. Each
   role has one bounded reusable channel journal with no prompts, answers or
-  signing keys. The buyer keeps a buyer-wide budget catalog with a deterministic
-  private slot per seller, and its legacy root files stay in place. The seller
-  keeps a bounded financial directory, and its legacy journals remain at their
-  original private path.
+  signing keys. A bounded scan cursor beside that journal holds only finalized
+  channel-history checkpoints whose deltas were fully evaluated; it is auxiliary
+  evidence, not a financial journal. The buyer keeps a buyer-wide budget catalog
+  with a deterministic private slot per seller, and its legacy root files stay
+  in place. The seller keeps a bounded financial directory, and its legacy
+  journals remain at their original private path.
 - `home-desktop.ts`: the wallet library is isolated from the node role homes and
   names identities by public base58 address. Desktop activity is private,
   descriptive history, separate from payment journals. Conversations live in the
@@ -272,8 +311,6 @@ file names and the lab home; the other files hold one area each:
   payment permission file holds confirmed payment references, never wallet keys.
   The desktop and its managed buyer arbitrate one outstanding chat under a
   private process lock in the buyer's payments directory.
-- `home-paypal.ts`: the PayPal sandbox uses an explicit, isolated directory and
-  never shares a journal with the chain payment adapter.
 - `home-model-verifier.ts`: the model verifier's key and results, under
   `model-verifier/` in the product home.
 

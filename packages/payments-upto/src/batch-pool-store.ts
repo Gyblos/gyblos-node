@@ -33,9 +33,19 @@ import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { readBatchRecord } from './batch-session-state';
+import {
+  priorBatchSpent,
+  readBatchRecord,
+  watermarkBatchSpent,
+} from './batch-session-state';
+import type { BatchRecord } from './batch-session-types';
 import { BATCH_POOL_VERSION } from './constants';
 
+function presentKeys(value: unknown, name: string) {
+  return value && typeof value === 'object' && Object.hasOwn(value, name)
+    ? [name]
+    : [];
+}
 function parse(value: unknown): PoolRecord {
   const row = controlObject(value, ['version', 'entries']);
   if (row.version !== BATCH_POOL_VERSION) return sessionFail();
@@ -48,14 +58,11 @@ function parse(value: unknown): PoolRecord {
       'terms',
       'legacy',
       'ready',
-      ...(value &&
-      typeof value === 'object' &&
-      Object.hasOwn(value, 'replacing')
-        ? ['replacing']
-        : []),
+      ...presentKeys(value, 'replacing'),
       'requestId',
       'uncertain',
       'refundedAtomic',
+      ...presentKeys(value, 'priorSpentAtomic'),
     ]);
     const terms = termsFor(entry.terms);
     if (
@@ -92,6 +99,9 @@ function parse(value: unknown): PoolRecord {
           ? null
           : controlHex(entry.requestId, PAYMENT_SESSION.requestIdBytes),
       refundedAtomic,
+      ...(entry.priorSpentAtomic === undefined
+        ? {}
+        : { priorSpentAtomic: controlAtomic(entry.priorSpentAtomic) }),
     };
   });
   const first = entries[0]?.terms;
@@ -113,46 +123,59 @@ export const poolPaths = (paths: BatchPoolPaths, row: PoolRow) =>
   row.legacy
     ? paths.legacy
     : batchPoolChannelPaths(paths, row.terms.sellerNodeId);
-export async function readPool(
+async function readPoolState(
   paths: BatchPoolPaths,
-  includeLegacy = true,
-): Promise<PoolRecord> {
+  includeLegacy: boolean,
+): Promise<{ record: PoolRecord; published: boolean }> {
   if (!(await checkPrivateDirectory(paths.directory)))
-    return { version: BATCH_POOL_VERSION, entries: [] };
+    return {
+      record: { version: BATCH_POOL_VERSION, entries: [] },
+      published: false,
+    };
   await ensurePrivatePaymentPaths(paths);
   const raw = await withBatchState(paths, () =>
     readPrivateFile(paths.state, BATCH_SESSION_DEFAULTS.poolBytes),
   );
   const legacy = await readBatchRecord(paths.legacy);
-  // Pool generation accounting is separate; never silently discard a renewed root's historical spend.
-  if (
-    legacy?.history?.some((entry) => !replaceableOpening(entry)) &&
-    (raw !== undefined || includeLegacy)
-  )
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   if (raw === undefined) {
-    if (!includeLegacy) return { version: BATCH_POOL_VERSION, entries: [] };
-    if (!legacy) return { version: BATCH_POOL_VERSION, entries: [] };
+    if (!includeLegacy)
+      return {
+        record: { version: BATCH_POOL_VERSION, entries: [] },
+        published: false,
+      };
+    if (!legacy)
+      return {
+        record: { version: BATCH_POOL_VERSION, entries: [] },
+        published: false,
+      };
     const pending = Object.entries(legacy.requests).find(
       ([, request]) => !request.accepted,
     );
     return {
-      version: BATCH_POOL_VERSION,
-      entries: [
-        {
-          terms: legacy.terms,
-          legacy: true,
-          ready: true,
-          uncertain:
-            !batchOpeningAbsent(legacy) &&
-            (legacy.state === SESSION_STATES.OPENING ||
-              (legacy.opening !== null &&
-                Object.keys(legacy.requests).length === 0) ||
-              pending !== undefined),
-          requestId: batchOpeningAbsent(legacy) ? null : (pending?.[0] ?? null),
-          refundedAtomic: legacy.settlement?.refundedAtomic ?? '0',
-        },
-      ],
+      record: {
+        version: BATCH_POOL_VERSION,
+        entries: [
+          {
+            terms: legacy.terms,
+            legacy: true,
+            ready: true,
+            uncertain:
+              !batchOpeningAbsent(legacy) &&
+              (legacy.state === SESSION_STATES.OPENING ||
+                (legacy.opening !== null &&
+                  Object.keys(legacy.requests).length === 0) ||
+                pending !== undefined),
+            requestId: batchOpeningAbsent(legacy)
+              ? null
+              : (pending?.[0] ?? null),
+            refundedAtomic: legacy.settlement?.refundedAtomic ?? '0',
+            ...(priorBatchSpent(legacy) > 0n
+              ? { priorSpentAtomic: String(priorBatchSpent(legacy)) }
+              : {}),
+          },
+        ],
+      },
+      published: false,
     };
   }
   const record = parse(JSON.parse(raw));
@@ -167,18 +190,41 @@ export async function readPool(
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
-  return record;
+  return { record, published: true };
+}
+export async function readPool(
+  paths: BatchPoolPaths,
+  includeLegacy = true,
+): Promise<PoolRecord> {
+  return (await readPoolState(paths, includeLegacy)).record;
+}
+function refundedConsistent(record: BatchRecord, row: PoolRow) {
+  return (
+    row.refundedAtomic === '0' ||
+    (record.state === SESSION_STATES.CLOSED &&
+      record.settlement?.refundedAtomic === row.refundedAtomic)
+  );
 }
 export async function poolChild(paths: BatchPoolPaths, row: PoolRow) {
   const record = await readBatchRecord(poolPaths(paths, row));
-  if (record?.history?.some((entry) => !replaceableOpening(entry)))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  if (!record || canonicalJson(record.terms) !== canonicalJson(row.terms))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
-    row.refundedAtomic !== '0' &&
-    (record.state !== SESSION_STATES.CLOSED ||
-      record.settlement?.refundedAtomic !== row.refundedAtomic)
+    !record ||
+    canonicalJson(record.terms) !== canonicalJson(row.terms) ||
+    priorBatchSpent(record) !== BigInt(row.priorSpentAtomic ?? '0') ||
+    !refundedConsistent(record, row)
+  )
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  return record;
+}
+export async function poolChildRecovery(paths: BatchPoolPaths, row: PoolRow) {
+  const record = await readBatchRecord(poolPaths(paths, row));
+  const priorSpentAtomic = BigInt(row.priorSpentAtomic ?? '0');
+  if (
+    !record ||
+    canonicalJson(record.terms) !== canonicalJson(row.terms) ||
+    priorBatchSpent(record) > priorSpentAtomic ||
+    priorSpentAtomic > watermarkBatchSpent(record) ||
+    !refundedConsistent(record, row)
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return record;
@@ -217,14 +263,24 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
     ),
   );
 }
-export async function openPoolStore(paths: BatchPoolPaths, now: () => number) {
+function queuePressure(error: unknown) {
+  return (
+    error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY
+  );
+}
+export async function openPoolStore(
+  paths: BatchPoolPaths,
+  now: () => number,
+  childCheck: typeof poolChild = poolChild,
+) {
   await ensurePrivatePaymentPaths(paths);
   const lock = await acquireProcessLock(paths.lock);
   let current: PoolRecord;
+  let published: boolean;
   let poisoned = false;
   let disposed = false;
   try {
-    current = await readPool(paths);
+    ({ record: current, published } = await readPoolState(paths, true));
   } catch (error) {
     await lock.release();
     throw error;
@@ -244,20 +300,17 @@ export async function openPoolStore(paths: BatchPoolPaths, now: () => number) {
         ),
       );
       current = checked;
+      published = true;
     } catch (error) {
       // Queue pressure refuses before publication; only attempted/uncertain writes poison authority.
-      if (
-        error instanceof PaymentSessionError &&
-        error.code === SESSION_CODES.BUSY
-      )
-        throw error;
+      if (queuePressure(error)) throw error;
       poisoned = true;
       return sessionFail(SESSION_CODES.UNAVAILABLE);
     }
   };
   const prepare = async (row: PoolRow) => {
     if (row.ready) {
-      await poolChild(paths, row);
+      await childCheck(paths, row);
       return;
     }
     const previous = await seed(paths, row, now());
@@ -280,6 +333,9 @@ export async function openPoolStore(paths: BatchPoolPaths, now: () => number) {
     throw error;
   }
   return {
+    get published() {
+      return published;
+    },
     read: () => {
       if (poisoned || disposed) return sessionFail(SESSION_CODES.UNAVAILABLE);
       return structuredClone(current);

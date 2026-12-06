@@ -1,8 +1,10 @@
 # Known limitations
 
-Gyblos Node is experimental, devnet-only and not audited. This page lists what
-it does **not** do or has not proven. Use isolated, generated devnet keys only;
-never import mainnet keys.
+Gyblos Node is experimental and not audited. Devnet remains the default. A
+mainnet pilot opens on 2026-12-09 for approved sellers, with at most 1 USDC per
+payment channel, and `gyblos buyer` and the desktop app can be set up for
+mainnet. This page lists what it does **not** do or has not proven. Use
+isolated, generated keys only; never import existing mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 
@@ -14,8 +16,8 @@ Each bullet states one limit and its effect. The linked page owns the details.
 - Docker NAT-direct connections did not pass the lab check. A relay session with
   inbound UDP blocked did complete paid calls. Hotspot/CGNAT, wider NAT coverage
   and a direct-to-relay switch during a session are untested.
-- Mainnet, MPP, mobile apps, reputation, penalties and decentralized seller
-  discovery are not implemented.
+- MPP, mobile apps, reputation, penalties and decentralized seller discovery are
+  not implemented.
 
 ## Payments and recovery
 
@@ -35,6 +37,9 @@ For seller fees and channel closure, see
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.
+- When a seller is gone, nothing recovers its channels automatically. The buyer
+  runs `gyblos buyer withdraw` (on devnet or mainnet), which signs with the
+  buyer wallet and pays the fees; see [recovery.md](recovery.md).
 
 **Local state**
 
@@ -70,6 +75,19 @@ For seller fees and channel closure, see
   uncertain authorization stops it. See
   [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
+- A channel that its seller settled early is retired, not reused
+  ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A
+  pinned seller that refuses a new channel stays refused until it closes the old
+  one, and with several channels its seller can't be used again. A seller that
+  settled early isn't used again once the buyer has moved on, or once its one
+  replacement channel also settles early, including after a restart. Each such
+  seller can lock at most two deposits, within the journal's 16-generation limit
+  and the wallet balance. Buyer withdrawal recovers a retired generation whether
+  or not its seller closes it, but until final settlement is independently
+  verified its signed usage stays counted as spent. The desktop app still lists
+  and recovers only current generations, so a retired generation is recovered by
+  `gyblos buyer withdraw`. Proving partial settlements so the same channel can
+  be reused is not supported.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling, and the buyer doesn't yet stop
@@ -83,9 +101,11 @@ For seller fees and channel closure, see
 
 [receipts.md](receipts.md) owns the receipt lifecycle.
 
-- Release builds upload signed receipts to `https://collector.gyblos.com/v1`
-  with no setting to turn it off. Telemetry observations are uploaded too,
-  unless `GYBLOS_OBSERVATIONS=off`.
+- Release builds upload signed receipts to their network's collector,
+  `https://collector.gyblos.com/v1` on devnet or
+  `https://collector-mainnet.gyblos.com/v1` on mainnet, with no setting to turn
+  it off. Telemetry observations are uploaded too, unless
+  `GYBLOS_OBSERVATIONS=off`.
 - Free requests and payment sessions can produce signed usage receipts.
 - A receipt signature attests its signer's claim, not true usage. "Agreed" means
   two node keys agreed; node keys are free, so it doesn't show two independent
@@ -186,8 +206,3 @@ one saved public finalized payment pair. It doesn't establish a fresh chain
 audit, public relay compatibility, exactly-once settlement or physical recovery
 of a signed offer. Unsigned modified payment variants in the fixture never ran
 on chain. See [tests/README.md](../tests/README.md).
-
-## Prototypes
-
-- The [PayPal Sandbox prototype](paypal-sandbox.md) uses simulated money only.
-  It is not exactly-once and not safe for live money.

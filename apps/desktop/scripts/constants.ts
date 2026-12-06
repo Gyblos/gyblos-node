@@ -43,3 +43,17 @@ export const DESKTOP_TARGETS = [
   },
 ] as const;
 export type DesktopTarget = (typeof DESKTOP_TARGETS)[number];
+
+export const DESKTOP_SIGNING_ENV = {
+  macIdentity: 'GYBLOS_MACOS_SIGN_IDENTITY',
+  macNotaryKey: 'GYBLOS_MACOS_NOTARY_KEY',
+  macNotaryKeyId: 'GYBLOS_MACOS_NOTARY_KEY_ID',
+  macNotaryIssuer: 'GYBLOS_MACOS_NOTARY_ISSUER',
+  windowsStoreType: 'GYBLOS_WINDOWS_SIGN_STORETYPE',
+  windowsKeystore: 'GYBLOS_WINDOWS_SIGN_KEYSTORE',
+  windowsAlias: 'GYBLOS_WINDOWS_SIGN_ALIAS',
+  windowsStorePass: 'GYBLOS_WINDOWS_SIGN_STOREPASS',
+  windowsKeyPass: 'GYBLOS_WINDOWS_SIGN_KEYPASS',
+} as const;
+
+export const DESKTOP_MAC_ENTITLEMENTS = 'resources/entitlements.mac.plist';

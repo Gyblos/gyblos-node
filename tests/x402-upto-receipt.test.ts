@@ -125,6 +125,23 @@ void test('a payout that went down is impossible for a claim and shows no settle
   assert.equal(await read(transaction(reversed)), undefined);
 });
 
+void test('a required history transaction missing from the RPC is unavailable', async () => {
+  await assert.rejects(
+    createUptoReceiptReader(rpc(null)).settlement({
+      transaction: SIGNATURE,
+      channelId: CHANNEL,
+      mint: MINT,
+      maxAtomic: '1000',
+      payer: PAYER,
+      payTo: PAY_TO,
+      treasury: TREASURY,
+      required: true,
+    }),
+    (error) =>
+      error instanceof UptoError && error.code === UPTO_ERROR_CODES.UNAVAILABLE,
+  );
+});
+
 void test('an unreachable RPC is unavailable', async () => {
   const reader = createUptoReceiptReader({
     getTransaction: () => ({

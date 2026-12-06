@@ -44,6 +44,7 @@ Signed records and envelopes outside the Iroh channels:
 | Identity claim              | v1                               | `identity-claim-v1.json`                           | [Identity claim v1](#identity-claim-v1)                                                              |
 | Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
 | Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
+| Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
 
 ## Contents
 
@@ -279,7 +280,17 @@ may be closed without replying; error replies require a validated request ID.
 levels and separate v2 domains. `./offer-v2` adds owner-signed quotes binding the
 complete request digest and exact buyer/model/reasoning terms. Public signatures
 remain lowercase hex; private signatures remain Base64. V1 exports, domains and
-vectors are unchanged. V2 cache/sequence namespaces must be distinct from v1;
+vectors are unchanged.
+
+An offer query may carry `params.promoCode`, a promo token from `./promo-code`:
+`gyblos-promo-v1.<base64 payload>.<base64 signature>` signed with the seller
+owner's Ed25519 key over the domain `gyblos/promo-code/v1\n`, payload
+`{version: 1, owner, nonce, expiresAt, discountBps}` (golden vector
+`promo-code-v1.json`). Because the complete query is hashed into the signed
+offer's `requestDigest`, the code is bound into the quote; the quoted prices are
+the catalog prices discounted by `discountBps` (10,000 is 100% off). Sellers
+before this field reject such queries with `INVALID_CONTROL_REQUEST`; a buyer
+sends it only when it has one configured. V2 cache/sequence namespaces must be distinct from v1;
 presence and withdrawal references cannot cross versions. V2 time validation
 accepts a record or quote issued up to `CONTROL_LIMITS.clockSkewMs` (5 s) ahead
 of the verifier's clock (`issuedAt > now + 5000` is rejected), because real
@@ -1021,8 +1032,11 @@ deadlines, with one active operation per process/role and no queue. Seller signi
 local persistence and confirmation together have 2 s. Uncancellable work remains
 tracked until settled; later receipt work is dropped meanwhile. Cancellation
 checks precede commits and late results are ignored. Shutdown aborts receipt
-work without waiting indefinitely. The buyer may make three metadata attempts
-on static not-found/busy/internal replies with a 40 ms delay, within its budget.
+work without waiting indefinitely. A seller that receives `receipt.get` for a
+receipt it is still signing or storing answers once that work finishes, within
+the same 500 ms budget, instead of with not-found; a receipt it is not storing
+is not-found at once. The buyer may make three metadata attempts on static
+not-found/busy/internal replies with a 40 ms delay, within its budget.
 It persists its first signed pair before confirming and reuses that exact pair
 after a lost acknowledgment. Conflicting buyer attestations never overwrite it.
 A failed or missing receipt never retries inference, changes the selected seller
@@ -1551,6 +1565,14 @@ a large engine fragment therefore need not become an arbitrarily larger block
 when an earlier safe boundary exists. Text without such a frontier requires one
 terminal exact block within existing limits. Free/declared metering and legacy
 whole-result verification remain unchanged by the optional port.
+
+`RecountTokenizer.streamCounter` is optional and certified only by the
+tokenizer implementation that owns it. A counter serves one logical stream:
+every counted text must be prefix-coherent with all prior inputs (each a
+prefix of one growing document), though lengths need not increase
+monotonically. Implementations must return counts identical to a full recount
+of the same text; the port exists only to avoid quadratic recount cost.
+Settlement and buyer verification never use it.
 
 ### Opt-in duplex transport for session blocks
 

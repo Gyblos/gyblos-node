@@ -24,6 +24,7 @@ import {
   settlementShares,
 } from '@gyblos/protocol/payment-binding';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
@@ -31,16 +32,22 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import {
+  readBatchScanCheckpoint,
+  writeBatchScanCheckpoint,
+} from './batch-session-scan';
 import { readBatchRecord } from './batch-session-state';
-import type { BatchPaths } from './batch-session-types';
+import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
+import { BATCH_CHANNEL_STATUS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
 
 export interface BatchObserverOptions {
   terms: PaymentSessionTerms;
   paths: BatchPaths;
+  generationChannelId?: string;
   rpcUrl: string;
   rpc?: ReturnType<typeof createSolanaRpc>;
 }
@@ -48,6 +55,41 @@ interface ObserverState {
   options: BatchObserverOptions;
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
+  provenOpening?: string;
+  provenOpeningTransaction?: string;
+  provenOpeningEvidence?: string;
+  provenSettlement?: string;
+  advanced?: string;
+}
+
+function openingProofKey(record: BatchRecord) {
+  return record.channelId + '\0' + canonicalJson(record.opening);
+}
+function expectedOpening(record: BatchRecord) {
+  return getTransactionDecoder().decode(
+    Buffer.from(record.opening!.deposit.transaction, 'base64'),
+  ).messageBytes;
+}
+async function openingTransactionMatches(
+  rpc: ObserverState['rpc'],
+  transaction: string,
+  expected: ReturnType<typeof expectedOpening>,
+  signal: AbortSignal,
+) {
+  const found = await beforeAbort(signal, () =>
+    rpc
+      .getTransaction(signature(transaction), {
+        encoding: 'base64',
+        commitment: UPTO_FINAL_COMMITMENT,
+        maxSupportedTransactionVersion: 0,
+      })
+      .send({ abortSignal: signal }),
+  );
+  if (!found || found.meta?.err !== null) return false;
+  const decoded = getTransactionDecoder().decode(
+    Buffer.from(found.transaction[0], 'base64'),
+  );
+  return Buffer.from(decoded.messageBytes).equals(Buffer.from(expected));
 }
 async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
@@ -56,41 +98,94 @@ async function context(state: ObserverState, external?: AbortSignal) {
     ...(external ? [external] : []),
   ]);
   await verifyPaymentNetwork(rpc, terms.network);
-  const record = await readBatchRecord(options.paths);
+  const record = await readBatchRecord(
+    options.paths,
+    options.generationChannelId,
+  );
   if (!record?.opening || canonicalJson(record.terms) !== canonicalJson(terms))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
-  const found = await beforeAbort(signal, () =>
-    history.signatures(record.channelId, tip.slot),
+  const key = openingProofKey(record);
+  let checkpoint = await readBatchScanCheckpoint(
+    options.paths,
+    terms,
+    record.channelId,
   );
-  if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
-  return { signal, record, tip, signatures: found.signatures };
+  let checkpointOpening = false;
+  const validateCheckpoint = async () => {
+    if (!checkpoint) return false;
+    if (checkpointOpening) return true;
+    if (
+      await openingTransactionMatches(
+        rpc,
+        checkpoint.openingTransaction,
+        expectedOpening(record),
+        signal,
+      )
+    ) {
+      checkpointOpening = true;
+      state.provenOpeningEvidence = key;
+      state.provenOpeningTransaction = checkpoint.openingTransaction;
+      return true;
+    }
+    checkpoint = undefined;
+    return false;
+  };
+  let scanCursor: string | undefined;
+  let scannedThrough = checkpoint?.scannedThrough;
+  const scan = async () => {
+    scanCursor =
+      checkpoint && (await validateCheckpoint())
+        ? checkpoint.scannedThrough
+        : undefined;
+    const found = await beforeAbort(signal, () =>
+      history.signatures(record.channelId, tip.slot, scanCursor),
+    );
+    if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
+    scannedThrough = found.newest ?? scannedThrough;
+    return found.signatures;
+  };
+  let scanned: ReturnType<typeof scan> | undefined;
+  const signatures = () => (scanned ??= scan());
+  return {
+    signal,
+    record,
+    tip,
+    signatures,
+    scannedThrough: () => scannedThrough,
+    scanAdvanced: () => scannedThrough !== scanCursor,
+    checkpointOpening: () => checkpointOpening,
+  };
 }
 async function originalLanded(
   state: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
+  cached = false,
 ) {
   const { rpc } = state;
-  const expected = getTransactionDecoder().decode(
-    Buffer.from(current.record.opening!.deposit.transaction, 'base64'),
-  ).messageBytes;
-  for (const transaction of current.signatures) {
-    const found = await beforeAbort(current.signal, () =>
-      rpc
-        .getTransaction(signature(transaction), {
-          encoding: 'base64',
-          commitment: UPTO_FINAL_COMMITMENT,
-          maxSupportedTransactionVersion: 0,
-        })
-        .send({ abortSignal: current.signal }),
-    );
-    if (!found || found.meta?.err !== null) continue;
-    const decoded = getTransactionDecoder().decode(
-      Buffer.from(found.transaction[0], 'base64'),
-    );
-    if (Buffer.from(decoded.messageBytes).equals(Buffer.from(expected)))
+  const key = openingProofKey(current.record);
+  if (cached && state.provenOpening === key) return true;
+  const transactions = await current.signatures();
+  if (current.checkpointOpening()) {
+    if (!cached) state.provenOpening = key;
+    return true;
+  }
+  const expected = expectedOpening(current.record);
+  for (const transaction of transactions) {
+    if (
+      await openingTransactionMatches(
+        rpc,
+        transaction,
+        expected,
+        current.signal,
+      )
+    ) {
+      if (!cached) state.provenOpening = key;
+      state.provenOpeningEvidence = key;
+      state.provenOpeningTransaction = transaction;
       return true;
+    }
   }
   return false;
 }
@@ -153,7 +248,7 @@ async function settlement(
     observationSdk(rpc, current.signal),
     UPTO_FINAL_COMMITMENT,
   );
-  for (const transaction of current.signatures) {
+  for (const transaction of await current.signatures()) {
     const found = await beforeAbort(current.signal, () =>
       receipts.transfer({
         transaction,
@@ -163,6 +258,7 @@ async function settlement(
         payer: terms.buyer,
         payTo: terms.payTo,
         treasury: terms.treasury,
+        required: true,
       }),
     );
     const settled = found.settled;
@@ -176,8 +272,11 @@ async function settlement(
         BigInt(terms.depositAtomic) ||
       settled.sellerAtomic !== shares.sellerAtomic ||
       settled.feeAtomic !== shares.feeAtomic
-    )
+    ) {
+      state.advanced = openingProofKey(current.record);
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    }
+    state.provenSettlement = openingProofKey(current.record);
     return {
       channelId,
       chargedAtomic: settled.chargedAtomic,
@@ -185,7 +284,33 @@ async function settlement(
       transaction,
     };
   }
+  const scannedThrough = current.scannedThrough();
+  if (
+    scannedThrough &&
+    current.scanAdvanced() &&
+    state.provenOpeningEvidence === openingProofKey(current.record) &&
+    state.provenOpeningTransaction
+  )
+    await writeBatchScanCheckpoint(state.options.paths, terms, channelId, {
+      scannedThrough,
+      openingTransaction: state.provenOpeningTransaction,
+    });
   return undefined;
+}
+function openSettlement(
+  state: ObserverState,
+  current: Awaited<ReturnType<typeof context>>,
+  key: string,
+) {
+  return settlement(state, current).catch((error: unknown) => {
+    if (
+      state.advanced !== key ||
+      !(error instanceof PaymentSessionError) ||
+      error.code !== SESSION_CODES.UNVERIFIED
+    )
+      throw error;
+    return undefined;
+  });
 }
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state: ObserverState = {
@@ -196,19 +321,37 @@ export function batchSessionObserver(options: BatchObserverOptions) {
   return {
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
-      if (
-        channelId !== current.record.channelId ||
-        !(await originalLanded(state, current))
-      )
+      if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.UNVERIFIED);
+      const key = openingProofKey(current.record);
+      if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
       const found = await channel(state, current);
-      if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN)
-        return SESSION_STATES.OPEN;
-      if (await settlement(state, current)) return SESSION_STATES.CLOSED;
+      if (found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN) {
+        const cold = state.provenOpening !== key;
+        if (!(await originalLanded(state, current, true)))
+          return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (String(found.settlement.settled) !== '0') state.advanced = key;
+        if (
+          (cold || state.advanced === key) &&
+          (await openSettlement(state, current, key))
+        )
+          return SESSION_STATES.CLOSED;
+        if (state.provenSettlement === key) return SESSION_STATES.CLOSED;
+        if (cold) state.provenOpening = key;
+        if (state.advanced !== key) return SESSION_STATES.OPEN;
+        return BATCH_CHANNEL_STATUS.ADVANCED;
+      }
+      if (found) state.advanced = key;
+      if (
+        (await originalLanded(state, current)) &&
+        (await settlement(state, current))
+      )
+        return SESSION_STATES.CLOSED;
       return sessionFail(SESSION_CODES.UNVERIFIED);
     },
     async bound(channelId: string) {
       const current = await context(state);
+      await current.signatures();
       if (
         channelId !== current.record.channelId ||
         !(await originalLanded(state, current))
@@ -220,6 +363,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async opening(opening: BatchDepositPayload, signal?: AbortSignal) {
       const current = await context(state, signal);
+      await current.signatures();
       if (canonicalJson(current.record.opening) !== canonicalJson(opening))
         return sessionFail(SESSION_CODES.BINDING);
       const found = await channel(state, current);
@@ -230,6 +374,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async closing(channelId: string) {
       const current = await context(state);
+      await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       return (
@@ -239,6 +384,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
     },
     async settlement(channelId: string, signal?: AbortSignal) {
       const current = await context(state, signal);
+      await current.signatures();
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       if (!(await originalLanded(state, current))) return undefined;

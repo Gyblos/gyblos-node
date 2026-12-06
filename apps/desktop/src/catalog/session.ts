@@ -1,4 +1,5 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
+import type { SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
@@ -51,20 +52,34 @@ function readCatalog(
   now: () => number,
   signal: AbortSignal,
   offers: Map<string, CatalogSellerChoice>,
+  listed: Set<string>,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   return model
-    ? readAnnouncements(fetch, model, now, signal, offers, true, sink)
-    : browseAnnouncements(fetch, now, signal, offers);
+    ? readAnnouncements(
+        fetch,
+        model,
+        now,
+        signal,
+        network,
+        offers,
+        true,
+        sink,
+        listed,
+      )
+    : browseAnnouncements(fetch, now, signal, offers, network, listed);
 }
 function createCatalogView(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
+  network: SolanaNetwork,
   sink?: DiagnosticSink,
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
+  let sellers = new Set<string>();
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -89,16 +104,20 @@ function createCatalogView(
     const result = (async () => {
       try {
         const offers = new Map<string, CatalogSellerChoice>();
+        const listed = new Set<string>();
         const loaded = await readCatalog(
           fetch,
           model,
           now,
           controller.signal,
           offers,
+          listed,
+          network,
           sink,
         );
         if (!closed && sequence === current) {
           choices = offers;
+          sellers = listed;
           snapshot = loaded;
         }
       } catch {
@@ -112,14 +131,26 @@ function createCatalogView(
     pending = { query: model, controller, result };
     return result;
   }
+  function browse() {
+    const current = now();
+    if (pending?.query === '') return pending.result;
+    if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
+    nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
+    return load('');
+  }
   return {
     summary,
-    browse() {
-      const current = now();
-      if (pending?.query === '') return pending.result;
-      if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
-      nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-      return load('');
+    browse,
+    async sellers() {
+      const catalog = await browse();
+      if (
+        catalog.query !== '' ||
+        catalog.truncated ||
+        (catalog.state !== CATALOG_STATE.READY &&
+          catalog.state !== CATALOG_STATE.EMPTY)
+      )
+        return null;
+      return new Set(sellers);
     },
     resolve(offerId: string) {
       if (
@@ -138,21 +169,93 @@ function createCatalogView(
   };
 }
 
+function renewalReader(
+  renewal: ReturnType<typeof createCatalogView>,
+  now: () => number,
+) {
+  let renewed:
+    | { query: string; until: number; listed: Set<string>; done: Promise<void> }
+    | undefined;
+  return async (query: string, id: string) => {
+    const held = renewed;
+    if (held?.query === query && freshUntil(now(), held.until)) {
+      await held.done;
+      const found = renewal.resolve(id);
+      if (found || !held.listed.has(id)) return found;
+    }
+    const listed = new Set<string>();
+    const done = renewal.lookup(query).then((catalog) => {
+      if (catalog.query !== query) return;
+      for (const model of catalog.models)
+        if (model.offerId) listed.add(model.offerId);
+    });
+    renewed = {
+      query,
+      until: now() + NETWORK_CATALOG.REFRESH_MS,
+      listed,
+      done,
+    };
+    await done;
+    return renewal.resolve(id);
+  };
+}
+
 export function createCatalogSession(
   fetch: DiscoveryFetch,
   now: () => number,
   signal: AbortSignal,
-  sink?: DiagnosticSink,
+  sink: DiagnosticSink | undefined,
+  network: SolanaNetwork,
 ) {
-  const visible = createCatalogView(fetch, now, signal, sink);
+  const visible = createCatalogView(fetch, now, signal, network, sink);
+  const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
+  const listed = {
+    visible: new Map<string, string>(),
+    auto: new Map<string, string>(),
+  };
+  const renew = renewalReader(renewal, now);
+  const remember = (held: Map<string, string>, catalog: NetworkCatalog) => {
+    if (catalog.state === CATALOG_STATE.ERROR) return catalog;
+    held.clear();
+    for (const model of catalog.models)
+      if (model.offerId) held.set(model.offerId, catalog.query);
+    return catalog;
+  };
   return {
     ...visible,
     lookup(model: string, automatic = false) {
-      if (!automatic) return visible.lookup(model);
-      auto ??= createCatalogView(fetch, now, signal, sink);
-      return auto.lookup(model);
+      if (!automatic)
+        return visible
+          .lookup(model)
+          .then((found) =>
+            found.query === model ? remember(listed.visible, found) : found,
+          );
+      auto ??= createCatalogView(fetch, now, signal, network, sink);
+      return auto
+        .lookup(model)
+        .then((found) =>
+          found.query === model ? remember(listed.auto, found) : found,
+        );
     },
     resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
+    async refresh(id: string) {
+      const query = listed.visible.get(id) ?? listed.auto.get(id);
+      return query === undefined ? undefined : renew(query, id);
+    },
+  };
+}
+
+export function createOfferResolver(
+  catalog: ReturnType<typeof createCatalogSession>,
+  search: ReturnType<typeof createCatalogSession>,
+) {
+  const resolve = (offerId: string) =>
+    catalog.resolve(offerId) ?? search.resolve(offerId);
+  return async (offerId: string) => {
+    const found = resolve(offerId) ?? (await search.refresh(offerId));
+    if (found) return found;
+    await catalog.browse();
+    return resolve(offerId);
   };
 }

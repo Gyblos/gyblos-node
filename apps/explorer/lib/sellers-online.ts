@@ -7,6 +7,7 @@ import {
 
 export interface SellersOnlineDay {
   day: string;
+  tick: string;
   state: CoverageState;
   averageOnline: number | null;
   peak: number | null;
@@ -46,7 +47,7 @@ export function sellersOnlinePoints(
 ): SellersOnlinePoint[] {
   return days.map((day) => ({
     day: day.day,
-    tick: day.day.slice(SELLERS_ONLINE.dayOfMonthStart),
+    tick: day.tick,
     value: observed(day),
     amount: observed(day),
     detail: detail(day),

@@ -66,7 +66,6 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
     );
   const examples = {
     usdc: forModel('qwen3-0.6b'),
-    paypal: forModel('qwen3:0.6b'),
   };
   await build({
     root: desktop,

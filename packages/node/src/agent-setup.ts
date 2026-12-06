@@ -219,6 +219,7 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
   const key = tokenEnv ? `"$${tokenEnv}"` : AGENT_SETUP.freeKey;
   return [
     `export ANTHROPIC_BASE_URL=${endpoint.origin}`,
+    'unset ANTHROPIC_API_KEY',
     `export ANTHROPIC_AUTH_TOKEN=${key}`,
     `export ANTHROPIC_MODEL=${first.id}`,
     // Claude Code's own aliases (and the subagents that use them) would ask for Anthropic models this
@@ -229,6 +230,7 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
     ...(models[1]
       ? [`export ANTHROPIC_CUSTOM_MODEL_OPTION=${models[1].id}`]
       : []),
+    `export CLAUDE_CODE_MAX_CONTEXT_TOKENS=${Math.min(...models.map(context))}`,
     `export CLAUDE_CODE_MAX_OUTPUT_TOKENS=${first.maxOutputTokens}`,
     'export CLAUDE_CODE_DISABLE_THINKING=1',
   ].join('\n');
@@ -260,9 +262,15 @@ export function mergedAgentFile(
 ) {
   const file = jsonObject(existing);
   if (tool === AGENT_TOOLS.OPENCODE) {
+    const agent = object(file.agent);
+    const title = object(agent.title);
     const merged: Json = {
       $schema: 'https://opencode.ai/config.json',
       ...file,
+      agent: {
+        ...agent,
+        title: { ...title, disable: true },
+      },
       provider: {
         ...object(file.provider),
         [AGENT_SETUP.provider]: opencodeProvider(endpoint),

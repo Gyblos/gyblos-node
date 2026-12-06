@@ -1,5 +1,4 @@
 // One buyer conversation surface with a shared draft, history and payment provenance.
-// Native x402 requests use the authenticated buyer bridge; PayPal retains its separate coordinator.
 import {
   ArrowDown,
   ArrowUp,
@@ -24,24 +23,23 @@ import {
   type Ref,
 } from 'react';
 
-import { CHAT_STORAGE_STATE, DESKTOP_ACTIVITY } from '../constants';
-import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
 import {
+  CHAT_STORAGE_STATE,
+  DESKTOP_ACTIVITY,
   PAYMENT_METHOD,
-  paypalDollars,
-  type PaymentMethod,
-} from '../paypal-model';
+} from '../constants';
+import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
+import { chatPaymentLabel } from '../network-view';
 import {
   buyerBalanceStatus,
   chatBudgetReady,
   paidSellerLimitNotice,
   X402_ACTION,
 } from '../x402-model';
-import { activityDate, sessionOutcome } from './activity-presentation';
+import { activityDate } from './activity-presentation';
 import { chatNetworkOptions, modelArtwork } from './announced-models';
 import type { ChatController } from './chat-controller';
 import { conversationSummary } from './chat-history';
-import { canSendPaypal, sendPaypalMessage } from './chat-paypal';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import {
   MESSAGE_STATE,
@@ -79,10 +77,8 @@ import {
   RowCopy,
   SearchField,
 } from './UI';
-import type { ActivityView } from './useActivity';
 import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
-import type { PaypalSessionView } from './usePaypalSession';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -95,8 +91,6 @@ type Props = {
   ref?: Ref<ChatHandle>;
   chat: ChatController;
   storageState: (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
-  activity: ActivityView;
-  onActivity(id: string): void;
   model: ModelOption;
   online: boolean;
   active?: boolean;
@@ -112,11 +106,8 @@ type Props = {
   autoModels?: readonly string[];
   onAutoModel?: (name: string) => void;
   onBrowseModels: () => void;
-  onReviewPaypal: () => void;
   onAuthorize: () => DemoAuthorizationStatus;
-  paymentMethod: PaymentMethod;
   paymentControl: ReactNode;
-  paypal: PaypalSessionView;
   onBusyChange: (busy: boolean) => void;
 };
 type PendingSend = { text: string; tools: ToolId[] };
@@ -159,8 +150,6 @@ export function Chat({
   ref,
   chat,
   storageState,
-  activity,
-  onActivity,
   model,
   online,
   active = true,
@@ -175,11 +164,8 @@ export function Chat({
   autoModels,
   onAutoModel,
   onBrowseModels,
-  onReviewPaypal,
   onAuthorize,
-  paymentMethod,
   paymentControl,
-  paypal,
   onBusyChange,
   showToolbar = true,
 }: Props) {
@@ -196,8 +182,7 @@ export function Chat({
   const [details, setDetails] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
   const [reasoning, setReasoning] = useState<ReasoningSelection | null>(null);
-  const usingPaypal = paymentMethod === PAYMENT_METHOD.PAYPAL;
-  const usingX402 = !usingPaypal && !!x402;
+  const usingX402 = !!x402;
   const policy = x402?.state.policy;
   const payer = policy?.payer;
   const { funding, loading, refresh, verify } = useBuyerFunding(
@@ -230,9 +215,6 @@ export function Chat({
       !x402.state.summary.active ||
       x402.state.summary.policy?.policyId === x402.state.policy.policyId);
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
-  const paypalNotice = paypal.state.noticeIsTurnFailure
-    ? ''
-    : paypal.state.notice;
   const [nearBottom, setNearBottom] = useState(true);
   const [modelPulse, setModelPulse] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -246,10 +228,10 @@ export function Chat({
   const follow = useRef(true);
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
-  const busy = Boolean(run || session.paypalRun);
+  const busy = Boolean(run || session.paymentRun);
   const canStop = Boolean(
     run ||
-    (session.paypalRun &&
+    (session.paymentRun &&
       session.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC),
   );
   const freeListingMismatch =
@@ -301,7 +283,6 @@ export function Chat({
       active,
       activeId,
       model,
-      paymentMethod,
       confirmedPolicy,
       replacement,
       session.draftRevision,
@@ -320,16 +301,7 @@ export function Chat({
     !loadingHistory &&
     online &&
     !busy &&
-    (!usingX402 || !x402?.busy) &&
-    (!usingPaypal || canSendPaypal(paypal.state));
-  const sandboxModel: ModelOption = {
-    id: paypal.state.model ?? 'Local model',
-    name: paypal.state.model ?? 'Local model',
-    image: modelArtwork(paypal.state.model ?? ''),
-    free: false,
-    input: 0,
-    output: 0,
-  };
+    (!usingX402 || !x402?.busy);
   const buyerModel: ModelOption = {
     id: x402?.state.policy?.model ?? model.id,
     name:
@@ -341,16 +313,14 @@ export function Chat({
     input: 0,
     output: 0,
   };
-  const composerModel = usingPaypal
-    ? sandboxModel
-    : usingX402
-      ? model.automatic || model.source === MODEL_SOURCE.ANNOUNCED
-        ? model
-        : buyerModel
-      : model;
+  const composerModel = usingX402
+    ? model.automatic || model.source === MODEL_SOURCE.ANNOUNCED
+      ? model
+      : buyerModel
+    : model;
   const thinking = usingX402
     ? null
-    : chatReasoningChoice(composerModel, paymentMethod, reasoning);
+    : chatReasoningChoice(composerModel, reasoning);
   const chosenTools = selectedTools.filter((id) => connectedTools.includes(id));
   const lastUser = [...session.messages]
     .reverse()
@@ -367,11 +337,11 @@ export function Chat({
       (item) => item.id === snapshot.activeId,
     );
     if (
-      current?.paypalRun &&
+      current?.paymentRun &&
       current.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC &&
       x402
     ) {
-      const id = current.paypalRun.id;
+      const id = current.paymentRun.id;
       chat.stopBuyer(current.id, id);
       void x402.stop(id);
       return;
@@ -430,7 +400,8 @@ export function Chat({
   useEffect(() => chat.setOnline(online), [chat, online]);
   useEffect(() => {
     onBusyChange(
-      loadingHistory || sessions.some((item) => !!item.run || !!item.paypalRun),
+      loadingHistory ||
+        sessions.some((item) => !!item.run || !!item.paymentRun),
     );
   }, [sessions, onBusyChange, loadingHistory]);
   useEffect(() => chat.modelChanged(model.free), [chat, model.id, model.free]);
@@ -542,12 +513,11 @@ export function Chat({
       }
       prepareChatSend();
       const id = crypto.randomUUID();
-      const conversation = chat.startPaypal(
+      const conversation = chat.startPayment(
         session.draft,
         composerModel,
         id,
         x402.state.summary.sessionId ?? undefined,
-        PAYMENT_METHOD.USDC,
       );
       if (!conversation) return;
       void x402
@@ -574,7 +544,7 @@ export function Chat({
         )
         .then((result) => {
           if (result?.reply)
-            chat.completePaypal(
+            chat.completePayment(
               conversation,
               id,
               result.reply.text,
@@ -582,7 +552,7 @@ export function Chat({
               result.reply.metrics,
             );
           else
-            chat.failPaypal(
+            chat.failPayment(
               conversation,
               id,
               result?.error ??
@@ -590,11 +560,6 @@ export function Chat({
               result?.failureReason,
             );
         });
-      return;
-    }
-    if (usingPaypal) {
-      prepareChatSend();
-      void sendPaypalMessage(chat, paypal.chat, crypto.randomUUID());
       return;
     }
     if (chosenTools.some((id) => !allowedTools.includes(id)))
@@ -637,12 +602,6 @@ export function Chat({
       {(storageState === CHAT_STORAGE_STATE.UNAVAILABLE ||
         storageState === CHAT_STORAGE_STATE.PINS_UNAVAILABLE) && (
         <Note>{chatArchiveLabel(storageState)}</Note>
-      )}
-      {usingPaypal && paypalNotice && (
-        <div className="paypal-chat-alert" role="status">
-          <p>{paypalNotice}</p>
-          <Button onClick={onReviewPaypal}>Review in Payments</Button>
-        </div>
       )}
       <div className="chat-toolbar" hidden={!showToolbar}>
         <div className="chat-tools">
@@ -751,11 +710,7 @@ export function Chat({
                               !!session.draft &&
                               session.draft !== user.text
                             }
-                            onReview={
-                              answer.paymentMethod === PAYMENT_METHOD.PAYPAL
-                                ? onReviewPaypal
-                                : onReviewX402
-                            }
+                            onReview={onReviewX402}
                             onEdit={() => user && editFailedQuestion(user.text)}
                           />
                         )
@@ -834,13 +789,7 @@ export function Chat({
             <div className="composer-leading">
               <ModelDropdown
                 model={composerModel}
-                models={
-                  usingPaypal
-                    ? [sandboxModel]
-                    : usingX402
-                      ? chatNetworkOptions(models)
-                      : models
-                }
+                models={usingX402 ? chatNetworkOptions(models) : models}
                 onSelect={(id) => {
                   if (usingX402 && id === buyerModel.id) onDefaultModel?.();
                   else onSelectModel(id);
@@ -858,10 +807,6 @@ export function Chat({
                 networkOnly={usingX402}
                 funding={funding}
                 refreshFunding={usingX402 && payer ? refresh : undefined}
-                showBrowse={!usingPaypal}
-                contextLabel={
-                  usingPaypal ? 'Local model · PayPal Sandbox' : undefined
-                }
               />
               {thinking && (
                 <ReasoningDropdown
@@ -875,7 +820,7 @@ export function Chat({
               <ToolsDropdown
                 selected={selectedTools}
                 connected={connectedTools}
-                unavailable={usingPaypal || usingX402}
+                unavailable={usingX402}
                 onToggle={(id) =>
                   setSelectedTools((previous) =>
                     toggleToolSelection(previous, connectedTools, id),
@@ -887,23 +832,19 @@ export function Chat({
             </div>
             <div className="composer-actions">
               <span>
-                {session.paypalRun
+                {session.paymentRun
                   ? 'Generating…'
                   : usingX402
                     ? x402Ready
-                      ? x402?.state.policy?.maxAtomic === '0'
-                        ? 'Free · Gyblos network'
-                        : 'x402 · devnet'
+                      ? x402?.state.policy
+                        ? chatPaymentLabel(x402.state.policy)
+                        : 'x402'
                       : 'Authorize in Payments'
-                    : usingPaypal
-                      ? canSendPaypal(paypal.state)
-                        ? 'PayPal Sandbox'
-                        : 'Set up in Payments'
-                      : busy
-                        ? 'Esc to stop'
-                        : model.free
-                          ? 'No credits needed'
-                          : 'Uses wallet balance'}
+                    : busy
+                      ? 'Esc to stop'
+                      : model.free
+                        ? 'No credits needed'
+                        : 'Uses wallet balance'}
               </span>
               <IconButton
                 variant={canStop ? 'secondary' : 'primary'}
@@ -956,9 +897,7 @@ export function Chat({
                 ? run
                   ? 'Draft kept · stop or wait to send'
                   : 'Draft kept · wait for the response'
-                : usingPaypal
-                  ? 'Messages are independent; previous messages are not sent to the model.'
-                  : 'Enter to send · Shift+Enter for a new line')}
+                : 'Enter to send · Shift+Enter for a new line')}
           </p>
         </div>
       </div>
@@ -998,8 +937,6 @@ export function Chat({
                         detail={
                           summary.prompts +
                           ' prompts · ' +
-                          summary.paypalReplies +
-                          ' PayPal replies · ' +
                           summary.x402Replies +
                           ' x402 replies · ' +
                           summary.previewReplies +
@@ -1012,20 +949,15 @@ export function Chat({
                         </small>
                       )}
                     </ListRow>
-                    {summary.paymentSessionIds.length > 0 && (
+                    {summary.x402SessionIds.length > 0 && (
                       <div className="chat-history-sessions">
-                        {summary.paymentSessionIds.map((id) => {
-                          const entry = activity.state?.sessions.find(
-                            (row) => row.id === id,
-                          );
+                        {summary.x402SessionIds.map((id) => {
                           return (
                             <Button
                               key={id}
                               onClick={() => {
                                 setHistoryOpen(false);
-                                if (summary.x402SessionIds.includes(id))
-                                  onReviewX402?.();
-                                else onActivity(id);
+                                onReviewX402?.();
                               }}
                               title="View shared session consumption and payment"
                             >
@@ -1036,13 +968,7 @@ export function Chat({
                                   DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS,
                                 )}
                               </span>
-                              <small>
-                                {entry
-                                  ? `${sessionOutcome(entry)} · ${paypalDollars(entry.recordedCents)} shared usage`
-                                  : summary.x402SessionIds.includes(id)
-                                    ? 'View x402 payments'
-                                    : 'View in Activity'}
-                              </small>
+                              <small>View x402 payments</small>
                             </Button>
                           );
                         })}

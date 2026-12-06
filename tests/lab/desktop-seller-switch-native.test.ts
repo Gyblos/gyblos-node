@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
+import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import {
   executeApiKeySession,
@@ -12,6 +12,7 @@ import {
 } from '@gyblos/buyer/api-key-execution';
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
@@ -34,8 +35,9 @@ void test('the managed buyer settles A before funding B and retains spent author
   t.mock.method(globalThis, 'fetch', async () =>
     assert.fail('External RPC forbidden'),
   );
-  const vm = await nativeVm(() => now, SOLANA_TESTNET_CAIP2, {
-    treasury: PROTOCOL_FEE.treasury,
+  const vm = await nativeVm(() => now, SOLANA_MAINNET_CAIP2, {
+    treasury: MAINNET_GYBLOS_TREASURY,
+    usdc: true,
   });
   const local = sessionNativeRpc(vm);
   const root = await mkdtemp(join(tmpdir(), 'gyb-renewal-native-'));
@@ -49,7 +51,7 @@ void test('the managed buyer settles A before funding B and retains spent author
     payTo: vm.seller.address,
     feePayer: vm.feePayer.address,
     authorizer: vm.authorizer.address,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury: MAINNET_GYBLOS_TREASURY,
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: '20000',
     expiresAt: now + 3_600_000,

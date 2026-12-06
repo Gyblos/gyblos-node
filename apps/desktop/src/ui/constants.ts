@@ -48,15 +48,6 @@ export const CONNECTION_TOOLS = [
   AGENT_CLIENT.PI,
   AGENT_CLIENT.OTHER,
 ] as const;
-export const CONNECTION_PRESET = { GENERIC: 'Other app / API' } as const;
-export const PAYPAL_AGENT_CARDS = [
-  { client: CONNECTION_PRESET.GENERIC },
-  { client: AGENT_CLIENT.OPENCODE },
-  { client: AGENT_CLIENT.CODEX },
-  { client: AGENT_CLIENT.PI },
-  { client: AGENT_CLIENT.CLAUDE_CODE },
-] as const;
-export type ConnectionPreset = (typeof PAYPAL_AGENT_CARDS)[number]['client'];
 
 export const CHAT_ROLE = { USER: 'user', ASSISTANT: 'assistant' } as const;
 export const BUTTON_VARIANT = {
@@ -116,6 +107,7 @@ export const MENU_GEOMETRY = {
   REPOSITION: 'gyblos-menu-position',
 } as const;
 export const MOTION_CLEANUP_MS = 450;
+export const CONTEXT_FILTER = { ANY: 'Any context', THOUSAND: 1000 } as const;
 export const CONNECTION_BUDGET = { MAX_DAILY: 10000, CENTS: 100 } as const;
 
 export const UI_VIEW = {
@@ -311,4 +303,29 @@ export const TURN_ACTIVITY = {
   TICK_MS: 125,
   REVEAL_MS: 180,
   SHOW_CLOCK_MS: 1000,
+} as const;
+
+export const ONBOARDING = { STORAGE_KEY: 'gyblos-wallet-onboarding' } as const;
+export const ONBOARDING_MARKER = {
+  VERIFIED: 'verified',
+  SKIPPED: 'skipped',
+  RESTORED: 'restored',
+} as const;
+export const ONBOARDING_PROGRESS = {
+  NONE: 'none',
+  SAVED: 'saved',
+  VERIFIED: 'verified',
+  RESTORE: 'restore',
+  RESTORED: 'restored',
+} as const;
+export const ONBOARDING_STAGE = {
+  SETUP: 'setup',
+  LOADING: 'loading',
+  BACKUP: 'backup',
+  VERIFY: 'verify',
+  DONE: 'done',
+  RESTORE: 'restore',
+  RESTORED: 'restored',
+  UNAVAILABLE: 'unavailable',
+  OPEN: 'open',
 } as const;

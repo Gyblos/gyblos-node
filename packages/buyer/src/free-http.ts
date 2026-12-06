@@ -29,6 +29,7 @@ import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { admitChat } from './chat-admission';
 import {
   chatApi,
   defaultChatApi,
@@ -65,6 +66,7 @@ import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
 import { type RoutedModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
+import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
@@ -82,60 +84,6 @@ type ChatExecutors = {
   execute: FreeChatExecutor;
   stream?: FreeChatStreamExecutor;
 };
-function scheduledExecutors(
-  schedule: ReturnType<typeof executionSlots>,
-  { execute, stream }: ReturnType<typeof buyerApiKeyExecutors>,
-) {
-  let queued = false;
-  const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
-    queued = true;
-    return schedule(signal, () => {
-      queued = false;
-      return run();
-    });
-  };
-  return {
-    queued: () => queued,
-    execute: (input, signal, delta, model) =>
-      enter(signal, () => execute(input, signal, delta, model)),
-    stream:
-      stream &&
-      ((input, signal, delta, model) =>
-        enter(signal, () => stream(input, signal, delta, model))),
-  } satisfies ChatExecutors & { queued(): boolean };
-}
-function isJson(request: IncomingMessage) {
-  const type = request.headers['content-type']?.split(';')[0]?.trim();
-  return type?.toLowerCase() === FREE_BUYER.contentType;
-}
-function declaredTooLarge(request: IncomingMessage) {
-  const length = Number(request.headers['content-length']);
-  return Number.isFinite(length) && length > FREE_EXECUTION.requestBytes;
-}
-// The route's format for a request this endpoint can take now; anything else is answered here: the model
-// list, or a refusal before the body is read, so a stalled oversize body holds no slot.
-function admit(
-  request: IncomingMessage,
-  response: ServerResponse,
-  full: boolean,
-  desktopApi?: ChatApi,
-): ChatApi | undefined {
-  const local = request.headers.origin === undefined;
-  const api = desktopApi ?? chatApi(request.url);
-  const code =
-    !api || request.method !== 'POST' || !local || !isJson(request)
-      ? FREE_BUYER_CODES.INVALID
-      : declaredTooLarge(request)
-        ? FREE_BUYER_CODES.TOO_LARGE
-        : full
-          ? FREE_BUYER_CODES.BUSY
-          : undefined;
-  if (code === undefined) return api;
-  if (code === FREE_BUYER_CODES.BUSY)
-    response.setHeader(FREE_BUYER.retryAfterHeader, '1');
-  replyError(response, new FreeBuyerError(code), undefined, api);
-  return undefined;
-}
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -193,6 +141,28 @@ function streamFormat(api: ChatApi, model: string, request: IncomingMessage) {
       PAID_BUYER.observationValue,
   );
 }
+function expireChat(
+  request: IncomingMessage,
+  response: ServerResponse,
+  scoped: ReturnType<typeof scheduledExecutors>,
+  classify: ChatErrorClassifier | undefined,
+  api: ChatApi,
+  format: ChatStreamFormat | undefined,
+  cancel: () => void,
+) {
+  expireRequest(request, response, cancel, () =>
+    replyError(
+      response,
+      scoped.queued()
+        ? new UnsentAdmissionTimeout()
+        : new FreeBuyerError(FREE_BUYER_CODES.TIMEOUT),
+      classify,
+      api,
+      format,
+      scoped.dispatch,
+    ),
+  );
+}
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
@@ -203,6 +173,7 @@ async function serveChat(
   diagnostic: ReturnType<ReturnType<typeof httpDiagnostics>>,
   selectedSellerAllowed: boolean,
   classify?: ChatErrorClassifier,
+  cancellation?: ReturnType<typeof queuedRequest>,
 ) {
   let format: ChatStreamFormat | undefined;
   const lifecycle = httpRequestLifecycle(
@@ -210,19 +181,10 @@ async function serveChat(
     requestMs,
     diagnostic,
     (cancel) =>
-      expireRequest(request, response, cancel, () =>
-        replyError(
-          response,
-          scoped.queued()
-            ? new UnsentAdmissionTimeout()
-            : new FreeBuyerError(FREE_BUYER_CODES.TIMEOUT),
-          classify,
-          api,
-          format,
-        ),
-      ),
+      expireChat(request, response, scoped, classify, api, format, cancel),
   );
   const controller = lifecycle.controller;
+  cancellation?.register(scoped.entered, controller);
   try {
     const { input, payload, route, model } = routedInput(
       api,
@@ -232,6 +194,7 @@ async function serveChat(
       selectedSellerAllowed,
       request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
         OFFER_PRICING_KINDS.FREE,
+      cancellation?.sellerWait,
     );
     if (
       route.openingIntent &&
@@ -239,6 +202,11 @@ async function serveChat(
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
     const run = stopping(scoped, input.stop);
+    const routed = {
+      ...route,
+      progress: lifecycle.progress,
+      dispatch: scoped.dispatch,
+    };
     diagnostic.executing();
     if (input.stream && run.stream) {
       format = streamFormat(api, model, request);
@@ -248,16 +216,18 @@ async function serveChat(
         controller.signal,
         response,
         format,
-        { ...route, progress: lifecycle.progress },
+        routed,
       );
       diagnostic.responding();
       diagnostic.success();
       return;
     }
-    const result = await run.execute(payload, controller.signal, undefined, {
-      ...route,
-      progress: lifecycle.progress,
-    });
+    const result = await run.execute(
+      payload,
+      controller.signal,
+      undefined,
+      routed,
+    );
     diagnostic.responding();
     if (!controller.signal.aborted) {
       replyJson(response, api.completion(model, result));
@@ -265,7 +235,7 @@ async function serveChat(
     }
   } catch (error) {
     diagnostic.failure(error);
-    replyError(response, error, classify, api, format);
+    replyError(response, error, classify, api, format, scoped.dispatch);
   } finally {
     lifecycle.close();
   }
@@ -309,23 +279,19 @@ export function freeBuyerHandler(
     if (asksModels(request)) return listModels(response, settings);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
-    const channelRoute =
-      request.url?.split('?')[0] === BUYER_API.CHANNEL_CHAT_PATH;
-    const localApi = desktop.accepts(request, isJson(request))
-      ? defaultChatApi
-      : undefined;
-    const ownsChat = authorize && settings.sellerChoice && caller.owner;
-    const selectedSellerAllowed = Boolean(ownsChat && localApi && channelRoute);
-    if (channelRoute && !selectedSellerAllowed) {
-      replyError(response, new FreeBuyerError(FREE_BUYER_CODES.INVALID));
-      return;
-    }
-    const full = active >= FREE_BUYER.maxHttpRequests;
-    const api = admit(request, response, full, localApi);
-    if (!api) {
+    const admission = admitChat(
+      request,
+      response,
+      desktop,
+      !!authorize && !!settings.sellerChoice && caller.owner,
+      desktop.pending,
+      active >= FREE_BUYER.maxHttpRequests,
+    );
+    if (!admission) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
+    const { api, selectedSellerAllowed, cancellation } = admission;
     diagnostic.input();
     active++;
     try {
@@ -342,8 +308,10 @@ export function freeBuyerHandler(
         diagnostic,
         selectedSellerAllowed,
         classify,
+        cancellation,
       );
     } finally {
+      cancellation?.close();
       active--;
     }
   };

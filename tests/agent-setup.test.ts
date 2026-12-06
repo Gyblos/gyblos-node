@@ -102,7 +102,10 @@ void test('a paid endpoint token is referenced by its variable name, never writt
   assert.equal(opencodeProvider(paid).options.apiKey, '{env:GYBLOS_API_KEY}');
   assert.equal(piProvider(paid).apiKey, '$GYBLOS_API_KEY');
   assert.match(codexBlock(paid), /env_key = "GYBLOS_API_KEY"/);
-  assert.match(claudeCodeEnvironment(paid), /AUTH_TOKEN="\$GYBLOS_API_KEY"/);
+  const claude = claudeCodeEnvironment(paid);
+  assert.match(claude, /AUTH_TOKEN="\$GYBLOS_API_KEY"/);
+  assert.match(claude, /^unset ANTHROPIC_API_KEY$/m);
+  assert.match(claude, /CLAUDE_CODE_MAX_CONTEXT_TOKENS=8192/);
   assert.doesNotMatch(codexBlock(ENDPOINT), /env_key/);
 });
 
@@ -131,12 +134,18 @@ void test("merging keeps the user's other providers and choices, and refuses fil
       JSON.stringify({
         model: 'anthropic/x',
         provider: { other: { name: 'Other' } },
+        agent: { title: { model: 'anthropic/x' }, build: { temperature: 0 } },
         theme: 'dark',
       }),
     ),
   );
   assert.equal(opencode.model, 'anthropic/x');
   assert.equal(opencode.theme, 'dark');
+  assert.deepEqual(opencode.agent.title, {
+    model: 'anthropic/x',
+    disable: true,
+  });
+  assert.deepEqual(opencode.agent.build, { temperature: 0 });
   assert.deepEqual(Object.keys(opencode.provider), ['other', 'gyblos']);
   const fresh = JSON.parse(
     mergedAgentFile(AGENT_TOOLS.OPENCODE, ENDPOINT, undefined),
@@ -226,7 +235,9 @@ void test('writing keeps the first copy of the previous file, atomically, and ho
   await assert.rejects(writeAgentFile(AGENT_TOOLS.OPENCODE, ENDPOINT, home), {
     code: 'FILE',
   });
-  assert.match(agentText(AGENT_TOOLS.OPENCODE, ENDPOINT), /"gyblos"/);
+  const printed = JSON.parse(agentText(AGENT_TOOLS.OPENCODE, ENDPOINT));
+  assert.ok(printed.provider.gyblos);
+  assert.deepEqual(printed.agent.title, { disable: true });
 });
 
 void test('Codex profiles never collide, and gyblos tables outside the block are refused', () => {

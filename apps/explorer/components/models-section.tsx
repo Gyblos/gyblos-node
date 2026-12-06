@@ -11,7 +11,11 @@ import {
   tokensPerSecond,
   usdc,
 } from '../lib/format';
-import { modelView, type CatalogModels } from '../lib/model-catalog';
+import {
+  categoryFilter,
+  modelView,
+  type CatalogModels,
+} from '../lib/model-catalog';
 import {
   completion,
   modelRows,
@@ -20,8 +24,10 @@ import {
 } from '../lib/model-table';
 import { summarizeOffers } from '../lib/offers';
 import { rangeOf, tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import { completeDaysText } from '../lib/usage';
+import { CategoryControl } from './category-control';
 import { ModelCategories } from './model-categories';
 import { pagedRows, Pager } from './pager';
 import {
@@ -96,21 +102,23 @@ const MODEL_SORTS = {
 
 export async function ModelsSection({ query }: { query: ExplorerQuery }) {
   const days = rangeOf(query, 'models');
+  const { network } = await requestNetwork();
   const [discovery, range, complete] = await Promise.all([
     getDiscovery(),
     requestWindow(days),
-    getCompleteDays(days),
+    getCompleteDays(days, false, network),
   ]);
-  const { format } = range;
-  const collector = await getWindowModels(range.window);
+  const collector = await getWindowModels(range.window, network);
   if (discovery.error && collector.error)
     return <Unavailable title="Models" anchors={[PAGING.anchors.models]} />;
   const offersKnown = !discovery.error;
-  const rows = modelRows(
+  const listed = modelRows(
     offersKnown ? summarizeOffers(discovery).models : new Map(),
     collector.error ? [] : collector.models,
     complete.error ? [] : complete.models,
   );
+  const filter = categoryFilter(discovery.models, listed, query.category);
+  const { rows } = filter;
   const page = pagedRows(
     query,
     'models',
@@ -126,6 +134,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
         meta="Offered now · Recorded activity"
         range={{ section: 'models', days }}
       />
+      <CategoryControl {...filter.choices} />
       <Table
         minWidth={DISPLAY.modelsTable}
         sorting={{ query, table: 'models' }}
@@ -136,7 +145,8 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
       >
         {rows.length ? null : (
           <EmptyRow columns={16}>
-            No model offered now or served in the range.
+            No model {filter.choices.selected ? 'in this category ' : ''}offered
+            now or served in the range.
           </EmptyRow>
         )}
         {page.rows.map((row) => (
@@ -154,7 +164,7 @@ export async function ModelsSection({ query }: { query: ExplorerQuery }) {
       </p>
       {discovery.datedAt ? (
         <p className="mt-1 text-xs text-dim">
-          Offers as of {format.zoned(discovery.datedAt)}.
+          Offers as of {range.format.zoned(discovery.datedAt)}.
         </p>
       ) : null}
       {offersKnown ? null : (

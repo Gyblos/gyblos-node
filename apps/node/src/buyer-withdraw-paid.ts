@@ -1,16 +1,26 @@
-// `pnpm buyer:withdraw:paid`: takes each stuck paid channel one step toward a refund on devnet, signed
-// and paid by the buyer's wallet; prints one JSON line per channel and a summary, never keys or URLs.
 // Run it again after `retryAfterSeconds` while it exits 2.
+import { stderr, stdin } from 'node:process';
+import { createInterface } from 'node:readline/promises';
+import type { Readable } from 'node:stream';
+
 import {
   PAID_WITHDRAW_CODES,
   PAID_WITHDRAW_EXIT,
+  PAID_WITHDRAW_FLAGS,
 } from '@gyblos/buyer/constants';
 import { buyerRole, paidChainFailure } from '@gyblos/buyer/paid-chain';
+import { chainForMint } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buyerChainWithdraw,
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
 } from '@gyblos/node/buyer-withdraw';
+import {
+  createLocalDiagnostics,
+  loadLocalDiagnostics,
+} from '@gyblos/node/diagnostics-startup';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // Steps after which the channel still needs another run.
 const AGAIN: readonly UptoBuyerWithdrawStep[] = [
@@ -19,13 +29,52 @@ const AGAIN: readonly UptoBuyerWithdrawStep[] = [
   WITHDRAW_STEPS.WAITING,
 ];
 
-export async function main(
-  withdraw: ReturnType<typeof buyerChainWithdraw> = buyerChainWithdraw(),
-  print: (line: string) => void = console.log,
+export async function terminalConfirm(
+  question: string,
+  input: Readable & { isTTY?: boolean } = stdin,
 ) {
+  if (!input.isTTY) return false;
+  const prompt = createInterface({ input, output: stderr });
+  try {
+    const answer = await prompt.question(question);
+    return ['y', 'yes'].includes(answer.trim().toLowerCase());
+  } catch {
+    return false;
+  } finally {
+    prompt.close();
+  }
+}
+
+export async function main(
+  withdraw?: ReturnType<typeof buyerChainWithdraw>,
+  print: (line: string) => void = console.log,
+  options: {
+    yes?: boolean;
+    confirm?: (question: string) => Promise<boolean>;
+  } = {},
+) {
+  const diagnostics = createLocalDiagnostics(
+    process.env,
+    P2P_ROLES.BUYER,
+    await loadLocalDiagnostics(process.env).catch(() => ({})),
+  );
   try {
     const role = await buyerRole();
-    const results = await withdraw(role, async (result) => {
+    if (
+      role.role === P2P_ROLES.BUYER &&
+      chainForMint(role.mint).network === SOLANA_NETWORKS.MAINNET &&
+      !options.yes &&
+      !(await (options.confirm ?? terminalConfirm)(
+        `This signs Solana mainnet transactions with the buyer wallet ${role.buyer} and pays their fees in SOL; unspent deposits return to that wallet. Continue? [y/N]: `,
+      ))
+    ) {
+      console.error(PAID_WITHDRAW_CODES.NOT_CONFIRMED);
+      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+      return undefined;
+    }
+    const results = await (
+      withdraw ?? buyerChainWithdraw(undefined, undefined, diagnostics.write)
+    )(role, async (result) => {
       print(JSON.stringify(result));
     });
     const summary = Object.fromEntries(
@@ -54,5 +103,24 @@ export async function main(
     console.error(paidChainFailure(error, PAID_WITHDRAW_CODES));
     process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
     return undefined;
+  } finally {
+    await diagnostics.close().catch(() => {});
   }
+}
+
+const USAGE =
+  'Usage: gyblos buyer withdraw [--yes]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.';
+export async function withdrawCommand(args: readonly string[]) {
+  if (args.includes(PAID_WITHDRAW_FLAGS.HELP)) {
+    console.log(USAGE);
+    return undefined;
+  }
+  if (args.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
+    console.error(USAGE);
+    process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+    return undefined;
+  }
+  return main(undefined, undefined, {
+    yes: args.includes(PAID_WITHDRAW_FLAGS.YES),
+  });
 }

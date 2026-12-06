@@ -19,6 +19,7 @@ import { getProgramDays } from '../lib/chain-stats';
 import { PAGING, UNITS, type BucketUnit } from '../lib/constants';
 import { count, settlementCount, usdc, usdcDecimal } from '../lib/format';
 import { tablePager, type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestWindow } from '../lib/request-window';
 import { periodColumn } from '../lib/usage';
 import type { readComparison } from './activity-report';
@@ -85,10 +86,11 @@ export async function PaymentsSection({
   query: ExplorerQuery;
   reportPromise: ReturnType<typeof readComparison>;
 }) {
+  const { network } = await requestNetwork();
   const [report, range, program] = await Promise.all([
     reportPromise,
     requestWindow(query.days),
-    getProgramDays(query.days),
+    getProgramDays(query.days, network),
   ]);
   const unit = range.window.unit;
   const focus = query.metric === 'paidOut';

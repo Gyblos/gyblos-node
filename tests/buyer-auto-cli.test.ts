@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
+import {
+  setBuyerExistingChannelOnly,
+  setBuyerRenewalBudget,
+} from '@gyblos/buyer/auto-settings';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { answers, home, role } from './support/buyer-init';
+import { sessionRig } from './support/batch-session';
+import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
 
 void test('the Auto CLI updates only discovery and explicit tariffs and refuses malformed changes', async (t) => {
   const fixture = await home();
@@ -77,4 +83,81 @@ void test('operator renewal budget persists only while the home is stopped', asy
   }
   await setBuyerRenewalBudget(fixture.environment, null);
   assert.deepEqual(await read(), before);
+});
+
+void test('existing-channel-only needs a funded channel, excludes renewal and is saved only while the home is stopped', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const read = async () => JSON.parse(await readFile(fixture.path, 'utf8'));
+  const before = await read();
+  await assert.rejects(setBuyerExistingChannelOnly(fixture.environment, true), {
+    message: /open, unexpired funded channel/,
+  });
+  for (const extra of [
+    { renewalBudgetAtomic: '3000000' },
+    { totalDepositAtomic: '3000000' },
+  ]) {
+    await writeFile(
+      fixture.path,
+      JSON.stringify({ ...before, session: { ...before.session, ...extra } }),
+    );
+    await assert.rejects(
+      setBuyerExistingChannelOnly(fixture.environment, true),
+      { message: /single-channel mode without a renewal budget/ },
+    );
+  }
+  await writeFile(fixture.path, JSON.stringify(before));
+  const pinned = {
+    ...before,
+    session: { ...before.session, fundedChannelId: owner },
+  };
+  await writeFile(fixture.path, JSON.stringify(pinned));
+  const buyer = await withBuyerRuntime(fixture.environment, async () => ({
+    close: async () => {},
+  }));
+  try {
+    await assert.rejects(
+      setBuyerExistingChannelOnly(fixture.environment, false),
+      { code: NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE },
+    );
+  } finally {
+    await buyer.close();
+  }
+  assert.deepEqual(await read(), pinned);
+  await setBuyerExistingChannelOnly(fixture.environment, false);
+  assert.deepEqual(await read(), before);
+});
+
+void test('existing-channel-only saves the open channel and a later renewal budget replaces it', async (t) => {
+  const rig = await sessionRig({ sellerNodeId });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  await rig.open();
+  const channelId = rig.buyer.snapshot().channelId;
+  assert.ok(channelId);
+  const path = rolePathIn(
+    environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerSelection,
+  );
+  const read = async () => JSON.parse(await readFile(path, 'utf8'));
+  const before = await read();
+  await setBuyerExistingChannelOnly(environment, true);
+  assert.deepEqual(await read(), {
+    ...before,
+    session: { ...before.session, fundedChannelId: channelId },
+  });
+  await setBuyerRenewalBudget(environment, '3000000');
+  assert.deepEqual(await read(), {
+    ...before,
+    session: { ...before.session, renewalBudgetAtomic: '3000000' },
+  });
 });

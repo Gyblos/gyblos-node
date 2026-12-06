@@ -7,8 +7,8 @@ import {
   type ChatArchiveSave,
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { LOCAL_NODE_STATE } from '@gyblos/desktop/node-status';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
 import {
   RESPONSE_COST_KIND,
   RESPONSE_COST_UNIT,
@@ -20,12 +20,6 @@ import {
   USDC_API_ACTION,
   type UsdcApiState,
 } from '@gyblos/desktop/usdc-api-model';
-import {
-  BACKUP_RESULT,
-  parseWalletSummary,
-  WALLET_STATUS,
-} from '@gyblos/desktop/wallet';
-import { WALLET_SETTINGS_RESULT } from '@gyblos/desktop/wallet-settings-model';
 import { windowPlatform } from '@gyblos/desktop/window-chrome';
 import {
   emptyX402,
@@ -48,8 +42,9 @@ import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import { previewFunding } from './funding';
 import { requestObject as read, type AgentExamples } from './input';
-import { createPaypalPreview } from './paypal';
+import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog } from './seller-listings';
+import { previewWallet } from './wallet-host';
 
 export function createPreviewHost(
   search: string,
@@ -112,25 +107,25 @@ export function createPreviewHost(
   function exampleChat(title: string, receiptId: string) {
     const conversationId = conversations.getSnapshot().activeId;
     seeded.push(conversationId);
-    conversations.startPaypal(
-      title,
-      chatModel,
+    conversations.startPayment(title, chatModel, receiptId, sessionId);
+    conversations.completePayment(
+      conversationId,
       receiptId,
-      sessionId,
-      PAYMENT_METHOD.USDC,
-    );
-    conversations.completePaypal(conversationId, receiptId, answer, chatModel, {
-      inputTokens: 86,
-      outputTokens: 144,
-      firstTokenMs: null,
-      generationMs: null,
-      responseMs: 1840,
-      cost: {
-        amount: '0',
-        unit: RESPONSE_COST_UNIT.USDC,
-        kind: RESPONSE_COST_KIND.SETTLED,
+      answer,
+      chatModel,
+      {
+        inputTokens: 86,
+        outputTokens: 144,
+        firstTokenMs: null,
+        generationMs: null,
+        responseMs: 1840,
+        cost: {
+          amount: '0',
+          unit: RESPONSE_COST_UNIT.USDC,
+          kind: RESPONSE_COST_KIND.SETTLED,
+        },
       },
-    });
+    );
     recordFreeReply(
       receiptId,
       tenChats
@@ -171,25 +166,7 @@ export function createPreviewHost(
       return { available: true, generation: 1, savedSequence: generation };
     },
   };
-  const wallet = parseWalletSummary({
-    status: WALLET_STATUS.READY,
-    address: payer,
-    backupVerified: query.get('backup') !== 'needed',
-    fundingEnabled: false,
-  });
-  const desktopWallet = {
-    summary: async () => clone(wallet),
-    collection: async () => ({
-      wallet: clone(wallet),
-      wallets: [clone(wallet)],
-    }),
-    copyAddress: async () => {
-      await navigator.clipboard.writeText(payer);
-      return true;
-    },
-    manage: async () => WALLET_SETTINGS_RESULT.CANCELLED,
-    backup: async () => BACKUP_RESULT.CANCELLED,
-  };
+  const desktopWallet = previewWallet(query, payer);
   const requestedNode = query.get('node-state');
   let nodeState =
     Object.values(LOCAL_NODE_STATE).find((value) => value === requestedNode) ??
@@ -383,6 +360,8 @@ export function createPreviewHost(
 
   return {
     desktopFunding: previewFunding(payer),
+    desktopNetwork: previewNetwork(),
+    desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,
     desktopWallet,
@@ -392,6 +371,5 @@ export function createPreviewHost(
     desktopX402,
     previewAccountBudget: { current: accountBudget, baseline: accountBudget() },
     desktopUsdcApiKeys,
-    ...createPaypalPreview(ready, answer, now, agentExamples.paypal),
   };
 }

@@ -40,6 +40,60 @@ network. Setup creates the buyer's identity and settings, then shows a summary a
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
 nothing that already exists.
 
+## List sellers [#sellers]
+
+```sh
+gyblos buyer sellers [--model <id>] [--json]
+```
+
+Lists the sellers your buyer can use: the sellers configured during setup and, when your setup uses network
+discovery, the ones the discovery index currently lists for your model. Index rows show NodeId, owner, state,
+prices and whether the offer is free or paid; configured rows show the NodeId, owner and whether the seller is
+pinned. `--model <id>` filters the list to one model, and `--json` prints the same listing as JSON for scripts.
+Use a NodeId from this list with `--seller` below. A listing is not identity proof: to pin a seller, verify its
+NodeId and owner wallet from an independent, trusted source.
+
+## Chat in the terminal [#chat]
+
+```sh
+gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]
+```
+
+`gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
+this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
+buyer from opening a paid channel automatically. `--json` prints each error as one JSON line. The `start` and
+`free` commands accept `--seller` and `--no-auto-channel` too.
+
+When a paid answer needs a deposit the wallet can't cover, nothing is sent and nothing is charged. The chat
+prints the shortfall and your wallet's deposit address, and exits with code 3:
+
+```text
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Deposit USDC to: <your buyer wallet address>
+```
+
+With `--json` the same turn is one JSON line with `code`, `gyblos_never_sent`, `required_atomic`,
+`balance_atomic`, `network`, `mint` and `deposit_address`. A turn that was never sent is never reported as
+possibly sent.
+
+## Use Solana mainnet [#mainnet]
+
+```sh
+gyblos buyer init --network mainnet
+```
+
+The buyer uses Solana devnet unless you choose mainnet when you set it up. A buyer stays on the network it was
+set up for. To use both, give each one its own folder with `GYBLOS_HOME`, for example
+`GYBLOS_HOME=~/.gyblos-mainnet gyblos buyer init --network mainnet`, and set the same `GYBLOS_HOME` for every
+command you run with that buyer. Setup checks that the buyer's Solana RPC serves the network you chose; to use your
+own RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder.
+
+On mainnet, paid answers spend real USDC from the buyer's wallet, and the wallet also needs a little SOL for
+network fees. During the pilot, each payment channel holds at most 1 USDC. Nothing funds the wallet for you, and
+there is no faucet.
+
+Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel. Keep only what you need in a mainnet wallet.
+
 ## Start the buyer [#start]
 
 ```sh
@@ -80,3 +134,46 @@ Other programs that speak the OpenAI or Anthropic API use the same address and t
 ```sh
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
+
+## Use a promo code [#promo-code]
+
+```sh
+gyblos buyer code <promo-code>
+```
+
+Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
+requests to sellers run under the owner that signed the code carry it, so those offers apply its discount —
+from a percentage off the listed prices down to 100% free, which the free buyer serves. The code works until
+its own expiry and binds to the first buyer node that redeems it; sellers of other owners never receive it,
+and once it has expired it is no longer sent. If a seller refuses the code, the buyer asks it once more without
+it: an ordinary offer then quotes at the listed price, while a promo-required offer still refuses a request
+without a code.
+It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
+
+## Keep one paid channel [#existing-channel]
+
+```sh
+gyblos buyer existing-channel on
+```
+
+Run it with the buyer stopped, after your first paid answer has funded a channel. Your tools then use only that
+channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
+or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
+`gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
+
+## Recover a deposit [#withdraw]
+
+```sh
+gyblos buyer withdraw
+```
+
+A paid answer keeps a deposit in a payment channel with the seller. The seller normally closes the channel and
+the unspent part returns to your wallet. If the seller stops answering and never closes it, stop the buyer and
+run `gyblos buyer withdraw`. Each run moves every open or retired channel generation one step toward the refund:
+it asks to close the channel, then, after a wait of about 15 minutes, sends the unspent deposit back to your
+wallet. A retired generation is an earlier channel archived when renewal opened its replacement. The command
+prints one JSON line for each recovered generation. While it exits with code 2, run it again after the delay it
+prints (`retryAfterSeconds`).
+
+It signs transactions with the buyer's wallet and pays their fees in SOL. On mainnet it asks before it signs
+anything. In a script, add `--yes` to skip the question.

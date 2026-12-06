@@ -1,6 +1,7 @@
 // Buyer-authorized reusable-session limits, independent of each quote's request ceiling.
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -25,6 +26,7 @@ export interface BuyerSessionPolicy {
   fundedChannelId?: string;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
+  automaticChannels?: boolean;
 }
 export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
   try {
@@ -33,6 +35,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const hasTotal = Object.hasOwn(value, 'totalDepositAtomic');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
     const hasFunded = Object.hasOwn(value, 'fundedChannelId');
+    const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const row = controlObject(value, [
       'depositAtomic',
       'lifetimeMs',
@@ -40,7 +43,9 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
       ...(hasFunded ? ['fundedChannelId'] : []),
+      ...(hasAuto ? ['automaticChannels'] : []),
     ]);
+    if (hasAuto && typeof row.automaticChannels !== 'boolean') sessionFail();
     const depositAtomic = controlAtomic(row.depositAtomic);
     const renewalBudgetAtomic = hasBudget
       ? positiveTotal(row.renewalBudgetAtomic)
@@ -55,6 +60,9 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       sessionFail();
     return {
       depositAtomic,
+      automaticChannels: hasAuto
+        ? row.automaticChannels === true
+        : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
       ...(hasFunded && {
         fundedChannelId: controlAddress(row.fundedChannelId),
@@ -102,7 +110,8 @@ export function sessionTerms(
     payTo: offer.payTo,
     feePayer: offer.feePayer,
     authorizer: offer.authorizer,
-    treasury: PROTOCOL_FEE.treasury,
+    treasury:
+      gyblosFeeTreasury(offer.network) ?? sessionFail(SESSION_CODES.BINDING),
     protocolFeeBps: PROTOCOL_FEE.bps,
     depositAtomic: policy.depositAtomic,
     expiresAt: now + policy.lifetimeMs,
@@ -154,7 +163,7 @@ export function checkChannelAuthority(
         BigInt(spendingAuthority(policy))) ||
     terms.withdrawDelaySeconds > policy.withdrawDelaySeconds ||
     terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
-    terms.treasury !== PROTOCOL_FEE.treasury ||
+    terms.treasury !== gyblosFeeTreasury(terms.network) ||
     terms.expiresAt - now > policy.lifetimeMs
   )
     throw new UnsentChannelLimitError(nodeId);

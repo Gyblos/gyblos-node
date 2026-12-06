@@ -1,6 +1,6 @@
 ---
 name: gyblos-desktop-ui
-description: Reuse the shared desktop UI components in the gyblos-node web mockup. Use before creating or editing any screen, dialog, form, table, code sample or style in lab/tools/desktop-preview, and whenever you are about to write raw markup (select, pre, button, input, table, status span) or a new CSS class.
+description: Reuse the shared desktop UI components in the gyblos-node web mockup. Use when creating or editing any screen, dialog, form, table, code sample or style in lab/tools/desktop-preview, or whenever you are about to write raw markup (select, pre, button, input, table, status span) or a new CSS class.
 ---
 
 # Gyblos desktop UI

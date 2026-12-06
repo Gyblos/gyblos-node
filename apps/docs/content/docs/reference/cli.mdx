@@ -127,13 +127,14 @@ release build, status also reports when a newer release exists (see
 [Data and privacy](/en/reference/data-and-privacy#update-checks)).
 
 `seller register` reads the invite code from an interactive terminal or from `GYBLOS_INVITE`, never from a
-command-line argument. It asks before it signs and submits a devnet registration that costs SOL, and it
+command-line argument. It asks before it signs and submits a registration that costs SOL on the seller's configured network, and it
 doesn't change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before
 you run it.
 
 `seller rpc` shows the origin of the Solana RPC the seller uses. `seller rpc set` asks for the URL on an
 interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, saves it only after it answers as
-devnet, and changes nothing else; `seller rpc reset` goes back to the public devnet RPC. The seller reads
+the seller's network (mainnet for a seller set up with mainnet USDC, devnet otherwise), and changes nothing else;
+`seller rpc reset` goes back to that network's public RPC. The seller reads
 the saved RPC at startup. After `set` or `reset`, restart it according to how you run it:
 
 - **Docker:** run `docker compose restart seller` from the seller folder.
@@ -264,6 +265,10 @@ Run the installer again from where you saved it:
 
 On Windows, run the same subcommands with
 `powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+
+Both installers take the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
+and Linux, `install.ps1 -Network mainnet` on Windows; see the
+[mainnet pilot](/en/sellers/get-paid#mainnet-pilot).
 
 The installer reads these optional variables:
 

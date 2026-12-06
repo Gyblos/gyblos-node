@@ -2,10 +2,11 @@
 // The catalog lists exactly the offers listed at signing time, each mapped to its warmed engine.
 import { createSignableMessage, type KeyPairSigner } from '@solana/kit';
 
-import { DEVNET } from '@gyblos/config';
+import type { PromoRedemptionLedger } from '@gyblos/core/promo-codes';
 import {
   CONTROL_RECORD_VERSION,
   DATA_RETENTION,
+  OFFER_PRICING_KINDS,
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
   V2_PRICING,
@@ -31,6 +32,7 @@ interface SellerControlStartupOptions {
   owner: KeyPairSigner;
   nodeId: string;
   nodeSigner: Signer;
+  network: string;
   mint: string;
   payTo: string;
   feePayer: string;
@@ -45,6 +47,7 @@ interface SellerControlStartupOptions {
   offers: ControlOffers;
   // Added on top of paid prices in the catalog; the v1 lab listing, which has no fee, passes 0.
   protocolFeeBps?: number;
+  promoLedger?: PromoRedemptionLedger;
 }
 
 function publicModel(
@@ -56,7 +59,7 @@ function publicModel(
     ...selection,
     contextTokens: model.contextTokens,
     pricing: {
-      network: DEVNET,
+      network: options.network,
       asset: options.mint,
       unit: V2_PRICING.unit,
       ...listedPrices(offer, options.protocolFeeBps),
@@ -91,6 +94,15 @@ export async function prepareSellerControl(
   options: SellerControlStartupOptions,
 ) {
   const { offers } = options;
+  const promoGated = offers
+    .listed()
+    .some(
+      (offer) =>
+        offer.offer.kind === OFFER_PRICING_KINDS.FREE &&
+        offer.offer.caps.promoRequired === true,
+    );
+  if (promoGated && !options.promoLedger)
+    throw new Error('A promo-required free offer needs a redemption ledger.');
   const now = options.now ?? Date.now;
   const records = await createSellerRecords({
     template: catalogTemplate(options),
@@ -118,6 +130,7 @@ export async function prepareSellerControl(
       models: offers.listed().map(quoteModel),
       now,
       readiness: () => offers.readiness(),
+      promoLedger: options.promoLedger,
     },
     nodeSigner: options.nodeSigner,
     ownerSigner: async (bytes) =>

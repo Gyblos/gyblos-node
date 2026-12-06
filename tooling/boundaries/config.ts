@@ -2,6 +2,7 @@
 // Static analysis only: this module must never load product modules or secrets.
 import type {
   ICruiseOptions,
+  IForbiddenRuleType,
   IRegularForbiddenRuleType,
 } from 'dependency-cruiser';
 
@@ -19,6 +20,10 @@ const PACKAGE_PATH = '^packages/';
 const CORE_PATH = '^packages/core/';
 const PROTOCOL_PATH = '^packages/protocol/';
 const PRODUCT_PATH = '^(?:packages/|apps/)';
+const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
+const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
+const BUNDLED_APP_PATH =
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|metrics-collector/|explorer/)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -39,8 +44,14 @@ export const BOUNDARY_LAYERS = {
 
 export type BoundaryLayer =
   (typeof BOUNDARY_LAYERS)[keyof typeof BOUNDARY_LAYERS];
+export const CROSS_APP_ENTRYPOINT_EXCEPTIONS = [
+  {
+    source: 'apps/desktop/scripts/build.ts',
+    target: 'apps/buyer/src/desktop-worker.ts',
+  },
+] as const;
 export interface BoundaryConfig {
-  forbidden: IRegularForbiddenRuleType[];
+  forbidden: IForbiddenRuleType[];
   options: ICruiseOptions;
 }
 
@@ -131,7 +142,7 @@ export function boundaryConfig(
       rule(
         'domain-has-no-sdk',
         { path: '^packages/(?:core|inference)/' },
-        { path: SDK_PATH },
+        { path: `${SDK_PATH}|${CONFIG_CHAIN_PATH}` },
       ),
       rule(
         'inference-only-uses-domain',
@@ -154,6 +165,17 @@ export function boundaryConfig(
           path: '^(?:packages/(?!config/)|apps/|lab/|tooling/)',
         },
       ),
+      rule(
+        'chain-sdk-only-in-config-chain',
+        { path: '^packages/config/src/(?!chain\\.ts$)' },
+        { path: CHAIN_PATH },
+      ),
+      {
+        name: 'bundled-apps-skip-config-chain',
+        severity: 'warn',
+        from: { path: BUNDLED_APP_PATH },
+        to: { path: CONFIG_CHAIN_PATH, reachable: true },
+      },
       rule(
         'runtime-only-uses-config',
         { path: '^packages/runtime/' },

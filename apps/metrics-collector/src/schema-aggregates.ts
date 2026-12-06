@@ -89,6 +89,13 @@ export const aggSellerDaily = sqliteTable(
         table.paid,
       ],
     }),
+    index('collector_agg_seller_daily_by_model').on(
+      table.modelId,
+      table.variant,
+      table.quantization,
+      table.day,
+      table.paid,
+    ),
   ],
 );
 

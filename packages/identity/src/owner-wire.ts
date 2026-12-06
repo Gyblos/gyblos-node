@@ -28,6 +28,7 @@ import {
 import { IdentityError } from './errors';
 import type { PreparedOwnerRegistration } from './owner-submission';
 import { composeMessage, registrationInstructions } from './registration';
+import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 
 type RegistrationMessage = ReturnType<
   ReturnType<typeof getCompiledTransactionMessageDecoder>['decode']
@@ -36,6 +37,7 @@ async function restoreMessage(
   message: RegistrationMessage,
   prepared: Pick<PreparedOwnerRegistration, 'lastValidBlockHeight'>,
   expected: { owner: string; asset: string; nodeId: string },
+  registry: IdentityRegistry,
 ) {
   const metadata = new ByteReader(
     Uint8Array.from(message.instructions[1]!.data ?? []),
@@ -73,6 +75,7 @@ async function restoreMessage(
       },
       agentUri: REGISTRATION_DEFAULTS.agentUri,
       bindingSequence: binding.sequence,
+      registry,
     },
     deadline,
   );
@@ -92,6 +95,7 @@ async function restoreMessage(
 export async function verifyPreparedOwnerRegistration(
   prepared: Omit<PreparedOwnerRegistration, 'wire'> & { wire: string },
   expected: { owner: string; asset: string; nodeId: string },
+  registry: IdentityRegistry = DEVNET_IDENTITY_REGISTRY,
 ): Promise<void> {
   try {
     const wire = Uint8Array.from(getBase64Encoder().encode(prepared.wire));
@@ -123,6 +127,7 @@ export async function verifyPreparedOwnerRegistration(
       message,
       prepared,
       expected,
+      registry,
     );
     const asset = address(expected.asset);
     if (

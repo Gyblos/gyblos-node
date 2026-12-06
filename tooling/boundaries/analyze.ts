@@ -5,7 +5,8 @@ import { isAbsolute, relative } from 'node:path';
 import { cruise } from 'dependency-cruiser';
 
 import { boundaryConfig, layerOf, PRIVATE_PATH } from './config';
-import { isRecord, parseGraph } from './graph';
+import { crossAppEntrypointEntries } from './entrypoints';
+import { isRecord, parseGraph, type BoundaryGraph } from './graph';
 import { isSafeSource } from './inventory';
 
 export interface BoundaryEntry {
@@ -68,6 +69,54 @@ export function validateEntries(value: unknown): BoundaryEntry[] {
   return validated;
 }
 
+function validateGraphModules(
+  graph: BoundaryGraph,
+  files: string[],
+  root: string,
+): void {
+  for (const module of graph.modules) {
+    if (
+      !module.coreModule &&
+      !module.source.includes('node_modules/') &&
+      /\.(?:[cm]?js|[cm]?tsx?)$/.test(module.source)
+    ) {
+      const source = normalizePath(module.source, root);
+      if (!layerOf(source))
+        throw new Error('Unmapped source module discovered during analysis.');
+      if (!files.includes(source))
+        throw new Error('Source module is outside the vetted inventory.');
+    }
+    if (
+      (module.dependencies ?? []).some(
+        (dependency) => dependency.couldNotResolve,
+      )
+    )
+      throw new Error(
+        `Unresolved import in ${normalizePath(module.source, root)}.`,
+      );
+  }
+}
+
+function violationEntries(graph: BoundaryGraph, root: string): BoundaryEntry[] {
+  return graph.summary.violations.map((violation) => {
+    const source = graph.modules.find(
+      (module) => module.source === violation.from,
+    );
+    const dependency = source?.dependencies.find(
+      (entry) => entry.resolved === violation.to,
+    );
+    const target = violation.to.includes('node_modules/')
+      ? dependency?.module
+      : violation.to;
+    if (!target) throw new Error('Cannot normalize dependency target.');
+    return {
+      rule: violation.rule.name,
+      source: normalizePath(violation.from, root),
+      target: normalizePath(target, root),
+    };
+  });
+}
+
 export async function analyze(
   files: string[],
   root: string,
@@ -115,44 +164,9 @@ export async function analyze(
   if (typeof result.output !== 'string')
     throw new Error('Invalid dependency analysis output.');
   const graph = parseGraph(result.output);
-  for (const module of graph.modules) {
-    if (
-      !module.coreModule &&
-      !module.source.includes('node_modules/') &&
-      /\.(?:[cm]?js|[cm]?tsx?)$/.test(module.source)
-    ) {
-      const source = normalizePath(module.source, root);
-      if (!layerOf(source))
-        throw new Error('Unmapped source module discovered during analysis.');
-      if (!files.includes(source))
-        throw new Error('Source module is outside the vetted inventory.');
-    }
-    if (
-      (module.dependencies ?? []).some(
-        (dependency) => dependency.couldNotResolve,
-      )
-    )
-      throw new Error(
-        `Unresolved import in ${normalizePath(module.source, root)}.`,
-      );
-  }
-  const entries = graph.summary.violations.map((violation) => {
-    const source = graph.modules.find(
-      (module) => module.source === violation.from,
-    );
-    const dependency = source?.dependencies.find(
-      (entry) => entry.resolved === violation.to,
-    );
-    const target = violation.to.includes('node_modules/')
-      ? dependency?.module
-      : violation.to;
-    if (!target) throw new Error('Cannot normalize dependency target.');
-    return {
-      rule: violation.rule.name,
-      source: normalizePath(violation.from, root),
-      target: normalizePath(target, root),
-    };
-  });
+  validateGraphModules(graph, files, root);
+  const entries = violationEntries(graph, root);
+  entries.push(...(await crossAppEntrypointEntries(files, root)));
   const unique = [
     ...new Map(entries.map((entry) => [entryKey(entry), entry])).values(),
   ].sort((left, right) => entryKey(left).localeCompare(entryKey(right), 'en'));

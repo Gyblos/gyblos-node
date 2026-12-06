@@ -7,7 +7,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { modelList } from './chat-api';
 import { replyJson } from './chat-errors';
 import { FREE_BUYER } from './constants';
-import type { RouteContext } from './free-context';
+import type { RouteContext, RouteLimits } from './free-context';
 import { endpointRoutes, type ModelRoute } from './model-routes';
 
 export interface ModelListSettings {
@@ -21,7 +21,7 @@ export async function listModels(
   settings: ModelListSettings,
 ) {
   const routes = endpointRoutes(settings);
-  const contexts = new Map<string, number>();
+  const contexts = new Map<string, RouteLimits>();
   // The buyer's reader already caches and bounds its reads; this deadline also covers any other reader.
   const { contextTokens } = settings;
   if (contextTokens) {

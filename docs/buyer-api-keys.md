@@ -10,7 +10,11 @@ lifetime spending limit. Two credentials are involved:
   its spending limit itself, independently of the app.
 
 You create and manage keys in the [desktop app](desktop.md). Keep the app and
-its local buyer running while a client uses a key.
+its local buyer running while a client uses a key. Paid requests also need the
+desktop wallet unlocked since the app started; until then they fail with
+`PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
+wallet, so the local buyer keeps that wallet once a key has spent (see
+[Paying wallet](desktop.md#paying-wallet)).
 
 The endpoint admits up to four active or queued chat requests. A request waiting
 for an execution slot keeps its original deadline and cancellation signal, and
@@ -55,7 +59,9 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
 Replace `BASE_URL` with the Base URL shown in **Connections**, and set
-`GYBLOS_API_KEY` to the copied key.
+`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
+`Authorization: Bearer` and `x-api-key`; sending two different credentials in
+one request is rejected.
 
 The supported interfaces are OpenAI Chat Completions, OpenAI Responses and
 Anthropic Messages, including text history and streaming. Tool requests need a
@@ -81,6 +87,13 @@ stops setup; no model is invented.
 What the generated configuration does:
 
 - It references `GYBLOS_API_KEY` and never contains the key itself.
+- OpenCode's automatic conversation titles are disabled in the generated
+  configuration; otherwise every new session would make an extra charged
+  request. Other OpenCode agent settings are preserved.
+- Claude Code's copied environment unsets `ANTHROPIC_API_KEY` in that shell, so
+  an Anthropic credential already present cannot conflict with the Gyblos bearer
+  token, and uses the smallest served context size so compaction starts in time
+  for every configured model.
 - Preview and copy use the same generators as `pnpm buyer:agent`. Codex uses the
   Responses interface with HTTP and stream retries off.
 - **Write configuration** uses the CLI's atomic writer. It preserves other
@@ -125,17 +138,26 @@ returns Auto to free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
-| Code                      | HTTP                                                        | Meaning                                                               |
-| ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
-| `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
-| `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
+| Code                          | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
+| `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
+| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
+| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
 automatic retries while the ledger requires review. For a key review in a
 Responses JSON body, the Gyblos code appears in `error.code` for a verified
 unsent request or `error.gyblos_code` after possible dispatch.
+
+A seller engine failure before any output does not put the key under review.
+When the seller confirms that its channel holds no reservation, the buyer
+releases the request and the key reservation and returns 503
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
+buyer's bounded automatic check releases a request it never signed a voucher
+for, and **Connect agents → Review payments** in Desktop runs the same check.
+Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

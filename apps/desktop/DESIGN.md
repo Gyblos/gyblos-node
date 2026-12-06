@@ -65,7 +65,7 @@ workspace align to that inset. Internal sections add no second page gutter.
 The header owns the route title; do not repeat the same heading or a route icon
 in the body. Back and Forward retain chronological screen visits, including
 sidebar navigation. Alt+Left/Right follows the same history. These actions do
-not replay messages or reopen payment checkouts. A new destination clears the
+not replay messages or start payment operations. A new destination clears the
 forward history; repeated selection of the current screen is inert.
 
 The titlebar replaces the separate native title and app header. Keep native
@@ -103,23 +103,22 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
 
-Chat has one transcript and draft across payment methods. Only user messages
+Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
 use the page background without a model/payment heading. Preserve the Gyblos
 progress signal. Each live turn has a keyboard-accessible Activity disclosure. Waiting dots
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking, tools and payment choices;
+app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
-prefills the draft. Navigation and method selection never send a request.
+prefills the draft. Navigation and composer selection never submit a chat turn.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
 values stay “—”; zero is a known measurement. Buffered replies report observed
 round-trip time, never fabricated first-token latency or engine throughput.
-Reported token usage is bounded by the buyer policy. PayPal's per-response
-amount is recorded usage, not a capture. x402 cost comes from the already
+Reported token usage is bounded by the buyer policy. x402 cost comes from the already
 validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
@@ -139,19 +138,18 @@ and fresh shared-session information.
 Models uses a searchable list with laboratory artwork, a filter menu and a
 network-check dialog. Artwork does not establish availability. Applications
 shows unavailable web services as such, without pretend connection actions.
-Settings holds seller and funding preferences, Appearance, developer network preferences, the visual-system preview and version information.
+Settings holds seller and funding preferences, the buyer promo code, Appearance, developer network preferences, the visual-system preview and version information.
 An update notice sits in the status bar when a newer release exists; it opens
 the release page and never installs anything.
 
 Payments prioritizes the USDC wallet with its public address and funding
-availability, followed by a compact PayPal summary and a session-management
-dialog. Wallet details holds backup and restore (`WalletBackup`,
+availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content. Spending filters are independent from Chat's selected payment method.
-Preserve all existing checkout, capture and uncertain-payment guards. Visiting
+never a key, path or file content. Spending filters do not alter Chat payment state.
+Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts. Aggregate PayPal sessions are grouped by last observation. Payment records retain their separate provider references.
+Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.
@@ -164,16 +162,13 @@ its container is 600 px or narrower.
 
 - Incoming funds use green and a plus sign; paid outgoing amounts use neutral
   ink and a minus sign. Pending/review uses amber. Red denotes failures.
-- Recorded consumption and authorization limits are not captured payments.
+- Recorded consumption and authorization limits are not settled payments.
   Unknown or uncertain amounts remain unknown. Keep USD and USDC separate.
 - The protected desktop wallet has public metadata but no live balance source.
   x402 uses the selected buyer role wallet, explicitly identified in Payments.
   Its verified per-inference receipts are separate from protected-wallet data.
   Simulated historical replies are never counted as payments.
-- Display validated, locally saved PayPal authorization/capture IDs through the
-  separate read-only reference bridge. Usage activity stays identifier-free.
-  Never substitute an order ID for a payment ID. Legacy history may lack IDs.
-- Tables abbreviate references and label PayPal columns Payment ID. Row-level
+- Tables abbreviate references and label the column Tx hash for USDC payments. Row-level
   Copy buttons are omitted; details show the full reference and Copy action.
 - A real x402 payment record includes its actual transaction hash and
   network. Its abbreviated hash must open an allowlisted explorer through a

@@ -11,7 +11,7 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { prepareAgentSetup, type AgentSetupFiles } from './agent-setup-host';
-import { paypalAgentExample } from './paypal-agent-example';
+import { apiExample } from './api-example';
 import {
   emptyUsdcApi,
   USDC_API_ACTION,
@@ -22,7 +22,7 @@ import type { X402Client } from './x402-client';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
-  Partial<Pick<X402Client, 'agentEndpoint'>>;
+  Partial<Pick<X402Client, 'agentEndpoint' | 'reconcileReviewedPool'>>;
 type Sender = { sender: unknown; senderFrame: unknown };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
@@ -84,9 +84,15 @@ class UsdcApiHost {
       policy.mint !== this.binding.mint ||
       policy.payer !== this.binding.payer
     ) {
-      this.secrets.clear();
+      if (
+        policy &&
+        this.binding &&
+        (policy.network !== this.binding.network ||
+          policy.mint !== this.binding.mint)
+      )
+        this.secrets.clear();
       this.state = emptyUsdcApi();
-      this.binding = policy;
+      this.binding = policy ?? this.binding;
     }
     return policy;
   }
@@ -142,9 +148,7 @@ class UsdcApiHost {
         );
       this.copy(secret);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)
-      this.copy(
-        paypalAgentExample({ url: this.state.url, model: this.state.model }),
-      );
+      this.copy(apiExample({ url: this.state.url, model: this.state.model }));
     else throw new Error('Unsupported key action');
     return structuredClone(this.state);
   }
@@ -186,6 +190,10 @@ class UsdcApiHost {
         input.action === USDC_API_ACTION.WRITE_AGENT
       )
         return await this.agentSetup(input);
+      if (input.action === USDC_API_ACTION.CHECK_PAYMENTS) {
+        await this.client.reconcileReviewedPool?.(policy).catch(() => {});
+        return await this.refresh();
+      }
       const { policyId: _policyId, ...command } = input;
       if (
         input.action === USDC_API_ACTION.CREATE ||

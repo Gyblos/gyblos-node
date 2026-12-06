@@ -4,6 +4,10 @@
 // Every read of a public source gives up after this long, so a slow source cannot hold a render.
 export const FETCH = {
   timeoutMs: 8_000,
+  maxResponseBytes: 1_048_576,
+  maxStatsBytes: 8_388_608,
+  statsPageDays: 92,
+  statsMaxPages: 64,
 } as const;
 
 export const DISCOVERY = {
@@ -138,6 +142,11 @@ export const PAGING = {
   descendingPrefix: '-',
 } as const;
 
+export const CATEGORY_FILTER = {
+  param: 'category',
+  all: 'all',
+} as const;
+
 export const PAGES = {
   network: '/',
   sellers: '/sellers',
@@ -254,16 +263,23 @@ export const WINDOW = {
 } as const;
 export type BucketUnit = (typeof WINDOW.units)[keyof typeof WINDOW.units];
 
+export const COOKIE = { maxAgeSeconds: 31_536_000 } as const;
+
 export const TIME_ZONE = {
   cookie: 'gyblos_tz',
   separator: '|',
   modes: { LOCAL: 'local', UTC: 'utc' },
   utc: 'UTC',
   maxLength: 64,
-  maxAgeSeconds: 31_536_000,
 } as const;
 export type TimeZoneMode =
   (typeof TIME_ZONE.modes)[keyof typeof TIME_ZONE.modes];
+
+export const NETWORK = {
+  cookie: 'gyblos_network',
+  mainnetVariable: 'EXPLORER_MAINNET',
+  mainnetOn: 'on',
+} as const;
 
 // The open page refreshes its data in place: the discovery index changes within seconds, the
 // collector's aggregates every 10 minutes (its cron), so once a minute is fresh enough. Only a visible
@@ -296,8 +312,6 @@ export const SELLERS_ONLINE = {
   defaultWindow: 30,
   averageScale: 1_000,
   anchor: 'sellers-online',
-  dayOfMonthStart: 8,
-  isoDay: /^\d{4}-\d{2}-\d{2}$/,
 } as const;
 
 export const COVERAGE_STATES = {

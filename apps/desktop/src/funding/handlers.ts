@@ -1,5 +1,5 @@
 // Only the current main frame may inspect its buyer's public funding state or open the fixed faucet.
-import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
+import { DEVNET, MAINNET, SOLANA_NETWORKS } from '@gyblos/config/network';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
@@ -8,6 +8,7 @@ import type {
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { usdcNetwork } from '../network/model';
 import { FUNDING, type BuyerFunding } from './model';
 
 interface Sender {
@@ -18,8 +19,10 @@ interface FundingPorts {
   accepts(event: Sender): boolean;
   policy(): BuyerApiPolicy | null;
   rpcUrl(policy: BuyerApiPolicy): Promise<string | null>;
-  balance(payer: string, url: string): Promise<string | null>;
-  resolveOffer(id: string): BuyerSellerChoice | undefined;
+  balance(payer: string, url: string, mint: string): Promise<string | null>;
+  lamports?(payer: string, url: string, mint: string): Promise<string | null>;
+  resolveOffer(id: string): Promise<BuyerSellerChoice | undefined>;
+  fundable(payer: string): Promise<boolean>;
   switching?(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
@@ -37,22 +40,32 @@ interface FundingPorts {
 }
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
-    { payer: string; url: string; result: Promise<string | null> } | undefined;
-  return (payer: string, url: string) => {
-    if (observation?.payer === payer && observation.url === url)
+    | {
+        payer: string;
+        url: string;
+        mint: string;
+        result: Promise<string | null>;
+      }
+    | undefined;
+  return (payer: string, url: string, mint: string) => {
+    if (
+      observation?.payer === payer &&
+      observation.url === url &&
+      observation.mint === mint
+    )
       return observation.result;
-    const result = read(payer, url).finally(() => {
+    const result = read(payer, url, mint).finally(() => {
       if (observation?.result === result) observation = undefined;
     });
-    observation = { payer, url, result };
+    observation = { payer, url, mint, result };
     return result;
   };
 }
 async function fundingSource(ports: FundingPorts, event: Sender) {
   if (!ports.accepts(event)) return null;
   const policy = ports.policy();
-  if (!policy || policy.network !== DEVNET || policy.mint !== DEVNET_USDC)
-    return null;
+  const network = policy && usdcNetwork(policy);
+  if (!policy || !network) return null;
   const url = await ports.rpcUrl(policy);
   const current = () => {
     const latest = ports.policy();
@@ -64,7 +77,7 @@ async function fundingSource(ports: FundingPorts, event: Sender) {
       latest.mint === policy.mint
     );
   };
-  return url && current() ? { policy, url, current } : null;
+  return url && current() ? { policy, network, url, current } : null;
 }
 async function fundingAction(
   ports: FundingPorts,
@@ -76,11 +89,22 @@ async function fundingAction(
   if (args.length !== 1 || typeof args[0] !== 'string') return false;
   try {
     const target = await fundingSource(ports, event);
-    if (!target || target.policy.payer !== args[0]) return false;
+    if (
+      !target ||
+      target.policy.payer !== args[0] ||
+      !(await ports.fundable(target.policy.payer)) ||
+      !target.current()
+    )
+      return false;
     if (kind === FUNDING.copy) ports.copy(target.policy.payer);
     else {
       if (
-        (await sharedBalance(target.policy.payer, target.url)) === null ||
+        target.network !== SOLANA_NETWORKS.DEVNET ||
+        (await sharedBalance(
+          target.policy.payer,
+          target.url,
+          target.policy.mint,
+        )) === null ||
         !target.current()
       )
         return false;
@@ -106,12 +130,21 @@ export function fundingHandlers(ports: FundingPorts) {
         const target = await fundingSource(ports, event);
         if (!target) return null;
         const seller = args.length
-          ? ports.resolveOffer(controlHex(args[0]))
+          ? await ports.resolveOffer(controlHex(args[0]))
           : undefined;
         if (args.length && !seller) return null;
-        const [balanceAtomic, channel] = await Promise.all([
-          sharedBalance(target.policy.payer, target.url).catch(() => null),
+        const [balanceAtomic, channel, solLamports] = await Promise.all([
+          sharedBalance(
+            target.policy.payer,
+            target.url,
+            target.policy.mint,
+          ).catch(() => null),
           seller ? ports.remaining(target.policy, seller, target.url) : null,
+          ports.lamports
+            ? ports
+                .lamports(target.policy.payer, target.url, target.policy.mint)
+                .catch(() => null)
+            : null,
         ]);
         const switching =
           seller &&
@@ -137,9 +170,12 @@ export function fundingHandlers(ports: FundingPorts) {
               lastBalanceAt: last.at,
             }),
           payer: target.policy.payer,
-          network: DEVNET,
+          network:
+            target.network === SOLANA_NETWORKS.MAINNET ? MAINNET : DEVNET,
           balanceAtomic,
-          faucetAvailable: balanceAtomic !== null,
+          faucetAvailable:
+            target.network === SOLANA_NETWORKS.DEVNET && balanceAtomic !== null,
+          ...(ports.lamports && { solLamports }),
           channelRemainingAtomic: channel?.channelRemainingAtomic ?? null,
           ...(channel?.renewalDepositAtomic && {
             renewalDepositAtomic: channel.renewalDepositAtomic,

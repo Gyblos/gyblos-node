@@ -18,8 +18,8 @@ import { createChatArchiveStorage } from '@gyblos/desktop/chat-archive-storage';
 import { ChatArchiveStore } from '@gyblos/desktop/chat-archive-store';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
+import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
 import { conversation, files, model } from './support/chat-archive-fixture';
@@ -33,21 +33,21 @@ void test('conversation archive preserves draft, source, date and session link w
   assert.equal(restored.sessions[0]?.messages[0]?.sentAt, 123);
   assert.equal(
     restored.sessions[0]?.messages[1]?.paymentMethod,
-    PAYMENT_METHOD.PAYPAL,
+    PAYMENT_METHOD.USDC,
   );
   assert.equal(
     restored.sessions[0]?.messages[1]?.paymentSessionId,
     'a'.repeat(64),
   );
-  assert.equal(restored.sessions[0]?.paypalRun, null);
+  assert.equal(restored.sessions[0]?.paymentRun, null);
   assert.doesNotMatch(
     JSON.stringify(archive),
-    /paypalRun|approval|authorization|captureId|apiKey|image|run/,
+    /paymentRun|approval|authorization|captureId|apiKey|image|run/,
   );
 });
 void test('restoring unfinished responses cannot resume inference or claim completion', () => {
   const chat = conversation();
-  chat.startPaypal('Unfinished paid question', model, 'pending');
+  chat.startPayment('Unfinished paid question', model, 'pending');
   chat.newChat('preview');
   chat.start(
     'Preview question',
@@ -61,7 +61,7 @@ void test('restoring unfinished responses cannot resume inference or claim compl
   const restored = restoreChatArchive(archive);
   assert.equal(
     restored.sessions[0]?.messages.at(-1)?.state,
-    MESSAGE_STATE.FAILED,
+    MESSAGE_STATE.STOPPED,
   );
   assert.equal(
     restored.sessions[1]?.messages.at(-1)?.state,
@@ -69,7 +69,7 @@ void test('restoring unfinished responses cannot resume inference or claim compl
   );
   for (const session of restored.sessions) {
     assert.equal(session.run, null);
-    assert.equal(session.paypalRun, null);
+    assert.equal(session.paymentRun, null);
   }
 });
 void test('untrusted archives cannot add remote artwork, unknown tools, forged runtime or invalid timestamps', () => {
@@ -85,7 +85,7 @@ void test('untrusted archives cannot add remote artwork, unknown tools, forged r
     },
     { tools: ['unknown'] },
     { sentAt: Number.MAX_SAFE_INTEGER },
-    { paymentSessionId: 'PAYPAL_ORDER_SECRET' },
+    { paymentSessionId: 'PROVIDER_ORDER_SECRET' },
     { authorizationId: 'SECRET' },
     { failureReason: 'REMOTE_ERROR_CANARY' },
     { failureReason: BUYER_KEY_CODES.REVIEW },
@@ -364,12 +364,12 @@ for (const reason of [
 ]) {
   void test(`a failed USDC turn reopens with ${reason}, its text and later draft`, () => {
     const chat = new ChatController('first');
-    chat.startPaypal('Question', model, 'paid', undefined, PAYMENT_METHOD.USDC);
+    chat.startPayment('Question', model, 'paid');
     const partial =
       reason === CHAT_FAILURE.KEY_REVIEW ? '```ts\nconst partial =' : '';
     if (partial) chat.appendBuyer('first', 'paid', partial);
     chat.setDraft('Newer draft');
-    chat.failPaypal('first', 'paid', 'REMOTE_ERROR_CANARY', reason);
+    chat.failPayment('first', 'paid', 'REMOTE_ERROR_CANARY', reason);
     const archive = projectChatArchive(chat.getSnapshot());
     assert.ok(archive);
     const restored = restoreChatArchive(archive).sessions[0]!;
@@ -377,19 +377,8 @@ for (const reason of [
     assert.equal(restored.messages.at(-1)?.text, partial);
     assert.equal(restored.messages.at(-1)?.paymentMethod, PAYMENT_METHOD.USDC);
     assert.equal(restored.draft, 'Newer draft');
-    assert.equal(restored.paypalRun, null);
+    assert.equal(restored.paymentRun, null);
     assert.equal(restored.run, null);
     assert.doesNotMatch(JSON.stringify(archive), /REMOTE_ERROR_CANARY/);
   });
 }
-
-void test('reopening an interrupted USDC response never attributes it to PayPal', () => {
-  const chat = new ChatController('first');
-  chat.startPaypal('Question', model, 'paid', undefined, PAYMENT_METHOD.USDC);
-  const archive = projectChatArchive(chat.getSnapshot());
-  assert.ok(archive);
-  assert.doesNotMatch(
-    restoreChatArchive(archive).sessions[0]!.notice,
-    /PayPal/,
-  );
-});

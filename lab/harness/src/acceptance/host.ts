@@ -2,7 +2,7 @@
 // It excludes paid seller startup, facilitator, RPC and role keys; persistent state is caller-owned temp data.
 import type { KeyPairSigner } from '@solana/kit';
 
-import { DEVNET_USDC, SELLER_READINESS } from '@gyblos/config';
+import { DEVNET, DEVNET_USDC, SELLER_READINESS } from '@gyblos/config';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import { publishRecord } from '@gyblos/discovery-http';
 import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
@@ -153,6 +153,7 @@ export async function startAcceptanceHost(options: AcceptanceHostOptions) {
       owner: identity.owner,
       nodeId: wire.nodeId,
       nodeSigner: wire.nodeSigner,
+      network: DEVNET,
       mint: DEVNET_USDC,
       payTo: identity.payTo.address,
       feePayer: identity.feePayer.address,
