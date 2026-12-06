@@ -254,7 +254,7 @@ function ownedBudget(profile: string) {
 function paidCopy(client: X402Client, wallet: PayingWallet) {
   return (value: string) => {
     if (value === client.policy()?.payer && !wallet.fundable(value))
-      throw new Error('Back up the paying wallet before copying it.');
+      throw new Error('Unlock the paying wallet before copying it.');
     return clipboard.writeText(value);
   };
 }

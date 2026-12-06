@@ -51,8 +51,9 @@ export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
 export function UnlockBeforeFunding() {
   return (
     <p>
-      Unlock the wallet the local buyer pays from before adding funds. In Usage
-      &amp; payments, open Details and unlock it.
+      Add funds needs the wallet the local buyer pays from, unlocked and active.
+      In Usage &amp; payments, open Details to unlock it or choose Use wallet on
+      it.
     </p>
   );
 }
