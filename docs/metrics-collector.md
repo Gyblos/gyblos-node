@@ -856,9 +856,12 @@ only what concerns Gyblos and spends as few RPC calls as possible:
   the network's `genesis` in `COLLECTOR_CHAINS`) is refused as a wrong network
   for the rest of the run, never counted as a rate limit, and the run moves to
   the next endpoint (on the last one it fails), so another network's signatures
-  are never stored. The check is one more request per endpoint and run, not
-  counted in the call budgets or the logged calls. A check that fails otherwise
-  moves the run on or stops it like any call, and is asked again next run.
+  are never stored. The check is one more request per endpoint, not counted in
+  the call budgets or the logged calls. A passed check is remembered for that
+  endpoint URL while the Worker isolate lives, so later runs in the same isolate
+  skip it; a new isolate, or a changed URL, asks again. A wrong network is never
+  remembered. A check that fails otherwise moves the run on or stops it like any
+  call, and is asked again next run.
 - The public devnet RPC answers Cloudflare Workers with HTTP 403 (measured
   2026-11-18), so in production each run spends one public call and moves to the
   first key. The public mainnet RPC is not measured from Workers yet; the
