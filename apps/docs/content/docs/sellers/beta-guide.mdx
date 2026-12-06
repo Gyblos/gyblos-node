@@ -38,6 +38,24 @@ To make the check mandatory, run `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh`; it 
 signature verifies. To verify the image yourself or write each file by hand, see
 [Install without the script](/en/sellers/manual-install).
 
+### Mainnet pilot seller [#mainnet-install]
+
+Approved sellers in the [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) can install with
+`sh install.sh --network mainnet`. A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
+or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
+and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
+there. The reverse is refused too: a plain devnet run on a mainnet home stops and tells you to pass
+`--network mainnet`. It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
+mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
+environment before the run (with Docker the installer writes it into the private `seller.env`, updating the
+saved value on a rerun; the packaged seller's setup reads it from the environment directly), and a rerun on a home
+that already has seller keys saves it as the seller's saved RPC with `gyblos seller rpc set` (a script reads
+`GYBLOS_RPC_URL`); or run
+`gyblos seller rpc set` on the installed seller — the
+public mainnet RPC is rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. The
+pilot limits what is at risk: approved sellers only, at most 1 USDC per payment channel, and Gyblos has not had an
+independent security audit.
+
 ### Your own devnet RPC, if you will charge [#own-rpc]
 
 A seller that charges sends channel transactions through its Solana RPC. The default, the public

@@ -1484,7 +1484,7 @@
   "tests/inference.test.ts": 1,
   "tests/install-script-guidance.test.ts": 9,
   "tests/install-script-guided.test.ts": 7,
-  "tests/install-script-native.test.ts": 11,
+  "tests/install-script-native.test.ts": 8,
   "tests/install-script-update.test.ts": 5,
   "tests/install-script.test.ts": 6,
   "tests/iroh-egress.test.ts": 7,
