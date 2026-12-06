@@ -52,6 +52,7 @@ export class ManagedTunnel {
   private starting = false;
   private generation = 0;
   private configured = false;
+  private startingSetupComplete = false;
   private configurationVersion = 0;
   private opened: Promise<void> | undefined;
   private writes: Promise<void> = Promise.resolve();
@@ -86,6 +87,13 @@ export class ManagedTunnel {
       this.connectorReady = false;
     }
   }
+  private async refreshConfigured() {
+    try {
+      this.configured = (await this.store.read()) !== undefined;
+    } catch {
+      this.configured = false;
+    }
+  }
   private writeSetup(setup: TunnelSetup, current: () => boolean) {
     const write = this.writes.then(async () => {
       if (!current()) return false;
@@ -109,7 +117,10 @@ export class ManagedTunnel {
       inFlight: null,
       ready: available,
       draining: this.draining,
-      configured: this.configured,
+      configured:
+        this.configured ||
+        (this.state === REMOTE_ACCESS_STATE.STARTING &&
+          this.startingSetupComplete),
     };
   }
   connectorReadiness(ready: boolean) {
@@ -129,6 +140,8 @@ export class ManagedTunnel {
     )
       return this.status();
     this.configurationVersion++;
+    this.startingSetupComplete =
+      input.publicUrl !== undefined && input.token !== undefined;
     const generation = ++this.generation;
     const current = () =>
       generation === this.generation &&
@@ -144,15 +157,29 @@ export class ManagedTunnel {
       await this.writes;
       const useSaved =
         input.publicUrl === undefined || input.token === undefined;
-      const saved = useSaved ? await this.store.read() : undefined;
-      if (useSaved) this.configured = saved !== undefined;
+      let saved: TunnelSetup | undefined;
+      if (useSaved) {
+        try {
+          saved = await this.store.read();
+          this.configured = saved !== undefined;
+        } catch (error) {
+          this.configured = false;
+          throw error;
+        }
+      }
       const publicUrl = input.publicUrl ?? saved?.publicUrl;
       const token = input.token ?? saved?.token;
       if (!publicUrl || !token)
         throw new Error('Missing remote access configuration');
       if (input.publicUrl !== undefined || input.token !== undefined) {
-        const written = await this.writeSetup({ publicUrl, token }, current);
-        if (written) this.configured = true;
+        try {
+          const written = await this.writeSetup({ publicUrl, token }, current);
+          if (written) this.configured = true;
+          else await this.refreshConfigured();
+        } catch (error) {
+          await this.refreshConfigured();
+          throw error;
+        }
       }
       if (!current()) return this.status();
       opening = this.portal.start(this.home, { publicUrl, token });

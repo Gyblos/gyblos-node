@@ -103,6 +103,32 @@ void test('status reports whether a valid setup pair exists without exposing its
   assert.equal((await firstUse.status()).configured, true);
 });
 
+void test('a saved-pair read failure marks setup unconfigured instead of keeping a stale configured cache', async () => {
+  const pair = setup('https://saved.example.com');
+  let reads = 0;
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    async read() {
+      reads++;
+      if (reads === 1) return pair;
+      throw new Error('synthetic read failure');
+    },
+    async write(value: ReturnType<typeof setup>) {
+      this.writes.push(value);
+    },
+  };
+  const tunnel = new ManagedTunnel(
+    new ManagedDouble(),
+    store,
+    '/synthetic-home',
+  );
+  assert.equal((await tunnel.status()).configured, true);
+  const failed = await tunnel.enable();
+  assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  assert.equal(failed.configured, false);
+  assert.equal((await tunnel.status()).configured, false);
+});
+
 void test('a saved public URL enables sharing and a token is passed only as lifecycle input', async () => {
   const managed = new ManagedDouble();
   const store = storeDouble('https://saved.example.com');
@@ -435,6 +461,7 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     },
   ]);
   assert.equal(starting.state, REMOTE_ACCESS_STATE.STARTING);
+  assert.equal(starting.configured, true);
   const deadline = performance.now() + 1000;
   while (
     (await tunnel.status()).state !== REMOTE_ACCESS_STATE.ONLINE &&
@@ -464,6 +491,7 @@ void test('a failed origin write prevents the replacement launch', async () => {
     token: 'replacement-token-canary',
   });
   assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  assert.equal(failed.configured, false);
   assert.equal(managed.starts.length, 0);
   assert.equal(managed.stops, 0);
 });

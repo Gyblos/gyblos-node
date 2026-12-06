@@ -60,10 +60,14 @@ void test('the portal rail hides the conversation list in portal mode', async ()
 });
 
 void test('sharing renders enable only from explicit setup and confirmation actions', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/PortalSharing.tsx',
-    'utf8',
-  );
+  const source = (
+    await Promise.all(
+      [
+        'apps/desktop/src/ui/PortalSharing.tsx',
+        'apps/desktop/src/ui/PortalSetup.tsx',
+      ].map((file) => readFile(file, 'utf8')),
+    )
+  ).join('\n');
   const enableRuns = source.match(/REMOTE_ACCESS_ACTION\.ENABLE/g) ?? [];
   assert.equal(enableRuns.length, 2, 'setup selection and confirmation only');
   const hook = await readFile('apps/desktop/src/ui/portal-shared.tsx', 'utf8');

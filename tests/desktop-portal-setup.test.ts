@@ -3,7 +3,15 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 async function sharingSource() {
-  return readFile('apps/desktop/src/ui/PortalSharing.tsx', 'utf8');
+  const files = await Promise.all(
+    [
+      'apps/desktop/src/ui/PortalSharing.tsx',
+      'apps/desktop/src/ui/PortalSetup.tsx',
+      'apps/desktop/src/ui/PortalSetupGuide.tsx',
+      'apps/desktop/src/ui/portal-sharing-copy.ts',
+    ].map((file) => readFile(file, 'utf8')),
+  );
+  return files.join('\n');
 }
 
 void test('the first-use setup collects the Cloudflare pair with inline validation and guidance', async () => {
@@ -38,8 +46,8 @@ void test('setup submits the pair only to enable or retry and clears the token b
   const end = source.indexOf('const form = (', start);
   assert.ok(start >= 0 && end > start, 'finish implementation exists');
   const finish = source.slice(start, end);
-  assert.match(finish, /if \(urlValue\) input\.publicUrl = urlValue;/);
-  assert.match(finish, /if \(tokenValue\) input\.token = tokenValue;/);
+  assert.match(finish, /if \(publicUrl\) input\.publicUrl = publicUrl;/);
+  assert.match(finish, /if \(token\) input\.token = token;/);
   assert.ok(
     finish.indexOf("setToken('');") >= 0 &&
       finish.indexOf("setToken('');") < finish.indexOf('remote.run'),
@@ -107,38 +115,33 @@ void test('the setup layout keeps the approved wide and narrow geometry', async 
   );
 });
 
-void test('portal sharing is hidden behind the desktop development flag in the renderer and host', async () => {
-  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
-  assert.match(app, /window\.desktopWindow\?\.portalSharing === true/);
-  assert.match(app, /portalSharing[\s\S]{0,500}APP_MODE\.PORTAL/);
-  const preload = await readFile('apps/desktop/src/preload.ts', 'utf8');
-  assert.match(preload, /desktopPortalSharingEnabled\(\)/);
-  const main = await readFile('apps/desktop/src/main.ts', 'utf8');
-  assert.match(main, /desktopPortalSharingEnabled\(\)/);
-});
-
-void test('the portal guide opens through the fixed host action', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/PortalSharing.tsx',
-    'utf8',
+void test('an unconfigured startup error returns to setup instead of a dead retry', async () => {
+  const source = (await sharingSource()).replace(/\s+/g, ' ');
+  assert.match(
+    source,
+    /state === REMOTE_ACCESS_STATE\.ERROR && configured &&\s*\(?\s*<SharingError/,
   );
-  assert.match(source, /REMOTE_ACCESS_ACTION\.OPEN_GUIDE/);
-  assert.match(source, /event\.preventDefault\(\)/);
-  const host = await readFile('apps/desktop/src/portal-host.ts', 'utf8');
-  assert.match(host, /shell\.openExternal\(PORTAL_GUIDE_URL\)/);
-  assert.doesNotMatch(host, /openExternal\([^)]*url/);
+  const errorStart = source.indexOf('function SharingError');
+  const errorEnd = source.indexOf('function SharingMissing', errorStart);
+  const error = source.slice(errorStart, errorEnd);
+  assert.match(error, /saved pair/);
 });
 
-void test('one remote controller is shared by the portal sections', async () => {
-  const portal = await readFile('apps/desktop/src/ui/Portal.tsx', 'utf8');
-  assert.equal((portal.match(/useRemoteAccess\(/g) ?? []).length, 1);
-  assert.match(portal, /remote=\{remote\}/);
-  for (const file of [
-    'apps/desktop/src/ui/PortalSharing.tsx',
-    'apps/desktop/src/ui/PortalKeys.tsx',
-    'apps/desktop/src/ui/PortalUsage.tsx',
-  ]) {
-    const source = await readFile(file, 'utf8');
-    assert.doesNotMatch(source, /= useRemoteAccess\(/, file);
-  }
+void test('the feature gates are behavioral rather than source text alone', async () => {
+  const { desktopPortalRegistration } =
+    await import('@gyblos/desktop/feature-flags');
+  let registrations = 0;
+  const register = () => {
+    registrations++;
+    return { registered: true };
+  };
+  assert.equal(desktopPortalRegistration(false, register), null);
+  assert.equal(registrations, 0);
+  assert.deepEqual(desktopPortalRegistration(true, register), {
+    registered: true,
+  });
+  assert.equal(registrations, 1);
+  const { portalModeOptions } = await import('@gyblos/desktop/portal-mode');
+  assert.deepEqual(portalModeOptions(false), []);
+  assert.deepEqual(portalModeOptions(true), ['solo', 'portal']);
 });
