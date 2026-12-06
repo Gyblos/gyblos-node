@@ -70,10 +70,16 @@ void test('the sharing surface uses the approved compressed copy and portal guid
   for (const copy of [
     'The public address is reachable from the internet while sharing is on.',
     'Cloudflare can technically see this traffic, including API keys.',
-    'https://docs.gyblos.com/en/buyers/portal',
     'Learn more in the portal guide',
   ])
     assert.ok(source.includes(copy), copy);
+  const constants = await readFile('apps/desktop/src/constants.ts', 'utf8');
+  assert.ok(
+    constants.includes(
+      "PORTAL_GUIDE_URL = 'https://docs.gyblos.com/en/buyers/portal'",
+    ),
+  );
+  assert.match(source, /PORTAL_GUIDE_URL/);
   assert.doesNotMatch(
     source,
     /Cost<\/strong>|Exposure<\/strong>|Privacy<\/strong>|Turning sharing on asks/,
@@ -109,4 +115,30 @@ void test('portal sharing is hidden behind the desktop development flag in the r
   assert.match(preload, /desktopPortalSharingEnabled\(\)/);
   const main = await readFile('apps/desktop/src/main.ts', 'utf8');
   assert.match(main, /desktopPortalSharingEnabled\(\)/);
+});
+
+void test('the portal guide opens through the fixed host action', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/PortalSharing.tsx',
+    'utf8',
+  );
+  assert.match(source, /REMOTE_ACCESS_ACTION\.OPEN_GUIDE/);
+  assert.match(source, /event\.preventDefault\(\)/);
+  const host = await readFile('apps/desktop/src/portal-host.ts', 'utf8');
+  assert.match(host, /shell\.openExternal\(PORTAL_GUIDE_URL\)/);
+  assert.doesNotMatch(host, /openExternal\([^)]*url/);
+});
+
+void test('one remote controller is shared by the portal sections', async () => {
+  const portal = await readFile('apps/desktop/src/ui/Portal.tsx', 'utf8');
+  assert.equal((portal.match(/useRemoteAccess\(/g) ?? []).length, 1);
+  assert.match(portal, /remote=\{remote\}/);
+  for (const file of [
+    'apps/desktop/src/ui/PortalSharing.tsx',
+    'apps/desktop/src/ui/PortalKeys.tsx',
+    'apps/desktop/src/ui/PortalUsage.tsx',
+  ]) {
+    const source = await readFile(file, 'utf8');
+    assert.doesNotMatch(source, /= useRemoteAccess\(/, file);
+  }
 });

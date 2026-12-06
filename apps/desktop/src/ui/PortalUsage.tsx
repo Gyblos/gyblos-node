@@ -4,7 +4,7 @@ import { DataCell, TableRow } from './DataTable';
 import { Facts, Pair, StatePanel } from './Management';
 import { Notice } from './Notice';
 import type { PortalKeysController } from './Portal';
-import { PortalReviewPanel, useRemoteAccess } from './portal-shared';
+import { PortalReviewPanel, type RemoteController } from './portal-shared';
 import { portalUsageTotals, type PortalUsageTotals } from './portal-usage';
 import type { KeyEntry, KeyScope } from './PortalKeysModals';
 import { ScrollTable } from './ScrollTable';
@@ -111,11 +111,12 @@ function UsageHealthy({
 }
 export function PortalUsage({
   keys: controller,
+  remote,
 }: {
   keys: PortalKeysController;
+  remote: RemoteController;
 }) {
   const { state, run } = controller;
-  const remote = useRemoteAccess();
   const keys = state.snapshot?.keys ?? [];
   const scope = state.snapshot?.scope;
   const totals = state.snapshot ? portalUsageTotals(state.snapshot) : null;

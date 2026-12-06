@@ -29,6 +29,7 @@ export const REMOTE_ACCESS_ACTION = {
   DISABLE: 'disable',
   RETRY: 'retry',
   COPY_URL: 'copy-url',
+  OPEN_GUIDE: 'open-guide',
 } as const;
 export type RemoteAccessAction =
   (typeof REMOTE_ACCESS_ACTION)[keyof typeof REMOTE_ACCESS_ACTION];

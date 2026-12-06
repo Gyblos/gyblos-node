@@ -10,7 +10,7 @@ import { StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import type { PortalKeysController } from './Portal';
-import { PortalReviewPanel, useRemoteAccess } from './portal-shared';
+import { PortalReviewPanel, type RemoteController } from './portal-shared';
 import {
   HandoffOffline,
   HandoffOnline,
@@ -222,7 +222,7 @@ function KeysModals({
   run: PortalKeysController['run'];
   copyKey: (id: string) => Promise<boolean>;
   copyable: (id: string) => boolean;
-  remote: ReturnType<typeof useRemoteAccess>;
+  remote: RemoteController;
   onCreated: (id: string, share: boolean) => void;
 }) {
   return (
@@ -275,11 +275,12 @@ function KeysModals({
 }
 export function PortalKeys({
   keys: controller,
+  remote,
 }: {
   keys: PortalKeysController;
+  remote: RemoteController;
 }) {
   const { state, run, busy } = controller;
-  const remote = useRemoteAccess();
   const [view, setView] = useState<KeysView>('list');
   const [id, setId] = useState('');
   const snapshot = state.snapshot;

@@ -18,6 +18,7 @@ export function createRemoteAccessHandler(
   owner: Owner,
   tunnel: TunnelActions,
   copy: (value: string) => void,
+  openGuide: () => void | Promise<void>,
 ) {
   function request(event: Sender, args: readonly unknown[]) {
     if (
@@ -46,6 +47,10 @@ export function createRemoteAccessHandler(
             : {}),
           ...(input.token !== undefined ? { token: input.token } : {}),
         });
+        return structuredClone(await tunnel.status());
+      }
+      if (input.action === REMOTE_ACCESS_ACTION.OPEN_GUIDE) {
+        await openGuide();
         return structuredClone(await tunnel.status());
       }
       const status = await tunnel.status();

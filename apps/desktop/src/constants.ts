@@ -244,6 +244,8 @@ export const DESKTOP_FEATURE = {
   PORTAL_SHARING: 'GYBLOS_DESKTOP_PORTAL_SHARING',
 } as const;
 
+export const PORTAL_GUIDE_URL = 'https://docs.gyblos.com/en/buyers/portal';
+
 export const DESKTOP_UPDATE = {
   CHANNEL: 'desktop:update',
   STATUS: 'status',

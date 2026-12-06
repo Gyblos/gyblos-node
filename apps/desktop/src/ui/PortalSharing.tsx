@@ -1,6 +1,7 @@
 import { CloudArrowUp, Globe, Key, ShareNetwork } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { PORTAL_GUIDE_URL } from '../constants';
 import {
   parseRemoteAccessToken,
   parseRemotePublicUrl,
@@ -18,7 +19,6 @@ import { Notice } from './Notice';
 import type { PortalKeysController } from './Portal';
 import {
   RemoteUrlField,
-  useRemoteAccess,
   type RemoteController,
   type RemoteSetupInput,
 } from './portal-shared';
@@ -29,11 +29,20 @@ const SHARING_COPY = {
   exposure:
     'The public address is reachable from the internet while sharing is on.',
   provider: 'Cloudflare can technically see this traffic, including API keys.',
-  docs: 'https://docs.gyblos.com/en/buyers/portal',
 } as const;
 function PortalDocsLink() {
   return (
-    <a href={SHARING_COPY.docs} target="_blank" rel="noreferrer">
+    <a
+      href={PORTAL_GUIDE_URL}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        void window.desktopRemoteAccess?.run({
+          action: REMOTE_ACCESS_ACTION.OPEN_GUIDE,
+        });
+      }}
+    >
       Learn more in the portal guide
     </a>
   );
@@ -619,13 +628,14 @@ function SharingModals({
 
 export function PortalSharing({
   keys,
+  remote,
   onKeys,
 }: {
   keys: PortalKeysController;
+  remote: RemoteController;
   onKeys: () => void;
 }) {
   const { state } = keys;
-  const remote = useRemoteAccess();
   const [view, setView] = useState<'list' | 'remote-on' | 'remote-off'>('list');
   const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const online = remote.status?.state === REMOTE_ACCESS_STATE.ONLINE;
