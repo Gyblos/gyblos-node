@@ -6,7 +6,6 @@
 // account. Prints codes, key paths and environment variable names;
 // never a value read from the environment, and URLs only as origins, because providers embed API keys in
 // URL paths.
-import { writeSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -32,7 +31,7 @@ import { doctor } from './cli-doctor';
 import { COLUMN, issueLine, URL_HIDDEN, urlOrigin } from './cli-format';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
 import { logsCommand } from './cli-logs';
-import { promoCommand } from './cli-promo';
+import { promoCommand, writeStdout } from './cli-promo';
 import { registerCommand, type FundsWait } from './cli-register';
 import { rpcCommand } from './cli-rpc';
 import { nameCommand } from './cli-seller-name';
@@ -369,7 +368,7 @@ export async function main(args = process.argv.slice(2)) {
     process.exitCode = await runCli(args, {
       env: process.env,
       stdout: (text) => process.stdout.write(text),
-      writeAll: (text) => writeSync(1, text),
+      writeAll: writeStdout,
       stderr: (text) => process.stderr.write(text),
       prompt: terminal?.prompt,
       interrupt: terminal?.signal,
