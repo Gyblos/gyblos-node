@@ -362,8 +362,14 @@ void test('the macOS smoke mounts the disk image, checks its Applications shortc
     `perl -e 'alarm 120; exec @ARGV' ${volume}/Gyblos.app/Contents/MacOS/gyblos-desktop --smoke`,
   ]);
   const detach = step('Unmount the disk image');
-  assert.match(detach, /^ {8}if: always\(\)$/m);
-  assert.deepEqual(runCommands(detach), [`hdiutil detach ${volume}`]);
+  assert.match(step('Mount the disk image'), /^ {8}id: mount$/m);
+  assert.match(
+    detach,
+    /^ {8}if: always\(\) && steps\.mount\.outcome == 'success'$/m,
+  );
+  assert.deepEqual(runCommands(detach), [
+    `hdiutil detach ${volume} || { sleep 5; hdiutil detach -force ${volume}; }`,
+  ]);
   assert.deepEqual(smoke.map(stepName).slice(-4), [
     'Mount the disk image',
     'Check the disk image signature',

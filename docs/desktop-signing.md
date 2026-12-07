@@ -87,8 +87,10 @@ keychain, and `apps/desktop/scripts/sign.ts` signs every binary in `Gyblos.app`
 with the hardened runtime and `apps/desktop/resources/entitlements.mac.plist`
 (only `com.apple.security.cs.allow-jit`), sends the app to `notarytool`, waits
 for Apple and staples the ticket. The job then checks the app with `codesign`,
-`spctl` and `stapler` and deletes the keychain. Notarization usually takes
-minutes but can take longer; the job allows an hour.
+`spctl` and `stapler`. It then puts the app in a `.dmg`, signs the image with
+the same identity, notarizes and staples it, checks it the same way and deletes
+the keychain. Each notarization usually takes minutes but can take longer; the
+job allows an hour for both.
 
 ## Windows: Authenticode
 

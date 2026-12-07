@@ -5,6 +5,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -172,7 +173,15 @@ void test(
         ...MAC,
         PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
       });
+      assert.deepEqual((await readdir(join(real, 'dist/packages'))).sort(), [
+        'Gyblos-darwin-arm64',
+        'Gyblos-darwin-arm64.dmg',
+      ]);
       const image = join(real, 'dist/packages/Gyblos-darwin-arm64.dmg');
+      const partial = join(
+        real,
+        'dist/packages/Gyblos-darwin-arm64.partial.dmg',
+      );
       const lines = (await readFile(fixture.signingLog, 'utf8'))
         .trim()
         .split('\n');
@@ -205,22 +214,22 @@ void test(
       );
       assert.match(
         lines.shift() ?? '',
-        /^hdiutil create -volname Gyblos -srcfolder \S+ -fs HFS\+ -format UDZO -ov -quiet \S+\.dmg$/,
+        /^hdiutil create -volname Gyblos -srcfolder \S+ -fs HFS\+ -format UDZO -ov -quiet \S+\/\.dmg-\w+\/image\.dmg$/,
       );
       assert.equal(
         lines.shift(),
-        `codesign --sign ${MAC.GYBLOS_MACOS_SIGN_IDENTITY} --timestamp ${image}`,
+        `codesign --sign ${MAC.GYBLOS_MACOS_SIGN_IDENTITY} --timestamp ${partial}`,
       );
       assert.deepEqual(record('notarize '), {
-        appPath: image,
+        appPath: partial,
         appleApiKey: MAC.GYBLOS_MACOS_NOTARY_KEY,
         appleApiKeyId: MAC.GYBLOS_MACOS_NOTARY_KEY_ID,
         appleApiIssuer: MAC.GYBLOS_MACOS_NOTARY_ISSUER,
       });
       assert.deepEqual(lines, [
-        `codesign --verify --strict ${image}`,
-        `spctl --assess --type open --context context:primary-signature ${image}`,
-        `xcrun stapler validate ${image}`,
+        `codesign --verify --strict ${partial}`,
+        `spctl --assess --type open --context context:primary-signature ${partial}`,
+        `xcrun stapler validate ${partial}`,
       ]);
       assert.deepEqual((await readFile(image, 'utf8')).split('\n'), [
         '.',
@@ -233,6 +242,46 @@ void test(
       await assert.rejects(readFile(fixture.packagerLoaded), {
         code: 'ENOENT',
       });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+void test(
+  'a macOS signing run that fails after building the disk image leaves no image for the archive step to release',
+  { skip: WINDOWS },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-mac-image-'));
+    try {
+      const fixture = await syntheticDesktopPackaging(root);
+      const bin = join(root, 'bin');
+      await fakeMacTools(bin, fixture.signingLog);
+      await writeFile(
+        join(bin, 'spctl'),
+        `#!/bin/sh\ncase "$*" in *'--type open'*) exit 1 ;; esac\n`,
+      );
+      await mkdir(
+        join(root, 'dist/packages/Gyblos-darwin-arm64/Gyblos.app/Contents'),
+        { recursive: true },
+      );
+      await writeFile(
+        join(root, 'dist/packages/Gyblos-darwin-arm64.dmg'),
+        'earlier-signed-image',
+      );
+      await assert.rejects(
+        fixture.signMac({
+          ...MAC,
+          PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+        }),
+      );
+      assert.match(
+        await readFile(fixture.signingLog, 'utf8'),
+        /^hdiutil create /m,
+      );
+      assert.deepEqual((await readdir(join(root, 'dist/packages'))).sort(), [
+        'Gyblos-darwin-arm64',
+      ]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

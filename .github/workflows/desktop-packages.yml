@@ -291,6 +291,7 @@ jobs:
         working-directory: app/Gyblos-darwin-arm64
         run: perl -e 'alarm 120; exec @ARGV' ./Gyblos.app/Contents/MacOS/gyblos-desktop --smoke
       - name: Mount the disk image
+        id: mount
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/volume" package/gyblos-desktop-darwin-arm64.dmg
           [ "$(readlink "$RUNNER_TEMP/volume"/Applications)" = /Applications ]
@@ -306,8 +307,8 @@ jobs:
       - name: Smoke the disk image
         run: perl -e 'alarm 120; exec @ARGV' "$RUNNER_TEMP/volume"/Gyblos.app/Contents/MacOS/gyblos-desktop --smoke
       - name: Unmount the disk image
-        if: always()
-        run: hdiutil detach "$RUNNER_TEMP/volume"
+        if: always() && steps.mount.outcome == 'success'
+        run: hdiutil detach "$RUNNER_TEMP/volume" || { sleep 5; hdiutil detach -force "$RUNNER_TEMP/volume"; }
 
   smoke-windows:
     name: Smoke Windows x64
