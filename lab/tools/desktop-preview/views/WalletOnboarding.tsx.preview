@@ -18,9 +18,9 @@ import {
   type OnboardingMarker,
   type OnboardingStage,
 } from './onboarding-state';
+import { Tag } from './PreviewKit';
 import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
-import { Tag } from './Tag';
 import { Button } from './UI';
 import { useOnboarding, type Onboarding } from './WalletOnboardingFlow';
 import {

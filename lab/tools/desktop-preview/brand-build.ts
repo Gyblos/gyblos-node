@@ -34,10 +34,10 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
     'ModelDropdown',
-    'Settings',
-    'SystemStatus',
     'WalletOnboarding',
     'WalletOnboardingSteps',
+    'Settings',
+    'SystemStatus',
   ]) {
     if (target === `${base}/src/ui/${component}.tsx`)
       return readFileSync(
