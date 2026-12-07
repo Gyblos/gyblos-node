@@ -220,12 +220,23 @@ function channelsToInternal(value: unknown): Table {
     row.channel_id !== undefined
   )
     fail();
-  else if (row.total_deposit_usdc === undefined) {
-    session.whenExhausted = CHANNEL_WHEN_EXHAUSTED.CONTINUE;
-    session.renewalBudgetAtomic =
-      BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic;
-  }
-  return session;
+  return withExhaustedChannelPolicy(session);
+}
+export function withExhaustedChannelPolicy(session: Table): Table {
+  if (
+    session.whenExhausted !== undefined ||
+    session.totalDepositAtomic !== undefined
+  )
+    return session;
+  if (session.fundedChannelId !== undefined)
+    return { ...session, whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP };
+  return {
+    ...session,
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    renewalBudgetAtomic:
+      session.renewalBudgetAtomic ??
+      BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic,
+  };
 }
 function sellerToInternal(value: unknown): Table {
   const row = table(value, SELLER_KEYS);

@@ -21,10 +21,14 @@ import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { setPromoCode } from '@gyblos/buyer/promo-settings';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { FILE_MODES, ROLE_FILES } from '@gyblos/config';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit } from '@gyblos/node/buyer-init';
-import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
+import {
+  BUYER_SELECTION_FILE,
+  CHANNEL_WHEN_EXHAUSTED,
+} from '@gyblos/node/buyer-init-constants';
 
 import {
   legacyDocument,
@@ -112,6 +116,59 @@ void test('a legacy selection.json keeps the permissions it was read with', asyn
     (await stat(paths.migrated)).mode & FILE_MODES.permissionMask,
     0o644,
   );
+});
+
+void test('legacy channel settings without a mode migrate to their effective exhausted-channel policy', async (t) => {
+  const base = buildBuyerInit(answers());
+  const terms = {
+    depositAtomic: base.session.depositAtomic,
+    lifetimeMs: base.session.lifetimeMs,
+  };
+  const channelId = '11111111111111111111111111111111';
+  for (const [legacy, effective] of [
+    [
+      terms,
+      {
+        ...terms,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+        renewalBudgetAtomic: BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic,
+      },
+    ],
+    [
+      { ...terms, renewalBudgetAtomic: '3000000' },
+      {
+        ...terms,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+        renewalBudgetAtomic: '3000000',
+      },
+    ],
+    [
+      { ...terms, fundedChannelId: channelId },
+      {
+        ...terms,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+        fundedChannelId: channelId,
+      },
+    ],
+  ] as const)
+    for (const repair of [false, true]) {
+      const fixture = await legacyHome();
+      t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+      const doc = legacyDocument(base, legacy, await promoCode());
+      const paths = buyerConfigPaths(fixture.environment);
+      await writeFile(paths.legacy, JSON.stringify(doc), {
+        mode: FILE_MODES.privateFile,
+      });
+      const read = repair
+        ? (await readBuyerConfigDocument(fixture.environment, {
+            repairLegacy: (value) => value,
+          }))!.value
+        : await loadBuyerSelectionConfig(fixture.environment);
+      assert.deepEqual(
+        parseBuyerSelectionConfig(read).session,
+        parseBuyerSelectionConfig({ ...doc, session: effective }).session,
+      );
+    }
 });
 
 void test('an existing config.toml wins over a leftover legacy file and is never replaced', async (t) => {
