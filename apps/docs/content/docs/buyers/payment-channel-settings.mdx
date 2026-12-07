@@ -66,7 +66,7 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-`continue` writes `when_exhausted = "continue"` and `continue_budget_usdc`. Replacement is automatic with the same seller while the lifetime total allows another deposit. The buyer verifies the quote, wallet balance, close, final charge and refund first; uncertain payments still block. When a replacement happens, the turn result includes a non-blocking continuation signal with the new deposit and seller. When the total no longer covers a replacement, paid requests stop before another deposit.
+`continue` writes `when_exhausted = "continue"` and `continue_budget_usdc`. Replacement is automatic with the same seller while the lifetime total allows another deposit. The buyer verifies the quote, wallet balance, close, final charge and refund first; uncertain payments still block. When a replacement happens, the turn result includes a non-blocking continuation signal with the new deposit and seller. When the total no longer covers a replacement, paid requests stop before another deposit. With automatic opening off, a continuation waits for the same explicit confirmation as `ask`. Moving to a different seller is not a continuation and doesn't count against this total.
 
 `ask` writes only `when_exhausted = "ask"`. A needed replacement stops before any deposit or answer with a typed "confirm replacement" refusal. One explicit owner confirmation allows exactly one replacement deposit. API keys issued to coding tools can't confirm.
 

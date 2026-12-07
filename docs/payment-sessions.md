@@ -163,12 +163,16 @@ these three modes.
   restarts. Continuation is automatic within that limit. When it happens, the
   turn result carries non-blocking continuation metadata with the replacement
   deposit and seller; the terminal chat prints it after the answer. Reaching the
-  continuation limit refuses later replacements before a deposit.
+  continuation limit refuses later replacements before a deposit. With
+  `automatic = false`, a continuation needs the same explicit authorization as
+  `"ask"`. An owner-approved switch to another seller is not a continuation: it
+  keeps the per-channel deposit authority and is not charged to this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation
   can fund exactly one replacement deposit; delegated API-key callers can't
-  confirm. Uncertain payments still block.
+  confirm. A replacement that was prepared but not yet funded needs the same
+  authorization before a later request funds it. Uncertain payments still block.
 - `"stop"` stores `channel_id` for an already open channel. Every client uses
   only that channel until it runs out, settles, expires or can't be verified;
   then requests fail before any deposit or dispatch, including for the same
