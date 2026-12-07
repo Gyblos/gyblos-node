@@ -41,6 +41,10 @@ no checked recovery file, and `unavailable` without secure storage.
 and restoring are synthetic: no file dialog opens, **Change…** switches between
 two synthetic folders, and **Learn more** opens the docs in a new tab.
 
+The onboarding is the shipped two-step gate: **Set up wallet**, then **Save
+recovery file…**, which saves and checks the file in one host call. The ready
+screen shows the host-built label of the saved file.
+
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
 unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
