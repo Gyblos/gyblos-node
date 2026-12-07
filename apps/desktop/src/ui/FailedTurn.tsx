@@ -93,10 +93,7 @@ type FailedTurnProps = {
 export function FailedTurn(props: FailedTurnProps) {
   if (props.message.failureReason === CHAT_FAILURE.WALLET_SHORT)
     return (
-      <ShortWalletTurn
-        buyer={props.buyer}
-        onSendAgain={props.separateDraft ? undefined : props.onSendAgain}
-      />
+      <ShortWalletTurn buyer={props.buyer} onSendAgain={props.onSendAgain} />
     );
   return <RecoverableTurn {...props} />;
 }

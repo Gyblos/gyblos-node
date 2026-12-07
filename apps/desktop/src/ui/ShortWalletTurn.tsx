@@ -73,7 +73,11 @@ export function ShortWalletTurn({
   const policy = buyer?.state.policy;
   const wallet = useDesktopWallet();
   const observation = useBuyerFunding(policy?.payer, undefined, !!policy);
-  const { funding, loading } = observation;
+  const { loading } = observation;
+  const [kept, setKept] = useState(observation.funding);
+  if (observation.funding && observation.funding !== kept)
+    setKept(observation.funding);
+  const funding = observation.funding ?? (loading ? kept : null);
   if (!policy || !fundingAllowed(wallet, policy.payer))
     return <LockedWalletTurn />;
   const required =
