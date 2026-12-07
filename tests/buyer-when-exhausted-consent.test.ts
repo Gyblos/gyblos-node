@@ -304,17 +304,14 @@ void test('a seller switch the wallet and refund cannot fund keeps the current c
   t.after(f.close);
   const inspect = () => inspectBatchSession(f.a.buyerOptions.paths);
   let balance = '20000';
-  let policy = {
-    depositAtomic: '10000',
-    renewalBudgetAtomic: '50000',
-    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-    lifetimeMs: 3600000,
-    withdrawDelaySeconds: 900,
-  };
   const host = createBuyerSessionManager({
     ...f.options,
-    get policy() {
-      return policy;
+    policy: {
+      depositAtomic: '10000',
+      renewalBudgetAtomic: '50000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
     },
     switchingAllowed: async () => true,
     inspect,
@@ -330,7 +327,6 @@ void test('a seller switch the wallet and refund cannot fund keeps the current c
   const signal = new AbortController().signal;
   await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
   balance = '0';
-  policy = { ...policy, depositAtomic: '30000' };
   await assert.rejects(
     host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
     { code: SESSION_CODES.LIMIT },
