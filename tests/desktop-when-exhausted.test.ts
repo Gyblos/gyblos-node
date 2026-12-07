@@ -178,7 +178,7 @@ void test('the bridge validates the choice and reports it in the buyer status', 
   await r.buyer.close();
 });
 
-for (const [settings, code, reason] of [
+for (const [settings, code, reason, automatic] of [
   [ASK, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_ASK],
   [STOP, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_STOP],
   [CONTINUE, SESSION_CODES.LIMIT, CHAT_FAILURE.CONTINUE_LIMIT],
@@ -195,9 +195,25 @@ for (const [settings, code, reason] of [
     SESSION_CODES.REPLACEMENT_REQUIRED,
   ],
   [null, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [
+    ASK,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    false,
+  ],
+  [
+    STOP,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    false,
+  ],
 ] as const) {
-  void test(`a never-sent ${code} under ${settings?.whenExhausted ?? 'no choice'} becomes ${reason}`, async () => {
-    const policy = { ...singleChannel(), maxAtomic: '100' };
+  void test(`a never-sent ${code} under ${settings?.whenExhausted ?? 'no choice'}${automatic === false ? ' with automatic channels off' : ''} becomes ${reason}`, async () => {
+    const policy = {
+      ...singleChannel(),
+      maxAtomic: '100',
+      ...(automatic === false && { automaticChannels: false }),
+    };
     const budget = new X402Budget({
       read: async () => undefined,
       write: async () => {},

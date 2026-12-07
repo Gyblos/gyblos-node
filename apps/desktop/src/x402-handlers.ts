@@ -358,6 +358,7 @@ export function createX402Handlers(
         current.summary.blocked,
         error,
         channelSettings(client, managed),
+        client.policy()?.automaticChannels !== false,
       );
       return {
         ...current,

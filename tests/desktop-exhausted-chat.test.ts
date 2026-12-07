@@ -62,6 +62,9 @@ void test('a pinned send reaches the chat when the buyer will refuse it for the 
     undefined,
   );
   assert.ok(pinnedFundingNotice(replacement, policy, undefined, CONTINUE));
+  const manual = { ...policy, automaticChannels: false };
+  assert.ok(pinnedFundingNotice(replacement, manual, undefined, ASK));
+  assert.ok(pinnedFundingNotice(replacement, manual, undefined, STOP));
   assert.ok(pinnedFundingNotice(replacement, policy));
   assert.ok(pinnedFundingNotice(limit, policy, undefined, ASK));
   assert.ok(pinnedFundingNotice(limit, policy));

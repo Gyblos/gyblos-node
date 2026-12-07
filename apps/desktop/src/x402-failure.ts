@@ -11,14 +11,17 @@ import { buyerStartupAction, X402_ACTION } from './x402/constants';
 function exhaustedChannel(
   error: DesktopBuyerFailure,
   channels: ChannelSettings | undefined,
+  automatic: boolean,
 ) {
   if (!error.neverSent) return undefined;
   if (error.code === SESSION_CODES.REPLACEMENT_REQUIRED)
-    return channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-      ? CHAT_FAILURE.CHANNEL_ASK
-      : channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP
-        ? CHAT_FAILURE.CHANNEL_STOP
-        : undefined;
+    return !automatic
+      ? undefined
+      : channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
+        ? CHAT_FAILURE.CHANNEL_ASK
+        : channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP
+          ? CHAT_FAILURE.CHANNEL_STOP
+          : undefined;
   return error.code === SESSION_CODES.LIMIT &&
     channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE
     ? CHAT_FAILURE.CONTINUE_LIMIT
@@ -57,6 +60,7 @@ export function actionFailure(
   blocked: boolean,
   error: unknown,
   channels?: ChannelSettings,
+  automatic = true,
 ) {
   const failure = { error: actionError(action, blocked, error) };
   if (action !== X402_ACTION.SEND) return failure;
@@ -71,7 +75,7 @@ export function actionFailure(
         : CHAT_FAILURE.KEY_REVIEW,
     };
   if (blocked) return failure;
-  const exhausted = exhaustedChannel(error, channels);
+  const exhausted = exhaustedChannel(error, channels, automatic);
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     error.code === CHAT_FAILURE.DECLINED ||

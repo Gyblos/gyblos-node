@@ -186,6 +186,7 @@ type FundingPolicy = {
   payer: string;
   depositAtomic?: string;
   maxAtomic: string;
+  automaticChannels?: boolean;
 };
 export function autoFundingAvailable(
   policy: FundingPolicy,
@@ -243,10 +244,12 @@ export type ReplacementTerms = Pick<
 function refusedInChat(
   funding: BuyerFunding,
   channels: ChannelSettings | undefined,
+  automatic: boolean,
 ) {
   if (funding.channelBlocker === SESSION_CODES.LIMIT)
     return channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE;
   return (
+    automatic &&
     funding.channelBlocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
     funding.switchingAtomic === undefined &&
     funding.replacementAtomic === undefined &&
@@ -260,7 +263,11 @@ export function pinnedFundingNotice(
   consent?: ReplacementTerms,
   channels?: ChannelSettings,
 ) {
-  if (funding && refusedInChat(funding, channels)) return undefined;
+  if (
+    funding &&
+    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+  )
+    return undefined;
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
