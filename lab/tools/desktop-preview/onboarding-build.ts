@@ -45,7 +45,7 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
       setProgress(ONBOARDING_PROGRESS.VERIFIED);
     else if (checked === BACKUP_RESULT.FAILED)
       setError(
-        'Saved, but it did not open with this recovery password. Save again.',
+        'Saved, but it did not open. Delete that file and save again.',
       );
     else if (checked !== BACKUP_RESULT.SAVED) setError(BACKUP_COPY[checked]);
   }

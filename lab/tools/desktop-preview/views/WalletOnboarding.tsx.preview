@@ -79,6 +79,7 @@ function Body({
   onDone(): void;
 }) {
   const [folder, setFolder] = useState<string>(PREVIEW_ONBOARDING.FOLDERS[0]);
+  const [saved, setSaved] = useState<string | null>(null);
   if (flow.stage === ONBOARDING_STAGE.RESTORE) return <Restore flow={flow} />;
   if (flow.stage === ONBOARDING_STAGE.UNAVAILABLE)
     return (
@@ -86,7 +87,7 @@ function Body({
         <Notice tone={TONE.DANGER}>
           {flow.wallet.status === WALLET_STATUS.RECOVERY_REQUIRED
             ? 'Wallet needs recovery. Nothing was deleted.'
-            : 'Turn on GNOME Keyring or KWallet, then try again.'}
+            : 'On Linux, turn on GNOME Keyring or KWallet, then try again.'}
         </Notice>
         <div className="wallet-onboarding-actions">
           <Button
@@ -117,14 +118,15 @@ function Body({
                   folder,
               )
             }
+            saved={setSaved}
           />
           {option === PREVIEW_ONBOARDING.FLOW_CHECK && (
-            <VerifyStep flow={flow} folder={folder} />
+            <VerifyStep flow={flow} saved={saved} />
           )}
         </ol>
       )}
-      {flow.stage === ONBOARDING_STAGE.DONE && (
-        <FileField label="Recovery file" value={savedPath(folder)} />
+      {flow.stage === ONBOARDING_STAGE.DONE && saved && (
+        <FileField label="Recovery file" value={savedPath(saved)} />
       )}
       {finished && flow.wallet.address && (
         <AddressField address={flow.wallet.address} />
@@ -184,7 +186,8 @@ export function SkipBackupConfirmation({
     <Modal title="Skip the recovery file?" size="sm" close={close}>
       <div className="wallet-onboarding-form">
         <Notice tone={TONE.DANGER}>
-          If this computer breaks, your wallet and its money are gone.
+          If this computer is lost or breaks, your wallet and its money are
+          gone.
         </Notice>
         <p className="wallet-onboarding-modal-copy">
           A reminder stays in Usage &amp; payments.
@@ -206,7 +209,8 @@ export function BackupReminder({ onBackup }: { onBackup(): void }) {
   return (
     <div className="wallet-onboarding-reminder">
       <Notice tone={TONE.WARNING}>
-        No recovery file yet. If this computer breaks, the money is gone.
+        No checked recovery file yet. If this computer is lost or breaks, the
+        money is gone.
       </Notice>
       <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onBackup}>
         Save recovery file
@@ -229,7 +233,12 @@ function GateFooter({
     : onSkip && { label: 'Skip for now', run: onSkip };
   return (
     <footer>
-      <span>Nothing is paid here.</span>
+      <span>
+        Nothing is paid here.{' '}
+        <a href={PREVIEW_ONBOARDING.GUIDE_URL} target="_blank" rel="noreferrer">
+          Learn more
+        </a>
+      </span>
       {action && (
         <Button disabled={busy} onClick={action.run}>
           {action.label}

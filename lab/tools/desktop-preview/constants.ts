@@ -180,6 +180,7 @@ export const PREVIEW_ONBOARDING = {
   FLOW_AUTO: 'b',
   FOLDERS: ['Documents', 'USB drive'],
   FILE: 'gyblos-recovery-file.json',
+  GUIDE_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#first-open',
   DELAY_MS: 900,
   ADDRESS: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
 } as const;

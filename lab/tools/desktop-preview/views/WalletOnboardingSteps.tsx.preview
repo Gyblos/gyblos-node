@@ -136,9 +136,9 @@ export function SetupStep({ flow }: { flow: Onboarding }) {
 
 const SAVE_TIP = {
   [PREVIEW_ONBOARDING.FLOW_CHECK]:
-    'The recovery password only opens this file. No one can reset it, Gyblos included.',
+    'The recovery password only opens this file. Gyblos cannot reset it.',
   [PREVIEW_ONBOARDING.FLOW_AUTO]:
-    'The recovery password only opens this file. No one can reset it, Gyblos included. Gyblos opens the file once after saving to check it.',
+    'The recovery password only opens this file. Gyblos cannot reset it, and opens the file once after saving to check it.',
 };
 
 export function BackupStep({
@@ -146,11 +146,13 @@ export function BackupStep({
   option,
   folder,
   changeFolder,
+  saved,
 }: {
   flow: Onboarding;
   option: PreviewOnboardingFlow;
   folder: string;
   changeFolder(): void;
+  saved(folder: string | null): void;
 }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -176,6 +178,7 @@ export function BackupStep({
               const value = password;
               setPassword('');
               setConfirmation('');
+              saved(folder);
               void (auto
                 ? flow.saveAndCheck(value)
                 : flow.backup(BACKUP_ACTION.CREATE, value));
@@ -209,6 +212,9 @@ export function BackupStep({
               hint={feedback.confirmationHint}
               invalid={feedback.confirmationInvalid}
             />
+            <Notice tone={TONE.WARNING}>
+              Forget the recovery password and no one can open the file.
+            </Notice>
             {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
             <div className="wallet-onboarding-actions">
               <Button
@@ -225,7 +231,10 @@ export function BackupStep({
               {!auto && (
                 <Button
                   disabled={flow.busy}
-                  onClick={() => flow.go(ONBOARDING_PROGRESS.SAVED)}
+                  onClick={() => {
+                    saved(null);
+                    flow.go(ONBOARDING_PROGRESS.SAVED);
+                  }}
                 >
                   I already saved a file
                 </Button>
@@ -240,10 +249,10 @@ export function BackupStep({
 
 export function VerifyStep({
   flow,
-  folder,
+  saved,
 }: {
   flow: Onboarding;
-  folder: string;
+  saved: string | null;
 }) {
   const [password, setPassword] = useState('');
   const active = flow.stage === ONBOARDING_STAGE.VERIFY;
@@ -268,7 +277,7 @@ export function VerifyStep({
               void flow.backup(BACKUP_ACTION.VERIFY, value);
             }}
           >
-            <FileField label="File" value={savedPath(folder)} />
+            {saved && <FileField label="File" value={savedPath(saved)} />}
             <PasswordField
               label="Recovery password"
               value={password}
