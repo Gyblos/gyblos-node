@@ -40,6 +40,19 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     setter?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const facts = (): Record<string, string> =>
+    Object.fromEntries(
+      Array.from(
+        sheet()?.querySelectorAll<HTMLInputElement>('input[readonly]') ?? [],
+      ).map((input) => {
+        const field = input.closest('.ui-field');
+        const label =
+          input.getAttribute('aria-label') ??
+          field?.querySelector('label')?.textContent ??
+          '';
+        return [label.trim(), input.value];
+      }),
+    );
   const snapshots: {
     title: string;
     step: string;
@@ -61,18 +74,7 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
       text,
       buttons: visibleButtons().map((el) => el.textContent?.trim() ?? ''),
       words: text.split(/\s+/).filter(Boolean).length,
-      facts: Object.fromEntries(
-        Array.from(
-          root?.querySelectorAll<HTMLInputElement>('input[readonly]') ?? [],
-        ).map((input) => {
-          const field = input.closest('.ui-field');
-          const label =
-            input.getAttribute('aria-label') ??
-            field?.querySelector('label')?.textContent ??
-            '';
-          return [label.trim(), input.value];
-        }),
-      ),
+      facts: facts(),
       tips: Array.from(root?.querySelectorAll('[role="tooltip"]') ?? []).map(
         (el) => el.textContent?.trim() ?? '',
       ),
@@ -104,6 +106,11 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
       Boolean(sheet()?.querySelector('[data-tone="danger"]')),
     'The flow did not finish',
   );
+  if (title() === 'Your wallet is ready')
+    await wait(
+      () => Boolean(facts()['Recovery file']),
+      'The ready screen did not name the recovery file',
+    );
   snap();
   return snapshots;
 }
