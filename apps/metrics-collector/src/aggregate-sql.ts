@@ -85,7 +85,7 @@ function channelBacked() {
   const own = getTableName(receipts);
   const channel = (column: { name: string }) => qualified(indexed, column);
   const claim = (column: { name: string }) => qualified(claimed, column);
-  const claimedTotal = sql`(select total(cast(${claim(receipts.amountAtomic)} as integer)) from ${sql.identifier(own)} as ${sql.identifier(claimed)} where ${claim(receipts.channelId)} = ${channel(chainChannels.channel)} and ${claim(receipts.status)} = ${literal(PUBLIC_RECEIPT_STATUSES.BILATERAL)})`;
+  const claimedTotal = sql`(select sum(cast(${claim(receipts.amountAtomic)} as integer)) from ${sql.identifier(own)} as ${sql.identifier(claimed)} where ${claim(receipts.channelId)} = ${channel(chainChannels.channel)} and ${claim(receipts.payer)} = ${channel(chainChannels.payer)} and ${claim(receipts.asset)} = ${channel(chainChannels.mint)} and ${claim(receipts.status)} = ${literal(PUBLIC_RECEIPT_STATUSES.BILATERAL)})`;
   return sql`exists (select 1 from ${sql.identifier(getTableName(chainChannels))} as ${sql.identifier(indexed)} where ${channel(chainChannels.channel)} = ${qualified(own, receipts.channelId)} and ${channel(chainChannels.payer)} = ${qualified(own, receipts.payer)} and ${channel(chainChannels.mint)} = ${qualified(own, receipts.asset)} and ${channel(chainChannels.gyblos)} = 1 and ${channel(chainChannels.depositAtomic)} is not null and ${claimedTotal} <= cast(${channel(chainChannels.depositAtomic)} as integer))`;
 }
 
