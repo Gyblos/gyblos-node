@@ -170,6 +170,19 @@ continue limit, below the maximum per response or below the deposit of a channel
 still open is refused. The local buyer policy reports `automaticChannels: false`
 only when opening is off.
 
+The same section holds **When a channel runs out**, one choice of **Continue
+with the same seller** (default, with a **Continue limit** of 5 USDC that must
+cover one deposit), **Ask me** or **Stop: only use my current channel** (needs
+an open channel). The buyer utility process writes it with `set-when-exhausted`
+and the app reads it back with `channel-settings` after each managed connect;
+**Usage & payments → Limits** shows it read-only. In Chat, an answer that
+continued on a new channel shows the deposit and the seller label. A never-sent
+refusal follows the current choice: Stop offers **Change setting**; Ask me
+offers **Open a channel**, whose dialog resends the question with a one-time
+replacement confirmation for the seller of the stored channel; the continue
+limit offers **Raise limit** or **Ask me**. These turns have no response
+details.
+
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
 The buyer checks the signed offer again at dispatch. If the overview is partial,

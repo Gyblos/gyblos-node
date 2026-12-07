@@ -8,11 +8,11 @@ API (consulta el [glosario](/es/getting-started/glossary)). Esta página explica
 usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlos: en la
 [app de escritorio](/es/buyers/desktop-app) o con el [comando `gyblos`](/es/buyers/command-line).
 
-| Configuración                                               | Predeterminado                  | App de escritorio                                                                    | Línea de comandos                                                   |
-| ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**                | `--no-auto-channel` en `chat`, `start` y `free`                     |
-| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)             | Fijo en 1 USDC para perfiles nuevos                                 |
-| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total | **Usage & payments → Limits**: define el total o desactiva la renovación (preguntar) | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
+| Configuración                                               | Predeterminado                  | App de escritorio                                                              | Línea de comandos                                                   |
+| ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
+| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -69,7 +69,14 @@ interruptor, el cambio reinicia el comprador local.
 
 Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, hasta 5 USDC en total. Ese total significa los cobros ya liquidados más el depósito completo del canal siguiente. Un `config.toml` antiguo sin la clave `when_exhausted` usa el mismo valor predeterminado cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo.
 
-Elige exactamente un comportamiento con el comprador detenido:
+En la app de escritorio, abre **Settings → Payment channels** y elige una opción en **When a channel runs out**:
+**Continue with the same seller**, **Ask me** o **Stop: only use my current channel**. Con **Continue with the
+same seller**, fija el **Continue limit** (al menos un depósito de canal) y pulsa Enter o sal del campo.
+**Stop** necesita un canal abierto en ese momento. Como las demás opciones de canal, el cambio espera a que
+terminen las solicitudes pendientes y reinicia el comprador local. **Usage & payments → Limits** muestra la
+opción actual solo para consulta.
+
+En la línea de comandos, elige exactamente un comportamiento con el comprador detenido:
 
 ```sh
 gyblos buyer when-exhausted continue 5
@@ -77,11 +84,11 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-`continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el total de por vida permita otro depósito. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; los pagos inciertos siguen bloqueando. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor. Cuando el total ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Un cambio a otro vendedor que apruebas no es una continuación, pero su depósito cuenta para el mismo total.
+`continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el total de por vida permita otro depósito. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; los pagos inciertos siguen bloqueando. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor; en la app de escritorio la respuesta muestra una nota como "Continued with a new 1.00 USDC channel with 1a2b…3c4d." Cuando el total ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito; en la app de escritorio el turno indica que se alcanzó el límite y ofrece **Raise limit** (abre Settings) o **Ask me**. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Un cambio a otro vendedor que apruebas no es una continuación, pero su depósito cuenta para el mismo total.
 
-`ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". El paso de confirmación en la app de escritorio todavía no está disponible y la línea de comandos no tiene uno, así que por ahora `ask` rechaza todo reemplazo: ejecuta `gyblos buyer when-exhausted continue <total USDC>` para permitir más depósitos. Las claves API entregadas a herramientas de código no pueden confirmar. Con `ask`, un cambio a otro vendedor que apruebas puede gastar como máximo un depósito en total, contando los cobros anteriores.
+`ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". En la app de escritorio el turno ofrece **Open a channel**: confirma el depósito en el diálogo y la app vuelve a enviar la pregunta, con permiso para abrir exactamente un canal nuevo con el mismo vendedor. **Cancel** no abre nada. La línea de comandos no tiene paso de confirmación, así que ahí `ask` rechaza todo reemplazo: ejecuta `gyblos buyer when-exhausted continue <total USDC>` para permitir más depósitos. Las claves API entregadas a herramientas de código no pueden confirmar. Con `ask`, un cambio a otro vendedor que apruebas puede gastar como máximo un depósito en total, contando los cobros anteriores.
 
-`stop` escribe `when_exhausted = "stop"` y `channel_id` del canal abierto actual. Tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor.
+`stop` escribe `when_exhausted = "stop"` y `channel_id` del canal abierto actual. Tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor. En la app de escritorio el turno lo indica y ofrece **Change setting**.
 
 Cambiar a `ask` o `continue` quita cualquier restricción de canal guardada. Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
 
