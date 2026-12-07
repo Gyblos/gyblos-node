@@ -11,6 +11,11 @@ import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
+import {
+  parseWhenExhaustedSetting,
+  type ChannelSettings,
+  type WhenExhaustedSetting,
+} from './channel-settings';
 import { CHAT_FAILURE, chatFailureReason } from './constants';
 import { LegacyPaymentReview, type X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
@@ -23,7 +28,7 @@ import {
   type X402Progress,
   type X402Result,
 } from './x402-model';
-import { canConfigureRenewal } from './x402-startup';
+import { singleChannelBuyer } from './x402-startup';
 import { buyerStartupAction, X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
@@ -108,7 +113,11 @@ export interface ManagedBuyerPorts {
     autoPrices?: TokenPricesV2 | null,
   ): Promise<void>;
   changing?(): boolean;
-  configureRenewal?(amount: string | null, policyId: string): Promise<void>;
+  channelSettings?(): ChannelSettings | undefined;
+  configureWhenExhausted?(
+    setting: WhenExhaustedSetting,
+    policyId: string,
+  ): Promise<void>;
   review?: (
     ref: Parameters<Parameters<X402Budget['review']>[0]>[0],
     policy: BuyerApiPolicy,
@@ -233,12 +242,15 @@ function configureAction(
     throw new PaidSellerLimitError(
       'Wait for the buyer settings to finish updating.',
     );
-  if (input.action === X402_ACTION.CONFIGURE_RENEWAL) {
-    if (!managed?.configureRenewal || typeof input.policyId !== 'string')
+  if (input.action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED) {
+    if (!managed?.configureWhenExhausted || typeof input.policyId !== 'string')
       throw new Error('Buyer unavailable');
-    const amount =
-      input.limitAtomic === null ? null : controlAtomic(input.limitAtomic);
-    return managed.configureRenewal(amount, input.policyId).then(() => true);
+    return managed
+      .configureWhenExhausted(
+        parseWhenExhaustedSetting(input.setting),
+        input.policyId,
+      )
+      .then(() => true);
   }
   if (input.action !== X402_ACTION.CONFIGURE_PAID || !managed?.configure)
     return false;
@@ -277,9 +289,16 @@ async function checkPayment(
     }
   }
 }
-async function buyerStatus(client: X402Client, budget: X402Budget) {
+async function buyerStatus(
+  client: X402Client,
+  budget: X402Budget,
+  managed?: ManagedBuyerPorts,
+) {
+  const channels = singleChannelBuyer(client)
+    ? managed?.channelSettings?.()
+    : undefined;
   return {
-    ...(canConfigureRenewal(client) && { canConfigureRenewal: true as const }),
+    ...(channels && { channels }),
     ...(client.canCheckChannels() && { canCheckChannels: true as const }),
     summary: await budget.summary(),
     policy: client.policy(),
@@ -310,7 +329,7 @@ export function createX402Handlers(
     id: string,
   ) => BuyerSellerChoice | undefined | Promise<BuyerSellerChoice | undefined>,
 ) {
-  const summary = () => buyerStatus(client, budget);
+  const summary = () => buyerStatus(client, budget, managed);
   return async (
     event: Sender,
     args: readonly unknown[],

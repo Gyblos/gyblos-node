@@ -39,6 +39,7 @@
     "./probe-session": "./src/probe-session.ts",
     "./chat-reasoning": "./src/ui/chat-reasoning.ts",
     "./chat-state": "./src/ui/chat-state.ts",
+    "./when-exhausted": "./src/ui/when-exhausted.ts",
     "./chat-controller": "./src/ui/chat-controller.ts",
     "./navigation-state": "./src/ui/navigation-state.ts",
     "./connection-state": "./src/ui/connection-state.ts",

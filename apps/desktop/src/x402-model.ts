@@ -19,6 +19,7 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
@@ -310,7 +311,7 @@ export function x402BudgetInput(
 export interface X402Result {
   failureReason?: ChatFailureReason;
   canCheckChannels?: true;
-  canConfigureRenewal?: true;
+  channels?: ChannelSettings;
   summary: X402Summary;
   policy: BuyerApiPolicy | null;
   reply?: { text: string; model: string; metrics?: ResponseMetrics };
@@ -335,8 +336,9 @@ export function parseX402Progress(input: unknown): X402Progress | null {
 export function parseX402Result(input: unknown): X402Result {
   if (!input || typeof input !== 'object') throw new Error('Buyer unavailable');
   const value = input as Record<string, unknown>;
+  const channels = parseChannelSettings(value.channels);
   const result: X402Result = {
-    ...(value.canConfigureRenewal === true && { canConfigureRenewal: true }),
+    ...(channels && { channels }),
     ...(value.canCheckChannels === true && { canCheckChannels: true }),
     summary: parseX402Summary(value.summary),
     policy: value.policy === null ? null : x402Policy(value.policy),

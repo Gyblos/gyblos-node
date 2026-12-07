@@ -33,7 +33,6 @@ export const BUYER_API = {
   ADDRESS_PATTERN: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
 } as const;
 export const BUYER_SIDECAR = {
-  SET_RENEWAL: 'set-renewal',
   SET_WHEN_EXHAUSTED: 'set-when-exhausted',
   CHANNEL_SETTINGS: 'channel-settings',
   SET_PAYER: 'set-payer',

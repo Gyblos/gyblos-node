@@ -528,6 +528,7 @@ export function DesktopApp() {
               }}
               x402={x402}
               onChat={() => navigate(UI_VIEW.CHAT)}
+              onSettings={() => navigate(UI_VIEW.SETTINGS)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}

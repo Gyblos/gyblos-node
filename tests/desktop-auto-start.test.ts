@@ -325,7 +325,7 @@ void test('an externally connected buyer cannot rewrite the desktop profile', as
   assert.equal(r.starts(), 1);
   await r.buyer.close();
 });
-void test('changing renewal cannot strand an active chat budget by restarting the buyer', async () => {
+void test('changing the channel setting cannot strand an active chat budget by restarting the buyer', async () => {
   const r = runtime('500');
   let idleChecks = 0;
   let budgetWrites = 0;
@@ -336,7 +336,7 @@ void test('changing renewal cannot strand an active chat budget by restarting th
         idleChecks++;
         return true;
       },
-      setRenewalBudget: async () => {
+      setWhenExhausted: async () => {
         budgetWrites++;
       },
     },
@@ -347,7 +347,11 @@ void test('changing renewal cannot strand an active chat budget by restarting th
   await r.budget.authorize(r.checked, '1000');
   const before = await r.budget.summary();
   await assert.rejects(
-    async () => buyer.configureRenewal('2000000', r.checked.policyId),
+    async () =>
+      buyer.configureWhenExhausted(
+        { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: '2000000' },
+        r.checked.policyId,
+      ),
     /Finish the current chat budget/,
   );
   assert.deepEqual(await r.budget.summary(), before);
@@ -356,7 +360,7 @@ void test('changing renewal cannot strand an active chat budget by restarting th
   assert.equal(budgetWrites, 0);
   await buyer.close();
 });
-void test('a pooled buyer refuses single-channel renewal before stopping its listener', async () => {
+void test('a pooled buyer refuses the single-channel setting before stopping its listener', async () => {
   const r = runtime();
   Object.assign(r.checked, {
     depositAtomic: '1000000',
@@ -371,14 +375,18 @@ void test('a pooled buyer refuses single-channel renewal before stopping its lis
         stopped = true;
         return true;
       },
-      setRenewalBudget: async () => {},
+      setWhenExhausted: async () => {},
     },
     r.client,
     r.budget,
   );
   await buyer.start();
   await assert.rejects(
-    async () => buyer.configureRenewal('2000000', r.checked.policyId),
+    async () =>
+      buyer.configureWhenExhausted(
+        { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: '2000000' },
+        r.checked.policyId,
+      ),
     /single-channel/,
   );
   assert.equal(stopped, false);

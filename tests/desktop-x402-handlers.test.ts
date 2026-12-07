@@ -74,7 +74,7 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     budget,
     { contents: frame, mainFrame: () => frame, destroyed: () => false },
     async () => {},
-    { start: startup, configure: startup, configureRenewal: startup },
+    { start: startup, configure: startup, configureWhenExhausted: startup },
   );
   const run = (input: Record<string, unknown>) =>
     handle({ sender: frame, senderFrame: frame }, [input]);
@@ -83,9 +83,9 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     { action: X402_ACTION.STATUS },
     { action: X402_ACTION.CONFIGURE_PAID, maxAtomic: '1000000' },
     {
-      action: X402_ACTION.CONFIGURE_RENEWAL,
+      action: X402_ACTION.CONFIGURE_WHEN_EXHAUSTED,
       policyId: 'synthetic-policy',
-      limitAtomic: null,
+      setting: { mode: 'ask' },
     },
   ]) {
     const result = await run(input);

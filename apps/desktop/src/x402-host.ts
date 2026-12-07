@@ -59,11 +59,46 @@ function managedBuyer(
     app.isPackaged ? app.getVersion() : undefined,
     network,
   );
-  const fork = (args: string[]) =>
+  const fork = (args: string[], output = false) =>
     utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
       cwd: profile,
-      stdio: 'ignore',
+      stdio: output ? ['ignore', 'pipe', 'ignore'] : 'ignore',
       env: environment,
+    });
+  const read = (args: string[]) =>
+    new Promise<unknown>((resolve) => {
+      const reader = fork(args, true);
+      let text = '';
+      let status: number | null = null;
+      let ended = !reader.stdout;
+      const finish = () => {
+        if (status === null || !ended) return;
+        clearTimeout(timeout);
+        try {
+          resolve(status === 0 ? JSON.parse(text) : undefined);
+        } catch {
+          resolve(undefined);
+        }
+      };
+      const timeout = setTimeout(() => {
+        reader.kill();
+        text = '';
+        status = 1;
+        ended = true;
+        finish();
+      }, DESKTOP_X402.START_MS);
+      reader.stdout?.on('data', (chunk: Buffer) => {
+        const room = DESKTOP_X402.SETTINGS_BYTES - Buffer.byteLength(text);
+        if (room > 0) text += chunk.subarray(0, room).toString('utf8');
+      });
+      reader.stdout?.once('end', () => {
+        ended = true;
+        finish();
+      });
+      reader.once('exit', (code) => {
+        status ??= code;
+        finish();
+      });
     });
   const write = (args: string[], failure: string) =>
     new Promise<void>((resolve, reject) => {
@@ -100,11 +135,12 @@ function managedBuyer(
         service.retireWhenIdle(() => {
           if (!client.policy()) void managed.start().catch(() => {});
         }),
-      setRenewalBudget: (amount) =>
+      setWhenExhausted: (setting) =>
         write(
-          [BUYER_SIDECAR.SET_RENEWAL, JSON.stringify(amount)],
-          'Could not save the channel renewal budget.',
+          [BUYER_SIDECAR.SET_WHEN_EXHAUSTED, JSON.stringify(setting)],
+          'Could not save the payment channel setting.',
         ),
+      readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
       setPayer: (address) =>
         write(
           [BUYER_SIDECAR.SET_PAYER, address],
