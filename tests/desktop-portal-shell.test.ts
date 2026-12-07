@@ -48,7 +48,7 @@ void test('the mode switch sits in the leading titlebar cluster beside the navig
     'the mode switch is passed through the leading slot',
   );
   assert.ok(
-    switchIndex < app.indexOf('</WindowTitlebar>'),
+    switchIndex < app.indexOf('<BuyerSidebar'),
     'switch inside the titlebar',
   );
 });

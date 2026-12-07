@@ -72,13 +72,13 @@ export function transformBrand(source: string, id: string, desktop: string) {
         '{view === UI_VIEW.TOOLS && (\n            <ToolsWorkspace\n              enabled={portal}\n              mode={mode}\n              section={portalSection}\n              onSection={setPortalSection}\n            />\n          )}',
         '{view === UI_VIEW.TOOLS && <ToolsWorkspace enabled={previewMode === PREVIEW_MODE.PORTAL} mode={previewMode === PREVIEW_MODE.PORTAL ? APP_MODE.PORTAL : APP_MODE.SOLO} section={portalSection} onSection={setPortalSection} />}',
       ),
-      '}, [view, paymentMethod, chatBusy, mode]);',
-      '}, [view, paymentMethod, chatBusy, mode, previewMode]);',
+      '}, [view, chatBusy, mode]);',
+      '}, [view, chatBusy, mode, previewMode]);',
     );
     const unswitched = replaceBetween(
       portaled,
       '        leading={\n          <PortalModeSwitch',
-      '      >\n        {paypalBusy',
+      '      />\n      <BuyerSidebar',
       '',
     );
     const framed = replaceOnce(

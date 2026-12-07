@@ -27,8 +27,8 @@ import {
   PROMO_REASON,
 } from './promo-model';
 import { parseRecoveryChannels } from './recovery-model';
-import { parseRemoteAccessStatus, REMOTE_ACCESS } from './remote-access-model';
 import { DESKTOP_RECOVERY } from './recovery/constants';
+import { parseRemoteAccessStatus, REMOTE_ACCESS } from './remote-access-model';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
