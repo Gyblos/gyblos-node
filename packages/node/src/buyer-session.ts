@@ -57,6 +57,7 @@ import {
   parseBuyerSessionPolicy,
   replacementConfigured,
   replacementSpendingAuthority,
+  sellerSwitchPolicy,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
 } from './session-policy';
@@ -282,7 +283,7 @@ async function renewable<Remote extends BatchDestination>(
       plan.channelId,
       plan.terms,
       replacementSpendingAuthority(
-        state.options.policy,
+        sellerSwitchPolicy(state.options.policy, switching),
         opened.priorSpentAtomic,
         plan.spentAtomic,
       ),

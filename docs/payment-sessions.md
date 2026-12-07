@@ -173,7 +173,9 @@ these three modes.
   refusal suitable for an owner confirmation. One explicit owner confirmation
   can fund exactly one replacement deposit; delegated API-key callers can't
   confirm. A replacement that was prepared but not yet funded needs the same
-  authorization before a later request funds it. Uncertain payments still block.
+  authorization before a later request funds it. An owner-approved switch to
+  another seller keeps one deposit as its lifetime total: earlier charges plus
+  the new deposit stay within `deposit_usdc`. Uncertain payments still block.
 - `"stop"` stores `channel_id` for an already open channel. Every client uses
   only that channel until it runs out, settles, expires or can't be verified;
   then requests fail before any deposit or dispatch, including for the same

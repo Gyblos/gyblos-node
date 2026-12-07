@@ -226,49 +226,117 @@ void test('a per-turn Desktop opening intent allows a seller switch but is not a
   );
 });
 
-for (const whenExhausted of [
-  CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-  CHANNEL_WHEN_EXHAUSTED.ASK,
-] as const)
-  void test(`an approved seller switch after earlier continuations still replaces the channel in ${whenExhausted} mode`, async (t) => {
-    const f = await multisellerLoopback();
-    t.after(f.close);
-    const inspect = async () => {
-      const stored = await inspectBatchSession(f.a.buyerOptions.paths);
-      return stored && { ...stored, priorSpentAtomic: '15000' };
-    };
-    const host = createBuyerSessionManager({
-      ...f.options,
-      policy: {
-        depositAtomic: '10000',
-        ...(whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && {
-          renewalBudgetAtomic: '50000',
-        }),
-        whenExhausted,
-        lifetimeMs: 3600000,
-        withdrawDelaySeconds: 900,
-      },
-      switchingAllowed: async () => true,
-      replacementAllowed: async () => false,
+void test('an approved seller switch after earlier continuations still replaces the channel within the continuation total', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  const inspect = async () => {
+    const stored = await inspectBatchSession(f.a.buyerOptions.paths);
+    return stored && { ...stored, priorSpentAtomic: '15000' };
+  };
+  const host = createBuyerSessionManager({
+    ...f.options,
+    policy: {
+      depositAtomic: '10000',
+      renewalBudgetAtomic: '50000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    switchingAllowed: async () => true,
+    replacementAllowed: async () => false,
+    inspect,
+    backend: async () => ({
       inspect,
-      backend: async () => ({
-        inspect,
-        create: async () => f.a.buyer,
-        observe: f.a.sellerOptions.observe,
-        availableBalance: async () => '20000',
-        renew: async () => {
-          throw new Error('switch renewal reached');
-        },
-      }),
-    });
-    t.after(host.close);
-    const signal = new AbortController().signal;
-    await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
-    await assert.rejects(
-      host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
-      { message: 'switch renewal reached' },
-    );
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      availableBalance: async () => '20000',
+      renew: async () => {
+        throw new Error('switch renewal reached');
+      },
+    }),
   });
+  t.after(host.close);
+  const signal = new AbortController().signal;
+  await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  await assert.rejects(
+    host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
+    { message: 'switch renewal reached' },
+  );
+});
+
+void test('in Ask mode an approved seller switch keeps one deposit as its total authority', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  const inspect = async () => {
+    const stored = await inspectBatchSession(f.a.buyerOptions.paths);
+    return stored && { ...stored, priorSpentAtomic: '15000' };
+  };
+  const host = createBuyerSessionManager({
+    ...f.options,
+    policy: {
+      depositAtomic: '10000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    switchingAllowed: async () => true,
+    replacementAllowed: async () => false,
+    inspect,
+    backend: async () => ({
+      inspect,
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      availableBalance: async () => '20000',
+      renew: async () => assert.fail('an Ask switch past one deposit'),
+    }),
+  });
+  t.after(host.close);
+  const signal = new AbortController().signal;
+  await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  await assert.rejects(
+    host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
+    { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('a seller switch the wallet and refund cannot fund keeps the current channel open', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  const inspect = () => inspectBatchSession(f.a.buyerOptions.paths);
+  let balance = '20000';
+  let policy = {
+    depositAtomic: '10000',
+    renewalBudgetAtomic: '50000',
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    lifetimeMs: 3600000,
+    withdrawDelaySeconds: 900,
+  };
+  const host = createBuyerSessionManager({
+    ...f.options,
+    get policy() {
+      return policy;
+    },
+    switchingAllowed: async () => true,
+    inspect,
+    backend: async () => ({
+      inspect,
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      availableBalance: async () => balance,
+      renew: async () => assert.fail('an unfundable switch'),
+    }),
+  });
+  t.after(host.close);
+  const signal = new AbortController().signal;
+  await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  balance = '0';
+  policy = { ...policy, depositAtomic: '30000' };
+  await assert.rejects(
+    host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
+    { code: SESSION_CODES.LIMIT },
+  );
+  assert.equal((await inspect())?.snapshot.state, SESSION_STATES.OPEN);
+});
 
 void test('the legacy Desktop renewal setter maps off to Ask, an amount to Continue, and refuses malformed input', async (t) => {
   const fixture = await home();

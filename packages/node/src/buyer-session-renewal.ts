@@ -41,6 +41,7 @@ import {
   replacementNeedsConsent,
   replacementSpendingAuthority,
   replacementTerms,
+  sellerSwitchPolicy,
 } from './session-policy';
 
 function retiredChannel<Remote extends BatchDestination>(
@@ -176,15 +177,15 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = replacementTerms(
-    options.policy,
+    sellerSwitchPolicy(options.policy, switching),
     options.now,
     quote,
     stored.priorSpentAtomic,
   );
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
     const expected = replacement(snapshot.cumulativeAtomic);
-    if (!switching && replacementConfigured(options.policy))
-      await checkWallet(state, opened, expected, signal, retired);
+    if (switching || replacementConfigured(options.policy))
+      await checkWallet(state, opened, expected, signal, retired, switching);
   }
   if (extended)
     await start(() =>
@@ -315,6 +316,7 @@ async function checkWallet<Remote extends BatchDestination>(
   next: PaymentSessionTerms,
   signal: AbortSignal,
   retired: boolean,
+  unknownAllowed = false,
 ) {
   const previous = opened.terms;
   const snapshot = opened.financial.snapshot();
@@ -324,6 +326,7 @@ async function checkWallet<Remote extends BatchDestination>(
     signal,
   ).catch(() => null);
   signal.throwIfAborted();
+  if (available === null && unknownAllowed) return;
   if (available === null)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.STATUS_UNKNOWN,

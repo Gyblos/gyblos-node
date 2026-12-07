@@ -204,6 +204,15 @@ export function replacementNeedsConsent(
   );
 }
 
+export function sellerSwitchPolicy<P extends DepositPolicy>(
+  policy: P,
+  switching: boolean,
+): P {
+  return switching && policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
+    ? { ...policy, whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE }
+    : policy;
+}
+
 export function replacementSpendingAuthority(
   policy: DepositPolicy,
   priorSpentAtomic: string,
