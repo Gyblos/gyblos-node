@@ -39,7 +39,7 @@ async function walk(flow: string, extra: Record<string, string> = {}) {
     root,
     dist,
     source,
-    invoke: `walkOnboarding(${JSON.stringify(flow)}, 99)`,
+    invoke: `walkOnboarding(${JSON.stringify(flow === PREVIEW_ONBOARDING.FLOW_CHECK)}, 99)`,
     params: {
       [PREVIEW_ONBOARDING.QUERY]: PREVIEW_ONBOARDING.NEW,
       [PREVIEW_ONBOARDING.FLOW_QUERY]: flow,

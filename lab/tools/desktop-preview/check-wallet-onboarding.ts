@@ -1,4 +1,4 @@
-export async function walkOnboarding(flow: string, stopAt: number) {
+export async function walkOnboarding(checkStep: boolean, stopAt: number) {
   const maxAttempts = 220;
   const pollMs = 50;
   const wait = async (read: () => boolean, reason: string) => {
@@ -82,7 +82,7 @@ export async function walkOnboarding(flow: string, stopAt: number) {
   type('Recovery password', password);
   type('Type it again', password);
   click('Save recovery file…');
-  if (flow === 'a') {
+  if (checkStep) {
     await wait(
       () => title() === 'Check your recovery file',
       'Saving did not reach the check step',

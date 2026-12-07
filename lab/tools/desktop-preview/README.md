@@ -44,7 +44,9 @@ The onboarding is a wording and step proposal (#1051) that calls the backup a
 "recovery file" protected by a "recovery password" and shows the step count.
 `flow=a` (the default) keeps the separate check step and explains it before
 asking for the password; `flow=b` saves the file and checks it right away,
-without a second file picker. For example `?onboarding=new&flow=b`.
+without a second file picker. For example `?onboarding=new&flow=b`. Option B is
+simulated with the synthetic bridge: in the desktop app it needs a host change,
+because checking a file opens a file picker today.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
