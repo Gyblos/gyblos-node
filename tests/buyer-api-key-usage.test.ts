@@ -100,7 +100,7 @@ void test('a retired key keeps its token totals in the aggregate row', async () 
 });
 void test('the paid session hands its answer usage to the key it charged', async () => {
   const source = await readFile(
-    'packages/buyer/src/session-startup.ts',
+    'packages/buyer/src/session-startup-ports.ts',
     'utf8',
   );
   assert.match(

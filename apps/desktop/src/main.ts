@@ -208,6 +208,8 @@ function installDesktopServices(
       networkSelector({
         initial: network,
         async retire() {
+          const current = services.x402;
+          if (!current || !(await current.retire())) return false;
           const portal = services.portal;
           if (portal) {
             try {
@@ -217,8 +219,6 @@ function installDesktopServices(
             }
           }
           services.portal = null;
-          const current = services.x402;
-          if (!current || !(await current.retire())) return false;
           services.x402 = null;
           services.recovery?.();
           services.recovery = null;
