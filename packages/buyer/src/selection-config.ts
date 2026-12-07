@@ -1,13 +1,9 @@
 // Reads an opt-in static candidate list and buyer policy, never remote discovery or seller claims.
 // Endpoint identities are operator trust inputs; signed public records remain separately verified.
-import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
 import {
   BATCH_SESSION_DEFAULTS,
   BUYER_DEPOSIT_MINIMUM_HINT,
 } from '@gyblos/config/batch-session';
-import { homeLayout, type HomeEnvironment } from '@gyblos/config/home';
 import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
@@ -17,14 +13,13 @@ import {
   selectSellers,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
-import { assertRoleHome } from '@gyblos/node/home';
 import {
   parseBuyerSessionPolicy,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import {
   DATA_RETENTION,
-  P2P_ROLES,
+  PROMO_CODE,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
@@ -40,6 +35,7 @@ import {
   controlText,
 } from '@gyblos/protocol/control-validation';
 import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
+import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 import { parsePublicV2 } from '@gyblos/protocol/public-v2';
 
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
@@ -96,10 +92,10 @@ export interface BuyerSelectionConfig {
   // "safe" (the default): a free request whose seller failed after the prompt was sent, before any
   // visible text, goes to another seller, so the prompt may reach two sellers. "never" keeps it on one.
   failover?: BuyerFailover;
-  // Set per request, never read from selection.json: the seller that served this conversation before.
   previousSeller?: string;
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
+  promoCode?: string;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [
@@ -220,6 +216,7 @@ export function parseBuyerSelectionConfig(
         'routing',
         'models',
         'failover',
+        'promoCode',
       ],
     );
     const request = parseRequest(row.request);
@@ -239,7 +236,7 @@ export function parseBuyerSelectionConfig(
     const discovery =
       row.discovery === undefined
         ? undefined
-        : parseBuyerDiscoveryConfig(row.discovery);
+        : parseBuyerDiscoveryConfig(row.discovery, request.network);
     // Open discovery trusts no index claim: every seller it adds must prove a registered identity, so it
     // needs `identity`, and it may then start with no configured seller at all.
     validateDiscovery(row, sellers, discovery, request);
@@ -263,6 +260,9 @@ export function parseBuyerSelectionConfig(
       ...(row.failover === undefined
         ? {}
         : { failover: parseFailover(row.failover) }),
+      ...(row.promoCode === undefined
+        ? {}
+        : { promoCode: parsePromoCodeField(row.promoCode) }),
       ...(row.quoteWindowMs === undefined
         ? {}
         : {
@@ -284,6 +284,15 @@ function parseFailover(value: unknown): BuyerFailover {
     if (value === option) return option;
   throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }
+function parsePromoCodeField(value: unknown): string {
+  try {
+    const text = controlText(value, PROMO_CODE.maxTokenCharacters);
+    parsePromoCodeToken(text);
+    return text;
+  } catch {
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  }
+}
 
 function validRequest(request: SellerRequest) {
   const validation = selectSellers({
@@ -302,29 +311,6 @@ function parseWithdrawal(value: unknown) {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   return record;
 }
-export async function loadBuyerSelectionConfig(environment: HomeEnvironment) {
-  await assertRoleHome(P2P_ROLES.BUYER, environment);
-  const path = join(
-    homeLayout(environment).roles.buyer,
-    BUYER_SELECTION.configFile,
-  );
-  try {
-    const info = await lstat(path);
-    if (
-      !info.isFile() ||
-      info.isSymbolicLink() ||
-      info.size > BUYER_SELECTION.maxConfigBytes
-    )
-      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    const value: unknown = JSON.parse(await readFile(path, 'utf8'));
-    return parseBuyerSelectionConfig(value);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    if (error instanceof BuyerSelectionError) throw error;
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  }
-}
-
 function optionalObject(
   value: unknown,
   required: string[],

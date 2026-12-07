@@ -1,5 +1,4 @@
 // Parse free, settled and channel-approved responses from the authenticated buyer.
-import { DEVNET_USDC } from '@gyblos/config/network';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { sessionApproval } from '@gyblos/node/session-accounting';
 import {
@@ -14,6 +13,7 @@ import {
 } from '@gyblos/protocol/constants';
 
 import { RESPONSE_COST_KIND, RESPONSE_COST_UNIT } from './constants';
+import { usdcMint } from './network/model';
 import { observedResponse, reportedUsage } from './response-metrics';
 import { DESKTOP_X402, x402Amount } from './x402-model';
 
@@ -106,10 +106,9 @@ export function buyerReplyMetrics(
     responseMs,
     {
       amount: x402Amount(reply.chargeAtomic, policy),
-      unit:
-        policy.mint === DEVNET_USDC
-          ? RESPONSE_COST_UNIT.USDC
-          : RESPONSE_COST_UNIT.ATOMIC,
+      unit: usdcMint(policy.mint)
+        ? RESPONSE_COST_UNIT.USDC
+        : RESPONSE_COST_UNIT.ATOMIC,
       kind: reply.sessionApproval
         ? RESPONSE_COST_KIND.RECORDED
         : RESPONSE_COST_KIND.SETTLED,

@@ -9,6 +9,7 @@ import {
   RUN_MODES,
   type RunMode,
 } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { SELLER_RELEASE_PATTERN } from '@gyblos/protocol/seller-version';
@@ -88,12 +89,20 @@ export async function updateNotice(
   fetch: DiscoveryFetch,
   mode: RunMode,
   platform: NodeJS.Platform = process.platform,
+  homeNetwork?: Promise<SolanaNetwork | undefined>,
 ): Promise<string | undefined> {
   const current = environment[UPDATE.versionEnv];
   if (!current || !parse(current) || environment[UPDATE.switchEnv] === '0')
     return undefined;
   const latest = await latestRelease(fetch);
   if (!latest || !newerVersion(latest, current)) return undefined;
+  const network = homeNetwork ? await homeNetwork : undefined;
+  const flag =
+    network === SOLANA_NETWORKS.MAINNET
+      ? platform === 'win32'
+        ? ' -Network mainnet'
+        : ' --network mainnet'
+      : '';
   // The image and the packaged release are installed and updated by install.sh (install.ps1 on Windows),
   // or npm's package by npm. The installers default to one directory, so a seller installed elsewhere is
   // updated only when the same GYBLOS_DIR (Docker) or GYBLOS_HOME (packaged) is given again.
@@ -101,12 +110,12 @@ export async function updateNotice(
     `, with the same \`${variable}\` if you installed with one`;
   const installDirectory =
     mode === RUN_MODES.CONTAINER ? 'GYBLOS_DIR' : HOME_ENVIRONMENT.product;
-  let how = `run \`sh install.sh update\` where you installed the seller${sameDirectoryHint(installDirectory)}`;
+  let how = `run \`sh install.sh${flag} update\` where you installed the seller${sameDirectoryHint(installDirectory)}`;
   if (mode === RUN_MODES.SOURCE) how = 'install the new release';
   else if (environment[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm)
     how =
       'run `npm install -g gyblos@latest`, then restart the seller (`gyblos seller service uninstall`, then `gyblos seller service install`)';
   else if (platform === 'win32')
-    how = `run \`powershell -ExecutionPolicy Bypass -File install.ps1 update\` where you saved install.ps1${sameDirectoryHint(HOME_ENVIRONMENT.product)}`;
+    how = `run \`powershell -ExecutionPolicy Bypass -File install.ps1${flag} update\` where you saved install.ps1${sameDirectoryHint(HOME_ENVIRONMENT.product)}`;
   return `v${latest} is available (this seller runs v${current}); ${how}.`;
 }

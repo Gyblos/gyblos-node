@@ -3,9 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
-import { BUYER_SELECTION } from '@gyblos/buyer/constants';
-import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, rolePathIn } from '@gyblos/config';
+import {
+  parseBuyerSelectionConfig,
+  type BuyerSelectionConfig,
+} from '@gyblos/buyer/selection-config';
+import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
@@ -15,6 +19,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
@@ -50,35 +55,11 @@ for (const expired of [false, true])
       const generations = host.engine.attempts();
       for (const restart of [false, true]) {
         if (restart) await host.restartBuyer();
-        const policy = parseBuyerApiPolicy(
-          await (
-            await owner(new URL(BUYER_API.STATUS_PATH, host.buyer().url))
-          ).json(),
+        const eligibility = await probeChannelEligibility(
+          host,
+          owner,
+          existing.terms,
         );
-        const choice = {
-          nodeId: existing.terms.sellerNodeId,
-          owner: existing.terms.owner,
-          modelId: policy.model,
-          variant: null,
-          quantization: null,
-          contextTokens: 2048,
-          expiresAt: Date.now() + 60000,
-          inputAtomicPerMtok: '1',
-          outputAtomicPerMtok: '1',
-        };
-        const checked = await owner(
-          new URL(BUYER_API.CHANNEL_ELIGIBILITY_PATH, host.buyer().url),
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'if-match': '"' + policy.policyId + '"',
-            },
-            body: JSON.stringify(choice),
-          },
-        );
-        assert.equal(checked.status, 200, await checked.clone().text());
-        const eligibility = await checked.json();
         assert.equal(
           eligibility.blocker,
           expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
@@ -163,17 +144,17 @@ void test(
     const path = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
-    const config: BuyerSelectionConfig = JSON.parse(
-      await readFile(path, 'utf8'),
+    const config = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(path, 'utf8')),
     );
     assert.ok(config.session);
     config.session.depositAtomic = String(
       2n * BigInt(stored.terms.depositAtomic),
     );
     config.request.maxAtomic = stored.terms.depositAtomic;
-    await writeFile(path, JSON.stringify(config));
+    await writeFile(path, serializeBuyerConfigDocument(config));
     await host.restartBuyer();
     const { ask, owner, delegated } = await buyerClient(
       host,
@@ -278,20 +259,24 @@ void test(
     const configPath = rolePathIn(
       process.env,
       P2P_ROLES.BUYER,
-      BUYER_SELECTION.configFile,
+      ROLE_FILES.buyerConfig,
     );
-    const config = await readFile(configPath, 'utf8');
-    const changed: BuyerSelectionConfig = JSON.parse(config);
+    const original = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
+    );
+    const changed = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
+    );
     assert.ok(changed.session);
     changed.session.withdrawDelaySeconds = 1800;
-    await writeFile(configPath, JSON.stringify(changed));
+    await writeFile(configPath, serializeBuyerConfigDocument(changed));
     await host.restartBuyer();
     const mismatch = await ask(64);
     const error = (await mismatch.json()).error;
     assert.equal(error.code, SESSION_CODES.BINDING);
     assert.equal(error[BUYER_API.NEVER_SENT_FIELD], true);
     assert.deepEqual(host.finance.calls, ['deposit']);
-    await writeFile(configPath, config);
+    await writeFile(configPath, serializeBuyerConfigDocument(original));
     await host.restartBuyer();
     for (const balance of [null, '0']) {
       host.finance.walletBalance(balance);
@@ -318,9 +303,11 @@ void test(
     assert.equal(host.engine.attempts(), 2);
     assert.deepEqual(host.finance.calls, calls);
     await host.stopBuyer();
-    const smaller: BuyerSelectionConfig = JSON.parse(config);
+    const smaller = parseBuyerSelectionConfig(
+      parseBuyerConfigToml(await readFile(configPath, 'utf8')),
+    );
     smaller.request.maxAtomic = '1000';
-    await writeFile(configPath, JSON.stringify(smaller));
+    await writeFile(configPath, serializeBuyerConfigDocument(smaller));
     await setBuyerRenewalBudget(process.env, '10000');
     await host.restartBoth();
     const lowered = await ask(64);

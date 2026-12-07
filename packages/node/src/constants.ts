@@ -37,6 +37,9 @@ export const NODE_ERROR_CODES = {
   INVALID_PRICE: 'INVALID_PRICE',
   RECEIPT_STORAGE_UNAVAILABLE: 'RECEIPT_STORAGE_UNAVAILABLE',
   RECEIPT_STORAGE_FULL: 'RECEIPT_STORAGE_FULL',
+  PROMO_REDEMPTIONS_UNAVAILABLE: 'PROMO_REDEMPTIONS_UNAVAILABLE',
+  PROMO_BATCHES_LIMIT_REACHED: 'PROMO_BATCHES_LIMIT_REACHED',
+  PROMO_BATCHES_UNAVAILABLE: 'PROMO_BATCHES_UNAVAILABLE',
   // config.toml at seller startup; `pnpm gyblos config validate` explains file problems.
   NODE_CONFIG_INVALID: 'NODE_CONFIG_INVALID',
   SELLER_SETTING_UNSUPPORTED: 'SELLER_SETTING_UNSUPPORTED',
@@ -340,7 +343,6 @@ export const NODE_CONFIG_FLAGS = {
 // after it expires, an outage excludes the seller and previously unseen revocations are checked again.
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
-  // selection.json identity.reuseMs may lower it to 0, or raise it to an hour at most.
   maxFreshLookupMs: 3_600_000,
 } as const;
 
@@ -413,7 +415,6 @@ export const LOCAL_TELEMETRY = { closeMs: 5000 } as const;
 
 // How long a role's RPC may take to say which chain it serves before paid startup refuses it.
 export const GENESIS_READ_MS = 10000;
-export * from './paypal/constants';
 
 // Buyer orchestration values shared by every host, with no process or network actions.
 export const BUYER_PAYMENT_REVIEW = {
@@ -438,6 +439,7 @@ export const PAID_BUYER_CODES = {
   // The request did not carry the endpoint's bearer token.
   UNAUTHORIZED: 'PAID_BUYER_UNAUTHORIZED',
   PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
+  INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -459,10 +461,6 @@ export const PAID_VERDICTS = {
   INTERRUPTED: 'interrupted',
 } as const;
 export type PaidVerdict = (typeof PAID_VERDICTS)[keyof typeof PAID_VERDICTS];
-export const PAYPAL_PAYMENT_REFERENCE_KIND = {
-  AUTHORIZATION: 'authorization',
-  CAPTURE: 'capture',
-} as const;
 export const SESSION_VERDICTS = { APPROVED: 'approved' } as const;
 
 // Durable seller registration state is private and limited to one active identity.
@@ -484,6 +482,13 @@ export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
   operation: 'persist',
   phase: 'write',
   code: 'BUYER_KEY_LEDGER_WRITE_FAILED',
+} as const;
+
+export const BUYER_WITHDRAW_DIAGNOSTICS = {
+  component: 'buyer-withdraw',
+  operation: 'withdraw',
+  setupPhase: 'setup',
+  unknownCode: 'BUYER_WITHDRAW_FAILED',
 } as const;
 // Bounded private delegated-key ledger; it never contains inference content or signed payments.
 export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;

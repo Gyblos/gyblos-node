@@ -201,6 +201,7 @@ async function requestReply<Remote extends BatchDestination>(
     !blocks
   )
     throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+  state.options.beforeDispatch?.(request);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
   await track(state, stream.send.writeAll([...bytes]));
   route(state, current, signal);

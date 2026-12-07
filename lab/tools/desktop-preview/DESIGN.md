@@ -46,14 +46,14 @@ or extend a shared component (in `PreviewKit` for proposals) and add its row her
 in the same change. Agents load this through the
 [`gyblos-desktop-ui` skill](../../../.agents/skills/gyblos-desktop-ui/SKILL.md).
 
-This table governs the mockup. The preview and desktop share the shipped `Notice` component. `CodeBlock`, `DetailSummary`, `Tag`,
+This table governs the mockup. The preview and desktop share the shipped `Notice`, `AddFundsBody` and `SellerRecovery` components. `CodeBlock`, `DetailSummary`, `Tag`,
 `statusTone`, `FilterChips`, `SegmentedControl`, `PreviewModeSwitch`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
 `Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
-`PreviewAgentLogos`, `previewIcon`
+`PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`
 exist only in the preview views until a port is approved; shipped desktop code
 follows [`apps/desktop/DESIGN.md`](../../../apps/desktop/DESIGN.md).
 
@@ -65,16 +65,21 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Button, icon-only button          | `Button`, `IconButton` (`./UI`); collapsible header action `ActionButton` (`./ActionButton`)                                                                                                       | raw `<button>` with its own styles                     |
 | Chat model menu funds action      | compact footer actions in the model picker; the composer tab owns the balance                                                                                                                      | duplicated balance rows in pickers                     |
 | Pick one value from a list        | `Dropdown` + `MenuItem role="menuitemradio"`                                                                                                                                                       | native `<select>`                                      |
-| Pick among 2-5 visible options    | `FilterChips` (counts) or `ChoiceCard` (`./UI`)                                                                                                                                                    | ad-hoc pill rows                                       |
+| Pick among 2-5 visible options    | `FilterChips` (counts) or `PreviewChoiceCards` (visible radio cards with a help line each, `./PreviewKit`) over the shipped `ChoiceCard`                                                           | ad-hoc pill rows                                       |
 | Switch the shell between modes    | `SegmentedControl` (`PreviewModeSwitch` in the top bar)                                                                                                                                            | one-off toggle groups, tabs                            |
 | Turn a global setting on or off   | `Switch` in a settings row                                                                                                                                                                         | checkbox or custom toggle                              |
 | Text field, label, help, error    | `FormField` + `FormInput` (`./Form`)                                                                                                                                                               | bare `<input>` and `<label>`                           |
-| Add funds dialog                  | `PreviewFundsDialog` with a `FUNDS_HOST`, opened by `openPreviewFunds(host)`; faucet on Testnet only                                                                                               | per-view Add funds modals                              |
+| Add funds dialog                  | `PreviewFundsDialog` with a `FUNDS_HOST`, opened by `openPreviewFunds(host)`; faucet on Testnet only. The shipped app uses `AddFundsDialog`, titled from the funding network                       | per-view Add funds modals                              |
+| Recover a gone seller's deposit   | shipped `SellerRecovery` over the synthetic `desktopRecovery` bridge (overview row plus its `Recover deposit` dialog)                                                                              | per-view recovery buttons or status markup             |
+| First-run wallet backup gate      | shipped `WalletOnboarding` and `BackupReminder` over the synthetic `desktopWallet` bridge (`?onboarding=new\|existing\|unavailable`)                                                               | a separate setup view or per-screen backup prompts     |
 | Copy a value (key, URL)           | `CopyField` (`./Form`)                                                                                                                                                                             | input plus a separate copy button                      |
 | Code, commands, config files      | `CodeBlock` with `language` and `title`                                                                                                                                                            | `<pre>` or `.ui-code-block`                            |
 | USDC amount input                 | `AmountEditor` / `CompactAmount` (`./PreviewKit`)                                                                                                                                                  | number inputs with custom steppers                     |
 | Status or label                   | `Tag` (`tone`, `dot`), `statusTone(text)`                                                                                                                                                          | colored spans, local status classes                    |
 | Replacement, fallback or warning  | `Notice` (`tone`)                                                                                                                                                                                  | inline warning paragraphs                              |
+| Short-wallet failed turn in chat  | `PreviewShortWalletTurn`, rendered by `PreviewFailedTurn` in the transcript (`./PreviewKit`)                                                                                                       | per-turn funds markup or navigating away from chat     |
+| Confirm opening a channel in chat | `PreviewChannelDialog` (`./PreviewKit`), opened from the turn; confirm sends the kept draft                                                                                                        | per-view channel dialogs or navigating away            |
+| When a channel runs out           | `PreviewChoiceCards` with `PREVIEW_EXHAUSTED_OPTIONS` in Settings; chat states via `PreviewExhaustedTurn` and `PreviewContinuedNote` (`./PreviewKit`)                                              | separate switches that can contradict each other       |
 | Detail dialog header and totals   | `DetailSummary`                                                                                                                                                                                    | local status/total/key-value markup                    |
 | Key/value facts                   | `Facts` / `Pair` (`./Management`)                                                                                                                                                                  | hand-built `<dl>` grids                                |
 | Metrics                           | `StatGrid` + `StatCard` with `help`                                                                                                                                                                | custom metric cards                                    |
@@ -243,6 +248,10 @@ Interface / supporting text 14 / 12 px; tables 13 px with 12 px headers.
 - Every disclosure animates height and opacity (`preview-reveal`) and is instant
   with reduced motion.
 - Radio groups (pills, chips) are one Tab stop with arrow-key selection.
-- Dialogs return focus to the element that opened them.
+- Dialogs open with focus on their title and return focus to the element that
+  opened them; a tooltip appears only on hover or keyboard focus.
+- Without native window controls on the left (Windows, Linux, macOS full
+  screen), the sidebar toggle sits in the rail and Back and Forward start at the
+  sidebar content edge.
 - Single-row actions in tables are 28 px icon buttons with an accessible name that
   includes the row.

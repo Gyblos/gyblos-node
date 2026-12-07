@@ -1,0 +1,109 @@
+---
+title: Payment channel settings
+description: How your buyer opens payment channels, the deposit each channel holds, and what happens when a channel runs out.
+---
+
+A payment channel is the on-chain account that holds your deposit with one seller while you chat or call the
+API (see the [glossary](/en/getting-started/glossary)). This page explains the channel settings your buyer uses,
+their defaults, and where you can see or change them: in the [desktop app](/en/buyers/desktop-app) or with the
+[`gyblos` command](/en/buyers/command-line).
+
+| Setting                                                                                         | Default                        | Desktop app                                                                   | Command line                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| Open channels automatically (`automatic`)                                                       | On (not changeable in the app) | After you confirm a paid seller, your first paid message opens it             | `--no-auto-channel` on `chat`, `start` and `free` |
+| Deposit per channel (`deposit_usdc`)                                                            | 1 USDC                         | Shown when you confirm a paid seller                                          | Fixed at 1 USDC for new profiles                  |
+| When a channel runs out: continue with the same seller (`continue_budget_usdc`, renewal budget) | Off (not set)                  | **Usage & payments → Limits → Automatic channel renewal** (app-managed buyer) | `gyblos buyer budget <total USDC>`, or `off`      |
+| When a channel runs out: stop on the current channel (`channel_id`, existing-channel-only)      | Off (not set)                  | Not available in the desktop app                                              | `gyblos buyer existing-channel on`, or `off`      |
+
+## Where these settings live [#config-file]
+
+The desktop app and the `gyblos` commands write these settings for you. With the command line they are stored in
+`config.toml` in the buyer's home folder: `~/.gyblos/buyer/config.toml`, or
+`$GYBLOS_HOME/buyer/config.toml` when you set `GYBLOS_HOME` to keep several buyers apart. The channel settings
+are one `[channels]` table:
+
+```toml
+[channels]
+automatic = true
+deposit_usdc = "1"
+lifetime_ms = 3600000
+withdraw_delay_seconds = 900
+```
+
+`when_exhausted` records which of the two "when a channel runs out" settings is on: it is absent when neither
+is, `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`. Amounts are decimal USDC strings,
+and a channel never holds more than 1 USDC. Every command and every desktop change rewrites the whole
+file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
+
+## Open channels automatically [#automatic]
+
+A paid answer needs a funded channel. By default your buyer opens one automatically: after you confirm a paid
+seller in the desktop app, your first paid message opens the channel with no extra prompt, and the buyer can
+also replace a channel that ran out. With automatic opening off, the buyer never opens or replaces a channel on
+its own: the request stops with a "channel needed" refusal until you choose to open a channel, for example by
+running the command without `--no-auto-channel`.
+
+With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos buyer start` or
+`gyblos buyer free` to run that command without automatic opening. That flag overrides the file for one run:
+`automatic` in `config.toml` stays as it was.
+
+## Deposit per channel [#deposit]
+
+Each channel with one seller holds one deposit. The default is 1 USDC, and a channel never holds more than
+1 USDC; a new channel needs at least 0.01 USDC. The deposit is not spent up front: you approve each answer's
+usage, and the unspent part returns to your wallet when the channel closes.
+
+A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app
+shows the configured deposit when you confirm a paid seller in the model menu.
+
+## When a channel runs out [#runs-out]
+
+By default a channel's deposit is your whole spending authority with that seller. When a channel is full, paid
+requests stop with a "channel needed" refusal. When a channel closes or expires with deposit left over, the
+buyer verifies the final charge and refund, and a replacement can use only what is left of that deposit. There
+is no automatic top-up. Two settings change what happens:
+
+### Continue with the same seller: renewal budget [#renewal-budget]
+
+```sh
+gyblos buyer budget 5
+gyblos buyer budget off
+```
+
+Run it with the buyer stopped. The amount is a lifetime total in USDC: the charges already settled plus the
+full deposit of the next channel. Each deposit stays at or below the per-channel deposit, and the budget must
+cover at least one deposit. Chat and every API key share the total, also across restarts. The command writes
+`when_exhausted = "continue"` and `continue_budget_usdc = "5"`; `off` removes the budget.
+
+`off` turns renewal off. If a channel is still open, the buyer is then held to that channel
+(existing-channel-only mode) until it runs out. To allow a new deposit, run `gyblos buyer existing-channel off`,
+or set a renewal budget again.
+
+In the desktop app, let pending requests finish, then open **Usage & payments → Limits**. Under **Automatic
+channel renewal**, choose **Set budget**, enter the total renewal budget in USDC, and choose **Authorize
+renewal**. Under **Manage budget** you can change the total or choose **Turn off renewal**. If a paid Chat
+budget is active, choose **Manage chat budget → Finish session** first.
+
+### Stop on the current channel [#existing-channel-only]
+
+```sh
+gyblos buyer existing-channel on
+gyblos buyer existing-channel off
+```
+
+Run it with the buyer stopped, after a first paid answer has funded a channel. While it is on, your tools use
+only that channel, even after a restart. When the channel runs out, settles or expires, paid requests fail
+before any new deposit or answer, even for the same seller. API keys can't change this mode. `off` lifts the
+restriction. The command writes `when_exhausted = "stop"` and `channel_id` with that channel; `off` removes
+both keys.
+
+The two "when a channel runs out" settings can't be on at the same time: setting a renewal budget lifts
+existing-channel-only mode, and turning existing-channel-only on requires that no renewal budget is set.
+Turning the renewal budget off while a channel is still open also turns existing-channel-only on and holds the
+buyer to that channel. Both need a single-channel buyer, without a shared total across sellers.
+
+## Related
+
+- [Desktop app](/en/buyers/desktop-app)
+- [Run the buyer without the app](/en/buyers/command-line)
+- [Connect your coding tools](/en/buyers/use-from-code)

@@ -357,3 +357,41 @@ void test('closing on an accepted checkpoint charges only that part of an interr
   );
   assert.equal(charge, '10');
 });
+
+void test('automatic channels off refuses a fresh channel with REPLACEMENT_REQUIRED while the default stays open', async (t) => {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  const base = {
+    payer: rig.terms.buyer,
+    network: rig.terms.network,
+    mint: rig.terms.mint,
+    nodeId: rig.terms.sellerNodeId,
+    owner: rig.terms.owner,
+  };
+  const signal = new AbortController().signal;
+  const observe = async () => SESSION_STATES.OPEN;
+  const off = await paidChannelEligibility(
+    { GYBLOS_HOME: rig.root },
+    {
+      ...base,
+      renewalPolicy: { depositAtomic: '1000', automaticChannels: false },
+    },
+    rig.now,
+    observe,
+    signal,
+  );
+  assert.equal(off.blocker, SESSION_CODES.REPLACEMENT_REQUIRED);
+  for (const renewalPolicy of [
+    { depositAtomic: '1000', automaticChannels: true },
+    { depositAtomic: '1000' },
+  ]) {
+    const result = await paidChannelEligibility(
+      { GYBLOS_HOME: rig.root },
+      { ...base, renewalPolicy },
+      rig.now,
+      observe,
+      signal,
+    );
+    assert.equal(result.blocker, null);
+  }
+});

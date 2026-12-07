@@ -12,11 +12,19 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
 export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   [
     "import { ChatComposer } from './ChatComposer';",
-    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, usePreviewFunds } from './PreviewKit';",
+    "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, PreviewFailedTurn, usePreviewFunds } from './PreviewKit';",
+  ],
+  [
+    '                          <FailedTurn\n',
+    '                          <PreviewFailedTurn\n',
+  ],
+  [
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                          />',
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                            onResendDraft={() => void submit()}\n                            onRefreshBalance={() => void refresh()}\n                          />',
   ],
   [
     '  const canSend =\n    !limitNotice &&',
-    '  const previewFunds = usePreviewFunds(model, !usingPaypal, models);\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments, expired listings and the wrong free listing still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked ||\n      freeListingMismatch ||\n      (model.source === MODEL_SOURCE.ANNOUNCED && !models.some((item) => item.id === model.id)));\n  const canSend =\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
+    '  const previewFunds = usePreviewFunds(model, true, models);\n  // The free fallback only replaces funds and paid-terms notices; unfinished payments, expired listings and the wrong free listing still block.\n  const previewHardNotice =\n    usingX402 &&\n    (x402?.state.summary.blocked ||\n      freeListingMismatch ||\n      (model.source === MODEL_SOURCE.ANNOUNCED && !models.some((item) => item.id === model.id)));\n  const canSend =\n    !previewFunds.blocked &&\n    (previewFunds.fallback ? !previewHardNotice : !limitNotice) &&',
   ],
   [
     '          <ChatComposer\n            disabled={loadingHistory}',

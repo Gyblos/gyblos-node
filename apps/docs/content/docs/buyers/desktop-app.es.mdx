@@ -41,8 +41,8 @@ abrirla. Después se abre con normalidad.
 2. Abre Gyblos. macOS dice que no puede verificar al desarrollador; elige **OK**.
 3. Abre **Configuración del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre Gyblos, elige
    **Abrir de todas formas** y confirma con tu contraseña.
-4. Se abre el Chat. La app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta, y no te pide
-   desbloquear una billetera.
+4. Se abre la configuración de la billetera; ve [Configura y respalda tu billetera](#primer-inicio). La
+   app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta.
 
 Después de una actualización, macOS puede volver a avisarte antes de abrir la app. Abrir la app nunca pide
 "Gyblos Safe Storage": el acceso a la billetera es un paso aparte, descrito en
@@ -65,6 +65,39 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 
 En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` dentro de la carpeta.
 
+## Configura y respalda tu billetera [#primer-inicio]
+
+La primera vez que abres la app, incluida la primera vez después de actualizar desde una versión
+anterior, te pide configurar una billetera y respaldarla antes de abrir el Chat, los vendedores y las API
+keys. Aquí no se hace ningún pago.
+
+1. Elige **Set up or unlock wallet**. Tu sistema puede pedirte acceso a su almacenamiento seguro, como se
+   describe en [Billetera protegida](#billetera-protegida). Si ya tienes un archivo de copia de seguridad,
+   elige **Restore a backup**.
+2. Escribe una contraseña de copia de al menos 12 caracteres, confírmala y elige **Save encrypted file…**.
+   La contraseña cifra solo este archivo: no la necesitas para usar Gyblos a diario. Guarda el archivo en
+   un lugar distinto de este computador. Si olvidas la contraseña, nadie puede abrir el archivo, ni
+   siquiera Gyblos.
+3. Escribe la contraseña y elige **Choose file and verify…** con el archivo que acabas de guardar. Si
+   guardaste un archivo antes, **Verify a saved file** en el paso 2 te trae aquí.
+
+Cuando la copia está verificada, elige **Open Gyblos**. La app recuerda en este computador que la
+configuración terminó y no vuelve a mostrarla; para eso no guarda ninguna llave ni contraseña.
+
+**Skip for now** en los pasos 2 y 3 abre la app sin copia de seguridad después de que confirmas **Skip
+anyway**. Sin una copia verificada, si el computador se pierde, se daña o se restablece, la billetera y
+sus fondos se pierden. Después de omitirla, la app
+funciona como siempre: puedes agregar fondos y usar vendedores pagados. Mientras la billetera activa no
+tenga una copia verificada, **Usage & payments** muestra un aviso; **Back up now** vuelve a la
+configuración y **Back to Gyblos** sale de ella.
+
+**Restore a backup** te pide el archivo y su contraseña, y luego deja activa la billetera restaurada. En
+un computador sin billetera, la app primero crea una billetera protegida y luego agrega la restaurada.
+El aviso en **Usage & payments** sigue hasta que verifiques una copia de la billetera restaurada.
+
+En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
+está disponible. Cuando actives uno, elige **Try again**.
+
 ## Chat [#usarla]
 
 1. Abre **Chat**.
@@ -72,7 +105,7 @@ En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` d
 
 La respuesta aparece a medida que llega el texto. La app busca un vendedor registrado que ofrezca el modelo
 gratis, comprueba su identidad y solo entonces envía tu mensaje. El modelo por defecto es `qwen3-0.6b`. La
-app necesita llegar al índice de descubrimiento, al RPC de Solana devnet y a la red; si no hay ningún
+app necesita llegar al índice de descubrimiento, al RPC de Solana de la red elegida y a la red; si no hay ningún
 vendedor disponible, recibes un error, nunca una respuesta inventada.
 
 Si detienes una pregunta de pago mientras todavía espera detrás de otra solicitud, por ejemplo una de un
@@ -88,7 +121,7 @@ Si el vendedor rechaza la pregunta antes de cobrarte, elige **Edit question**. S
 borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno. Una respuesta de pago interrumpida indica si el
 importe final sigue sin conocerse. Usa **Check status** o **Review in Payments** para revisar el presupuesto.
 Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
-Si el canal impide el envío, abre **Usage & payments → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo. Si la validación local de PayPal rechaza la pregunta, usa **Edit question** para acortarla o quitar los marcadores reservados del modelo.
+Si el canal impide el envío, abre **Usage & payments → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
 Si la sesión ya no está activa, abre **Connections** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
@@ -138,7 +171,7 @@ pueden enumerarse— así que la llave es lo que protege tu comprador: mantenla 
 
 ## Pagos [#pagos]
 
-Las respuestas gratis no necesitan fondos, transacciones ni billetera. Las respuestas pagadas se pagan
+Las respuestas gratis no necesitan fondos ni transacciones. Las respuestas pagadas se pagan
 desde la [billetera protegida](#billetera-protegida) activa. Su llave se guarda cifrada y llega al
 comprador local solo en memoria, después de que desbloqueas la billetera. La identidad de red del
 comprador local es aparte y no guarda fondos.
@@ -149,6 +182,8 @@ Keyring o KWallet, igual que la billetera.
 
 Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Usage & payments → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
 revises en **Usage & payments → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
+Para la configuración de los canales detrás de las respuestas de pago (apertura automática, depósito por canal y
+qué ocurre cuando un canal se agota), consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
 En **Models**, selecciona una oferta de pago y elige **Check payment channel**. **Check status** actualiza el estado del canal y de la cartera sin enviar tu borrador ni abrir un canal. Si tu perfil antiguo carece de configuración de canal, introduce primero un máximo. Desktop comprueba el canal antes de que confirmes el vendedor. Si una reserva de una clave API requiere revisión, **Check status** también comprueba si hay pruebas de liquidación definitiva. **Refresh wallet** solo actualiza los datos visibles. Al enviar, el chat vuelve a verificar el canal del vendedor de pago fijado y conserva tu borrador si el gasto está bloqueado. Si no se puede consultar el saldo actual, la app muestra el último importe verificado y su fecha cuando están disponibles.
 
@@ -157,9 +192,49 @@ app nunca reenvía sola un mensaje que falló. **Usage & payments → Usage** mu
 
 El historial conserva las respuestas parciales, el método de pago y cualquier borrador posterior. Abrir una conversación nunca vuelve a enviar la pregunta.
 
+### Mainnet y Testnet [#redes]
+
+La barra de título muestra la red de pago. **Testnet** paga con USDC de prueba del faucet de Circle;
+**Mainnet** paga con USDC real en Solana. Elegir la otra red reinicia las pantallas de la app en esa red.
+Si el cambio falla, termina los pagos abiertos y vuelve a intentarlo.
+
+En Mainnet, **Add funds** muestra la dirección de tu billetera de comprador, su saldo y cuánto falta para
+pagar a un vendedor. Durante el piloto, cada canal con un vendedor guarda hasta 1 USDC. Envía a esa
+dirección solo USDC en Solana: otros tokens u otras redes no se pueden recuperar. Mainnet no tiene faucet.
+
+Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago. Guarda en una billetera de mainnet solo lo que necesitas.
+
+### Recupera el depósito de un vendedor que ya no responde [#recuperar-deposito]
+
+Si un vendedor deja de responder mientras su canal aún guarda parte de tu depósito, **Usage & payments →
+Overview** muestra el canal en **Seller channels**. Elige **Recover deposit** para cerrarlo tú mismo. El
+vendedor conserva lo que ganó por las respuestas que dio y puede cobrarlo durante un plazo corto, que se
+muestra como **Wait before payout**. Después de ese plazo, el resto vuelve a tu billetera.
+
+La recuperación envía transacciones de Solana desde tu billetera, así que necesita un poco de SOL para
+las comisiones de la red. Si tiene muy poco, el diálogo muestra el SOL necesario y la dirección de la
+billetera, o un aviso para respaldar antes la billetera si aún no tiene respaldo, y **Recover** queda
+desactivado hasta que llegue el SOL. Una recuperación ya iniciada continúa
+aunque reinicies Gyblos. Si no puede empezar, por ejemplo mientras el comprador está ocupado, el diálogo
+lo indica y puedes volver a intentarlo en un momento. Si un paso no logra llegar a Solana, el canal sigue
+mostrando **Recovering** y se reintenta solo. Si un paso posterior es rechazado, o un paso falla o
+devuelve un resultado ilegible, la recuperación se detiene y no se reintenta sola: el canal muestra
+**Recovery stopped** y cuándo puedes elegir **Try again**.
+
+## Código promocional [#codigo-promocional]
+
+Un vendedor puede entregarte un código promocional para las ofertas que opera. Abre **Settings → Promo
+code**, pega el código y elige **Apply code**. La sección muestra qué hace el código — **Free** o el
+porcentaje de descuento sobre los precios publicados — y el día en que vence. El código se guarda de forma
+privada en tu home del comprador y solo se envía con los pedidos de quote a vendedores operados por el owner
+que lo firmó, así que las ofertas de otros owners cotizan sus precios publicados. Vale hasta su propia
+expiración y se liga al primer nodo comprador que lo redime. Elige **Remove** para dejar de usarlo. Un código
+guardado llega al comprador la próxima vez que arranca.
+
 ## Billetera protegida [#billetera-protegida]
 
-La billetera empieza bloqueada, y el chat gratis nunca la necesita. Para usarla:
+Configuras la billetera la primera vez que abres la app ([Configura y respalda tu billetera](#primer-inicio)).
+Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
 
 1. En **Usage & payments → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige
@@ -173,8 +248,9 @@ La billetera empieza bloqueada, y el chat gratis nunca la necesita. Para usarla:
 
 Desbloquearla permite que el comprador local pague desde la billetera activa hasta que cierres la app.
 Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera,
-y **Copy address** la copia, solo después de guardar y verificar su copia de seguridad, porque solo esa
-copia puede recuperar los fondos. Las billeteras y los registros de recuperación que ya existen se
+y **Copy address** la copia, aunque la billetera todavía no tenga una copia de seguridad verificada. Sin
+esa copia, si pierdes este computador pierdes los fondos, así que haz la copia antes de agregar más de lo
+que puedes perder. Las billeteras y los registros de recuperación que ya existen se
 conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera. Si hay
 un diálogo del sistema abierto cuando cierras la app, puede esperar a que termine: respóndelo o
 cancélalo para terminar de cerrarla.

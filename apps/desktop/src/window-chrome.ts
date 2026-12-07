@@ -46,6 +46,7 @@ declare global {
     desktopWindow?: {
       readonly platform: WindowPlatform;
       readonly portal?: boolean;
+      version?(): Promise<string | null>;
     };
   }
 }

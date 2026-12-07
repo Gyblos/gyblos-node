@@ -12,10 +12,8 @@ void test('Add funds offers the faucet on Testnet only, from chat and Usage & pa
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewFundsDialog\(/);
   assert.doesNotMatch(kit, /onClick=\{openPreviewFunds\}/);
-  assert.match(
-    kit,
-    /network === PREVIEW_NETWORK\.TESTNET \? <AddBuyerFunds \/> : <PreviewMainnetFunds \/>/,
-  );
+  assert.match(kit, /<AddFundsBody \{\.\.\.funding\} \/>/);
+  assert.doesNotMatch(kit, /PreviewMainnetFunds/);
   const payments = await view('Payments.tsx.preview');
   assert.match(payments, /<PreviewFundsDialog host=\{FUNDS_HOST\.PAYMENTS\}/);
   assert.match(payments, /openPreviewFunds\(FUNDS_HOST\.PAYMENTS\)/);
@@ -36,7 +34,10 @@ void test('the seller table uses the shared pagination and a pinned-seller summa
     css,
     /\.preview-route-icon|\.preview-fund-options|--accent\) \d+%, var\(--panel/,
   );
-  assert.match(kit, /className="preview-method-list"/);
+  assert.match(
+    await view('Payments.tsx.preview'),
+    /className="preview-method-list"/,
+  );
   assert.match(design, /PreviewFundsDialog/);
   assert.match(row, /aria-pressed=\{pinned === s\.id\}/);
 });

@@ -14,7 +14,11 @@ import {
 import { statsReader } from '@gyblos/metrics-collector/stats-reader';
 import { createD1Storage } from '@gyblos/metrics-collector/storage-d1';
 
-import { fakeLimiter, signUpload } from './support/metrics-collector';
+import {
+  DEVNET_CHAIN,
+  fakeLimiter,
+  signUpload,
+} from './support/metrics-collector';
 import {
   DAY,
   insertEnvelope,
@@ -84,8 +88,9 @@ function collector(
   },
 ) {
   return createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: withStats ? statsReader(database) : undefined,
+    stats: withStats ? statsReader(database, DEVNET_CHAIN) : undefined,
     limiters,
     now: () => now,
   });
@@ -117,7 +122,7 @@ void test('a signed receipt from both sides reaches the public network totals', 
   const day = new Date(receipt.seller.record.timing.receivedAt)
     .toISOString()
     .split('T')[0]!;
-  await runAggregation(database, T0);
+  await runAggregation(database, T0, DEVNET_CHAIN);
 
   const answer = await get(app, `/v1/stats/network?from=${day}&to=${day}`);
   assert.equal(answer.status, 200);
@@ -143,8 +148,13 @@ void test('models keep free and paid apart; sellers withhold buyers below the mi
   for (let index = 0; index < AGGREGATES.minPublicBuyers; index++)
     insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
   insertReceipt(database, { seller: SELLER_B });
-  insertReceipt(database, { paid: true, payer: 'Wallet', amountAtomic: '7' });
-  await runAggregation(database, NOW);
+  insertReceipt(database, {
+    paid: true,
+    payer: 'Wallet',
+    amountAtomic: '7',
+    channelDeposit: '7',
+  });
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database, NOW);
 
   const models = await get(app, `/v1/stats/models?from=${DAY}&to=${DAY}`);
@@ -225,7 +235,7 @@ void test('the network withholds unique buyers below the minimum and shows them 
   for (let index = 0; index < AGGREGATES.minPublicBuyers; index++)
     insertReceipt(database, { buyer: index.toString(16).padStart(64, '0') });
   insertReceipt(database, { paid: true, payer: 'Wallet' });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const { body } = await get(
     collector(database, NOW),
     `/v1/stats/network?from=${DAY}&to=${DAY}`,
@@ -282,7 +292,7 @@ void test('answers cap models and per-day demand, largest first', async () => {
     at,
     model: 'want/top',
   });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const app = collector(database, NOW);
   const models = await get(app, `/v1/stats/models?from=${DAY}&to=${DAY}`);
   assert.equal(models.body.models.length, AGGREGATES.maxPublicModels);
@@ -312,7 +322,7 @@ void test('models carry buyer first token and engine speed per side, from joined
     usage: { outputTokens: 90 },
     generationMs: 1000,
   });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const { body } = await get(
     collector(database, NOW),
     `/v1/stats/models?from=${DAY}&to=${DAY}`,
@@ -334,7 +344,7 @@ void test('models carry buyer first token and engine speed per side, from joined
 void test('all-time stats start at the first eligible aggregate and keep buyer thresholds', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const end = '2027-04-01';
   const app = collector(database, Date.parse(end));
   for (const route of ['network', 'models', `sellers/${SELLER_A}`]) {

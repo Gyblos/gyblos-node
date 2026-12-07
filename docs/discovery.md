@@ -6,8 +6,12 @@ publish a signed catalog (the models they serve) and a short-lived presence
 verify every record themselves and contact each seller directly over Iroh.
 
 - The client is `packages/discovery-http` (`@gyblos/discovery-http`).
-- The default index is `https://discovery.gyblos.com/v1` (`DISCOVERY_INDEX_URL`
-  in `@gyblos/config`). Anyone can run another one.
+- Each network has its own default index (`DISCOVERY_INDEX_URLS` in
+  `@gyblos/config/discovery`): `https://discovery.gyblos.com/v1` on devnet and
+  `https://discovery-mainnet.gyblos.com/v1` on mainnet. A node uses the index of
+  its `node.network`; a buyer without `discovery.baseUrl` uses the index of its
+  request network, and refuses a network that has none. Anyone can run another
+  index.
 - The reference index is `apps/discovery-index`; its endpoints, limits and
   storage are in [discovery-index.md](discovery-index.md).
 - The signed record formats, domains and signing bytes are in
@@ -58,6 +62,8 @@ response text.
 | Index answer                                                                         | Client code                                                                            |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `400` `INVALID_RECORD`, `INVALID_SIGNATURE`, `EXPIRED_RECORD`, `UNKNOWN_CATALOG`     | `DISCOVERY_` plus the same name                                                        |
+| `400 CATALOG_NETWORK_MISMATCH`                                                       | `DISCOVERY_CATALOG_NETWORK_MISMATCH`                                                   |
+| `400 CATALOG_ASSET_MISMATCH`                                                         | `DISCOVERY_CATALOG_ASSET_MISMATCH`                                                     |
 | `400` with an unreadable body or another code on publish                             | `DISCOVERY_RECORD_REJECTED`                                                            |
 | `400 HTTPS_REQUIRED`                                                                 | `DISCOVERY_INSECURE_URL`                                                               |
 | `409` on publish or read                                                             | `DISCOVERY_STALE_RECORD`                                                               |
@@ -100,18 +106,17 @@ state:
 
 ## Buyer runtime integration
 
-To use the default index, add `discovery` to the buyer's `selection.json`:
+To use the default index, add a `[discovery]` table to the buyer's
+`config.toml`:
 
-```json
-{
-  "discovery": {}
-}
+```toml
+[discovery]
 ```
 
-Inside `discovery` you can set `baseUrl` (same URL policy as the client) and
-`maxPages` (1 to 8, default 8). Each page asks for 200 entries, the index's
+Inside `[discovery]` you can set `base_url` (same URL policy as the client) and
+`max_pages` (1 to 8, default 8). Each page asks for 200 entries, the index's
 largest page, and the whole discovery step has a 10-second deadline. The buyer
-reads the first page; when the index has more, it reads up to `maxPages` more
+reads the first page; when the index has more, it reads up to `max_pages` more
 pages starting from a random NodeId and wrapping around to the start (or in
 order, if the index's cursors are not NodeIds), so an index that fits is read
 whole and a larger one is sampled from a different point each time instead of
@@ -122,11 +127,11 @@ NodeIds, so an operator that registers many NodeIds just below a seller can
 still crowd it out of most windows. A cursor cycle fails with
 `BUYER_DISCOVERY_LIMIT`, and no quotes are requested. An index error stops
 selection; it never switches the buyer to a different payment path. The rest of
-`selection.json` is described in
-[running-a-node.md](running-a-node.md#optional-buyer-selection-and-discovery).
+`config.toml` is described in
+[running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
-The index only supplies candidate NodeIds. The `sellers` list in
-`selection.json` stays an independent NodeId/endpoint list with expected owners.
+The index only supplies candidate NodeIds. The `[[sellers]]` list in
+`config.toml` stays an independent NodeId/endpoint list with expected owners.
 With `identity` configured, the buyer checks each owner in the 8004 agent
 registry and keeps durable binding floors (see
 [identity.md](identity.md#durable-buyer-identity-admission)); only an explicit
@@ -166,14 +171,15 @@ durability on Windows is not established.
 
 ### Open discovery
 
-With `"discovery": { "open": true }`, which requires `identity`, free requests
-can also use sellers that `selection.json` does not list:
+With `open = true` in `[discovery]`, which requires `[identity]`, free requests
+can also use sellers that `[[sellers]]` does not list:
 
-```json
-{
-  "identity": { "rpcUrl": "SOLANA_DEVNET_RPC_URL" },
-  "discovery": { "open": true }
-}
+```toml
+[identity]
+rpc_url = "SOLANA_DEVNET_RPC_URL"
+
+[discovery]
+open = true
 ```
 
 Replace `SOLANA_DEVNET_RPC_URL` with an `https` devnet RPC URL without
@@ -344,7 +350,8 @@ NodeId key signed them. It never vouches for owner identity, registration or
 availability, and clients re-verify everything. An index has no reason to store
 or log IP addresses, prompts, offers or payments.
 
-The reference base URL is `https://discovery.gyblos.com/v1`. All paths below are
+The reference base URLs are `https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet. All paths below are
 relative to the base URL. The client refuses redirects, so configure the exact
 base URL.
 
@@ -376,7 +383,9 @@ Common rules:
   kind, and lifetimes against the index clock. A record may be issued up to 5 s
   ahead of the index clock, with no expiry grace (`issuedAt <= now + 5 s`,
   `now < expiresAt`), and lives at most 600 s (catalog and withdrawal) or 90 s
-  (presence).
+  (presence). A catalog must price every offer on the index's own network
+  (`CATALOG_NETWORK_MISMATCH` otherwise) and, where the index pins the mint, in
+  that mint (`CATALOG_ASSET_MISMATCH` otherwise).
 - **Sequence:** one high-water mark per NodeId, shared by all three kinds. A
   record at or below it is stale. The mark outlives the record by at least the
   600 s catalog lifetime, so stale replays stay rejected.
@@ -391,19 +400,21 @@ Common rules:
   allowlist or registration). It may refuse an unadmitted claimed `nodeId` with
   `403` before verifying the signature.
 
-| Status | Body                    | Meaning                                                         |
-| ------ | ----------------------- | --------------------------------------------------------------- |
-| `201`  | `{"ok":true}`           | Stored.                                                         |
-| `400`  | `INVALID_RECORD`        | Wrong content type, shape, encoding or size of the record.      |
-| `400`  | `INVALID_SIGNATURE`     | Signature does not verify.                                      |
-| `400`  | `EXPIRED_RECORD`        | Not valid yet, expired, or lifetime too long.                   |
-| `400`  | `UNKNOWN_CATALOG`       | Reference does not match a live, non-withdrawn stored catalog.  |
-| `400`  | `HTTPS_REQUIRED`        | The request did not use `https` (any route).                    |
-| `403`  | `PUBLISH_NOT_ALLOWED`   | The index does not admit this NodeId as a publisher.            |
-| `409`  | `STALE_RECORD`          | Sequence at or below the NodeId's high-water mark.              |
-| `413`  | `PAYLOAD_TOO_LARGE`     | Body over 34,816 bytes.                                         |
-| `429`  | `RATE_LIMITED`          | Per-IP, per-NodeId or capacity limit; `Retry-After` in seconds. |
-| `503`  | `DISCOVERY_UNAVAILABLE` | Storage, limits or publishing not configured, or a failure.     |
+| Status | Body                       | Meaning                                                         |
+| ------ | -------------------------- | --------------------------------------------------------------- |
+| `201`  | `{"ok":true}`              | Stored.                                                         |
+| `400`  | `INVALID_RECORD`           | Wrong content type, shape, encoding or size of the record.      |
+| `400`  | `INVALID_SIGNATURE`        | Signature does not verify.                                      |
+| `400`  | `EXPIRED_RECORD`           | Not valid yet, expired, or lifetime too long.                   |
+| `400`  | `UNKNOWN_CATALOG`          | Reference does not match a live, non-withdrawn stored catalog.  |
+| `400`  | `CATALOG_NETWORK_MISMATCH` | A catalog prices its offers on another network than the index.  |
+| `400`  | `CATALOG_ASSET_MISMATCH`   | The index pins a mint and the catalog prices in another.        |
+| `400`  | `HTTPS_REQUIRED`           | The request did not use `https` (any route).                    |
+| `403`  | `PUBLISH_NOT_ALLOWED`      | The index does not admit this NodeId as a publisher.            |
+| `409`  | `STALE_RECORD`             | Sequence at or below the NodeId's high-water mark.              |
+| `413`  | `PAYLOAD_TOO_LARGE`        | Body over 34,816 bytes.                                         |
+| `429`  | `RATE_LIMITED`             | Per-IP, per-NodeId or capacity limit; `Retry-After` in seconds. |
+| `503`  | `DISCOVERY_UNAVAILABLE`    | Storage, limits or publishing not configured, or a failure.     |
 
 ### `POST /registrations`
 

@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   DAY,
   DAY_START,
@@ -44,7 +45,7 @@ void test('a day that fails stays dirty and never blocks the other days', async 
     ++batches === 2
       ? Promise.reject(new Error('D1 unavailable'))
       : batch(statements);
-  const run = await runAggregation(database, NOW);
+  const run = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(run, {
     days: ['2026-11-15'],
     failed: [DAY],
@@ -56,7 +57,10 @@ void test('a day that fails stays dirty and never blocks the other days', async 
     rowsOf(database, 'SELECT day FROM collector_agg_dirty_days'),
     [{ day: DAY }],
   );
-  assert.deepEqual((await runAggregation(database, NOW + 1)).days, [DAY]);
+  assert.deepEqual(
+    (await runAggregation(database, NOW + 1, DEVNET_CHAIN)).days,
+    [DAY],
+  );
 });
 
 void test('raw values past year 9999 or beyond 64-bit sums never stop aggregation', async () => {
@@ -69,7 +73,7 @@ void test('raw values past year 9999 or beyond 64-bit sums never stop aggregatio
       amountAtomic: '18446744073709551615',
       inputTokens: Number.MAX_SAFE_INTEGER,
     });
-  const run = await runAggregation(database, NOW);
+  const run = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(run, {
     days: [DAY],
     failed: [],
@@ -87,13 +91,15 @@ void test('raw values past year 9999 or beyond 64-bit sums never stop aggregatio
 void test('a formula version change recomputes every day aggregated with another version', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   // As after deploying a new formula: rows and the cursor carry the old version.
   database.raw.exec(
     'UPDATE collector_agg_seller_daily SET formula_version = 0; UPDATE collector_agg_state SET formula_version = 0',
   );
   const later = NOW + AGGREGATES.scanOverlapMs * 4;
-  assert.deepEqual((await runAggregation(database, later)).days, [DAY]);
+  assert.deepEqual((await runAggregation(database, later, DEVNET_CHAIN)).days, [
+    DAY,
+  ]);
   assert.deepEqual(
     rowsOf(
       database,
@@ -103,21 +109,21 @@ void test('a formula version change recomputes every day aggregated with another
   );
 });
 
-void test('a run is six reads, a receipt scan batch of 6, 24 statements per day and a chain scan batch of 4', async () => {
+void test('a run is six reads, a receipt scan batch of 8, 24 statements per day and a chain scan batch of 4', async () => {
   const database = createCollectorD1();
   insertReceipt(database);
   database.log.length = 0;
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const sizes = new Map<number, number>();
   for (const entry of database.log)
     sizes.set(entry.batch, (sizes.get(entry.batch) ?? 0) + 1);
-  assert.deepEqual([...sizes.values()], [6, 6, 24, 4]);
+  assert.deepEqual([...sizes.values()], [6, 8, 24, 4]);
 });
 
 void test('hourly rows hold their hour and are replaced when the day is recomputed', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   insertReceipt(database, {
     receivedAt: DAY_START + 3 * HOUR,
     updatedAt: NOW + HOUR,
@@ -126,7 +132,7 @@ void test('hourly rows hold their hour and are replaced when the day is recomput
     receivedAt: DAY_START + HOUR + 1,
     updatedAt: NOW + HOUR,
   });
-  await runAggregation(database, NOW + HOUR + 1);
+  await runAggregation(database, NOW + HOUR + 1, DEVNET_CHAIN);
   assert.deepEqual(
     rowsOf(
       database,
@@ -142,7 +148,7 @@ void test('hourly rows hold their hour and are replaced when the day is recomput
 void test('a latency on a bucket bound falls in the next bucket', async () => {
   const database = createCollectorD1();
   insertReceipt(database, { firstTokenMs: 100, totalMs: 60_000 });
-  await runAggregation(database, NOW);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
   const [row] = rowsOf(
     database,
     'SELECT first_token_hist, total_hist FROM collector_agg_network_daily',
@@ -163,7 +169,7 @@ void test('a receipt scan failure still runs the chain aggregation and retries n
     ++batches === 1
       ? Promise.reject(new Error('D1 unavailable'))
       : batch(statements);
-  const run = await runAggregation(database, NOW);
+  const run = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(run, {
     days: [],
     failed: [],
@@ -176,5 +182,8 @@ void test('a receipt scan failure still runs the chain aggregation and retries n
       scanFailed: false,
     },
   });
-  assert.deepEqual((await runAggregation(database, NOW + 1)).days, [DAY]);
+  assert.deepEqual(
+    (await runAggregation(database, NOW + 1, DEVNET_CHAIN)).days,
+    [DAY],
+  );
 });

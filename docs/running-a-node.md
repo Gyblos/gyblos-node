@@ -2,7 +2,8 @@
 
 This is the engineering and self-hosting reference for running a seller node or
 a local buyer from a source checkout, and for how the installers and release
-packages work. Everything here runs on Solana devnet.
+packages work. Devnet is the default; sections name mainnet where behavior or
+setup differs.
 
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
@@ -22,7 +23,7 @@ On this page:
   [registration](#seller-registration-beta-invite), [status](#seller-status),
   [Docker](#docker), [installers](#install-script) and
   [release packages](#releasing-the-seller-image)
-- [Buyer](#buyer): [`selection.json`](#optional-buyer-selection-and-discovery),
+- [Buyer](#buyer): [`config.toml`](#optional-buyer-config-toml-and-discovery),
   [free endpoint](#free-v2-buyer-endpoint),
   [paid endpoint](#paid-v2-buyer-endpoint)
 - [Control queries](#control-queries), [Relays](#relays),
@@ -47,7 +48,7 @@ seller side by side without sharing keys or journals:
 
 | Path                              | Contents                                                                                    |
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
-| `<home>/buyer/`                   | Buyer keys, role, `selection.json`, `api-token`, payment journals, locks, receipts, logs.   |
+| `<home>/buyer/`                   | Buyer keys, role, `config.toml`, `api-token`, payment journals, locks, receipts, logs.      |
 | `<home>/seller/`                  | Seller keys, role, status, engine readiness, public sequence, registration, receipts, logs. |
 | `<home>/artifacts/tokenizer/`     | The pinned public tokenizer (safe to download again).                                       |
 | `<home>/artifacts/ollama-models/` | Lab-only cache of the pinned model for the lab's own Ollama.                                |
@@ -150,18 +151,19 @@ leaves the moved config and the original backup for manual recovery.
 
 `pnpm node:setup --role <buyer|seller> --mint <mint>` creates the role
 directory, `role.json`, the Iroh node key (`node.key`) and the role's Solana
-keys with private permissions. Product roles use devnet USDC as the mint:
+keys with private permissions. The devnet USDC mint is:
 
 ```text
 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; `install.sh` and
-`pnpm buyer:init` use the same value. Setup never overwrites existing keys. An
-existing role with a different role or mint stops with an error; a different
-mint needs its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` (default
-`https://api.devnet.solana.com`) as the role's `rpcUrl` when it creates the
-role.
+This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installers use
+the same value (`install.sh` and `install.ps1`), and `pnpm buyer:init` uses it
+unless `--network mainnet`. Setup never overwrites existing keys. An existing
+role with a different role or mint stops with an error; a different mint needs
+its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl`
+when one is set; otherwise the default RPC follows the mint: mainnet USDC uses
+the mainnet RPC and other mints use the devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
@@ -175,7 +177,7 @@ setup on every run for this reason.
 | `node.key`                                          | both   | Iroh secret key (private).                                                                                             |
 | `buyer.json`                                        | buyer  | Buyer wallet key.                                                                                                      |
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
-| `selection.json`                                    | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-selection-and-discovery)).                      |
+| `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Bearer token of the automatic buyer endpoint ([paid endpoint](#paid-v2-buyer-endpoint)).                               |
 | `payments/`                                         | both   | Buyer channel journal, or the seller's payment ledger.                                                                 |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
@@ -361,16 +363,19 @@ Solana enrollment and funding, are in
 What the command does:
 
 1. It checks this home's seller role and that `node:start` would accept the
-   configuration and `discovery.url`.
+   configuration and `discovery.url`. On `network = "mainnet"` the role must
+   sell mainnet USDC, and on any network `discovery.url` must not be another
+   network's default index; otherwise it stops with `REGISTER_NETWORK_MISMATCH`.
 2. It prints the index origin, then sends only the invite code and this home's
    NodeId.
 3. If the index accepts the code but the NodeId has no 8004 agent registry
-   entry, a terminal offers to register it on Solana devnet. The owner wallet
-   pays. The command shows the estimated SOL cost and asks before it signs and
-   submits. Simulation always runs before signing, and the final estimate is
-   never lower than the first one. On a terminal it waits for missing SOL: it
-   reads the owner's balance periodically, never signs while it waits, and gives
-   up after three waits. Without a terminal it stops with the funding hint.
+   entry, a terminal offers to register it in the 8004 registry of the
+   configured network. The owner wallet pays. The command shows the estimated
+   SOL cost and asks before it signs and submits. Simulation always runs before
+   signing, and the final estimate is never lower than the first one. On a
+   terminal it waits for missing SOL: it reads the owner's balance periodically,
+   never signs while it waits, and gives up after three waits. Without a
+   terminal it stops with the funding hint.
 4. `Registered` or `Already registered` (a retry with the same code) means the
    seller may publish. Set `publish = true` under `[discovery]` in `config.toml`
    and restart, or run `sh install.sh publish` for an installed seller.
@@ -387,11 +392,11 @@ another asset of the same owner and NodeId is accepted.
 
 Codes before the index is contacted: `SELLER_ROLE_MISSING`,
 `SELLER_ROLE_UNREADABLE`, `SELLER_ROLE_NOT_SELLER`, `REGISTER_CONFIG_INVALID`,
-`REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no terminal) and
-`REGISTER_INVITE_FORMAT`. Refusals from the index are static codes with a hint:
-`DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask Gyblos for a new
-one), `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`,
-`DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
+`REGISTER_NETWORK_MISMATCH`, `REGISTER_NO_INVITE` (no `GYBLOS_INVITE` and no
+terminal) and `REGISTER_INVITE_FORMAT`. Refusals from the index are static codes
+with a hint: `DISCOVERY_INVITE_INVALID` (wrong, spent or expired code: ask
+Gyblos for a new one), `DISCOVERY_IDENTITY_NOT_REGISTERED`,
+`DISCOVERY_NODE_REVOKED`, `DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
 `DISCOVERY_REGISTRATION_REJECTED`, or a 404 `DISCOVERY_HTTP_STATUS` when that
 index does not take registrations. The invite code is never printed, although a
 terminal shows it as you type.
@@ -645,6 +650,31 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
+`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
+installs the mainnet pilot seller instead (approved sellers only, at most 1 USDC
+per payment channel, and no independent security audit; see
+[Network](configuration.md#network)). Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there; the
+reverse is refused too — a plain devnet run (including `update`) on a mainnet
+home stops and tells you to pass `--network mainnet` (on Windows,
+`-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
+with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
+in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
+keys. The installer writes `network = "mainnet"` into `config.toml` and creates
+fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
+`packages/config/src/network.ts`) before any key exists, and states that a
+dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
+environment (with Docker the installer writes it into the private `seller.env`,
+updating the saved value on a rerun; the packaged seller's setup reads it from
+the environment directly), and a rerun on a home that already has seller keys
+saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
+variable in scripts — or run `gyblos seller rpc set` on the installed seller.
+Registration, funding and every signing step stay interactive and explicit, with
+real SOL instead of the devnet faucet. `update` keeps the network of the install
+it updates. Without the flag, the install is devnet, unchanged.
+
 With Docker, it:
 
 - writes `compose.yaml` (this repository's, with the published image),
@@ -791,6 +821,12 @@ script:
   check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
   a byte order mark.
 
+`install.ps1 -Network mainnet` installs the mainnet pilot seller with the same
+home checks, mainnet mint, RPC handling and resume rules as
+`install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
+a rerun on a home that already has seller keys saves it as the seller's RPC with
+`gyblos seller rpc set`).
+
 Ollama, the keys, the tokenizer, doctor, the
 [service](#running-the-seller-as-a-service), registering and `publish` work as
 in [Without Docker](#without-docker). `update` downloads the latest
@@ -909,9 +945,10 @@ pnpm buyer:init
 pnpm buyer:chat
 ```
 
-1. `buyer:init` creates the buyer identity with the devnet USDC mint and saves
-   `selection.json`. By default it accepts free quotes from any seller
-   registered in the index. See [buyer-init.md](buyer-init.md).
+1. `buyer:init` creates the buyer identity with the devnet USDC mint (mainnet
+   USDC with `--network mainnet`) and saves `config.toml`. By default it accepts
+   free quotes from any seller registered in the index. See
+   [buyer-init.md](buyer-init.md).
 2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
@@ -929,13 +966,16 @@ endpoints on `127.0.0.1:4031`:
 | `pnpm buyer`      | Free or paid, chosen from each verified signed quote within the ceilings | `api-token` required | One at a time; up to two on different sellers with [multi-seller sessions](payment-sessions.md#multiple-sellers-and-shared-authority) |
 | `pnpm buyer:free` | Free quotes only; loads no wallet signer, tokenizer or RPC               | none                 | Up to two at once, each on a different seller                                                                                         |
 
-Both use the same `selection.json`. The `pnpm buyer*` scripts run `gyblos buyer`
+Both use the same `config.toml`. The `pnpm buyer*` scripts run `gyblos buyer`
 with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
-`auto`, `budget`, `agent` and `withdraw`; `budget` has no script of its own. The
-packaged release runs the same commands as `gyblos buyer <command>`, with its
-home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
-does not, because that script already passes `start`. Client setup, formats,
-tools, coding agents and errors are in
+`auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
+its own. `sellers` lists the configured and discovered sellers (`--model`,
+`--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
+`--no-auto-channel` (`chat` also `--json`). The packaged release runs the same
+commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -948,60 +988,111 @@ The automatic buyer can also issue bounded API keys
 ([buyer-api-keys.md](buyer-api-keys.md)) and keep reusable payment sessions
 ([payment-sessions.md](payment-sessions.md)).
 
-### Optional buyer selection and discovery
+### Optional buyer config.toml and discovery
 
-`selection.json` in the buyer home (`$GYBLOS_HOME/buyer`, default
-`.local/gyblos/buyer`) is the buyer's whole policy. `buyer:init` writes a valid
-one; edit it by hand only for settings the form does not cover. Unknown fields
-are refused. It contains:
+`config.toml` in the buyer home (`$GYBLOS_HOME/buyer`, default
+`.local/gyblos/buyer`) is the buyer's whole policy, in TOML (schema
+`version = 1`). `buyer:init` writes a valid one; edit it by hand only for
+settings the form does not cover. Unknown keys are refused, and every rewrite by
+a command or the desktop app replaces the whole file, so comments you added by
+hand are not preserved. An older `selection.json` beside it is converted once at
+startup: the buyer writes `config.toml`, then renames the old file to
+`selection.json.migrated` (never deleted); a malformed legacy file is reported
+and left untouched. Money is written as decimal USDC strings (for example
+`deposit_usdc = "1"`) and converted once to atomic units when the file is read;
+the in-memory policy keeps atomic units. The file contains:
 
-- `request` (required): `selection` (`modelId`, nullable `variant` and
-  `quantization`), exact `reasoning`, nullable `lowestReasoning`, `network`,
-  `asset`, `maxTokens`, the canonical decimal ceiling `maxAtomic` (atomic units
-  of devnet USDC per request), `priceCeilings` (`inputAtomicPerMtok`,
-  `outputAtomicPerMtok`, atomic units per million tokens),
-  `minimumBadge: "declared-usage"` and an accepted `retention` array.
-- `sellers` (required, may be empty with open discovery): at most 16
-  `{ owner, nodeId, relayUrl, directAddresses }` entries, each with an optional
-  signed `withdrawal`. These identity bindings must come from an independent
-  source, never the seller's own declaration. Relay origins must be configured
-  ([Relays](#relays)).
-- `discovery` (optional): `{}` uses the default index
-  (`https://discovery.gyblos.com/v1`); `baseUrl`, `maxPages` and `open` adjust
-  it. `"open": true` admits any listed seller whose 8004 agent registry entry
-  matches, for free answers only ([discovery.md](discovery.md#open-discovery)).
-  Unknown identities are never enrolled otherwise. The index supplies
-  availability hints only; see
-  [discovery.md](discovery.md#buyer-runtime-integration) for replay state,
-  pagination, cache lifetime and failures.
-- `identity` (optional): `{ rpcUrl, reuseMs? }`, the devnet RPC used to check
-  each seller's 8004 registration.
-- `pinnedNodeId` (optional): use one seller ("choose myself"). A pinned seller
-  still passes every filter; `PINNED_SELLER_IN_COOLDOWN` includes
-  `cooldownUntil`.
-- `failover` (optional): `"safe"` (default) or `"never"`. With `"safe"`, a free
-  request whose seller dropped or stalled after the prompt was sent, before any
-  visible text, goes to another seller. `"never"` keeps a sent prompt on one
-  seller.
-- `quoteWindowMs` (optional): how long quotes may race, 100 to 10000
-  milliseconds (default 3000). A quote wins as soon as it arrives, so the window
-  only bounds how long a slow seller can take.
-- `models` (optional): 1 to 32 `{ id, aliases?, selection, maxTokens? }` entries
-  that the endpoint serves by name. A client sends `id` or an alias as `model`.
-  The list must serve `request.selection.modelId` by name. `GET /v1/models`
-  lists them with `max_output_tokens` (capped at the payment channel's 4,096
-  when the sellers whose catalogs it knows list the model only paid) and
-  `context_length`: the smallest context its sellers list in their verified
-  catalogs (configured sellers at the buyer's own prices; with open discovery,
-  also the index's free sellers), so a prompt sized to it fits whichever seller
-  is chosen. One read that finds it serves 30 seconds; the field is left out
-  when no seller's catalog can be read within 4 seconds. An unknown name gets
-  404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid modes refuse to start unless every
-  listed model meets the paid limits.
-- `session` is required for a positive request ceiling. Guided setup includes a
-  deposit of 1 USDC and a one-hour lifetime. Existing paid profiles can
-  [add the session settings](payment-sessions.md#explicit-startup-policy).
-- `routing` optionally configures busy-seller handling.
+```toml
+version = 1
+pinned_node_id = "abababababababababababababababababababababababababababababababab"
+quote_window_ms = 3000
+failover = "safe"
+
+[request]
+reasoning = "off"
+network = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+asset = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+max_tokens = 512
+max_usdc = "0.01"
+minimum_badge = "declared-usage"
+retention = [ "none" ]
+
+[request.selection]
+model_id = "qwen3-0.6b"
+
+[request.price_ceilings]
+input_usdc_per_mtok = "0.02"
+output_usdc_per_mtok = "0.08"
+
+[channels]
+deposit_usdc = "1"
+lifetime_ms = 3600000
+withdraw_delay_seconds = 900
+
+[discovery]
+max_pages = 3
+
+[identity]
+rpc_url = "https://api.devnet.solana.com"
+
+[routing]
+on_busy = "reroute"
+
+[[sellers]]
+owner = "11111111111111111111111111111111"
+node_id = "abababababababababababababababababababababababababababababababab"
+relay_url = "https://relay.example/"
+direct_addresses = []
+
+[[models]]
+id = "qwen3-0.6b"
+
+[models.selection]
+model_id = "qwen3-0.6b"
+```
+
+Field meanings are unchanged from the former JSON: `request` selects the model
+and caps each response, `sellers` lists trusted identity bindings (which must
+come from an independent source, never the seller's own declaration; relay
+origins must be configured, see [Relays](#relays)), `discovery` with
+`open = true` admits any listed seller whose 8004 registry entry matches, for
+free answers only ([discovery.md](discovery.md#open-discovery)) — the index
+supplies availability hints only, see
+[discovery.md](discovery.md#buyer-runtime-integration) for replay state,
+pagination, cache lifetime and failures. `pinned_node_id` still passes every
+filter (`PINNED_SELLER_IN_COOLDOWN` includes `cooldownUntil`). A `promo_code` is
+sent only with quote requests to sellers whose owner signed it and only while it
+verifies and has not expired; a seller that refuses it is asked once more
+without it. `failover = "safe"` lets a free request whose seller dropped or
+stalled after the prompt was sent, before any visible text, go to another
+seller; `"never"` keeps it on one. `quote_window_ms` bounds how long a slow
+seller can take (a quote wins as soon as it arrives). `[[models]]` serves
+several models by name on the endpoint: `GET /v1/models` lists them with
+`max_output_tokens` (capped at the payment channel's 4,096 when the sellers
+whose catalogs it knows list the model only paid) and `context_length`: the
+smallest context its sellers list in their verified catalogs (configured sellers
+at the buyer's own prices; with open discovery, also the index's free sellers),
+so a prompt sized to it fits whichever seller is chosen. One read that finds it
+serves 30 seconds; the field is left out when no seller's catalog can be read
+within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
+modes refuse to start unless every listed model meets the paid limits.
+`[channels]` is required for a positive `max_usdc`; guided setup includes a
+deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
+[add the channel settings](payment-sessions.md#explicit-startup-policy).
+Optional keys the example leaves out: `[request.selection]` also holds the
+optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
+(omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
+`when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
+`manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
+`open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
+`aliases` and `max_tokens`, and the file accepts an optional `promo_code`. Root
+keys come before the first table, so `pinned_node_id`, `quote_window_ms`,
+`failover` and `promo_code` stay above `[request]`. `when_exhausted` names only
+the two modes this release stores: `"continue"` keeps the `continue_budget_usdc`
+renewal budget (same-seller replacement) and `"stop"` pins `channel_id`
+(existing-channel-only mode). An omitted key means neither, which is today's
+behavior; `"ask"` and continue-by-default arrive with the channel settings
+decision (#1014). `routing` optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1018,14 +1109,17 @@ mode 0600. It holds no prompts, offers or payment payloads.
 ### Free v2 buyer endpoint
 
 `pnpm buyer:free` serves free quotes only. It needs the buyer role's public
-configuration, `node.key` and `selection.json`. It does not load a wallet signer
-or tokenizer, and it does not contact RPC. It enforces zero ceilings even if
-`selection.json` allows paid quotes. `pinnedNodeId`, retention filters and
-configured relays still apply.
+configuration, `node.key` and `config.toml`. It does not load a wallet signer or
+tokenizer, and it does not contact RPC. It enforces zero ceilings even if
+`config.toml` allows paid quotes. `pinned_node_id`, retention filters and
+configured relays still apply. A `promo_code` saved with `gyblos buyer code` is
+sent with every quote request, but only to sellers whose owner signed the code
+and only while the code verifies and has not expired, so promo-required free
+offers and discounted offers apply the code's terms.
 
-Set `request.reasoning` to `"off"`, `lowestReasoning` to `null` and `maxTokens`
-to at most 32768 (default 4096, the sellers' default answer limit; a seller
-refuses to quote above its own `free.max_output_tokens`).
+Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
+set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
+answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
 If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
 and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
@@ -1096,10 +1190,16 @@ details matter when you change or debug the endpoint:
   413 for an oversized body, 429 when the local admission queue is full (safe to
   retry), 503 when no seller could take the request, 504 when the deadline
   expires. Expiry in the local queue sets `gyblos_never_sent: true` and is safe
-  to retry. An unexpected failure returns 500. Whenever the prompt may already
-  have reached a seller, or the request is the caller's fault, the error carries
-  `x-should-retry: false`. Clients that retry 5xx on their own must check it: a
-  retry would resend the prompt, possibly to another seller.
+  to retry. On a paid request, once the paid route has started (after preflight
+  and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
+  deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
+  `gyblos_never_sent` is true only when the request is proven not to have been
+  dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a
+  dispatched or unknown request gets `gyblos_never_sent: false`. An unexpected
+  failure returns 500. Whenever the prompt may already have reached a seller, or
+  the request is the caller's fault, the error carries `x-should-retry: false`.
+  Clients that retry 5xx on their own must check it: a retry would resend the
+  prompt, possibly to another seller.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
@@ -1156,21 +1256,25 @@ details matter when you change or debug the endpoint:
 `pnpm buyer` (the automatic buyer, also used by `buyer:chat` and the desktop
 app) verifies each signed quote and executes it accordingly. A quote with both
 prices zero runs free, with no payment transaction. A quote with a positive
-price opens a payment channel, within the `selection.json` ceilings. A positive
-`maxAtomic` is a ceiling, not a mode: the buyer still takes free quotes. Payment
-preparation starts only when a positive quote wins.
+price opens a payment channel, within the `config.toml` ceilings. A positive
+`request.max_usdc` is a ceiling, not a mode: the buyer still takes free quotes.
+Payment preparation starts only when a positive quote wins.
 
-Paid execution is devnet only and needs:
+Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
+set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
+needs:
 
-- a buyer role whose `rpcUrl` serves devnet (checked by its genesis hash) and
-  whose wallet holds devnet SOL and devnet USDC. Get them from the
+- a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
+  and whose wallet holds its SOL and USDC. On devnet, get them from the
   [Solana devnet faucet](https://faucet.solana.com) and
-  [Circle's devnet faucet](https://faucet.circle.com). No Gyblos command funds a
-  role;
-- `request.selection.modelId` matching an eligible seller offer, reasoning
-  `off`, `network` devnet and `asset` the role's mint, with `maxAtomic` the
-  maximum charge for one response and `priceCeilings` the highest prices it
-  accepts (protocol fee included).
+  [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
+  funds, and each payment channel holds at most 1 USDC during the pilot. No
+  Gyblos command funds a role;
+- `request.selection.model_id` matching an eligible seller offer, reasoning
+  `off`, `request.network` the role's network and `request.asset` the role's
+  mint, with `request.max_usdc` the maximum charge for one response and
+  `request.price_ceilings` the highest prices it accepts (protocol fee
+  included).
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
@@ -1209,21 +1313,22 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
-> up to `maxAtomic` of the buyer wallet's devnet USDC per request, and an
+> up to `request.max_usdc` of the buyer wallet's USDC per request, and an
 > on-chain payment cannot be undone. Run the paid buyer only on a machine you
-> control, with a devnet wallet. To rotate the token, stop the buyer, delete
-> `api-token` and start it again; `pnpm buyer:free` needs no token.
+> control, with a wallet that holds only what you mean to spend. To rotate the
+> token, stop the buyer, delete `api-token` and start it again;
+> `pnpm buyer:free` needs no token.
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
-network or asset not devnet USDC), `BUYER_PAID_MODEL_UNSUPPORTED` (a recounted
-quote for a model outside the Qwen3 family, or a declared quote for one;
-declared quotes buy any other model), `BUYER_PAID_MODELS_UNSUPPORTED` (the
-explicit paid entry `startPaidBuyer` serves only `request.selection`; the
-automatic buyer serves the `models` list), `BUYER_WALLET_KEY_INVALID`,
-`BUYER_TOKENIZER_UNAVAILABLE`, `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and
-`BUYER_API_TOKEN_INVALID` (`api-token` is not a private 0600 regular file with
-one link, owned by you and holding a token; it is never repaired, since its
-token may already have been read).
+network or asset not the role's network and mint),
+`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
+family, or a declared quote for one; declared quotes buy any other model),
+`BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
+only `request.selection`; the automatic buyer serves the `models` list),
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` and `BUYER_API_TOKEN_INVALID` (`api-token`
+is not a private 0600 regular file with one link, owned by you and holding a
+token; it is never repaired, since its token may already have been read).
 
 ### Buyer portal
 
@@ -1445,6 +1550,19 @@ counted input token (a 7000-token agent prompt gets 70 seconds more), and time
 to answer, which grows with the requested answer. Together they stay under 170
 seconds.
 
+Set `free.promo_required = true` on a free offer to serve it only to buyers
+presenting a valid promo code: a `gyblos-promo-v1` token signed with your owner
+key (see `packages/protocol/SPEC.md`), carrying an expiry and a discount in
+basis points (10,000 = 100% free). You mint a batch with
+`gyblos seller promo mint <count> <discountBps> <days>` and read back what you
+issued, with how many codes a buyer already redeemed, with
+`gyblos seller promo list`; [Promo codes](promo-codes.md) is the full runbook.
+The buyer saves the code with `gyblos buyer code <code>` (the desktop app writes
+the same setting) and sends it with every quote request; each code binds to the
+first buyer node that redeems it, recorded in `promo-redemptions.json` in the
+seller home. A partial discount re-prices a paid offer inside the signed quote,
+so payment channels charge the discounted rates.
+
 Each offer learns how fast its engine reads a prompt, in input tokens per
 second, only from the engine's own timing of the input in each completed answer
 (prompts under 256 tokens, and engines that do not time the input, do not
@@ -1536,13 +1654,14 @@ turns a successful answer into a failure. Each role keeps its receipts in
 hold signed metadata, not prompts, responses or keys.
 
 Release builds (`GYBLOS_VERSION` set) upload receipts to the metrics collector
-at `https://collector.gyblos.com/v1`; there is no opt-out for receipts. They
-also send telemetry observations unless `GYBLOS_OBSERVATIONS=off`. A build
-without `GYBLOS_VERSION`, such as a checkout, uploads only when
-`GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's owner address, and
-the collector sees the uploader's IP address. Construction, storage bounds and
-the upload cursor are in [receipts.md](receipts.md); the collector is described
-in [metrics-collector.md](metrics-collector.md).
+of the seller's network: `https://collector.gyblos.com/v1` on devnet,
+`https://collector-mainnet.gyblos.com/v1` on mainnet. There is no opt-out for
+receipts. They also send telemetry observations unless
+`GYBLOS_OBSERVATIONS=off`. A build without `GYBLOS_VERSION`, such as a checkout,
+uploads only when `GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's
+owner address, and the collector sees the uploader's IP address. Construction,
+storage bounds and the upload cursor are in [receipts.md](receipts.md); the
+collector is described in [metrics-collector.md](metrics-collector.md).
 
 ## Other settings
 
@@ -1566,8 +1685,8 @@ Ports: the buyer endpoint listens on `127.0.0.1:4031`; the seller reaches its
 Ollama at the offer URL on loopback. The lab uses its own ports; see
 [lab/README.md](../lab/README.md#lab-ports).
 
-`role.json` and `selection.json` are validated before use: required fields,
-Solana addresses, lowercase hex NodeIds, HTTP(S) RPC URLs and canonical positive
+`role.json` and `config.toml` are validated before use: required fields, Solana
+addresses, lowercase hex NodeIds, HTTP(S) RPC URLs and canonical positive
 decimal-string amounts (`"10"`, not `"0010"`). They reject unknown fields.
 Validation errors never echo field values, so an RPC URL with provider
 credentials is never printed.

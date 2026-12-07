@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DISCOVERY_INDEX_URL } from '@gyblos/config';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   registerSeller,
@@ -18,6 +19,8 @@ import {
 
 import { rejectsWith } from './support/discovery-fixture';
 import { enrollmentHarness, inviteCode } from './support/registration-fixture';
+
+const DISCOVERY_INDEX_URL = DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET];
 
 const refuses = (
   promise: Promise<unknown>,

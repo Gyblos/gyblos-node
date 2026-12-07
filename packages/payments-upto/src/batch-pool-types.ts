@@ -12,6 +12,7 @@ export interface BatchPoolEntry {
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;
+  priorSpentAtomic?: string;
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {
@@ -27,6 +28,10 @@ export interface BatchBuyerPool {
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
   budget(): Promise<{ committedAtomic: string; availableAtomic: string }>;
+  availableBalance?(
+    terms: PaymentSessionTerms,
+    signal: AbortSignal,
+  ): Promise<string | null>;
   dispose(): Promise<void>;
 }
 
@@ -38,6 +43,7 @@ export interface PoolRow {
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;
+  priorSpentAtomic?: string;
 }
 export interface PoolRecord {
   version: number;

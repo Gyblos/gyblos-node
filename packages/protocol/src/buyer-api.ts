@@ -17,6 +17,7 @@ export {
   BUYER_SIDECAR,
   PORTAL_SIDECAR,
   PORTAL_TUNNEL_SIDECAR,
+  BUYER_SIDECAR_EXIT,
   isBuyerSessionConfigFailure,
 } from './buyer-api/constants';
 export interface BuyerApiPolicy {

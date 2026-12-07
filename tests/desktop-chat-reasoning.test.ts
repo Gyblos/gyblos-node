@@ -13,7 +13,6 @@ import {
   reasoningLabel,
 } from '@gyblos/desktop/chat-reasoning';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
-import { PAYMENT_METHOD } from '@gyblos/desktop/paypal-model';
 import { MODEL_IDS, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 const qwen = {
@@ -26,8 +25,8 @@ const qwen = {
 const oss = { ...qwen, id: 'oss', catalogId: MODEL_IDS.GPT_OSS_20B };
 
 void test('preview reasoning uses binary and graded catalog capabilities and their defaults', () => {
-  const binary = chatReasoningChoice(qwen, PAYMENT_METHOD.USDC, null)!;
-  const graded = chatReasoningChoice(oss, PAYMENT_METHOD.USDC, null)!;
+  const binary = chatReasoningChoice(qwen, null)!;
+  const graded = chatReasoningChoice(oss, null)!;
   assert.deepEqual(binary.support.levels, [
     REASONING_LEVELS.OFF,
     REASONING_LEVELS.HIGH,
@@ -41,32 +40,31 @@ void test('preview reasoning uses binary and graded catalog capabilities and the
   ]);
   assert.equal(graded.value, REASONING_LEVELS.LOW);
 });
-void test('reasoning hides unknown, non-thinking and live PayPal models', () => {
+void test('reasoning hides unknown and non-thinking models', () => {
   for (const model of [
     { ...qwen, catalogId: undefined },
     { ...qwen, catalogId: MODEL_IDS.LLAMA_3_3_70B },
     { ...qwen, catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH },
   ])
-    assert.equal(chatReasoningChoice(model, PAYMENT_METHOD.USDC, null), null);
-  assert.equal(chatReasoningChoice(qwen, PAYMENT_METHOD.PAYPAL, null), null);
+    assert.equal(chatReasoningChoice(model, null), null);
 });
 void test('a model change cannot carry an unsupported reasoning level into the next model', () => {
   assert.equal(
-    chatReasoningChoice(qwen, PAYMENT_METHOD.USDC, {
+    chatReasoningChoice(qwen, {
       modelId: qwen.id,
       level: REASONING_LEVELS.MEDIUM,
     })?.value,
     REASONING_LEVELS.OFF,
   );
   assert.equal(
-    chatReasoningChoice(oss, PAYMENT_METHOD.USDC, {
+    chatReasoningChoice(oss, {
       modelId: qwen.id,
       level: REASONING_LEVELS.HIGH,
     })?.value,
     REASONING_LEVELS.LOW,
   );
   assert.equal(
-    chatReasoningChoice(oss, PAYMENT_METHOD.USDC, {
+    chatReasoningChoice(oss, {
       modelId: oss.id,
       level: REASONING_LEVELS.HIGH,
     })?.value,
@@ -95,7 +93,7 @@ void test('the preview captures its chosen reasoning level in the run and privat
   );
   assert.equal(restoreChatArchive(archive).sessions[0]!.run, null);
 });
-void test('saved reasoning rejects unknown values and cannot become a live PayPal setting', () => {
+void test('saved reasoning rejects unknown values and cannot become a live setting', () => {
   const chat = new ChatController('conversation');
   chat.start(
     'Synthetic question',
@@ -108,10 +106,7 @@ void test('saved reasoning rejects unknown values and cannot become a live PayPa
   const archive = projectChatArchive(chat.getSnapshot())!;
   const conversation = archive.sessions[0]!;
   const message = conversation.messages[0]!;
-  for (const change of [
-    { reasoning: 'extreme' },
-    { paymentMethod: PAYMENT_METHOD.PAYPAL },
-  ])
+  for (const change of [{ reasoning: 'extreme' }, { paymentMethod: 0 }])
     assert.equal(
       parseChatArchive({
         ...archive,

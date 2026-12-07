@@ -1,6 +1,12 @@
 {
   "title": "Compradores",
-  "pages": ["desktop-app", "use-from-code", "command-line", "portal"],
+  "pages": [
+    "desktop-app",
+    "use-from-code",
+    "command-line",
+    "payment-channel-settings",
+    "portal"
+  ],
   "defaultOpen": true,
   "icon": "plug"
 }

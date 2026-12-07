@@ -2,6 +2,7 @@
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
+import { parseArgs } from 'node:util';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import {
@@ -16,11 +17,18 @@ import {
   CHAT_TURN_STATUSES,
   isFreeAtomic,
 } from '@gyblos/buyer/constants';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
+import {
+  shortfallJson,
+  uncertainMessage,
+  walletExitCode,
+  walletShortfallText,
+} from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
 
 export interface ChatSessionOptions {
@@ -29,10 +37,12 @@ export interface ChatSessionOptions {
   maxTokens: number;
   maxAtomic: string;
   automatic?: boolean;
+  network?: SolanaNetwork;
   request: typeof fetch;
   read: () => Promise<string | undefined>;
   write: (text: string) => void;
   signal?: AbortSignal;
+  json?: boolean;
   turn?: (options: ChatTurnOptions) => Promise<ChatTurnResult>;
 }
 type ChatStarter = (options: { port: number }) => Promise<{
@@ -42,6 +52,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
     maxTokens: number;
     maxAtomic: string;
     automatic?: boolean;
+    network?: SolanaNetwork;
     request: typeof fetch;
   };
   close(): Promise<void>;
@@ -63,7 +74,8 @@ export async function runTerminal(
   output: Writable,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-) {
+  json?: boolean,
+): Promise<number | undefined> {
   if (signal?.aborted) return;
   const controller = new AbortController();
   const input = createInterface({ input: inputStream, output });
@@ -74,8 +86,9 @@ export async function runTerminal(
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
   input.on('SIGINT', abort);
+  let exitCode: number | undefined;
   try {
-    await runOwnedChat(
+    exitCode = await runOwnedChat(
       start,
       async () => {
         try {
@@ -89,11 +102,13 @@ export async function runTerminal(
       },
       controller.signal,
       inspect,
+      json,
     );
   } finally {
     signal?.removeEventListener('abort', abort);
     input.close();
   }
+  return exitCode;
 }
 export async function runOwnedChat(
   start: ChatStarter,
@@ -101,13 +116,23 @@ export async function runOwnedChat(
   write: (text: string) => void,
   signal?: AbortSignal,
   inspect?: PaymentInspector,
-) {
+  json?: boolean,
+): Promise<number | undefined> {
   const host = await start({ port: 0 });
   let digest: string | undefined;
   let observed: Awaited<ReturnType<PaymentInspector>>;
   let attempted = false;
+  let exitCode: number | undefined;
   try {
-    digest = await chatSession({ ...host.chat, read, write, signal });
+    const outcome = await chatSession({
+      ...host.chat,
+      read,
+      write,
+      signal,
+      json,
+    });
+    digest = outcome?.requestDigest;
+    exitCode = outcome?.exitCode;
   } finally {
     if (digest && host.inspectAndClose) {
       attempted = true;
@@ -125,7 +150,7 @@ export async function runOwnedChat(
         write(
           `Configured RPC reports finalized charge ${payment.chargedAtomic}; refunded ${payment.refundedAtomic} atomic units.${host.chat.session ? ' The session is closed.' : ''}\n`,
         );
-        return;
+        return exitCode;
       }
     } catch {
       // The inspection is optional; a failure never changes the payment state.
@@ -134,23 +159,32 @@ export async function runOwnedChat(
       'Payment is still pending or could not be verified. Reconcile before continuing.\n',
     );
   }
+  return exitCode;
 }
-export async function chatSession(options: ChatSessionOptions) {
+export interface ChatSessionOutcome {
+  requestDigest?: string;
+  exitCode?: number;
+}
+export async function chatSession(
+  options: ChatSessionOptions,
+): Promise<ChatSessionOutcome | undefined> {
   let history: ChatMessage[] = [];
   const paid = !isFreeAtomic(options.maxAtomic);
+  const mainnet = options.network === SOLANA_NETWORKS.MAINNET;
   const mode = options.automatic
     ? paid
-      ? 'automatic (free or paid by signed quote)'
+      ? `automatic (free or paid by signed quote${mainnet ? '; mainnet, real USDC' : ''})`
       : 'automatic (free quotes only)'
     : paid
-      ? 'paid (devnet)'
+      ? `paid (${mainnet ? 'mainnet, real USDC' : 'devnet'})`
       : 'free';
   options.write(
     `Model: ${options.model}\nMode: ${mode}\n${options.session ? `Session deposit limit: ${options.session.depositAtomic} atomic units\n${options.session.totalDepositAtomic ? `Total deposit authority: ${options.session.totalDepositAtomic} atomic units\n` : ''}Maximum per question: ${options.maxAtomic} atomic units\nType ${CHAT_COMMANDS.SETTLE} to close ${options.session.totalDepositAtomic ? 'all seller channels' : 'the channel'}, or ${CHAT_COMMANDS.EXIT} to leave settlement to the seller.\n` : ''}Type ${CHAT_COMMANDS.NEW} for a new conversation; ${CHAT_COMMANDS.EXIT} to quit. History stays in memory only.\n`,
   );
   while (!options.signal?.aborted) {
     const prompt = await options.read();
-    if (prompt === undefined || prompt.trim() === CHAT_COMMANDS.EXIT) return;
+    if (prompt === undefined || prompt.trim() === CHAT_COMMANDS.EXIT)
+      return undefined;
     if (prompt.trim() === CHAT_COMMANDS.NEW) {
       history = [];
       options.write(
@@ -195,14 +229,16 @@ export async function chatSession(options: ChatSessionOptions) {
         ...messages,
         { role: FREE_CHAT_ROLES.ASSISTANT, content: result.text },
       ];
-    reportTurn(result, options.write);
+    reportTurn(result, options.write, options.json);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
-      options.write(
-        'The request may have been sent. No retry was made. Check the buyer and reconcile any uncertain payment before continuing.\n',
-      );
-      return paid ? result.requestDigest : undefined;
+      options.write(uncertainMessage(result.neverSent));
+      return {
+        requestDigest: paid ? result.requestDigest : undefined,
+        exitCode: walletExitCode(result.code),
+      };
     }
   }
+  return undefined;
 }
 async function settleChat(
   session: NonNullable<ChatSessionOptions['session']>,
@@ -221,9 +257,18 @@ async function settleChat(
     );
   }
 }
-function reportTurn(result: ChatTurnResult, write: (text: string) => void) {
+function reportTurn(
+  result: ChatTurnResult,
+  write: (text: string) => void,
+  json?: boolean,
+) {
   write('\n');
+  if (json && result.code) {
+    write(shortfallJson(result.code, result.neverSent, result.wallet));
+    return;
+  }
   if (result.code) write(`Error: ${result.code}\n`);
+  if (result.wallet) write(walletShortfallText(result.wallet));
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
@@ -237,16 +282,48 @@ function reportTurn(result: ChatTurnResult, write: (text: string) => void) {
     );
   }
 }
-export async function main(options?: {
-  start?: ChatStarter;
-  buyerOptions?: Parameters<typeof startBuyer>[0];
-  onStarted?: (
-    host: Awaited<ReturnType<ChatStarter>>,
-  ) => Awaited<ReturnType<ChatStarter>>;
-  input?: Readable;
-  output?: Writable;
-  signal?: AbortSignal;
-}) {
+function parseChatArgs(argv: readonly string[] | undefined) {
+  try {
+    return parseArgs({
+      args: [...(argv ?? [])],
+      options: {
+        seller: { type: 'string' },
+        'no-auto-channel': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    console.error(
+      'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n',
+    );
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
+export async function main(
+  options?: {
+    start?: ChatStarter;
+    buyerOptions?: Parameters<typeof startBuyer>[0];
+    onStarted?: (
+      host: Awaited<ReturnType<ChatStarter>>,
+    ) => Awaited<ReturnType<ChatStarter>>;
+    input?: Readable;
+    output?: Writable;
+    signal?: AbortSignal;
+  },
+  argv?: readonly string[],
+) {
+  const parsed = parseChatArgs(argv);
+  if (!parsed) return;
+  const buyerOptions: Parameters<typeof startBuyer>[0] = {
+    ...options?.buyerOptions,
+    ...(parsed.values.seller !== undefined
+      ? { pinnedNodeId: parsed.values.seller }
+      : {}),
+    ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
+  };
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.once('SIGINT', cancel);
@@ -256,7 +333,7 @@ export async function main(options?: {
       : controller.signal;
     const start: ChatStarter = async ({ port }) => {
       const host = await (options?.start ?? startBuyer)({
-        ...options?.buyerOptions,
+        ...buyerOptions,
         port,
       });
       try {
@@ -266,12 +343,15 @@ export async function main(options?: {
         throw error;
       }
     };
-    await runTerminal(
+    const exitCode = await runTerminal(
       start,
       options?.input ?? stdin,
       options?.output ?? stdout,
       signal,
+      undefined,
+      parsed.values.json,
     );
+    if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
     console.error(startupMessage(error));
     process.exitCode = 1;

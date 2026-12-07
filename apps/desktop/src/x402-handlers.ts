@@ -18,13 +18,13 @@ import {
   effectiveX402Policy,
   PaidSellerLimitError,
   StaleSellerOffer,
-  X402_ACTION,
-  x402Explorer,
   x402Id,
+  x402PolicyExplorer,
   type X402Progress,
   type X402Result,
 } from './x402-model';
 import { canConfigureRenewal } from './x402-startup';
+import { buyerStartupAction, X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
@@ -37,7 +37,7 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
     return 'Spending status needs review. Further messages are blocked.';
   if (error instanceof PaidSellerLimitError) return error.message;
   if (error instanceof BuyerSessionRequired) return error.message;
-  if (action === X402_ACTION.CONNECT || action === X402_ACTION.START_BUYER)
+  if (buyerStartupAction(action))
     return 'Unable to start the local buyer. Check its configuration or try again.';
   if (action === X402_ACTION.AUTHORIZE)
     return 'Budget not authorized. It must cover the maximum cost of one response.';
@@ -85,7 +85,7 @@ async function referenceAction(
       (item) => item.id === input.id,
     );
     if (!record?.transaction) throw new Error('Confirmed payment not found');
-    await open(x402Explorer(record.transaction));
+    await open(x402PolicyExplorer(record.transaction, record.policy));
     return true;
   }
   if (

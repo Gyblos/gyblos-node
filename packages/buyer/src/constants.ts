@@ -1,9 +1,10 @@
 // Buyer call outcomes, phases, journal states, proxy error codes, measurement schema version, call and
 // proof bounds, error diagnostic codes and synthetic inference case names.
-import { ROLE_FILES, TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
+import { TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
@@ -22,6 +23,8 @@ export const BUYER_COMMANDS = {
   PORTAL: 'portal',
   TUNNEL: 'tunnel',
   KEYS: 'keys',
+  SELLERS: 'sellers',
+  CODE: 'code',
 } as const;
 export const CHAT_COMMANDS = {
   NEW: '/new',
@@ -73,7 +76,6 @@ export const SELLER_FAILURES = {
   nodeIdChars: 8,
   msPerSecond: 1000,
 } as const;
-// The models one endpoint may serve (selection.json `models`): public names clients send as `model`.
 export const BUYER_MODELS = {
   maxModels: 32,
   maxAliases: 8,
@@ -83,14 +85,11 @@ export const BUYER_MODELS = {
   listedInErrors: 16,
 } as const;
 export const BUYER_SELECTION = {
-  configFile: ROLE_FILES.buyerSelection,
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,
   maxDecisions: 1024,
   snapshotMs: 10000,
-  // How long quotes may race. A relay round trip to a distant seller took about 250 ms in the
-  // first real test, so the default leaves room; selection.json `quoteWindowMs` overrides it.
   windowMs: 3000,
   // How long another seller's quote waits for the one that served this conversation before.
   preferMs: 500,
@@ -192,9 +191,13 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes', HELP: '--help' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
-  NETWORK: 'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve devnet',
+  NETWORK:
+    'PAID_WITHDRAW_NETWORK_MISMATCH: role.json rpcUrl must serve the network of the role mint: mainnet for mainnet USDC, devnet otherwise',
+  NOT_CONFIRMED:
+    'PAID_WITHDRAW_NOT_CONFIRMED: nothing was signed; on mainnet, answer y in an interactive terminal or pass --yes',
   ROLE: 'PAID_WITHDRAW_ROLE_INVALID: the buyer role or its wallet key is missing or does not match; in a new home, run `gyblos buyer init` first',
   INCOMPLETE:
     'PAID_WITHDRAW_INCOMPLETE: stop the paid buyer, check the RPC, the wallet SOL and the buyer home, then run again',
@@ -202,8 +205,17 @@ export const PAID_WITHDRAW_CODES = {
     'PAID_WITHDRAW_REFUSED: a journaled channel is not this buyer’s with its terms; nothing was signed for it',
   FAILED:
     'PAID_WITHDRAW_FAILED: a channel’s step failed (see its failure code); the others went on, run again later',
+  PHASES: {
+    [WITHDRAW_PHASES.POOL]:
+      'PAID_WITHDRAW_JOURNAL: the buyer’s local payment journal refused the channel; stop the paid buyer and check the buyer home, then run again',
+    [WITHDRAW_PHASES.OPENING]:
+      'PAID_WITHDRAW_OPENING: a channel’s original opening could not be verified; check the buyer home’s payment records and the RPC, then run again',
+    [WITHDRAW_PHASES.OBSERVATION]:
+      'PAID_WITHDRAW_OBSERVATION: the chain could not provide the evidence a step needs; check the RPC, then run again',
+    [WITHDRAW_PHASES.WITHDRAWAL]:
+      'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
+  },
 } as const;
-// A deposit ceiling of zero: a free quote, or a selection.json that buys nothing.
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
   // The whole request, from selection to the seller's terminal.
@@ -281,6 +293,7 @@ export const FREE_BUYER_STARTUP = {
   // The explicit paid entry serves only `request.selection`; a `models` list needs the automatic buyer.
   PAID_MODELS: 'BUYER_PAID_MODELS_UNSUPPORTED',
   PAID_KEY: 'BUYER_WALLET_KEY_INVALID',
+  SELLER_UNKNOWN: 'BUYER_SELLER_UNKNOWN',
   TOKENIZER: BUYER_API.TOKENIZER_UNAVAILABLE,
   // Unreadable, or held by another buyer process.
   JOURNAL: 'BUYER_PAYMENT_JOURNAL_UNAVAILABLE',
@@ -299,6 +312,7 @@ export const BUYER_INIT_INPUT = { CLEAR: '-', EMPTY_LABEL: 'none' } as const;
 export const BUYER_INIT_FLAGS = {
   ADVANCED: '--advanced',
   HELP: '--help',
+  NETWORK: '--network',
 } as const;
 export const BUYER_HELP_FLAGS: readonly string[] = [
   BUYER_INIT_FLAGS.HELP,

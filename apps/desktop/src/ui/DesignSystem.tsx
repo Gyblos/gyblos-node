@@ -1,7 +1,7 @@
 // Demonstrates the shared buyer UI primitives without accessing account or payment state.
 import { useState } from 'react';
 
-import { PAYMENT_METHOD, type PaymentMethod } from '../paypal-model';
+import { PAYMENT_METHOD, type PaymentMethod } from '../constants';
 import { AssistantHeading, AssistantProgress } from './ChatMessageParts';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, MODELS } from './constants';

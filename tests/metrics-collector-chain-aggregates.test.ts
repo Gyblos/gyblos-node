@@ -15,6 +15,7 @@ import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import { endpoints, fakeChainRpc } from './support/metrics-collector-chain';
 import {
   chainRows,
@@ -38,8 +39,9 @@ void test('the real devnet lifecycle adds up in full for Gyblos, counted for the
     database,
     endpoints(fakeChainRpc(lifecycle(DEVNET_USDC)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  const result = await runAggregation(database, 2000);
+  const result = await runAggregation(database, 2000, DEVNET_CHAIN);
   assert.deepEqual(result.chain.days, ['2026-11-02']);
   const expected = {
     day: '2026-11-02',
@@ -99,8 +101,9 @@ void test('the real devnet lifecycle adds up in full for Gyblos, counted for the
     lab,
     endpoints(fakeChainRpc(lifecycle(LAB_MINT)).rpc),
     1000,
+    DEVNET_CHAIN,
   );
-  await runAggregation(lab, 2000);
+  await runAggregation(lab, 2000, DEVNET_CHAIN);
   const [row] = chainRows(lab, 'gyblos');
   assert.deepEqual(
     [
@@ -146,7 +149,7 @@ void test('a settle adds only what its cumulative grew, in chain order', async (
   instruction(database, 'a5', 0, 'settle', 'A', { cumulative: '280' });
   tx(database, 'b1', DAY1 + DAY_MS, 1);
   instruction(database, 'b1', 0, 'settle', 'B', { cumulative: '7' });
-  await runAggregation(database, DAY1 + 3 * DAY_MS);
+  await runAggregation(database, DAY1 + 3 * DAY_MS, DEVNET_CHAIN);
 
   const settled = (scope: string) =>
     chainRows(database, scope).map((row) => [row.day, row.settled_atomic]);
@@ -190,7 +193,7 @@ void test('payouts are split by who received them, in USDC only', async () => {
   delta(database, 'pay', 'seller', '77', OTHER_MINT);
   // Deposits move tokens too, but only paying transactions count as payouts.
   delta(database, 'open', 'C', '1000');
-  await runAggregation(database, DAY1 + DAY_MS);
+  await runAggregation(database, DAY1 + DAY_MS, DEVNET_CHAIN);
   const [row] = chainRows(database, 'gyblos');
   assert.deepEqual(
     [
@@ -235,7 +238,7 @@ void test('a payout batched with another channel never adds to the Gyblos scope'
   delta(database, 'alone', 'G', '-7');
   delta(database, 'alone', 'seller', '3');
   delta(database, 'alone', 'gp', '4');
-  await runAggregation(database, DAY1 + DAY_MS);
+  await runAggregation(database, DAY1 + DAY_MS, DEVNET_CHAIN);
   const payouts = (scope: string) => {
     const [row] = chainRows(database, scope);
     return [row!.paid_out_atomic, row!.refunded_atomic, row!.distributes];
@@ -260,7 +263,11 @@ void test('alternating or huge vouchers never inflate or stop the settled total'
       instruction(database, `x${index}`, 0, 'settle', 'X', { cumulative });
     },
   );
-  const result = await runAggregation(database, DAY1 + 2 * DAY_MS);
+  const result = await runAggregation(
+    database,
+    DAY1 + 2 * DAY_MS,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(result.chain.failed, []);
   const [first, second] = chainRows(database, 'gyblos');
   assert.equal(first!.settled_atomic, '120');
@@ -277,7 +284,7 @@ void test('a voucher never settles more than the channel deposited', async () =>
   instruction(database, 'q1', 0, 'settle', 'Q', { cumulative: '999999' });
   tx(database, 'q2', DAY1 + 2, 1, { slot: 3 });
   instruction(database, 'q2', 0, 'top_up', 'Q', { amount: '50' });
-  await runAggregation(database, DAY1 + DAY_MS);
+  await runAggregation(database, DAY1 + DAY_MS, DEVNET_CHAIN);
   const [row] = chainRows(database, 'gyblos');
   assert.equal(row!.settled_atomic, '150');
 });
@@ -301,7 +308,7 @@ void test('payouts never exceed what left the vault, and unknown owners never co
   delta(database, 'stranger', 'V', '-30');
   delta(database, 'stranger', 'payer', '30');
   delta(database, 'stranger', 'someone', '5000');
-  await runAggregation(database, DAY1 + DAY_MS);
+  await runAggregation(database, DAY1 + DAY_MS, DEVNET_CHAIN);
   const [row] = chainRows(database, 'gyblos');
   assert.deepEqual([row!.paid_out_atomic, row!.refunded_atomic], ['0', '30']);
 });
@@ -314,7 +321,7 @@ void test('the program row is its list counts; unreadable Gyblos transactions st
      INSERT INTO collector_agg_chain_dirty_days (day) VALUES ('${day(DAY1)}');`,
   );
   tx(database, 'u1', DAY1 + 2, 1, { undecodable: 2 });
-  await runAggregation(database, DAY1 + DAY_MS);
+  await runAggregation(database, DAY1 + DAY_MS, DEVNET_CHAIN);
   const [program] = chainRows(database, 'program');
   assert.deepEqual(
     [program!.transactions, program!.failed, program!.undecodable],

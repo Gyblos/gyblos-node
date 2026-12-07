@@ -4,8 +4,8 @@ description: Set a price on your offer, fund the fee payer with test SOL, and se
 ---
 
 In the beta, a seller can charge for its model on Solana **devnet**, in Circle devnet USDC. Devnet USDC has no
-market value: the beta tests the payment path, not real income. Mainnet is not open yet: see
-[Mainnet pilot](#mainnet-pilot).
+market value: the beta tests the payment path, not real income. A mainnet pilot opens on 2026-12-09 for approved
+sellers: see [Mainnet pilot](#mainnet-pilot).
 
 ## What you can sell [#beta-scope]
 
@@ -130,8 +130,11 @@ Then replace `price = {...}` with `free = {...}` and apply the change.
 
 ## Mainnet pilot [#mainnet-pilot]
 
-Gyblos is preparing a pilot on Solana mainnet, with real USDC and real SOL. It is **not open until Gyblos
-announces it**, and only sellers that Gyblos approves can join. Until then, keep `network = "devnet"`.
+Gyblos runs a pilot on Solana mainnet, with real USDC and real SOL. It opens on **2026-12-09**, only sellers that
+Gyblos approves can join, and each payment channel holds at most 1 USDC. Until you are approved, keep
+`network = "devnet"`.
+
+Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel. Keep only what you need in a mainnet wallet.
 
 When you join, the seller works like this:
 
@@ -141,11 +144,26 @@ When you join, the seller works like this:
   existing seller, so a devnet seller keeps its own home and keys.
 - The seller uses an RPC that answers as mainnet. Set it with `gyblos seller rpc set`. The public mainnet RPC
   is slow and limited, so use your own provider.
-- `gyblos seller register` registers the seller in the **mainnet** 8004 registry, paid by the owner in real SOL. Until the
-  mainnet discovery index is live, it refuses a mainnet seller with `REGISTER_MAINNET_NOT_OPEN` and sends or signs nothing.
+- `gyblos seller register` registers the seller in the **mainnet** 8004 registry, paid by the owner in real SOL: about
+  0.01 SOL, once. It shows the estimate and asks before it signs. It registers with the mainnet discovery index, the default
+  on mainnet. If `discovery.url` is the devnet index, or the seller isn't set up for mainnet USDC, the command refuses
+  with `REGISTER_NETWORK_MISMATCH` and sends or signs nothing.
+- Free offers work as on devnet. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
 - The fee payer holds real SOL.
 - A payment channel holds **at most 1 USDC**. The buyer and the seller each refuse a larger deposit, or any
   token other than mainnet USDC.
+
+The installer can run this setup for you: `sh install.sh --network mainnet` (on Windows,
+`powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) needs a new, empty seller home (it
+refuses a home that is not already mainnet, and continues in one whose `config.toml` already says
+`network = "mainnet"`, so a failed install resumes there; a plain devnet run on a mainnet home is refused and
+tells you to pass `--network mainnet` (on Windows, `-Network mainnet`)), writes `network = "mainnet"` and sets up fresh keys
+with the mainnet USDC mint above before any key exists, and states that a dependable mainnet RPC is required:
+set `GYBLOS_RPC_URL` in the environment for the run (with Docker the installer writes it into the private
+`seller.env`, updating the saved value on a rerun; the packaged seller's setup reads it from the environment
+directly), and a rerun on a home that already has seller keys saves it as the seller's saved RPC with
+`gyblos seller rpc set`, which reads the variable in scripts; or run `gyblos seller rpc set` later. Registration, funding and every signing step stay interactive and explicit,
+with real SOL.
 
 If the RPC answers as another network, or a mainnet seller is set up with another token, the seller refuses to
 sell with `SELLER_PAYMENT_NETWORK_MISMATCH` before it creates any account.

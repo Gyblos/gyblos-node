@@ -51,7 +51,7 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required. Use `"devnet"`. `"mainnet"` is accepted for the
-  [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which is not open until Gyblos announces it.
+  [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which opens on 2026-12-09 for approved sellers, with at most 1 USDC per payment channel.
 - Unknown keys fail. The file can be at most 64 KiB.
 - Counts are TOML integers, not floats or quoted numbers.
 
@@ -61,7 +61,7 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `node.network`            | Required: `"devnet"` or `"mainnet"`                                                                                |
 | `discovery.publish`       | Boolean; default `false`. `true` lists the seller in the discovery index once it is registered                     |
-| `discovery.url`           | HTTPS, or loopback HTTP, base URL; default `https://discovery.gyblos.com/v1`                                       |
+| `discovery.url`           | HTTPS, or loopback HTTP, base URL; default: the index of `node.network` (below)                                    |
 | `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/"]`; no path, query, credentials or duplicates       |
 | `relays.relay_token_env`  | Name of the variable holding a relay token; default `"GYBLOS_RELAY_TOKEN"`. Only for a relay that requires a token |
 | `transport.relay_only`    | Boolean; default `false`. Reach buyers only through a relay; don't combine with `external_addr`                    |
@@ -71,6 +71,9 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 | `diagnostics.enabled`     | Boolean; default `true`. Write local diagnostics for the buyer and for failed seller payment-channel attempts      |
 | `diagnostics.level`       | `debug`, `info`, `warn` or `error`; default `warn`                                                                 |
 | `buyer.relay_only`        | Boolean; default `false`. A buyer setting; the seller ignores it                                                   |
+
+The default discovery index follows `node.network`: `https://discovery.gyblos.com/v1` on devnet and
+`https://discovery-mainnet.gyblos.com/v1` on mainnet.
 
 The schema also accepts `node.data_dir`, `node.rpc_url` and `node.payout_wallet`, but the seller refuses
 to start with any of them in the file (`SELLER_SETTING_UNSUPPORTED`). The seller's home comes from
@@ -122,8 +125,20 @@ ready offers are published.
 | `free.daily_token_cap`   | Required for a free offer; integer 1 to 1,000,000,000,000; input plus output tokens per UTC day                              |
 | `free.per_buyer_cap`     | Same range; at most `daily_token_cap`                                                                                        |
 | `free.max_output_tokens` | Optional; the longest answer one request may ask for; default 4,096, at most 32,768, and also bounded by the model's context |
+| `free.promo_required`    | Optional boolean, default `false`; when `true`, free quotes on this offer require a valid signed promo code (see below)      |
 
 Each offer has exactly one of `free` or `price`. Free counters reset when the seller restarts.
+
+With `free.promo_required = true`, the offer stays free but only for buyers that present a promo code you
+signed with your owner key: the code is a bearer token carrying an expiry and a discount (basis points off
+the listed prices; 10,000 is 100% free, which is what a promo-required free offer serves). Each code binds to
+the first buyer node that redeems it; redemptions are recorded in `promo-redemptions.json` in the seller
+home. Mint a batch with `gyblos seller promo mint <count> <discountBps> <days>` and see what you issued, with
+how many codes a buyer already redeemed, with `gyblos seller promo list`. Buyers save the code with
+`gyblos buyer code` (or in the desktop app) and send it only with quote
+requests to sellers of the owner that signed it, only while it verifies and has not expired, and never on the
+retry after a refusal; a partial discount re-prices a paid offer inside the signed quote, so payment channels
+charge the discounted rates with no extra configuration.
 
 To charge for an offer, replace `free` with `price`: `price.input_per_mtok` and `price.output_per_mtok`
 are decimal strings in devnet USDC per million tokens, with `price.currency = "USDC"`. At least one rate

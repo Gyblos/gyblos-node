@@ -5,6 +5,7 @@ import { LOCALHOST, PORTS } from '@gyblos/config/hosts';
 import { ROUTES } from '@gyblos/config/paths';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { solanaClusterLabel } from '../network-view';
 import { fundingAllowed } from '../wallet/model';
 import {
   DESKTOP_X402,
@@ -13,7 +14,7 @@ import {
   x402Amount,
   x402Asset,
   x402BudgetInput,
-  x402Explorer,
+  x402PolicyExplorer,
 } from '../x402-model';
 import { AutoSellerSettings } from './AutoSellerSettings';
 import { BudgetReview } from './BudgetReview';
@@ -52,12 +53,15 @@ export function X402Payments({
   const { summary, policy } = buyer.state;
   const wallet = useDesktopWallet();
   const activePolicy = effectiveX402Policy(summary, policy);
+  const shownPolicy = activePolicy ?? policy;
   const { copyError, copy } = useCopyPolicy(buyer, activePolicy?.policyId);
   return (
     <section className="ui-form" aria-label="x402 chat budget">
       <div className="ui-toolbar">
         <h2>Chat budget · x402</h2>
-        <Badge>Solana devnet</Badge>
+        {shownPolicy && (
+          <Badge>{solanaClusterLabel(shownPolicy.network)}</Badge>
+        )}
       </div>
       {!!policy?.autoRoutes?.length && (
         <AutoSellerSettings
@@ -352,7 +356,7 @@ export function X402History({ buyer }: { buyer: X402View }) {
             <DataCell label="Payment ID">
               {record.transaction ? (
                 <a
-                  href={x402Explorer(record.transaction)}
+                  href={x402PolicyExplorer(record.transaction, record.policy)}
                   onClick={(event) => {
                     event.preventDefault();
                     void buyer.run({

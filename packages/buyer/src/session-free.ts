@@ -17,9 +17,18 @@ import type { makeManager } from './session-manager';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
+export interface FreeSessionManager {
+  checkInterruptedQuestion?: (
+    input: FreeExecutionBuildInput,
+    keyId: string | undefined,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
+  checkBeforeExternalExecution?: () => void;
+}
+
 export function freeSessionExecution(
-  context: Context,
-  manager: ReturnType<typeof makeManager>,
+  context: Pick<Context, 'dependencies'>,
+  manager: FreeSessionManager,
   input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
   permission: Parameters<typeof reserveApiKey>[0],
   onDelta: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[2],
@@ -28,8 +37,12 @@ export function freeSessionExecution(
   explicitFree: boolean,
 ): BuyerRoutePorts<ChatResult>['free'] {
   return async (winner, current, sending) => {
-    if (!explicitFree && 'checkInterruptedQuestion' in manager)
-      await manager.checkInterruptedQuestion(input, permission?.keyId, current);
+    if (!explicitFree)
+      await manager.checkInterruptedQuestion?.(
+        input,
+        permission?.keyId,
+        current,
+      );
     return executeApiKeyFree(permission, winner.quote, current, () =>
       executeSelectedBuyerFree(
         input,
@@ -38,8 +51,7 @@ export function freeSessionExecution(
         current,
         onDelta,
         () => {
-          if ('checkBeforeExternalExecution' in manager)
-            manager.checkBeforeExternalExecution();
+          manager.checkBeforeExternalExecution?.();
           sending?.();
         },
         onUnfit,

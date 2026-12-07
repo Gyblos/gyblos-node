@@ -90,7 +90,7 @@ void test('wizard retries only invalid fields and retains accepted answers', asy
   ];
   const terminal = {
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async (question: string) => {
@@ -128,7 +128,7 @@ void test('wizard can cancel while correcting a field without initialization', a
   let output = '';
   const terminal = {
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async () => (++reads === 1 ? 'private-invalid-node' : undefined),
@@ -150,7 +150,7 @@ void test('existing selection is reported with its path before the wizard asks a
   let reads = 0;
   let initializes = 0;
   let output = '';
-  const path = '/synthetic/buyer/selection.json';
+  const path = '/synthetic/buyer/config.toml';
   const terminal = {
     preflight: async () => ({ path, exists: true }),
     read: async () => {
@@ -177,7 +177,7 @@ void test('successful setup suggests chat without asking for a relay token', asy
   let output = '';
   const terminal = {
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async (question: string) => {
@@ -203,7 +203,7 @@ void test('wizard with an empty seller skips the owner and saves an open-network
   const entries = ['', 'yes'];
   await runBuyerInit({
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async (question: string) => {
@@ -231,7 +231,7 @@ void test('wizard asks again for the owner of a named seller', async () => {
   let output = '';
   await runBuyerInit({
     preflight: async () => ({
-      path: '/synthetic/buyer/selection.json',
+      path: '/synthetic/buyer/config.toml',
       exists: false,
     }),
     read: async () => entries.shift(),

@@ -41,7 +41,7 @@ version of this file.
 | `gyblos seller start` (`pnpm node:start`)    | `GYBLOS_CONFIG` if set (it must exist), else `./config.toml` if present; the packaged release reads `config.toml` in its home instead |
 | `gyblos doctor`, `gyblos seller init`        | The same file as `gyblos seller start`                                                                                                |
 | `gyblos config validate`                     | `--config PATH`, else `./config.toml`; it ignores `GYBLOS_CONFIG`                                                                     |
-| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos seller start`; the buyer's role and `selection.json` own everything else                                     |
+| Local buyer (`[telemetry]`, `[diagnostics]`) | The same file as `gyblos seller start`; the buyer's role and its own `config.toml` own everything else                                |
 
 Relative paths resolve against the working directory, which is the repository
 root under `pnpm node:start`. The rule lives in `nodeConfigPath`
@@ -109,11 +109,15 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                               |
 | buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                 |
 | discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                 |
-| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | `https://discovery.gyblos.com/v1`   |
+| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)    |
 | file telemetry        |                             | `telemetry.file`          | off                                 |
 | diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`               |
 | seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits) |
 | offers                |                             | `[[offers]]`              | none                                |
+
+The default discovery index follows `node.network`: devnet uses
+`https://discovery.gyblos.com/v1` and mainnet uses
+`https://discovery-mainnet.gyblos.com/v1`.
 
 How the environment is read:
 
@@ -475,8 +479,11 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 `@gyblos/config/chain`: the CAIP-2 network, USDC mint and default RPC (taken
 from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
-`devnet`. Buyers, `gyblos buyer init` and the desktop app stay on devnet for
-now, and `gyblos setup` still defaults a new role's RPC to devnet.
+`devnet`. Devnet is the default for buyers and the desktop app;
+`gyblos buyer init --network mainnet` and the desktop network switch select
+mainnet. `gyblos setup` takes a new role's default RPC from its mint: devnet
+USDC gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL`
+overrides it).
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -497,8 +504,8 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet pilot, which is not open until the
-founder announces it. On mainnet:
+`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-09 for
+approved sellers. On mainnet:
 
 - A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
   mainnet USDC only. Buyer and seller each refuse other terms when the session
@@ -510,11 +517,13 @@ founder announces it. On mainnet:
   which takes the network from the role's mint. The public mainnet RPC is rate
   limited; a provider key belongs in the RPC URL the role file keeps, never in
   `config.toml`.
-- Seller registration reads and builds against the mainnet 8004 registry, but
-  its saved registration state is devnet only until mainnet registration opens.
-  Until the mainnet discovery index reads that registry,
-  `gyblos seller register` refuses a mainnet seller with
-  `REGISTER_MAINNET_NOT_OPEN` before it contacts the index or signs anything.
+- `gyblos seller register` registers in the mainnet 8004 registry, paid by the
+  owner in real SOL (about 0.01 SOL, once). It refuses with
+  `REGISTER_NETWORK_MISMATCH`, before it contacts the index or signs anything, a
+  role that does not sell mainnet USDC or a `discovery.url` that is the devnet
+  index.
+- Free offers need no payment keys and work as on devnet. A paid offer needs a
+  price above zero (`PRICE_ZERO`); a free offer is the zero-price listing.
 - The fee payer holds real SOL.
 
 ### Startup codes
@@ -622,14 +631,14 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `tokenizer` | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
 | `engine[N]` | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `relays`    | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
-| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves devnet and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                                |
+| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
 | `clock`     | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
-devnet SOL if the token accounts are ready or missing. That code fails the check
-only when the balance is zero and startup must create token accounts. This
-warning threshold is not a cost estimate. If the balance read fails, the
-token-account verdict is unchanged.
+SOL on the seller's network if the token accounts are ready or missing. That
+code fails the check only when the balance is zero and startup must create token
+accounts. This warning threshold is not a cost estimate. If the balance read
+fails, the token-account verdict is unchanged.
 
 It then prints the seller's public **NodeId, owner and fee payer** addresses
 from `role.json`, and the effective [seller limits](#seller-limits). The exit

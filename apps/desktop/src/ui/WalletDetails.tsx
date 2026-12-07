@@ -1,4 +1,3 @@
-// Displays public wallet metadata; funding and signing remain disabled.
 import {
   Archive,
   ArrowCounterClockwise,
@@ -10,13 +9,13 @@ import { useEffect, useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
-import { depositShortfall } from '../funding/model';
+import { depositShortfall, fundingAmount } from '../funding/model';
 import {
   fundingAllowed,
   WALLET_STATUS,
   type WalletSummary,
 } from '../wallet/model';
-import { BuyerFundingAddress, fundingAmount } from './BuyerFunding';
+import { BuyerFundingAddress } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { MotionPresence } from './Motion';
@@ -36,17 +35,14 @@ async function copyAddress(address: string) {
     throw new Error('Address copy unavailable.');
 }
 
-function WalletFacts({
-  address,
-  backupVerified,
-}: Pick<WalletSummary, 'address' | 'backupVerified'>) {
+function WalletFacts({ address }: Pick<WalletSummary, 'address'>) {
   return (
     <dl className="wallet-facts">
       <div className="wallet-fact-address">
         <dt>Wallet address</dt>
         <dd className="wallet-address">
           <code>{address ?? 'Not available'}</code>
-          {address && backupVerified && (
+          {address && (
             <CopyButton
               key={address}
               value={address}
@@ -109,10 +105,7 @@ export function WalletDetails({
         {locked ? (
           <WalletAccess />
         ) : ready ? (
-          <WalletFacts
-            address={wallet.address}
-            backupVerified={wallet.backupVerified}
-          />
+          <WalletFacts address={wallet.address} />
         ) : (
           <Note>
             {wallet.status === WALLET_STATUS.LOADING
@@ -276,7 +269,7 @@ function BuyerWallet({
         </div>
         <Button
           variant={BUTTON_VARIANT.PRIMARY}
-          disabled={!funding || busy}
+          disabled={busy}
           onClick={onAddFunds}
         >
           <Plus size={16} aria-hidden="true" /> Add funds

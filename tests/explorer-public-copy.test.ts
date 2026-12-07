@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { INDEX_ROUTES } from '@gyblos/discovery-index/constants';
+import { NETWORKS } from '@gyblos/explorer/config';
 import { DISPLAY, PAGES, PAGING, RANGE } from '@gyblos/explorer/constants';
 import {
   AGGREGATES,
@@ -120,17 +121,15 @@ void test('llms.txt states the range presets, the buyer threshold, the longest r
   assert.equal(DISPLAY.minPublicBuyers, AGGREGATES.minPublicBuyers);
   assert.ok(llms.includes(` at most ${AGGREGATES.maxRangeDays} days`));
   // The public sources are the explorer's default hosts and the routes those services serve.
-  const config = read('lib/config.ts');
-  const origins = ['GYBLOS_DISCOVERY_URL', 'GYBLOS_COLLECTOR_URL'].map(
-    (binding) => {
-      const url = new RegExp(`${binding}\\s*\\?\\?\\s*'([^']+)'`).exec(
-        config,
-      )?.[1];
-      assert.ok(url, binding);
-      return new URL(url).origin;
-    },
-  );
-  const [discovery, collector] = origins;
+  const [discovery, collector] = [
+    NETWORKS.devnet.discoveryUrl,
+    NETWORKS.devnet.collectorUrl,
+  ].map((url) => new URL(url).origin);
+  for (const url of [
+    NETWORKS.mainnet.discoveryUrl,
+    NETWORKS.mainnet.collectorUrl,
+  ])
+    assert.ok(llms.includes(url), url);
   for (const route of [
     `${discovery}${INDEX_ROUTES.MODELS})`,
     `\`${INDEX_ROUTES.SELLERS}?model=`,

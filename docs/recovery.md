@@ -1,17 +1,38 @@
 # Recovery and reconciliation
 
 Stop the buyer and keep its original home. Run `pnpm buyer:withdraw:paid` with
-that home to recover reusable channels on devnet. The buyer signs the recovery
-transactions and pays their network fees. Exit code 2 means another step is
-needed. Wait for the reported delay before invoking the command again.
+that home to recover reusable channels on the network of the buyer's role:
+mainnet for a mainnet USDC buyer, devnet otherwise. The role's RPC must serve
+that network (checked by its genesis hash). The buyer signs the recovery
+transactions and pays their network fees. On mainnet the command first asks for
+confirmation in an interactive terminal; `--yes` skips the question, and without
+either it signs nothing (`PAID_WITHDRAW_NOT_CONFIRMED`). Exit code 2 means
+another step is needed. Wait for the reported delay before invoking the command
+again.
+
+The desktop app lists and recovers only current generations, one channel at a
+time; a retired generation is recovered by `gyblos buyer withdraw`; see
+[The local buyer](desktop.md#the-local-buyer).
 
 ## Reusable batch recovery
 
-`pnpm buyer:withdraw:paid` recovers the batch catalog and each of its channels,
-including a single channel created before the catalog existed. The command takes
-the buyer's runtime lock, then the catalog lock, then one channel lock. A
-running buyer is refused. Recovery signs control transactions and spends buyer
-fees.
+`pnpm buyer:withdraw:paid` recovers the batch catalog and each current or
+retired generation of its channels, including a single channel created before
+the catalog existed. Retired generations are the earlier channels archived by
+renewal. Recovery writes one JSON line per recovered generation, so one seller
+journal can produce both a retired-generation line and its replacement's line.
+The command takes the buyer's runtime lock, then the catalog lock, then one
+channel lock. A running buyer is refused. Recovery signs control transactions
+and spends buyer fees.
+
+A failed run names the boundary that stopped it, followed by the payment-session
+code: `PAID_WITHDRAW_JOURNAL` for the local payment journal,
+`PAID_WITHDRAW_OPENING` for original-opening verification,
+`PAID_WITHDRAW_OBSERVATION` for finalized chain evidence and
+`PAID_WITHDRAW_SIGNING` for a withdrawal that could not be signed or sent. Each
+channel's JSON line reports the same boundary in `failurePhase`, and the run
+writes a content-free record to the buyer diagnostics log (see
+[diagnostics](diagnostics.md)).
 
 Opening checkpoints retain the exact SDK message before each payer signature,
 then its verified signature. Restarting reuses the original salt, blockhash,
@@ -33,7 +54,29 @@ release the deposit reservation. Recovery independently verifies the original
 opening and final token transfers, checks the charge against the buyer's
 cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
-in the catalog. Missing evidence keeps the channel blocked.
+in the catalog. For a retired generation, the signed watermark remains spent
+until that proof; the proven settled charge then replaces it, so only the
+difference returns to spending authority. A seller close is reconciled without
+sending another buyer transaction. Finalized evidence outside the normal
+settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
+the observation boundary. Missing evidence keeps the channel blocked. A crash
+between settling a retired generation and crediting it in the catalog leaves the
+buyer blocked until `gyblos buyer withdraw` runs again.
+
+Local journals and the catalog are hints, not prerequisites. When the catalog or
+a channel journal refuses to open — rejected by local validation or unreadable
+on disk — recovery falls back to every readable journal hint — the original
+single-channel journal and each pooled `batch-channels/<nodeId>` journal — and
+reconciles each against finalized chain state exactly as above. A channel
+already settled on-chain is reconciled from the independently observed
+settlement, never from a catalog row's claim. The catalog open is then retried
+once so verified refunds are credited and stale rows cleared. A journal that
+stays unreadable reports a per-channel failure without blocking the rest, and a
+catalog that still refuses returns each channel's own result plus a distinct
+catalog-level failure and a local diagnostic record; when no journal hint
+reconciled a channel or named its own failure, the catalog refusal propagates
+instead. Channel discovery from the wallet alone (a home that lost every
+journal) is not part of recovery.
 
 ### An expired opening that never created a channel
 

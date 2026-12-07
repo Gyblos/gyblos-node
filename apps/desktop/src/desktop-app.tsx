@@ -1,7 +1,11 @@
-// Hosts the buyer desktop, including the local PayPal Sandbox inference session.
-// Native chat uses the buyer bridge for x402 or the separate PayPal coordinator.
 import { Check, CheckCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -13,21 +17,13 @@ import {
   autoFundingNotice,
   type ReplacementTerms,
 } from './funding/model';
-import {
-  canSelectPreviewModel,
-  canSwitchPaymentMethod,
-  PAYMENT_METHOD,
-  paypalSessionCanConnectAgent,
-  shouldMonitorPaypal,
-  type PaymentMethod,
-} from './paypal-model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
 import {
   announcedModels,
   automaticOffersAvailable,
 } from './ui/announced-models';
-import { AddBuyerFunds } from './ui/BuyerFunding';
+import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
 import { ChatController } from './ui/chat-controller';
@@ -69,10 +65,17 @@ import {
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
+import {
+  backupPending,
+  backupVerified,
+  ONBOARDING_MARKER,
+  readOnboardingMarker,
+  writeOnboardingMarker,
+  type OnboardingMarker,
+} from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
-import { PaypalAgentConnection } from './ui/PaypalAgentConnection';
 import {
   APP_MODE,
   PORTAL_SECTION,
@@ -88,11 +91,11 @@ import { ToolsWorkspace } from './ui/ToolsWorkspace';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
-import { useActivity } from './ui/useActivity';
 import { useChatArchive } from './ui/useChatArchive';
-import { usePaypalSession } from './ui/usePaypalSession';
+import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
+import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
@@ -140,9 +143,9 @@ export function DesktopApp() {
     () => window.innerWidth < WORKSPACE_BREAKPOINT.SIDEBAR,
   );
   const update = useDesktopUpdate();
+  const version = useDesktopVersion() ?? manifest.version;
   const [updateOpen, setUpdateOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const [managePaypal, setManagePaypal] = useState(false);
   const [sidebarMoving, setSidebarMoving] = useState(false);
   function toggleSidebar() {
     setSidebarMoving(true);
@@ -167,39 +170,7 @@ export function DesktopApp() {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    PAYMENT_METHOD.USDC,
-  );
-  const monitorPaypal =
-    paymentMethod === PAYMENT_METHOD.PAYPAL &&
-    (view === UI_VIEW.CHAT ||
-      shouldMonitorPaypal(
-        paymentMethod,
-        view === UI_VIEW.PAYMENTS ||
-          view === UI_VIEW.ACTIVITY ||
-          view === UI_VIEW.CONNECT,
-      ));
-  const paypal = usePaypalSession(monitorPaypal);
   const x402 = useX402();
-  const paypalStatus = paypal.state.status;
-  const paypalBusy =
-    paypal.state.busy ||
-    !!paypal.state.pendingPrompt ||
-    !!paypal.state.pendingMessageId;
-  const paypalStatusFresh =
-    paypal.state.statusFresh && !paypal.state.busy && monitorPaypal;
-  useEffect(() => {
-    const showPaypalChat = () => {
-      setPaymentMethod(PAYMENT_METHOD.PAYPAL);
-      setRoute((current) => navigateState(current, UI_VIEW.CHAT));
-    };
-    const removeReturn = window.desktopPaypal?.onReturn?.(showPaypalChat);
-    const removeCancel = window.desktopPaypal?.onCancel?.(showPaypalChat);
-    return () => {
-      removeReturn?.();
-      removeCancel?.();
-    };
-  }, []);
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
     '--shell-header-height': string;
@@ -246,12 +217,27 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [marker, setMarker] = useState(() =>
+    readOnboardingMarker(localStorage),
+  );
+  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const finishOnboarding = useCallback((next: OnboardingMarker) => {
+    writeOnboardingMarker(localStorage, next);
+    setMarker(next);
+    setOnboarding(false);
+  }, []);
+  const pendingBackup = backupPending(wallet, marker);
+  const verifiedWallet = backupVerified(wallet);
+  useEffect(() => {
+    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+      return;
+    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    setMarker(ONBOARDING_MARKER.VERIFIED);
+  }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
   const conversationStorage = useChatArchive(chatController);
-  const activity = useActivity();
-  const [activitySession, setActivitySession] = useState<string | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
   const [connectedTools] = useState<ToolId[]>([]);
   const content = useRef<HTMLDivElement>(null);
@@ -286,7 +272,7 @@ export function DesktopApp() {
       if (key === 'b') {
         event.preventDefault();
         toggleSidebar();
-      } else if (key === 'k' && paymentMethod !== PAYMENT_METHOD.PAYPAL) {
+      } else if (key === 'k') {
         event.preventDefault();
         navigate(UI_VIEW.MODELS);
       } else if (key === 'n' && view === UI_VIEW.CHAT && !chatBusy) {
@@ -313,7 +299,7 @@ export function DesktopApp() {
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
-  }, [view, paymentMethod, chatBusy, mode]);
+  }, [view, chatBusy, mode]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), DEMO_ACCOUNT.TOAST_MS);
@@ -322,7 +308,7 @@ export function DesktopApp() {
   const autoAttempt = useRef(0);
   useEffect(() => {
     autoAttempt.current++;
-  }, [x402.state.policy?.policyId, view, paymentMethod]);
+  }, [x402.state.policy?.policyId, view]);
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -403,7 +389,6 @@ export function DesktopApp() {
   }
   function choose(next: Model) {
     autoAttempt.current++;
-    if (paymentMethod === PAYMENT_METHOD.PAYPAL) return;
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
       setPaidModel(next);
@@ -424,35 +409,17 @@ export function DesktopApp() {
     return result.status;
   }
   function paymentSelector() {
+    return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
+  }
+  if (onboarding)
     return (
-      <ChatPaymentSelector
-        value={paymentMethod}
-        locked={
-          chatBusy ||
-          !canSwitchPaymentMethod(
-            paymentMethod,
-            PAYMENT_METHOD.USDC,
-            paypalBusy,
-          )
-        }
-        onChange={changePaymentMethod}
-        onManage={() => navigate(UI_VIEW.PAYMENTS)}
+      <WalletOnboarding
+        light={light}
+        style={frameStyle}
+        onFinish={finishOnboarding}
+        onCancel={marker ? () => setOnboarding(false) : undefined}
       />
     );
-  }
-  function changePaymentMethod(next: PaymentMethod) {
-    if (!canSwitchPaymentMethod(paymentMethod, next, paypalBusy, chatBusy)) {
-      setToast('Finish the current response before switching payment methods.');
-      return false;
-    }
-    setPaymentMethod(next);
-    return true;
-  }
-  function reviewPaypalPayments() {
-    if (!changePaymentMethod(PAYMENT_METHOD.PAYPAL)) return;
-    setManagePaypal(true);
-    navigate(UI_VIEW.PAYMENTS);
-  }
   return (
     <div
       style={frameStyle}
@@ -500,27 +467,7 @@ export function DesktopApp() {
             }}
           />
         }
-      >
-        {paypalBusy &&
-          paymentMethod === PAYMENT_METHOD.PAYPAL &&
-          view !== UI_VIEW.CHAT && (
-            <span className="payment-operation-notice" role="status">
-              PayPal is checking, processing or needs attention.
-            </span>
-          )}
-        {paymentMethod === PAYMENT_METHOD.USDC &&
-          paypal.chat.hasKnownUnfinishedSession() && (
-            <Button
-              variant={BUTTON_VARIANT.TONAL}
-              title="Check PayPal session"
-              onClick={reviewPaypalPayments}
-            >
-              <span className="ui-window-action-label">
-                Review PayPal session
-              </span>
-            </Button>
-          )}
-      </WindowTitlebar>
+      />
       <BuyerSidebar
         view={view}
         collapsed={sidebarCollapsed}
@@ -563,16 +510,9 @@ export function DesktopApp() {
               ref={chatRef}
               chat={chatController}
               storageState={conversationStorage}
-              activity={activity}
-              onActivity={(id) => {
-                setActivitySession(id);
-                navigate(UI_VIEW.ACTIVITY);
-              }}
               active={view === UI_VIEW.CHAT}
               showToolbar={false}
-              paymentMethod={paymentMethod}
               paymentControl={paymentSelector()}
-              paypal={paypal}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
               onBusyChange={setChatBusy}
@@ -593,15 +533,11 @@ export function DesktopApp() {
                 if (next) choose(next);
               }}
               onBrowseModels={() => navigate(UI_VIEW.MODELS)}
-              onReviewPaypal={() => {
-                reviewPaypalPayments();
-              }}
             />
           </div>
           {view === UI_VIEW.MODELS && (
             <Models
               selected={model.id}
-              canSelect={canSelectPreviewModel(paymentMethod)}
               onSelect={choose}
               catalog={announcements}
               networkModels={networkModels}
@@ -616,30 +552,13 @@ export function DesktopApp() {
               }
             />
           )}
-          {view === UI_VIEW.CONNECT &&
-            paymentMethod === PAYMENT_METHOD.USDC && (
-              <UsdcApiKeys
-                contextOpen={contextOpen}
-                onCloseContext={() => setContextOpen(false)}
-                onPayments={() => navigate(UI_VIEW.PAYMENTS)}
-              />
-            )}
-          {view === UI_VIEW.CONNECT &&
-            paymentMethod === PAYMENT_METHOD.PAYPAL && (
-              <PaypalAgentConnection
-                onlyConnected={paymentMethod !== PAYMENT_METHOD.PAYPAL}
-                sessionReady={paypalSessionCanConnectAgent(
-                  paypalStatus,
-                  paypalStatusFresh,
-                  paypalBusy,
-                )}
-                sessionStatus={paypalStatus}
-                sessionFresh={paypalStatusFresh}
-                contextOpen={contextOpen}
-                onCloseContext={() => setContextOpen(false)}
-                onPayments={reviewPaypalPayments}
-              />
-            )}
+          {view === UI_VIEW.CONNECT && (
+            <UsdcApiKeys
+              contextOpen={contextOpen}
+              onCloseContext={() => setContextOpen(false)}
+              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+            />
+          )}
           {view === UI_VIEW.TOOLS && (
             <ToolsWorkspace
               enabled={portal}
@@ -648,6 +567,9 @@ export function DesktopApp() {
               onSection={setPortalSection}
             />
           )}
+          {view === UI_VIEW.PAYMENTS && pendingBackup && (
+            <BackupReminder onBackup={() => setOnboarding(true)} />
+          )}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}
@@ -655,13 +577,7 @@ export function DesktopApp() {
               usage={
                 <Activity
                   x402={x402}
-                  activity={activity}
                   chat={chatController}
-                  selectedSession={activitySession}
-                  onSelectSession={setActivitySession}
-                  onPayments={() => {
-                    reviewPaypalPayments();
-                  }}
                   onOpenChat={(id) => {
                     chatRef.current?.openChat(id);
                     navigate(UI_VIEW.CHAT);
@@ -674,17 +590,8 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
-              session={paypal}
-              activity={activity}
-              managePaypal={managePaypal}
-              onManagePaypal={setManagePaypal}
-              onPaymentMethod={changePaymentMethod}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
-              onActivity={(id) => {
-                setActivitySession(id ?? null);
-                navigate(UI_VIEW.ACTIVITY);
-              }}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
             />
@@ -693,7 +600,7 @@ export function DesktopApp() {
             <Settings
               light={light}
               onLightChange={setLight}
-              version={manifest.version}
+              version={version}
             />
           )}
         </PageBody>
@@ -712,7 +619,7 @@ export function DesktopApp() {
             open={updateOpen}
             setOpen={setUpdateOpen}
           />
-          <span className="preview-version">Gyblos {manifest.version}</span>
+          <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
       <MotionPresence>
@@ -728,9 +635,10 @@ export function DesktopApp() {
       </MotionPresence>
       <MotionPresence>
         {modal === UI_DIALOG.ADD_FUNDS && (
-          <Modal title="Add funds · Testnet" close={() => setModal(null)}>
-            <AddBuyerFunds payer={x402.state.policy?.payer} />
-          </Modal>
+          <AddFundsDialog
+            payer={x402.state.policy?.payer}
+            close={() => setModal(null)}
+          />
         )}
       </MotionPresence>
       <MotionPresence>

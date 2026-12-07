@@ -1,7 +1,6 @@
 // Exposes fixed probe, public wallet status/copy and bounded setup/backup interactions; no signing or raw IPC.
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { parseActivityResult } from './activity-model';
 import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
 import {
   parseChatArchiveLoad,
@@ -10,27 +9,33 @@ import {
 import {
   CHAT_STORAGE,
   DESKTOP,
-  DESKTOP_ACTIVITY,
   DESKTOP_UPDATE,
+  DESKTOP_VERSION,
   STARTUP_PROGRESS,
 } from './constants';
 import { desktopPortalEnabled } from './feature-flags';
 import { FUNDING, parseBuyerFunding } from './funding/model';
+import { parseDesktopNetwork } from './network-model';
+import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
-import { parsePaymentReferences } from './payment-reference-model';
-import {
-  DESKTOP_PAYPAL_AGENT,
-  parsePaypalAgentResult,
-} from './paypal-agent-model';
-import { DESKTOP_PAYPAL, parsePaypalResult } from './paypal-model';
 import { parseProbeResult } from './probe-model';
+import {
+  DESKTOP_PROMO,
+  parsePromoOutcome,
+  parsePromoRequest,
+  parsePromoState,
+  PROMO_REASON,
+} from './promo-model';
+import { parseRecoveryChannels } from './recovery-model';
 import { parseRemoteAccessStatus, REMOTE_ACCESS } from './remote-access-model';
+import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
 import {
   parseUsdcApiSecret,
   parseUsdcApiState,
   USDC_API,
 } from './usdc-api-model';
+import { parseDesktopVersion } from './version-model';
 import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
 import {
@@ -50,6 +55,8 @@ const portalEnabled = desktopPortalEnabled();
 contextBridge.exposeInMainWorld('desktopWindow', {
   platform: windowPlatform(process.platform),
   ...(portalEnabled ? { portal: true } : {}),
+  version: async () =>
+    parseDesktopVersion(await ipcRenderer.invoke(DESKTOP_VERSION.CHANNEL)),
 });
 
 contextBridge.exposeInMainWorld('desktopStartup', {
@@ -108,6 +115,35 @@ contextBridge.exposeInMainWorld('desktopFunding', {
   openFaucet: async (payer: string) =>
     (await ipcRenderer.invoke(FUNDING.faucet, payer)) === true,
 });
+contextBridge.exposeInMainWorld('desktopNetwork', {
+  current: async () => {
+    const network = parseDesktopNetwork(
+      await ipcRenderer.invoke(DESKTOP_NETWORK.CURRENT_CHANNEL),
+    );
+    if (!network) throw new Error('Network unavailable');
+    return { network };
+  },
+  select: async (network: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_NETWORK.SELECT_CHANNEL, network)) ===
+    true,
+});
+contextBridge.exposeInMainWorld('desktopRecovery', {
+  list: async () =>
+    parseRecoveryChannels(
+      await ipcRenderer.invoke(DESKTOP_RECOVERY.LIST_CHANNEL),
+    ),
+  start: async (channelId: unknown, expectedPayer: unknown) =>
+    parseRecoveryChannels([
+      await ipcRenderer.invoke(
+        DESKTOP_RECOVERY.START_CHANNEL,
+        channelId,
+        expectedPayer,
+      ),
+    ])?.[0] ?? null,
+  openTransaction: async (channelId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
+    true,
+});
 contextBridge.exposeInMainWorld('desktopX402', {
   run: async (request: unknown) =>
     parseX402Result(await ipcRenderer.invoke(DESKTOP_X402.CHANNEL, request)),
@@ -120,20 +156,6 @@ contextBridge.exposeInMainWorld('desktopX402', {
     return () =>
       ipcRenderer.removeListener(DESKTOP_X402.PROGRESS_CHANNEL, receive);
   },
-});
-
-contextBridge.exposeInMainWorld('desktopActivity', {
-  copyReference: async (sessionId: string) =>
-    (await ipcRenderer.invoke(
-      DESKTOP_ACTIVITY.COPY_REFERENCE_CHANNEL,
-      sessionId,
-    )) === true,
-  references: async () =>
-    parsePaymentReferences(
-      await ipcRenderer.invoke(DESKTOP_ACTIVITY.REFERENCES_CHANNEL),
-    ),
-  summary: async () =>
-    parseActivityResult(await ipcRenderer.invoke(DESKTOP_ACTIVITY.CHANNEL)),
 });
 
 contextBridge.exposeInMainWorld('desktopCatalog', {
@@ -158,37 +180,17 @@ contextBridge.exposeInMainWorld('desktopNode', {
     parseLocalNodeState(await ipcRenderer.invoke(LOCAL_NODE.RETRY_CHANNEL)),
 });
 
-contextBridge.exposeInMainWorld('desktopPaypal', {
-  run: async (request: unknown) =>
-    parsePaypalResult(
-      await ipcRenderer.invoke(DESKTOP_PAYPAL.CHANNEL, request),
-    ),
-  onReturn: (listener: () => void) => {
-    const handler = () => listener();
-    ipcRenderer.on(DESKTOP_PAYPAL.RETURN_CHANNEL, handler);
-    return () => {
-      ipcRenderer.removeListener(DESKTOP_PAYPAL.RETURN_CHANNEL, handler);
-    };
-  },
-  onCancel: (listener: () => void) => {
-    const handler = () => listener();
-    ipcRenderer.on(DESKTOP_PAYPAL.CANCEL_CHANNEL, handler);
-    return () => {
-      ipcRenderer.removeListener(DESKTOP_PAYPAL.CANCEL_CHANNEL, handler);
-    };
+contextBridge.exposeInMainWorld('desktopPromo', {
+  status: async () =>
+    parsePromoState(await ipcRenderer.invoke(DESKTOP_PROMO.STATUS_CHANNEL)),
+  set: async (request: unknown) => {
+    const parsed = parsePromoRequest(request);
+    if (!parsed) return { ok: false, reason: PROMO_REASON.REJECTED };
+    return parsePromoOutcome(
+      await ipcRenderer.invoke(DESKTOP_PROMO.SET_CHANNEL, parsed),
+    );
   },
 });
-
-contextBridge.exposeInMainWorld('desktopPaypalAgent', {
-  run: async (request: unknown) =>
-    parsePaypalAgentResult(
-      await ipcRenderer.invoke(DESKTOP_PAYPAL_AGENT.CHANNEL, request),
-    ),
-  copy: async (request: unknown) =>
-    (await ipcRenderer.invoke(DESKTOP_PAYPAL_AGENT.COPY_CHANNEL, request)) ===
-    true,
-});
-
 contextBridge.exposeInMainWorld('desktopProbe', {
   run: async () => parseProbeResult(await ipcRenderer.invoke(DESKTOP.CHANNEL)),
 });

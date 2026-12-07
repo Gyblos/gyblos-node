@@ -14,7 +14,6 @@ data_dir = "/data"
 # Publication lists this node in the public discovery index. It stays off in this example so a quick
 # test node is not advertised by accident; set publish = true (or GYBLOS_DISCOVERY_PUBLISH=1) to list it.
 publish = false
-url = "https://discovery.gyblos.com/v1"
 
 [[offers]]
 model = "qwen3:0.6b"              # alias of the catalog id qwen3-0.6b; tiny, good for quick tests

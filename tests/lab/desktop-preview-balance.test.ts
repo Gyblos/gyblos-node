@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { DEVNET } from '@gyblos/config/network';
+import { DEVNET, MAINNET } from '@gyblos/config/network';
 
 import { previewStyles } from '../support/desktop-preview-styles';
 
@@ -92,11 +92,52 @@ void test('preview funding follows the preview network', async () => {
     withPreviewGlobals(search, PREVIEW_FUNDING.READY_ATOMIC, () =>
       previewFunding('payer').balance(),
     );
-  assert.equal(await observe('?funding=ready&testnet=hidden'), null);
-  assert.equal(await observe('?funding=ready&network=mainnet'), null);
+  for (const search of [
+    '?funding=ready&testnet=hidden',
+    '?funding=ready&network=mainnet',
+  ]) {
+    const mainnet = await observe(search);
+    assert.equal(mainnet?.network, MAINNET);
+    assert.equal(mainnet?.faucetAvailable, false);
+    assert.equal(mainnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
+  }
   const testnet = await observe('?funding=ready&network=testnet');
   assert.equal(testnet?.network, DEVNET);
+  assert.equal(testnet?.faucetAvailable, true);
   assert.equal(testnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
+});
+
+void test('preview recovery rows carry only what the desktop host sends', async () => {
+  const [{ previewRecovery }, { recoveryRows }] = await Promise.all([
+    import('../../lab/tools/desktop-preview/recovery'),
+    import('@gyblos/desktop/recovery-rows'),
+  ]);
+  for (const search of ['?recovery=gone', '?recovery=halted&sol=low']) {
+    const [row] =
+      (await withPreviewGlobals(search, 0, () => previewRecovery().list())) ??
+      [];
+    assert.ok(row);
+    assert.equal(Object.hasOwn(row, 'model'), false);
+    assert.equal(Object.hasOwn(row, 'lastSeenAt'), false);
+    const [host] = recoveryRows({
+      channels: [
+        {
+          channelId: row.channelId,
+          seller: row.seller,
+          sellerNodeId: row.seller,
+          depositAtomic: row.depositAtomic,
+          spentAtomic: row.spentAtomic,
+          open: true,
+          graceSeconds: row.graceSeconds ?? 0,
+        },
+      ],
+      listed: new Set(),
+      intents: {},
+      solLamports: row.solLamports,
+    });
+    assert.equal(row.feeLamports, host?.feeLamports);
+    assert.equal(row.feeLamports, '10000');
+  }
 });
 
 void test('preview chat model picker keeps funds actions compact and leaves the balance in the composer tab', async () => {

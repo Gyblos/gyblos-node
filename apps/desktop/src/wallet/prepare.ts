@@ -7,6 +7,7 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { adoptBuyerKey } from './buyer-key';
 import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
+import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
 import type { WalletProtection } from './protection';
@@ -55,8 +56,17 @@ async function emptyRoot(root: string) {
     return clearEmptyMarker(root);
   return names.length === 0;
 }
-async function createWallet(root: string, protection: WalletProtection) {
-  const created = await createWalletService(root, protection).summary();
+async function createWallet(
+  root: string,
+  protection: WalletProtection,
+  report?: WalletReport,
+) {
+  const created = await createWalletService(
+    root,
+    protection,
+    undefined,
+    report,
+  ).summary();
   if (
     created.status === WALLET_STATUS.RECOVERY_REQUIRED &&
     (await clearEmptyMarker(root))
@@ -69,6 +79,7 @@ export async function prepareDesktopWallet(
   protection: WalletProtection | null,
   signal: AbortSignal,
   buyer?: HomeEnvironment,
+  report?: WalletReport,
 ) {
   if (signal.aborted || !protection) return unavailableCollection();
   try {
@@ -77,7 +88,7 @@ export async function prepareDesktopWallet(
     const initialize = await emptyRoot(root);
     if (signal.aborted) return unavailableCollection();
     if (initialize) {
-      const created = await createWallet(root, protection);
+      const created = await createWallet(root, protection, report);
       if (created.wallet.status !== WALLET_STATUS.READY) return created;
     }
     if (buyer) await adoptBuyerKey(root, protection, buyer, signal);

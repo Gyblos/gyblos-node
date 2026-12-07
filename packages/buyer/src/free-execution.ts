@@ -79,8 +79,6 @@ export interface FreeBuyerDependencies {
     now?: () => number;
   };
   conversationKey?: ReturnType<typeof createConversationKey>;
-  // selection.json `failover`: "safe" (the default) lets a request whose seller failed after the prompt
-  // was sent, but before any visible text, go to another seller; "never" keeps the prompt on one seller.
   resendAfterSend?: boolean;
   enter?(): () => void;
   // Hands a selected seller back once this request is done with it (free requests side by side).

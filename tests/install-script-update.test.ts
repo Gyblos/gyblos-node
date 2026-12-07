@@ -176,10 +176,27 @@ void test('a missing install or extra arguments run nothing', async () => {
     assert.equal(extra.status, 1);
     assert.match(
       extra.stderr,
-      /Usage: sh install\.sh \[publish\|unpublish\|update\]/,
+      /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/,
     );
   } finally {
     await missing.cleanup();
+  }
+});
+
+void test('update passes --network mainnet to the installer it runs', async () => {
+  const { install } = await updating();
+  try {
+    const result = install.run({}, ['--network', 'mainnet', 'update']);
+    assert.equal(result.status, 0, result.output);
+    assert.match(
+      result.stdout,
+      new RegExp(
+        `^NEW INSTALLER ran for ${install.directory} with --network mainnet$`,
+        'm',
+      ),
+    );
+  } finally {
+    await install.cleanup();
   }
 });
 

@@ -6,7 +6,6 @@ import { checkDesktopPool } from '@gyblos/buyer/session-requirements';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { X402Client } from '@gyblos/desktop/x402-client';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   openBatchBuyerPool,
@@ -15,6 +14,7 @@ import {
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { sessionRig } from './support/batch-session';
+import { devnetClient } from './support/desktop-network';
 import { multisellerLoopback } from './support/multiseller-session';
 
 void test('review reconciles a settled interrupted pool row before selecting the next paid seller', async (t) => {
@@ -70,7 +70,7 @@ void test('review reconciles a settled interrupted pool row before selecting the
     },
   );
   t.after(host.close);
-  const client = new X402Client(
+  const client = devnetClient(
     new X402Budget({ read: async () => undefined, write: async () => {} }),
   );
   await client.connect(host.url, token);

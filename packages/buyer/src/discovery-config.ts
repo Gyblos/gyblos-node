@@ -1,6 +1,7 @@
 // Parses opt-in HTTP discovery options; identity and endpoint bindings remain in local seller config.
 // Only safe URLs and bounded pagination are accepted, never trust claims from the index.
-import { DISCOVERY_INDEX_URL, LOOPBACK_HOST_NAMES } from '@gyblos/config';
+import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
+import { chainForCaip2 } from '@gyblos/config/chain';
 import {
   controlFail,
   controlInteger,
@@ -14,12 +15,12 @@ export interface BuyerDiscoveryConfig {
   baseUrl: string;
   maxPages: number;
   // Also use sellers found only in the index, never configured here: each must hold a registered
-  // identity (selection.json `identity` is required) and is reached through the configured relay.
   open?: true;
   paidAuto?: true;
 }
 export function parseBuyerDiscoveryConfig(
   value: unknown,
+  network: string,
 ): BuyerDiscoveryConfig {
   const present =
     value !== null && typeof value === 'object'
@@ -30,7 +31,7 @@ export function parseBuyerDiscoveryConfig(
   const input = controlObject(value, present);
   const baseUrl =
     input.baseUrl === undefined
-      ? DISCOVERY_INDEX_URL
+      ? (chainForCaip2(network)?.discoveryUrl ?? controlFail())
       : controlText(input.baseUrl, BUYER_SELECTION.endpointCharacters);
   const url = new URL(baseUrl);
   if (

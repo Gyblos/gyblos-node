@@ -8,6 +8,7 @@ import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { handleBuyerApiKeys } from './api-key-http';
 import { handleBuyerKeySelf } from './api-key-self';
+import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, PAID_BUYER, PAID_BUYER_CODES } from './constants';
 import { buyerBearer } from './paid-token';
 
@@ -54,7 +55,12 @@ export function acceptBuyerCaller(
     })
     .end(
       JSON.stringify({
-        error: { message: code, type: FREE_BUYER.errorType, param: null, code },
+        error: {
+          message: chatErrorReason(code) ?? code,
+          type: FREE_BUYER.errorType,
+          param: null,
+          code,
+        },
       }),
     );
   return undefined;

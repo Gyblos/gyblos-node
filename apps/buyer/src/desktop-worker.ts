@@ -1,26 +1,62 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
 import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
-import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
-import { startDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import {
+  runBuyerRecovery,
+  runBuyerSidecar,
+} from '@gyblos/buyer/desktop-service';
+import {
+  desktopBuyerNetwork,
+  startDesktopBuyer,
+} from '@gyblos/buyer/desktop-startup';
+import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { connectorWorker } from '@gyblos/buyer/portal-tunnel-connector';
 import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
-import { DEVNET_USDC } from '@gyblos/config';
+import { solanaChain } from '@gyblos/config/chain';
+import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
   bindBuyerPayer,
   keylessBuyerRole,
   memoryBuyerPayer,
 } from '@gyblos/node/buyer-payer';
+import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
+  BUYER_SIDECAR_EXIT,
   buyerAtomic,
   parseAutoPrices,
   PORTAL_TUNNEL_SIDECAR,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+async function recoverChannel(
+  port: Parameters<typeof runBuyerRecovery>[0],
+  payer: ReturnType<typeof memoryBuyerPayer>,
+  channelId: string,
+) {
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  const withdraw = buyerChannelWithdraw({ diagnostics: diagnostics.write });
+  await runBuyerRecovery(
+    port,
+    (key) =>
+      withdraw(
+        process.env,
+        async () => {
+          await payer.accept(key);
+          return payer.payer();
+        },
+        channelId,
+      ),
+    (code) =>
+      void diagnostics
+        .close()
+        .catch(() => {})
+        .finally(() => process.exit(code)),
+  );
+}
 export async function startBuyerWorker() {
   if (process.argv[2] === PORTAL_TUNNEL_SIDECAR.CONNECTOR_MODE) {
     process.exitCode = await connectorWorker();
@@ -52,6 +88,47 @@ export async function startBuyerWorker() {
       process.exit(success ? 0 : 1);
     }
   }
+  if (process.argv[2] === BUYER_SIDECAR.PROMO_STATUS) {
+    const terms = await promoTerms(process.env).catch(() => null);
+    await new Promise<void>((done) =>
+      process.stdout.write(JSON.stringify({ terms }), () => done()),
+    );
+    process.exit(0);
+  }
+  if (process.argv[2] === BUYER_SIDECAR.SET_PROMO) {
+    const port = process.parentPort;
+    if (!port) {
+      process.exit(1);
+    } else {
+      const usable = await checkBuyerInit(process.env).then(
+        ({ exists }) => exists,
+        () => false,
+      );
+      if (!usable) {
+        process.exit(BUYER_SIDECAR_EXIT.PROMO_NOT_INITIALIZED);
+      } else {
+        port.once('message', (event: { data: unknown }) => {
+          const input = event.data;
+          const code =
+            input !== null &&
+            typeof input === 'object' &&
+            'code' in input &&
+            (input.code === null || typeof input.code === 'string')
+              ? input.code
+              : undefined;
+          if (code === undefined) {
+            process.exit(1);
+            return;
+          }
+          void setPromoCode(process.env, code).then(
+            () => process.exit(0),
+            () => process.exit(1),
+          );
+        });
+      }
+    }
+    return;
+  }
   if (process.argv[2] === PORTAL_TUNNEL_SIDECAR.MODE) {
     await runTunnelPortalSidecar(
       port,
@@ -62,14 +139,21 @@ export async function startBuyerWorker() {
     return;
   }
   const payer = memoryBuyerPayer(process.env);
+  if (process.argv[2] === BUYER_SIDECAR.RECOVER)
+    return recoverChannel(port, payer, process.argv[3] ?? '');
+  const network = desktopBuyerNetwork(process.env);
   await runBuyerSidecar(
     port,
     () =>
       startDesktopBuyer(
         {
           environment: process.env,
+          network,
           prepareRole: keylessBuyerRole(process.env, () =>
-            setupRole({ role: P2P_ROLES.BUYER, mint: DEVNET_USDC }),
+            setupRole({
+              role: P2P_ROLES.BUYER,
+              mint: solanaChain(network).usdc,
+            }),
           ),
         },
         (options) =>

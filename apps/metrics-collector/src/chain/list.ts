@@ -5,7 +5,6 @@
 // and its memo opens a Gyblos channel. Each stored stretch is written with the cursor that covers it,
 // so each signature counts once. A page holding signatures older than the range it was asked for (a
 // lagging node that ignored `until`) is refused rather than counted twice.
-import { CHANNEL_PROGRAM } from '@gyblos/config/network';
 
 import { CHAIN_INDEX } from '../constants';
 import type { ChainTransaction } from './decode';
@@ -52,7 +51,13 @@ async function storeListPage(
       [
         cursorUpdate(run.orm, cursor, run.now, run.lease),
         ...programCounts(run.orm, stored, run.now, run.lease),
-        ...transactionWrites(run.orm, read, run.now, run.lease),
+        ...transactionWrites(
+          run.orm,
+          read,
+          run.now,
+          run.lease,
+          run.feeTreasury,
+        ),
       ],
       run.lease,
     );
@@ -76,7 +81,7 @@ const fullyCoveredFullPage = (page: unknown[], stored: unknown[]) =>
 const withinFloor = (entry: ChainSignature) =>
   entry.blockTimeMs === null || entry.blockTimeMs >= CHAIN_INDEX.historyFloorMs;
 const listPage = (run: ChainRun, range: { until?: string; before?: string }) =>
-  run.rpc.signatures(CHANNEL_PROGRAM, range);
+  run.rpc.signatures(run.channelProgram, range);
 const isLastPage = (page: unknown[]) =>
   page.length < CHAIN_INDEX.signaturesPerPage;
 // Every entry must be newer than `untilSlot` (same slot allowed: its order is not known).

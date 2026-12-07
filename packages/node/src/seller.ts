@@ -38,6 +38,7 @@ import type { createSellerEngine } from './engine-registry';
 import { NodeError } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
 import {
@@ -155,7 +156,10 @@ export async function startSeller(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
-    const observations = uploadObservationBuffer(process.env);
+    const observations = uploadObservationBuffer(
+      process.env,
+      settings.chain.caip2,
+    );
     const telemetry = createLocalTelemetry({
       enabled: settings.telemetryFile,
       environment: process.env,
@@ -310,11 +314,13 @@ export async function startSeller(
       role: P2P_ROLES.SELLER,
       signer: nodeSigner,
       observations,
+      caip2: settings.chain.caip2,
     });
     if (uploader) disposers.push(uploader.close);
     const control = await prepareSellerControl({
       owner,
       sequence: publicSequence,
+      promoLedger: await loadPromoRedemptions(process.env),
       catalogMs: publicationConfig
         ? SELLER_PUBLIC_RECORDS.catalogMs
         : undefined,

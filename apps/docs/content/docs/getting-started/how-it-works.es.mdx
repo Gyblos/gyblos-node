@@ -21,11 +21,12 @@ OpenAI y Anthropic, así que tus herramientas de código pueden usar Gyblos con 
 ## Identidad y descubrimiento [#identidad-y-descubrimiento]
 
 Cada nodo tiene un **NodeId**, su identidad pública en la red. Un vendedor tiene además una billetera
-**dueño** (owner). El vendedor registra su NodeId y su dueño en el **registro de agentes 8004** de Solana devnet,
+**dueño** (owner). El vendedor registra su NodeId y su dueño en el **registro de agentes 8004** de Solana,
 para que los compradores puedan comprobar con quién hablan.
 
-El **índice de descubrimiento**, en `discovery.gyblos.com`, lista a los vendedores y sus ofertas. Un
-vendedor pasa por tres estados:
+El **índice de descubrimiento** lista a los vendedores y sus ofertas. Cada red tiene el suyo:
+`discovery.gyblos.com` en devnet y `discovery-mainnet.gyblos.com` en mainnet. Un vendedor pasa por tres
+estados:
 
 1. **En marcha**: el nodo vendedor funciona. Todavía nadie puede encontrarlo.
 2. **Registrado**: un código de invitación admitió esta identidad en el índice. Ya puede publicar.
@@ -60,20 +61,20 @@ configuración del comprador fija un **tope** (ceiling): nunca autoriza más que
 4. Con una cotización gratuita, el vendedor ejecuta el modelo y devuelve la respuesta a medida que se
    genera.
 5. Con una cotización con precio, el comprador firma un máximo para esta solicitud y lo deposita en un
-   **canal de pago** en Solana devnet. El vendedor responde, mide los tokens y liquida el canal. El dueño
+   **canal de pago** en Solana. El vendedor responde, mide los tokens y liquida el canal. El dueño
    del vendedor recibe el precio, Gyblos recibe su comisión y el resto vuelve al comprador.
 6. En una solicitud gratuita o en una sesión de pago, ambos lados firman un **recibo**: un registro del
    modelo, los tokens y los tiempos, sin el mensaje ni la respuesta. Una solicitud con precio suelta, sin
    sesión, no genera recibo.
 
-Durante la beta todos los pagos usan **USDC de devnet**, que no tiene valor de mercado. Una **sesión de
+En devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real. Una **sesión de
 pago** reutilizable, en la que un depósito paga muchas respuestas, funciona con vendedores que publican ofertas con precio. Consulta
 [Cobrar](/es/sellers/get-paid) para el lado del vendedor.
 
 ## Recibos y estadísticas de la red [#recibos]
 
 Las versiones publicadas suben los recibos firmados al **recolector de métricas** de Gyblos,
-`collector.gyblos.com`. Guarda en privado los datos individuales y solo publica estadísticas agregadas
+`collector.gyblos.com` (`collector-mainnet.gyblos.com` para un vendedor o comprador en mainnet). Guarda en privado los datos individuales y solo publica estadísticas agregadas
 de la red. Consulta [Datos y privacidad](/es/reference/data-and-privacy) para saber qué envía cada rol.
 
 ## Lo que la red no garantiza [#limites]

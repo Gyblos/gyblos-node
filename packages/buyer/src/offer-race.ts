@@ -9,6 +9,64 @@ export interface WinningQuote {
   candidate: SellerCandidate;
   quote: SignedOfferV2;
 }
+export class QuoteTimeout extends Error {}
+interface RaceRun {
+  request: (
+    candidate: SellerCandidate,
+    signal: AbortSignal,
+  ) => Promise<SignedOfferV2>;
+  controller: AbortController;
+  preferMs?: number;
+  preferred?: SellerCandidate;
+  unanswered: Set<SellerCandidate>;
+  finished: boolean;
+  pending: number;
+  exactPending: number;
+  lower?: WinningQuote;
+  other?: WinningQuote;
+  grace?: ReturnType<typeof setTimeout>;
+  finish: (winner?: WinningQuote) => void;
+  waitsFor: (candidate: SellerCandidate) => boolean;
+}
+function raceOne(candidate: SellerCandidate, run: RaceRun) {
+  let failure: unknown;
+  void Promise.resolve()
+    .then(() => run.request(candidate, run.controller.signal))
+    .then(
+      (quote) => {
+        if (run.finished) return;
+        const winner = { candidate, quote };
+        if (!candidate.downgrade && run.waitsFor(candidate)) {
+          if (!run.other) {
+            run.other = winner;
+            run.grace = setTimeout(
+              () => run.finish(run.other),
+              run.preferMs ?? BUYER_SELECTION.preferMs,
+            );
+          }
+          return;
+        }
+        if (!candidate.downgrade) return run.finish(winner);
+        run.lower ??= winner;
+      },
+      (error) => {
+        // A refusal is a free preauthorization failure, never a paid retry.
+        failure = error;
+      },
+    )
+    .then(() => {
+      run.unanswered.delete(candidate);
+      if (run.finished) return;
+      run.pending--;
+      if (!candidate.downgrade && !(failure instanceof QuoteTimeout))
+        run.exactPending--;
+      // The preferred seller refused or failed: the quote that waited for it wins.
+      if (run.other && candidate === run.preferred) run.finish(run.other);
+      else if (!run.exactPending && (run.other ?? run.lower))
+        run.finish(run.other ?? run.lower);
+      else if (!run.pending) run.finish();
+    });
+}
 export function raceControlOffers(
   candidates: readonly SellerCandidate[],
   request: (
@@ -28,72 +86,44 @@ export function raceControlOffers(
 ): Promise<WinningQuote | undefined> {
   return new Promise((resolve) => {
     const controller = new AbortController();
-    let exactPending = candidates.filter((item) => !item.downgrade).length;
-    let pending = candidates.length;
-    let finished = false;
-    let lower: WinningQuote | undefined;
-    let other: WinningQuote | undefined;
-    let grace: ReturnType<typeof setTimeout> | undefined;
+    const unanswered = new Set(candidates);
     // Only an exact-level preferred seller is waited for: a lower level one could not win anyway.
     const preferred = candidates.find(
       (item) => item.nodeId === options.preferred && !item.downgrade,
     );
-    const waitsFor = (candidate: SellerCandidate) =>
-      preferred !== undefined &&
-      candidate !== preferred &&
-      unanswered.has(preferred);
-    const unanswered = new Set(candidates);
-    const finish = (winner?: WinningQuote) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      clearTimeout(grace);
-      options.signal?.removeEventListener('abort', abort);
-      controller.abort();
-      resolve(winner);
+    const run: RaceRun = {
+      request,
+      controller,
+      preferMs: options.preferMs,
+      preferred,
+      unanswered,
+      finished: false,
+      pending: candidates.length,
+      exactPending: candidates.filter((item) => !item.downgrade).length,
+      finish: (winner?: WinningQuote) => {
+        if (run.finished) return;
+        run.finished = true;
+        clearTimeout(timer);
+        clearTimeout(run.grace);
+        options.signal?.removeEventListener('abort', abort);
+        controller.abort();
+        resolve(winner);
+      },
+      waitsFor: (candidate) =>
+        preferred !== undefined &&
+        candidate !== preferred &&
+        unanswered.has(preferred),
     };
-    const abort = () => finish();
+    const abort = () => run.finish();
     // A timed-out exact candidate is still unresolved: never choose a buffered downgrade then.
     const timer = setTimeout(() => {
       // A quote waiting for the preferred seller ends the race as the first quote did before: the sellers
       // still silent are let go, not cooled down.
-      if (!finished && !other) options.onExpired?.([...unanswered]);
-      finish(other);
+      if (!run.finished && !run.other) options.onExpired?.([...unanswered]);
+      run.finish(run.other);
     }, options.windowMs ?? BUYER_SELECTION.windowMs);
     options.signal?.addEventListener('abort', abort, { once: true });
-    if (options.signal?.aborted || !pending) return finish();
-    for (const candidate of candidates) {
-      void Promise.resolve()
-        .then(() => request(candidate, controller.signal))
-        .then(
-          (quote) => {
-            if (finished) return;
-            const winner = { candidate, quote };
-            if (!candidate.downgrade && waitsFor(candidate)) {
-              if (!other) {
-                other = winner;
-                grace = setTimeout(
-                  () => finish(other),
-                  options.preferMs ?? BUYER_SELECTION.preferMs,
-                );
-              }
-              return;
-            }
-            if (!candidate.downgrade) return finish(winner);
-            lower ??= winner;
-          },
-          () => {}, // A refusal is a free preauthorization failure, never a paid retry.
-        )
-        .then(() => {
-          unanswered.delete(candidate);
-          if (finished) return;
-          pending--;
-          if (!candidate.downgrade) exactPending--;
-          // The preferred seller refused or failed: the quote that waited for it wins.
-          if (other && candidate === preferred) finish(other);
-          else if (!exactPending && (other ?? lower)) finish(other ?? lower);
-          else if (!pending) finish();
-        });
-    }
+    if (options.signal?.aborted || !run.pending) return run.finish();
+    for (const candidate of candidates) raceOne(candidate, run);
   });
 }

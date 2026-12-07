@@ -12,6 +12,9 @@ In short:
 - The wallet starts locked. Every action on this page needs it unlocked first,
   through **Set up or unlock wallet** and the native explanation that follows.
   Normal startup and status reads never consult the OS secret store.
+- A new profile backs up and verifies the wallet in the
+  [first-run wallet gate](desktop.md#first-run-wallet-gate) before the app
+  opens, unless the buyer confirms skipping it.
 - You choose where the backup file goes, through a native save dialog. The file
   is encrypted with your password before it is written.
 - **Verify saved file** proves the file and password recover the current wallet.
@@ -19,7 +22,8 @@ In short:
 - **Restore backup** adds the backed-up wallet next to the current one; it never
   replaces it. **Use wallet** switches the active address.
 - The backup covers the key that pays sellers: the active wallet. **Add funds**
-  shows its address only after **Verify saved file** succeeds for it. Backup
+  shows its address with or without a verified backup; until **Verify saved
+  file** succeeds for it, **Usage & payments** shows a backup reminder. Backup
   status is not a spending authorization, and the wallet summary's
   `fundingEnabled` field stays `false`.
 
@@ -135,8 +139,8 @@ migrated buyer key joins the wallet library.
 - Cancellation before the claim installs nothing. Cancellation or failure after
   it returns `RECOVERY_REQUIRED` and keeps the encrypted record or directory
   marker for inspection. The restorer performs no rollback, stale-marker removal
-  or retry. Only approved unlock removes an empty `wallet-v1` directory at the
-  wallet root.
+  or retry. Only approved unlock, or a creation discarding its own claim before
+  any record exists, removes an empty `wallet-v1` directory at the wallet root.
 - Filesystem errors are sanitized, and the restorer runs one operation at a
   time.
 

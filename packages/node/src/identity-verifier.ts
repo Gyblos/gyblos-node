@@ -1,11 +1,16 @@
 // Composes independent read-only registry observations with durable buyer trust policy.
 // Manual pins are explicit; an outage never supplies fallback trust beyond the reuse of a binding read
 // within BUYER_IDENTITY.freshLookupMs, and no payment SDK is called.
+import type { SolanaChain } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { IDENTITY_LOOKUP_KINDS } from '@gyblos/core/constants';
 import type { IdentityPolicyDecision } from '@gyblos/core/identity-policy';
 import {
-  IDENTITY_RESOLUTION_SCOPE,
+  DEVNET_IDENTITY_REGISTRY,
+  identityRegistry,
+} from '@gyblos/identity/registry';
+import {
+  identityResolutionScope,
   readRegistryIdentity,
   type IdentityResolutionRpc,
 } from '@gyblos/identity/resolution';
@@ -30,18 +35,20 @@ export interface BuyerIdentityVerifier {
     signal?: AbortSignal,
   ): Promise<IdentityPolicyDecision[]>;
 }
+const registryFor = (chain?: SolanaChain) =>
+  chain ? identityRegistry(chain) : DEVNET_IDENTITY_REGISTRY;
 export async function openBuyerIdentityVerifier(
   environment: HomeEnvironment,
   rpc: IdentityResolutionRpc | string,
   admission?: BuyerIdentityAdmission,
-  options: IdentityReuseOptions = {},
+  options: IdentityReuseOptions & { chain?: SolanaChain } = {},
 ): Promise<BuyerIdentityVerifier> {
   const reuse = identityReuse(options);
   const source =
     typeof rpc === 'string' ? createIdentityResolutionRpc(rpc) : rpc;
   const state = await openBuyerIdentityState(
     environment,
-    IDENTITY_RESOLUTION_SCOPE,
+    identityResolutionScope(registryFor(options.chain)),
     admission,
   );
   const read = async (
@@ -56,6 +63,7 @@ export async function openBuyerIdentityVerifier(
     reuse.drop(subject.nodeId);
     const lookup = await readRegistryIdentity(source, subject.nodeId, {
       signal,
+      registry: registryFor(options.chain),
     });
     return { lookup, fresh: true, at: reuse.time() };
   };

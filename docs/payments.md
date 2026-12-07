@@ -1,10 +1,13 @@
 # Payments
 
-Gyblos buyers pay sellers on Solana **devnet**, in Circle devnet USDC, through
-x402 payment channels. Devnet USDC has no market value. A seller with
-`network = "mainnet"` is accepted for the mainnet pilot, which is not open yet
-(see [the network facts](configuration.md#network)); buyers stay on devnet. A
-free offer needs no payment at all.
+Gyblos buyers pay sellers on Solana through x402 payment channels. On devnet
+they use Circle devnet USDC, which has no market value. A seller with
+`network = "mainnet"` is accepted for the mainnet pilot, which opens on
+2026-12-09 for approved sellers, with at most 1 USDC per payment channel (see
+[the network facts](configuration.md#network)). A buyer set up with
+`gyblos buyer init --network mainnet` pays on mainnet
+([buyer-init.md](buyer-init.md#network)); the desktop network switch selects
+mainnet. A free offer needs no payment at all.
 
 This page is the contributor overview of the payment paths. To charge for an
 offer as a seller operator, follow
@@ -14,7 +17,7 @@ channel checks and historical evidence are in [lab/README.md](../lab/README.md).
 ## Payment paths
 
 The signed quote decides the path. Both prices `"0"` means free; any positive
-price means paid. The buyer's `request.maxAtomic` is a spending ceiling, not a
+price means paid. The buyer's `request.max_usdc` is a spending ceiling, not a
 mode switch (see [Buyer routing](payment-sessions.md#buyer-routing)).
 
 | Path            | Who uses it                            | Channel                                      | Owner page                                 |

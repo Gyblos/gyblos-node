@@ -4,6 +4,7 @@ import { HELP_TEXT } from '../lib/config';
 import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import { type ExplorerQuery } from '../lib/paging';
+import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { sellerProfile } from '../lib/seller-profile';
 import { cx } from './board/cx';
@@ -57,8 +58,9 @@ export async function SellerTxs({
         the discovery index publishes only while the seller is online.
       </Note>
     );
+  const { network } = await requestNetwork();
   const [page, { format }] = await Promise.all([
-    getTransactionTable(query, profile.owner),
+    getTransactionTable(query, profile.owner, network),
     requestTimeZone(),
   ]);
   if (page.error) return <Unavailable title={TITLE} anchors={ANCHORS} />;

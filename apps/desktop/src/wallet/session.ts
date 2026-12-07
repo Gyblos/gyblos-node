@@ -6,6 +6,7 @@ import type { BackupDialogs } from './backup-flow';
 import { BACKUP_RESULT, type BackupResult } from './backup-flow-model';
 import { WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
 import { copyPublicWalletAddress } from './copy-address';
+import type { WalletReport } from './diagnostics';
 import { createWalletLibrary, WalletLibraryError } from './library';
 import {
   failedWalletCollection,
@@ -73,6 +74,7 @@ class DesktopWalletSession {
     private readonly signal: AbortSignal,
     private readonly approveAccess: () => Promise<boolean> = async () => false,
     private readonly paying: PayingOptions = {},
+    private readonly report?: WalletReport,
   ) {
     this.library = createWalletLibrary(root, protection);
   }
@@ -201,6 +203,7 @@ class DesktopWalletSession {
         this.protection,
         this.signal,
         this.paying.buyer,
+        this.report,
       );
       this.current = this.signal.aborted ? unavailableCollection() : value;
     } catch {
@@ -238,6 +241,7 @@ export function createDesktopWalletSession(
   signal: AbortSignal,
   approveAccess?: () => Promise<boolean>,
   paying?: PayingOptions,
+  report?: WalletReport,
 ) {
   return new DesktopWalletSession(
     root,
@@ -246,5 +250,6 @@ export function createDesktopWalletSession(
     signal,
     approveAccess,
     paying,
+    report,
   );
 }

@@ -9,18 +9,19 @@ desactivar lo que es opcional.
 
 ## Resumen [#resumen]
 
-| Qué                                                         | Adónde va                                                    | Cuándo                                                                                                  | Cómo desactivarlo                                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Tus prompts y las respuestas                                | El vendedor que atiende la solicitud y su proveedor de motor | En cada solicitud                                                                                       | No se puede: un vendedor tiene que leer el prompt para responder                        |
-| [Recibos firmados](#recibos)                                | El recolector de métricas, `collector.gyblos.com`            | Versiones publicadas, más o menos una vez por minuto                                                    | No se puede                                                                             |
-| [Observaciones de telemetría](#observaciones)               | El recolector de métricas                                    | Versiones publicadas, junto con los recibos                                                             | Sí: `GYBLOS_OBSERVATIONS=off`                                                           |
-| [Registros públicos del vendedor](#descubrimiento)          | El índice de descubrimiento, `discovery.gyblos.com`          | Mientras el vendedor está listado; la lista de la red y el historial de precios, más tiempo             | En parte: pon `publish = false`                                                         |
-| [Registro](#descubrimiento)                                 | El índice de descubrimiento y Solana devnet                  | Una vez, cuando ejecutas `gyblos seller register`                                                       | Tú decides si te registras                                                              |
-| [Verificación de GitHub](#github)                           | El índice de descubrimiento, que luego lee tu gist en GitHub | Solo cuando ejecutas `gyblos seller verify github`; el índice vuelve a revisar cada 6 horas más o menos | Tú decides si verificas; `--cancel` lo quita                                            |
-| [Nombre del vendedor](#nombre-del-vendedor)                 | El índice de descubrimiento                                  | Solo cuando ejecutas `gyblos seller name`                                                               | Tú decides si pones uno; `--clear` lo quita                                             |
-| [Búsqueda de actualizaciones](#búsqueda-de-actualizaciones) | La API de GitHub                                             | App de escritorio: al iniciar y cada 5 minutos. Vendedor: con `status`                                  | Sí: `GYBLOS_UPDATE_CHECK=0`                                                             |
-| [Zona horaria del explorador](#zona-horaria-del-explorador) | Una cookie en tu navegador, que lee `explorer.gyblos.com`    | Se escribe sola en tu primera visita y dura un año                                                      | Sí: bloquea las cookies de `explorer.gyblos.com`; las horas se muestran entonces en UTC |
-| [Metadatos de red](#red)                                    | Relays, pares, el índice, el recolector y el RPC de Solana   | En cada conexión                                                                                        | En parte: [modo solo relay](/es/reference/configuration)                                |
+| Qué                                                         | Adónde va                                                                                                                  | Cuándo                                                                                                  | Cómo desactivarlo                                                                                      |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Tus prompts y las respuestas                                | El vendedor que atiende la solicitud y su proveedor de motor                                                               | En cada solicitud                                                                                       | No se puede: un vendedor tiene que leer el prompt para responder                                       |
+| [Recibos firmados](#recibos)                                | El recolector de métricas, `collector.gyblos.com` (`collector-mainnet.gyblos.com` para un vendedor o comprador en mainnet) | Versiones publicadas, más o menos una vez por minuto                                                    | No se puede                                                                                            |
+| [Observaciones de telemetría](#observaciones)               | El recolector de métricas                                                                                                  | Versiones publicadas, junto con los recibos                                                             | Sí: `GYBLOS_OBSERVATIONS=off`                                                                          |
+| [Registros públicos del vendedor](#descubrimiento)          | El índice de descubrimiento de tu red                                                                                      | Mientras el vendedor está listado; la lista de la red y el historial de precios, más tiempo             | En parte: pon `publish = false`                                                                        |
+| [Registro](#descubrimiento)                                 | El índice de descubrimiento y la red de Solana del vendedor                                                                | Una vez, cuando ejecutas `gyblos seller register`                                                       | Tú decides si te registras                                                                             |
+| [Verificación de GitHub](#github)                           | El índice de descubrimiento, que luego lee tu gist en GitHub                                                               | Solo cuando ejecutas `gyblos seller verify github`; el índice vuelve a revisar cada 6 horas más o menos | Tú decides si verificas; `--cancel` lo quita                                                           |
+| [Nombre del vendedor](#nombre-del-vendedor)                 | El índice de descubrimiento                                                                                                | Solo cuando ejecutas `gyblos seller name`                                                               | Tú decides si pones uno; `--clear` lo quita                                                            |
+| [Búsqueda de actualizaciones](#búsqueda-de-actualizaciones) | La API de GitHub                                                                                                           | App de escritorio: al iniciar y cada 5 minutos. Vendedor: con `status`                                  | Sí: `GYBLOS_UPDATE_CHECK=0`                                                                            |
+| [Zona horaria del explorador](#zona-horaria-del-explorador) | Una cookie en tu navegador, que lee `explorer.gyblos.com`                                                                  | Se escribe sola en tu primera visita y dura un año                                                      | Sí: bloquea las cookies de `explorer.gyblos.com`; las horas se muestran entonces en UTC                |
+| [Red del explorador](#red-del-explorador)                   | Una cookie en tu navegador, que lee `explorer.gyblos.com`                                                                  | Solo cuando eliges una red en el explorador; dura un año                                                | Sí: bloquea las cookies de `explorer.gyblos.com`; el explorador muestra entonces su red predeterminada |
+| [Metadatos de red](#red)                                    | Relays, pares, el índice, el recolector y el RPC de Solana                                                                 | En cada conexión                                                                                        | En parte: [modo solo relay](/es/reference/configuration)                                               |
 
 Una versión de desarrollo, ejecutada desde el código fuente, no sube recibos ni observaciones salvo que
 definas `GYBLOS_COLLECTOR_URL`.
@@ -35,6 +36,9 @@ definas `GYBLOS_COLLECTOR_URL`.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
   telemetría y los logs de diagnóstico no llevan texto de mensajes. El recolector de métricas rechaza
   cualquier envío con un campo que no espera, como un prompt.
+- **Cuerpos de error locales.** Un rechazo como 402 `INSUFFICIENT_WALLET_BALANCE` lleva solo valores
+  públicos: la `deposit_address` pública de la wallet, los montos requerido y actual, la red y el mint.
+  Nunca contiene una llave privada, semilla o credencial.
 
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 
@@ -83,7 +87,8 @@ Cada envío indica además el rol de quien sube, el tipo de cliente (`seller-nod
 `buyer-desktop`), la versión, el sistema operativo y la arquitectura del procesador.
 
 **Quién los sube.** Las versiones publicadas del vendedor Docker, del vendedor nativo, de la app de
-escritorio y del comprador de línea de comandos (`gyblos buyer`) suben recibos a `https://collector.gyblos.com/v1`. Los recibos no se pueden desactivar.
+escritorio y del comprador de línea de comandos (`gyblos buyer`) suben recibos a `https://collector.gyblos.com/v1`. Un vendedor o comprador en mainnet los sube a
+`https://collector-mainnet.gyblos.com/v1`. Los recibos no se pueden desactivar.
 
 **Cómo.** El nodo envía hasta 50 recibos cada minuto. Si un envío falla, los recibos quedan pendientes en
 tu equipo y se reintentan después, con esperas de hasta una hora. Al cerrarse la app, el vendedor o un
@@ -183,6 +188,10 @@ telemetría en la carpeta `telemetry/` del rol y no envía nada. Viene desactiva
 
 ## Índice de descubrimiento y registro [#descubrimiento]
 
+Cada red tiene su propio índice de descubrimiento: `discovery.gyblos.com` en devnet y
+`discovery-mainnet.gyblos.com` en mainnet. Un vendedor usa el índice de su `node.network`, y un comprador
+el índice de la red en la que paga.
+
 Un vendedor listado publica registros públicos firmados en el índice de descubrimiento: su NodeId, la
 dirección de su dueño, cada modelo que ofrece (nombre, variante, cuantización y tamaño de contexto) con su
 precio, que es cero en una oferta gratis, y su política de retención de datos. Mientras funciona renueva
@@ -196,7 +205,7 @@ hora y el país de la solicitud en dos letras. No guarda tu dirección IP. El c�
 a un contacto que diste a Gyblos (un correo o un usuario de Telegram). El índice guarda ese contacto con
 la invitación, así que los operadores de Gyblos pueden vincularlo con tu NodeId, la dirección del dueño
 (owner) y el país. El contacto nunca se publica. El registro también escribe una
-entrada pública en el registro de agentes 8004 en Solana devnet.
+entrada pública en el registro de agentes 8004 en la red de Solana configurada del vendedor.
 
 La lista pública de la red del índice (`/v1/network`) muestra cada NodeId registrado, porque el registro
 8004 ya lo hace público, y cualquier otro vendedor que el índice vio en los últimos 30 días. Para cada
@@ -290,12 +299,23 @@ Gyblos.
 alguien, e impedir que se vuelva a poner hasta que el operador lo permita; entonces el comando termina con
 `DISCOVERY_PROFILE_HELD`. El índice también deja de mostrar un nombre cuando ya no conoce tu vendedor.
 
-## Solana devnet [#solana]
+## Solana [#solana]
 
-El registro y los pagos son transacciones públicas en devnet: cualquiera puede ver las direcciones y los
-montos en un explorador de Solana. Los compradores y la app de escritorio también leen el registro de
-agentes 8004 mediante un RPC de Solana (por defecto `https://api.devnet.solana.com`) para comprobar la
-identidad de cada vendedor. El proveedor del RPC ve esas consultas y tu dirección IP.
+El registro y los pagos son transacciones públicas de Solana: cualquiera puede ver las direcciones y los
+montos en un explorador de Solana. En devnet mueven tokens sin valor de mercado. En mainnet (la opción
+Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet)
+o un vendedor del piloto) son transacciones públicas en mainnet que mueven USDC y SOL reales.
+
+Los compradores y la app de escritorio también leen el registro de agentes 8004 de su red mediante un RPC
+de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.devnet.solana.com` en
+devnet, y `https://api.mainnet-beta.solana.com` para un comprador de mainnet, que lee el registro de
+mainnet. El proveedor del RPC ve esas consultas y tu dirección IP.
+
+Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red: `collector.gyblos.com`
+para devnet y `collector-mainnet.gyblos.com` para mainnet. El recolector de mainnet indexa y lista las
+transacciones de mainnet, con valor real, de los canales de Gyblos de la misma forma que se describe abajo,
+incluida la consulta de los canales de cualquier dirección destinataria. Cada recolector rechaza los
+recibos pagados en la otra red.
 
 El explorador de Gyblos (`explorer.gyblos.com`) lista las transacciones en cadena más recientes de los
 canales de Gyblos (aquellos cuya apertura lleva un memo de Gyblos, o cuyo reparto paga a la tesorería de
@@ -324,7 +344,7 @@ reembolsos, aparecen en la página de ese vendedor.
 
 ## Zona horaria del explorador [#zona-horaria-del-explorador]
 
-El explorador guarda una cookie, `gyblos_tz`. En tu primera visita, la página la escribe sola con el
+El explorador guarda la cookie `gyblos_tz`. En tu primera visita, la página la escribe sola con el
 nombre de la zona horaria de tu navegador (por ejemplo `America/Santiago`). Si eliges **UTC**, guarda solo
 esa elección, sin la zona. La cookie dura un año. El servidor del explorador la lee solo para mostrar las
 horas en esa zona y no la guarda. No tiene ningún identificador ni se usa para analítica. Para evitarla,
@@ -332,6 +352,14 @@ bloquea las cookies de `explorer.gyblos.com`: las horas se muestran entonces en 
 se muestran en UTC hasta que la página vuelve a detectar tu zona. La diferencia de tu zona con UTC decide
 a qué horas empiezan los días y las semanas del explorador, y el servidor del explorador envía esas horas
 al recolector y al índice de descubrimiento al leer los gráficos; no envía el nombre de la zona ni tu dirección IP.
+
+## Red del explorador [#red-del-explorador]
+
+Cuando eliges una red con el selector **Network** del encabezado del explorador, la página guarda la cookie
+`gyblos_network` con `devnet` o `mainnet`. La cookie dura un año. El servidor del explorador la lee solo
+para elegir de qué red muestra el índice de descubrimiento y el recolector de métricas, y no la guarda. No
+tiene ningún identificador ni se usa para analítica. Sin ella, el explorador muestra su red
+predeterminada: mainnet cuando mainnet ya está abierta en el explorador, y devnet antes.
 
 ## Búsqueda de actualizaciones [#búsqueda-de-actualizaciones]
 

@@ -2,8 +2,6 @@
 // payment-channels program did per day: for the whole program, only its transaction counts (from the
 // signature list; its traffic is not read); for channels that claim Gyblos traffic (a claim anyone can
 // make), the full detail. Settled USDC and fees come only from here, never from receipts.
-import { CHANNEL_PROGRAM, DEVNET, DEVNET_USDC } from '@gyblos/config/network';
-
 import {
   AGGREGATES,
   ATOMIC_ZERO,
@@ -110,9 +108,9 @@ export async function chainStats(
   const byDay = groupBy(days, (row) => row.day);
   return {
     ...envelope(range, days.map(fromRow)),
-    network: DEVNET,
-    programId: CHANNEL_PROGRAM,
-    mint: DEVNET_USDC,
+    network: reader.solana.caip2,
+    programId: reader.solana.channelProgram,
+    mint: reader.solana.usdc,
     index: index && { ...index, historyFloorMs: CHAIN_INDEX.historyFloorMs },
     days: daysOf(range).map((day): ChainDay => {
       const rows = byDay.get(day) ?? [];
@@ -172,9 +170,9 @@ export async function chainWindowStats(
     ...windowBounds(window),
     formulaVersion: AGGREGATES.formulaVersion,
     aggregatedAt: now,
-    network: DEVNET,
-    programId: CHANNEL_PROGRAM,
-    mint: DEVNET_USDC,
+    network: reader.solana.caip2,
+    programId: reader.solana.channelProgram,
+    mint: reader.solana.usdc,
     index: rows.index && {
       ...rows.index,
       historyFloorMs: CHAIN_INDEX.historyFloorMs,

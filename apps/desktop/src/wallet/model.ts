@@ -16,11 +16,7 @@ export function walletSummary(
 }
 
 export function fundingAllowed(wallet: WalletSummary, payer: string) {
-  return (
-    wallet.status === WALLET_STATUS.READY &&
-    wallet.address === payer &&
-    wallet.backupVerified
-  );
+  return wallet.status === WALLET_STATUS.READY && wallet.address === payer;
 }
 
 export function parseWalletSummary(value: unknown): WalletSummary {

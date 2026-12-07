@@ -1,14 +1,17 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, FileText, Gauge, Info, Palette, Storefront, Wallet } from '@phosphor-icons/react';
+import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
+
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
-import { FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput } from './Form';
 import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -16,8 +19,11 @@ import { Button, IconButton, MenuItem, PagePanel } from './UI';
 import {
   CODE_LANGUAGE,
   CodeBlock,
+  CompactAmount,
   PREVIEW_COPY,
   PREVIEW_EVENT,
+  PREVIEW_EXHAUSTED_OPTIONS,
+  PreviewChoiceCards,
   PreviewKitShowcase,
   previewCompact,
   PreviewSectionIcon,
@@ -39,7 +45,126 @@ function chooseFont(font: (typeof FONTS)[number]) {
   location.search = params.toString();
 }
 
+const CHANNEL_DEPOSIT_MINIMUM = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+const CHANNEL_DEPOSIT_MAXIMUM = BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic);
+
+function channelDepositAtomic(value: string) {
+  try {
+    return usdcToAtomic(value.trim());
+  } catch {
+    return null;
+  }
+}
+
+function channelDepositError(value: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return atomic < CHANNEL_DEPOSIT_MINIMUM || atomic > CHANNEL_DEPOSIT_MAXIMUM
+    ? 'Enter an amount from ' +
+        atomicToUsdc(CHANNEL_DEPOSIT_MINIMUM) +
+        ' to ' +
+        atomicToUsdc(CHANNEL_DEPOSIT_MAXIMUM) +
+        ' USDC.'
+    : '';
+}
+
+function ChannelDeposit({ disabled }: { disabled: boolean }) {
+  const saved = usePreviewSetting('channelDepositAtomic');
+  const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
+  const [error, setError] = useState(() => channelDepositError(atomicToUsdc(BigInt(saved))));
+  return (
+    <div>
+      <span>
+        Deposit per channel
+        <small id="channel-deposit-help" className="ui-help-text">
+          {disabled ? 'Applies when channels are on.' : 'Each new channel opens with this deposit.'}
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <div className="preview-deposit-field">
+          <CompactAmount
+            id="channel-deposit"
+            unit="USDC"
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              const nextError = channelDepositError(next);
+              setError(nextError);
+              const atomic = channelDepositAtomic(next);
+              if (!nextError && atomic !== null)
+                setPreviewSetting('channelDepositAtomic', String(atomic));
+            }}
+            parse={channelDepositAtomic}
+            format={atomicToUsdc}
+            step={CHANNEL_DEPOSIT_MINIMUM}
+            invalid={!!error}
+            describedBy={error ? 'channel-deposit-error' : 'channel-deposit-help'}
+            disabled={disabled}
+          />
+          {error && (
+            <p id="channel-deposit-error" className="preview-field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function continueLimitError(value: string, depositAtomic: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  const minimum = BigInt(depositAtomic);
+  return atomic < minimum
+    ? 'Enter at least ' + atomicToUsdc(minimum) + ' USDC.'
+    : '';
+}
+
+function ChannelContinueLimit() {
+  const depositAtomic = usePreviewSetting('channelDepositAtomic');
+  const saved = usePreviewSetting('continueAtomic');
+  const [value, setValue] = useState(() => atomicToUsdc(BigInt(saved)));
+  const error = continueLimitError(value, depositAtomic);
+  return (
+    <div>
+      <span>
+        Continue limit
+        <small id="continue-limit-help" className="ui-help-text">
+          Total USDC for new channels after this one runs out.
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <div className="preview-deposit-field">
+          <CompactAmount
+            id="continue-limit"
+            unit="USDC"
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              const atomic = channelDepositAtomic(next);
+              if (!continueLimitError(next, depositAtomic) && atomic !== null)
+                setPreviewSetting('continueAtomic', String(atomic));
+            }}
+            parse={channelDepositAtomic}
+            format={atomicToUsdc}
+            step={BigInt(depositAtomic)}
+            invalid={!!error}
+            describedBy={error ? 'continue-limit-error' : 'continue-limit-help'}
+          />
+          {error && (
+            <p id="continue-limit-error" className="preview-field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const BUYER_CONFIG_PATH = '~/.gyblos/buyer/config.toml';
+
 function buyerConfig(mode: SellerMode, freeFallback: boolean, showTestnet: boolean) {
   const key = (value: SellerMode) => value.toLowerCase().replaceAll(' ', '_');
   return [
@@ -66,10 +191,72 @@ function chooseShowTestnet(show: boolean) {
   history.replaceState(null, '', '?' + params.toString());
   window.dispatchEvent(new Event(PREVIEW_EVENT.NETWORK));
 }
+function promoCodeTag(code: string): { tone: 'neutral' | 'info'; text: string } {
+  if (code === 'free') return { tone: 'neutral', text: 'Free' };
+  const payload = code.split('.')[1] ?? '';
+  try {
+    const parsed = JSON.parse(atob(payload)) as { discountBps?: unknown };
+    const bps = typeof parsed.discountBps === 'number' ? parsed.discountBps : 0;
+    if (bps >= 10000) return { tone: 'neutral', text: 'Free' };
+    if (bps > 0) return { tone: 'info', text: '-' + (bps / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%' };
+  } catch {
+    return { tone: 'neutral', text: 'Active' };
+  }
+  return { tone: 'neutral', text: 'Active' };
+}
+function PromoCodeSection() {
+  const code = usePreviewSetting('promoCode');
+  const [draft, setDraft] = useState(code);
+  const tag = code ? promoCodeTag(code) : null;
+  return (
+    <Section title="Promo code" icon={<PreviewSectionIcon icon={Ticket} />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Promo code
+            <small className="ui-help-text">
+              A seller-issued code makes quotes free or discounted. Stored in the buyer config.toml and sent with every quote to the seller that issued it.
+            </small>
+          </span>
+          {tag ? <Tag tone={tag.tone}>{tag.text}</Tag> : undefined}
+        </div>
+      </div>
+      <form
+        className="ui-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = draft.trim();
+          if (value && value !== code) setPreviewSetting('promoCode', value);
+        }}
+      >
+        <FormField htmlFor="promo-code" label="Code">
+          <FormInput
+            id="promo-code"
+            value={draft}
+            placeholder="gyblos-promo-v1.…"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </FormField>
+        <FormActions align="start">
+          <Button type="submit" variant={BUTTON_VARIANT.SECONDARY} disabled={!draft.trim() || draft.trim() === code}>
+            Apply code
+          </Button>
+          <Button type="button" variant={BUTTON_VARIANT.SECONDARY} disabled={!code} onClick={() => { setDraft(''); setPreviewSetting('promoCode', ''); }}>
+            Remove
+          </Button>
+        </FormActions>
+      </form>
+    </Section>
+  );
+}
 function BuyerPreferences() {
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
   const showTestnet = usePreviewSetting('showTestnet');
+  const automaticChannels = usePreviewSetting('automaticChannels');
+  const whenExhausted = usePreviewSetting('whenExhausted');
   return (
     <>
       <Section title="Sellers" icon={<PreviewSectionIcon icon={Storefront} />}>
@@ -115,6 +302,52 @@ function BuyerPreferences() {
           </div>
         </div>
       </Section>
+      <Section title="Payment channels" icon={<PreviewSectionIcon icon={CurrencyCircleDollar} />}>
+        <div className="preview-settings-rows">
+          <div>
+            <span>
+              <span className="preview-label-tip">
+                Open payment channels automatically
+                <IconButton
+                  className="preview-info-tip"
+                  label="About automatic channels"
+                  title="Off, a paid request stops and asks before opening a channel."
+                >
+                  <Question size={14} />
+                </IconButton>
+              </span>
+              <small className="ui-help-text">A paid request opens a channel by itself when the deposit is covered.</small>
+            </span>
+            <Switch label="Open payment channels automatically" checked={automaticChannels} onChange={(value) => setPreviewSetting('automaticChannels', value)} />
+          </div>
+          <ChannelDeposit disabled={!automaticChannels} />
+          <div className="preview-choice-row">
+            <span>
+              <span className="preview-label-tip">
+                When a channel runs out
+                <IconButton
+                  className="preview-info-tip"
+                  label="About when a channel runs out"
+                  title="Continue reuses the same seller in a new channel up to the continue limit. Ask me stops and asks first. Stop uses only the current channel."
+                >
+                  <Question size={14} />
+                </IconButton>
+              </span>
+              <small className="ui-help-text">
+                Choose what happens when the open channel can't cover the next reply.
+              </small>
+            </span>
+            <PreviewChoiceCards
+              label="When a channel runs out"
+              value={whenExhausted}
+              options={PREVIEW_EXHAUSTED_OPTIONS}
+              onChange={(value) => setPreviewSetting('whenExhausted', value)}
+            />
+          </div>
+          {whenExhausted === PREVIEW_EXHAUSTED.CONTINUE && <ChannelContinueLimit />}
+        </div>
+      </Section>
+      <PromoCodeSection />
       <Section title="Developer" icon={<PreviewSectionIcon icon={Code} />}>
         <div className="preview-settings-rows">
           <div>

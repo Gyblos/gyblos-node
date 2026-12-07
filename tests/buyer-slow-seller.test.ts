@@ -4,8 +4,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { chatErrorReason } from '@gyblos/buyer/chat-error-reason';
 import { FREE_CHAT_DETAILS } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   FREE_EXECUTION_CODES,
   FREE_EXECUTION_STOP_REASONS,
@@ -73,6 +75,33 @@ async function call(api: Api, stream: boolean, delivered: boolean) {
   }
 }
 
+async function callMappedStop(api: Api) {
+  const code = FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE;
+  const fail = async (onDelta: (text: string) => Promise<void>) => {
+    await onDelta('partial');
+    throw new FreeClientError(code, true, true, {
+      reason: FREE_EXECUTION_STOP_REASONS.ENGINE_INTERRUPTED,
+      delivered: { outputTokens: 1 },
+    });
+  };
+  const server = await startFreeBuyerHttp(
+    () => fail(async () => {}),
+    { selection: SELECTION, maxTokens: 10 },
+    { port: 0, stream: (_input, _signal, onDelta) => fail(onDelta) },
+  );
+  try {
+    const response = await fetch(new URL(ROUTES[api], server.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(BODIES[api](true)),
+      signal: AbortSignal.timeout(5000),
+    });
+    return { status: response.status, text: await response.text(), code };
+  } finally {
+    await server.close();
+  }
+}
+
 // The error object of a JSON answer, or of the last event of a stream.
 function lastError(text: string) {
   const blocks = text.trim().split('\n\n');
@@ -107,9 +136,24 @@ for (const api of Object.keys(ROUTES) as Api[]) {
     assert.equal(error.message, FREE_CHAT_DETAILS.sellerTooSlowToFinish);
     assert.equal(error.reason, FREE_EXECUTION_STOP_REASONS.ENGINE_TIMEOUT);
   });
+
+  void test(`${api}: a mapped non-timeout stop after partial output carries its reason`, async () => {
+    const { status, text, code } = await callMappedStop(api);
+    assert.equal(status, 200);
+    const error = lastError(text);
+    const reason = chatErrorReason(code);
+    assert.ok(reason !== undefined && error.message.startsWith(reason));
+    assert.notEqual(error.message, code);
+    if (api === 'responses') assert.match(error.message, /will not be retried/);
+    else assert.equal(error.message, reason);
+    assert.ok(
+      error.code === code || error[BUYER_API.ERROR_CODE_FIELD] === code,
+      `${api}: the gyblos code is kept`,
+    );
+  });
 }
 
-void test('other seller stops keep their code as the message', async () => {
+void test('other seller stops answer with their reason as the message', async () => {
   const server = await startFreeBuyerHttp(
     () => {
       throw timedOut({
@@ -126,7 +170,7 @@ void test('other seller stops keep their code as the message', async () => {
       body: JSON.stringify(BODIES.openai(false)),
     });
     const error = (await response.json()).error;
-    assert.equal(error.message, FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE);
+    assert.equal(error.message, 'The seller could not continue the answer.');
   } finally {
     await server.close();
   }

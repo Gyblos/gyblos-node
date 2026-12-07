@@ -25,7 +25,7 @@ is [apps/docs](../apps/docs/README.md).
 - [Direct HTTPS with Caddy](buyer-portal-caddy.md): streaming and VPS hardening
   for buyer portals.
 - [Guided buyer setup](buyer-init.md): `pnpm buyer:init` and the buyer's
-  `selection.json`.
+  `config.toml`.
 - [Diagnostics](diagnostics.md): content-free operational logs and how to read
   them.
 
@@ -42,8 +42,8 @@ is [apps/docs](../apps/docs/README.md).
   public edge, its threat model, abuse controls and data policy.
 - [Sharing a buyer with trusted people](buyer-sharing-interim.md): the interim
   private-network procedure, with one delegated key per person.
-- [PayPal Sandbox prototype](paypal-sandbox.md): a local single-seller prototype
-  with simulated payments.
+- [Promo codes](promo-codes.md): minting, distributing and operating
+  seller-issued codes for the pilot.
 
 ## Discovery and identity
 
@@ -86,6 +86,8 @@ is [apps/docs](../apps/docs/README.md).
   endpoints, security model and storage.
 - [Metrics collector](metrics-collector.md): the metrics collector Worker that
   receives receipts and observations and serves public stats.
+- [Public service alerts](public-service-alerts.md): uptime monitors, Worker
+  problem-code alerts and their first checks.
 - [Repository maintenance](repository-maintenance.md): maintainer
   responsibilities for the public repository.
 - [AI security review](../tooling/security-review/README.md): the automated

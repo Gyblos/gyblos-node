@@ -8,8 +8,9 @@ local wallet. This page is for developers working on the app. The public
 download, first launch and everyday use, and
 [apps/desktop/DESIGN.md](../apps/desktop/DESIGN.md) owns the visual system.
 
-The app is experimental and runs on Solana devnet. Release packages are signed
-once the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
+The app is experimental. It pays on Solana devnet (**Testnet**) or Solana
+mainnet (**Mainnet**), chosen in the title bar. Release packages are signed once
+the signing accounts are set up ([desktop-signing.md](desktop-signing.md));
 until then they are unsigned.
 
 ## Screens
@@ -21,7 +22,7 @@ until then they are unsigned.
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
-| Settings         | Appearance, the design-system preview and version information                                    |
+| Settings         | Appearance, the buyer promo code, the design-system preview and version information              |
 
 The top bar switches between **Solo** and **Portal** modes. Solo is the table
 above. Portal hides the conversation rail and shows three screens instead:
@@ -63,14 +64,11 @@ resident utility process with the loopback-only Iroh binder and
 and no operational configuration or wallet; the sidebar's system status reads
 its fixed, sanitized states.
 
-Real inference needs the local buyer ([Chat with x402](#chat-with-x402)) or a
-[PayPal Sandbox session](paypal-sandbox.md).
+Real inference needs the local buyer ([Chat with x402](#chat-with-x402)).
 
 ## Chat with x402
 
-Chat has two independent payment methods: a local x402 buyer and the opt-in
-[PayPal Sandbox session](paypal-sandbox.md). Switching method keeps the
-conversation and draft and never starts a payment.
+Chat pays through a local x402 buyer.
 
 ### The local buyer
 
@@ -80,6 +78,43 @@ initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
 configuration uses free models only. The buyer runs the same buyer package the
 CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
 staged as `buyer-service.cjs`); the renderer never imports another app.
+
+Each Solana network has its own buyer home. Devnet keeps the profile directory
+itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
+the mainnet discovery index and its own chat budget, channel journals and API
+keys. Conversations are shared. The selected network is saved in the profile as
+`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
+the buyer is busy: a buyer request, an API key request, a settings change or a
+channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
+starts the buyer services of the other network, or restarts itself if that swap
+fails.
+
+The app can withdraw one reusable channel of the current network by itself
+(`window.desktopRecovery`). A channel is listed when it is still open, has
+unspent deposit and its seller is missing from the network's verified catalog;
+nothing is listed while that catalog is incomplete or failed to load. Starting a
+withdraw needs the paying wallet the connected buyer is bound to, and its key
+must be available; otherwise nothing stops. The app stops the idle buyer, runs
+one withdraw step for that channel only in a separate utility process that
+receives the paying key over its private port, then starts the buyer again. The
+first step requests closure; once the channel's grace period has passed the app
+runs the second step, which seals the channel and returns the unspent deposit. A
+started withdraw stays listed, waiting and then done. It is saved in the
+network's buyer home as `desktop-recovery-v1.json` before each step, so it
+resumes after a restart while its channel is still in the buyer's pool; finished
+withdraws of channels that left the pool are pruned from that file. A busy buyer
+or an unavailable paying key retries a started withdraw after 30 seconds; on the
+first step they, like a refusal, leave nothing saved, so the channel is listed
+as gone again. A step that throws retries after 30 seconds, doubling up to 30
+minutes, while the row stays waiting. A later step that is refused, and any step
+that returns no result, an unreadable result or a failed withdraw, is not
+retried on its own, and a restart does not resume it; only Start runs it again,
+and the row shows when it can be started. Each remaining transaction is
+estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
+Recovery applies the same checks as `pnpm buyer:withdraw:paid`, records failures
+as content-free local diagnostics, and leaves every other channel untouched. A
+channel generation retired after its seller settled early is not listed; its
+deposit returns through the seller's close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
@@ -151,9 +186,31 @@ other eligible models, it checks the provider's declared usage against
 byte-based bounds. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
+The title bar's **Payment network** switch reads and changes the network through
+the `window.desktopNetwork` bridge (`network-model.ts`), held by one
+`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
+successful switch. Both networks are always shown: neither is selected until the
+bridge answers, the switch is disabled while a change is pending, and without
+the bridge both networks are disabled with an "… is unavailable" title. Arrow
+keys move focus; Space or Enter selects. Network labels (system status, the
+composer, the chat budget) come from the selected network or the policy's
+network. **Add funds** takes its title and copy from the host's funding
+observation, not from the switch. On Mainnet it shows the balance against the
+pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
+payments → Overview** lists channels whose seller is gone under **Seller
+channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
+renderer validates every row, keeps **Recover** disabled until the wallet holds
+the SOL the transactions need, refreshes when a recovery dialog opens, and polls
+while a recovery waits or a row is short of SOL. When Start returns a row that
+did not start, the dialog says "Recovery did not start. Try again in a moment.";
+errors belong to their channel and clear when its dialog closes. A waiting row
+that will not resume after a restart is a halted step: it reads **Recovery
+stopped** and offers **Try again** once its `readyAt` has passed. The main
+process owns signing, fees and the withdraw itself.
+
 The paying account is the protected wallet the local buyer is bound to, normally
-the active one; see [Paying wallet](#paying-wallet). Only the known devnet USDC
-mint is labelled USDC; other assets show atomic units.
+the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
+mainnet USDC mints are labelled USDC; other assets show atomic units.
 
 ### Safety rules
 
@@ -172,17 +229,17 @@ mint is labelled USDC; other assets show atomic units.
 - The budget covers desktop Chat only, not other clients or agents that use the
   same buyer or wallet.
 - Receipts are recorded only after the buyer's chain verification. Their
-  abbreviated signatures open the fixed Solana devnet explorer through a
-  main-frame host action; the renderer cannot supply an explorer URL.
+  abbreviated signatures open the Solana explorer on the receipt's network
+  through a main-frame host action; the renderer cannot supply an explorer URL.
 
 ## Local history
 
 Conversations and drafts are saved privately in the persistent desktop profile,
-with model and payment labels and opaque PayPal or x402 session links. Failed
-turns can record a fixed reason such as an unresolved API key reservation or a
-seller refusal. The archive omits remote error text. Credentials and signed
-payment payloads are excluded. Storage is local, not synchronized, and
-conversation content is not encrypted.
+with model and payment labels and opaque x402 session links. Failed turns can
+record a fixed reason such as an unresolved API key reservation or a seller
+refusal. The archive omits remote error text. Credentials and signed payment
+payloads are excluded. Storage is local, not synchronized, and conversation
+content is not encrypted.
 
 - Restoring history never resumes inference, acknowledges a response or
   authorizes spending. An incomplete response reopens as interrupted. The turn
@@ -201,26 +258,27 @@ conversation content is not encrypted.
   evidence. When the original session is unavailable, review the payment history
   in Payments.
 - A verified channel refusal links to Payments for channel status or to Models
-  for changed seller terms or a replacement. A PayPal question rejected by local
-  prompt validation can be edited from its turn.
+  for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
   file. Reopen it with the newer desktop version to recover the conversations.
+- A readable archive with an unsupported payment method is cleaned on load:
+  messages using that method are filtered out and the sanitized archive replaces
+  the file.
 - x402 history holds verified references and amounts, or an explicit free result
   with no hash. Uncertain values never appear as confirmed spending or available
   balance.
-- PayPal's session history is separate from its financial journal.
 - Local dates are when this device observed a record, not the chain's block
   time.
 
 Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
-prices in devnet USDC per million tokens. Choose a seller and confirm the
-displayed channel terms. The buyer verifies the seller and quote before sending
-the first paid message. An expired listing or a changed price requires a fresh
-selection.
+prices in the selected network's USDC per million tokens. Choose a seller and
+confirm the displayed channel terms. The buyer verifies the seller and quote
+before sending the first paid message. An expired listing or a changed price
+requires a fresh selection.
 
-A zero maximum per response blocks paid chat. Raise `request.maxAtomic` in the
+A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Payments, its
 remaining amount must cover that maximum. Choosing a seller does not change
 either limit. A recorded answer approval counts toward the budget while
@@ -237,9 +295,9 @@ The renderer has no network access. The host process makes these contacts:
 | Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
 | Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
 | Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
-| Solana devnet RPC                             | The buyer's payment and identity checks                                                                  |                                                                        |
-| Solana devnet explorer                        | Only when you open a payment reference                                                                   |                                                                        |
-| PayPal Sandbox                                | Only during a PayPal Sandbox session                                                                     |                                                                        |
+| Solana devnet RPC                             | On Testnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana mainnet RPC (`MAINNET_RPC_URL`)        | On Mainnet: the buyer's payment and identity checks                                                      |                                                                        |
+| Solana explorer (`explorer.solana.com`)       | Only when you open a payment reference; Testnet links add `?cluster=devnet`                              |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is
@@ -267,6 +325,7 @@ Custody starts only on request:
    KWallet.
 
 Denied or unavailable access is not retried until another explicit action.
+
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
 missing original inside a retained wallet library never generates a replacement.
@@ -280,15 +339,42 @@ background polling.
   `@gyblos/config` owns. Only OS-encrypted private material is on disk.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
-  host action, and only after its backup is verified.
+  host action, with or without a verified backup.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
-> **Warning:** **Add funds** shows the paying address only when the active
-> wallet is unlocked, is the address the local buyer pays from and has a
-> verified backup. Wallet details still display each address so you can tell
-> wallets apart, and the app cannot block an external transfer to an address
-> that lacks a backup.
+> **Warning:** **Add funds** shows the paying address when the active wallet is
+> unlocked and is the address the local buyer pays from, even without a verified
+> backup. Funds in a wallet without a verified backup are lost with the
+> computer; the buyer's explicit skip is the only safeguard, and a reminder
+> stays until a backup is verified.
+
+### First-run wallet gate
+
+Until the profile has an onboarding marker, the main window renders a
+full-window wallet setup instead of the app
+(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`).
+Its steps are **Set up or unlock wallet** (or **Restore a backup**), **Save
+encrypted file…** and **Choose file and verify…**. The renderer cannot tell a
+new profile from a locked existing wallet, so the first step covers both. The
+gate ends when:
+
+- the backup is verified (marker `verified`);
+- a restore adds and selects the restored wallet (marker `restored`); or
+- the buyer confirms **Skip anyway** in the backup or verify step (marker
+  `skipped`).
+
+The marker is a non-secret `localStorage` value in the renderer profile. It
+holds no address, key or password and only decides whether the gate shows, so a
+later launch never needs device approval to open the app. Funding follows
+`fundingAllowed`, which needs only an unlocked active wallet that the local
+buyer pays from. After a skip or restore, and whenever the unlocked active
+wallet has no verified backup, **Usage & payments** shows a reminder whose
+**Back up now** reopens the gate. Funding, paid sellers, paid Auto and API keys
+are not locked. A reopened gate offers **Back to Gyblos** instead of **Skip for
+now**. When the wallet later reports a verified backup, the marker becomes
+`verified`. On first run, secure storage that is unavailable or needs recovery
+keeps the gate open with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
@@ -368,14 +454,19 @@ key, one address and one backup.
   until it restarts.
 - **Funding.** **Add funds** (its address, **Copy address** and the Circle
   faucet) and **Copy paying wallet address** require a ready active wallet that
-  is the paying address and has a verified backup; the wallet's own **Copy
-  address** requires the selected wallet's verified backup. The host checks this
-  as well as the renderer. The wallet summary's `fundingEnabled` field stays
+  is the paying address; the wallet's own **Copy address** requires a ready
+  selected wallet. Neither requires a verified backup. The host checks this as
+  well as the renderer. The wallet summary's `fundingEnabled` field stays
   `false`.
-- **Interrupted setup.** Approved unlock removes an empty `wallet-v1` directory
-  without a record, left by a failed first setup, and runs setup again. A failed
-  creation that leaves only that marker reports **unavailable** instead of
-  recovery. A directory holding any file is never removed.
+- **Interrupted setup.** Creation encrypts and verifies the key before it claims
+  `wallet-v1`, and it discards that claim when publication fails before any
+  record exists, so a refused OS prompt or a failed write reports
+  **unavailable** and leaves nothing to recover. The discard rechecks that the
+  path is still the directory the attempt created. A claim that holds a record
+  or another file, no longer matches that directory, or cannot be removed
+  reports recovery. Approved unlock also removes an empty `wallet-v1` directory
+  left by an earlier version and runs setup again. A directory holding any file
+  is never removed.
 - **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings,
   API keys and payment records, including open channel state, but not the paying
   key. The next buyer home binds to the active wallet. Deleting `gyblos-wallet`

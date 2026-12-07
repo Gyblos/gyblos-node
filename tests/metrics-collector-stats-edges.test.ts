@@ -20,7 +20,11 @@ import {
 } from '@gyblos/metrics-collector/worker';
 import { signSellerReceipt } from '@gyblos/protocol/receipt';
 
-import { fakeLimiter, signUpload } from './support/metrics-collector';
+import {
+  DEVNET_CHAIN,
+  fakeLimiter,
+  signUpload,
+} from './support/metrics-collector';
 import {
   DAY,
   insertReceipt,
@@ -68,8 +72,9 @@ function collector(
   },
 ) {
   return createMetricsCollector({
+    chain: DEVNET_CHAIN,
     storage: createD1Storage(database),
-    stats: withStats ? statsReader(database) : undefined,
+    stats: withStats ? statsReader(database, DEVNET_CHAIN) : undefined,
     limiters,
     now: () => now,
   });

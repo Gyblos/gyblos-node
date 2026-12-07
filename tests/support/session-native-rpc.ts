@@ -22,6 +22,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let hideReceipts = false;
   let beforeReceipt: () => Promise<void> = async () => {};
   let loseSendReply = false;
+  let loseBlockhash = false;
   let outgoing: (wire: string) => Promise<void> = async () => {};
   const snapshots = new Map<
     string,
@@ -48,12 +49,15 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     },
     getSlot: () => ({ send: async () => vm.slot() }),
     getLatestBlockhash: () => ({
-      send: async () => ({
-        value: {
-          blockhash: vm.hints().recentBlockhash,
-          lastValidBlockHeight: BigInt(vm.hints().lastValidBlockHeight),
-        },
-      }),
+      send: async () => {
+        if (loseBlockhash) throw new Error('Synthetic blockhash read lost');
+        return {
+          value: {
+            blockhash: vm.hints().recentBlockhash,
+            lastValidBlockHeight: BigInt(vm.hints().lastValidBlockHeight),
+          },
+        };
+      },
     }),
     getEpochInfo: (config: { commitment: string }) => {
       calls.push('getEpochInfo');
@@ -186,6 +190,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     },
     loseSendReply: (value: boolean) => {
       loseSendReply = value;
+    },
+    loseBlockhash: (value: boolean) => {
+      loseBlockhash = value;
     },
     wrongGenesis: (value: boolean) => {
       wrongGenesis = value;

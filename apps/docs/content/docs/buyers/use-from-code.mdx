@@ -52,7 +52,8 @@ and choose **Save Auto settings**.
 1. In the app, open **Connections**. If it asks you to connect your buyer, choose **Open Usage & payments** and
    start it there.
 2. Choose **Create your first API key** or **New API key**, enter a **Name** and a **Limit for this key**, then choose **Create API key**.
-   The limit is the total this key may spend, in devnet USDC. It never resets and can't be raised later.
+   The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
+   USDC on Mainnet. It never resets and can't be raised later.
    A limit of `0` allows free models only.
 3. Choose **Copy API key** and **Copy Base URL**. The app keeps the key hidden on screen; paste it
    straight into your tool.
@@ -81,6 +82,11 @@ export GYBLOS_API_KEY=YOUR_API_KEY
 ```
 
 Replace `YOUR_API_KEY` with the key you copied.
+
+OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
+session would make an extra charged request. Claude Code's copied variables unset `ANTHROPIC_API_KEY` in that
+shell, so an Anthropic credential already present cannot conflict with the Gyblos bearer token, and use the
+smallest served context size so compaction starts in time for every configured model.
 
 When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
@@ -122,7 +128,9 @@ list the models you can use:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Use one of the listed `id` values as `model`. Listing models doesn't spend from the key's limit.
+Use one of the listed `id` values as `model`. Listing models doesn't spend from the key's limit. A client may
+send the same key in both `Authorization: Bearer` and `x-api-key`; sending two different credentials in one
+request is rejected.
 
 Read the key's own usage without exposing any other buyer state:
 
@@ -194,7 +202,7 @@ console.log(message.content[0].text);
 | OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming         |
 | `GET /v1/models`                                                     | Yes, every model the app can use         |
 | Free offers                                                          | Yes                                      |
-| Priced offers (devnet USDC)                                          | Yes, within the key's spend limit        |
+| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit        |
 | Tools (function calling), both formats, whole answers and streaming  | Yes, on free offers; see [Tools](#tools) |
 | Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
 | Images, structured output, several answers per request               | No: refused with a 400 error             |
@@ -314,18 +322,23 @@ finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). A cut answer c
 seller doesn't receive the sequences and keeps generating, so a stream closes only when the seller
 finishes, and `usage` counts everything it generated.
 
-| Answer                                                                               | Meaning                                                                                     |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it          |
-| 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key      |
-| 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                       |
-| 403 `BUYER_KEY_EXPIRED`                                                              | The key reached its fixed expiry; nothing was sent                                          |
-| 404                                                                                  | The app can't use that model; the message lists the ones it can                             |
-| 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Choose **Review payments** in **Connect agents**.       |
-| 504                                                                                  | The local queue deadline expired or the seller timed out                                    |
+| Answer                                                                               | Meaning                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it                                                                                                                                                                       |
+| 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key                                                                                                                                                                   |
+| 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | The wallet can't fund the channel deposit; nothing was sent or signed. The error carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (the wallet's public address), `gyblos_never_sent: true`, and `x-should-retry: false` |
+| 403 `BUYER_KEY_REVOKED`                                                              | The key was revoked; nothing was sent                                                                                                                                                                                                                    |
+| 403 `BUYER_KEY_EXPIRED`                                                              | The key reached its fixed expiry; nothing was sent                                                                                                                                                                                                       |
+| 404                                                                                  | The app can't use that model; the message lists the ones it can                                                                                                                                                                                          |
+| 503                                                                                  | No seller is available. `Retry-After` suggests when to try again; retrying is your decision                                                                                                                                                              |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | The API key ledger requires review. Choose **Review payments** in **Connect agents**.                                                                                                                                                                    |
+| 504                                                                                  | The local queue deadline expired or the seller timed out                                                                                                                                                                                                 |
 
 If the deadline expires in the local queue, the 504 error includes `gyblos_never_sent: true`. You can retry safely.
+
+On a paid request, once the paid route has started, a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`. Its `gyblos_never_sent` is true only when the request is proven not to have been dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a dispatched or unknown request gets `gyblos_never_sent: false` with `x-should-retry: false`, so SDKs do not resend a prompt that may already have been paid for.
+
+When the wallet cannot fund a payment channel, the buyer refuses the request before anything is sent: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` with `x-should-retry: false`, `gyblos_never_sent: true`, and the amounts plus the wallet's public `deposit_address` to fund. Deposit the missing USDC and resend the same request.
 
 The table gives the HTTP status before the response headers are sent. For a key review, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries while the ledger requires review. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
 

@@ -25,3 +25,11 @@ export function sellerAddress(seller: StaticControlSeller, relayOnly: boolean) {
     relayOnly ? [] : seller.directAddresses,
   );
 }
+export function relayAllowed(origin: string) {
+  try {
+    assertConfiguredRelay(origin);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1,13 +1,33 @@
 // Flat appearance and product information use the shared compact design primitives.
-import { Code, Info, Palette, Storefront, Wallet } from '@phosphor-icons/react';
-import { useState } from 'react';
+import {
+  Code,
+  Info,
+  Palette,
+  Storefront,
+  Ticket,
+  Wallet,
+} from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
 
+import { PROMO_CODE } from '@gyblos/protocol/constants';
+
+import {
+  PROMO_REASON,
+  promoDiscount,
+  promoExpiry,
+  type PromoReason,
+  type PromoState,
+} from '../promo-model';
 import { Appearance } from './Appearance';
 import { BUTTON_VARIANT } from './constants';
+import { FormActions, FormField, FormInput } from './Form';
 import { setInterfaceFont } from './interface-font';
 import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
+import { Notice } from './Notice';
+import { TONE } from './status-tone';
+import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
 
 export function Settings({
@@ -91,6 +111,133 @@ export function Settings({
   );
 }
 
+function promoFailure(reason: PromoReason) {
+  if (reason === PROMO_REASON.NOT_INITIALIZED)
+    return 'Start the buyer once — send a message or open Usage & payments — then try again.';
+  if (reason === PROMO_REASON.REJECTED)
+    return 'That code was not accepted. Check it and try again.';
+  return 'Could not save the promo code.';
+}
+function PromoCodeSection() {
+  const [state, setState] = useState<PromoState | null | undefined>(undefined);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<PromoReason | null>(null);
+  useEffect(() => {
+    const bridge = window.desktopPromo;
+    if (!bridge) {
+      setState(null);
+      return;
+    }
+    let active = true;
+    void bridge.status().then(
+      (value) => {
+        if (active) setState(value);
+      },
+      () => {
+        if (active) setState(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const save = (code: string | null) => {
+    const bridge = window.desktopPromo;
+    if (!bridge || busy) return;
+    setBusy(true);
+    setFailure(null);
+    void bridge.set({ code }).then(
+      (outcome) => {
+        setBusy(false);
+        if (!outcome) {
+          setFailure(PROMO_REASON.UNAVAILABLE);
+          return;
+        }
+        if (!outcome.ok) {
+          setFailure(outcome.reason);
+          return;
+        }
+        setState(outcome.state);
+        setDraft('');
+      },
+      () => {
+        setBusy(false);
+        setFailure(PROMO_REASON.UNAVAILABLE);
+      },
+    );
+  };
+  const label = state ? promoDiscount(state) : null;
+  const tone = state?.expired
+    ? TONE.WARNING
+    : state?.saved && state.discountBps < PROMO_CODE.maxDiscountBps
+      ? TONE.INFO
+      : TONE.NEUTRAL;
+  const expiry = state ? promoExpiry(state) : null;
+  return (
+    <Section title="Promo code" icon={<Ticket size={16} weight="bold" />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Promo code
+            <small className="ui-help-text">
+              A seller-issued code makes quotes free or discounted. Saved in
+              config.toml and sent only to sellers run by the owner that signed
+              it.
+            </small>
+          </span>
+          {label ? <Tag tone={tone}>{label}</Tag> : undefined}
+        </div>
+      </div>
+      {expiry ? (
+        <p className="ui-help-text">
+          {state?.expired ? 'Expired on ' : 'Expires on '}
+          {expiry}. Saved codes reach the buyer the next time it starts.
+        </p>
+      ) : undefined}
+      {failure ? (
+        <Notice tone={TONE.DANGER}>{promoFailure(failure)}</Notice>
+      ) : undefined}
+      <form
+        className="ui-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = draft.trim();
+          if (value) save(value);
+        }}
+      >
+        <FormField htmlFor="promo-code" label="Code">
+          <FormInput
+            id="promo-code"
+            value={draft}
+            placeholder="gyblos-promo-v1.…"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy || !window.desktopPromo}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </FormField>
+        <FormActions align="start">
+          <Button
+            type="submit"
+            variant={BUTTON_VARIANT.SECONDARY}
+            disabled={busy || !draft.trim() || !window.desktopPromo}
+          >
+            Apply code
+          </Button>
+          <Button
+            type="button"
+            variant={BUTTON_VARIANT.SECONDARY}
+            disabled={busy || !state?.saved || !window.desktopPromo}
+            onClick={() => save(null)}
+          >
+            Remove
+          </Button>
+        </FormActions>
+      </form>
+    </Section>
+  );
+}
 function PolicySettings() {
   return (
     <>
@@ -128,13 +275,15 @@ function PolicySettings() {
           </div>
         </div>
       </Section>
+      <PromoCodeSection />
       <Section title="Developer" icon={<Code size={16} weight="bold" />}>
         <div className="preview-settings-rows">
           <div>
             <span>
               Show Testnet
               <small className="ui-help-text">
-                USDC payments use Solana devnet.
+                Testnet pays with Solana devnet test funds. Mainnet uses real
+                USDC.
               </small>
             </span>
             <Button

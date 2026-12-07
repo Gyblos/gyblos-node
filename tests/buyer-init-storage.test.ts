@@ -19,6 +19,7 @@ import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
 import { setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
 
 void test('shared initialization writes private runtime-loadable settings and preserves unrelated state', async () => {
@@ -31,9 +32,8 @@ void test('shared initialization writes private runtime-loadable settings and pr
     assert.equal(result.path, fixture.path);
     assert.equal(result.buyer, owner);
     assert.equal(
-      parseBuyerSelectionConfig(
-        JSON.parse(await readFile(fixture.path, 'utf8')),
-      ).request.maxAtomic,
+      parseBuyerSelectionConfig(await readBuyerConfig(fixture.path)).request
+        .maxAtomic,
       '0',
     );
     assert.equal(
@@ -45,7 +45,7 @@ void test('shared initialization writes private runtime-loadable settings and pr
       FILE_MODES.privateDirectory,
     );
     assert.deepEqual(await readdir(join(fixture.path, '..')), [
-      ROLE_FILES.buyerSelection,
+      ROLE_FILES.buyerConfig,
     ]);
   } finally {
     await rm(fixture.directory, { recursive: true, force: true });
@@ -101,7 +101,7 @@ void test('a destination created during role preparation is never overwritten', 
       'concurrent synthetic config',
     );
     assert.deepEqual(await readdir(join(fixture.path, '..')), [
-      ROLE_FILES.buyerSelection,
+      ROLE_FILES.buyerConfig,
     ]);
   } finally {
     await rm(fixture.directory, { recursive: true, force: true });
@@ -128,7 +128,7 @@ void test('concurrent initializers commit exactly once and release their setup l
     );
     assert.equal(prepares, 1);
     assert.deepEqual(await readdir(join(fixture.path, '..')), [
-      ROLE_FILES.buyerSelection,
+      ROLE_FILES.buyerConfig,
     ]);
   } finally {
     await rm(fixture.directory, { recursive: true, force: true });
@@ -218,9 +218,8 @@ void test('a real fresh role is reused on a later setup and the generated select
     assert.equal(result.nodeId, config.nodeId);
     assert.equal(config.role, P2P_ROLES.BUYER);
     assert.equal(
-      parseBuyerSelectionConfig(
-        JSON.parse(await readFile(fixture.path, 'utf8')),
-      ).sellers[0]?.nodeId,
+      parseBuyerSelectionConfig(await readBuyerConfig(fixture.path)).sellers[0]
+        ?.nodeId,
       sellerNodeId,
     );
   } finally {
