@@ -16,7 +16,8 @@ export const WHEN_EXHAUSTED_OPTIONS = [
   {
     value: CHANNEL_WHEN_EXHAUSTED.ASK,
     title: 'Ask me',
-    description: 'A paid request that needs a new channel stops and asks first.',
+    description:
+      'A paid request that needs a new channel stops and asks first.',
   },
   {
     value: CHANNEL_WHEN_EXHAUSTED.STOP,

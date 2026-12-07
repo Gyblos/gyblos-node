@@ -7,9 +7,9 @@ import {
   type BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
@@ -158,6 +158,7 @@ function sendResponse(
   progress?: (value: X402Progress) => void,
   choice?: DesktopSellerChoice,
   route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+  replacementConfirmed = false,
 ) {
   return client.send(
     id,
@@ -173,6 +174,7 @@ function sendResponse(
       : undefined,
     choice,
     route,
+    replacementConfirmed,
   );
 }
 function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {
@@ -239,6 +241,15 @@ async function selectedOffer(
       'Select the seller again to confirm the current channel terms.',
     );
   return selected;
+}
+function replacementConfirmation(input: Record<string, unknown>) {
+  if (input.replacementConfirmed === undefined) return false;
+  if (
+    input.replacementConfirmed !== true ||
+    (input.auto !== true && typeof input.offerId !== 'string')
+  )
+    throw new Error('Invalid replacement confirmation');
+  return true;
 }
 async function selectionFor(
   client: X402Client,
@@ -379,6 +390,7 @@ export function createX402Handlers(
         x402Id(input.id) &&
         typeof input.prompt === 'string'
       ) {
+        const confirmed = replacementConfirmation(input);
         const { selected, route } = await selectionFor(
           client,
           input,
@@ -393,6 +405,7 @@ export function createX402Handlers(
           progress,
           selected,
           route,
+          confirmed,
         );
         return {
           ...(await summary()),

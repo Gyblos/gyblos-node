@@ -33,6 +33,7 @@ function parseDesktopMode(
 ) {
   let auto = false;
   let openingIntent: string | undefined;
+  let replacementConfirmed: true | undefined;
   if (body && typeof body === 'object' && BUYER_API.AUTO_FIELD in body) {
     const fields: Record<string, unknown> = Object.fromEntries(
       Object.entries(body),
@@ -40,6 +41,7 @@ function parseDesktopMode(
     const {
       [BUYER_API.AUTO_FIELD]: mode,
       [BUYER_API.OPENING_INTENT_FIELD]: intent,
+      [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: confirmed,
       ...rest
     } = fields;
     if (
@@ -51,6 +53,7 @@ function parseDesktopMode(
       (intent !== undefined && !isOpeningIntent(intent))
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+    replacementConfirmed = replacementConfirmation(confirmed, intent);
     if (typeof intent === 'string') openingIntent = intent;
     auto = true;
     body = rest;
@@ -67,7 +70,16 @@ function parseDesktopMode(
     const { [BUYER_API.FREE_ONLY_FIELD]: _free, ...rest } = body;
     body = rest;
   }
-  return { body, auto, freeOnly, openingIntent };
+  return { body, auto, freeOnly, openingIntent, replacementConfirmed };
+}
+function replacementConfirmation(
+  confirmed: unknown,
+  intent: unknown,
+): true | undefined {
+  if (confirmed === undefined) return undefined;
+  if (confirmed !== true || intent === undefined)
+    throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+  return true;
 }
 // The model a request names (or the first of its OpenRouter fallbacks that this endpoint serves), and its
 // input parsed against that model's route. The answer echoes the name that matched. The fallback list and
@@ -83,7 +95,7 @@ export function routedInput(
 ) {
   const mode = parseDesktopMode(body, settings, selectedSellerAllowed);
   body = mode.body;
-  const { auto, freeOnly, openingIntent } = mode;
+  const { auto, freeOnly, openingIntent, replacementConfirmed } = mode;
   if (
     body &&
     typeof body === 'object' &&
@@ -93,9 +105,14 @@ export function routedInput(
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
     const { [BUYER_API.SELLER_CHOICE_FIELD]: value, ...choiceBody } = body;
     const fields: Record<string, unknown> = choiceBody;
-    const { [BUYER_API.OPENING_INTENT_FIELD]: intent, ...rest } = fields;
+    const {
+      [BUYER_API.OPENING_INTENT_FIELD]: intent,
+      [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: confirmed,
+      ...rest
+    } = fields;
     if (intent !== undefined && !isOpeningIntent(intent))
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+    const choiceConfirmed = replacementConfirmation(confirmed, intent);
     const sellerChoice = parseBuyerSellerChoice(value, Date.now());
     const { modelId, variant, quantization } = sellerChoice;
     const selection = { modelId, variant, quantization };
@@ -105,6 +122,7 @@ export function routedInput(
       sellerChoice,
       ...(sellerWait && { sellerWait }),
       ...(intent && { openingIntent: intent }),
+      ...(choiceConfirmed && { replacementConfirmed: choiceConfirmed }),
     };
     const input = api.parse(rest, selection, route.maxTokens, streaming, false);
     const { stream: _stream, ...payload } = input;
@@ -142,6 +160,7 @@ export function routedInput(
       ...(sellerWait && { sellerWait }),
       ...(freeOnly && { freeOnly: true, explicitFree }),
       ...(openingIntent && { openingIntent }),
+      ...(replacementConfirmed && { replacementConfirmed }),
     },
     model,
   };

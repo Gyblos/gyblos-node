@@ -509,12 +509,15 @@ export function Chat({
         const observation = await verify();
         if (verification.current !== token) return;
         verification.current = null;
-        if (pinnedFundingNotice(
-          observation,
-          policy,
-          replacement,
-          x402?.state.channels,
-        )) return;
+        if (
+          pinnedFundingNotice(
+            observation,
+            policy,
+            replacement,
+            x402?.state.channels,
+          )
+        )
+          return;
       }
       prepareChatSend();
       const id = crypto.randomUUID();

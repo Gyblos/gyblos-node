@@ -34,6 +34,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { reserveApiKey } from './api-key-execution';
 import {
   paidChannelEligibility,
+  replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import {
@@ -67,6 +68,7 @@ type BuyerSession = BuyerSessionOptions<ReturnType<typeof sellerAddress>>;
 type Transport = NonNullable<BuyerSession['transport']>;
 type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
+  replacementConfirmed?: boolean;
   progress?: () => void;
   dispatch?: ChatRequestDispatch;
 };
@@ -177,7 +179,14 @@ export function desktopPermissions(state: SessionState, paidAuto: boolean) {
         !!state.selections.get(requestId)?.permission,
         state.openingIntent?.getStore(),
       ),
-    replacementAllowed: async () => false,
+    replacementAllowed: async (requestId) => {
+      const intent = state.openingIntent?.getStore();
+      return (
+        state.selections.get(requestId)?.replacementConfirmed === true &&
+        !!intent &&
+        desktopOpening(process.env).armed(intent)
+      );
+    },
     onDeclined: async () => {
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).declined(intent);
@@ -258,6 +267,7 @@ function checkSelectedChannel(
     signal: AbortSignal,
     intent = state.openingIntent?.getStore(),
     delegated = !!state.selections.get(quote.offer.requestId)?.permission,
+    confirmed = false,
   ) => {
     const result = await paidChannelEligibility(
       process.env,
@@ -271,6 +281,16 @@ function checkSelectedChannel(
             config.session?.automaticChannels !== false,
           delegated,
           intent,
+        ),
+        replacementConfirmed: await replacementConfirmedFor(
+          confirmed,
+          delegated,
+          intent,
+          quote.offer.nodeId,
+          async () =>
+            config.session?.totalDepositAtomic === undefined
+              ? (await inspectSingle())?.terms.sellerNodeId
+              : undefined,
         ),
         activeRequest: state.activeRequest,
       },

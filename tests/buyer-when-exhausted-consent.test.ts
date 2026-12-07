@@ -8,9 +8,7 @@ import test from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { desktopPermissions } from '@gyblos/buyer/session-manager';
-import {
-  channelSettingsJson,
-} from '@gyblos/buyer/sidecar-settings';
+import { channelSettingsJson } from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { initializeBuyer } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -220,7 +218,9 @@ void test('a per-turn Desktop opening intent allows a seller switch but is not a
     true,
   );
   assert.equal(
-    await openingIntent.run(intent, () => permissions.replacementAllowed()),
+    await openingIntent.run(intent, () =>
+      permissions.replacementAllowed(requestId),
+    ),
     false,
   );
 });

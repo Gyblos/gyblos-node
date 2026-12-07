@@ -15,6 +15,7 @@ export const BUYER_API = {
   AUTO_FIELD: 'gyblos_auto',
   FREE_ONLY_FIELD: 'gyblos_free_only',
   OPENING_INTENT_FIELD: 'gyblos_opening_intent',
+  REPLACEMENT_CONFIRMED_FIELD: 'gyblos_replacement_confirmed',
   SELLER_CHOICE_FIELD: 'gyblos_seller_choice',
   CHAT_PATH: '/v1/gyblos/chat',
   PAYMENT_FIELD: 'gyblos_payment',

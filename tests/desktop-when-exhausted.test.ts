@@ -1,5 +1,8 @@
 // Synthetic budgets and services only: the desktop "When a channel runs out" choice and its in-chat states.
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
@@ -11,6 +14,7 @@ import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -106,7 +110,10 @@ void test('an unreadable or invalid choice is not reported', async () => {
   for (const settings of [
     null,
     { whenExhausted: 'later', continueBudgetAtomic: null },
-    { whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE, continueBudgetAtomic: null },
+    {
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      continueBudgetAtomic: null,
+    },
     { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK, continueBudgetAtomic: '1' },
   ]) {
     const r = runtime(settings);
@@ -232,10 +239,18 @@ for (const [settings, code, reason] of [
   [ASK, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_ASK],
   [STOP, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_STOP],
   [CONTINUE, SESSION_CODES.LIMIT, CHAT_FAILURE.CONTINUE_LIMIT],
-  [CONTINUE, SESSION_CODES.REPLACEMENT_REQUIRED, SESSION_CODES.REPLACEMENT_REQUIRED],
+  [
+    CONTINUE,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  ],
   [ASK, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
   [STOP, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
-  [null, SESSION_CODES.REPLACEMENT_REQUIRED, SESSION_CODES.REPLACEMENT_REQUIRED],
+  [
+    null,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  ],
   [null, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
 ] as const) {
   void test(`a never-sent ${code} under ${settings?.whenExhausted ?? 'no choice'} becomes ${reason}`, async () => {
@@ -328,9 +343,18 @@ void test('a pinned send reaches the chat when the buyer will refuse it for the 
     channelRemainingAtomic: null,
     channelBlocker: SESSION_CODES.LIMIT,
   };
-  assert.equal(pinnedFundingNotice(replacement, policy, undefined, ASK), undefined);
-  assert.equal(pinnedFundingNotice(replacement, policy, undefined, STOP), undefined);
-  assert.equal(pinnedFundingNotice(limit, policy, undefined, CONTINUE), undefined);
+  assert.equal(
+    pinnedFundingNotice(replacement, policy, undefined, ASK),
+    undefined,
+  );
+  assert.equal(
+    pinnedFundingNotice(replacement, policy, undefined, STOP),
+    undefined,
+  );
+  assert.equal(
+    pinnedFundingNotice(limit, policy, undefined, CONTINUE),
+    undefined,
+  );
   assert.ok(pinnedFundingNotice(replacement, policy, undefined, CONTINUE));
   assert.ok(pinnedFundingNotice(replacement, policy));
   assert.ok(pinnedFundingNotice(limit, policy, undefined, ASK));
@@ -349,6 +373,102 @@ void test('a pinned send reaches the chat when the buyer will refuse it for the 
     SESSION_CODES.EXPIRED,
   ])
     assert.ok(
-      pinnedFundingNotice({ ...replacement, channelBlocker }, policy, undefined, ASK),
+      pinnedFundingNotice(
+        { ...replacement, channelBlocker },
+        policy,
+        undefined,
+        ASK,
+      ),
     );
+});
+
+void test('the Ask me confirmation is posted once, beside the armed intent of that turn only', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyb-desktop-confirm-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const policy = { ...singleChannel(), maxAtomic: '100' };
+  const budget = new X402Budget(
+    { read: async () => undefined, write: async () => {} },
+    desktopOpening({ GYBLOS_HOME: home }),
+  );
+  const bodies: Record<string, unknown>[] = [];
+  const client = devnetClient(budget, async (_url, options) => {
+    if (options?.method !== 'POST') return Response.json(policy);
+    bodies.push(JSON.parse(String(options.body)));
+    return Response.json(
+      {
+        error: {
+          code: SESSION_CODES.REPLACEMENT_REQUIRED,
+          message: 'synthetic',
+          [BUYER_API.NEVER_SENT_FIELD]: true,
+        },
+      },
+      { status: 400 },
+    );
+  });
+  const frame = {};
+  const handle = createX402Handlers(
+    client,
+    budget,
+    { contents: frame, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    { start: async () => {}, channelSettings: () => ASK },
+    undefined,
+    undefined,
+    (id) =>
+      id === 'confirmed'
+        ? {
+            nodeId: 'a'.repeat(64),
+            owner: policy.payer,
+            modelId: policy.model,
+            variant: null,
+            quantization: null,
+            contextTokens: 2048,
+            inputAtomicPerMtok: '30',
+            outputAtomicPerMtok: '90',
+            expiresAt: Date.now() + 60000,
+          }
+        : undefined,
+  );
+  t.after(() => client.close());
+  await client.connect(
+    'http://127.0.0.1:8090/v1/chat/completions',
+    'synthetic-operator-token',
+    true,
+  );
+  await client.authorize('100');
+  const send = (id: string, fields: Record<string, unknown>) =>
+    handle({ sender: frame, senderFrame: frame }, [
+      {
+        action: X402_ACTION.SEND,
+        id,
+        offerId: 'confirmed',
+        policyId: policy.policyId,
+        prompt: 'synthetic',
+        ...fields,
+      },
+    ]).then(parseX402Result);
+  assert.equal(
+    (await send('first-turn', {})).failureReason,
+    CHAT_FAILURE.CHANNEL_ASK,
+  );
+  assert.equal(
+    (await send('confirmed-turn', { replacementConfirmed: true }))
+      .failureReason,
+    CHAT_FAILURE.CHANNEL_ASK,
+  );
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0]![BUYER_API.REPLACEMENT_CONFIRMED_FIELD], undefined);
+  assert.equal(bodies[1]![BUYER_API.REPLACEMENT_CONFIRMED_FIELD], true);
+  assert.equal(typeof bodies[1]![BUYER_API.OPENING_INTENT_FIELD], 'string');
+  assert.notEqual(
+    bodies[1]![BUYER_API.OPENING_INTENT_FIELD],
+    bodies[0]![BUYER_API.OPENING_INTENT_FIELD],
+  );
+  for (const replacementConfirmed of [false, 'yes', 1]) {
+    const refused = await send('refused-' + String(replacementConfirmed), {
+      replacementConfirmed,
+    });
+    assert.ok(refused.error);
+  }
+  assert.equal(bodies.length, 2);
 });

@@ -206,6 +206,7 @@ export class X402Client {
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    replacementConfirmed = false,
   ) {
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
@@ -224,6 +225,7 @@ export class X402Client {
       onDelta,
       choice,
       route,
+      replacementConfirmed,
     );
     this.pending = work;
     return work.finally(() => {
@@ -241,6 +243,7 @@ export class X402Client {
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    replacementConfirmed = false,
   ) {
     const current = await this.budget.summary();
     external.signal.throwIfAborted();
@@ -298,7 +301,7 @@ export class X402Client {
         external,
         onDelta,
         choice,
-        { intent },
+        { intent, replacementConfirmed: replacementConfirmed && !!intent },
       );
     } catch (error) {
       const confirmed = await external.confirmed;
@@ -321,7 +324,15 @@ export class X402Client {
     external: DesktopChatRequest,
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
-    { intent, explicitFree }: { intent?: string; explicitFree?: boolean } = {},
+    {
+      intent,
+      explicitFree,
+      replacementConfirmed,
+    }: {
+      intent?: string;
+      explicitFree?: boolean;
+      replacementConfirmed?: boolean;
+    } = {},
   ) {
     const started = performance.now();
     const signal = AbortSignal.any([
@@ -339,6 +350,7 @@ export class X402Client {
       intent,
       explicitFree,
       signal,
+      replacementConfirmed,
     );
     signal.throwIfAborted();
     const body =

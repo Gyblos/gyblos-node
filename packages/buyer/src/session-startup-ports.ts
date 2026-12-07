@@ -200,19 +200,32 @@ export async function executePaidSession(
   openingIntent?: string,
   progress?: () => void,
   dispatch?: ChatRequestDispatch,
+  replacementConfirmed = false,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
   await manager.preflight(quote, input, current);
   current.throwIfAborted();
-  await manager.checkChannel(quote, current, openingIntent, !!permission);
+  await manager.checkChannel(
+    quote,
+    current,
+    openingIntent,
+    !!permission,
+    replacementConfirmed,
+  );
   current.throwIfAborted();
   const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   const scope = (state.openingIntent ??= new AsyncLocalStorage<
     string | undefined
   >());
-  state.selections.set(id, { ...winner, permission, progress, dispatch });
+  state.selections.set(id, {
+    ...winner,
+    permission,
+    progress,
+    dispatch,
+    ...(replacementConfirmed && !permission && { replacementConfirmed }),
+  });
   attemptRouteStarted(dispatch, true);
   if (sending)
     state.sending.set(id, () => {
@@ -355,6 +368,7 @@ export function routePorts({
                 model?.progress?.();
               },
               model?.dispatch,
+              model?.replacementConfirmed === true,
             );
           },
         );

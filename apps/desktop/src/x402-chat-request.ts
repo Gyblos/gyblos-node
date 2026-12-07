@@ -44,6 +44,7 @@ export class DesktopChatRequest extends AbortController {
     intent: string | undefined,
     explicitFree: boolean | undefined,
     signal: AbortSignal,
+    replacementConfirmed = false,
   ) {
     const queueId =
       connection.cancelsQueued && choice && choice !== OFFER_PRICING_KINDS.FREE
@@ -72,6 +73,10 @@ export class DesktopChatRequest extends AbortController {
         body: JSON.stringify({
           ...sellerFields(choice),
           ...(intent && { [BUYER_API.OPENING_INTENT_FIELD]: intent }),
+          ...(intent &&
+            replacementConfirmed && {
+              [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: true,
+            }),
           model: policy.model,
           messages: [{ role: FREE_CHAT_ROLES.USER, content: prompt }],
           max_tokens: policy.maxTokens,
