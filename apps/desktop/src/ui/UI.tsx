@@ -2,7 +2,6 @@
 // Components render local UI only and do not own model, payment or agent workflows.
 import {
   MagnifyingGlass,
-  Question,
   ShieldCheck,
   X,
   type Icon,
@@ -95,18 +94,6 @@ export function IconButton({
       title={props.title ?? label}
       className={`ui-icon-button ${className}`}
     />
-  );
-}
-
-export function InfoTip({ label, tip }: { label: string; tip: string }) {
-  return (
-    <IconButton
-      className="preview-info-tip"
-      label={'About ' + label}
-      title={tip}
-    >
-      <Question size={14} />
-    </IconButton>
   );
 }
 

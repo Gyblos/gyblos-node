@@ -13,7 +13,11 @@ import {
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { BACKUP_FLOW, BACKUP_LOCATION_ACTION } from './backup-flow-model';
+import {
+  BACKUP_FLOW,
+  BACKUP_LOCATION_ACTION,
+  type BackupLocationAction,
+} from './backup-flow-model';
 import { createBackupLocation } from './backup-location';
 import { WALLET, WALLET_STATUS } from './constants';
 import { walletFailure } from './diagnostics';
@@ -46,6 +50,22 @@ function recoveryFileLocation(window: BrowserWindow) {
       return result.canceled ? null : (result.filePath ?? null);
     },
   );
+}
+function hostActions(
+  window: BrowserWindow,
+  signal: AbortSignal,
+  location: ReturnType<typeof createBackupLocation>,
+) {
+  return {
+    location: async (action: BackupLocationAction) =>
+      action === BACKUP_LOCATION_ACTION.CHANGE
+        ? location.change()
+        : location.view(),
+    guide: async () => {
+      if (!signal.aborted && !window.isDestroyed())
+        await shell.openExternal(WALLET.GUIDE_URL);
+    },
+  };
 }
 function walletDialogs(
   window: BrowserWindow,
@@ -130,16 +150,7 @@ export function registerDesktopWallet(
       destroyed: () => window.isDestroyed(),
     },
     (text) => clipboard.writeText(text),
-    {
-      location: async (action) =>
-        action === BACKUP_LOCATION_ACTION.CHANGE
-          ? location.change()
-          : location.view(),
-      guide: async () => {
-        if (!signal.aborted && !window.isDestroyed())
-          await shell.openExternal(WALLET.GUIDE_URL);
-      },
-    },
+    hostActions(window, signal, location),
   );
   ipcMain.handle(WALLET.CHANNEL, (event, ...args: unknown[]) =>
     handlers.summary(event, args),

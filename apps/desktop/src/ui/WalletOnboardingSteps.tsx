@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
-import { CopyField } from './Form';
+import { CopyField, InfoTip } from './Form';
 import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
@@ -12,7 +12,7 @@ import {
   type OnboardingStage,
 } from './onboarding-state';
 import { TONE } from './status-tone';
-import { Button, InfoTip } from './UI';
+import { Button } from './UI';
 import { PasswordField, SaveToField } from './WalletBackup';
 import type { Onboarding } from './WalletOnboardingFlow';
 
@@ -36,6 +36,11 @@ function Marker({ done, icon }: { done: boolean; icon: ReactNode }) {
   );
 }
 
+const SETUP_TIP =
+  'The wallet holds the USDC you pay sellers with. macOS Keychain, your Windows account, or GNOME Keyring or KWallet on Linux encrypts its key, so Gyblos can pay without asking for a password each time. Your computer may ask you to confirm.';
+const SAVE_TIP =
+  'Gyblos opens the file once after saving to check it. If this computer is lost or breaks, open it in Gyblos to get your wallet back. The recovery password only opens this file. Gyblos cannot reset it.';
+
 function Title({ text, tip }: { text: string; tip: string }) {
   return (
     <strong className="preview-label-tip">
@@ -55,10 +60,7 @@ export function SetupStep({ flow }: { flow: Onboarding }) {
     <li data-done={done} aria-current={active ? 'step' : undefined}>
       <Marker done={done} icon={<ShieldCheck size={14} />} />
       <div>
-        <Title
-          text="Set up your wallet"
-          tip="The wallet holds the USDC you pay sellers with. macOS Keychain, your Windows account, or GNOME Keyring or KWallet on Linux encrypts its key, so Gyblos can pay without asking for a password each time. Your computer may ask you to confirm."
-        />
+        <Title text="Set up your wallet" tip={SETUP_TIP} />
         {active && (
           <div className="wallet-onboarding-actions">
             <Button
@@ -106,10 +108,7 @@ export function BackupStep({
     <li data-done={done} aria-current={active ? 'step' : undefined}>
       <Marker done={done} icon={<Archive size={14} />} />
       <div>
-        <Title
-          text="Save your recovery file"
-          tip="Gyblos opens the file once after saving to check it. If this computer is lost or breaks, open it in Gyblos to get your wallet back. The recovery password only opens this file. Gyblos cannot reset it."
-        />
+        <Title text="Save your recovery file" tip={SAVE_TIP} />
         {active && (
           <form
             className="wallet-onboarding-form"

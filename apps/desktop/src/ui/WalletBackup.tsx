@@ -160,6 +160,40 @@ export function PasswordField({
     </FormField>
   );
 }
+function RecoveryFileChoice({
+  creating,
+  busy,
+  choose,
+}: {
+  creating: boolean;
+  busy: boolean;
+  choose(action: BackupAction): void;
+}) {
+  return (
+    <div
+      className="connection-location"
+      role="group"
+      aria-label="Recovery file action"
+    >
+      <Button
+        variant={creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
+        disabled={busy}
+        aria-pressed={creating}
+        onClick={() => choose(BACKUP_ACTION.CREATE)}
+      >
+        Save recovery file
+      </Button>
+      <Button
+        variant={!creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
+        disabled={busy}
+        aria-pressed={!creating}
+        onClick={() => choose(BACKUP_ACTION.VERIFY)}
+      >
+        Check a saved file
+      </Button>
+    </div>
+  );
+}
 export function WalletBackup() {
   const {
     feedback,
@@ -181,28 +215,7 @@ export function WalletBackup() {
           ? 'It restores your wallet in Gyblos if this computer is lost or breaks.'
           : 'Open a recovery file you saved before to check it.'}
       </Note>
-      <div
-        className="connection-location"
-        role="group"
-        aria-label="Recovery file action"
-      >
-        <Button
-          variant={creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
-          disabled={busy}
-          aria-pressed={creating}
-          onClick={() => choose(BACKUP_ACTION.CREATE)}
-        >
-          Save recovery file
-        </Button>
-        <Button
-          variant={!creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
-          disabled={busy}
-          aria-pressed={!creating}
-          onClick={() => choose(BACKUP_ACTION.VERIFY)}
-        >
-          Check a saved file
-        </Button>
-      </div>
+      <RecoveryFileChoice creating={creating} busy={busy} choose={choose} />
       {creating && (
         <SaveToField
           folder={recovery.location?.folder ?? ''}

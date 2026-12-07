@@ -1,9 +1,9 @@
 // Shared form primitives for buyer surfaces; the caller owns values and actions.
-import { Copy } from '@phosphor-icons/react';
+import { Copy, Question } from '@phosphor-icons/react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
-import { Button, InfoTip } from './UI';
+import { Button, IconButton } from './UI';
 
 export function FormField({
   htmlFor,
@@ -81,6 +81,18 @@ export function CopyField({
         </Button>
       </div>
     </div>
+  );
+}
+
+export function InfoTip({ label, tip }: { label: string; tip: string }) {
+  return (
+    <IconButton
+      className="preview-info-tip"
+      label={'About ' + label}
+      title={tip}
+    >
+      <Question size={14} />
+    </IconButton>
   );
 }
 
