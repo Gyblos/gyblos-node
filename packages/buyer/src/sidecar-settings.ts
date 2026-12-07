@@ -7,6 +7,7 @@ import {
   type BuyerWhenExhaustedSetting,
 } from './auto-settings';
 import { readBuyerConfigDocument } from './buyer-config-file';
+import { parseBuyerSelectionConfig } from './selection-config';
 
 function setting(value: unknown): BuyerWhenExhaustedSetting | undefined {
   if (!value || typeof value !== 'object' || !('mode' in value))
@@ -63,21 +64,17 @@ export async function writeLegacyRenewalJson(
   }
 }
 export async function channelSettingsJson(environment: HomeEnvironment) {
-  const document = await readBuyerConfigDocument(environment).catch(
-    () => undefined,
-  );
-  const session =
-    document?.value &&
-    typeof document.value === 'object' &&
-    'session' in document.value &&
-    document.value.session &&
-    typeof document.value.session === 'object'
-      ? (document.value.session as Record<string, unknown>)
-      : undefined;
-  if (!session) return undefined;
-  return JSON.stringify({
-    whenExhausted: session.whenExhausted ?? null,
-    continueBudgetAtomic: session.renewalBudgetAtomic ?? null,
-    channelId: session.fundedChannelId ?? null,
-  });
+  try {
+    const document = await readBuyerConfigDocument(environment);
+    const session =
+      document && parseBuyerSelectionConfig(document.value).session;
+    if (!session) return undefined;
+    return JSON.stringify({
+      whenExhausted: session.whenExhausted ?? null,
+      continueBudgetAtomic: session.renewalBudgetAtomic ?? null,
+      channelId: session.fundedChannelId ?? null,
+    });
+  } catch {
+    return undefined;
+  }
 }

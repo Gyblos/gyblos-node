@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
@@ -387,4 +387,26 @@ void test('an unfunded staged replacement in Ask mode is not funded by a request
     SESSION_CODES.REPLACEMENT_REQUIRED,
   );
   assert.equal((await decide(true)).blocker, null);
+});
+
+void test('the Desktop worker channel settings read refuses a profile the buyer would refuse', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const path = rolePathIn(
+    fixture.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerConfig,
+  );
+  const text = await readFile(path, 'utf8');
+  const invalid = text.replace(
+    /^continue_budget_usdc = .*$/m,
+    'continue_budget_usdc = "0.5"',
+  );
+  assert.notEqual(invalid, text);
+  await writeFile(path, invalid);
+  assert.equal(await channelSettingsJson(fixture.environment), undefined);
 });
