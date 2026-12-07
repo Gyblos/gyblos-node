@@ -4,8 +4,10 @@ import {
   rolePathIn,
   type HomeEnvironment,
 } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -92,6 +94,51 @@ async function withRenewalBudget(
   return next;
 }
 
+export interface BuyerChannelTerms {
+  automatic: boolean;
+  depositAtomic: string;
+}
+function channelDepositInRange(depositAtomic: string) {
+  const deposit = BigInt(depositAtomic);
+  return (
+    deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
+    deposit <= BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
+  );
+}
+function withChannelTerms(value: unknown, terms: BuyerChannelTerms) {
+  const config = parseBuyerSelectionConfig(value);
+  if (!config.session)
+    throw new AutoSettingsError(
+      'Set a channel policy before changing the channel deposit.',
+    );
+  if (!channelDepositInRange(terms.depositAtomic))
+    throw new AutoSettingsError(
+      'The channel deposit must be from ' +
+        atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +
+        ' to ' +
+        atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)) +
+        ' USDC.',
+    );
+  if (
+    config.session.renewalBudgetAtomic !== undefined &&
+    BigInt(config.session.renewalBudgetAtomic) < BigInt(terms.depositAtomic)
+  )
+    throw new AutoSettingsError(
+      'The continue limit must cover one channel deposit.',
+    );
+  const raw = record(value);
+  const next = {
+    ...raw,
+    session: {
+      ...record(raw.session),
+      automaticChannels: terms.automatic,
+      depositAtomic: terms.depositAtomic,
+    },
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+
 async function storedOpenChannel(environment: HomeEnvironment) {
   const stored = await inspectBatchSession(
     batchSessionPathsIn(environment, P2P_ROLES.BUYER),
@@ -168,6 +215,15 @@ export function setBuyerRenewalBudget(
 ) {
   return updateStoppedBuyer(environment, (raw) =>
     withRenewalBudget(raw, budget, environment),
+  );
+}
+
+export function setBuyerChannelTerms(
+  environment: HomeEnvironment,
+  terms: BuyerChannelTerms,
+) {
+  return updateStoppedBuyer(environment, async (raw) =>
+    withChannelTerms(raw, terms),
   );
 }
 

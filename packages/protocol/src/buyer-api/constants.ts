@@ -34,6 +34,7 @@ export const BUYER_API = {
 } as const;
 export const BUYER_SIDECAR = {
   SET_RENEWAL: 'set-renewal',
+  SET_CHANNELS: 'set-channels',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
   PROMO_STATUS: 'promo-status',

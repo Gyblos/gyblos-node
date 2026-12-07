@@ -712,6 +712,7 @@ export function Chat({
                             }
                             onReview={onReviewX402}
                             onEdit={() => user && editFailedQuestion(user.text)}
+                            onSendAgain={() => void submit()}
                           />
                         )
                       }

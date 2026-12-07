@@ -9,6 +9,7 @@ import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { Notice } from './Notice';
+import { ShortWalletTurn } from './ShortWalletTurn';
 import { Button } from './UI';
 import { keyReviewStatus } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
@@ -87,6 +88,7 @@ export function FailedTurn({
   onConnections,
   onSellers,
   onEdit,
+  onSendAgain,
 }: {
   message: ChatMessage;
   buyer?: X402View;
@@ -95,6 +97,7 @@ export function FailedTurn({
   onConnections: () => void;
   onSellers: () => void;
   onEdit: () => void;
+  onSendAgain?: () => void;
 }) {
   const reason = message.failureReason;
   const declined = reason === CHAT_FAILURE.DECLINED;
@@ -121,6 +124,13 @@ export function FailedTurn({
   const stopped = channel
     ? channelBlockerMessage(channel)
     : beforeSending(reason);
+  if (reason === CHAT_FAILURE.WALLET_SHORT)
+    return (
+      <ShortWalletTurn
+        buyer={buyer}
+        onSendAgain={separateDraft ? undefined : onSendAgain}
+      />
+    );
   return (
     <>
       <Notice>

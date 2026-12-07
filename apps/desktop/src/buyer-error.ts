@@ -54,7 +54,8 @@ type BuyerCode =
   | typeof SESSION_CODES.BINDING
   | typeof SESSION_CODES.UNVERIFIED
   | typeof SESSION_CODES.LIMIT
-  | typeof PAID_BUYER_CODES.PAYER_LOCKED;
+  | typeof PAID_BUYER_CODES.PAYER_LOCKED
+  | typeof PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE;
 export class DesktopBuyerFailure extends Error {
   constructor(
     readonly code: BuyerCode,
@@ -159,6 +160,15 @@ export function desktopBuyerFailure(
     return new DesktopBuyerFailure(
       PAID_BUYER_CODES.PAYER_LOCKED,
       'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
+      true,
+    );
+  if (
+    row.code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE &&
+    row[BUYER_API.NEVER_SENT_FIELD] === true
+  )
+    return new DesktopBuyerFailure(
+      PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
+      'Not enough USDC to open a channel. Your message was not sent.',
       true,
     );
   if (

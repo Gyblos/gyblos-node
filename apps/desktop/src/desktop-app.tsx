@@ -15,6 +15,7 @@ import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
+  fundingBlocksSend,
   type ReplacementTerms,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -336,11 +337,10 @@ export function DesktopApp() {
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding, !!paid);
-      if (available !== true) {
+      if (fundingBlocksSend(available) || (partial && available === false)) {
         setToast(autoFundingNotice(available, partial));
         if (partial) return;
         navigate(UI_VIEW.PAYMENTS);
-        if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
         return;
       }
     }
@@ -538,6 +538,7 @@ export function DesktopApp() {
               light={light}
               onLightChange={setLight}
               version={version}
+              buyer={x402}
             />
           )}
         </PageBody>

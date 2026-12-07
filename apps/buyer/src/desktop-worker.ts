@@ -1,5 +1,8 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
-import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
+import {
+  setBuyerChannelTerms,
+  setBuyerRenewalBudget,
+} from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import {
   runBuyerRecovery,
@@ -66,6 +69,28 @@ export async function startBuyerWorker() {
       const value: unknown = JSON.parse(process.argv[3] ?? '');
       if (value === null || buyerAtomic(value)) {
         await setBuyerRenewalBudget(process.env, value);
+        success = true;
+      }
+    } finally {
+      process.exit(success ? 0 : 1);
+    }
+  }
+  if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS) {
+    let success = false;
+    try {
+      const value: unknown = JSON.parse(process.argv[3] ?? '');
+      if (
+        value &&
+        typeof value === 'object' &&
+        'automatic' in value &&
+        typeof value.automatic === 'boolean' &&
+        'depositAtomic' in value &&
+        buyerAtomic(value.depositAtomic)
+      ) {
+        await setBuyerChannelTerms(process.env, {
+          automatic: value.automatic,
+          depositAtomic: value.depositAtomic,
+        });
         success = true;
       }
     } finally {

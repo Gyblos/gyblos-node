@@ -105,6 +105,11 @@ function managedBuyer(
           [BUYER_SIDECAR.SET_RENEWAL, JSON.stringify(amount)],
           'Could not save the channel renewal budget.',
         ),
+      setChannelTerms: (terms) =>
+        write(
+          [BUYER_SIDECAR.SET_CHANNELS, JSON.stringify(terms)],
+          'Could not save the payment channel settings.',
+        ),
       setPayer: (address) =>
         write(
           [BUYER_SIDECAR.SET_PAYER, address],

@@ -2,10 +2,18 @@ import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
+import {
+  CHANNEL_DEPOSIT_RANGE_ERROR,
+  channelDepositInRange,
+} from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { PaidSellerLimitError } from './x402-model';
 
+export interface ChannelTerms {
+  automatic: boolean;
+  depositAtomic: string;
+}
 interface Service {
   start(
     maxAtomic?: string,
@@ -15,6 +23,7 @@ interface Service {
   stopWhenIdle?(): Promise<boolean>;
   retireWhenIdle?(): Promise<boolean>;
   setRenewalBudget?(budget: string | null): Promise<void>;
+  setChannelTerms?(terms: ChannelTerms): Promise<void>;
   setPayer?(address: string): Promise<void>;
   connected?(): void;
   close(): Promise<void>;
@@ -177,6 +186,40 @@ async function changeRenewal(
   }
   await reconnect();
 }
+async function changeChannelTerms(
+  { service, client, budget, check }: ManagedPorts,
+  owner: Awaited<ReturnType<Service['start']>> | undefined,
+  policyId: string,
+  terms: ChannelTerms,
+  reconnect: () => Promise<void>,
+) {
+  if (!owner || !service.stopWhenIdle || !service.setChannelTerms)
+    throw new PaidSellerLimitError(
+      'Only an idle buyer managed by this app can change channel settings.',
+    );
+  if (!channelDepositInRange(BigInt(terms.depositAtomic)))
+    throw new PaidSellerLimitError(CHANNEL_DEPOSIT_RANGE_ERROR);
+  assertConfigurableBudget(await budget.summary());
+  check();
+  client.assertPolicyChange(owner, policyId);
+  const renewal = client.policy()?.renewalBudgetAtomic;
+  if (renewal !== undefined && BigInt(renewal) < BigInt(terms.depositAtomic))
+    throw new PaidSellerLimitError(
+      'The continue limit must cover one channel deposit.',
+    );
+  if (!(await service.stopWhenIdle()))
+    throw new PaidSellerLimitError(
+      'Wait for the current buyer request to finish.',
+    );
+  check();
+  try {
+    await service.setChannelTerms(terms);
+  } catch (error) {
+    await reconnect().catch(() => {});
+    throw error;
+  }
+  await reconnect();
+}
 async function changePayer(
   { service, client, budget, check }: ManagedPorts,
   owner: Awaited<ReturnType<Service['start']>> | undefined,
@@ -253,6 +296,11 @@ export function automaticBuyer(
     configureRenewal(amount: string | null, policyId: string) {
       return update(() =>
         changeRenewal(ports, owned, policyId, amount, reconnect),
+      );
+    },
+    configureChannels(terms: ChannelTerms, policyId: string) {
+      return update(() =>
+        changeChannelTerms(ports, owned, policyId, terms, reconnect),
       );
     },
     rebindPayer: (address: string) =>

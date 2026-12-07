@@ -3,7 +3,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   isChannelBlocker,
   type ChannelBlocker,
@@ -43,6 +43,63 @@ export interface BuyerFunding {
 }
 export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
+}
+function usdcDigits(atomic: string) {
+  const [whole = '0', fraction = ''] = atomicToUsdc(BigInt(atomic)).split('.');
+  return whole + '.' + fraction.padEnd(2, '0');
+}
+export function shortWalletNotice(
+  requiredAtomic: string,
+  balanceAtomic: string,
+  network: string,
+) {
+  return (
+    'Not enough USDC to open a channel: need ' +
+    usdcDigits(requiredAtomic) +
+    ', you have ' +
+    usdcDigits(balanceAtomic) +
+    ' (' +
+    networkLabel(network).toLowerCase() +
+    '). Your draft is kept.'
+  );
+}
+export function shortWalletRefreshed(balanceAtomic: string, network: string) {
+  return (
+    'Balance refreshed: ' +
+    usdcDigits(balanceAtomic) +
+    ' USDC (' +
+    networkLabel(network).toLowerCase() +
+    ') — enough to open a channel. Your draft is kept.'
+  );
+}
+export function channelDepositAtomic(value: string) {
+  try {
+    return usdcToAtomic(value.trim());
+  } catch {
+    return null;
+  }
+}
+export function channelDepositInRange(atomic: bigint) {
+  return (
+    atomic >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
+    atomic <= BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
+  );
+}
+export const CHANNEL_DEPOSIT_RANGE_ERROR =
+  'Enter an amount from ' +
+  atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +
+  ' to ' +
+  atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)) +
+  ' USDC.';
+export function channelDepositError(value: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return channelDepositInRange(atomic) ? '' : CHANNEL_DEPOSIT_RANGE_ERROR;
+}
+export function fundingBlocksSend(
+  available: ReturnType<typeof autoFundingAvailable>,
+): available is Exclude<ReturnType<typeof autoFundingAvailable>, boolean> {
+  return available !== true && available !== false;
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
   return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
@@ -201,7 +258,8 @@ export function pinnedFundingNotice(
           : funding,
       ])
     : null;
-  return available === true ? undefined : autoFundingNotice(available);
+  if (available === true || available === false) return undefined;
+  return autoFundingNotice(available);
 }
 export function autoFundingNotice(
   available: Exclude<ReturnType<typeof autoFundingAvailable>, true>,

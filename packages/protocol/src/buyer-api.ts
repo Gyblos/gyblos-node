@@ -31,6 +31,7 @@ export interface BuyerApiPolicy {
   depositAtomic?: string;
   renewalBudgetAtomic?: string;
   lifetimeMs?: number;
+  automaticChannels?: false;
   network: string;
   mint: string;
   payer: string;
@@ -96,6 +97,8 @@ export function parseBuyerApiPolicy(input: unknown): BuyerApiPolicy {
     (value.totalDepositAtomic !== undefined &&
       !buyerAtomic(value.totalDepositAtomic)) ||
     (value.paidAuto !== undefined && value.paidAuto !== true) ||
+    (value.automaticChannels !== undefined &&
+      value.automaticChannels !== false) ||
     typeof value.network !== 'string' ||
     value.network.length > BUYER_API.MAX_MODEL_LENGTH ||
     typeof value.mint !== 'string' ||
@@ -127,6 +130,7 @@ export function parseBuyerApiPolicy(input: unknown): BuyerApiPolicy {
       totalDepositAtomic: value.totalDepositAtomic,
     }),
     ...(value.paidAuto === true && { paidAuto: true }),
+    ...(value.automaticChannels === false && { automaticChannels: false }),
     network: value.network,
     mint: value.mint,
     payer: value.payer,
