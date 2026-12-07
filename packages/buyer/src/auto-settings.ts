@@ -30,6 +30,7 @@ import {
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class AutoSettingsError extends Error {}
+export class OpenChannelDepositError extends AutoSettingsError {}
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -71,7 +72,11 @@ async function assertOpenChannelDeposit(
   depositAtomic: string,
 ) {
   const rows = await inspectBatchPool(batchPoolPathsIn(environment)).catch(
-    () => [],
+    () => {
+      throw new AutoSettingsError(
+        'The payment channels could not be read. Try again.',
+      );
+    },
   );
   if (
     rows.some(
@@ -83,7 +88,7 @@ async function assertOpenChannelDeposit(
         BigInt(terms.depositAtomic) > BigInt(depositAtomic),
     )
   )
-    throw new AutoSettingsError(
+    throw new OpenChannelDepositError(
       'Wait for the open channel to close before lowering the deposit below it.',
     );
 }

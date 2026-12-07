@@ -55,6 +55,7 @@ export const BUYER_SIDECAR = {
 } as const;
 export const BUYER_SIDECAR_EXIT = {
   PROMO_NOT_INITIALIZED: 2,
+  OPEN_CHANNEL_DEPOSIT: 3,
 } as const;
 
 export function isBuyerSessionConfigFailure(

@@ -40,8 +40,9 @@ Una respuesta de pago necesita un canal financiado. De forma predeterminada, tu 
 automáticamente: tras confirmar un vendedor de pago en la app de escritorio, tu primer mensaje de pago abre el
 canal sin preguntar nada más, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
 automática está desactivada, el comprador nunca abre ni reemplaza un canal por su cuenta: la petición se
-detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal, por ejemplo ejecutando el comando
-sin `--no-auto-channel`.
+detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal. La app de escritorio todavía no
+tiene un paso de confirmación, así que ahí vuelves a activar el interruptor; en la línea de comandos, ejecuta el
+comando sin `--no-auto-channel` y con `automatic` activado en `config.toml`.
 
 En la app de escritorio, abre **Settings → Payment channels** y usa el interruptor **Open payment channels
 automatically**. La app guarda el cambio en `config.toml` cuando terminan las peticiones pendientes y reinicia

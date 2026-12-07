@@ -38,8 +38,9 @@ file, so edit it only while the buyer is stopped, and expect comments you add by
 A paid answer needs a funded channel. By default your buyer opens one automatically: after you confirm a paid
 seller in the desktop app, your first paid message opens the channel with no extra prompt, and the buyer can
 also replace a channel that ran out. With automatic opening off, the buyer never opens or replaces a channel on
-its own: the request stops with a "channel needed" refusal until you choose to open a channel, for example by
-running the command without `--no-auto-channel`.
+its own: the request stops with a "channel needed" refusal until you choose to open a channel. The desktop app
+has no confirmation step yet, so there you turn the switch back on; with the command line, run the command
+without `--no-auto-channel` and with `automatic` on in `config.toml`.
 
 In the desktop app, open **Settings → Payment channels** and use the **Open payment channels automatically**
 switch. The app saves the change in `config.toml` once pending requests finish, and restarts the local buyer, so
