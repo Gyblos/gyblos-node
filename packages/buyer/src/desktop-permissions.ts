@@ -5,6 +5,9 @@ import { sellerReplacementAuthorized } from './channel-eligibility';
 import { dispatchSent } from './model-routes';
 import type { BuyerSession, SessionState } from './session-manager';
 
+export function selectionConfirmed(state: SessionState, requestId: string) {
+  return state.selections.get(requestId)?.replacementConfirmed === true;
+}
 export function desktopPermissions(state: SessionState, paidAuto: boolean) {
   return {
     financialPermission(run) {
@@ -20,7 +23,7 @@ export function desktopPermissions(state: SessionState, paidAuto: boolean) {
     replacementAllowed: async (requestId) => {
       const intent = state.openingIntent?.getStore();
       return (
-        state.selections.get(requestId)?.replacementConfirmed === true &&
+        selectionConfirmed(state, requestId) &&
         !!intent &&
         desktopOpening(process.env).armed(intent)
       );

@@ -11,6 +11,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { RoutedModel } from '@gyblos/buyer/model-routes';
 import {
   desktopPermissions,
+  selectionConfirmed,
   type SessionState,
 } from '@gyblos/buyer/session-manager';
 import { executePaidSession } from '@gyblos/buyer/session-startup-ports';
@@ -257,4 +258,18 @@ void test('a paid request keeps the confirmation only when the channel check con
     );
     assert.equal(kept, checked ? true : undefined);
   }
+});
+
+void test('a later channel check of the same request keeps its seller-checked confirmation', () => {
+  const selections = new Map([
+    ['confirmed', { replacementConfirmed: true }],
+    ['plain', {}],
+  ]);
+  const state: SessionState = {
+    selections: selections as SessionState['selections'],
+    sending: new Map(),
+  };
+  assert.equal(selectionConfirmed(state, 'confirmed'), true);
+  assert.equal(selectionConfirmed(state, 'plain'), false);
+  assert.equal(selectionConfirmed(state, 'missing'), false);
 });

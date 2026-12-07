@@ -35,7 +35,7 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
-import { desktopPermissions } from './desktop-permissions';
+import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
   relayAllowed,
@@ -231,7 +231,7 @@ function checkSelectedChannel(
     signal: AbortSignal,
     intent = state.openingIntent?.getStore(),
     delegated = !!state.selections.get(quote.offer.requestId)?.permission,
-    confirmed = false,
+    confirmed = selectionConfirmed(state, quote.offer.requestId),
   ) => {
     const replacementConfirmed = await replacementConfirmedFor(
       confirmed,
@@ -306,7 +306,7 @@ function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
     beforeDispatch: (request) => dispatchWrite(state.selections, request),
   };
 }
-export { desktopPermissions, sessionTransport };
+export { desktopPermissions, selectionConfirmed, sessionTransport };
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,
