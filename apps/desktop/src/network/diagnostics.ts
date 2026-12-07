@@ -7,6 +7,7 @@ import { NETWORK_DIAGNOSTICS, type NetworkPhase } from './model';
 const PHASE_CODES = {
   [NETWORK_DIAGNOSTICS.phases.SAVE]: NETWORK_DIAGNOSTICS.codes.SAVE_FAILED,
   [NETWORK_DIAGNOSTICS.phases.OPEN]: NETWORK_DIAGNOSTICS.codes.OPEN_FAILED,
+  [NETWORK_DIAGNOSTICS.phases.RELOAD]: NETWORK_DIAGNOSTICS.codes.RELOAD_FAILED,
 } as const;
 export function networkFailure(sink: DiagnosticSink | undefined) {
   const report = desktopDiagnostics({

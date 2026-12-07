@@ -11,6 +11,7 @@ interface NetworkPorts {
   retire(): Promise<boolean>;
   persist(network: SolanaNetwork): Promise<void>;
   open(network: SolanaNetwork): Promise<void>;
+  reload(): Promise<void>;
   relaunch(): void;
   failed(phase: NetworkPhase): void;
 }
@@ -20,9 +21,11 @@ export function networkSelector(ports: NetworkPorts) {
   async function reopen(network: SolanaNetwork) {
     try {
       await ports.open(network);
+      return true;
     } catch {
       ports.failed(NETWORK_DIAGNOSTICS.phases.OPEN);
       ports.relaunch();
+      return false;
     }
   }
   return {
@@ -42,13 +45,44 @@ export function networkSelector(ports: NetworkPorts) {
           return false;
         }
         current = network;
-        await reopen(network);
+        if (!(await reopen(network))) return true;
+        try {
+          await ports.reload();
+        } catch {
+          ports.failed(NETWORK_DIAGNOSTICS.phases.RELOAD);
+          ports.relaunch();
+        }
         return true;
       } finally {
         switching = false;
       }
     },
   };
+}
+export function awaitReload(
+  start: (settle: (loaded: boolean) => void) => () => void,
+  timeoutMs: number,
+) {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let stop: (() => void) | undefined;
+    const settle = (loaded: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stop?.();
+      if (loaded) resolve();
+      else reject(new Error('Window reload failed'));
+    };
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    try {
+      const cleanup = start(settle);
+      if (settled) cleanup();
+      else stop = cleanup;
+    } catch {
+      settle(false);
+    }
+  });
 }
 interface NetworkSender {
   sender: unknown;
