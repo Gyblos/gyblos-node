@@ -8,6 +8,7 @@ import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
 import { PREVIEW_ONBOARDING } from './constants';
+import { previewSavedPath } from './onboarding-flow';
 import { probePreview } from './probe-preview';
 
 let root = '';
@@ -45,7 +46,8 @@ const atMostHalf = (steps: Snapshot[], before: readonly number[]) =>
       `${item.title}: ${item.words} words`,
     ),
   );
-const SAVED = 'Documents/gyblos-recovery-file.json';
+const [HOME_FOLDER, OTHER_FOLDER] = PREVIEW_ONBOARDING.FOLDERS;
+const SAVED = previewSavedPath(HOME_FOLDER);
 async function probe(
   flow: string,
   invoke: string,
@@ -102,7 +104,7 @@ void test('option A walks three counted steps and checks the file it just saved'
     ],
   );
   assert.ok(steps[2]?.buttons.includes('Open recovery file…'));
-  assert.equal(steps[2]?.facts['File'], SAVED);
+  assert.equal(steps[2]?.facts['Recovery file'], SAVED);
   for (const item of steps) assert.doesNotMatch(item.text, OLD_WORDS);
   atMostHalf(steps, ROUND_ONE_WORDS[PREVIEW_ONBOARDING.FLOW_CHECK]);
 });
@@ -114,7 +116,7 @@ void test('the save step shows where the recovery file goes and the ready screen
   ]) {
     const steps = await walk(flow);
     const save = steps[1];
-    assert.equal(save?.facts['Save to'], 'Documents', flow);
+    assert.equal(save?.facts['Save to'], HOME_FOLDER, flow);
     assert.ok(save?.buttons.includes('Change…'), flow);
     assert.ok(
       save?.tips.some((tip) => /USB drive/.test(tip)),
@@ -133,7 +135,7 @@ void test('Change… picks another folder and the ready screen names it', async 
   const steps = await walk(PREVIEW_ONBOARDING.FLOW_AUTO, {}, true);
   assert.equal(
     steps.at(-1)?.facts['Recovery file'],
-    'USB drive/gyblos-recovery-file.json',
+    previewSavedPath(OTHER_FOLDER),
   );
 });
 
@@ -206,7 +208,7 @@ void test('every setup step links to the wallet setup guide in a new browser tab
 void test('a file saved in an earlier session shows no made-up path', async () => {
   const steps = await walk(PREVIEW_ONBOARDING.FLOW_CHECK, {}, false, true);
   assert.equal(steps[2]?.title, 'Check your recovery file');
-  assert.equal(steps[2]?.facts['File'], undefined);
+  assert.equal(steps[2]?.facts['Recovery file'], undefined);
   assert.equal(steps.at(-1)?.title, 'Your wallet is ready');
   assert.equal(steps.at(-1)?.facts['Recovery file'], undefined);
 });

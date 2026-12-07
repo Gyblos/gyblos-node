@@ -1,18 +1,19 @@
+const maxAttempts = 220;
+const pollMs = 50;
+async function wait(read: () => boolean, reason: string) {
+  for (let i = 0; i < maxAttempts; i++) {
+    if (read()) return;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  throw new Error(reason);
+}
+
 async function collectOnboarding(
   checkStep: boolean,
   stopAt: number,
   changeFolder = false,
   alreadySaved = false,
 ) {
-  const maxAttempts = 220;
-  const pollMs = 50;
-  const wait = async (read: () => boolean, reason: string) => {
-    for (let i = 0; i < maxAttempts; i++) {
-      if (read()) return;
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
-    throw new Error(reason);
-  };
   const sheet = () =>
     document.querySelector<HTMLElement>('.wallet-onboarding-sheet');
   const title = () =>
@@ -145,19 +146,14 @@ export async function openSkipDialog() {
   );
   if (!skip) throw new Error('Missing button Skip for now');
   skip.click();
-  const maxAttempts = 100;
-  const pollMs = 50;
-  for (let i = 0; i < maxAttempts; i++) {
-    const dialog = document.querySelector<HTMLElement>('dialog[open]');
-    if (dialog) {
-      const text = dialog.innerText;
-      document.documentElement.dataset.probePassed = JSON.stringify({
-        text,
-        words: text.split(/\s+/).filter(Boolean).length,
-      });
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
-  }
-  throw new Error('Missing skip dialog');
+  await wait(
+    () => document.querySelector('dialog[open]') !== null,
+    'Missing skip dialog',
+  );
+  const text =
+    document.querySelector<HTMLElement>('dialog[open]')?.innerText ?? '';
+  document.documentElement.dataset.probePassed = JSON.stringify({
+    text,
+    words: text.split(/\s+/).filter(Boolean).length,
+  });
 }

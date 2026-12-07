@@ -37,3 +37,7 @@ export function previewOnboardingStep(
   );
   return at < 0 ? null : { current: at + 1, total: steps.length };
 }
+
+export function previewSavedPath(folder: string) {
+  return folder + '/' + PREVIEW_ONBOARDING.FILE;
+}

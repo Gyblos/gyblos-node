@@ -1,26 +1,24 @@
-import {
-  Archive,
-  Check,
-  Key,
-  Question,
-  ShieldCheck,
-} from '@phosphor-icons/react';
+import { Archive, Check, Key, ShieldCheck } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
 
 import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/constants';
-import type { PreviewOnboardingFlow } from '../../../../lab/tools/desktop-preview/onboarding-flow';
+import {
+  previewSavedPath,
+  type PreviewOnboardingFlow,
+} from '../../../../lab/tools/desktop-preview/onboarding-flow';
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
-import { CopyField, FormInput } from './Form';
+import { CopyField } from './Form';
 import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
   type OnboardingStage,
 } from './onboarding-state';
+import { PreviewInfoTip, PreviewValueField } from './PreviewKit';
 import { TONE } from './status-tone';
-import { Button, IconButton } from './UI';
+import { Button } from './UI';
 import { PasswordField } from './WalletBackup';
 import type { Onboarding } from './WalletOnboardingFlow';
 
@@ -49,49 +47,8 @@ function Title({ text, tip }: { text: string; tip: string }) {
   return (
     <strong className="preview-label-tip">
       {text}
-      <IconButton
-        className="preview-info-tip"
-        label={'About ' + text}
-        title={tip}
-      >
-        <Question size={14} />
-      </IconButton>
+      <PreviewInfoTip label={text} tip={tip} />
     </strong>
-  );
-}
-export function savedPath(folder: string) {
-  return folder + '/' + PREVIEW_ONBOARDING.FILE;
-}
-export function FileField({
-  label,
-  value,
-  tip,
-  children,
-}: {
-  label: string;
-  value: string;
-  tip?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="ui-field">
-      <span className="preview-label-tip">
-        {label}
-        {tip && (
-          <IconButton
-            className="preview-info-tip"
-            label={'About ' + label}
-            title={tip}
-          >
-            <Question size={14} />
-          </IconButton>
-        )}
-      </span>
-      <div className="ui-copy-field">
-        <FormInput readOnly aria-label={label} value={value} />
-        {children}
-      </div>
-    </div>
   );
 }
 
@@ -184,7 +141,7 @@ export function BackupStep({
                 : flow.backup(BACKUP_ACTION.CREATE, value));
             }}
           >
-            <FileField
+            <PreviewValueField
               label="Save to"
               value={folder}
               tip="Best: a USB drive or cloud folder, so the file is safe if this computer breaks."
@@ -192,7 +149,7 @@ export function BackupStep({
               <Button disabled={flow.busy} onClick={changeFolder}>
                 Change…
               </Button>
-            </FileField>
+            </PreviewValueField>
             <PasswordField
               label="Recovery password"
               value={password}
@@ -277,7 +234,12 @@ export function VerifyStep({
               void flow.backup(BACKUP_ACTION.VERIFY, value);
             }}
           >
-            {saved && <FileField label="File" value={savedPath(saved)} />}
+            {saved && (
+              <PreviewValueField
+                label="Recovery file"
+                value={previewSavedPath(saved)}
+              />
+            )}
             <PasswordField
               label="Recovery password"
               value={password}

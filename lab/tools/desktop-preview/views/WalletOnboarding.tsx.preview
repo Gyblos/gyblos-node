@@ -4,6 +4,7 @@ import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/consta
 import {
   previewOnboardingFlow,
   previewOnboardingStep,
+  previewSavedPath,
   type PreviewOnboardingFlow,
 } from '../../../../lab/tools/desktop-preview/onboarding-flow';
 import { WALLET_STATUS } from '../wallet/model';
@@ -18,7 +19,7 @@ import {
   type OnboardingMarker,
   type OnboardingStage,
 } from './onboarding-state';
-import { Tag } from './PreviewKit';
+import { PreviewValueField, Tag } from './PreviewKit';
 import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
 import { Button } from './UI';
@@ -26,9 +27,7 @@ import { useOnboarding, type Onboarding } from './WalletOnboardingFlow';
 import {
   AddressField,
   BackupStep,
-  FileField,
   Restore,
-  savedPath,
   SetupStep,
   VerifyStep,
 } from './WalletOnboardingSteps';
@@ -126,7 +125,10 @@ function Body({
         </ol>
       )}
       {flow.stage === ONBOARDING_STAGE.DONE && saved && (
-        <FileField label="Recovery file" value={savedPath(saved)} />
+        <PreviewValueField
+          label="Recovery file"
+          value={previewSavedPath(saved)}
+        />
       )}
       {finished && flow.wallet.address && (
         <AddressField address={flow.wallet.address} />
