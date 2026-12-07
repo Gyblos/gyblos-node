@@ -55,7 +55,7 @@ void test('a backup targets the selected wallet and verification does not transf
   assert.equal(approvals, 0);
   assert.equal(
     await library.backup(identity.address, request, dialogs, signal),
-    BACKUP_RESULT.SAVED,
+    BACKUP_RESULT.VERIFIED,
   );
   assert.ok(
     await codec.open(

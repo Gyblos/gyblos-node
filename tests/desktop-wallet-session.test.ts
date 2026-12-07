@@ -102,7 +102,7 @@ for (const provider of Object.values(WALLET_PROVIDER)) {
         action: BACKUP_ACTION.CREATE,
         password: TEST_BACKUP_PASSWORD,
       }),
-      BACKUP_RESULT.SAVED,
+      BACKUP_RESULT.VERIFIED,
     );
     assert.equal(
       await session.backup({
