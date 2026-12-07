@@ -104,7 +104,9 @@ export function fundingBlocksSend(
 export function knownShortRenewal(
   observations: readonly (BuyerFunding | null)[],
 ) {
-  return observations.some((item) => !!item?.renewalDepositAtomic);
+  return observations.some(
+    (item) => !!item?.renewalDepositAtomic || !!item?.replacementAtomic,
+  );
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
   return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
