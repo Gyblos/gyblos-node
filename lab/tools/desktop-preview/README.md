@@ -42,11 +42,13 @@ synthetic; no file dialog opens.
 
 The onboarding is a wording and step proposal (#1051) that calls the backup a
 "recovery file" protected by a "recovery password" and shows the step count.
-`flow=a` (the default) keeps the separate check step and explains it before
-asking for the password; `flow=b` saves the file and checks it right away,
-without a second file picker. For example `?onboarding=new&flow=b`. Option B is
-simulated with the synthetic bridge: in the desktop app it needs a host change,
-because checking a file opens a file picker today.
+`flow=a` (the default) keeps the separate check step; `flow=b` saves the file
+and checks it right away, without a second file picker. For example
+`?onboarding=new&flow=b`. Option B is simulated with the synthetic bridge: in
+the desktop app it needs a host change, because checking a file opens a file
+picker today. The save step shows the folder the file goes to; **Change…**
+switches between two synthetic folders instead of opening the system picker, and
+the ready screen shows the saved file.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

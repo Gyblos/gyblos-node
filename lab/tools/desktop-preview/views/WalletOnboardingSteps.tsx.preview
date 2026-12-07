@@ -1,4 +1,10 @@
-import { Archive, Check, Key, ShieldCheck } from '@phosphor-icons/react';
+import {
+  Archive,
+  Check,
+  Key,
+  Question,
+  ShieldCheck,
+} from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
 
 import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/constants';
@@ -6,7 +12,7 @@ import type { PreviewOnboardingFlow } from '../../../../lab/tools/desktop-previe
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
-import { CopyField } from './Form';
+import { CopyField, FormInput } from './Form';
 import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
@@ -14,7 +20,7 @@ import {
   type OnboardingStage,
 } from './onboarding-state';
 import { TONE } from './status-tone';
-import { Button } from './UI';
+import { Button, IconButton } from './UI';
 import { PasswordField } from './WalletBackup';
 import type { Onboarding } from './WalletOnboardingFlow';
 
@@ -39,6 +45,56 @@ function Marker({ done, icon }: { done: boolean; icon: ReactNode }) {
   );
 }
 
+function Title({ text, tip }: { text: string; tip: string }) {
+  return (
+    <strong className="preview-label-tip">
+      {text}
+      <IconButton
+        className="preview-info-tip"
+        label={'About ' + text}
+        title={tip}
+      >
+        <Question size={14} />
+      </IconButton>
+    </strong>
+  );
+}
+export function savedPath(folder: string) {
+  return folder + '/' + PREVIEW_ONBOARDING.FILE;
+}
+export function FileField({
+  label,
+  value,
+  tip,
+  children,
+}: {
+  label: string;
+  value: string;
+  tip?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="ui-field">
+      <span className="preview-label-tip">
+        {label}
+        {tip && (
+          <IconButton
+            className="preview-info-tip"
+            label={'About ' + label}
+            title={tip}
+          >
+            <Question size={14} />
+          </IconButton>
+        )}
+      </span>
+      <div className="ui-copy-field">
+        <FormInput readOnly aria-label={label} value={value} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function SetupStep({ flow }: { flow: Onboarding }) {
   const active =
     flow.stage === ONBOARDING_STAGE.SETUP ||
@@ -49,12 +105,10 @@ export function SetupStep({ flow }: { flow: Onboarding }) {
     <li data-done={done} aria-current={active ? 'step' : undefined}>
       <Marker done={done} icon={<ShieldCheck size={14} />} />
       <div>
-        <strong>Set up your wallet</strong>
-        <small>
-          {done
-            ? 'Your wallet is set up on this computer.'
-            : 'Your wallet holds the USDC you pay sellers with. It stays on this computer. Your computer may ask you to confirm.'}
-        </small>
+        <Title
+          text="Set up your wallet"
+          tip="The wallet holds the USDC you pay sellers with. Your computer may ask you to confirm."
+        />
         {active && (
           <div className="wallet-onboarding-actions">
             <Button
@@ -80,43 +134,23 @@ export function SetupStep({ flow }: { flow: Onboarding }) {
   );
 }
 
-function RecoveryPoints({ option }: { option: PreviewOnboardingFlow }) {
-  return (
-    <>
-      <div
-        className="wallet-onboarding-points"
-        role="group"
-        aria-label="About the recovery password"
-      >
-        <p>
-          The recovery password protects only this file. You don’t need it to
-          use Gyblos every day.
-        </p>
-        <p>
-          Save the file somewhere other than this computer, such as a USB drive
-          or cloud storage.
-        </p>
-        {option === PREVIEW_ONBOARDING.FLOW_AUTO && (
-          <p>
-            Right after saving, Gyblos opens the file once with this recovery
-            password to make sure it works.
-          </p>
-        )}
-      </div>
-      <Notice tone={TONE.WARNING}>
-        If you forget the recovery password, no one can open the file, Gyblos
-        included.
-      </Notice>
-    </>
-  );
-}
+const SAVE_TIP = {
+  [PREVIEW_ONBOARDING.FLOW_CHECK]:
+    'The recovery password only opens this file. No one can reset it, Gyblos included.',
+  [PREVIEW_ONBOARDING.FLOW_AUTO]:
+    'The recovery password only opens this file. No one can reset it, Gyblos included. Gyblos opens the file once after saving to check it.',
+};
 
 export function BackupStep({
   flow,
   option,
+  folder,
+  changeFolder,
 }: {
   flow: Onboarding;
   option: PreviewOnboardingFlow;
+  folder: string;
+  changeFolder(): void;
 }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -132,12 +166,7 @@ export function BackupStep({
     <li data-done={done} aria-current={active ? 'step' : undefined}>
       <Marker done={done} icon={<Archive size={14} />} />
       <div>
-        <strong>Save your recovery file</strong>
-        <small>
-          {done
-            ? 'Recovery file saved.'
-            : 'If this computer is lost, broken or reset, this file and its recovery password are the only way to get your wallet and its money back.'}
-        </small>
+        <Title text="Save your recovery file" tip={SAVE_TIP[option]} />
         {active && (
           <form
             className="wallet-onboarding-form"
@@ -152,6 +181,15 @@ export function BackupStep({
                 : flow.backup(BACKUP_ACTION.CREATE, value));
             }}
           >
+            <FileField
+              label="Save to"
+              value={folder}
+              tip="Best: a USB drive or cloud folder, so the file is safe if this computer breaks."
+            >
+              <Button disabled={flow.busy} onClick={changeFolder}>
+                Change…
+              </Button>
+            </FileField>
             <PasswordField
               label="Recovery password"
               value={password}
@@ -171,7 +209,6 @@ export function BackupStep({
               hint={feedback.confirmationHint}
               invalid={feedback.confirmationInvalid}
             />
-            <RecoveryPoints option={option} />
             {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
             <div className="wallet-onboarding-actions">
               <Button
@@ -201,7 +238,13 @@ export function BackupStep({
   );
 }
 
-export function VerifyStep({ flow }: { flow: Onboarding }) {
+export function VerifyStep({
+  flow,
+  folder,
+}: {
+  flow: Onboarding;
+  folder: string;
+}) {
   const [password, setPassword] = useState('');
   const active = flow.stage === ONBOARDING_STAGE.VERIFY;
   const done = stepDone(flow.stage, ONBOARDING_STAGE.VERIFY);
@@ -210,12 +253,10 @@ export function VerifyStep({ flow }: { flow: Onboarding }) {
     <li data-done={done} aria-current={active ? 'step' : undefined}>
       <Marker done={done} icon={<Key size={14} />} />
       <div>
-        <strong>Check your recovery file</strong>
-        <small>
-          {done
-            ? 'Your recovery file works.'
-            : 'Open the file once to make sure it works.'}
-        </small>
+        <Title
+          text="Check your recovery file"
+          tip="If it opens now, it can bring your wallet back later."
+        />
         {active && (
           <form
             className="wallet-onboarding-form"
@@ -227,11 +268,7 @@ export function VerifyStep({ flow }: { flow: Onboarding }) {
               void flow.backup(BACKUP_ACTION.VERIFY, value);
             }}
           >
-            <Notice tone={TONE.INFO}>
-              Make sure your recovery file works, so you can get your money back
-              if this computer breaks. Choose the file you just saved and type
-              its recovery password once more.
-            </Notice>
+            <FileField label="File" value={savedPath(folder)} />
             <PasswordField
               label="Recovery password"
               value={password}

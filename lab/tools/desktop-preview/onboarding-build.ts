@@ -1,7 +1,7 @@
 export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
   [
     "'Cancelled. Your wallet was not changed. If writing had started, the encrypted file may remain.'",
-    "'Cancelled. Your wallet was not changed. A partly written recovery file may remain.'",
+    "'Cancelled. Your wallet is unchanged; a partial file may remain.'",
   ],
   [
     "'A backup operation is already running.'",
@@ -9,15 +9,15 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
   ],
   [
     "'Could not complete the backup. Check the password, selected file and location. Existing files are never replaced.'",
-    "'Could not save the recovery file. Check the place you chose. Existing files are never replaced.'",
+    "'Could not save. Try another folder.'",
   ],
   [
     "'Could not verify. Check the password and choose the file you just saved.'",
-    "'That file did not open with this recovery password. Choose the file you just saved and check the password.'",
+    "'That file did not open with this recovery password.'",
   ],
   [
     "'Device approval was not given. Your wallet was not changed.'",
-    "'Your computer did not confirm. Your wallet was not changed.'",
+    "'Your computer did not confirm. Nothing changed.'",
   ],
   [
     '  async function restore(password: string) {',
@@ -45,7 +45,7 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
       setProgress(ONBOARDING_PROGRESS.VERIFIED);
     else if (checked === BACKUP_RESULT.FAILED)
       setError(
-        'The file was saved, but it did not open with this recovery password. Do not keep that file: save a new recovery file.',
+        'Saved, but it did not open with this recovery password. Save again.',
       );
     else if (checked !== BACKUP_RESULT.SAVED) setError(BACKUP_COPY[checked]);
   }
@@ -57,16 +57,13 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
 export const BACKUP_FEEDBACK_REWRITES: readonly [string, string][] = [
   [
     "KEEP: 'Keep this password to restore your backup.'",
-    "KEEP: 'You need this recovery password to open the file.'",
+    "KEEP: 'Write it down somewhere safe.'",
   ],
   [
     "VERIFY: 'Enter the password used to create this backup.'",
-    "VERIFY: 'Type the recovery password you chose for this file.'",
+    "VERIFY: 'The recovery password for this file.'",
   ],
-  [
-    "CONFIRM: 'Repeat your password to confirm it.'",
-    "CONFIRM: 'Type the recovery password again.'",
-  ],
+  ["CONFIRM: 'Repeat your password to confirm it.'", "CONFIRM: ''"],
 ];
 
 export const RESTORE_COPY_REWRITES: readonly [string, string][] = [
