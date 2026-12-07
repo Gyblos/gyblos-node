@@ -261,6 +261,7 @@ void test('with automatic channels off, a continuation replacement needs the sam
       withdrawDelaySeconds: 900,
     },
     replacementAllowed: async () => false,
+    inspect: () => inspectBatchSession(f.a.buyerOptions.paths),
     backend: async () => ({
       inspect: () => inspectBatchSession(f.a.buyerOptions.paths),
       create: async () => f.a.buyer,
