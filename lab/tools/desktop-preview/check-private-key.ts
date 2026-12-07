@@ -1,4 +1,8 @@
-export async function checkPrivateKey(scenario: string, key: string) {
+export async function checkPrivateKey(
+  scenario: string,
+  key: string,
+  cancelledStatus: string,
+) {
   const maxAttempts = 200;
   const pollMs = 50;
   const earlyFraction = 4;
@@ -91,6 +95,17 @@ export async function checkPrivateKey(scenario: string, key: string) {
       if (!button(label)) throw new Error('Missing button ' + label);
     if (!document.body.innerText.includes('Import private key'))
       throw new Error('Missing the import hint');
+  };
+  const fullKey = async (value: string) => {
+    await ready();
+    keyStart(value)();
+    await sleep(holdMs + clickGraceMs);
+    if (keyShown())
+      throw new Error('A key hold revealed before the key was released');
+    if (!status().includes('Release to continue'))
+      throw new Error('A finished key hold did not ask to release');
+    keyStop(value)();
+    await wait(keyShown, 'Releasing a finished key hold did not reveal');
   };
   const type = (label: string, value: string) => {
     const field = Array.from(document.querySelectorAll('label')).find((el) =>
@@ -200,7 +215,7 @@ export async function checkPrivateKey(scenario: string, key: string) {
     let asked = 0;
     Reflect.set(bridge, 'privateKey', async () => {
       asked++;
-      return { status: 'cancelled' };
+      return { status: cancelledStatus };
     });
     pointer('pointerdown');
     await wait(() => asked === 1, 'A full hold did not ask the host');
@@ -233,13 +248,13 @@ export async function checkPrivateKey(scenario: string, key: string) {
     await hostCopy();
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
-    await full(keyStart(' '), keyStop(' '));
+    await fullKey(' ');
     await focused('Hide private key');
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
     await wait(() => Boolean(hold()), 'Missing hold button');
     await focused('Hold to show key');
-    await full(keyStart('Enter'), keyStop('Enter'));
+    await fullKey('Enter');
     repeatIgnored();
     await click('Done');
     await wait(() => !dialog(), 'Done did not close the dialog');

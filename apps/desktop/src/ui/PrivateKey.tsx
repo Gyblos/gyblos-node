@@ -1,8 +1,7 @@
 import { Check, Copy, EyeSlash, Key } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { WALLET_PRIVATE_KEY } from '../wallet/constants';
-import { WALLET_STATUS } from '../wallet/model';
+import { WALLET_PRIVATE_KEY, WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT, PRIVATE_KEY } from './constants';
 import { FormActions, FormInput, InfoTip } from './Form';
 import { HoldButton } from './HoldButton';

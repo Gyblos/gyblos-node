@@ -117,7 +117,7 @@ async function probe(scenario: string, params: Record<string, string>) {
     root,
     dist,
     source,
-    invoke: `checkPrivateKey(${JSON.stringify(scenario)}, ${JSON.stringify(PREVIEW_PRIVATE_KEY.SYNTHETIC)})`,
+    invoke: `checkPrivateKey(${JSON.stringify(scenario)}, ${JSON.stringify(PREVIEW_PRIVATE_KEY.SYNTHETIC)}, ${JSON.stringify(WALLET_PRIVATE_KEY.STATUS.CANCELLED)})`,
     params,
     width: DESKTOP.MIN_WIDTH,
   });

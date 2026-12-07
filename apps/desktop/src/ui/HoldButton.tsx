@@ -6,6 +6,7 @@ import { Button } from './UI';
 const HOLD_KEYS: readonly string[] = [' ', 'Enter'];
 const MS_PER_SECOND = 1000;
 const HOLDING = 'Keep holding…';
+const RELEASE = 'Release to continue';
 
 function outside(event: PointerEvent<HTMLButtonElement>) {
   const box = event.currentTarget.getBoundingClientRect();
@@ -15,6 +16,41 @@ function outside(event: PointerEvent<HTMLButtonElement>) {
     event.clientY < box.top ||
     event.clientY > box.bottom
   );
+}
+
+function useHold(holdMs: number, onComplete: () => void, disabled: boolean) {
+  const [holding, setHolding] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const armed = useRef(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const finish = () => {
+    armed.current = false;
+    setHolding(false);
+    setAnnouncement('');
+    onComplete();
+  };
+  const start = (keyboard: boolean) => {
+    if (disabled || timer.current !== undefined || armed.current) return;
+    setHolding(true);
+    setAnnouncement(HOLDING);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      if (!keyboard) return finish();
+      armed.current = true;
+      setAnnouncement(RELEASE);
+    }, holdMs);
+  };
+  const stop = () => {
+    if (timer.current === undefined && !armed.current) return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    armed.current = false;
+    setHolding(false);
+    setAnnouncement('Released early. Nothing was shown.');
+  };
+  const release = () => (armed.current ? finish() : stop());
+  return { holding, announcement, start, stop, release };
 }
 
 export function HoldButton({
@@ -29,28 +65,11 @@ export function HoldButton({
   disabled?: boolean;
 }) {
   const hintId = useId();
-  const [holding, setHolding] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const start = () => {
-    if (disabled || timer.current !== undefined) return;
-    setHolding(true);
-    setAnnouncement(HOLDING);
-    timer.current = setTimeout(() => {
-      timer.current = undefined;
-      setHolding(false);
-      setAnnouncement('');
-      onComplete();
-    }, holdMs);
-  };
-  const stop = () => {
-    if (timer.current === undefined) return;
-    clearTimeout(timer.current);
-    timer.current = undefined;
-    setHolding(false);
-    setAnnouncement('Released early. Nothing was shown.');
-  };
+  const { holding, announcement, start, stop, release } = useHold(
+    holdMs,
+    onComplete,
+    disabled,
+  );
   return (
     <span className="ui-hold-wrap">
       <Button
@@ -60,7 +79,7 @@ export function HoldButton({
         aria-describedby={hintId}
         disabled={disabled}
         onPointerDown={(event) => {
-          if (event.button === 0) start();
+          if (event.button === 0) start(false);
         }}
         onPointerMove={(event) => {
           if (outside(event)) stop();
@@ -72,12 +91,12 @@ export function HoldButton({
         onKeyDown={(event) => {
           if (!HOLD_KEYS.includes(event.key)) return;
           event.preventDefault();
-          if (!event.repeat) start();
+          if (!event.repeat) start(true);
         }}
         onKeyUp={(event) => {
           if (!HOLD_KEYS.includes(event.key)) return;
           event.preventDefault();
-          stop();
+          release();
         }}
       >
         <span
@@ -85,7 +104,7 @@ export function HoldButton({
           aria-hidden="true"
           style={{ transitionDuration: holding ? holdMs + 'ms' : '0ms' }}
         />
-        {holding ? HOLDING : label}
+        {holding ? announcement || HOLDING : label}
       </Button>
       <small id={hintId} className="ui-help-text">
         Press and hold for {holdMs / MS_PER_SECOND} seconds.

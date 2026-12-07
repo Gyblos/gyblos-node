@@ -366,9 +366,10 @@ background polling.
   host action, with or without a verified backup.
 - **Settings → Wallet → Show private key** exports the active wallet's 64-byte
   key pair as base58, the format Phantom and Solflare import. The renderer asks
-  only after a 1.5 s hold. One no-argument host action answers only the current
-  main frame of an unlocked wallet, then shows a native confirmation modal to
-  that window on every request (**Show private key?**, the app's warning, **Show
+  only after a 1.5 s hold (a keyboard hold asks on release, so a held key cannot
+  answer the dialog). One no-argument host action answers only the current main
+  frame of an unlocked wallet, then shows a native confirmation modal to that
+  window on every request (**Show private key?**, the app's warning, **Show
   key** and **Cancel**, Cancel by default). Only **Show key** returns the key;
   Cancel or closing returns a cancelled result and the renderer shows nothing.
   The host rechecks the frame after the dialog and after the read and never logs
