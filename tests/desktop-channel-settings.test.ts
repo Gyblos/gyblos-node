@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC, MAINNET } from '@gyblos/config/network';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
+import { responseDetailsAvailable } from '@gyblos/desktop/chat-state';
 import { CHAT_FAILURE, chatFailureReason } from '@gyblos/desktop/constants';
 import {
   channelDepositError,
@@ -257,4 +258,13 @@ void test('the deposit field accepts 0.01 to 1 USDC', () => {
       'Enter an amount from 0.01 to 1 USDC.',
     );
   assert.equal(channelDepositError('abc'), 'Enter a valid USDC amount.');
+});
+
+void test('the never-sent short wallet turn has no response details to open', () => {
+  assert.equal(
+    responseDetailsAvailable({ failureReason: CHAT_FAILURE.WALLET_SHORT }),
+    false,
+  );
+  for (const failureReason of [undefined, CHAT_FAILURE.DECLINED])
+    assert.equal(responseDetailsAvailable({ failureReason }), true);
 });

@@ -203,6 +203,12 @@ export function toggleToolSelection(
     : [...enabled, id];
 }
 
+export function responseDetailsAvailable({
+  failureReason,
+}: Pick<ChatMessage, 'failureReason'>) {
+  return failureReason !== CHAT_FAILURE.WALLET_SHORT;
+}
+
 export function restoredPaidDraft(session: ChatSession) {
   const run = session.paymentRun;
   return run && session.draftRevision === run.draftRevision

@@ -151,12 +151,8 @@ export function transformBrand(source: string, id: string, desktop: string) {
       "import { PreviewContinuedNote } from './PreviewKit';\n" +
       replaceEach(source, [
         [
-          '      <IconButton\n        label="Response details"',
-          '      {((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (\n      <IconButton\n        label="Response details"',
-        ],
-        [
-          '        <Info size={14} />\n      </IconButton>\n    </div>',
-          '        <Info size={14} />\n      </IconButton>\n      )}\n    </div>',
+          '      {responseDetailsAvailable(message) && (',
+          '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',
         ],
         [
           '      {props.recovery}',
