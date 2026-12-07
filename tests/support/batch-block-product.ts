@@ -69,6 +69,7 @@ export async function blockProduct(
     // carry block and whole-response requests.
     perConnection?: boolean;
     meter?: ChatTokenizer;
+    blockTargetTokens?: number;
   } = {},
 ) {
   const f = await sessionRig({
@@ -86,7 +87,7 @@ export async function blockProduct(
     terms: f.terms,
     offers: () => [offers.live],
     now: f.now,
-    blockTargetTokens: 2,
+    blockTargetTokens: options.blockTargetTokens ?? 2,
   });
   const blocks = options.blocks ?? true;
   // A real Iroh server takes blocks from the protocol the buyer asks for; this loopback fixes it up front.

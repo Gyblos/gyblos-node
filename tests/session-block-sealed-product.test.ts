@@ -7,7 +7,10 @@ import {
 } from '@gyblos/buyer/api-key-execution';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { recountedMeter } from '@gyblos/node/free-meter';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { TOOL_CALLS_DONE, TOOL_CHOICES } from '@gyblos/protocol/tools';
@@ -204,4 +207,28 @@ void test('a paid final block that fails its reveal is charged to the delegated 
   assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
   assert.equal(snapshot.keys[0]?.approvedAtomic, '88');
   assert.equal(snapshot.blocked, false);
+});
+
+
+void test('a short final answer checkpoints its certified prefix before the sealed tail', async (t) => {
+  const text = 'aa bb cc d';
+  const f = await blockProduct({ blockTargetTokens: 64 });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onText?.(text);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: usage(text.length),
+    };
+  });
+  const original = f.f.seller().checkpoint.bind(f.f.seller());
+  const checkpoints: boolean[] = [];
+  t.mock.method(f.f.seller(), 'checkpoint', async (intent) => {
+    checkpoints.push(intent.terminal);
+    return original(intent);
+  });
+  const value = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(value.text, text);
+  assert.deepEqual(checkpoints, [false, true]);
 });
