@@ -105,3 +105,18 @@ void test('onboarding messages and password hints stay short', async () => {
   for (const text of messages)
     assert.ok(text.split(/\s+/).length <= SHORT_MESSAGE_WORDS, text);
 });
+
+void test('the onboarding guide link points at the wallet setup section of the docs', async () => {
+  const guide = new URL(PREVIEW_ONBOARDING.GUIDE_URL);
+  assert.equal(guide.origin, 'https://docs.gyblos.com');
+  const [, locale, ...slug] = guide.pathname.split('/');
+  assert.equal(locale, 'en');
+  const page = await readFile(
+    new URL(
+      `../../apps/docs/content/docs/${slug.join('/')}.mdx`,
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(page, new RegExp(`^## .+ \\[${guide.hash}\\]$`, 'm'));
+});

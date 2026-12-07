@@ -51,6 +51,7 @@ async function collectOnboarding(
     words: number;
     facts: Record<string, string>;
     tips: string[];
+    links: { text: string; href: string; target: string; rel: string }[];
   }[] = [];
   const snap = () => {
     const root = sheet();
@@ -77,6 +78,12 @@ async function collectOnboarding(
       tips: Array.from(root?.querySelectorAll('[role="tooltip"]') ?? []).map(
         (el) => el.textContent?.trim() ?? '',
       ),
+      links: Array.from(root?.querySelectorAll('a') ?? []).map((el) => ({
+        text: el.textContent?.trim() ?? '',
+        href: el.href,
+        target: el.target,
+        rel: el.rel,
+      })),
     });
     return snapshots.length >= stopAt;
   };

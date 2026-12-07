@@ -31,6 +31,7 @@ interface Snapshot {
   words: number;
   facts: Record<string, string>;
   tips: string[];
+  links: { text: string; href: string; target: string; rel: string }[];
 }
 const ROUND_ONE_WORDS = {
   [PREVIEW_ONBOARDING.FLOW_CHECK]: [124, 167, 109, 57],
@@ -119,6 +120,11 @@ void test('the save step shows where the recovery file goes and the ready screen
       flow,
     );
     assert.equal(steps.at(-1)?.facts['Recovery file'], SAVED, flow);
+    assert.match(
+      save?.text ?? '',
+      /no one can open the file/,
+      `${flow} shows the forgotten password warning outside a tooltip`,
+    );
   }
 });
 
@@ -132,7 +138,13 @@ void test('Change… picks another folder and the ready screen names it', async 
 
 void test('the skip dialog keeps at most half of its round one words', async () => {
   const dialog = await probe(PREVIEW_ONBOARDING.FLOW_CHECK, 'openSkipDialog()');
-  assert.ok(dialog && typeof dialog === 'object' && 'words' in dialog);
+  assert.ok(
+    dialog &&
+      typeof dialog === 'object' &&
+      'words' in dialog &&
+      'text' in dialog,
+  );
+  assert.match(String(dialog.text), /lost or breaks/);
   assert.ok(
     Number(dialog.words) * 2 <= ROUND_ONE_WORDS.skip,
     `${String(dialog.words)} words`,
@@ -164,6 +176,28 @@ void test('option B keeps the buyer on the save step when the saved file does no
   const last = steps.at(-1);
   assert.equal(last?.title, 'Save your recovery file');
   assert.equal(last?.step, 'Step 2 of 2');
-  assert.match(last?.text ?? '', /did not open with this recovery password/);
+  assert.match(last?.text ?? '', /did not open\. Delete that file/);
   assert.ok(last?.buttons.includes('Skip for now'));
+});
+
+void test('every setup step links to the wallet setup guide in a new browser tab', async () => {
+  for (const flow of [
+    PREVIEW_ONBOARDING.FLOW_CHECK,
+    PREVIEW_ONBOARDING.FLOW_AUTO,
+  ]) {
+    const steps = await walk(flow);
+    for (const item of steps.slice(0, -1))
+      assert.deepEqual(
+        item.links,
+        [
+          {
+            text: 'Learn more',
+            href: 'https://docs.gyblos.com/en/buyers/desktop-app#first-open',
+            target: '_blank',
+            rel: 'noreferrer',
+          },
+        ],
+        `${flow} ${item.title}`,
+      );
+  }
 });
