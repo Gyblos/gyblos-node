@@ -1,29 +1,24 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+  DevToolsSocket,
+  protocolError,
+  recordValue,
+  requiredRecord,
+  requiredString,
+} from './devtools-socket';
 
 const CHROME_CLOSE_GRACE_MS = 500;
 const CHROME_EXIT_MS = 3000;
 const CHROME_KILL_GRACE_MS = 1000;
+const CHROME_STARTUP_MS = 10_000;
+const CHROME_STDERR_TAIL = 200;
 const PAGE_TIMEOUT_MS = 20_000;
 const QUIET_MS = 150;
 const POLL_MS = 25;
-
-interface EvaluateResult {
-  exceptionDetails?: unknown;
-  result?: {
-    value?: unknown;
-  };
-}
-
-interface TargetCreated {
-  targetId: string;
-}
-
-interface TargetAttached {
-  sessionId: string;
-}
+const WINDOW_HEIGHT = 900;
 
 interface PageStatus {
   complete: boolean;
@@ -32,138 +27,114 @@ interface PageStatus {
   probeDone: boolean;
 }
 
-interface PendingResponse {
-  reject: (error: Error) => void;
-  resolve: (value: unknown) => void;
-}
-
-class DevToolsSocket {
-  private closed = false;
-  private nextId = 1;
-  private readonly pending = new Map<number, PendingResponse>();
-
-  private constructor(private readonly socket: WebSocket) {
-    socket.addEventListener('close', () => {
-      this.close();
-    });
-  }
-
-  static connect(url: string): Promise<DevToolsSocket> {
-    return new Promise((resolve, reject) => {
-      const socket = new WebSocket(url);
-      const fail = () => {
-        reject(new Error('DevTools websocket failed'));
-      };
-      socket.addEventListener('error', fail, { once: true });
-      socket.addEventListener(
-        'open',
-        () => {
-          socket.removeEventListener('error', fail);
-          resolve(new DevToolsSocket(socket));
-        },
-        { once: true },
-      );
-    });
-  }
-
-  listen(): void {
-    this.socket.addEventListener('message', (event) => {
-      const text =
-        typeof event.data === 'string' ? event.data : String(event.data);
-      const parsed = JSON.parse(text) as {
-        error?: unknown;
-        id?: number;
-        result?: unknown;
-      };
-      if (typeof parsed.id !== 'number') return;
-      const response = this.pending.get(parsed.id);
-      if (!response) return;
-      this.pending.delete(parsed.id);
-      if (parsed.error) {
-        response.reject(new Error('DevTools command failed'));
-      } else {
-        response.resolve(parsed.result);
-      }
-    });
-  }
-
-  send<Result>(
-    method: string,
-    params: Record<string, unknown>,
-    sessionId?: string,
-  ): Promise<Result> {
-    const id = this.nextId++;
-    const result = new Promise<Result>((resolve, reject) => {
-      this.pending.set(id, {
-        reject,
-        resolve: (value) => {
-          resolve(value as Result);
-        },
-      });
-    });
-    this.socket.send(
-      JSON.stringify({
-        id,
-        method,
-        params,
-        ...(sessionId ? { sessionId } : {}),
-      }),
-    );
-    return result;
-  }
-
-  close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    for (const response of this.pending.values()) {
-      response.reject(new Error('DevTools websocket closed'));
+function devtoolsEndpoint(value: string) {
+  try {
+    const endpoint = new URL(value);
+    const loopback =
+      endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]';
+    if (
+      endpoint.protocol === 'ws:' &&
+      loopback &&
+      endpoint.pathname.startsWith('/devtools/browser/')
+    ) {
+      return endpoint.href;
     }
-    this.pending.clear();
-    this.socket.close();
-  }
+  } catch {}
+  throw new Error('Chrome DevTools endpoint invalid');
 }
 
 async function chromeProcess(chrome: string, args: string[]) {
   const child = spawn(chrome, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
-  let output = '';
   const listening = new Promise<string>((resolve, reject) => {
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (chunk: string) => {
-      output += chunk;
+    let output = '';
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function cleanup() {
+      if (timer) clearTimeout(timer);
+      child.stderr.off('data', read);
+      child.off('error', failStart);
+      child.off('exit', failExit);
+    }
+    function settle(complete: () => void) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      complete();
+    }
+    function failStart() {
+      settle(() => {
+        reject(new Error('Chrome failed to start'));
+      });
+    }
+    function failExit(code: number | null) {
+      settle(() => {
+        reject(new Error('Chrome exited before DevTools: ' + String(code)));
+      });
+    }
+    function read(chunk: string) {
+      output = (output + chunk).slice(-CHROME_STDERR_TAIL);
       const match = /DevTools listening on (ws:\/\/\S+)/.exec(output);
       const websocket = match?.[1];
-      if (websocket) resolve(websocket);
-    });
-    child.once('error', reject);
-    child.once('exit', (code) => {
-      reject(new Error('Chrome exited before DevTools: ' + String(code)));
-    });
+      if (!websocket) return;
+      try {
+        const endpoint = devtoolsEndpoint(websocket);
+        settle(() => {
+          resolve(endpoint);
+        });
+      } catch {
+        settle(() => {
+          reject(new Error('Chrome DevTools endpoint invalid'));
+        });
+      }
+    }
+    timer = setTimeout(() => {
+      settle(() => {
+        reject(new Error('Chrome DevTools startup timed out'));
+      });
+    }, CHROME_STARTUP_MS);
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', read);
+    child.once('error', failStart);
+    child.once('exit', failExit);
   });
   try {
     return { child, websocket: await listening };
   } catch (error) {
     child.kill('SIGKILL');
+    await exited(child, CHROME_KILL_GRACE_MS);
     throw error;
   }
 }
 
 async function exited(child: ChildProcess, timeoutMs: number) {
   if (child.exitCode !== null || child.signalCode !== null) return true;
-  return Promise.race([
-    once(child, 'exit').then(() => true),
-    delay(timeoutMs).then(() => false),
-  ]);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      child.off('exit', done);
+      resolve(false);
+    }, timeoutMs);
+    child.once('exit', done);
+  });
 }
 
-async function stopChrome(devtools: DevToolsSocket, child: ChildProcess) {
-  try {
-    await Promise.race([
-      devtools.send('Browser.close', {}),
-      delay(CHROME_CLOSE_GRACE_MS).then(() => undefined),
-    ]);
-  } catch {}
+async function stopChrome(
+  devtools: DevToolsSocket | undefined,
+  child: ChildProcess,
+) {
+  if (devtools) {
+    try {
+      await Promise.race([
+        devtools.send('Browser.close', {}),
+        delay(CHROME_CLOSE_GRACE_MS).then(() => undefined),
+      ]);
+    } catch {}
+  }
   if (!(await exited(child, CHROME_EXIT_MS))) {
     child.kill('SIGTERM');
     if (!(await exited(child, CHROME_KILL_GRACE_MS))) {
@@ -173,12 +144,22 @@ async function stopChrome(devtools: DevToolsSocket, child: ChildProcess) {
   }
 }
 
-async function evaluate<Result>(
+async function commandRecord(
+  devtools: DevToolsSocket,
+  method: string,
+  params: Record<string, unknown>,
+  sessionId?: string,
+) {
+  return requiredRecord(await devtools.send(method, params, sessionId));
+}
+
+async function evaluate(
   devtools: DevToolsSocket,
   sessionId: string,
   expression: string,
-): Promise<Result> {
-  const evaluated = await devtools.send<EvaluateResult>(
+): Promise<unknown> {
+  const response = await commandRecord(
+    devtools,
     'Runtime.evaluate',
     {
       awaitPromise: true,
@@ -187,10 +168,45 @@ async function evaluate<Result>(
     },
     sessionId,
   );
-  if (evaluated.exceptionDetails) {
+  if (response.exceptionDetails !== undefined) {
     throw new Error('DevTools evaluation failed');
   }
-  return evaluated.result?.value as Result;
+  const result = recordValue(response.result);
+  if (!result || !('value' in result)) throw protocolError();
+  return result.value;
+}
+
+function pageStatus(value: unknown): PageStatus {
+  const record = requiredRecord(value);
+  if (
+    typeof record.complete !== 'boolean' ||
+    typeof record.mutations !== 'number' ||
+    !Number.isFinite(record.mutations) ||
+    typeof record.probe !== 'boolean' ||
+    typeof record.probeDone !== 'boolean'
+  ) {
+    throw protocolError();
+  }
+  return {
+    complete: record.complete,
+    mutations: record.mutations,
+    probe: record.probe,
+    probeDone: record.probeDone,
+  };
+}
+
+async function evaluateStatus(devtools: DevToolsSocket, sessionId: string) {
+  return pageStatus(await evaluate(devtools, sessionId, statusExpression()));
+}
+
+async function evaluateHtml(devtools: DevToolsSocket, sessionId: string) {
+  const value = await evaluate(
+    devtools,
+    sessionId,
+    "(()=>{const type=document.doctype?'<!DOCTYPE '+document.doctype.name+'>\\n':'';return type+document.documentElement.outerHTML+'\\n'})()",
+  );
+  if (typeof value !== 'string') throw protocolError();
+  return value;
 }
 
 function statusExpression() {
@@ -205,6 +221,7 @@ function statusExpression() {
     return {
       complete:
         document.readyState === 'complete' &&
+        document.fonts.status !== 'loading' &&
         Boolean(document.getElementById('root')?.childElementCount) &&
         !document.querySelector('.preview-new-chat[disabled]'),
       mutations: window.__gyblosPreviewMutations || 0,
@@ -223,11 +240,7 @@ async function readPage(
   let quietSince = Date.now();
   let latest: PageStatus | undefined;
   while (Date.now() < deadline) {
-    latest = await evaluate<PageStatus>(
-      devtools,
-      sessionId,
-      statusExpression(),
-    );
+    latest = await evaluateStatus(devtools, sessionId);
     if (latest.mutations !== lastMutations) {
       lastMutations = latest.mutations;
       quietSince = Date.now();
@@ -235,19 +248,11 @@ async function readPage(
     const quietFor = Date.now() - quietSince;
     const complete = latest.complete && (!latest.probe || latest.probeDone);
     if (complete && quietFor >= QUIET_MS) {
-      return evaluate<string>(
-        devtools,
-        sessionId,
-        'document.documentElement.outerHTML',
-      );
+      return evaluateHtml(devtools, sessionId);
     }
     await delay(POLL_MS);
   }
-  return evaluate<string>(
-    devtools,
-    sessionId,
-    'document.documentElement.outerHTML',
-  );
+  return evaluateHtml(devtools, sessionId);
 }
 
 export async function render(
@@ -266,27 +271,26 @@ export async function render(
     '--disable-extensions',
     '--hide-scrollbars',
     '--remote-debugging-port=0',
-    '--window-size=' + width + ',900',
+    '--window-size=' + width + ',' + WINDOW_HEIGHT,
     '--user-data-dir=' + browser,
     'about:blank',
   ]);
-  const devtools = await DevToolsSocket.connect(started.websocket);
-  devtools.listen();
+  let devtools: DevToolsSocket | undefined;
   try {
-    const created = await devtools.send<TargetCreated>('Target.createTarget', {
+    devtools = await DevToolsSocket.connect(started.websocket);
+    devtools.listen();
+    const created = await commandRecord(devtools, 'Target.createTarget', {
       url: 'about:blank',
     });
-    const attached = await devtools.send<TargetAttached>(
-      'Target.attachToTarget',
-      {
-        flatten: true,
-        targetId: created.targetId,
-      },
-    );
-    const sessionId = attached.sessionId;
-    await devtools.send('Page.enable', {}, sessionId);
-    await devtools.send('Runtime.enable', {}, sessionId);
-    await devtools.send(
+    const attached = await commandRecord(devtools, 'Target.attachToTarget', {
+      flatten: true,
+      targetId: requiredString(created, 'targetId'),
+    });
+    const sessionId = requiredString(attached, 'sessionId');
+    await commandRecord(devtools, 'Page.enable', {}, sessionId);
+    await commandRecord(devtools, 'Runtime.enable', {}, sessionId);
+    await commandRecord(
+      devtools,
       'Page.addScriptToEvaluateOnNewDocument',
       {
         source:
@@ -295,24 +299,33 @@ export async function render(
       },
       sessionId,
     );
-    await devtools.send(
+    await commandRecord(
+      devtools,
       'Emulation.setDeviceMetricsOverride',
       {
         deviceScaleFactor: 1,
-        height: 900,
+        height: WINDOW_HEIGHT,
         mobile: false,
         width,
       },
       sessionId,
     );
-    await devtools.send('Page.navigate', { url: url.href }, sessionId);
+    await commandRecord(
+      devtools,
+      'Page.navigate',
+      { url: url.href },
+      sessionId,
+    );
     return await readPage(devtools, sessionId);
   } finally {
-    await stopChrome(devtools, started.child);
-    devtools.close();
+    try {
+      await stopChrome(devtools, started.child);
+    } finally {
+      devtools?.close();
+    }
   }
 }
 
 function chromeExecutable() {
-  return process.env.CHROME_BIN ?? 'google-chrome';
+  return process.env.CHROME_BIN || 'google-chrome';
 }
