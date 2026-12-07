@@ -8,11 +8,11 @@ API (consulta el [glosario](/es/getting-started/glossary)). Esta página explica
 usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlos: en la
 [app de escritorio](/es/buyers/desktop-app) o con el [comando `gyblos`](/es/buyers/command-line).
 
-| Configuración                                               | Predeterminado                    | App de escritorio                                                     | Línea de comandos                                                   |
-| ----------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Abrir canales automáticamente (`automatic`)                 | Activado (no se cambia en la app) | Tras confirmar un vendedor de pago, tu primer mensaje de pago lo abre | `--no-auto-channel` en `chat`, `start` y `free`                     |
-| Depósito por canal (`deposit_usdc`)                         | 1 USDC                            | Se muestra al confirmar un vendedor de pago                           | Fijo en 1 USDC para perfiles nuevos                                 |
-| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total   | Aún no disponible en la app de escritorio                             | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
+| Configuración                                               | Predeterminado                    | App de escritorio                                                                    | Línea de comandos                                                   |
+| ----------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Abrir canales automáticamente (`automatic`)                 | Activado (no se cambia en la app) | Tras confirmar un vendedor de pago, tu primer mensaje de pago lo abre                | `--no-auto-channel` en `chat`, `start` y `free`                     |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                            | Se muestra al confirmar un vendedor de pago                                          | Fijo en 1 USDC para perfiles nuevos                                 |
+| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total   | **Usage & payments → Limits**: define el total o desactiva la renovación (preguntar) | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -71,7 +71,7 @@ gyblos buyer when-exhausted stop
 
 `continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el total de por vida permita otro depósito. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; los pagos inciertos siguen bloqueando. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor. Cuando el total ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Pasar a otro vendedor no es una continuación y no cuenta para este total.
 
-`ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". Una confirmación explícita del propietario permite exactamente un depósito de reemplazo. Las claves API entregadas a herramientas de código no pueden confirmar.
+`ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". Una confirmación explícita del propietario en la app de escritorio permite exactamente un depósito de reemplazo. La línea de comandos no tiene un paso de confirmación: ejecuta `gyblos buyer when-exhausted continue <total USDC>` para permitir más depósitos. Las claves API entregadas a herramientas de código no pueden confirmar.
 
 `stop` escribe `when_exhausted = "stop"` y `channel_id` del canal abierto actual. Tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor.
 

@@ -159,8 +159,9 @@ gyblos buyer when-exhausted stop
 ```
 
 Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller up to the total
-you choose (5 USDC is the default). `ask` stops before each replacement until an owner confirmation allows one
-deposit. `stop` uses only the currently open channel; when it runs out, paid requests fail before any new
+you choose (5 USDC is the default). `ask` stops before each replacement; the confirmation
+that allows one deposit happens in the desktop app, and on the command line you run `when-exhausted continue` to
+allow another deposit. `stop` uses only the currently open channel; when it runs out, paid requests fail before any new
 deposit or answer. API keys can't confirm replacements or change this setting. See
 [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
 

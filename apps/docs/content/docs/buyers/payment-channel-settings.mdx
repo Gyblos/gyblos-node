@@ -8,11 +8,11 @@ API (see the [glossary](/en/getting-started/glossary)). This page explains the c
 their defaults, and where you can see or change them: in the [desktop app](/en/buyers/desktop-app) or with the
 [`gyblos` command](/en/buyers/command-line).
 
-| Setting                                        | Default                        | Desktop app                                                       | Command line                                                          |
-| ---------------------------------------------- | ------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Open channels automatically (`automatic`)      | On (not changeable in the app) | After you confirm a paid seller, your first paid message opens it | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                         | Shown when you confirm a paid seller                              | Fixed at 1 USDC for new profiles                                      |
-| When a channel runs out: continue / ask / stop | Continue up to 5 USDC total    | Not yet available in the desktop app                              | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
+| Setting                                        | Default                        | Desktop app                                                            | Command line                                                          |
+| ---------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Open channels automatically (`automatic`)      | On (not changeable in the app) | After you confirm a paid seller, your first paid message opens it      | `--no-auto-channel` on `chat`, `start` and `free`                     |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                         | Shown when you confirm a paid seller                                   | Fixed at 1 USDC for new profiles                                      |
+| When a channel runs out: continue / ask / stop | Continue up to 5 USDC total    | **Usage & payments → Limits**: set the total or turn renewal off (ask) | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
 
 ## Where these settings live [#config-file]
 
@@ -68,7 +68,7 @@ gyblos buyer when-exhausted stop
 
 `continue` writes `when_exhausted = "continue"` and `continue_budget_usdc`. Replacement is automatic with the same seller while the lifetime total allows another deposit. The buyer verifies the quote, wallet balance, close, final charge and refund first; uncertain payments still block. When a replacement happens, the turn result includes a non-blocking continuation signal with the new deposit and seller. When the total no longer covers a replacement, paid requests stop before another deposit. With automatic opening off, a continuation waits for the same explicit confirmation as `ask`. Moving to a different seller is not a continuation and doesn't count against this total.
 
-`ask` writes only `when_exhausted = "ask"`. A needed replacement stops before any deposit or answer with a typed "confirm replacement" refusal. One explicit owner confirmation allows exactly one replacement deposit. API keys issued to coding tools can't confirm.
+`ask` writes only `when_exhausted = "ask"`. A needed replacement stops before any deposit or answer with a typed "confirm replacement" refusal. One explicit owner confirmation in the desktop app allows exactly one replacement deposit. The command line has no confirmation step: run `gyblos buyer when-exhausted continue <total USDC>` to allow more deposits. API keys issued to coding tools can't confirm.
 
 `stop` writes `when_exhausted = "stop"` and `channel_id` for the currently open channel. Your tools use only that channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit or answer, even for the same seller.
 

@@ -28,7 +28,6 @@ import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
   BUYER_SIDECAR_EXIT,
-  buyerAtomic,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';

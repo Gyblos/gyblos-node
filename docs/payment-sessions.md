@@ -180,7 +180,14 @@ these three modes.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
-explicit owner command.
+explicit owner command. The journal keeps at most 16 closed generations within
+its 512 KiB bound; at that limit renewal is refused.
+
+In Desktop, wait for pending requests and open **Usage & payments → Limits** to
+change the continuation total. If a paid Chat budget is active, choose **Manage
+chat budget → Finish session** first. **Turn off renewal** stores `"ask"`.
+Confirmation of an `"ask"` replacement exists only as a Desktop owner intent; on
+the command line, `"ask"` refuses until the owner stores `"continue"`.
 
 If a streamed reply ends after a signed output block, the buyer keeps the
 partial delivery. With automatic continuation enabled, it asks the seller to
@@ -188,8 +195,12 @@ close the channel after an acknowledged nonterminal block if the stream fails.
 It verifies the final charge and refund independently. On a newly funded
 channel, the buyer waits for evidence of the original deposit before sending
 inference. Replaying the interrupted user conversation cannot authorize another
-execution on a paid route or its automatic free fallback. Older journals without
-a matching question fingerprint remain under review.
+execution on a paid route or its automatic free fallback. The owner can
+explicitly select Free in Desktop to send the same question as a new free
+request. Older journals without a matching question fingerprint remain under
+review. The Desktop host marks an explicit free selection with the
+`gyblos-explicit-free: free` request header on its owner-authenticated free-only
+channel-chat route. Automatic and legacy clients omit the header.
 
 With the buyer stopped, use the contributor command with the same `GYBLOS_HOME`
 as the endpoint. The total is in USDC. Start the buyer after saving the change.
