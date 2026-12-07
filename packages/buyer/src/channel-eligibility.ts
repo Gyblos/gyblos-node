@@ -103,9 +103,15 @@ function missingChannel(selection: Selection, stored?: BatchStoredSession) {
     retiredSeller(stored, selection.nodeId)
   )
     return unavailable(SESSION_CODES.CLOSED);
+  const staged =
+    stored?.priorSpentAtomic !== undefined &&
+    !!selection.renewalPolicy &&
+    replacementNeedsConsent(selection.renewalPolicy) &&
+    !selection.replacementAuthorized;
   return unavailable(
     selection.renewalPolicy?.fundedChannelId ||
-      selection.renewalPolicy?.automaticChannels === false
+      selection.renewalPolicy?.automaticChannels === false ||
+      staged
       ? SESSION_CODES.REPLACEMENT_REQUIRED
       : null,
   );

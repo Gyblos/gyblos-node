@@ -112,6 +112,23 @@ async function replacementPermitted<Remote extends BatchDestination>(
     (await options.replacementAllowed?.(quote.offer.requestId)) === true
   );
 }
+async function unauthorizedStage<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  opened: Current<Remote>,
+  quote: SignedOfferV2,
+) {
+  if (
+    !replacementNeedsConsent(options.policy) ||
+    opened.financial.snapshot().channelId ||
+    opened.financial.openingRecovery?.pending()
+  )
+    return false;
+  const stored = await options.inspect();
+  return (
+    stored?.priorSpentAtomic !== undefined &&
+    !(await replacementPermitted(options, quote))
+  );
+}
 export async function prepareRenewal<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
@@ -125,6 +142,11 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   const options = state.options;
   const policy = renewalPolicy(options.policy, switching);
   const known = retiredChannel(options, opened);
+  if (!switching && (await unauthorizedStage(options, opened, quote)))
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   if (
     !known &&
     (await checkPreviousOpening(state, opened, signal)) &&
