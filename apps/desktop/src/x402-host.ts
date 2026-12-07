@@ -34,7 +34,7 @@ import { X402Client } from './x402-client';
 import { createX402Handlers } from './x402-handlers';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
-import { automaticBuyer } from './x402-startup';
+import { automaticBuyer, type ChannelTerms } from './x402-startup';
 import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
 interface PayingWallet {
@@ -42,6 +42,17 @@ interface PayingWallet {
   payingKey(address: string): Promise<Uint8Array | null>;
   fundable(payer: string): boolean;
   onChange(listener: () => Promise<unknown>): () => void;
+}
+function channelTermsWriter(
+  write: (args: string[], failure: string) => Promise<void>,
+) {
+  return {
+    setChannelTerms: (terms: ChannelTerms) =>
+      write(
+        [BUYER_SIDECAR.SET_CHANNELS, JSON.stringify(terms)],
+        'Could not save the payment channel settings.',
+      ),
+  };
 }
 function managedBuyer(
   profile: string,
@@ -141,6 +152,7 @@ function managedBuyer(
           'Could not save the payment channel setting.',
         ),
       readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
+      ...channelTermsWriter(write),
       setPayer: (address) =>
         write(
           [BUYER_SIDECAR.SET_PAYER, address],

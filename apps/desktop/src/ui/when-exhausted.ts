@@ -2,10 +2,10 @@ import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
 } from '@gyblos/node/buyer-init-constants';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import type { ChannelSettings } from '../channel-settings';
 import { CHAT_FAILURE, type ChatFailureReason } from '../constants';
+import { fundingAmount, usdcDigits } from '../funding/model';
 
 export const WHEN_EXHAUSTED_OPTIONS = [
   {
@@ -31,11 +31,6 @@ export const WHEN_EXHAUSTED_OPTIONS = [
   title: string;
   description: string;
 }[];
-
-export function usdcDigits(atomic: string) {
-  const [whole = '0', fraction = ''] = atomicToUsdc(BigInt(atomic)).split('.');
-  return whole + '.' + fraction.padEnd(2, '0');
-}
 
 export function whenExhaustedSummary(settings: ChannelSettings | undefined) {
   const title = WHEN_EXHAUSTED_OPTIONS.find(
@@ -67,14 +62,14 @@ export const EXHAUSTED_COPY = {
     'Ask me is on. A new channel with ' +
     seller +
     ' for ' +
-    atomicToUsdc(BigInt(depositAtomic)) +
-    ' USDC is needed to continue.',
+    fundingAmount(depositAtomic) +
+    ' is needed to continue.',
   openChannel: (seller: string, depositAtomic: string) =>
     'Open a channel with ' +
     seller +
     ' for ' +
-    atomicToUsdc(BigInt(depositAtomic)) +
-    ' USDC?',
+    fundingAmount(depositAtomic) +
+    '?',
   stopChannel:
     'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
   sameSeller: 'the same seller',

@@ -730,6 +730,7 @@ export function Chat({
                             onSettings={onSettings}
                             onConfirmedReplacement={() => void submit(true)}
                             onEdit={() => user && editFailedQuestion(user.text)}
+                            onSendAgain={() => void submit()}
                           />
                         )
                       }

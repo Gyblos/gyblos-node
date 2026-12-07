@@ -15,6 +15,8 @@ import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
+  fundingBlocksSend,
+  knownShortRenewal,
   type ReplacementTerms,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -336,7 +338,10 @@ export function DesktopApp() {
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding, !!paid);
-      if (available !== true) {
+      if (
+        fundingBlocksSend(available) ||
+        (available === false && (partial || knownShortRenewal(funding)))
+      ) {
         setToast(autoFundingNotice(available, partial));
         if (partial) return;
         navigate(UI_VIEW.PAYMENTS);
@@ -540,6 +545,7 @@ export function DesktopApp() {
               light={light}
               onLightChange={setLight}
               version={version}
+              buyer={x402}
             />
           )}
         </PageBody>

@@ -206,6 +206,17 @@ export function toggleToolSelection(
     : [...enabled, id];
 }
 
+export function responseDetailsAvailable({
+  failureReason,
+}: Pick<ChatMessage, 'failureReason'>) {
+  return (
+    failureReason !== CHAT_FAILURE.WALLET_SHORT &&
+    failureReason !== CHAT_FAILURE.CHANNEL_ASK &&
+    failureReason !== CHAT_FAILURE.CHANNEL_STOP &&
+    failureReason !== CHAT_FAILURE.CONTINUE_LIMIT
+  );
+}
+
 export function restoredPaidDraft(session: ChatSession) {
   const run = session.paymentRun;
   return run && session.draftRevision === run.draftRevision

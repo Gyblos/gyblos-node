@@ -45,6 +45,7 @@ export const X402_ACTION = {
   FINISH: 'finish',
   EXPLORER: 'explorer',
   CONFIGURE_WHEN_EXHAUSTED: 'configure-when-exhausted',
+  CONFIGURE_CHANNELS: 'configure-channels',
   CONFIGURE_PAID: 'configure-paid',
   START_BUYER: 'start-buyer',
   COPY_PAYER: 'copy-payer',
@@ -64,7 +65,8 @@ export function buyerStartupAction(action: unknown) {
     action === X402_ACTION.START_BUYER ||
     action === X402_ACTION.STATUS ||
     action === X402_ACTION.CONFIGURE_PAID ||
-    action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED
+    action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED ||
+    action === X402_ACTION.CONFIGURE_CHANNELS
   );
 }
 

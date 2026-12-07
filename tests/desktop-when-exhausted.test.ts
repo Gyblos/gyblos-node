@@ -12,6 +12,7 @@ import {
   restoreChatArchive,
 } from '@gyblos/desktop/chat-archive-model';
 import { ChatController } from '@gyblos/desktop/chat-controller';
+import { responseDetailsAvailable } from '@gyblos/desktop/chat-state';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import { pinnedFundingNotice } from '@gyblos/desktop/funding-model';
 import {
@@ -714,4 +715,13 @@ void test('the in-chat states use the approved copy and follow the current choic
     [undefined, ASK, undefined],
   ] as const)
     assert.equal(exhaustedView(reason, settings), view, String(reason));
+});
+
+void test('the exhausted-channel turns have no response details to open', () => {
+  for (const failureReason of [
+    CHAT_FAILURE.CHANNEL_ASK,
+    CHAT_FAILURE.CHANNEL_STOP,
+    CHAT_FAILURE.CONTINUE_LIMIT,
+  ])
+    assert.equal(responseDetailsAvailable({ failureReason }), false);
 });

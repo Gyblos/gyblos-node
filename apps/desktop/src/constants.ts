@@ -1,4 +1,5 @@
 // Owns fixed desktop host and compatibility-probe values.
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
   BUYER_API,
   isChannelBlocker,
@@ -23,6 +24,7 @@ export const CHAT_FAILURE = {
   CHANNEL_ASK: 'channel-ask',
   CHANNEL_STOP: 'channel-stop',
   CONTINUE_LIMIT: 'continue-limit',
+  WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =
   (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | ChannelBlocker;
