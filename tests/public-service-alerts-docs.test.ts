@@ -24,6 +24,7 @@ const ENDPOINTS = [
   'https://explorer.gyblos.com/sellers',
   'https://docs.gyblos.com/en',
   'https://na1.relay.gyblos.com/healthz',
+  'https://na2.relay.gyblos.tech/healthz',
   'https://gyblos.com/install.sh',
 ] as const;
 
@@ -73,7 +74,7 @@ void test('the public service alert runbook covers every endpoint, problem code 
   assert.ok(rowNine?.includes('https://explorer.gyblos.com/sellers'));
   assert.equal(
     (text.match(/Keyword not exists \(alert when missing\)/g) ?? []).length,
-    8,
+    9,
   );
   assert.equal(
     (text.match(/Keyword exists \(alert when present\)/g) ?? []).length,

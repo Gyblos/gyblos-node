@@ -40,9 +40,9 @@ fails (strict NAT, CGNAT, some mobile networks). Relays are stateless and
 replaceable.
 
 The Iroh library is free and open source (MIT or Apache-2.0). Gyblos runs its
-own `iroh-relay` at `na1.relay.gyblos.com`, open to every client and bounded by
-per-client rate limits. The public n0 relays are not used. See
-[running-a-node.md](running-a-node.md#relays).
+own `iroh-relay` servers at `na1.relay.gyblos.com` and `na2.relay.gyblos.tech`,
+open to every client and bounded by per-client rate limits. The public n0 relays
+are not used. See [running-a-node.md](running-a-node.md#relays).
 
 Limits that matter here:
 

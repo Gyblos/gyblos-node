@@ -1355,18 +1355,21 @@ deadline. See [the protocol specification](../packages/protocol/SPEC.md).
 
 ## Relays
 
-- Default relay: `https://na1.relay.gyblos.com/`, with QUIC address discovery on
-  UDP 7842. Public n0 relays are not used as a fallback.
+- Default relays: `https://na1.relay.gyblos.com/` and
+  `https://na2.relay.gyblos.tech/`, with QUIC address discovery on UDP 7842.
+  Each endpoint keeps the lowest-latency relay as its home relay and moves to
+  the other when it stops answering. An older buyer that knows only na1 rejects
+  a seller whose home relay is na2. Public n0 relays are not used as a fallback.
 - The Gyblos relays admit every client, bounded by per-client rate limits.
   Neither role needs a relay token.
 - `GYBLOS_RELAY_TOKEN` is optional, only for a relay that requires one
   (`relays.relay_token_env` names a different variable). When set, it must be 32
   to 512 printable characters without spaces, or endpoint binding stops. It is
   sent only to the owned hosts `na1.relay.gyblos.com` and
-  `na2.relay.gyblos.com`. Never put it in a relay URL, an offer, a config file
+  `na2.relay.gyblos.tech`. Never put it in a relay URL, an offer, a config file
   or a committed env file, and never print it.
 - `GYBLOS_RELAYS` overrides the relay list (comma-separated HTTPS origins), for
-  example `https://na1.relay.gyblos.com/,https://na2.relay.gyblos.com/`. Both
+  example `https://na1.relay.gyblos.com/,https://na2.relay.gyblos.tech/`. Both
   roles must use the same list. The buyer accepts an offer's relay only if it is
   in that list.
 - Iroh prefers a direct path and falls back to the relay. That never retries a
