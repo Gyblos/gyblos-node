@@ -5,7 +5,6 @@ import { createD1ModelRegistry } from '@gyblos/discovery-index/model-registry-d1
 import { rollupNetworkHours } from '@gyblos/discovery-index/network-history';
 import { createD1SellerProfileStore } from '@gyblos/discovery-index/profile-store-d1';
 import { createD1RegistrationStore } from '@gyblos/discovery-index/registration-store-d1';
-import { inviteHash } from '@gyblos/discovery-index/registrations';
 import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
@@ -74,15 +73,7 @@ async function productionIndex() {
       CREATED,
     );
   async function admit(node: IndexNode) {
-    const hash = await inviteHash(`gyb_${node.nodeId.slice(0, 16)}`);
-    await registrations.createInvite({
-      inviteHash: hash,
-      contact: 'seller@example.com',
-      createdAt: now,
-      expiresAt: now + HOUR,
-    });
-    await registrations.redeem({
-      inviteHash: hash,
+    await registrations.admit({
       nodeId: node.nodeId,
       owner: INDEX_OWNER,
       asset: 'asset',

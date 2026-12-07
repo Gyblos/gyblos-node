@@ -36,9 +36,9 @@ void test('--env mainnet is taken out of the arguments and selects the mainnet i
     network: SOLANA_NETWORKS.MAINNET,
     args: ['revoke', 'ab'],
   });
-  assert.deepEqual(wranglerNetwork(['invite', '--contact', 'a@b.c']), {
+  assert.deepEqual(wranglerNetwork(['revoke', 'ab']), {
     network: SOLANA_NETWORKS.DEVNET,
-    args: ['invite', '--contact', 'a@b.c'],
+    args: ['revoke', 'ab'],
   });
 });
 
@@ -83,27 +83,25 @@ function admin(...args: string[]) {
   );
 }
 
-void test('pnpm index:invite accepts --env mainnet and refuses another env', () => {
+void test('pnpm index:revoke accepts --env mainnet and refuses another env', () => {
   const accepted = admin(
-    'invite',
-    '--contact',
-    'seller@example.com',
+    'revoke',
+    'ab'.repeat(32),
     '--env',
     'mainnet',
     '--dry-run',
   );
   assert.equal(accepted.status, 0, accepted.stderr);
-  assert.match(accepted.stdout, /discovery_invites/);
+  assert.match(accepted.stdout, /discovery_registrations/);
   const refused = admin(
-    'invite',
-    '--contact',
-    'seller@example.com',
+    'revoke',
+    'ab'.repeat(32),
     '--env',
     'staging',
     '--dry-run',
   );
   assert.equal(refused.status, 1);
-  assert.doesNotMatch(refused.stdout, /discovery_invites/);
+  assert.doesNotMatch(refused.stdout, /discovery_registrations/);
 });
 
 void test('the admin scripts never let CLOUDFLARE_ENV pick the wrangler env', (context) => {

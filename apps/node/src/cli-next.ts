@@ -48,7 +48,7 @@ export function nextStep(
   const { sol, faucet } = solFunding(network);
   switch (listing) {
     case LISTING.OFF:
-      return `publish: ${PUBLISH_STEP}. If this seller is not registered yet, first run ${register} with your gyb_ invite code (the owner ${owner} pays about 0.01 ${sol} once${faucet ? `; ${faucet}` : ''}).`;
+      return `publish: ${PUBLISH_STEP}. If this seller is not registered yet, first run ${register} (the owner ${owner} pays about 0.01 ${sol} once${faucet ? `; ${faucet}` : ''}).`;
     case LISTING.UNCHECKED:
       return `\`${sellerCommand(mode, 'seller status --online')}\` checks that the index lists this seller.`;
     case LISTING.ABSENT:

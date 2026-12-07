@@ -1,6 +1,3 @@
-// Protects the registration contract between @gyblos/discovery-http's registerSeller and the discovery
-// index app, over an in-process fetch at DISCOVERY_INDEX_URL: success and retry, each refusal code, the
-// client's own input checks, and that the client's invite and NodeId shapes match what the index accepts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -18,7 +15,7 @@ import {
 } from '@gyblos/discovery-index/constants';
 
 import { rejectsWith } from './support/discovery-fixture';
-import { enrollmentHarness, inviteCode } from './support/registration-fixture';
+import { enrollmentHarness } from './support/registration-fixture';
 
 const DISCOVERY_INDEX_URL = DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET];
 
@@ -33,25 +30,24 @@ function clientFetch(app: {
   fetch: (request: Request) => Response | Promise<Response>;
 }) {
   const urls: string[] = [];
+  const bodies: unknown[] = [];
   const fetch = async (url: string, init: RequestInit) => {
     urls.push(url);
+    bodies.push(JSON.parse(String(init.body)));
     return app.fetch(new Request(url, init));
   };
-  return { urls, fetch };
+  return { urls, bodies, fetch };
 }
 
-void test('registerSeller: the client accepts exactly the invite and NodeId shapes the index accepts', () => {
-  assert.equal(REGISTRATION_FORMAT.invite.source, REGISTRATION.invite.source);
+void test('registerSeller: the client accepts exactly the NodeId shape the index accepts', () => {
   assert.equal(REGISTRATION_FORMAT.nodeId.source, REGISTRATION.nodeId.source);
 });
 
-void test('registerSeller: registers once, then reports the same invite and NodeId as already active', async () => {
+void test('registerSeller: registers without an invite, then reports the NodeId as already active', async () => {
   const harness = (await enrollmentHarness('memory'))!;
-  const invite = await harness.invite();
   const client = clientFetch(harness.app);
   const input = {
     baseUrl: DISCOVERY_INDEX_URL,
-    invite,
     nodeId: NODE_ID,
     fetch: client.fetch,
   };
@@ -64,6 +60,7 @@ void test('registerSeller: registers once, then reports the same invite and Node
     `${DISCOVERY_INDEX_URL}/registrations`,
     `${DISCOVERY_INDEX_URL}/registrations`,
   ]);
+  assert.deepEqual(client.bodies, [{ nodeId: NODE_ID }, { nodeId: NODE_ID }]);
 });
 
 void test('registerSeller: each index refusal surfaces as its own code', async () => {
@@ -73,20 +70,15 @@ void test('registerSeller: each index refusal surfaces as its own code', async (
   const { fetch } = clientFetch(harness.app);
   const base = { baseUrl: DISCOVERY_INDEX_URL, nodeId: NODE_ID, fetch };
   await refuses(
-    registerSeller({ ...base, invite: inviteCode() }),
-    DISCOVERY_ERROR_CODES.INVITE_INVALID,
-  );
-  await refuses(
-    registerSeller({ ...base, invite: await harness.invite() }),
+    registerSeller(base),
     DISCOVERY_ERROR_CODES.IDENTITY_NOT_REGISTERED,
   );
   const admitted = (await enrollmentHarness('memory'))!;
-  const invite = await admitted.invite();
   const admittedFetch = clientFetch(admitted.app).fetch;
-  await registerSeller({ ...base, invite, fetch: admittedFetch });
+  await registerSeller({ ...base, fetch: admittedFetch });
   await admitted.setStatus(NODE_ID, REGISTRATION_STATUS.REVOKED);
   await refuses(
-    registerSeller({ ...base, invite, fetch: admittedFetch }),
+    registerSeller({ ...base, fetch: admittedFetch }),
     DISCOVERY_ERROR_CODES.NODE_REVOKED,
   );
 });
@@ -99,16 +91,15 @@ void test('registerSeller: malformed input and a plain-http index are refused be
   };
   const base = { baseUrl: DISCOVERY_INDEX_URL, fetch };
   for (const input of [
-    { ...base, invite: 'gyb_short', nodeId: NODE_ID },
-    { ...base, invite: inviteCode(), nodeId: 'AB'.repeat(32) },
-    { ...base, invite: inviteCode().toUpperCase(), nodeId: NODE_ID },
+    { ...base, nodeId: 'AB'.repeat(32) },
+    { ...base, nodeId: 'ab'.repeat(31) },
+    { ...base, nodeId: 7 as unknown as string },
   ])
     await refuses(registerSeller(input), DISCOVERY_ERROR_CODES.INVALID_INPUT);
   await refuses(
     registerSeller({
       ...base,
       baseUrl: 'http://discovery.gyblos.com/v1',
-      invite: inviteCode(),
       nodeId: NODE_ID,
     }),
     DISCOVERY_ERROR_CODES.INSECURE_URL,
@@ -121,7 +112,6 @@ void test('registerSeller: an unreadable refusal is still a refusal; an unexpect
     new Response(body, { status });
   const base = {
     baseUrl: DISCOVERY_INDEX_URL,
-    invite: inviteCode(),
     nodeId: NODE_ID,
   };
   await refuses(

@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { recheckGithubClaims } from '@gyblos/discovery-index/github-claims';
-import { inviteHash } from '@gyblos/discovery-index/registrations';
 import {
   IDENTITY_CLAIM,
   IDENTITY_CLAIM_KINDS,
@@ -323,15 +322,7 @@ for (const kind of CLAIM_KINDS) {
     assert.equal(response.status, 429);
     const index = await claimHarness(kind);
     if (!index) return;
-    const hash = await inviteHash('gyb_test');
-    await index.registrations.createInvite({
-      inviteHash: hash,
-      contact: 'seller@example.com',
-      createdAt: index.clock.now,
-      expiresAt: index.clock.now + HOUR,
-    });
-    await index.registrations.redeem({
-      inviteHash: hash,
+    await index.registrations.admit({
       nodeId: node.nodeId,
       owner: 'owner',
       asset: 'asset',

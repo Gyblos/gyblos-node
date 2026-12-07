@@ -7,7 +7,6 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
-import { REGISTRATION } from '@gyblos/discovery-index/constants';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -16,8 +15,7 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
 const SPANISH = /\.es\.(mdx|json)$/;
-// The invite format without its anchors, so it matches anywhere in a page.
-const INVITE = new RegExp(REGISTRATION.invite.source.slice(1, -1));
+const INVITE = /gyb_[a-z2-7]{26}/;
 const RELAY_TOKEN = /GYBLOS_RELAY_TOKEN=\S/;
 // Site links in MDX: href="/…" in components and ](/…) in Markdown.
 const SITE_LINK = /(?:href="|\]\()\/([^"/)]*)/g;
@@ -29,7 +27,6 @@ const QUOTED_OUTPUT = [
   ['Docker is not installed', 'install.sh'],
   ['Docker Compose v2 is missing', 'install.sh'],
   ['is too old', 'install.sh'],
-  ['GYBLOS_RELAY_TOKEN holds the gyb_ invite code', 'install.sh'],
   ['GYBLOS_RELAY_TOKEN has characters', 'install.sh'],
   ['Ollama did not start', 'install.sh'],
   ['gyblos install:', 'install.sh'],
@@ -53,7 +50,6 @@ const QUOTED_OUTPUT = [
   ],
   ['listed in the index', 'apps/node/src/cli-status.ts'],
   ['SELLER_RELAY_OFFLINE', 'packages/node/src/constants.ts'],
-  ['DISCOVERY_INVITE_INVALID', 'packages/discovery-http/src/constants.ts'],
   [
     'DISCOVERY_IDENTITY_NOT_REGISTERED',
     'packages/discovery-http/src/constants.ts',
@@ -80,8 +76,8 @@ const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
 const MAINNET_AUDIT_WARNING = {
-  en: 'Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel.',
-  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago.',
+  en: 'Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago empiezan con 1 USDC por defecto; el comprador puede ajustar esa cantidad.',
 } as const;
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',

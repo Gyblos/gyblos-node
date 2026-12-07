@@ -13,10 +13,7 @@ import {
   INDEX_ERRORS,
   INDEX_STATUS,
   PUBLISH_MODES,
-  REGISTRATION,
 } from '@gyblos/discovery-index/constants';
-import { createD1RegistrationStore } from '@gyblos/discovery-index/registration-store-d1';
-import { inviteHash } from '@gyblos/discovery-index/registrations';
 import { createWorker } from '@gyblos/discovery-index/worker';
 import {
   DEVNET_IDENTITY_REGISTRY,
@@ -32,7 +29,6 @@ import {
   INDEX_ORIGIN,
   indexNode,
 } from './support/discovery-index-fixture';
-import { inviteCode } from './support/registration-fixture';
 
 const RPC_URL = 'https://rpc.example.com/v2/key';
 
@@ -64,19 +60,11 @@ async function register(context: TestContext, network: string | undefined) {
     context.skip('node:sqlite unavailable');
     return undefined;
   }
-  const code = inviteCode();
-  const now = Date.now();
-  await createD1RegistrationStore(db).createInvite({
-    inviteHash: await inviteHash(code),
-    contact: 'seller@example.com',
-    createdAt: now,
-    expiresAt: now + REGISTRATION.inviteLifetimeMs,
-  });
   return createWorker().fetch(
     new Request(`${INDEX_ORIGIN}/v1/registrations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ invite: code, nodeId: indexNode().nodeId }),
+      body: JSON.stringify({ nodeId: indexNode().nodeId }),
     }),
     {
       DISCOVERY_DB: db,

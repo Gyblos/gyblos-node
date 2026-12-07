@@ -1,0 +1,1 @@
+ALTER TABLE `discovery_registrations` DROP COLUMN `invite_hash`;

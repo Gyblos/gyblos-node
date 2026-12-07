@@ -6,7 +6,6 @@ import {
   sellerProfileTombstone,
   type SellerProfileStore,
 } from '@gyblos/discovery-index/profile-store';
-import { inviteHash } from '@gyblos/discovery-index/registrations';
 import {
   PROFILE_CLAIM,
   verifyProfileClaim,
@@ -166,15 +165,7 @@ for (const kind of KINDS) {
     assert.equal((await limited.post(await limited.signed(node))).status, 429);
     const index = await profileHarness(kind);
     if (!index) return;
-    const hash = await inviteHash('gyb_test');
-    await index.registrations.createInvite({
-      inviteHash: hash,
-      contact: 'seller@example.com',
-      createdAt: index.clock.now,
-      expiresAt: index.clock.now + HOUR,
-    });
-    await index.registrations.redeem({
-      inviteHash: hash,
+    await index.registrations.admit({
       nodeId: node.nodeId,
       owner: 'owner',
       asset: 'asset',

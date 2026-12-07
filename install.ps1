@@ -326,7 +326,6 @@ function Write-Environment {
     Say "Wrote $path (readable only by you)"
     return
   }
-  if ($token.StartsWith('gyb_')) { Die 'GYBLOS_RELAY_TOKEN holds the gyb_ invite code. Unset it; enter the invite code later with `gyblos seller register`.' }
   if ($token -notmatch '^[\x21-\x7e]+$' -or $token -match '["''`$\\#;|<>&(){}~]') { Die 'GYBLOS_RELAY_TOKEN has characters a relay token never has.' }
   if ($token.Length -lt $RelayTokenMin -or $token.Length -gt $RelayTokenMax) { Die "GYBLOS_RELAY_TOKEN must have $RelayTokenMin to $RelayTokenMax characters." }
   Write-Text $path "GYBLOS_RELAY_TOKEN=$token`n"
@@ -396,7 +395,7 @@ function Next-Steps {
   } else {
     Say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
   }
-  Say '  2. Register with the gyb_ invite code from your invitation (asked for):'
+  Say '  2. Register this seller:'
   Say "       $(Typed 'seller register')"
   Say '  3. Publish to the discovery index:'
   Say "       $(Installer 'publish')"
@@ -422,9 +421,6 @@ function Confirm([string]$Question) {
   return $answer -eq '' -or $answer -match '^(y|yes)$'
 }
 
-# In a console, registers the seller (the command asks for the invite and confirms before signing), then
-# publishes it once the operator agrees. Called as a statement, never inside an expression, so the
-# register command's questions reach the console.
 function Can-Guide { $Guided -and -not [Console]::IsInputRedirected -and [Environment]::UserInteractive }
 
 function Guided-Setup {
@@ -432,7 +428,7 @@ function Guided-Setup {
   Say 'Next: register this seller and publish it, so buyers can find it.'
   Say 'Each step asks before it does anything. Press Ctrl+C at any time; run this script again to continue.'
   Say ''
-  Say 'Step 1 of 2: register, with the gyb_ invite code from your invitation.'
+  Say 'Step 1 of 2: register this seller.'
   if ($Net -eq 'mainnet') {
     Say "  The owner $script:Owner pays about 0.01 SOL (real, mainnet) once; registration waits for it if needed."
   } else {
