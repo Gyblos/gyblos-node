@@ -20,6 +20,11 @@ export function isChannelBlocker(value: unknown): value is ChannelBlocker {
   return blockers.some((code) => code === value);
 }
 export type PaidChannelBlocker = ChannelBlocker | typeof SESSION_CODES.LIMIT;
+export function isPaidChannelBlocker(
+  value: unknown,
+): value is PaidChannelBlocker {
+  return value === SESSION_CODES.LIMIT || isChannelBlocker(value);
+}
 export interface PaidChannelEligibility {
   channelId?: string;
   renewalDepositAtomic?: string;

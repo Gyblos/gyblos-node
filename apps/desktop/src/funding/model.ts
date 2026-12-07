@@ -5,7 +5,7 @@ import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import {
-  isChannelBlocker,
+  isPaidChannelBlocker,
   type PaidChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import {
@@ -42,9 +42,7 @@ export interface BuyerFunding {
   solLamports?: string | null;
 }
 function fundingBlocker(value: unknown): PaidChannelBlocker | undefined {
-  return value === SESSION_CODES.LIMIT || isChannelBlocker(value)
-    ? value
-    : undefined;
+  return isPaidChannelBlocker(value) ? value : undefined;
 }
 export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
@@ -172,7 +170,7 @@ export function autoFundingAvailable(
     );
   });
   if (capacity.includes(true)) return true;
-  const blocker = capacity.find(isChannelBlocker);
+  const blocker = capacity.find(isPaidChannelBlocker);
   if (blocker) return blocker;
   if (capacity.includes(null)) return null;
   return capacity.includes(false) ? false : FUNDING.channelLimit;
@@ -212,7 +210,7 @@ export function autoFundingNotice(
   available: Exclude<ReturnType<typeof autoFundingAvailable>, true>,
   partial = false,
 ) {
-  if (isChannelBlocker(available))
+  if (isPaidChannelBlocker(available))
     return (
       channelBlockerMessage(available) +
       (partial ? ' The catalog is partial. Try again.' : '')

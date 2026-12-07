@@ -10,7 +10,7 @@ import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
   BUYER_API,
   BUYER_SIDECAR,
-  isChannelBlocker,
+  isPaidChannelBlocker,
   type BuyerApiPolicy,
   type ChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
@@ -78,11 +78,9 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     return 'The network has not confirmed the channel deposit yet. Wait a moment and try again with the same seller. Your message has not been sent.';
   if (code === SESSION_CODES.OPENING_ABSENT)
     return 'The deposit did not reach the chain. You can send your message again.';
-  if (isChannelBlocker(code)) return channelBlockerMessage(code);
+  if (isPaidChannelBlocker(code)) return channelBlockerMessage(code);
   if (code === SESSION_CODES.UNVERIFIED)
     return 'The local buyer could not verify this seller. Review the listing and buyer settings.';
-  if (code === SESSION_CODES.LIMIT)
-    return 'Review the per-request maximum and channel deposit limits in the buyer profile before sending.';
   if (code === SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET)
     return free
       ? 'No free seller is available right now. Wait or choose another model.'
@@ -128,7 +126,10 @@ export function desktopBuyerFailure(
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  if (row[BUYER_API.NEVER_SENT_FIELD] === true && isChannelBlocker(row.code))
+  if (
+    row[BUYER_API.NEVER_SENT_FIELD] === true &&
+    isPaidChannelBlocker(row.code)
+  )
     return new DesktopBuyerFailure(
       row.code,
       channelBlockerMessage(row.code),

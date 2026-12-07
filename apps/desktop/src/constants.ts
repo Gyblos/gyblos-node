@@ -1,8 +1,8 @@
 // Owns fixed desktop host and compatibility-probe values.
 import {
   BUYER_API,
-  isChannelBlocker,
-  type ChannelBlocker,
+  isPaidChannelBlocker,
+  type PaidChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
@@ -22,9 +22,9 @@ export const CHAT_FAILURE = {
   PEER: PAID_EXECUTION_CODES.PEER,
 } as const;
 export type ChatFailureReason =
-  (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | ChannelBlocker;
+  (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | PaidChannelBlocker;
 export function chatFailureReason(value: unknown) {
-  if (isChannelBlocker(value)) return value;
+  if (isPaidChannelBlocker(value)) return value;
   return Object.values(CHAT_FAILURE).find((reason) => reason === value);
 }
 
