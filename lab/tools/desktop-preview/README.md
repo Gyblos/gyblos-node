@@ -40,6 +40,19 @@ no verified backup, and `unavailable` without secure storage. `verify=fail`
 makes the first verify attempt fail. Saving, verifying and restoring are
 synthetic; no file dialog opens.
 
+The onboarding is a wording and step proposal (#1051) that calls the backup a
+"recovery file" protected by a "recovery password" and shows the step count.
+`flow=a` (the default) keeps the separate check step; `flow=b` saves the file
+and checks it right away, without a second file picker. For example
+`?onboarding=new&flow=b`. Option B is simulated with the synthetic bridge: in
+the desktop app it needs a host change, because checking a file opens a file
+picker today. The save step shows the folder the file goes to; **Change…**
+switches between two synthetic folders instead of opening the system picker, and
+the ready screen shows the saved file. **Learn more** in the footer opens the
+docs site's wallet setup section in a new browser tab. The desktop app blocks
+in-app links today, so porting it needs a host action that opens a fixed docs
+URL in the system browser.
+
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
 unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
