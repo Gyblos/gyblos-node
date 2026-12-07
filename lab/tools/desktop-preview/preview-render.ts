@@ -74,8 +74,9 @@ async function chromeProcess(chrome: string, args: string[]) {
       });
     }
     function read(chunk: string) {
-      output = (output + chunk).slice(-CHROME_STDERR_TAIL);
-      const match = /DevTools listening on (ws:\/\/\S+)/.exec(output);
+      const text = output + chunk;
+      output = text.slice(-CHROME_STDERR_TAIL);
+      const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
       const websocket = match?.[1];
       if (!websocket) return;
       try {
@@ -270,6 +271,7 @@ export async function render(
     '--allow-file-access-from-files',
     '--disable-extensions',
     '--hide-scrollbars',
+    '--remote-debugging-address=127.0.0.1',
     '--remote-debugging-port=0',
     '--window-size=' + width + ',' + WINDOW_HEIGHT,
     '--user-data-dir=' + browser,
