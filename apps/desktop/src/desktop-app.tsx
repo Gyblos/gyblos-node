@@ -16,6 +16,7 @@ import {
   autoFundingAvailable,
   autoFundingNotice,
   fundingBlocksSend,
+  knownShortRenewal,
   type ReplacementTerms,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -337,10 +338,14 @@ export function DesktopApp() {
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding, !!paid);
-      if (fundingBlocksSend(available) || (partial && available === false)) {
+      if (
+        fundingBlocksSend(available) ||
+        (available === false && (partial || knownShortRenewal(funding)))
+      ) {
         setToast(autoFundingNotice(available, partial));
         if (partial) return;
         navigate(UI_VIEW.PAYMENTS);
+        if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
         return;
       }
     }

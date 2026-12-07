@@ -8,6 +8,7 @@ import { CHAT_FAILURE, chatFailureReason } from '@gyblos/desktop/constants';
 import {
   channelDepositError,
   fundingBlocksSend,
+  knownShortRenewal,
   pinnedFundingNotice,
   shortWalletNotice,
   shortWalletRefreshed,
@@ -250,6 +251,8 @@ void test('a known short wallet no longer blocks a paid send before the buyer an
     balanceAtomic: '5000',
   };
   assert.ok(pinnedFundingNotice(renewal, policy));
+  assert.equal(knownShortRenewal([wallet, null]), false);
+  assert.equal(knownShortRenewal([wallet, renewal]), true);
   assert.equal(fundingBlocksSend(true), false);
   assert.equal(fundingBlocksSend(false), false);
   assert.equal(fundingBlocksSend(null), true);

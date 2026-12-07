@@ -98,6 +98,11 @@ export function fundingBlocksSend(
 ): available is Exclude<ReturnType<typeof autoFundingAvailable>, boolean> {
   return available !== true && available !== false;
 }
+export function knownShortRenewal(
+  observations: readonly (BuyerFunding | null)[],
+) {
+  return observations.some((item) => !!item?.renewalDepositAtomic);
+}
 export function addFundsTitle(funding: BuyerFunding | null) {
   return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
 }
@@ -257,7 +262,7 @@ export function pinnedFundingNotice(
     : null;
   if (
     available === true ||
-    (available === false && !funding?.renewalDepositAtomic)
+    (available === false && !knownShortRenewal([funding]))
   )
     return undefined;
   return autoFundingNotice(available);
