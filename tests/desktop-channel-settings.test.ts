@@ -243,6 +243,13 @@ void test('a known short wallet no longer blocks a paid send before the buyer an
   };
   assert.equal(pinnedFundingNotice(wallet, policy), undefined);
   assert.ok(pinnedFundingNotice({ ...wallet, balanceAtomic: null }, policy));
+  const renewal = {
+    ...wallet,
+    channelRemainingAtomic: '5000',
+    renewalDepositAtomic: '1000000',
+    balanceAtomic: '5000',
+  };
+  assert.ok(pinnedFundingNotice(renewal, policy));
   assert.equal(fundingBlocksSend(true), false);
   assert.equal(fundingBlocksSend(false), false);
   assert.equal(fundingBlocksSend(null), true);

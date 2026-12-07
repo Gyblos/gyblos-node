@@ -105,7 +105,7 @@ void test('pinned Chat and paid Auto use the verified wallet and refundable escr
     balance = insufficient;
     const short = await funding();
     assert.notEqual(autoFundingAvailable(policy, [short], true), true);
-    assert.equal(!!pinnedFundingNotice(short, policy), insufficient === null);
+    assert.ok(pinnedFundingNotice(short, policy));
     assert.equal(sellerResponseLimit(short, '10000'), '9960');
   }
 });

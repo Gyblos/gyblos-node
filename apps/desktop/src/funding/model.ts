@@ -255,7 +255,11 @@ export function pinnedFundingNotice(
           : funding,
       ])
     : null;
-  if (available === true || available === false) return undefined;
+  if (
+    available === true ||
+    (available === false && !funding?.renewalDepositAtomic)
+  )
+    return undefined;
   return autoFundingNotice(available);
 }
 export function autoFundingNotice(

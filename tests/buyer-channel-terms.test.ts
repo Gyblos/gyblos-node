@@ -16,8 +16,9 @@ import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
+import { sessionRig } from './support/batch-session';
 import { readBuyerConfig } from './support/buyer-config';
-import { answers, home, role } from './support/buyer-init';
+import { answers, home, role, sellerNodeId } from './support/buyer-init';
 
 async function initialized(maxUsdc = '0.01') {
   const fixture = await home();
@@ -147,4 +148,26 @@ void test('desktop channel terms refuse a deposit below the maximum per response
     /maximum per response exceeds the channel deposit/,
   );
   assert.deepEqual(await fixture.read(), before);
+});
+
+void test('desktop channel terms refuse lowering the deposit below an open channel', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  await rig.open();
+  await assert.rejects(
+    setBuyerChannelTerms(environment, {
+      automatic: true,
+      depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+    }),
+    /open channel/,
+  );
+  await setBuyerChannelTerms(environment, {
+    automatic: false,
+    depositAtomic: '1000000',
+  });
 });

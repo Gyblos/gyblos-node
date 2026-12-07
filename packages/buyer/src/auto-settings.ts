@@ -101,7 +101,29 @@ export interface BuyerChannelTerms {
   automatic: boolean;
   depositAtomic: string;
 }
-function withChannelTerms(value: unknown, terms: BuyerChannelTerms) {
+async function assertOpenChannelDeposit(
+  environment: HomeEnvironment,
+  depositAtomic: string,
+) {
+  const stored = await inspectBatchSession(
+    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
+  ).catch(() => undefined);
+  if (
+    stored &&
+    !stored.notCreated &&
+    stored.snapshot.state === SESSION_STATES.OPEN &&
+    Date.now() < stored.terms.expiresAt &&
+    BigInt(stored.terms.depositAtomic) > BigInt(depositAtomic)
+  )
+    throw new AutoSettingsError(
+      'Wait for the open channel to close before lowering the deposit below it.',
+    );
+}
+async function withChannelTerms(
+  value: unknown,
+  terms: BuyerChannelTerms,
+  environment: HomeEnvironment,
+) {
   const config = parseBuyerSelectionConfig(value);
   if (!config.session)
     throw new AutoSettingsError(
@@ -126,6 +148,7 @@ function withChannelTerms(value: unknown, terms: BuyerChannelTerms) {
     throw new AutoSettingsError(
       'The maximum per response exceeds the channel deposit.',
     );
+  await assertOpenChannelDeposit(environment, terms.depositAtomic);
   const raw = record(value);
   const next = {
     ...raw,
@@ -222,8 +245,8 @@ export function setBuyerChannelTerms(
   environment: HomeEnvironment,
   terms: BuyerChannelTerms,
 ) {
-  return updateStoppedBuyer(environment, async (raw) =>
-    withChannelTerms(raw, terms),
+  return updateStoppedBuyer(environment, (raw) =>
+    withChannelTerms(raw, terms, environment),
   );
 }
 
