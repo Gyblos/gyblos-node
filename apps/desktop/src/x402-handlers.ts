@@ -1,3 +1,4 @@
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
@@ -6,6 +7,7 @@ import {
   type BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
@@ -52,7 +54,28 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
       : 'Response unavailable. The request was not retried.';
   return 'The action could not complete.';
 }
-function actionFailure(action: unknown, blocked: boolean, error: unknown) {
+function exhaustedChannel(
+  error: DesktopBuyerFailure,
+  channels: ChannelSettings | undefined,
+) {
+  if (!error.neverSent) return undefined;
+  if (error.code === SESSION_CODES.REPLACEMENT_REQUIRED)
+    return channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
+      ? CHAT_FAILURE.CHANNEL_ASK
+      : channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP
+        ? CHAT_FAILURE.CHANNEL_STOP
+        : undefined;
+  return error.code === SESSION_CODES.LIMIT &&
+    channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE
+    ? CHAT_FAILURE.CONTINUE_LIMIT
+    : undefined;
+}
+function actionFailure(
+  action: unknown,
+  blocked: boolean,
+  error: unknown,
+  channels?: ChannelSettings,
+) {
   const failure = { error: actionError(action, blocked, error) };
   if (action !== X402_ACTION.SEND) return failure;
   if (error instanceof StaleSellerOffer)
@@ -66,6 +89,8 @@ function actionFailure(action: unknown, blocked: boolean, error: unknown) {
         : CHAT_FAILURE.KEY_REVIEW,
     };
   if (blocked) return failure;
+  const exhausted = exhaustedChannel(error, channels);
+  if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     error.code === CHAT_FAILURE.DECLINED ||
     error.code === CHAT_FAILURE.FREE_LIMIT
@@ -289,14 +314,15 @@ async function checkPayment(
     }
   }
 }
+function channelSettings(client: X402Client, managed?: ManagedBuyerPorts) {
+  return singleChannelBuyer(client) ? managed?.channelSettings?.() : undefined;
+}
 async function buyerStatus(
   client: X402Client,
   budget: X402Budget,
   managed?: ManagedBuyerPorts,
 ) {
-  const channels = singleChannelBuyer(client)
-    ? managed?.channelSettings?.()
-    : undefined;
+  const channels = channelSettings(client, managed);
   return {
     ...(channels && { channels }),
     ...(client.canCheckChannels() && { canCheckChannels: true as const }),
@@ -390,7 +416,12 @@ export function createX402Handlers(
       const current = await summary();
       return {
         ...current,
-        ...actionFailure(input.action, current.summary.blocked, error),
+        ...actionFailure(
+          input.action,
+          current.summary.blocked,
+          error,
+          channelSettings(client, managed),
+        ),
       };
     }
   };

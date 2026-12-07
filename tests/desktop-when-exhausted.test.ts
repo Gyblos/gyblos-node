@@ -3,19 +3,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { CHAT_FAILURE } from '@gyblos/desktop/constants';
+import { pinnedFundingNotice } from '@gyblos/desktop/funding-model';
 import { whenExhaustedSummary } from '@gyblos/desktop/when-exhausted';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { devnetClient } from './support/desktop-network';
 
 const CONTINUE = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   continueBudgetAtomic: '5000000',
+};
+const ASK = {
+  whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+  continueBudgetAtomic: null,
+};
+const STOP = {
+  whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+  continueBudgetAtomic: null,
 };
 function singleChannel(): BuyerApiPolicy {
   return {
@@ -215,4 +226,129 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     'Stop: only use my current channel · Managed in Settings',
   );
   assert.equal(whenExhaustedSummary(undefined), undefined);
+});
+
+for (const [settings, code, reason] of [
+  [ASK, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_ASK],
+  [STOP, SESSION_CODES.REPLACEMENT_REQUIRED, CHAT_FAILURE.CHANNEL_STOP],
+  [CONTINUE, SESSION_CODES.LIMIT, CHAT_FAILURE.CONTINUE_LIMIT],
+  [CONTINUE, SESSION_CODES.REPLACEMENT_REQUIRED, SESSION_CODES.REPLACEMENT_REQUIRED],
+  [ASK, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [STOP, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [null, SESSION_CODES.REPLACEMENT_REQUIRED, SESSION_CODES.REPLACEMENT_REQUIRED],
+  [null, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+] as const) {
+  void test(`a never-sent ${code} under ${settings?.whenExhausted ?? 'no choice'} becomes ${reason}`, async () => {
+    const policy = { ...singleChannel(), maxAtomic: '100' };
+    const budget = new X402Budget({
+      read: async () => undefined,
+      write: async () => {},
+    });
+    const client = devnetClient(budget, async (_url, options) => {
+      if (options?.method !== 'POST') return Response.json(policy);
+      return Response.json(
+        {
+          error: {
+            code,
+            message: 'REMOTE_ERROR_CANARY',
+            [BUYER_API.NEVER_SENT_FIELD]: true,
+          },
+        },
+        { status: 503 },
+      );
+    });
+    const frame = {};
+    const handle = createX402Handlers(
+      client,
+      budget,
+      { contents: frame, mainFrame: () => frame, destroyed: () => false },
+      async () => {},
+      { start: async () => {}, channelSettings: () => settings ?? undefined },
+      undefined,
+      undefined,
+      (id) =>
+        id === 'confirmed'
+          ? {
+              nodeId: 'a'.repeat(64),
+              owner: policy.payer,
+              modelId: policy.model,
+              variant: null,
+              quantization: null,
+              contextTokens: 2048,
+              inputAtomicPerMtok: '30',
+              outputAtomicPerMtok: '90',
+              expiresAt: Date.now() + 60000,
+            }
+          : undefined,
+    );
+    try {
+      await client.connect(
+        'http://127.0.0.1:8090/v1/chat/completions',
+        'synthetic-operator-token',
+        true,
+      );
+      await client.authorize('100');
+      const result = parseX402Result(
+        await handle({ sender: frame, senderFrame: frame }, [
+          {
+            action: X402_ACTION.SEND,
+            id: 'synthetic-paid',
+            offerId: 'confirmed',
+            policyId: policy.policyId,
+            prompt: 'synthetic',
+          },
+        ]),
+      );
+      assert.equal(result.failureReason, reason);
+      assert.doesNotMatch(JSON.stringify(result), /REMOTE_ERROR_CANARY/);
+      assert.equal(result.summary.blocked, false);
+    } finally {
+      await client.close();
+    }
+  });
+}
+
+void test('a pinned send reaches the chat when the buyer will refuse it for the exhausted-channel choice', () => {
+  const policy = singleChannel();
+  const exhausted = {
+    network: DEVNET,
+    payer: policy.payer,
+    balanceAtomic: '5000000',
+    faucetAvailable: false,
+    channelId: '4a1MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf',
+    channelRemainingAtomic: '40',
+  } as const;
+  const replacement = {
+    ...exhausted,
+    channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+  };
+  const limit = {
+    ...exhausted,
+    channelId: undefined,
+    channelRemainingAtomic: null,
+    channelBlocker: SESSION_CODES.LIMIT,
+  };
+  assert.equal(pinnedFundingNotice(replacement, policy, undefined, ASK), undefined);
+  assert.equal(pinnedFundingNotice(replacement, policy, undefined, STOP), undefined);
+  assert.equal(pinnedFundingNotice(limit, policy, undefined, CONTINUE), undefined);
+  assert.ok(pinnedFundingNotice(replacement, policy, undefined, CONTINUE));
+  assert.ok(pinnedFundingNotice(replacement, policy));
+  assert.ok(pinnedFundingNotice(limit, policy, undefined, ASK));
+  assert.ok(pinnedFundingNotice(limit, policy));
+  assert.ok(
+    pinnedFundingNotice(
+      { ...replacement, channelId: undefined, switchingAtomic: '1000000' },
+      policy,
+      undefined,
+      ASK,
+    ),
+  );
+  for (const channelBlocker of [
+    SESSION_CODES.STATUS_UNKNOWN,
+    SESSION_CODES.CLOSED,
+    SESSION_CODES.EXPIRED,
+  ])
+    assert.ok(
+      pinnedFundingNotice({ ...replacement, channelBlocker }, policy, undefined, ASK),
+    );
 });

@@ -3,6 +3,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import {
   isPaidChannelBlocker,
@@ -16,6 +17,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
 
 export const FUNDING = {
@@ -179,11 +181,27 @@ export type ReplacementTerms = Pick<
   BuyerFunding,
   'switchingAtomic' | 'replacementAtomic'
 >;
+function refusedInChat(
+  funding: BuyerFunding,
+  channels: ChannelSettings | undefined,
+) {
+  if (funding.channelBlocker === SESSION_CODES.LIMIT)
+    return channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE;
+  return (
+    funding.channelBlocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
+    funding.switchingAtomic === undefined &&
+    funding.replacementAtomic === undefined &&
+    (channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+      channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP)
+  );
+}
 export function pinnedFundingNotice(
   funding: BuyerFunding | null,
   policy: FundingPolicy | null | undefined,
   consent?: ReplacementTerms,
+  channels?: ChannelSettings,
 ) {
+  if (funding && refusedInChat(funding, channels)) return undefined;
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;

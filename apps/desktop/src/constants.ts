@@ -20,6 +20,9 @@ export const CHAT_FAILURE = {
   QUOTE_EXPIRED: PAID_EXECUTION_CODES.EXPIRED,
   TOKENIZER_UNAVAILABLE: BUYER_API.TOKENIZER_UNAVAILABLE,
   PEER: PAID_EXECUTION_CODES.PEER,
+  CHANNEL_ASK: 'channel-ask',
+  CHANNEL_STOP: 'channel-stop',
+  CONTINUE_LIMIT: 'continue-limit',
 } as const;
 export type ChatFailureReason =
   (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | ChannelBlocker;

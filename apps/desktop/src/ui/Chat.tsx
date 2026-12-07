@@ -272,7 +272,7 @@ export function Chat({
   const channelNotice = pinnedPaid
     ? loading
       ? 'Checking finalized channel status…'
-      : pinnedFundingNotice(funding, policy, replacement)
+      : pinnedFundingNotice(funding, policy, replacement, x402?.state.channels)
     : undefined;
   const verification = useRef<symbol | null>(null);
   useLayoutEffect(
@@ -509,7 +509,12 @@ export function Chat({
         const observation = await verify();
         if (verification.current !== token) return;
         verification.current = null;
-        if (pinnedFundingNotice(observation, policy, replacement)) return;
+        if (pinnedFundingNotice(
+          observation,
+          policy,
+          replacement,
+          x402?.state.channels,
+        )) return;
       }
       prepareChatSend();
       const id = crypto.randomUUID();
