@@ -13,7 +13,7 @@ import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
 import { networkFailure } from './network/diagnostics';
-import { registerDesktopNetwork } from './network/host';
+import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
@@ -213,6 +213,7 @@ function installDesktopServices(
           resolveOffer.select(selected);
           openBuyer(selected);
         },
+        reload: () => reloadDesktopWindow(window),
         relaunch() {
           app.relaunch();
           app.quit();
