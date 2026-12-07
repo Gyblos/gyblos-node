@@ -96,24 +96,24 @@ For each setting, the first source that sets it wins:
 The resolver (`resolveNodeConfig`) also accepts programmatic flags above the
 environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 
-| Setting               | Environment                 | File key                  | Default                             |
-| --------------------- | --------------------------- | ------------------------- | ----------------------------------- |
-| network               |                             | `node.network`            | `devnet`                            |
-| home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                     |
-| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC            |
-| payout wallet         |                             | `node.payout_wallet`      | unset                               |
-| relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/`     |
-| relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                |
-| seller relay-only     | `GYBLOS_RELAY_ONLY`         | `transport.relay_only`    | off                                 |
-| Iroh bind address     | `GYBLOS_IROH_BIND`          | `transport.bind`          | unset                               |
-| Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                               |
-| buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                 |
-| discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                 |
-| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)    |
-| file telemetry        |                             | `telemetry.file`          | off                                 |
-| diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`               |
-| seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits) |
-| offers                |                             | `[[offers]]`              | none                                |
+| Setting               | Environment                 | File key                  | Default                                                           |
+| --------------------- | --------------------------- | ------------------------- | ----------------------------------------------------------------- |
+| network               |                             | `node.network`            | `devnet`                                                          |
+| home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                                                   |
+| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC                                          |
+| payout wallet         |                             | `node.payout_wallet`      | unset                                                             |
+| relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/`, `https://na2.relay.gyblos.tech/` |
+| relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                                              |
+| seller relay-only     | `GYBLOS_RELAY_ONLY`         | `transport.relay_only`    | off                                                               |
+| Iroh bind address     | `GYBLOS_IROH_BIND`          | `transport.bind`          | unset                                                             |
+| Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                                                             |
+| buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                                               |
+| discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                                               |
+| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)                                  |
+| file telemetry        |                             | `telemetry.file`          | off                                                               |
+| diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`                                             |
+| seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits)                               |
+| offers                |                             | `[[offers]]`              | none                                                              |
 
 The default discovery index follows `node.network`: devnet uses
 `https://discovery.gyblos.com/v1` and mainnet uses

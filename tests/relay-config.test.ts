@@ -27,6 +27,7 @@ import {
 const OPTIONS = { skip: NATIVE_CAPABILITY.bindingSkip };
 const TOKEN = `${RELAY_TOKEN_SENTINEL}-synthetic-relay-token`;
 const OWNED_RELAY = 'https://na1.relay.gyblos.com/';
+const SECOND_OWNED_RELAY = 'https://na2.relay.gyblos.tech/';
 
 void test(
   'endpoints replace n0 relays with the authenticated Gyblos map after applyN0',
@@ -36,6 +37,7 @@ void test(
     assert.equal(result.error, undefined);
     assert.deepEqual(result.relays, [
       { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
+      { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'environment' },
     ]);
     assert.deepEqual(result.events, [
       'builder',
@@ -74,7 +76,8 @@ void test(
     const result = endpointProbe({
       GYBLOS_RELAYS: [
         OWNED_RELAY,
-        'https://NA2.Relay.Gyblos.com',
+        'https://NA2.Relay.Gyblos.tech',
+        'https://na2.relay.gyblos.com/',
         'https://x.relay.gyblos.com/',
         'https://relay.gyblos.com/',
         'https://na1.relay.gyblos.com./',
@@ -91,7 +94,8 @@ void test(
       ),
       {
         [OWNED_RELAY]: 'environment',
-        'https://na2.relay.gyblos.com/': 'environment',
+        [SECOND_OWNED_RELAY]: 'environment',
+        'https://na2.relay.gyblos.com/': 'absent',
         'https://x.relay.gyblos.com/': 'absent',
         'https://relay.gyblos.com/': 'absent',
         'https://na1.relay.gyblos.com./': 'absent',
@@ -140,6 +144,7 @@ void test(
       assert.equal(result.error, undefined);
       assert.deepEqual(result.relays, [
         { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
+        { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'absent' },
       ]);
       assert.ok(result.events.includes('bind'));
     }
