@@ -122,10 +122,10 @@ void test('ask mode requires one explicit replacement authorization and reports 
       whenExhausted: 'ask' as const,
     },
   };
-  const decide = (replacementAuthorized: boolean) =>
+  const decide = (replacementConfirmed: boolean) =>
     paidChannelEligibility(
       { GYBLOS_HOME: rig.root },
-      { ...route, replacementAuthorized },
+      { ...route, replacementConfirmed },
       rig.now,
       async () => SESSION_STATES.OPEN,
       new AbortController().signal,

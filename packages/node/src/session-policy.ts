@@ -195,17 +195,6 @@ export function replacementConfigured(
   );
 }
 
-export function renewalPolicy(
-  policy: BuyerSessionPolicy,
-  switching: boolean,
-): BuyerSessionPolicy {
-  if (!switching) return policy;
-  const deposit = { ...policy };
-  delete deposit.renewalBudgetAtomic;
-  delete deposit.whenExhausted;
-  return deposit;
-}
-
 export function replacementNeedsConsent(
   policy: Pick<BuyerSessionPolicy, 'whenExhausted' | 'automaticChannels'>,
 ) {

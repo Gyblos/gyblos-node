@@ -77,6 +77,7 @@ interface Selection {
   maxAtomic?: string;
   requestId?: string;
   replacementAuthorized?: boolean;
+  replacementConfirmed?: boolean;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
     | 'depositAtomic'
@@ -107,7 +108,7 @@ function missingChannel(selection: Selection, stored?: BatchStoredSession) {
     stored?.priorSpentAtomic !== undefined &&
     !!selection.renewalPolicy &&
     replacementNeedsConsent(selection.renewalPolicy) &&
-    !selection.replacementAuthorized;
+    !selection.replacementConfirmed;
   return unavailable(
     selection.renewalPolicy?.fundedChannelId ||
       selection.renewalPolicy?.automaticChannels === false ||
@@ -202,7 +203,7 @@ function selectedChannel(
     if (!usable) return unavailable(SESSION_CODES.LIMIT);
     if (
       replacementNeedsConsent(selection.renewalPolicy) &&
-      !selection.replacementAuthorized
+      !selection.replacementConfirmed
     )
       return { ...result, blocker: SESSION_CODES.REPLACEMENT_REQUIRED };
     return {
@@ -216,7 +217,7 @@ function selectedChannel(
 function settledReplacement(
   stored: BatchStoredSession,
   policy: NonNullable<Selection['renewalPolicy']>,
-  replacementAuthorized = false,
+  replacementConfirmed = false,
 ): PaidChannelEligibility {
   const deposit = remainingDepositAuthority(
     policy,
@@ -236,7 +237,7 @@ function settledReplacement(
   if (
     !stored.snapshot.channelId ||
     deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) ||
-    (replacementNeedsConsent(policy) && !replacementAuthorized)
+    (replacementNeedsConsent(policy) && !replacementConfirmed)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
   return {
@@ -269,7 +270,7 @@ function unopened(
     ? settledReplacement(
         stored,
         selection.renewalPolicy,
-        selection.replacementAuthorized === true,
+        selection.replacementConfirmed === true,
       )
     : unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
 }
@@ -325,7 +326,7 @@ export async function paidChannelEligibility(
       return settledReplacement(
         stored,
         selection.renewalPolicy,
-        selection.replacementAuthorized === true,
+        selection.replacementConfirmed === true,
       );
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);

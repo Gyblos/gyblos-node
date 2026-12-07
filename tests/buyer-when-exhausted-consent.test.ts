@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { desktopPermissions } from '@gyblos/buyer/session-manager';
 import { channelSettingsJson } from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { initializeBuyer } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
   createBatchBuyer,
   inspectBatchSession,
@@ -63,7 +69,7 @@ void test('with automatic channels off, a continuation replacement needs the sam
   t.after(rig.dispose);
   await rig.open();
   for (let index = 1; index <= 25; index++) await rig.serve(index, '200');
-  const decide = (replacementAuthorized: boolean) =>
+  const decide = (replacementConfirmed: boolean) =>
     paidChannelEligibility(
       { GYBLOS_HOME: rig.root },
       {
@@ -79,7 +85,7 @@ void test('with automatic channels off, a continuation replacement needs the sam
           whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
           automaticChannels: false,
         },
-        replacementAuthorized,
+        replacementConfirmed,
       },
       rig.now,
       async () => SESSION_STATES.OPEN,
@@ -139,7 +145,7 @@ void test('an unfunded staged replacement in Ask mode is not funded by a request
     { code: SESSION_CODES.REPLACEMENT_REQUIRED },
   );
   assert.deepEqual(f.a.calls, calls);
-  const decide = (replacementAuthorized: boolean) =>
+  const decide = (replacementConfirmed: boolean) =>
     paidChannelEligibility(
       { GYBLOS_HOME: f.a.root },
       {
@@ -153,7 +159,7 @@ void test('an unfunded staged replacement in Ask mode is not funded by a request
           depositAtomic: '10000',
           whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
         },
-        replacementAuthorized,
+        replacementConfirmed,
       },
       f.a.now,
       async () => SESSION_STATES.OPEN,
@@ -187,3 +193,76 @@ void test('the Desktop worker channel settings read refuses a profile the buyer 
   await writeFile(path, invalid);
   assert.equal(await channelSettingsJson(fixture.environment), undefined);
 });
+
+void test('a per-turn Desktop opening intent allows a seller switch but is not a replacement confirmation', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-consent-'));
+  const previous = process.env.GYBLOS_HOME;
+  process.env.GYBLOS_HOME = directory;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = previous;
+    await rm(directory, { recursive: true, force: true });
+  });
+  const intent = randomUUID();
+  await desktopOpening(process.env).arm(intent);
+  const openingIntent = new AsyncLocalStorage<string | undefined>();
+  const permissions = desktopPermissions(
+    { selections: new Map(), sending: new Map(), openingIntent },
+    true,
+  );
+  const requestId = '00'.repeat(16);
+  assert.equal(
+    await openingIntent.run(intent, () =>
+      permissions.switchingAllowed(requestId),
+    ),
+    true,
+  );
+  assert.equal(
+    await openingIntent.run(intent, () => permissions.replacementAllowed()),
+    false,
+  );
+});
+
+for (const whenExhausted of [
+  CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  CHANNEL_WHEN_EXHAUSTED.ASK,
+] as const)
+  void test(`an approved seller switch after earlier continuations still replaces the channel in ${whenExhausted} mode`, async (t) => {
+    const f = await multisellerLoopback();
+    t.after(f.close);
+    const inspect = async () => {
+      const stored = await inspectBatchSession(f.a.buyerOptions.paths);
+      return stored && { ...stored, priorSpentAtomic: '15000' };
+    };
+    const host = createBuyerSessionManager({
+      ...f.options,
+      policy: {
+        depositAtomic: '10000',
+        ...(whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && {
+          renewalBudgetAtomic: '50000',
+        }),
+        whenExhausted,
+        lifetimeMs: 3600000,
+        withdrawDelaySeconds: 900,
+      },
+      switchingAllowed: async () => true,
+      replacementAllowed: async () => false,
+      inspect,
+      backend: async () => ({
+        inspect,
+        create: async () => f.a.buyer,
+        observe: f.a.sellerOptions.observe,
+        availableBalance: async () => '20000',
+        renew: async () => {
+          throw new Error('switch renewal reached');
+        },
+      }),
+    });
+    t.after(host.close);
+    const signal = new AbortController().signal;
+    await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+    await assert.rejects(
+      host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
+      { message: 'switch renewal reached' },
+    );
+  });

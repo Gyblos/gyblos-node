@@ -6,7 +6,6 @@ import {
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
   createBuyerSessionManager,
   UnsentSellerChoiceError,
@@ -166,19 +165,18 @@ function sessionDestination(
   };
 }
 export function desktopPermissions(state: SessionState, paidAuto: boolean) {
-  const authorized = (automatic: boolean) => (requestId: string) =>
-    sellerReplacementAuthorized(
-      automatic,
-      !!state.selections.get(requestId)?.permission,
-      state.openingIntent?.getStore(),
-    );
   return {
     financialPermission(run) {
       const id = state.openingIntent?.getStore();
       return id ? desktopOpening(process.env).whileArmed(id, run) : run();
     },
-    switchingAllowed: authorized(paidAuto),
-    replacementAllowed: authorized(false),
+    switchingAllowed: (requestId) =>
+      sellerReplacementAuthorized(
+        paidAuto,
+        !!state.selections.get(requestId)?.permission,
+        state.openingIntent?.getStore(),
+      ),
+    replacementAllowed: async () => false,
     onDeclined: async () => {
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).declined(intent);
@@ -268,9 +266,8 @@ function checkSelectedChannel(
         pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         renewalPolicy: config.session,
         replacementAuthorized: await sellerReplacementAuthorized(
-          (config.discovery?.paidAuto === true ||
-            config.session?.automaticChannels !== false) &&
-            config.session?.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK,
+          config.discovery?.paidAuto === true ||
+            config.session?.automaticChannels !== false,
           delegated,
           intent,
         ),

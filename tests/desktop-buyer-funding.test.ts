@@ -384,3 +384,19 @@ void test('a subminimum replacement is exposed as a reduced ceiling, never as av
     { replacementAtomic: '960' },
   );
 });
+
+void test('a seller switch under a continuation limit shows the deposit the switch will fund', async (t) => {
+  const { rig, environment, policy, seller } = await fundedChannel(t, '20000');
+  assert.deepEqual(
+    await switchingCredit(
+      environment,
+      {
+        ...policy,
+        depositAtomic: rig.terms.depositAtomic,
+        renewalBudgetAtomic: '5000000',
+      },
+      { ...seller, nodeId: '56'.repeat(32) },
+    ),
+    { replacementAtomic: '20000' },
+  );
+});

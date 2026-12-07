@@ -20,6 +20,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
+import { remainingDepositAuthority } from './session-policy';
 
 export {
   buyerSolBalance,
@@ -76,8 +77,14 @@ export async function switchingCredit(
     !!root.snapshot.channelId && root.snapshot.state === SESSION_STATES.OPEN;
   if (!funded && !root.archivedProof && !root.empty) return null;
   const spent = BigInt(root.snapshot.cumulativeAtomic);
-  const authority =
-    BigInt(policy.depositAtomic) - BigInt(root.priorSpentAtomic ?? '0') - spent;
+  const authority = remainingDepositAuthority(
+    {
+      depositAtomic: policy.depositAtomic,
+      renewalBudgetAtomic: policy.renewalBudgetAtomic,
+    },
+    root.priorSpentAtomic,
+    root.snapshot.cumulativeAtomic,
+  );
   if (authority < 0n) return null;
   const replacementAtomic = String(authority);
   if (

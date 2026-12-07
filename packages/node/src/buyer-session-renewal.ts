@@ -37,7 +37,6 @@ import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
-  renewalPolicy,
   replacementConfigured,
   replacementNeedsConsent,
   replacementSpendingAuthority,
@@ -118,7 +117,6 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   start: StartChannelWork,
 ) {
   const options = state.options;
-  const policy = renewalPolicy(options.policy, switching);
   const known = retiredChannel(options, opened);
   if (!switching && (await unauthorizedStage(options, opened, quote)))
     throw new UnsentSellerChoiceError(
@@ -132,7 +130,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     options.now() < opened.terms.expiresAt
   )
     return undefined;
-  if (!canRenew && policy.renewalBudgetAtomic === undefined) {
+  if (!canRenew && options.policy.renewalBudgetAtomic === undefined) {
     if (switching) throw new UnsentSellerBusyError(quote.offer.nodeId);
     return undefined;
   }
@@ -153,14 +151,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
     );
-  if (!(await replacementPermitted(options, quote)))
+  if (!switching && !(await replacementPermitted(options, quote)))
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
     );
-  const proposed = newSessionTerms(quote, policy, options.now());
+  const proposed = newSessionTerms(quote, options.policy, options.now());
   const stored = await options.inspect();
-  if (replacementConfigured(policy))
+  if (!switching && replacementConfigured(options.policy))
     checkRenewalTerms(
       opened.terms,
       proposed,
@@ -178,14 +176,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = replacementTerms(
-    policy,
+    options.policy,
     options.now,
     quote,
     stored.priorSpentAtomic,
   );
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
     const expected = replacement(snapshot.cumulativeAtomic);
-    if (replacementConfigured(policy))
+    if (!switching && replacementConfigured(options.policy))
       await checkWallet(state, opened, expected, signal, retired);
   }
   if (extended)

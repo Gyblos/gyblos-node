@@ -166,7 +166,8 @@ these three modes.
   continuation limit refuses later replacements before a deposit. With
   `automatic = false`, a continuation needs the same explicit authorization as
   `"ask"`. An owner-approved switch to another seller is not a continuation: it
-  keeps the per-channel deposit authority and is not charged to this limit.
+  skips the same-seller checks and needs no replacement confirmation, but its
+  deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation
@@ -185,9 +186,12 @@ its 512 KiB bound; at that limit renewal is refused.
 
 In Desktop, wait for pending requests and open **Usage & payments → Limits** to
 change the continuation total. If a paid Chat budget is active, choose **Manage
-chat budget → Finish session** first. **Turn off renewal** stores `"ask"`.
-Confirmation of an `"ask"` replacement exists only as a Desktop owner intent; on
-the command line, `"ask"` refuses until the owner stores `"continue"`.
+chat budget → Finish session** first. **Turn off renewal** stores `"ask"`. A
+Desktop turn's opening intent is not a replacement confirmation: the buyer API
+takes a separate `replacementConfirmed` value that only an explicit confirmation
+step may set. Until Desktop provides that step, `"ask"` refuses every
+same-seller replacement, in Desktop and on the command line, until the owner
+stores `"continue"`.
 
 If a streamed reply ends after a signed output block, the buyer keeps the
 partial delivery. With automatic continuation enabled, it asks the seller to
