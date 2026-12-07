@@ -19,7 +19,9 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
+import { refusedInChat } from './exhausted';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -50,7 +52,7 @@ function fundingBlocker(value: unknown): PaidChannelBlocker | undefined {
 export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
 }
-function usdcDigits(atomic: string) {
+export function usdcDigits(atomic: string) {
   const [whole = '0', fraction = ''] = atomicToUsdc(BigInt(atomic)).split('.');
   return whole + '.' + fraction.padEnd(2, '0');
 }
@@ -186,6 +188,7 @@ type FundingPolicy = {
   payer: string;
   depositAtomic?: string;
   maxAtomic: string;
+  automaticChannels?: boolean;
 };
 export function autoFundingAvailable(
   policy: FundingPolicy,
@@ -244,7 +247,13 @@ export function pinnedFundingNotice(
   funding: BuyerFunding | null,
   policy: FundingPolicy | null | undefined,
   consent?: ReplacementTerms,
+  channels?: ChannelSettings,
 ) {
+  if (
+    funding &&
+    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+  )
+    return undefined;
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;

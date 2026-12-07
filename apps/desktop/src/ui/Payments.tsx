@@ -20,6 +20,7 @@ type Props = {
   onOpenChat(id: string): void;
   x402?: X402View;
   onChat(): void;
+  onSettings(): void;
   onConnections(): void;
   onBackup(): void;
   onAddFunds(): void;
@@ -47,6 +48,7 @@ export function Payments(props: Props) {
             manage={props.onConnections}
             buyer={props.x402}
             onChat={props.onChat}
+            onSettings={props.onSettings}
           />
         )}
         {tab === 'overview' && (

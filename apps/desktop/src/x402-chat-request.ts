@@ -19,6 +19,9 @@ import {
 export class DesktopChatRequest extends AbortController {
   private cancelQueued?: () => Promise<boolean>;
   confirmed?: Promise<boolean>;
+  constructor(private readonly replacementConfirmed = false) {
+    super();
+  }
   stop() {
     if (this.signal.aborted || this.confirmed) return false;
     if (this.cancelQueued) {
@@ -72,6 +75,10 @@ export class DesktopChatRequest extends AbortController {
         body: JSON.stringify({
           ...sellerFields(choice),
           ...(intent && { [BUYER_API.OPENING_INTENT_FIELD]: intent }),
+          ...(intent &&
+            this.replacementConfirmed && {
+              [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: true,
+            }),
           model: policy.model,
           messages: [{ role: FREE_CHAT_ROLES.USER, content: prompt }],
           max_tokens: policy.maxTokens,

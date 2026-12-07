@@ -20,13 +20,18 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
+import { isSellerLabel } from './catalog/model';
+import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
 import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
-import { parseResponseMetrics, type ResponseMetrics } from './response-metrics';
+import {
+  parseX402ResultReply,
+  type X402ResultReply,
+} from './x402-result-reply';
 import { DESKTOP_X402 } from './x402/constants';
 
 export {
@@ -316,11 +321,12 @@ export function x402BudgetInput(
 }
 export interface X402Result {
   failureReason?: ChatFailureReason;
+  seller?: string;
   canCheckChannels?: true;
-  canConfigureRenewal?: true;
+  channels?: ChannelSettings;
   summary: X402Summary;
   policy: BuyerApiPolicy | null;
-  reply?: { text: string; model: string; metrics?: ResponseMetrics };
+  reply?: X402ResultReply;
   error?: string;
 }
 export interface X402Progress {
@@ -342,8 +348,9 @@ export function parseX402Progress(input: unknown): X402Progress | null {
 export function parseX402Result(input: unknown): X402Result {
   if (!input || typeof input !== 'object') throw new Error('Buyer unavailable');
   const value = input as Record<string, unknown>;
+  const channels = parseChannelSettings(value.channels);
   const result: X402Result = {
-    ...(value.canConfigureRenewal === true && { canConfigureRenewal: true }),
+    ...(channels && { channels }),
     ...(value.canCheckChannels === true && { canCheckChannels: true }),
     summary: parseX402Summary(value.summary),
     policy: value.policy === null ? null : x402Policy(value.policy),
@@ -357,29 +364,14 @@ export function parseX402Result(input: unknown): X402Result {
     result.error = value.error;
     const reason = chatFailureReason(value.failureReason);
     if (reason) result.failureReason = reason;
+    if (isSellerLabel(value.seller)) result.seller = value.seller;
   } else if (
     value.failureReason === CHAT_FAILURE.NOT_SENT &&
     !result.summary.blocked
   ) {
     result.failureReason = CHAT_FAILURE.NOT_SENT;
   }
-  if (value.reply !== undefined) {
-    if (!value.reply || typeof value.reply !== 'object')
-      throw new Error('Invalid reply');
-    const reply = value.reply as Record<string, unknown>;
-    if (
-      typeof reply.text !== 'string' ||
-      reply.text.length > DESKTOP_X402.MAX_RESPONSE ||
-      typeof reply.model !== 'string' ||
-      reply.model.length > BUYER_API.MAX_MODEL_LENGTH
-    )
-      throw new Error('Invalid reply');
-    const metrics = parseResponseMetrics(reply.metrics);
-    result.reply = {
-      text: reply.text,
-      model: reply.model,
-      ...(metrics ? { metrics } : {}),
-    };
-  }
+  if (value.reply !== undefined)
+    result.reply = parseX402ResultReply(value.reply);
   return result;
 }

@@ -13,7 +13,6 @@ import { endpointToken } from '@gyblos/buyer/session-requirements';
 import {
   channelSettingsJson,
   writeChannelTermsJson,
-  writeLegacyRenewalJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { solanaChain } from '@gyblos/config/chain';
@@ -63,10 +62,6 @@ export async function startBuyerWorker() {
   if (!port) {
     process.exitCode = 1;
     return;
-  }
-  if (process.argv[2] === BUYER_SIDECAR.SET_RENEWAL) {
-    const success = await writeLegacyRenewalJson(process.env, process.argv[3]);
-    process.exit(success ? 0 : 1);
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_WHEN_EXHAUSTED) {
     const success = await writeWhenExhaustedJson(process.env, process.argv[3]);

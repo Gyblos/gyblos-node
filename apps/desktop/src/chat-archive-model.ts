@@ -3,6 +3,10 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import {
+  continuationFields,
+  invalidContinuation,
+} from './chat-archive-continuation';
+import {
   CHAT_FAILURE,
   CHAT_STORAGE,
   chatFailureReason,
@@ -121,7 +125,14 @@ function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
     value,
     'id,model,paymentMethod,role,sentAt,state,text,tools',
-    ['failureReason', 'metrics', 'paymentSessionId', 'reasoning'],
+    [
+      'continuedDepositAtomic',
+      'failureReason',
+      'metrics',
+      'paymentSessionId',
+      'reasoning',
+      'seller',
+    ],
   );
   if (!item) return null;
   const model = parseModel(item.model);
@@ -154,6 +165,7 @@ function parseMessage(value: unknown): ArchivedMessage | null {
         (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED))) ||
     ('metrics' in item && (!metrics || role !== CHAT_ROLE.ASSISTANT)) ||
     ('reasoning' in item && !reasoning) ||
+    invalidContinuation(item, role, state) ||
     !text(item.text) ||
     !Array.isArray(item.tools) ||
     item.tools.length > TOOLS.length ||
@@ -181,6 +193,7 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     ...(failureReason && { failureReason }),
     ...(metrics ? { metrics } : {}),
     ...(reasoning ? { reasoning } : {}),
+    ...continuationFields(item),
     ...(paymentId && typeof item.paymentSessionId === 'string'
       ? { paymentSessionId: item.paymentSessionId }
       : {}),

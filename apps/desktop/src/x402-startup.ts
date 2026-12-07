@@ -2,10 +2,16 @@ import {
   BUYER_SESSION_DEFAULT_POLICY,
   channelDepositInRange,
 } from '@gyblos/config/batch-session';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
+import {
+  parseChannelSettings,
+  type ChannelSettings,
+  type WhenExhaustedSetting,
+} from './channel-settings';
 import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
@@ -42,7 +48,8 @@ interface Service {
   stop(): Promise<void>;
   stopWhenIdle?(): Promise<boolean>;
   retireWhenIdle?(): Promise<boolean>;
-  setRenewalBudget?(budget: string | null): Promise<void>;
+  setWhenExhausted?(setting: WhenExhaustedSetting): Promise<void>;
+  readChannelSettings?(): Promise<unknown>;
   setChannelTerms?(terms: ChannelTerms): Promise<void>;
   setPayer?(address: string): Promise<void>;
   connected?(): void;
@@ -160,7 +167,27 @@ async function connectManaged(
     throw error;
   }
 }
-export function canConfigureRenewal(client: X402Client) {
+const CONTINUE_LIMIT_ERROR =
+  'The continue limit must cover one channel deposit.';
+async function restartWith(
+  { service, check }: Pick<ManagedPorts, 'service' | 'check'>,
+  reconnect: () => Promise<void>,
+  write: () => Promise<void> | undefined,
+) {
+  if (!(await service.stopWhenIdle?.()))
+    throw new PaidSellerLimitError(
+      'Wait for the current buyer request to finish.',
+    );
+  check();
+  try {
+    await write();
+  } catch (error) {
+    await reconnect().catch(() => {});
+    throw error;
+  }
+  await reconnect();
+}
+export function singleChannelBuyer(client: X402Client) {
   const policy = client.policy();
   return (
     client.managed() &&
@@ -168,43 +195,32 @@ export function canConfigureRenewal(client: X402Client) {
     policy.totalDepositAtomic === undefined
   );
 }
-async function changeRenewal(
+async function changeWhenExhausted(
   { service, client, budget, check }: ManagedPorts,
   owner: Awaited<ReturnType<Service['start']>> | undefined,
   policyId: string,
-  amount: string | null,
+  setting: WhenExhaustedSetting,
   reconnect: () => Promise<void>,
 ) {
-  if (!owner || !service.stopWhenIdle || !service.setRenewalBudget)
+  if (!owner || !service.stopWhenIdle || !service.setWhenExhausted)
     throw new PaidSellerLimitError(
-      'Only an idle buyer managed by this app can change renewal settings.',
+      'Only an idle buyer managed by this app can change channel settings.',
     );
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, policyId);
-  if (!canConfigureRenewal(client))
+  if (!singleChannelBuyer(client))
     throw new PaidSellerLimitError(
-      'Channel renewal requires a managed single-channel buyer.',
+      'This setting requires a managed single-channel buyer.',
     );
   if (
-    amount !== null &&
-    BigInt(amount) < BigInt(client.policy()!.depositAtomic!)
+    setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
+    BigInt(setting.budgetAtomic) < BigInt(client.policy()!.depositAtomic!)
   )
-    throw new PaidSellerLimitError(
-      'The renewal budget must cover at least one channel deposit.',
-    );
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setRenewalBudget(amount);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+    throw new PaidSellerLimitError(CONTINUE_LIMIT_ERROR);
+  await restartWith({ service, check }, reconnect, () =>
+    service.setWhenExhausted?.(setting),
+  );
 }
 async function changeChannelTerms(
   { service, client, budget, check }: ManagedPorts,
@@ -225,9 +241,7 @@ async function changeChannelTerms(
   const policy = client.policy();
   const renewal = policy?.renewalBudgetAtomic;
   if (renewal !== undefined && BigInt(renewal) < BigInt(terms.depositAtomic))
-    throw new PaidSellerLimitError(
-      'The continue limit must cover one channel deposit.',
-    );
+    throw new PaidSellerLimitError(CONTINUE_LIMIT_ERROR);
   if (
     policy &&
     terms.depositAtomic !== policy.depositAtomic &&
@@ -236,18 +250,9 @@ async function changeChannelTerms(
     throw new PaidSellerLimitError(
       'The maximum per response exceeds the channel deposit.',
     );
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setChannelTerms(terms);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+  await restartWith({ service, check }, reconnect, () =>
+    service.setChannelTerms?.(terms),
+  );
 }
 async function changePayer(
   { service, client, budget, check }: ManagedPorts,
@@ -262,18 +267,9 @@ async function changePayer(
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, client.policy()?.policyId);
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setPayer(address);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+  await restartWith({ service, check }, reconnect, () =>
+    service.setPayer?.(address),
+  );
 }
 export function automaticBuyer(
   service: Service,
@@ -284,6 +280,7 @@ export function automaticBuyer(
   let ready: Promise<void> | null = null;
   let owned: { url: string; token: string } | undefined;
   let change: Promise<void> | null = null;
+  let channels: ChannelSettings | undefined;
   const check = () => {
     if (closed) throw new Error('Local buyer is stopping');
   };
@@ -294,6 +291,11 @@ export function automaticBuyer(
   ) => {
     check();
     owned = await connectManaged(ports, maxAtomic, autoPrices);
+    channels = singleChannelBuyer(client)
+      ? parseChannelSettings(
+          await service.readChannelSettings?.().catch(() => undefined),
+        )
+      : undefined;
     ready = Promise.resolve();
   };
   const update = (operation: () => Promise<void>) => {
@@ -322,9 +324,10 @@ export function automaticBuyer(
       return ready;
     },
     changing: () => change !== null,
-    configureRenewal(amount: string | null, policyId: string) {
+    channelSettings: () => (owned ? channels : undefined),
+    configureWhenExhausted(setting: WhenExhaustedSetting, policyId: string) {
       return update(() =>
-        changeRenewal(ports, owned, policyId, amount, reconnect),
+        changeWhenExhausted(ports, owned, policyId, setting, reconnect),
       );
     },
     configureChannels(input: Record<string, unknown>) {

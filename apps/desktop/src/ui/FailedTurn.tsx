@@ -8,11 +8,13 @@ import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
+import { ExhaustedTurn } from './ExhaustedTurn';
 import { Notice } from './Notice';
 import { ShortWalletTurn } from './ShortWalletTurn';
 import { Button } from './UI';
 import { keyReviewStatus } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
+import { exhaustedView } from './when-exhausted';
 
 function beforeSending(reason: ChatMessage['failureReason']) {
   switch (reason) {
@@ -88,12 +90,29 @@ type FailedTurnProps = {
   onConnections: () => void;
   onSellers: () => void;
   onEdit: () => void;
+  onSettings: () => void;
+  onConfirmedReplacement?: () => void;
   onSendAgain?: () => void;
 };
 export function FailedTurn(props: FailedTurnProps) {
   if (props.message.failureReason === CHAT_FAILURE.WALLET_SHORT)
     return (
       <ShortWalletTurn buyer={props.buyer} onSendAgain={props.onSendAgain} />
+    );
+  const view = exhaustedView(
+    props.message.failureReason,
+    props.buyer?.state.channels,
+  );
+  if (view)
+    return (
+      <ExhaustedTurn
+        view={view}
+        message={props.message}
+        buyer={props.buyer}
+        onSettings={props.onSettings}
+        onConfirmed={props.onConfirmedReplacement}
+        onSendAgain={props.onSendAgain}
+      />
     );
   return <RecoverableTurn {...props} />;
 }

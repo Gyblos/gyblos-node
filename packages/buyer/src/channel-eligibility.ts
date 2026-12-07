@@ -68,6 +68,17 @@ export async function sellerReplacementAuthorized(
   if (delegated) return false;
   return intent ? armed(intent) : paidAuto;
 }
+export async function replacementConfirmedFor(
+  confirmed: boolean,
+  delegated: boolean,
+  intent: string | undefined,
+  nodeId: string,
+  storedSeller: () => Promise<string | undefined>,
+  armed = (id: string) => desktopOpening(process.env).armed(id),
+) {
+  if (!confirmed || delegated || !intent) return false;
+  return (await storedSeller()) === nodeId && armed(intent);
+}
 interface Selection {
   payer: string;
   network: string;

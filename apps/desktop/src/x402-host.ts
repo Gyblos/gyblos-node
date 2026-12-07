@@ -38,6 +38,7 @@ import {
   DESKTOP_X402,
   PaidSellerLimitError,
 } from './x402-model';
+import { readSidecarJson } from './x402-sidecar-read';
 import { automaticBuyer, type ChannelTerms } from './x402-startup';
 import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
@@ -79,12 +80,13 @@ function managedBuyer(
     app.isPackaged ? app.getVersion() : undefined,
     network,
   );
-  const fork = (args: string[]) =>
+  const fork = (args: string[], output = false) =>
     utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
       cwd: profile,
-      stdio: 'ignore',
+      stdio: output ? ['ignore', 'pipe', 'ignore'] : 'ignore',
       env: environment,
     });
+  const read = (args: string[]) => readSidecarJson(fork(args, true));
   const write = (
     args: string[],
     failure: string,
@@ -124,11 +126,12 @@ function managedBuyer(
         service.retireWhenIdle(() => {
           if (!client.policy()) void managed.start().catch(() => {});
         }),
-      setRenewalBudget: (amount) =>
+      setWhenExhausted: (setting) =>
         write(
-          [BUYER_SIDECAR.SET_RENEWAL, JSON.stringify(amount)],
-          'Could not save the channel renewal budget.',
+          [BUYER_SIDECAR.SET_WHEN_EXHAUSTED, JSON.stringify(setting)],
+          'Could not save the payment channel setting.',
         ),
+      readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
       ...channelTermsWriter(write),
       setPayer: (address) =>
         write(

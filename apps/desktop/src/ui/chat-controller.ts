@@ -2,6 +2,7 @@
 // Never writes files or calls providers, wallets, tools or payment services.
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 
+import type { ChannelContinued } from '../channel-settings';
 import { restoreChatArchive, type ChatArchive } from '../chat-archive-model';
 import {
   CHAT_FAILURE,
@@ -12,6 +13,8 @@ import {
 import { parseResponseMetrics } from '../response-metrics';
 import {
   advanceRun,
+  completePaidRun,
+  continuedFields,
   createSession,
   endActivity,
   failPaidRun,
@@ -259,24 +262,13 @@ export class ChatController {
     text: string,
     model: ChatModel,
     observations?: unknown,
+    continued?: ChannelContinued,
   ) {
     const metrics = parseResponseMetrics(observations);
-    this.updatePayment(sessionId, id, (session) => ({
-      ...session,
-      paymentRun: null,
-      messages: session.messages.map((message) =>
-        message.id === `${id}-assistant`
-          ? {
-              ...message,
-              text,
-              model: { ...model },
-              state: MESSAGE_STATE.COMPLETE,
-              ...endActivity(message, this.activityClock),
-              ...(metrics ? { metrics } : {}),
-            }
-          : message,
-      ),
-    }));
+    const done = { text, model: { ...model }, ...continuedFields(continued) };
+    this.updatePayment(sessionId, id, (session) =>
+      completePaidRun(session, id, done, metrics, this.activityClock),
+    );
   }
   appendBuyer(sessionId: string, id: string, text: string) {
     if (!text) return;
@@ -325,13 +317,13 @@ export class ChatController {
     sessionId: string,
     id: string,
     notice: string,
-    failureReason?: ChatFailureReason,
+    reason?: ChatFailureReason,
+    seller?: string,
   ) {
     this.updatePayment(
       sessionId,
       id,
-      (session) =>
-        failPaidRun(session, id, notice, failureReason, this.activityClock),
+      (run) => failPaidRun(run, id, notice, reason, this.activityClock, seller),
       true,
     );
   }

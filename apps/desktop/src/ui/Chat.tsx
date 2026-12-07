@@ -79,6 +79,7 @@ import {
 } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
+import { replacementRequest, replacementResendable } from './when-exhausted';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -97,6 +98,7 @@ type Props = {
   showToolbar?: boolean;
   connectedTools: ToolId[];
   onConnections(): void;
+  onSettings(): void;
   onBrowseApplications: () => void;
   models: readonly ModelOption[];
   onSelectModel: (id: string) => void;
@@ -155,6 +157,7 @@ export function Chat({
   active = true,
   connectedTools,
   onConnections,
+  onSettings,
   onBrowseApplications,
   models,
   onSelectModel,
@@ -269,10 +272,11 @@ export function Chat({
               : undefined;
   const pinnedPaid =
     usingX402 && !!model.offerId && !model.automatic && !model.free;
+  const channels = x402?.state.channels;
   const channelNotice = pinnedPaid
     ? loading
       ? 'Checking finalized channel status…'
-      : pinnedFundingNotice(funding, policy, replacement)
+      : pinnedFundingNotice(funding, policy, replacement, channels)
     : undefined;
   const verification = useRef<symbol | null>(null);
   useLayoutEffect(
@@ -495,7 +499,18 @@ export function Chat({
     follow.current = true;
     setNearBottom(true);
   }
-  async function submit() {
+  function resend(answer: ChatMessage, user: ChatMessage | undefined) {
+    return replacementResendable({
+      latest: answer === session.messages.at(-1),
+      question: user?.text,
+      draft: session.draft,
+      turnModel: answer.model,
+      composerModel,
+    })
+      ? () => void submit(true)
+      : undefined;
+  }
+  async function submit(replacementConfirmed = false) {
     if (!canSend || !session.draft.trim()) return;
     if (usingX402 && x402) {
       if (!x402Ready) {
@@ -509,7 +524,8 @@ export function Chat({
         const observation = await verify();
         if (verification.current !== token) return;
         verification.current = null;
-        if (pinnedFundingNotice(observation, policy, replacement)) return;
+        if (pinnedFundingNotice(observation, policy, replacement, channels))
+          return;
       }
       prepareChatSend();
       const id = crypto.randomUUID();
@@ -539,6 +555,7 @@ export function Chat({
               offerId: model.offerId,
               policyId: confirmedPolicy,
             }),
+            ...replacementRequest(replacementConfirmed, model),
           },
           (text) => chat.appendBuyer(conversation, id, text),
         )
@@ -550,6 +567,7 @@ export function Chat({
               result.reply.text,
               composerModel,
               result.reply.metrics,
+              result.reply.continued,
             );
           else
             chat.failPayment(
@@ -558,6 +576,7 @@ export function Chat({
               result?.error ??
                 'Response unavailable. Review the chat budget in Payments before trying again.',
               result?.failureReason,
+              result?.seller,
             );
         });
       return;
@@ -711,6 +730,8 @@ export function Chat({
                               session.draft !== user.text
                             }
                             onReview={onReviewX402}
+                            onSettings={onSettings}
+                            onConfirmedReplacement={resend(answer, user)}
                             onEdit={() => user && editFailedQuestion(user.text)}
                             onSendAgain={() => void submit()}
                           />

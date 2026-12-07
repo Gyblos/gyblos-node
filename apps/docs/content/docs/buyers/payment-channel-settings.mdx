@@ -8,11 +8,11 @@ API (see the [glossary](/en/getting-started/glossary)). This page explains the c
 their defaults, and where you can see or change them: in the [desktop app](/en/buyers/desktop-app) or with the
 [`gyblos` command](/en/buyers/command-line).
 
-| Setting                                        | Default                     | Desktop app                                                            | Command line                                                          |
-| ---------------------------------------------- | --------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**  | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC) | Fixed at 1 USDC for new profiles                                      |
-| When a channel runs out: continue / ask / stop | Continue up to 5 USDC total | **Usage & payments → Limits**: set the total or turn renewal off (ask) | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
+| Setting                                        | Default                     | Desktop app                                                                      | Command line                                                          |
+| ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
+| When a channel runs out: continue / ask / stop | Continue up to 5 USDC total | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
 
 ## Where these settings live [#config-file]
 
@@ -66,7 +66,13 @@ your maximum per response is refused, and so is a deposit below that of a channe
 
 A new profile continues with the same seller by default, up to 5 USDC total. That total means charges already settled plus the full deposit of the next channel. An older `config.toml` whose `when_exhausted` key is absent uses the same default when the buyer reads it; the file is not rewritten just to add the default.
 
-Choose exactly one behavior with the buyer stopped:
+In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
+**Continue with the same seller**, **Ask me** or **Stop: only use my current channel**. With **Continue with the
+same seller**, set the **Continue limit** (at least one channel deposit), then press Enter or leave the field.
+**Stop** needs a channel that is open now. Like the other channel settings, a change waits for pending requests
+and restarts the local buyer. **Usage & payments → Limits** shows the current choice read-only.
+
+With the command line, choose exactly one behavior with the buyer stopped:
 
 ```sh
 gyblos buyer when-exhausted continue 5
@@ -74,11 +80,11 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-`continue` writes `when_exhausted = "continue"` and `continue_budget_usdc`. Replacement is automatic with the same seller while the lifetime total allows another deposit. The buyer verifies the quote, wallet balance, close, final charge and refund first; uncertain payments still block. When a replacement happens, the turn result includes a non-blocking continuation signal with the new deposit and seller. When the total no longer covers a replacement, paid requests stop before another deposit. With automatic opening off, a continuation waits for the same explicit confirmation as `ask`. A switch to another seller that you approve isn't a continuation, but its deposit counts against the same total.
+`continue` writes `when_exhausted = "continue"` and `continue_budget_usdc`. Replacement is automatic with the same seller while the lifetime total allows another deposit. The buyer verifies the quote, wallet balance, close, final charge and refund first; uncertain payments still block. When a replacement happens, the turn result includes a non-blocking continuation signal with the new deposit and seller; in the desktop app the answer shows a note such as "Continued with a new 1.00 USDC channel with 1a2b…3c4d." When the total no longer covers a replacement, paid requests stop before another deposit; in the desktop app the turn says the continue limit was reached and offers **Raise limit** (opens Settings) or **Ask me**. With automatic opening off, a continuation waits for the same explicit confirmation as `ask`. A switch to another seller that you approve isn't a continuation, but its deposit counts against the same total.
 
-`ask` writes only `when_exhausted = "ask"`. A needed replacement stops before any deposit or answer with a typed "confirm replacement" refusal. A confirmation step in the desktop app is not available yet, and the command line has none, so for now `ask` refuses every replacement: run `gyblos buyer when-exhausted continue <total USDC>` to allow more deposits. API keys issued to coding tools can't confirm. Under `ask`, a switch to another seller that you approve can spend at most one deposit in total, counting earlier charges.
+`ask` writes only `when_exhausted = "ask"`. A needed replacement stops before any deposit or answer with a typed "confirm replacement" refusal. In the desktop app the turn offers **Open a channel**: confirm the deposit in the dialog and the app sends the question again, allowed to open exactly one new channel with the same seller. Cancel opens nothing. The command line has no confirmation step, so there `ask` refuses every replacement: run `gyblos buyer when-exhausted continue <total USDC>` to allow more deposits. API keys issued to coding tools can't confirm. Under `ask`, a switch to another seller that you approve can spend at most one deposit in total, counting earlier charges.
 
-`stop` writes `when_exhausted = "stop"` and `channel_id` for the currently open channel. Your tools use only that channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit or answer, even for the same seller.
+`stop` writes `when_exhausted = "stop"` and `channel_id` for the currently open channel. Your tools use only that channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit or answer, even for the same seller. In the desktop app the turn says so and offers **Change setting**.
 
 Changing to `ask` or `continue` removes any stored channel restriction. Changing behavior never silently pins an open channel. These modes need a single-channel buyer, without a shared total across sellers.
 

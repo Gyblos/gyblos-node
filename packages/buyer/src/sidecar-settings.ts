@@ -48,24 +48,6 @@ export async function writeWhenExhaustedJson(
     return false;
   }
 }
-export async function writeLegacyRenewalJson(
-  environment: HomeEnvironment,
-  source: string | undefined,
-) {
-  try {
-    const value: unknown = JSON.parse(source ?? '');
-    if (value !== null && !buyerAtomic(value)) return false;
-    await setBuyerWhenExhausted(
-      environment,
-      value === null
-        ? { mode: CHANNEL_WHEN_EXHAUSTED.ASK }
-        : { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: value },
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
 export async function channelSettingsJson(environment: HomeEnvironment) {
   try {
     const document = await readBuyerConfigDocument(environment);

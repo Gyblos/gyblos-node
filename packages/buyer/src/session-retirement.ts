@@ -108,8 +108,9 @@ export function check<
   return async (quote: Quote, ...rest: Rest) => {
     const { discovered } = retirementOf(state);
     discovered.delete(quote.offer.nodeId);
+    let result: unknown;
     try {
-      await selected(quote, ...rest);
+      result = await selected(quote, ...rest);
     } catch (error) {
       if (discovered.delete(quote.offer.nodeId))
         throw new RetiredSellerChannel(quote.offer.nodeId);
@@ -117,6 +118,7 @@ export function check<
     }
     if (discovered.delete(quote.offer.nodeId))
       throw new RetiredSellerChannel(quote.offer.nodeId);
+    return result;
   };
 }
 function singleJournal(environment: HomeEnvironment = process.env) {
