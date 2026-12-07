@@ -187,3 +187,61 @@ void test('exporting the key never reaches diagnostics or the console', async (c
   assert.equal(output.join('\n').includes(key), false);
   assert.equal(JSON.stringify(await session.collection()).includes(key), false);
 });
+
+void test('Copy writes the exported key on the host only for the current main frame', async () => {
+  const contents = {};
+  const frame = {};
+  let current: unknown = frame;
+  let key: string | null = 'synthetic-key';
+  const written: string[] = [];
+  let failWrite = false;
+  const session = {
+    summary: async () => {
+      throw new Error('unused');
+    },
+    collection: async () => {
+      throw new Error('unused');
+    },
+    run: async () => {
+      throw new Error('unused');
+    },
+    backup: async () => {
+      throw new Error('unused');
+    },
+    copy: async () => false,
+    activate: async () => {
+      throw new Error('unused');
+    },
+    privateKey: async () => key,
+  };
+  const handlers = createWalletHandlers(
+    session,
+    { contents, mainFrame: () => current, destroyed: () => false },
+    (text) => {
+      if (failWrite) throw new Error('clipboard unavailable');
+      written.push(text);
+    },
+    hostActions,
+  );
+  const event = { sender: contents, senderFrame: frame };
+  assert.equal(
+    await handlers.copyPrivateKey({ sender: contents, senderFrame: {} }, []),
+    false,
+  );
+  assert.equal(await handlers.copyPrivateKey(event, ['synthetic-key']), false);
+  assert.deepEqual(written, []);
+  assert.equal(await handlers.copyPrivateKey(event, []), true);
+  assert.deepEqual(written, ['synthetic-key']);
+  failWrite = true;
+  assert.equal(await handlers.copyPrivateKey(event, []), false);
+  failWrite = false;
+  key = null;
+  assert.equal(await handlers.copyPrivateKey(event, []), false);
+  key = 'synthetic-key';
+  session.privateKey = async () => {
+    current = {};
+    return key;
+  };
+  assert.equal(await handlers.copyPrivateKey(event, []), false);
+  assert.deepEqual(written, ['synthetic-key']);
+});

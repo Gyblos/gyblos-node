@@ -42,6 +42,7 @@ declare global {
       ): Promise<BackupLocation | null>;
       openGuide(): Promise<boolean>;
       privateKey(): Promise<string | null>;
+      copyPrivateKey(): Promise<boolean>;
     };
   }
 }

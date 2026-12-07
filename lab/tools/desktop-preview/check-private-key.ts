@@ -109,14 +109,87 @@ export async function checkPrivateKey(scenario: string, key: string) {
   };
   const title = () =>
     document.querySelector('#wallet-onboarding-title')?.textContent ?? '';
-  const focused = (label: string) => {
-    const active = document.activeElement;
-    if (
-      !(active instanceof HTMLButtonElement) ||
-      (active.textContent?.trim() !== label &&
-        active.getAttribute('aria-label') !== label)
-    )
-      throw new Error('Focus is not on ' + label);
+  const focused = (label: string) =>
+    wait(() => {
+      const active = document.activeElement;
+      return (
+        active instanceof HTMLButtonElement &&
+        (active.textContent?.trim() === label ||
+          active.getAttribute('aria-label') === label)
+      );
+    }, 'Focus is not on ' + label);
+  const pointerAt = (type: string, x: number, y: number) =>
+    hold()?.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  const dragOut = async () => {
+    await ready();
+    pointer('pointerdown');
+    await sleep(holdMs / earlyFraction);
+    const box = hold()?.getBoundingClientRect();
+    pointerAt(
+      'pointermove',
+      (box?.right ?? 0) + (box?.width ?? 0),
+      (box?.bottom ?? 0) + (box?.height ?? 0),
+    );
+    await sleep(holdMs);
+    if (keyShown()) throw new Error('A hold dragged outside revealed the key');
+    pointer('pointerup');
+  };
+  const repeatIgnored = () => {
+    const target = document.activeElement;
+    const repeat = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Enter',
+      repeat: true,
+    });
+    target?.dispatchEvent(repeat);
+    if (!repeat.defaultPrevented)
+      throw new Error('A held Enter can activate Hide');
+  };
+  const hostCopy = async () => {
+    const bridge: unknown = Reflect.get(window, 'desktopWallet');
+    if (!bridge || typeof bridge !== 'object')
+      throw new Error('Missing the wallet bridge');
+    const original: unknown = Reflect.get(bridge, 'copyPrivateKey');
+    let copies = 0;
+    let result = true;
+    Reflect.set(bridge, 'copyPrivateKey', async () => {
+      copies++;
+      return result;
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    await click('Copy private key');
+    await wait(
+      () =>
+        Boolean(button('Copy private key')?.textContent?.includes('Copied')),
+      'Copy did not use the host clipboard',
+    );
+    result = false;
+    await sleep(holdMs);
+    await click('Copy private key');
+    await wait(
+      () => document.body.innerText.includes('The key could not be copied.'),
+      'A failed copy was not shown',
+    );
+    if (copies !== 2) throw new Error('Copy did not call the host');
+    Reflect.set(bridge, 'copyPrivateKey', original);
   };
   const pointerStart = () => pointer('pointerdown');
   const pointerStop = () => pointer('pointerup');
@@ -132,16 +205,19 @@ export async function checkPrivateKey(scenario: string, key: string) {
     if (keyShown()) throw new Error('A click revealed the key');
     await early(pointerStart, pointerStop);
     await early(keyStart(' '), keyStop(' '));
+    await dragOut();
     await full(pointerStart, pointerStop);
+    await hostCopy();
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
     await full(keyStart(' '), keyStop(' '));
-    focused('Hide private key');
+    await focused('Hide private key');
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
     await wait(() => Boolean(hold()), 'Missing hold button');
-    focused('Hold to show key');
+    await focused('Hold to show key');
     await full(keyStart('Enter'), keyStop('Enter'));
+    repeatIgnored();
     await click('Done');
     await wait(() => !dialog(), 'Done did not close the dialog');
     if (keyShown()) throw new Error('Closing kept the key in the page');
@@ -182,7 +258,7 @@ export async function checkPrivateKey(scenario: string, key: string) {
     );
     await click('Show private key');
     await wait(() => Boolean(hold()), 'Missing hold button');
-    focused('Hold to show key');
+    await focused('Hold to show key');
     await early(pointerStart, pointerStop);
     if (!button('Open Gyblos'))
       throw new Error('The ready screen lost Open Gyblos');

@@ -369,7 +369,9 @@ background polling.
   host action answers only the current main frame while the wallet is unlocked,
   rechecks the frame after the read and never logs or reports the key. The
   renderer asks only after a 1.5 s hold, keeps the key only while it is shown,
-  drops it on **Hide** or close, and copies it only on **Copy**.
+  drops it on **Hide** or close. **Copy** uses a second action-only host call
+  with the same checks that writes the key to the clipboard in the host, because
+  the renderer has no clipboard permission.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 

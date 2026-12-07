@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
 import { Button } from './UI';
@@ -6,6 +6,16 @@ import { Button } from './UI';
 const HOLD_KEYS: readonly string[] = [' ', 'Enter'];
 const MS_PER_SECOND = 1000;
 const HOLDING = 'Keep holding…';
+
+function outside(event: PointerEvent<HTMLButtonElement>) {
+  const box = event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  );
+}
 
 export function HoldButton({
   label,
@@ -51,6 +61,9 @@ export function HoldButton({
         disabled={disabled}
         onPointerDown={(event) => {
           if (event.button === 0) start();
+        }}
+        onPointerMove={(event) => {
+          if (outside(event)) stop();
         }}
         onPointerUp={stop}
         onPointerLeave={stop}

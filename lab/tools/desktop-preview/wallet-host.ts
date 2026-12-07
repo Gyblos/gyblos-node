@@ -75,6 +75,15 @@ export function previewWallet(query: URLSearchParams, payer: string) {
       wallet.status === WALLET_STATUS.READY
         ? PREVIEW_PRIVATE_KEY.SYNTHETIC
         : null,
+    copyPrivateKey: async () => {
+      if (wallet.status !== WALLET_STATUS.READY) return false;
+      try {
+        await navigator.clipboard.writeText(PREVIEW_PRIVATE_KEY.SYNTHETIC);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     copyAddress: async () => {
       if (!wallet.address) return false;
       await navigator.clipboard.writeText(wallet.address);

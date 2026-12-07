@@ -211,6 +211,8 @@ contextBridge.exposeInMainWorld('desktopWallet', {
     ),
   privateKey: async () =>
     parseWalletPrivateKey(await ipcRenderer.invoke(WALLET.PRIVATE_KEY_CHANNEL)),
+  copyPrivateKey: async () =>
+    (await ipcRenderer.invoke(WALLET.COPY_PRIVATE_KEY_CHANNEL)) === true,
   openGuide: async () =>
     (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>

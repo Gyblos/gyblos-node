@@ -2,8 +2,7 @@ import { Check, Copy, EyeSlash, Key } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { WALLET_STATUS } from '../wallet/model';
-import { writeClipboardText } from './clipboard';
-import { BUTTON_VARIANT, COPY_RESULT, PRIVATE_KEY } from './constants';
+import { BUTTON_VARIANT, PRIVATE_KEY } from './constants';
 import { FormActions, FormInput, InfoTip } from './Form';
 import { HoldButton } from './HoldButton';
 import { Section } from './Management';
@@ -17,11 +16,13 @@ import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 function RevealedKey({
   secret,
   copied,
+  copyFailed,
   hide,
   copy,
 }: {
   secret: string;
   copied: boolean;
+  copyFailed: boolean;
   hide(): void;
   copy(): void;
 }) {
@@ -39,6 +40,9 @@ function RevealedKey({
         <Button
           variant={BUTTON_VARIANT.GHOST}
           aria-label="Hide private key"
+          onKeyDown={(event) => {
+            if (event.repeat) event.preventDefault();
+          }}
           onClick={hide}
         >
           <EyeSlash size={16} />
@@ -55,6 +59,7 @@ function RevealedKey({
       <small className="ui-help-text">
         In Phantom or Solflare, choose Import private key and paste it.
       </small>
+      {copyFailed && <p role="alert">The key could not be copied.</p>}
     </div>
   );
 }
@@ -63,6 +68,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   const [secret, setSecret] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const generation = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const moved = useRef(focus);
@@ -89,14 +95,18 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
     moved.current = true;
     setSecret(undefined);
     setCopied(false);
+    setCopyFailed(false);
   };
   const copy = async () => {
     if (!secret) return;
     const current = generation.current;
-    const result = await writeClipboardText(secret, navigator.clipboard);
+    const done = await window.desktopWallet
+      ?.copyPrivateKey()
+      .catch(() => false);
     if (current !== generation.current) return;
-    setCopied(result === COPY_RESULT.COPIED);
-    if (result === COPY_RESULT.COPIED)
+    setCopied(done === true);
+    setCopyFailed(done !== true);
+    if (done)
       setTimeout(() => {
         if (current === generation.current) setCopied(false);
       }, PRIVATE_KEY.COPIED_MS);
@@ -111,6 +121,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
         <RevealedKey
           secret={secret}
           copied={copied}
+          copyFailed={copyFailed}
           hide={hide}
           copy={() => void copy()}
         />

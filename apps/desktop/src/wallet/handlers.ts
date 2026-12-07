@@ -93,6 +93,17 @@ export function createWalletHandlers(
       const value = await session.privateKey();
       return accepts(event, args, 0) ? value : null;
     },
+    copyPrivateKey: async (event: WalletSender, args: readonly unknown[]) => {
+      if (!accepts(event, args, 0) || !session) return false;
+      const value = await session.privateKey();
+      if (!value || !accepts(event, args, 0)) return false;
+      try {
+        writeText(value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
         ? session.copy(args, writeText)

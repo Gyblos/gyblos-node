@@ -118,10 +118,16 @@ async function approveWalletAccess(window: BrowserWindow, signal: AbortSignal) {
   );
 }
 function registerPrivateKey(
-  handlers: Pick<ReturnType<typeof createWalletHandlers>, 'privateKey'>,
+  handlers: Pick<
+    ReturnType<typeof createWalletHandlers>,
+    'privateKey' | 'copyPrivateKey'
+  >,
 ) {
   ipcMain.handle(WALLET.PRIVATE_KEY_CHANNEL, (event, ...args: unknown[]) =>
     handlers.privateKey(event, args),
+  );
+  ipcMain.handle(WALLET.COPY_PRIVATE_KEY_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.copyPrivateKey(event, args),
   );
 }
 export function registerDesktopWallet(
