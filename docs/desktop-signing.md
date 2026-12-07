@@ -87,8 +87,10 @@ keychain, and `apps/desktop/scripts/sign.ts` signs every binary in `Gyblos.app`
 with the hardened runtime and `apps/desktop/resources/entitlements.mac.plist`
 (only `com.apple.security.cs.allow-jit`), sends the app to `notarytool`, waits
 for Apple and staples the ticket. The job then checks the app with `codesign`,
-`spctl` and `stapler` and deletes the keychain. Notarization usually takes
-minutes but can take longer; the job allows an hour.
+`spctl` and `stapler`. It then puts the app in a `.dmg`, signs the image with
+the same identity, notarizes and staples it, checks it the same way and deletes
+the keychain. Each notarization usually takes minutes but can take longer; the
+job allows an hour for both.
 
 ## Windows: Authenticode
 
@@ -182,10 +184,11 @@ and no certificate type skips it.
    release also waits for that approval before signing the desktop app.
 2. Download the artifacts. On a Mac, unzip and run
    `spctl --assess --type execute -vv Gyblos.app`: it should print
-   `source=Notarized Developer ID`. On Windows, run
-   `Get-AuthenticodeSignature .\gyblos-desktop.exe` in PowerShell: it should
-   print `Valid` and the company. The workflow's Windows smoke already fails on
-   an invalid signature.
+   `source=Notarized Developer ID`, and so should
+   `spctl --assess --type open --context context:primary-signature -vv gyblos-desktop-darwin-arm64.dmg`.
+   On Windows, run `Get-AuthenticodeSignature .\gyblos-desktop.exe` in
+   PowerShell: it should print `Valid` and the company. The workflow's Windows
+   smoke already fails on an invalid signature.
 3. Before the first signed release, check the wallet on a Mac: create a
    disposable wallet in the current unsigned app, install the signed build over
    it and unlock that wallet. The wallet key is kept in the Keychain for the

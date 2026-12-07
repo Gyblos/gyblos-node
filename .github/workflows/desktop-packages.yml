@@ -290,6 +290,25 @@ jobs:
       - name: Smoke
         working-directory: app/Gyblos-darwin-arm64
         run: perl -e 'alarm 120; exec @ARGV' ./Gyblos.app/Contents/MacOS/gyblos-desktop --smoke
+      - name: Mount the disk image
+        id: mount
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/volume" package/gyblos-desktop-darwin-arm64.dmg
+          [ "$(readlink "$RUNNER_TEMP/volume"/Applications)" = /Applications ]
+      - name: Check the disk image signature
+        if: env.SIGNING == 'true'
+        run: |
+          codesign --verify --strict package/gyblos-desktop-darwin-arm64.dmg
+          spctl --assess --type open --context context:primary-signature package/gyblos-desktop-darwin-arm64.dmg
+          xcrun stapler validate package/gyblos-desktop-darwin-arm64.dmg
+          codesign --verify --deep --strict "$RUNNER_TEMP/volume"/Gyblos.app
+          spctl --assess --type execute "$RUNNER_TEMP/volume"/Gyblos.app
+          xcrun stapler validate "$RUNNER_TEMP/volume"/Gyblos.app
+      - name: Smoke the disk image
+        run: perl -e 'alarm 120; exec @ARGV' "$RUNNER_TEMP/volume"/Gyblos.app/Contents/MacOS/gyblos-desktop --smoke
+      - name: Unmount the disk image
+        if: always() && steps.mount.outcome == 'success'
+        run: hdiutil detach "$RUNNER_TEMP/volume" || { sleep 5; hdiutil detach -force "$RUNNER_TEMP/volume"; }
 
   smoke-windows:
     name: Smoke Windows x64

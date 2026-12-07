@@ -89,8 +89,10 @@ Qué hace el workflow con ellos: importa el certificado en un llavero temporal, 
 hardened runtime y `apps/desktop/resources/entitlements.mac.plist` (solo
 `com.apple.security.cs.allow-jit`), envía la app a `notarytool`, espera a Apple
 y engrapa el ticket. Luego el job revisa la app con `codesign`, `spctl` y
-`stapler` y borra el llavero. La notarización suele tardar minutos, pero puede
-tardar más; el job permite una hora.
+`stapler`. Después mete la app en un `.dmg`, firma la imagen con la misma
+identidad, la notariza, engrapa el ticket, la revisa igual y borra el llavero.
+Cada notarización suele tardar minutos, pero puede tardar más; el job permite
+una hora para ambas.
 
 ## Windows: Authenticode
 
@@ -189,10 +191,11 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
    espera esa aprobación antes de firmar la app de escritorio.
 2. Descarga los artifacts. En un Mac, descomprime y ejecuta
    `spctl --assess --type execute -vv Gyblos.app`: debe imprimir
-   `source=Notarized Developer ID`. En Windows, ejecuta
-   `Get-AuthenticodeSignature .\gyblos-desktop.exe` en PowerShell: debe imprimir
-   `Valid` y la empresa. El smoke de Windows del workflow ya falla con una firma
-   inválida.
+   `source=Notarized Developer ID`, igual que
+   `spctl --assess --type open --context context:primary-signature -vv gyblos-desktop-darwin-arm64.dmg`.
+   En Windows, ejecuta `Get-AuthenticodeSignature .\gyblos-desktop.exe` en
+   PowerShell: debe imprimir `Valid` y la empresa. El smoke de Windows del
+   workflow ya falla con una firma inválida.
 3. Antes del primer release firmado, revisa la wallet en un Mac: crea una wallet
    desechable en la app actual sin firma, instala encima la versión firmada y
    desbloquea esa wallet. La clave de la wallet se guarda en el Llavero según la

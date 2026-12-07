@@ -343,10 +343,10 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
   channel is backed on chain: the [chain index](#chain-index) holds the
   receipt's `channelId` as a Gyblos channel (`gyblos = 1`) with the same payer
   and mint (the receipt's asset) and a read deposit, and the bilateral receipts
-  naming that channel claim at most that deposit in total. Node keys are free,
-  so two keys agreeing on a receipt proves nothing; any other paid receipt (a v1
-  receipt, which names no channel, a channel the index does not hold, or one
-  claimed past its deposit) counts as a request but adds no amount, and a
+  for that channel, payer and mint claim at most that deposit. Node keys are
+  free, so two keys agreeing on a receipt proves nothing; any other paid receipt
+  (a v1 receipt, which names no channel, a channel the index does not hold, or
+  one claimed past its deposit) counts as a request but adds no amount, and a
   seller-only paid receipt adds none either: only the seller signed it. A day is
   recomputed when a channel its receipts name is indexed or updated, or another
   receipt names the same channel. It is not revenue: settled USDC comes only
