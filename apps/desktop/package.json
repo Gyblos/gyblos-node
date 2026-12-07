@@ -61,6 +61,7 @@
     "./wallet-constants": "./src/wallet/constants.ts",
     "./wallet-settings-model": "./src/wallet/settings-model.ts",
     "./wallet-handlers": "./src/wallet/handlers.ts",
+    "./wallet-private-key": "./src/wallet/private-key.ts",
     "./node-status": "./src/node-status.ts",
     "./node-session": "./src/node-session.ts",
     "./node-handlers": "./src/node-handlers.ts",

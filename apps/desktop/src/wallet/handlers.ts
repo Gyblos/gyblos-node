@@ -15,7 +15,13 @@ import {
 
 type WalletHandlerSession = Pick<
   ReturnType<typeof createDesktopWalletSession>,
-  'summary' | 'collection' | 'run' | 'backup' | 'copy' | 'activate'
+  | 'summary'
+  | 'collection'
+  | 'run'
+  | 'backup'
+  | 'copy'
+  | 'activate'
+  | 'privateKey'
 >;
 interface WalletSender {
   sender: unknown;
@@ -81,6 +87,11 @@ export function createWalletHandlers(
       if (!accepts(event, args, 0)) return false;
       await host.guide().catch(() => {});
       return true;
+    },
+    privateKey: async (event: WalletSender, args: readonly unknown[]) => {
+      if (!accepts(event, args, 0) || !session) return null;
+      const value = await session.privateKey();
+      return accepts(event, args, 0) ? value : null;
     },
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session

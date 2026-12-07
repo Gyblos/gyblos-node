@@ -17,6 +17,7 @@ export const WALLET = {
   CHANNEL: 'desktop:wallet-status',
   COPY_CHANNEL: 'desktop:wallet-copy-address',
   GUIDE_CHANNEL: 'desktop:wallet-guide',
+  PRIVATE_KEY_CHANNEL: 'desktop:wallet-private-key',
   GUIDE_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#first-open',
   DIRECTORY: 'wallet-v1',
   RECORD: 'wallet.enc',

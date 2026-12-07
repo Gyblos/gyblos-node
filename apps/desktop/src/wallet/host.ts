@@ -175,6 +175,9 @@ export function registerDesktopWallet(
   ipcMain.handle(BACKUP_FLOW.LOCATION_CHANNEL, (event, ...args: unknown[]) =>
     handlers.location(event, args),
   );
+  ipcMain.handle(WALLET.PRIVATE_KEY_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.privateKey(event, args),
+  );
   ipcMain.handle(WALLET.GUIDE_CHANNEL, (event, ...args: unknown[]) =>
     handlers.guide(event, args),
   );
