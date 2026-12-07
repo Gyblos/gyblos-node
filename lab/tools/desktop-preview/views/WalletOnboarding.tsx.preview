@@ -59,7 +59,7 @@ function copyFor(
     return {
       title: 'Your wallet is ready',
       detail:
-        'Your recovery file works. Keep it and its recovery password somewhere other than this computer.',
+        'Your recovery file works. Keep the file and the recovery password in different safe places, away from this computer.',
     };
   if (stage === ONBOARDING_STAGE.RESTORE)
     return {
@@ -193,7 +193,7 @@ export function SkipBackupConfirmation({
             Skip anyway
           </Button>
           <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={close}>
-            Save recovery file
+            Go back
           </Button>
         </FormActions>
       </div>

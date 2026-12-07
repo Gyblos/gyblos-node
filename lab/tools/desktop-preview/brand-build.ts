@@ -61,6 +61,8 @@ export function transformBrand(source: string, id: string, desktop: string) {
     return replaceEach(source, onboarding.ONBOARDING_FLOW_REWRITES);
   if (target === `${base}/src/ui/backup-feedback.ts`)
     return replaceEach(source, onboarding.BACKUP_FEEDBACK_REWRITES);
+  if (target === `${base}/src/ui/WalletRestore.tsx`)
+    return replaceEach(source, onboarding.RESTORE_COPY_REWRITES);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
       /<footer className="preview-status-bar"[\s\S]*?<\/footer>/,

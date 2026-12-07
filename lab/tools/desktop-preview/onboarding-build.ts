@@ -29,8 +29,12 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
       ...request,
       action: BACKUP_ACTION.CREATE,
     });
+    if (saved === BACKUP_RESULT.VERIFIED) {
+      setProgress(ONBOARDING_PROGRESS.VERIFIED);
+      return;
+    }
     if (saved !== BACKUP_RESULT.SAVED) {
-      if (saved !== BACKUP_RESULT.VERIFIED) setError(BACKUP_COPY[saved]);
+      setError(BACKUP_COPY[saved]);
       return;
     }
     const checked = await actions.backup({
@@ -39,10 +43,11 @@ export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
     });
     if (checked === BACKUP_RESULT.VERIFIED)
       setProgress(ONBOARDING_PROGRESS.VERIFIED);
-    else
+    else if (checked === BACKUP_RESULT.FAILED)
       setError(
-        'The file was saved, but it did not open with this recovery password. Save a new recovery file.',
+        'The file was saved, but it did not open with this recovery password. Do not keep that file: save a new recovery file.',
       );
+    else if (checked !== BACKUP_RESULT.SAVED) setError(BACKUP_COPY[checked]);
   }
   async function restore(password: string) {`,
   ],
@@ -61,5 +66,12 @@ export const BACKUP_FEEDBACK_REWRITES: readonly [string, string][] = [
   [
     "CONFIRM: 'Repeat your password to confirm it.'",
     "CONFIRM: 'Type the recovery password again.'",
+  ],
+];
+
+export const RESTORE_COPY_REWRITES: readonly [string, string][] = [
+  [
+    "'Protected wallet storage is unavailable.'",
+    "'Secure storage on this computer is unavailable.'",
   ],
 ];
