@@ -52,5 +52,6 @@ export const BUYER_DEPOSIT_MINIMUM_HINT = `Set channels.deposit_usdc to at least
 // Written by guided buyer setup. The separate request ceiling still controls spending.
 export const BUYER_SESSION_DEFAULT_POLICY = {
   depositAtomic: BATCH_SESSION_DEFAULTS.maxDepositAtomic,
+  renewalBudgetAtomic: '5000000',
   lifetimeMs: 3_600_000,
 } as const;

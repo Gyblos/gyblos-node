@@ -1,4 +1,4 @@
-import type { ChannelBlocker } from '@gyblos/protocol/buyer-api';
+import type { PaidChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -17,7 +17,9 @@ const messages = {
     'Confirm the replacement channel and its deposit before sending.',
   [SESSION_CODES.BINDING]:
     'The selected seller or terms changed. Refresh the listing before sending.',
-} satisfies Record<ChannelBlocker, string>;
-export function channelBlockerMessage(code: ChannelBlocker) {
+  [SESSION_CODES.LIMIT]:
+    'The continuation limit is reached. Raise it before authorizing another channel.',
+} satisfies Record<PaidChannelBlocker, string>;
+export function channelBlockerMessage(code: PaidChannelBlocker) {
   return messages[code];
 }

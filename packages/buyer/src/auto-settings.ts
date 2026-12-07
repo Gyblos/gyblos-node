@@ -5,8 +5,10 @@ import {
   type HomeEnvironment,
 } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
@@ -51,47 +53,6 @@ export function withAutoPrices(value: unknown, prices: TokenPricesV2 | null) {
   return next;
 }
 
-async function withRenewalBudget(
-  value: unknown,
-  budget: string | null,
-  environment: HomeEnvironment,
-) {
-  const config = parseBuyerSelectionConfig(value);
-  if (!config.session)
-    throw new AutoSettingsError(
-      'Set a channel policy before configuring a renewal budget.',
-    );
-  if (
-    budget !== null &&
-    (config.session.totalDepositAtomic !== undefined ||
-      BigInt(budget) < BigInt(config.session.depositAtomic))
-  )
-    throw new AutoSettingsError(
-      'A renewal budget requires single-channel mode and sufficient authority for one deposit.',
-    );
-  const raw = record(value);
-  const session = record(raw.session);
-  if (budget === null) {
-    delete session.renewalBudgetAtomic;
-    if (config.session.renewalBudgetAtomic) {
-      const stored = await inspectBatchSession(
-        batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-      ).catch(() => undefined);
-      if (
-        stored?.snapshot.state === SESSION_STATES.OPEN &&
-        stored.snapshot.channelId
-      )
-        session.fundedChannelId = stored.snapshot.channelId;
-    }
-  } else {
-    delete session.fundedChannelId;
-    session.renewalBudgetAtomic = budget;
-  }
-  const next = { ...raw, session };
-  parseBuyerSelectionConfig(next);
-  return next;
-}
-
 async function storedOpenChannel(environment: HomeEnvironment) {
   const stored = await inspectBatchSession(
     batchSessionPathsIn(environment, P2P_ROLES.BUYER),
@@ -113,27 +74,43 @@ async function storedOpenChannel(environment: HomeEnvironment) {
   return stored.snapshot.channelId;
 }
 
-async function withExistingChannelOnly(
+export type BuyerWhenExhaustedSetting =
+  | { mode: typeof CHANNEL_WHEN_EXHAUSTED.CONTINUE; budgetAtomic: string }
+  | { mode: typeof CHANNEL_WHEN_EXHAUSTED.ASK }
+  | { mode: typeof CHANNEL_WHEN_EXHAUSTED.STOP };
+
+async function withWhenExhausted(
   value: unknown,
-  enabled: boolean,
+  setting: BuyerWhenExhaustedSetting,
   environment: HomeEnvironment,
 ) {
   const config = parseBuyerSelectionConfig(value);
   if (!config.session)
     throw new AutoSettingsError(
-      'Set a channel policy before restricting the buyer to one channel.',
+      'Set a channel policy before configuring exhausted-channel behavior.',
+    );
+  if (config.session.totalDepositAtomic !== undefined)
+    throw new AutoSettingsError(
+      'Exhausted-channel behavior requires single-channel mode.',
+    );
+  if (
+    setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
+    (!buyerAtomic(setting.budgetAtomic) ||
+      setting.budgetAtomic === '0' ||
+      BigInt(setting.budgetAtomic) < BigInt(config.session.depositAtomic))
+  )
+    throw new AutoSettingsError(
+      'The continuation limit must cover at least one channel deposit.',
     );
   const raw = record(value);
   const session = record(raw.session);
-  if (!enabled) delete session.fundedChannelId;
-  else if (
-    config.session.totalDepositAtomic !== undefined ||
-    config.session.renewalBudgetAtomic !== undefined
-  )
-    throw new AutoSettingsError(
-      'Existing-channel-only mode requires single-channel mode without a renewal budget.',
-    );
-  else session.fundedChannelId = await storedOpenChannel(environment);
+  delete session.renewalBudgetAtomic;
+  delete session.fundedChannelId;
+  session.whenExhausted = setting.mode;
+  if (setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE)
+    session.renewalBudgetAtomic = setting.budgetAtomic;
+  if (setting.mode === CHANNEL_WHEN_EXHAUSTED.STOP)
+    session.fundedChannelId = await storedOpenChannel(environment);
   const next = { ...raw, session };
   parseBuyerSelectionConfig(next);
   return next;
@@ -162,20 +139,11 @@ function updateStoppedBuyer(
   });
 }
 
-export function setBuyerRenewalBudget(
+export function setBuyerWhenExhausted(
   environment: HomeEnvironment,
-  budget: string | null,
+  setting: BuyerWhenExhaustedSetting,
 ) {
   return updateStoppedBuyer(environment, (raw) =>
-    withRenewalBudget(raw, budget, environment),
-  );
-}
-
-export function setBuyerExistingChannelOnly(
-  environment: HomeEnvironment,
-  enabled: boolean,
-) {
-  return updateStoppedBuyer(environment, (raw) =>
-    withExistingChannelOnly(raw, enabled, environment),
+    withWhenExhausted(raw, setting, environment),
   );
 }

@@ -1,7 +1,6 @@
 import {
   AutoSettingsError,
-  setBuyerExistingChannelOnly,
-  setBuyerRenewalBudget,
+  setBuyerWhenExhausted,
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
 import {
@@ -11,6 +10,7 @@ import {
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
   pricePerMtokToAtomicPerMtok,
   usdcToAtomic,
@@ -32,40 +32,34 @@ function autoUpdate(args: string[]) {
       };
   return (value: unknown) => withAutoPrices(value, prices ?? null);
 }
-function budgetUpdate(args: string[]) {
-  if (args.length !== 1)
-    throw new AutoSettingsError(
-      'Usage: gyblos buyer budget <total USDC> | off',
-    );
-  const budget = args[0] === 'off' ? null : String(usdcToAtomic(args[0]!));
-  return setBuyerRenewalBudget(process.env, budget);
-}
-function existingChannelUpdate(args: string[]) {
-  if (args.length !== 1 || (args[0] !== 'on' && args[0] !== 'off'))
-    throw new AutoSettingsError(
-      'Usage: gyblos buyer existing-channel on | off',
-    );
-  return setBuyerExistingChannelOnly(process.env, args[0] === 'on');
+function whenExhaustedUpdate(args: string[]) {
+  const usage =
+    'Usage: gyblos buyer when-exhausted continue <total USDC> | ask | stop';
+  if (args[0] === CHANNEL_WHEN_EXHAUSTED.CONTINUE && args.length === 2)
+    return setBuyerWhenExhausted(process.env, {
+      mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      budgetAtomic: String(usdcToAtomic(args[1]!)),
+    });
+  const mode = args[0];
+  if (
+    args.length === 1 &&
+    (mode === CHANNEL_WHEN_EXHAUSTED.ASK ||
+      mode === CHANNEL_WHEN_EXHAUSTED.STOP)
+  )
+    return setBuyerWhenExhausted(process.env, { mode });
+  throw new AutoSettingsError(usage);
 }
 type SettingsCommand =
-  | typeof BUYER_COMMANDS.AUTO
-  | typeof BUYER_COMMANDS.BUDGET
-  | typeof BUYER_COMMANDS.EXISTING_CHANNEL;
+  typeof BUYER_COMMANDS.AUTO | typeof BUYER_COMMANDS.WHEN_EXHAUSTED;
 const FAILURES: Record<SettingsCommand, string> = {
   [BUYER_COMMANDS.AUTO]: 'Could not configure Auto.',
-  [BUYER_COMMANDS.BUDGET]: 'Could not configure the renewal budget.',
-  [BUYER_COMMANDS.EXISTING_CHANNEL]:
-    'Could not configure existing-channel-only mode.',
+  [BUYER_COMMANDS.WHEN_EXHAUSTED]:
+    'Could not configure exhausted-channel behavior.',
 };
 async function configure(args: string[], mode: SettingsCommand) {
-  if (mode === BUYER_COMMANDS.BUDGET) {
-    await budgetUpdate(args);
-    console.log('Renewal budget saved.');
-    return;
-  }
-  if (mode === BUYER_COMMANDS.EXISTING_CHANNEL) {
-    await existingChannelUpdate(args);
-    console.log('Existing-channel-only mode saved.');
+  if (mode === BUYER_COMMANDS.WHEN_EXHAUSTED) {
+    await whenExhaustedUpdate(args);
+    console.log('Exhausted-channel behavior saved.');
     return;
   }
   const update = autoUpdate(args);

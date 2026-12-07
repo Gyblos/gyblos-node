@@ -9,7 +9,11 @@ import {
   writeBuyerConfigDocument,
 } from '@gyblos/node/buyer-config-file';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
-import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+import {
+  parseBuyerConfigToml,
+  record,
+  withExhaustedChannelPolicy,
+} from '@gyblos/node/buyer-config-toml';
 import { assertRoleHome } from '@gyblos/node/home';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -58,6 +62,20 @@ function verifyPersistedLegacyConfig(source: string, value: unknown) {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }
 
+function legacyChannelPolicy(value: unknown): unknown {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !('session' in value)
+  )
+    return value;
+  return {
+    ...value,
+    session: withExhaustedChannelPolicy(record(value.session)),
+  };
+}
+
 async function retireLegacyConfig(legacy: string, migrated: string) {
   try {
     await link(legacy, migrated);
@@ -83,7 +101,7 @@ async function migrateBuyerConfig(
     });
   let value: unknown;
   try {
-    value = JSON.parse(legacy);
+    value = legacyChannelPolicy(JSON.parse(legacy));
   } catch {
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   }

@@ -193,6 +193,8 @@ void test('the public channel-status contract rejects unrecognized reasons, arbi
     channelRemainingAtomic: null,
   };
   assert.deepEqual(parsePaidChannelEligibility(unavailable), unavailable);
+  const limited = { ...unavailable, blocker: SESSION_CODES.LIMIT };
+  assert.deepEqual(parsePaidChannelEligibility(limited), limited);
   for (const value of [
     { ...unavailable, blocker: 'untrusted-detail' },
     { ...unavailable, privateNote: 'untrusted' },

@@ -55,7 +55,9 @@ import {
   checkChannelAuthority,
   newSessionTerms,
   parseBuyerSessionPolicy,
-  spendingAuthority,
+  replacementConfigured,
+  replacementSpendingAuthority,
+  sellerSwitchPolicy,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
 } from './session-policy';
@@ -81,6 +83,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
   switchingAllowed?(requestId: string): Promise<boolean>;
+  replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
@@ -109,6 +112,7 @@ export interface State<Remote extends BatchDestination> {
   active: boolean;
 }
 export { checkWalletBalance };
+export type { BuyerSessionPermissionKey } from './buyer-session-permissions';
 async function openCurrent<Remote extends BatchDestination>(
   state: State<Remote>,
   quote: SignedOfferV2 | undefined,
@@ -150,7 +154,7 @@ async function openCurrent<Remote extends BatchDestination>(
       host: createBuyerBatchSession({
         ...options,
         preparation,
-        settleInterrupted: !!options.policy.renewalBudgetAtomic,
+        settleInterrupted: replacementConfigured(options.policy),
         declared: quote?.offer.meteringMode === CONTROL_METERING_MODES.DECLARED,
         terms,
         buyer: financial,
@@ -204,10 +208,10 @@ async function run<Remote extends BatchDestination>(
     throw new UnsentSellerBusyError(quote.offer.nodeId);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
-  const ready =
-    switching && options.financialPermission
-      ? await options.financialPermission(renew)
-      : await renew();
+  const renewed = options.financialPermission
+    ? await options.financialPermission(renew)
+    : await renew();
+  const ready = renewed.opened;
   const before = ready.financial.snapshot();
   if (before.channelId) await options.checkReusableChannel?.(quote, signal);
   const value = await start(() =>
@@ -231,6 +235,7 @@ async function run<Remote extends BatchDestination>(
       ),
       cumulativeAtomic: after.cumulativeAtomic,
       depositAtomic: ready.terms.depositAtomic,
+      ...(renewed.continuation && { continuation: renewed.continuation }),
     }),
   };
 }
@@ -242,7 +247,7 @@ async function renewable<Remote extends BatchDestination>(
   switching: boolean,
   start: StartChannelWork,
   extended: boolean,
-): Promise<Current<Remote>> {
+) {
   const backend = await state.backend!;
   const plan = await prepareRenewal(
     state,
@@ -265,7 +270,7 @@ async function renewable<Remote extends BatchDestination>(
       throw cause;
     throw new UnsentChannelRequestError(quote.offer.nodeId, cause);
   });
-  if (!plan) return opened;
+  if (!plan) return { opened };
   state.current = undefined;
   const snapshot = opened.financial.snapshot();
   const refundable =
@@ -277,14 +282,26 @@ async function renewable<Remote extends BatchDestination>(
     backend.renew!(
       plan.channelId,
       plan.terms,
-      spendingAuthority(state.options.policy),
+      replacementSpendingAuthority(
+        sellerSwitchPolicy(state.options.policy, switching),
+        opened.priorSpentAtomic,
+        plan.spentAtomic,
+      ),
       switching,
       plan.retired,
     ),
   );
   signal.throwIfAborted();
   await plan.verify();
-  return current(state, quote, signal, start);
+  return {
+    opened: await current(state, quote, signal, start),
+    continuation: switching
+      ? undefined
+      : {
+          depositAtomic: plan.terms.depositAtomic,
+          sellerNodeId: plan.terms.sellerNodeId,
+        },
+  };
 }
 async function unresolved<Remote extends BatchDestination>(
   state: State<Remote>,

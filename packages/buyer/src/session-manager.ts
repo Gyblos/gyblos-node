@@ -10,10 +10,12 @@ import {
   createBuyerSessionManager,
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
+  type BuyerSessionPermissionKey,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
   inspectBatchPool,
@@ -163,13 +165,7 @@ function sessionDestination(
       : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
 }
-export function desktopPermissions(
-  state: SessionState,
-  paidAuto: boolean,
-): Pick<
-  BuyerSession,
-  'financialPermission' | 'switchingAllowed' | 'onDeclined' | 'beforeInference'
-> {
+export function desktopPermissions(state: SessionState, paidAuto: boolean) {
   return {
     financialPermission(run) {
       const id = state.openingIntent?.getStore();
@@ -181,6 +177,7 @@ export function desktopPermissions(
         !!state.selections.get(requestId)?.permission,
         state.openingIntent?.getStore(),
       ),
+    replacementAllowed: async () => false,
     onDeclined: async () => {
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).declined(intent);
@@ -192,7 +189,7 @@ export function desktopPermissions(
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).consume(intent, ref);
     },
-  };
+  } satisfies Pick<BuyerSession, BuyerSessionPermissionKey>;
 }
 async function previousSeller(
   policy: NonNullable<Context['prepared']['config']['session']>,
@@ -287,7 +284,9 @@ function checkSelectedChannel(
     if (result.blocker === BUYER_KEY_CODES.REVIEW)
       return buyerKeyFail(result.blocker);
     if (result.blocker)
-      throw new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+      throw result.blocker === SESSION_CODES.LIMIT
+        ? new UnsentChannelLimitError(quote.offer.nodeId)
+        : new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
   };
 }
 function sessionAuthorization(

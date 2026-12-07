@@ -19,10 +19,16 @@ export type ChannelBlocker = (typeof blockers)[number];
 export function isChannelBlocker(value: unknown): value is ChannelBlocker {
   return blockers.some((code) => code === value);
 }
+export type PaidChannelBlocker = ChannelBlocker | typeof SESSION_CODES.LIMIT;
+export function isPaidChannelBlocker(
+  value: unknown,
+): value is PaidChannelBlocker {
+  return value === SESSION_CODES.LIMIT || isChannelBlocker(value);
+}
 export interface PaidChannelEligibility {
   channelId?: string;
   renewalDepositAtomic?: string;
-  blocker: ChannelBlocker | null;
+  blocker: PaidChannelBlocker | null;
   channelRemainingAtomic: string | null;
 }
 
@@ -48,7 +54,9 @@ export function parsePaidChannelEligibility(
       (!hasChannel ||
         row.blocker !== null ||
         row.renewalDepositAtomic === '0')) ||
-    (row.blocker !== null && !isChannelBlocker(row.blocker)) ||
+    (row.blocker !== null &&
+      row.blocker !== SESSION_CODES.LIMIT &&
+      !isChannelBlocker(row.blocker)) ||
     (row.blocker !== null &&
       row.blocker !== SESSION_CODES.REPLACEMENT_REQUIRED &&
       (hasChannel || row.channelRemainingAtomic !== null)) ||

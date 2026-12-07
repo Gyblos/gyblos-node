@@ -13,6 +13,7 @@ import { FILE_MODES, rolePathIn } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { buildBuyerInit } from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { readBuyerConfig, writeBuyerConfigRaw } from './support/buyer-config';
@@ -47,7 +48,10 @@ void test('desktop applies an exact paid maximum and restores channel defaults f
   assert.deepEqual(updated, {
     ...legacy,
     request: { ...table(legacy.request), maxAtomic: maximum },
-    session: BUYER_SESSION_DEFAULT_POLICY,
+    session: {
+      ...BUYER_SESSION_DEFAULT_POLICY,
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
   });
 });
 void test('invalid desktop paid maxima never rewrite the profile', async (t) => {
@@ -79,10 +83,13 @@ void test('desktop repairs an undersized deposit after confirmation and keeps in
     depositAtomic: '1',
     totalDepositAtomic: '2000000',
   };
+  delete session.renewalBudgetAtomic;
+  delete session.whenExhausted;
   await writeBuyerConfigRaw(f.path, { ...policy, session });
   await prepareDesktopBuyer(options, '20000');
   assert.deepEqual(table((await read(f.path)).session), {
-    ...BUYER_SESSION_DEFAULT_POLICY,
+    depositAtomic: BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+    lifetimeMs: BUYER_SESSION_DEFAULT_POLICY.lifetimeMs,
     totalDepositAtomic: '2000000',
   });
   const corrupt = { ...policy, session };
@@ -171,7 +178,10 @@ void test('desktop adds the default channel policy to a legacy profile without o
   };
   await prepareDesktopBuyer(options, '10000');
   const updated = await read(f.path);
-  assert.deepEqual(table(updated.session), BUYER_SESSION_DEFAULT_POLICY);
+  assert.deepEqual(table(updated.session), {
+    ...BUYER_SESSION_DEFAULT_POLICY,
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  });
   assert.deepEqual(table(updated.request).maxAtomic, '10000');
 });
 
