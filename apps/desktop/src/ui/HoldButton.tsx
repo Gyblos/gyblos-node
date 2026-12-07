@@ -5,6 +5,7 @@ import { Button } from './UI';
 
 const HOLD_KEYS: readonly string[] = [' ', 'Enter'];
 const MS_PER_SECOND = 1000;
+const HOLDING = 'Keep holding…';
 
 export function HoldButton({
   label,
@@ -25,7 +26,7 @@ export function HoldButton({
   const start = () => {
     if (disabled || timer.current !== undefined) return;
     setHolding(true);
-    setAnnouncement('Keep holding…');
+    setAnnouncement(HOLDING);
     timer.current = setTimeout(() => {
       timer.current = undefined;
       setHolding(false);
@@ -71,7 +72,7 @@ export function HoldButton({
           aria-hidden="true"
           style={{ transitionDuration: holding ? holdMs + 'ms' : '0ms' }}
         />
-        {holding ? 'Keep holding…' : label}
+        {holding ? HOLDING : label}
       </Button>
       <small id={hintId} className="ui-help-text">
         Press and hold for {holdMs / MS_PER_SECOND} seconds.

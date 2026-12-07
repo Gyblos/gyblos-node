@@ -109,6 +109,15 @@ export async function checkPrivateKey(scenario: string, key: string) {
   };
   const title = () =>
     document.querySelector('#wallet-onboarding-title')?.textContent ?? '';
+  const focused = (label: string) => {
+    const active = document.activeElement;
+    if (
+      !(active instanceof HTMLButtonElement) ||
+      (active.textContent?.trim() !== label &&
+        active.getAttribute('aria-label') !== label)
+    )
+      throw new Error('Focus is not on ' + label);
+  };
   const pointerStart = () => pointer('pointerdown');
   const pointerStop = () => pointer('pointerup');
   const keyStart = (value: string) => () => keyboard('keydown', value);
@@ -127,8 +136,11 @@ export async function checkPrivateKey(scenario: string, key: string) {
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
     await full(keyStart(' '), keyStop(' '));
+    focused('Hide private key');
     await click('Hide private key');
     await wait(() => !keyShown(), 'Hide did not drop the key');
+    await wait(() => Boolean(hold()), 'Missing hold button');
+    focused('Hold to show key');
     await full(keyStart('Enter'), keyStop('Enter'));
     await click('Done');
     await wait(() => !dialog(), 'Done did not close the dialog');
@@ -169,6 +181,8 @@ export async function checkPrivateKey(scenario: string, key: string) {
       'The flow did not finish',
     );
     await click('Show private key');
+    await wait(() => Boolean(hold()), 'Missing hold button');
+    focused('Hold to show key');
     await early(pointerStart, pointerStop);
     if (!button('Open Gyblos'))
       throw new Error('The ready screen lost Open Gyblos');

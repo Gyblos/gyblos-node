@@ -59,27 +59,34 @@ function RevealedKey({
   );
 }
 
-export function PrivateKeyReveal() {
+export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   const [secret, setSecret] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const generation = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+  const moved = useRef(focus);
   useEffect(
     () => () => {
       generation.current++;
     },
     [],
   );
+  useEffect(() => {
+    if (moved.current) root.current?.querySelector('button')?.focus();
+  }, [secret]);
   const reveal = async () => {
     const current = ++generation.current;
     setFailed(false);
     const value = await window.desktopWallet?.privateKey().catch(() => null);
     if (current !== generation.current) return;
+    moved.current = true;
     if (value) setSecret(value);
     else setFailed(true);
   };
   const hide = () => {
     generation.current++;
+    moved.current = true;
     setSecret(undefined);
     setCopied(false);
   };
@@ -95,7 +102,7 @@ export function PrivateKeyReveal() {
       }, PRIVATE_KEY.COPIED_MS);
   };
   return (
-    <div className="ui-private-key">
+    <div className="ui-private-key" ref={root}>
       <Notice tone={TONE.DANGER}>
         Anyone with this key can take all the money in this wallet. Gyblos never
         asks for it.
@@ -114,11 +121,7 @@ export function PrivateKeyReveal() {
             holdMs={PRIVATE_KEY.HOLD_MS}
             onComplete={() => void reveal()}
           />
-          {failed && (
-            <p role="alert">
-              The key could not be shown. Unlock the wallet and try again.
-            </p>
-          )}
+          {failed && <p role="alert">The key could not be shown. Try again.</p>}
         </>
       )}
     </div>
@@ -142,6 +145,9 @@ export function WalletKeySection() {
   const [open, setOpen] = useState(false);
   const ready = wallet.status === WALLET_STATUS.READY;
   const locked = wallet.status === WALLET_STATUS.LOCKED;
+  useEffect(() => {
+    if (!ready) setOpen(false);
+  }, [ready]);
   return (
     <Section title="Wallet" icon={<Key size={16} weight="bold" />}>
       <div className="preview-settings-rows">
@@ -182,7 +188,7 @@ export function WalletKeySection() {
 
 export function OptionalPrivateKey() {
   const [open, setOpen] = useState(false);
-  if (open) return <PrivateKeyReveal />;
+  if (open) return <PrivateKeyReveal focus />;
   return (
     <div className="wallet-onboarding-actions">
       <span className="preview-label-tip">
