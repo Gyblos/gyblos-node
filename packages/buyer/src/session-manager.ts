@@ -13,9 +13,9 @@ import {
   type BuyerSessionPermissionKey,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
   inspectBatchPool,
