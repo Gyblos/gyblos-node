@@ -165,7 +165,8 @@ observation fails, the last verified balance and its time appear when available.
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
 disabled while the switch is off). A change waits for an idle managed buyer,
 then the buyer utility process writes `[channels] automatic` and `deposit_usdc`
-in `config.toml` and the buyer restarts with a new policy. The local buyer
+in `config.toml` and the buyer restarts with a new policy. A deposit above the
+continue limit or below the maximum per response is refused. The local buyer
 policy reports `automaticChannels: false` only when opening is off.
 
 The Chat model picker checks paid Auto listings against the saved input and
