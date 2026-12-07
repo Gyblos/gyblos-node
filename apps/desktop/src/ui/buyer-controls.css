@@ -216,6 +216,16 @@ html
   gap: 8px;
   margin-left: auto;
 }
+.desktop-frame .preview-label-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.desktop-frame .preview-deposit-field {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: end;
+}
 .desktop-frame .preview-compact-amount {
   display: grid;
   grid-template-columns: 96px auto auto;

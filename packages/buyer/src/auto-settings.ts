@@ -1,13 +1,22 @@
 import {
+  batchPoolPathsIn,
   batchSessionPathsIn,
   ROLE_FILES,
   rolePathIn,
   type HomeEnvironment,
 } from '@gyblos/config';
+import {
+  BATCH_SESSION_DEFAULTS,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import {
+  inspectBatchPool,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -21,6 +30,7 @@ import {
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class AutoSettingsError extends Error {}
+export class OpenChannelDepositError extends AutoSettingsError {}
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -48,6 +58,80 @@ export function withAutoPrices(value: unknown, prices: TokenPricesV2 | null) {
     ...(prices && {
       request: { ...record(raw.request), priceCeilings: prices },
     }),
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+
+export interface BuyerChannelTerms {
+  automatic: boolean;
+  depositAtomic: string;
+}
+async function assertOpenChannelDeposit(
+  environment: HomeEnvironment,
+  depositAtomic: string,
+) {
+  const rows = await inspectBatchPool(batchPoolPathsIn(environment)).catch(
+    () => {
+      throw new AutoSettingsError(
+        'The payment channels could not be read. Try again.',
+      );
+    },
+  );
+  if (
+    rows.some(
+      ({ stored, terms }) =>
+        stored &&
+        !stored.notCreated &&
+        stored.snapshot.state === SESSION_STATES.OPEN &&
+        Date.now() < terms.expiresAt &&
+        BigInt(terms.depositAtomic) > BigInt(depositAtomic),
+    )
+  )
+    throw new OpenChannelDepositError(
+      'Wait for the open channel to close before lowering the deposit below it.',
+    );
+}
+async function withChannelTerms(
+  value: unknown,
+  terms: BuyerChannelTerms,
+  environment: HomeEnvironment,
+) {
+  const config = parseBuyerSelectionConfig(value);
+  if (!config.session)
+    throw new AutoSettingsError(
+      'Set a channel policy before changing the channel deposit.',
+    );
+  if (!channelDepositInRange(BigInt(terms.depositAtomic)))
+    throw new AutoSettingsError(
+      'The channel deposit must be from ' +
+        atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +
+        ' to ' +
+        atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)) +
+        ' USDC.',
+    );
+  if (
+    config.session.renewalBudgetAtomic !== undefined &&
+    BigInt(config.session.renewalBudgetAtomic) < BigInt(terms.depositAtomic)
+  )
+    throw new AutoSettingsError(
+      'The continue limit must cover one channel deposit.',
+    );
+  if (terms.depositAtomic !== config.session.depositAtomic) {
+    if (BigInt(config.request.maxAtomic) > BigInt(terms.depositAtomic))
+      throw new AutoSettingsError(
+        'The maximum per response exceeds the channel deposit.',
+      );
+    await assertOpenChannelDeposit(environment, terms.depositAtomic);
+  }
+  const raw = record(value);
+  const next = {
+    ...raw,
+    session: {
+      ...record(raw.session),
+      automaticChannels: terms.automatic,
+      depositAtomic: terms.depositAtomic,
+    },
   };
   parseBuyerSelectionConfig(next);
   return next;
@@ -145,5 +229,14 @@ export function setBuyerWhenExhausted(
 ) {
   return updateStoppedBuyer(environment, (raw) =>
     withWhenExhausted(raw, setting, environment),
+  );
+}
+
+export function setBuyerChannelTerms(
+  environment: HomeEnvironment,
+  terms: BuyerChannelTerms,
+) {
+  return updateStoppedBuyer(environment, (raw) =>
+    withChannelTerms(raw, terms, environment),
   );
 }

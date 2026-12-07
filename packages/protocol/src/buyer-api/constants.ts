@@ -36,6 +36,7 @@ export const BUYER_SIDECAR = {
   SET_RENEWAL: 'set-renewal',
   SET_WHEN_EXHAUSTED: 'set-when-exhausted',
   CHANNEL_SETTINGS: 'channel-settings',
+  SET_CHANNELS: 'set-channels',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
   PROMO_STATUS: 'promo-status',
@@ -54,6 +55,7 @@ export const BUYER_SIDECAR = {
 } as const;
 export const BUYER_SIDECAR_EXIT = {
   PROMO_NOT_INITIALIZED: 2,
+  OPEN_CHANNEL_DEPOSIT: 3,
 } as const;
 
 export function isBuyerSessionConfigFailure(

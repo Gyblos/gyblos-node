@@ -12,6 +12,7 @@ import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import {
   channelSettingsJson,
+  writeChannelTermsJson,
   writeLegacyRenewalJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
@@ -79,6 +80,8 @@ export async function startBuyerWorker() {
     );
     process.exit(0);
   }
+  if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS)
+    process.exit(await writeChannelTermsJson(process.env, process.argv[3]));
   if (process.argv[2] === BUYER_SIDECAR.SET_PAYER) {
     let success = false;
     try {

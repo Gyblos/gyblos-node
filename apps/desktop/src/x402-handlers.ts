@@ -23,7 +23,7 @@ import {
   type X402Progress,
   type X402Result,
 } from './x402-model';
-import { canConfigureRenewal } from './x402-startup';
+import { canConfigureRenewal, type ChannelTermsPort } from './x402-startup';
 import { buyerStartupAction, X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
@@ -100,7 +100,7 @@ async function referenceAction(
   }
   return false;
 }
-export interface ManagedBuyerPorts {
+export interface ManagedBuyerPorts extends ChannelTermsPort {
   start(): Promise<void>;
   configure?(
     maxAtomic: string,
@@ -241,7 +241,7 @@ function configureAction(
     return managed.configureRenewal(amount, input.policyId).then(() => true);
   }
   if (input.action !== X402_ACTION.CONFIGURE_PAID || !managed?.configure)
-    return false;
+    return managed?.configureChannels?.(input) ?? false;
   if (input.policyId !== undefined && typeof input.policyId !== 'string')
     throw new Error('Invalid buyer policy');
   const maxAtomic = controlAtomic(input.maxAtomic);

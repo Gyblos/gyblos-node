@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import {
   CHAT_PHASE,
   MESSAGE_STATE,
+  responseDetailsAvailable,
   type ChatMessage,
   type ChatRun,
 } from './chat-state';
@@ -63,13 +64,15 @@ function AnswerActions({
           <ArrowClockwise size={14} />
         </IconButton>
       )}
-      <IconButton
-        label="Response details"
-        title="Response details"
-        onClick={onDetails}
-      >
-        <Info size={14} />
-      </IconButton>
+      {responseDetailsAvailable(message) && (
+        <IconButton
+          label="Response details"
+          title="Response details"
+          onClick={onDetails}
+        >
+          <Info size={14} />
+        </IconButton>
+      )}
     </div>
   );
 }

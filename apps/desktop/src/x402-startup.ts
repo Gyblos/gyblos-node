@@ -1,11 +1,39 @@
-import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import {
+  BUYER_SESSION_DEFAULT_POLICY,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
+import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { PaidSellerLimitError } from './x402-model';
+import { X402_ACTION } from './x402/constants';
 
+export interface ChannelTerms {
+  automatic: boolean;
+  depositAtomic: string;
+}
+export interface ChannelTermsPort {
+  configureChannels?(input: Record<string, unknown>): Promise<boolean> | false;
+}
+function channelTermsInput(input: Record<string, unknown>) {
+  if (
+    typeof input.policyId !== 'string' ||
+    typeof input.automatic !== 'boolean' ||
+    typeof input.depositAtomic !== 'string'
+  )
+    throw new PaidSellerLimitError('Invalid payment channel settings.');
+  return {
+    policyId: input.policyId,
+    terms: {
+      automatic: input.automatic,
+      depositAtomic: controlAtomic(input.depositAtomic),
+    },
+  };
+}
 interface Service {
   start(
     maxAtomic?: string,
@@ -15,6 +43,7 @@ interface Service {
   stopWhenIdle?(): Promise<boolean>;
   retireWhenIdle?(): Promise<boolean>;
   setRenewalBudget?(budget: string | null): Promise<void>;
+  setChannelTerms?(terms: ChannelTerms): Promise<void>;
   setPayer?(address: string): Promise<void>;
   connected?(): void;
   close(): Promise<void>;
@@ -177,6 +206,49 @@ async function changeRenewal(
   }
   await reconnect();
 }
+async function changeChannelTerms(
+  { service, client, budget, check }: ManagedPorts,
+  owner: Awaited<ReturnType<Service['start']>> | undefined,
+  policyId: string,
+  terms: ChannelTerms,
+  reconnect: () => Promise<void>,
+) {
+  if (!owner || !service.stopWhenIdle || !service.setChannelTerms)
+    throw new PaidSellerLimitError(
+      'Only an idle buyer managed by this app can change channel settings.',
+    );
+  if (!channelDepositInRange(BigInt(terms.depositAtomic)))
+    throw new PaidSellerLimitError(CHANNEL_DEPOSIT_RANGE_ERROR);
+  assertConfigurableBudget(await budget.summary());
+  check();
+  client.assertPolicyChange(owner, policyId);
+  const policy = client.policy();
+  const renewal = policy?.renewalBudgetAtomic;
+  if (renewal !== undefined && BigInt(renewal) < BigInt(terms.depositAtomic))
+    throw new PaidSellerLimitError(
+      'The continue limit must cover one channel deposit.',
+    );
+  if (
+    policy &&
+    terms.depositAtomic !== policy.depositAtomic &&
+    BigInt(policy.maxAtomic) > BigInt(terms.depositAtomic)
+  )
+    throw new PaidSellerLimitError(
+      'The maximum per response exceeds the channel deposit.',
+    );
+  if (!(await service.stopWhenIdle()))
+    throw new PaidSellerLimitError(
+      'Wait for the current buyer request to finish.',
+    );
+  check();
+  try {
+    await service.setChannelTerms(terms);
+  } catch (error) {
+    await reconnect().catch(() => {});
+    throw error;
+  }
+  await reconnect();
+}
 async function changePayer(
   { service, client, budget, check }: ManagedPorts,
   owner: Awaited<ReturnType<Service['start']>> | undefined,
@@ -254,6 +326,13 @@ export function automaticBuyer(
       return update(() =>
         changeRenewal(ports, owned, policyId, amount, reconnect),
       );
+    },
+    configureChannels(input: Record<string, unknown>) {
+      if (input.action !== X402_ACTION.CONFIGURE_CHANNELS) return false;
+      const { policyId, terms } = channelTermsInput(input);
+      return update(() =>
+        changeChannelTerms(ports, owned, policyId, terms, reconnect),
+      ).then(() => true);
     },
     rebindPayer: (address: string) =>
       update(() => changePayer(ports, owned, address, reconnect)),

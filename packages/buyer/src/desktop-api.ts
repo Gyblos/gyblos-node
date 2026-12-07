@@ -34,6 +34,7 @@ export interface BuyerDesktopOptions {
     | 'depositAtomic'
     | 'lifetimeMs'
     | 'renewalBudgetAtomic'
+    | 'automaticChannels'
     | 'totalDepositAtomic'
     | 'paidAuto'
     | 'autoPrices'
@@ -63,6 +64,9 @@ export function configuredBuyerAccess(
               }),
               ...(session.totalDepositAtomic !== undefined && {
                 totalDepositAtomic: session.totalDepositAtomic,
+              }),
+              ...(session.automaticChannels === false && {
+                automaticChannels: false,
               }),
             }),
             ...(config?.discovery?.open &&
