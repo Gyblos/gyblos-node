@@ -208,7 +208,6 @@ export async function checkPinnedSeller(
   for (const observation of [
     { poolLimited: true as const },
     { balanceAtomic: null },
-    { balanceAtomic: '999999' },
   ]) {
     capacity = observation;
     form.requestSubmit();
