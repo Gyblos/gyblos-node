@@ -8,6 +8,7 @@ import test from 'node:test';
 import { DEVNET } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import { pinnedFundingNotice } from '@gyblos/desktop/funding-model';
+import { replacementWalletShort } from '@gyblos/desktop/when-exhausted';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -302,4 +303,31 @@ void test('an exhausted-channel refusal names the pinned seller by its label', a
   } finally {
     await client.close();
   }
+});
+
+void test('a continue-limit refusal the wallet cannot cover is shown as a short wallet', () => {
+  const funding = {
+    network: DEVNET,
+    payer: '11111111111111111111111111111111',
+    balanceAtomic: '900000',
+    faucetAvailable: false,
+    channelRemainingAtomic: '100000',
+  } as const;
+  assert.equal(replacementWalletShort(funding, '1000000'), false);
+  assert.equal(
+    replacementWalletShort({ ...funding, balanceAtomic: '899999' }, '1000000'),
+    true,
+  );
+  assert.equal(
+    replacementWalletShort(
+      { ...funding, channelRemainingAtomic: null },
+      '1000000',
+    ),
+    true,
+  );
+  assert.equal(
+    replacementWalletShort({ ...funding, balanceAtomic: null }, '1000000'),
+    false,
+  );
+  assert.equal(replacementWalletShort(null, '1000000'), false);
 });

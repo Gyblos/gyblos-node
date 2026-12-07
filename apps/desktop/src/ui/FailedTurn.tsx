@@ -111,6 +111,7 @@ export function FailedTurn(props: FailedTurnProps) {
         buyer={props.buyer}
         onSettings={props.onSettings}
         onConfirmed={props.onConfirmedReplacement}
+        onSendAgain={props.onSendAgain}
       />
     );
   return <RecoverableTurn {...props} />;

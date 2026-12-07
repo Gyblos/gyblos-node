@@ -13,12 +13,15 @@ import { FormActions } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
+import { ShortWalletTurn } from './ShortWalletTurn';
 import { TONE } from './status-tone';
 import { Button } from './UI';
+import { useBuyerFunding } from './useBuyerFunding';
 import type { X402View } from './useX402';
 import {
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
+  replacementWalletShort,
   type ExhaustedView,
 } from './when-exhausted';
 
@@ -71,6 +74,7 @@ type TurnProps = {
   buyer?: X402View;
   onSettings(): void;
   onConfirmed?(): void;
+  onSendAgain?(): void;
 };
 function sellerOf(message: ChatMessage) {
   return message.seller ?? EXHAUSTED_COPY.sameSeller;
@@ -125,9 +129,10 @@ function AskTurn({ message, buyer, onSettings, onConfirmed }: TurnProps) {
     </>
   );
 }
-function LimitTurn({ message, buyer, onSettings }: TurnProps) {
+function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
   const [failure, setFailure] = useState('');
   const policy = buyer?.state.policy;
+  const { funding } = useBuyerFunding(policy?.payer, undefined, !!policy);
   const limitAtomic =
     buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic;
   async function askMe() {
@@ -147,6 +152,13 @@ function LimitTurn({ message, buyer, onSettings }: TurnProps) {
         result?.error ?? 'Could not save the payment channel setting.',
       );
   }
+  if (
+    replacementWalletShort(
+      funding,
+      policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+    )
+  )
+    return <ShortWalletTurn buyer={buyer} onSendAgain={onSendAgain} />;
   return (
     <>
       <Notice tone={TONE.WARNING}>

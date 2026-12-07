@@ -9,6 +9,7 @@ import {
   channelDepositAtomic,
   fundingAmount,
   usdcDigits,
+  type BuyerFunding,
 } from '../funding/model';
 import type { ChatModel } from './model-types';
 
@@ -54,6 +55,14 @@ export function replacementResendable(turn: {
     turnModel.offerId === composerModel.offerId &&
     turnModel.automatic === composerModel.automatic
   );
+}
+export function replacementWalletShort(
+  funding: BuyerFunding | null,
+  depositAtomic: string,
+) {
+  if (funding?.balanceAtomic == null) return false;
+  const refundable = BigInt(funding.channelRemainingAtomic ?? '0');
+  return BigInt(funding.balanceAtomic) + refundable < BigInt(depositAtomic);
 }
 export function continueLimitError(value: string, depositAtomic: string) {
   const atomic = channelDepositAtomic(value);
