@@ -377,28 +377,35 @@ background polling.
 
 Until the profile has an onboarding marker, the main window renders a
 full-window wallet setup instead of the app
-(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`).
-Its steps are **Set up or unlock wallet** (or **Restore a backup**), **Save
-encrypted file…** and **Choose file and verify…**. The renderer cannot tell a
-new profile from a locked existing wallet, so the first step covers both. The
-gate ends when:
+(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`). It
+has two steps, **Set up wallet** (or **I have a recovery file**) and **Save
+recovery file…**, shown as **Step 1 of 2** and **Step 2 of 2**. Saving writes
+the recovery file and opens it again in the same host call, so there is no
+second file picker or password. The renderer cannot tell a new profile from a
+locked existing wallet, so the first step covers both. The gate ends when:
 
-- the backup is verified (marker `verified`);
+- the saved recovery file is checked (marker `verified`);
 - a restore adds and selects the restored wallet (marker `restored`); or
-- the buyer confirms **Skip anyway** in the backup or verify step (marker
-  `skipped`).
+- the buyer confirms **Skip anyway** in the save step (marker `skipped`).
+
+The ready screen shows the host-built label of the saved file and the wallet
+address. **Learn more** in the footer opens the public first-open guide through
+a host-owned action. Copy stays short: each step title has a **?** tooltip with
+the details, such as the system keychain (macOS Keychain, the Windows account,
+GNOME Keyring or KWallet) that encrypts the wallet key so Gyblos can pay without
+asking for a password each time.
 
 The marker is a non-secret `localStorage` value in the renderer profile. It
 holds no address, key or password and only decides whether the gate shows, so a
 later launch never needs device approval to open the app. Funding follows
 `fundingAllowed`, which needs only an unlocked active wallet that the local
 buyer pays from. After a skip or restore, and whenever the unlocked active
-wallet has no verified backup, **Usage & payments** shows a reminder whose
-**Back up now** reopens the gate. Funding, paid sellers, paid Auto and API keys
-are not locked. A reopened gate offers **Back to Gyblos** instead of **Skip for
-now**. When the wallet later reports a verified backup, the marker becomes
-`verified`. On first run, secure storage that is unavailable or needs recovery
-keeps the gate open with **Try again**.
+wallet has no checked recovery file, **Usage & payments** shows a reminder whose
+**Save recovery file** reopens the gate. Funding, paid sellers, paid Auto and
+API keys are not locked. A reopened gate offers **Back to Gyblos** instead of
+**Skip for now**. When the wallet later reports a verified backup, the marker
+becomes `verified`. On first run, secure storage that is unavailable or needs
+recovery keeps the gate open with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).

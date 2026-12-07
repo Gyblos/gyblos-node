@@ -18,7 +18,7 @@ void test('backup creation explains short, missing and mismatched confirmation',
     'synthetic-password',
     '',
   );
-  assert.match(missing.confirmationHint, /Repeat your password/);
+  assert.equal(missing.confirmationHint, '');
   assert.equal(missing.canSubmit, false);
   const mismatch = backupPasswordFeedback(
     BACKUP_ACTION.CREATE,
@@ -77,5 +77,5 @@ void test('editing either field clears or restores mismatch without permitting i
   );
   assert.equal(verify.canSubmit, true);
   assert.equal(verify.confirmationInvalid, false);
-  assert.match(verify.passwordHint, /used to create/);
+  assert.match(verify.passwordHint, /recovery password for this file/);
 });

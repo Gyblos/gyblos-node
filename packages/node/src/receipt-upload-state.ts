@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalJson } from '@gyblos/protocol';
-import type { ReceiptV1 } from '@gyblos/protocol/receipt';
+import type { AnyReceipt } from '@gyblos/protocol/receipt';
 
 import { RECEIPT_UPLOAD } from './constants';
 import { receiptKey, type StoredReceipt } from './receipt-store-schema';
@@ -22,7 +22,7 @@ export interface UploadLimits {
   maxPendingEntries: number;
   maxPendingBytes: number;
 }
-export function receiptFingerprint(receipt: ReceiptV1) {
+export function receiptFingerprint(receipt: AnyReceipt) {
   return createHash('sha256').update(canonicalJson(receipt)).digest('hex');
 }
 export function orderedReceiptEntries(state: UploadState) {

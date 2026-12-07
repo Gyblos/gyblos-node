@@ -8,12 +8,7 @@ async function wait(read: () => boolean, reason: string) {
   throw new Error(reason);
 }
 
-async function collectOnboarding(
-  checkStep: boolean,
-  stopAt: number,
-  changeFolder = false,
-  alreadySaved = false,
-) {
+async function collectOnboarding(stopAt: number, changeFolder = false) {
   const sheet = () =>
     document.querySelector<HTMLElement>('.wallet-onboarding-sheet');
   const title = () =>
@@ -45,6 +40,19 @@ async function collectOnboarding(
     setter?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const facts = (): Record<string, string> =>
+    Object.fromEntries(
+      Array.from(
+        sheet()?.querySelectorAll<HTMLInputElement>('input[readonly]') ?? [],
+      ).map((input) => {
+        const field = input.closest('.ui-field');
+        const label =
+          input.getAttribute('aria-label') ??
+          field?.querySelector('label')?.textContent ??
+          '';
+        return [label.trim(), input.value];
+      }),
+    );
   const snapshots: {
     title: string;
     step: string;
@@ -61,22 +69,12 @@ async function collectOnboarding(
     snapshots.push({
       title: title(),
       step:
-        document.querySelector('.wallet-onboarding-count')?.textContent ?? '',
+        document.querySelector('.wallet-onboarding-brand .pk-tag')
+          ?.textContent ?? '',
       text,
       buttons: visibleButtons().map((el) => el.textContent?.trim() ?? ''),
       words: text.split(/\s+/).filter(Boolean).length,
-      facts: Object.fromEntries(
-        Array.from(
-          root?.querySelectorAll<HTMLInputElement>('input[readonly]') ?? [],
-        ).map((input) => {
-          const field = input.closest('.ui-field');
-          const label =
-            input.getAttribute('aria-label') ??
-            field?.querySelector('label')?.textContent ??
-            '';
-          return [label.trim(), input.value];
-        }),
-      ),
+      facts: facts(),
       tips: Array.from(root?.querySelectorAll('[role="tooltip"]') ?? []).map(
         (el) => el.textContent?.trim() ?? '',
       ),
@@ -99,48 +97,31 @@ async function collectOnboarding(
   );
   if (snap()) return snapshots;
   if (changeFolder) click('Change…');
-  if (alreadySaved) click('I already saved a file');
-  else {
-    type('Recovery password', password);
-    type('Type it again', password);
-    click('Save recovery file…');
-  }
-  if (checkStep) {
-    await wait(
-      () => title() === 'Check your recovery file',
-      'Saving did not reach the check step',
-    );
-    if (snap()) return snapshots;
-    type('Recovery password', password);
-    click('Open recovery file…');
-  }
+  type('Recovery password', password);
+  type('Type it again', password);
+  click('Save recovery file…');
   await wait(
     () =>
       title() === 'Your wallet is ready' ||
       Boolean(sheet()?.querySelector('[data-tone="danger"]')),
     'The flow did not finish',
   );
+  if (title() === 'Your wallet is ready')
+    await wait(
+      () => Boolean(facts()['Recovery file']),
+      'The ready screen did not name the recovery file',
+    );
   snap();
   return snapshots;
 }
 
-export async function walkOnboarding(
-  checkStep: boolean,
-  stopAt: number,
-  changeFolder = false,
-  alreadySaved = false,
-) {
-  const snapshots = await collectOnboarding(
-    checkStep,
-    stopAt,
-    changeFolder,
-    alreadySaved,
-  );
+export async function walkOnboarding(stopAt: number, changeFolder = false) {
+  const snapshots = await collectOnboarding(stopAt, changeFolder);
   document.documentElement.dataset.probePassed = JSON.stringify(snapshots);
 }
 
 export async function openSkipDialog() {
-  await collectOnboarding(true, 2);
+  await collectOnboarding(2);
   const skip = Array.from(document.querySelectorAll('button')).find(
     (el) => el.textContent?.trim() === 'Skip for now',
   );

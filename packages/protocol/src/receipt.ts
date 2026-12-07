@@ -14,6 +14,13 @@ import type {
   SellerReceiptV1,
   SignedReceipt,
 } from './receipt-types';
+import { sellerReceiptDigestV2, verifyReceiptV2 } from './receipt-v2';
+import type {
+  BuyerReceiptV2,
+  ReceiptV2,
+  SellerReceiptV2,
+} from './receipt-v2-types';
+import { RECEIPT_V2 } from './receipt-v2/constants';
 import { sign, signingBytes, type Signer } from './signing';
 
 export type * from './receipt-types';
@@ -114,4 +121,59 @@ export async function verifyReceipt(value: unknown): Promise<ReceiptV1> {
   )
     return controlFail(CONTROL_CODES.POLICY);
   return { seller, buyer };
+}
+
+export type AnyReceipt = ReceiptV1 | ReceiptV2;
+export type AnySellerReceipt = SellerReceiptV1 | SellerReceiptV2;
+export type ConfirmedReceipt =
+  | (ReceiptV1 & { buyer: SignedReceipt<BuyerReceiptV1> })
+  | (ReceiptV2 & { buyer: SignedReceipt<BuyerReceiptV2> });
+
+function recordVersion(value: unknown) {
+  if (!value || typeof value !== 'object') return controlFail();
+  return controlObject(value, Object.keys(value)).version;
+}
+
+export function receiptEnvelopeVersion(value: unknown): unknown {
+  if (!value || typeof value !== 'object') return controlFail();
+  const input = controlObject(value, [
+    'seller',
+    ...(Object.hasOwn(value, 'buyer') ? ['buyer'] : []),
+  ]);
+  const seller = controlObject(input.seller, ['record', 'signature']);
+  return recordVersion(seller.record);
+}
+
+export function verifyReceiptByVersion(value: unknown): Promise<AnyReceipt> {
+  if (!value || typeof value !== 'object') return Promise.reject(controlFail());
+  const input = controlObject(value, [
+    'seller',
+    ...(Object.hasOwn(value, 'buyer') ? ['buyer'] : []),
+  ]);
+  const seller = controlObject(input.seller, ['record', 'signature']);
+  return recordVersion(seller.record) === RECEIPT_V2.version
+    ? verifyReceiptV2(value)
+    : verifyReceipt(value);
+}
+
+export function sellerReceiptDigestByVersion(
+  record: AnySellerReceipt,
+): Promise<string> {
+  return record.version === RECEIPT_V2.version
+    ? sellerReceiptDigestV2(record)
+    : sellerReceiptDigest(record);
+}
+
+function isReceiptV2(receipt: AnyReceipt): receipt is ReceiptV2 {
+  return receipt.seller.record.version === RECEIPT_V2.version;
+}
+export function confirmedReceipt(
+  receipt: AnyReceipt,
+): ConfirmedReceipt | undefined {
+  if (isReceiptV2(receipt)) {
+    const { seller, buyer } = receipt;
+    return buyer ? { seller, buyer } : undefined;
+  }
+  const { seller, buyer } = receipt;
+  return buyer ? { seller, buyer } : undefined;
 }

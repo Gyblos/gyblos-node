@@ -1,7 +1,10 @@
 import {
   BACKUP_ACTION,
+  BACKUP_FLOW,
+  BACKUP_LOCATION_ACTION,
   BACKUP_RESULT,
   parseWalletSummary,
+  WALLET,
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
 import {
@@ -52,6 +55,8 @@ export function previewWallet(query: URLSearchParams, payer: string) {
   let failVerify =
     query.get(PREVIEW_ONBOARDING.VERIFY_QUERY) ===
     PREVIEW_ONBOARDING.VERIFY_FAIL;
+  let folder: string = PREVIEW_ONBOARDING.FOLDERS[0];
+  let saved: string | null = null;
   const delay = () =>
     new Promise((resolve) => setTimeout(resolve, PREVIEW_ONBOARDING.DELAY_MS));
   const collection = () => ({ wallet: clone(wallet), wallets: clone(wallets) });
@@ -95,14 +100,25 @@ export function previewWallet(query: URLSearchParams, payer: string) {
       }
       return WALLET_SETTINGS_RESULT.FAILED;
     },
+    backupLocation: async (request: unknown) => {
+      if (request === BACKUP_LOCATION_ACTION.CHANGE)
+        folder =
+          PREVIEW_ONBOARDING.FOLDERS.find((item) => item !== folder) ?? folder;
+      return { folder, saved };
+    },
+    openGuide: async () => {
+      window.open(WALLET.GUIDE_URL, '_blank', 'noreferrer');
+      return true;
+    },
     backup: async (request: unknown) => {
       if (onboarding === null) return BACKUP_RESULT.CANCELLED;
       await delay();
-      if (action(request) === BACKUP_ACTION.CREATE) return BACKUP_RESULT.SAVED;
+      const creating = action(request) === BACKUP_ACTION.CREATE;
       if (failVerify) {
         failVerify = false;
-        return BACKUP_RESULT.FAILED;
+        return creating ? BACKUP_RESULT.CHECK_FAILED : BACKUP_RESULT.FAILED;
       }
+      if (creating) saved = folder + '/' + BACKUP_FLOW.FILENAME;
       wallet = summary(WALLET_STATUS.READY, wallet.address ?? payer, true);
       wallets = wallets.map((item) =>
         item.address === wallet.address ? wallet : item,

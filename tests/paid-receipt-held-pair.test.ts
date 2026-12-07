@@ -10,19 +10,21 @@ import {
   RECEIPT_VERDICTS,
 } from '@gyblos/protocol/constants';
 import {
-  sellerReceiptDigest,
-  signBuyerReceipt,
-  signSellerReceipt,
-} from '@gyblos/protocol/receipt';
+  sellerReceiptDigestV2,
+  signBuyerReceiptV2,
+  signSellerReceiptV2,
+} from '@gyblos/protocol/receipt-v2';
 
 import { nativeFreeReceiptFixture } from './support/free-receipts';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
-import { buyerRecord, sellerRecord } from './support/receipt-fixture';
+import { sellerRecord } from './support/receipt-fixture';
+import { paidBuyerRecord, receiptAddress } from './support/receipt-v2';
 
 async function paidPairFixture() {
   const f = await nativeFreeReceiptFixture();
   const record = {
     ...sellerRecord(f.seller.id().toString(), f.buyer.id().toString()),
+    version: 2 as const,
     pricing: {
       kind: OFFER_PRICING_KINDS.PAID,
       prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '1000000' },
@@ -31,8 +33,15 @@ async function paidPairFixture() {
     },
     amountAtomic: '12',
     feeAtomic: '1',
+    channel: {
+      channelId: receiptAddress(4),
+      payer: receiptAddress(5),
+      baseAtomic: '0',
+      cumulativeAtomic: '12',
+      protocolFeeBps: 1000,
+    },
   };
-  const seller = await signSellerReceipt(record, async (bytes) =>
+  const seller = await signSellerReceiptV2(record, async (bytes) =>
     Uint8Array.from(
       f.seller
         .secretKey()
@@ -40,7 +49,7 @@ async function paidPairFixture() {
         .toBytes(),
     ),
   );
-  const buyer = buyerRecord(record, await sellerReceiptDigest(record));
+  const buyer = paidBuyerRecord(record, await sellerReceiptDigestV2(record));
   const {
     requestId,
     requestDigest,
@@ -67,6 +76,7 @@ async function paidPairFixture() {
       pricing: record.pricing,
       amountAtomic: record.amountAtomic,
       feeAtomic: record.feeAtomic,
+      channel: record.channel,
     },
     metering: record.metering,
   };
@@ -101,7 +111,13 @@ void test(
               : RECEIPT_VERDICTS.AGREED,
             disputed: disputed ? [RECEIPT_DISPUTE_FIELDS.INPUT_TOKENS] : [],
           };
-          const held = { seller, buyer: await signBuyerReceipt(changed, sign) };
+          const held = {
+            seller,
+            buyer: await signBuyerReceiptV2(
+              { ...changed, version: 2 as const },
+              sign,
+            ),
+          };
           await f.sellerStore.put(remote ? held : { seller });
           if (!remote) await f.buyerStore.put(held);
           let saved = 0;
@@ -140,7 +156,7 @@ void test(
   async () => {
     const { f, seller, buyer, evidence, sign } = await paidPairFixture();
     try {
-      const held = { seller, buyer: await signBuyerReceipt(buyer, sign) };
+      const held = { seller, buyer: await signBuyerReceiptV2(buyer, sign) };
       await f.sellerStore.put(held);
       f.buyerReceipts.exchange(f.seller.addr(), evidence);
       await f.buyerReceipts.settled();

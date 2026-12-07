@@ -313,7 +313,6 @@ export const ONBOARDING_MARKER = {
 } as const;
 export const ONBOARDING_PROGRESS = {
   NONE: 'none',
-  SAVED: 'saved',
   VERIFIED: 'verified',
   RESTORE: 'restore',
   RESTORED: 'restored',
@@ -322,7 +321,6 @@ export const ONBOARDING_STAGE = {
   SETUP: 'setup',
   LOADING: 'loading',
   BACKUP: 'backup',
-  VERIFY: 'verify',
   DONE: 'done',
   RESTORE: 'restore',
   RESTORED: 'restored',

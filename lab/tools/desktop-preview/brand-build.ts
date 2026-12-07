@@ -16,7 +16,6 @@ import {
 import * as funds from './funds-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
-import * as onboarding from './onboarding-build';
 
 export { brand };
 const moduleId = (value: string) => value.replaceAll('\\', '/');
@@ -34,8 +33,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
     'ModelDropdown',
-    'WalletOnboarding',
-    'WalletOnboardingSteps',
     'Settings',
     'SystemStatus',
   ]) {
@@ -63,12 +60,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
       "  PRIMARY: 'primary',\n  DANGER: 'danger',\n} as const;",
     );
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
-  if (target === `${base}/src/ui/WalletOnboardingFlow.tsx`)
-    return replaceEach(source, onboarding.ONBOARDING_FLOW_REWRITES);
-  if (target === `${base}/src/ui/backup-feedback.ts`)
-    return replaceEach(source, onboarding.BACKUP_FEEDBACK_REWRITES);
-  if (target === `${base}/src/ui/WalletRestore.tsx`)
-    return replaceEach(source, onboarding.RESTORE_COPY_REWRITES);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
       /<footer className="preview-status-bar"[\s\S]*?<\/footer>/,

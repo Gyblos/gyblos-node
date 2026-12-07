@@ -1,16 +1,23 @@
 // Compact backup controls reuse wallet/dialog styles; only passwords and status cross IPC.
 // A successful saved-file check persists identity-bound metadata, never a funding capability.
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 
 import {
   BACKUP_ACTION,
   BACKUP_FLOW,
+  BACKUP_LOCATION_ACTION,
   BACKUP_RESULT,
   type BackupAction,
+  type BackupLocation,
+  type BackupLocationAction,
 } from '../wallet/backup-flow-model';
-import { backupPasswordFeedback } from './backup-feedback';
+import {
+  BACKUP_COPY,
+  BACKUP_SAVE_TIP,
+  backupPasswordFeedback,
+} from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
-import { FormField, FormInput } from './Form';
+import { FormField, FormInput, ValueField } from './Form';
 import { Button, Note } from './UI';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
@@ -40,23 +47,17 @@ function useWalletBackup() {
       const result = address
         ? await actions.backup({ ...request, address })
         : BACKUP_RESULT.FAILED;
-      if (result === BACKUP_RESULT.SAVED) {
-        setAction(BACKUP_ACTION.VERIFY);
-        setMessage('File saved. Verify it to confirm your address.');
-      } else if (result === BACKUP_RESULT.VERIFIED) {
-        setMessage('Backup verified for this wallet.');
-      } else if (result === BACKUP_RESULT.CANCELLED)
+      if (result === BACKUP_RESULT.VERIFIED)
         setMessage(
-          'Cancelled. Your wallet was not changed. If writing had started, the encrypted file may remain.',
+          creating
+            ? 'Recovery file saved and checked.'
+            : 'Recovery file checked for this wallet.',
         );
-      else if (result === BACKUP_RESULT.BUSY)
-        setMessage('A backup operation is already running.');
-      else
-        setMessage(
-          'Could not complete the backup. Check the password, selected file and location. Existing files are never replaced.',
-        );
+      else if (!creating && result === BACKUP_RESULT.FAILED)
+        setMessage('That file did not open with this recovery password.');
+      else setMessage(BACKUP_COPY[result]);
     } catch {
-      setMessage('Backup is unavailable. Your wallet was not changed.');
+      setMessage('Recovery files are unavailable. Your wallet is unchanged.');
     } finally {
       setBusy(false);
     }
@@ -79,6 +80,40 @@ function useWalletBackup() {
     submit,
     choose,
   };
+}
+export function useRecoveryFile() {
+  const [location, setLocation] = useState<BackupLocation | null>(null);
+  const run = useCallback(async (action: BackupLocationAction) => {
+    const next = await window.desktopWallet
+      ?.backupLocation(action)
+      .catch(() => null);
+    if (next) setLocation(next);
+  }, []);
+  useEffect(() => {
+    void run(BACKUP_LOCATION_ACTION.READ);
+  }, [run]);
+  return {
+    location,
+    change: () => void run(BACKUP_LOCATION_ACTION.CHANGE),
+    refresh: () => void run(BACKUP_LOCATION_ACTION.READ),
+  };
+}
+export function SaveToField({
+  folder,
+  busy,
+  change,
+}: {
+  folder: string;
+  busy: boolean;
+  change(): void;
+}) {
+  return (
+    <ValueField label="Save to" value={folder} tip={BACKUP_SAVE_TIP}>
+      <Button disabled={busy} onClick={change}>
+        Change…
+      </Button>
+    </ValueField>
+  );
 }
 export function PasswordField({
   label,
@@ -125,6 +160,40 @@ export function PasswordField({
     </FormField>
   );
 }
+function RecoveryFileChoice({
+  creating,
+  busy,
+  choose,
+}: {
+  creating: boolean;
+  busy: boolean;
+  choose(action: BackupAction): void;
+}) {
+  return (
+    <div
+      className="connection-location"
+      role="group"
+      aria-label="Recovery file action"
+    >
+      <Button
+        variant={creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
+        disabled={busy}
+        aria-pressed={creating}
+        onClick={() => choose(BACKUP_ACTION.CREATE)}
+      >
+        Save recovery file
+      </Button>
+      <Button
+        variant={!creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
+        disabled={busy}
+        aria-pressed={!creating}
+        onClick={() => choose(BACKUP_ACTION.VERIFY)}
+      >
+        Check a saved file
+      </Button>
+    </div>
+  );
+}
 export function WalletBackup() {
   const {
     feedback,
@@ -138,37 +207,24 @@ export function WalletBackup() {
     submit,
     choose,
   } = useWalletBackup();
+  const recovery = useRecoveryFile();
   return (
-    <section className="wallet-details" aria-label="Encrypted backup">
+    <section className="wallet-details" aria-label="Recovery file">
       <Note>
         {creating
-          ? 'This password protects your backup file. Keep both to restore your wallet.'
-          : 'Choose your saved backup and enter its password to verify this wallet.'}
+          ? 'It restores your wallet in Gyblos if this computer is lost or breaks.'
+          : 'Open a recovery file you saved before to check it.'}
       </Note>
-      <div
-        className="connection-location"
-        role="group"
-        aria-label="Backup operation"
-      >
-        <Button
-          variant={creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
-          disabled={busy}
-          aria-pressed={creating}
-          onClick={() => choose(BACKUP_ACTION.CREATE)}
-        >
-          Create backup
-        </Button>
-        <Button
-          variant={!creating ? BUTTON_VARIANT.TONAL : BUTTON_VARIANT.GHOST}
-          disabled={busy}
-          aria-pressed={!creating}
-          onClick={() => choose(BACKUP_ACTION.VERIFY)}
-        >
-          Verify saved file
-        </Button>
-      </div>
+      <RecoveryFileChoice creating={creating} busy={busy} choose={choose} />
+      {creating && (
+        <SaveToField
+          folder={recovery.location?.folder ?? ''}
+          busy={busy}
+          change={recovery.change}
+        />
+      )}
       <PasswordField
-        label="Backup password"
+        label="Recovery password"
         value={password}
         change={setPassword}
         busy={busy}
@@ -178,7 +234,7 @@ export function WalletBackup() {
       />
       {creating && (
         <PasswordField
-          label="Confirm password"
+          label="Type it again"
           value={confirmation}
           change={setConfirmation}
           busy={busy}
@@ -195,8 +251,8 @@ export function WalletBackup() {
         {busy
           ? 'Working…'
           : creating
-            ? 'Save encrypted file…'
-            : 'Choose file and verify…'}
+            ? 'Save recovery file…'
+            : 'Open recovery file…'}
       </Button>
       <p className="modal-note" role="status" aria-live="polite">
         {message}

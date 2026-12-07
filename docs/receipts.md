@@ -6,9 +6,11 @@ ended and, when paid, the price and charge. The seller signs it and the buyer
 countersigns it. Receipts never contain prompts, answers, keys or endpoint
 addresses.
 
-Free requests and [payment sessions](payment-sessions.md) produce receipts. The
-wire formats (`receipt/v1`, the receipt channel and the upload envelopes) are
-owned by the [protocol specification](../packages/protocol/SPEC.md).
+Free requests and [payment sessions](payment-sessions.md) produce receipts. Free
+receipts use `receipt/v1`; paid receipts use `receipt/v2`, which adds the
+payment channel that authorized the request. The wire formats, the receipt
+channel and the upload envelopes are owned by the
+[protocol specification](../packages/protocol/SPEC.md).
 
 ## Lifecycle
 
@@ -53,13 +55,14 @@ privacy policy is in [public decisions](public-decisions.md).
 
 ## What a receipt proves
 
-| Term                    | Meaning                                                                                                     |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Seller-only             | Signed by the seller only. The buyer disconnected or never confirmed. It is never treated as countersigned. |
-| Agreed (bilateral)      | Both node keys signed, and no comparable measurement differs.                                               |
-| Disputed                | The buyer's known input or output token count, or output bytes, differ from the seller's.                   |
-| `declared`, `recounted` | Whether the seller reports the engine's own token count or recounts it with the pinned tokenizer.           |
-| Paid fields             | Prices, network, asset, charge and fee for a payment-session request.                                       |
+| Term                    | Meaning                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seller-only             | Signed by the seller only. The buyer disconnected or never confirmed. It is never treated as countersigned.                                                      |
+| Agreed (bilateral)      | Both node keys signed, and no comparable measurement differs.                                                                                                    |
+| Disputed                | The buyer's known input or output token count, or output bytes, differ from the seller's.                                                                        |
+| `declared`, `recounted` | Whether the seller reports the engine's own token count or recounts it with the pinned tokenizer.                                                                |
+| Paid fields             | Prices, network, asset, charge and fee for a payment-session request.                                                                                            |
+| Channel                 | A v2 paid receipt also names the channel: its address, the payer wallet, the cumulative authorization before and after this request, and the channel's fee rate. |
 
 A signature attests what its signer claims, not that the usage is true:
 
@@ -86,14 +89,18 @@ filesystem, transport, engine or payment. Callers inject their node signer.
   the buyer's verified execution, never from the received receipt.
   `createFreeBuyerReceipt(input, signer)` adds the buyer's signed observation.
 - `buildPaidSellerReceipt`, `createPaidSellerReceipt`, `buildPaidBuyerReceipt`
-  and `createPaidBuyerReceipt` do the same with a validated payment block
-  (pricing, `amountAtomic`, `feeAtomic`). A recounted record's `amountAtomic`
-  must equal the price of its usage; a declared one may be lower (the bill is
-  capped at the request's `maxAtomic`), never higher. The paid buyer builders
-  also take the quote's `metering` and refuse a seller record that names
-  another, so a declared sale cannot be published as recounted. A declared
-  record's usage is the seller's bounded count, which the buyer did not recount:
-  read `metering: declared` as unverified usage.
+  and `createPaidBuyerReceipt` sign `receipt/v2` from a validated payment block
+  (pricing, `amountAtomic`, `feeAtomic` and the session's `channel`). The
+  channel's cumulative interval must equal `amountAtomic`, and its fee the
+  difference of the channel's shares across that interval. The paid buyer
+  compares the channel, payer, interval and fee rate with its own payment
+  session and refuses to countersign any mismatch. A recounted record's
+  `amountAtomic` must equal the price of its usage; a declared one may be lower
+  (the bill is capped at the request's `maxAtomic`), never higher. The paid
+  buyer builders also take the quote's `metering` and refuse a seller record
+  that names another, so a declared sale cannot be published as recounted. A
+  declared record's usage is the seller's bounded count, which the buyer did not
+  recount: read `metering: declared` as unverified usage.
 - `receiptTextSizes(input, output)` returns UTF-8 byte and Unicode code-point
   counts and keeps no text.
 

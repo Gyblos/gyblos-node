@@ -41,7 +41,7 @@ macOS and Windows ask once before the app opens the first time. After that it op
    If it says instead that it cannot verify the developer, choose **Done**, open
    **System Settings → Privacy & Security**, choose **Open Anyway** next to the message about Gyblos, and
    confirm with your password.
-4. The wallet setup opens; see [Set up and back up your wallet](#first-open). The app creates its data
+4. The wallet setup opens; see [Set up your wallet and save your recovery file](#first-open). The app creates its data
    folder by itself; you don't choose or open a folder.
 
 After an update, macOS may warn you again before the app opens. Opening the app never asks for
@@ -63,34 +63,43 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 
 On other distributions, unpack the `.tar.gz` and run `./gyblos-desktop` inside the folder.
 
-## Set up and back up your wallet [#first-open]
+## Set up your wallet and save your recovery file [#first-open]
 
 The first time the app opens, including the first time after you update from an earlier version, it
-asks you to set up a wallet and back it up before Chat, sellers and API keys open. No payment is made
-here.
+asks you to set up a wallet and save a recovery file before Chat, sellers and API keys open. Nothing is
+paid here. **Step 1 of 2** and **Step 2 of 2** show where you are.
 
-1. Choose **Set up or unlock wallet**. Your system may ask for access to its secure storage, as described
-   in [Protected wallet](#protected-wallet). If you already have a backup file, choose **Restore a backup**
-   instead.
-2. Enter a backup password of at least 12 characters, confirm it, and choose **Save encrypted file…**.
-   The password encrypts only this file: you don't need it to use Gyblos every day. Keep the file
-   somewhere other than this computer. If you forget the password, no one can open the file, Gyblos
-   included.
-3. Enter the password and choose **Choose file and verify…** with the file you just saved. If you saved a
-   file earlier, **Verify a saved file** in step 2 takes you here.
+The wallet's key stays on this computer, encrypted by your system keychain, so Gyblos can pay without
+asking for a password each time. The recovery file is the copy that restores your wallet in Gyblos if
+this computer is lost or breaks.
 
-When the backup is verified, choose **Open Gyblos**. The app remembers on this computer that setup is
-done and doesn't show it again; it keeps no key or password for that.
+1. Choose **Set up wallet**. Your computer may ask you to confirm, as described in
+   [Protected wallet](#protected-wallet). If you already have a recovery file, choose
+   **I have a recovery file** instead.
+2. **Save to** shows the folder for the recovery file, **Documents** unless you choose **Change…** to
+   pick another folder or file name. A USB drive or a cloud folder is best, so the file is safe if this
+   computer breaks. Enter a recovery password of at least 12 characters, type it again, and choose
+   **Save recovery file…**. Gyblos saves `gyblos-recovery-file.json` and opens it once with that
+   password to check it. It never replaces a file: if the name is taken, it saves
+   `gyblos-recovery-file (2).json`. If you forget the recovery password, no one can open the file,
+   Gyblos included.
 
-**Skip for now** in steps 2 and 3 opens the app without a backup after you confirm **Skip anyway**.
-Without a verified backup, a lost, broken or reset computer means the wallet and its funds are gone.
+When the file is checked, the app shows the file it saved, such as
+`Documents/gyblos-recovery-file.json`, and your wallet address; choose **Open Gyblos**. If the saved file
+doesn't open, the app stays on step 2: delete that file and save again. The app remembers on this
+computer that setup is done and doesn't show it again; it keeps no key, password or file location for
+that. **Learn more**, at the bottom of the setup, opens this section in your browser.
+
+**Skip for now** in step 2 opens the app without a recovery file after you confirm **Skip anyway**.
+Without a checked recovery file, a lost or broken computer means the wallet and its money are gone.
 After you skip, the app works as usual: you can add funds and use paid sellers. Until the active
-wallet has a verified backup, **Usage & payments** shows a reminder; **Back up now** returns to the
-setup, and **Back to Gyblos** leaves it.
+wallet has a checked recovery file, **Usage & payments** shows a reminder; **Save recovery file**
+returns to the setup, and **Back to Gyblos** leaves it.
 
-**Restore a backup** asks for the file and its password, then makes the restored wallet the active one.
-On a computer without a wallet, the app first creates a protected wallet, then adds the restored one.
-The reminder in **Usage & payments** stays until you verify a backup of the restored wallet.
+**I have a recovery file** asks for its recovery password; **Open recovery file and restore…** then
+lets you choose the file and makes the restored wallet the active one. On a computer without a wallet,
+the app first creates a protected wallet, then adds the restored one. The reminder in
+**Usage & payments** stays until you save a recovery file of the restored wallet.
 
 On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
@@ -175,8 +184,8 @@ The seller keeps what it earned for the answers it gave and can claim it during 
 **Wait before payout**. After that window, the rest returns to your wallet.
 
 Recovery sends Solana transactions from your wallet, so the wallet needs a little SOL for network fees.
-When it has too little, the dialog shows the SOL needed and the wallet address, or a reminder to back up
-the wallet first if it isn't backed up yet, and **Recover** stays off until the SOL arrives. A recovery
+When it has too little, the dialog shows the SOL needed and the wallet address, or a reminder to save a
+recovery file first if the wallet has no checked recovery file yet, and **Recover** stays off until the SOL arrives. A recovery
 that has started continues after you restart Gyblos. If it can't start, for example while the buyer is
 busy, the dialog says so and you can try again in a moment. If a step can't reach Solana, the channel
 keeps showing **Recovering** and retries on its own. If a later step is refused, or a step fails or returns
@@ -194,7 +203,7 @@ using it. A saved code reaches the buyer the next time it starts.
 
 ## Protected wallet [#protected-wallet]
 
-You set up the wallet the first time the app opens ([Set up and back up your wallet](#first-open)).
+You set up the wallet the first time the app opens ([Set up your wallet and save your recovery file](#first-open)).
 After that it starts locked each time, and free chat doesn't need it unlocked. To unlock it:
 
 1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
@@ -209,13 +218,13 @@ After that it starts locked each time, and free chat doesn't need it unlocked. T
 
 Unlocking lets the local buyer pay from the active wallet until you quit the app. Every payment still
 follows your maximums and budgets. **Add funds** shows the wallet's address, and **Copy address** copies
-it, even before the wallet has a verified backup. Without that backup, losing this computer loses the
-funds, so back up before you add more than you can afford to lose. Existing
-wallets and recovery records are kept. The app asks for a file only when you choose to back up or restore
-the wallet. If a system dialog is open when you quit, the app may wait for it: answer or cancel it to
+it, even before the wallet has a checked recovery file. Without one, losing this computer loses the
+funds, so save a recovery file before you add more than you can afford to lose. Existing
+wallets and recovery records are kept. The app asks for a file only when you save, check or restore a
+recovery file. If a system dialog is open when you quit, the app may wait for it: answer or cancel it to
 finish closing.
 
-The local buyer pays from one wallet. When you unlock, choose **Use wallet** or restore a backup, the app
+The local buyer pays from one wallet. When you unlock, choose **Use wallet** or restore a recovery file, the app
 moves it to the active wallet, as long as it has made no payment and no API key has spent. If an answer
 is running, the move waits until you restart the app. An active chat budget stays active after a
 restart: finish it in **Usage & payments → Limits → Manage chat budget** first. After its first
@@ -225,7 +234,7 @@ restarted while another wallet is active, it can't pay.
 If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
 first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
 then deletes the file. That key becomes your active wallet, so the local buyer keeps paying from the
-same address. Back it up before you add funds. If the app
+same address. Save a recovery file of it before you add funds. If the app
 can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
 earlier version of the app can't pay from that key.
 
@@ -256,15 +265,15 @@ To uninstall, delete the app. The data folders stay until you delete them.
 - Deleting `gyblos-desktop` removes your conversations, activity, buyer settings, API keys and payment
   records. Your funds stay in the wallet. Finish open payments first, because their records live in
   this folder.
-- Deleting `gyblos-wallet` removes the wallet's keys. Without a verified backup, the funds they hold are
-  lost.
+- Deleting `gyblos-wallet` removes the wallet's keys. Without a checked recovery file, the funds they
+  hold are lost.
 
-The backup covers the wallet that pays, which is the active wallet. Back up each wallet that holds funds
-while it is active.
+A recovery file covers the wallet that pays, which is the active wallet. Save a recovery file of each
+wallet that holds funds while it is active.
 
 <Callout type="warn" title="Deleting gyblos-wallet deletes your wallet">
   Deleting the `gyblos-wallet` folder permanently deletes the wallet's keys and
-  any funds they hold. It cannot be undone. Back up the wallet from **Usage &
+  any funds they hold. It cannot be undone. Save a recovery file from **Usage &
   payments → Overview** first, or keep the folder.
 </Callout>
 

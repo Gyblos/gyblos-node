@@ -23,6 +23,10 @@ const wallet = {
   backupVerified: false,
   fundingEnabled: false,
 } as const;
+const hostActions = {
+  location: async () => ({ folder: 'Documents', saved: null }),
+  guide: async () => {},
+};
 void test('Settings requests reject extras, unsafe addresses and unbounded credentials', () => {
   assert.equal(
     parseWalletSettingsRequest({
@@ -113,6 +117,7 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
     session,
     { contents, mainFrame: () => frame, destroyed: () => closed },
     () => {},
+    hostActions,
   );
   await handlers.summary({ sender: {}, senderFrame: frame }, []);
   await handlers.collection({ sender: contents, senderFrame: {} }, []);
@@ -126,6 +131,7 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
     null,
     { contents, mainFrame: () => frame, destroyed: () => false },
     () => {},
+    hostActions,
   );
   assert.equal(
     (await smoke.summary(event, [])).status,

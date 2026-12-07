@@ -36,22 +36,14 @@ guide on the Connections screen.
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
 set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
-no verified backup, and `unavailable` without secure storage. `verify=fail`
-makes the first verify attempt fail. Saving, verifying and restoring are
-synthetic; no file dialog opens.
+no checked recovery file, and `unavailable` without secure storage.
+`verify=fail` makes the first save (its check) or check fail. Saving, checking
+and restoring are synthetic: no file dialog opens, **Change…** switches between
+two synthetic folders, and **Learn more** opens the docs in a new tab.
 
-The onboarding is a wording and step proposal (#1051) that calls the backup a
-"recovery file" protected by a "recovery password" and shows the step count.
-`flow=a` (the default) keeps the separate check step; `flow=b` saves the file
-and checks it right away, without a second file picker. For example
-`?onboarding=new&flow=b`. Option B is simulated with the synthetic bridge: in
-the desktop app it needs a host change, because checking a file opens a file
-picker today. The save step shows the folder the file goes to; **Change…**
-switches between two synthetic folders instead of opening the system picker, and
-the ready screen shows the saved file. **Learn more** in the footer opens the
-docs site's wallet setup section in a new browser tab. The desktop app blocks
-in-app links today, so porting it needs a host action that opens a fixed docs
-URL in the system browser.
+The onboarding is the shipped two-step gate: **Set up wallet**, then **Save
+recovery file…**, which saves and checks the file in one host call. The ready
+screen shows the host-built label of the saved file.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the

@@ -20,11 +20,16 @@ import {
   RECEIPT_CHANNEL_METHODS,
   type ControlMeteringMode,
 } from '@gyblos/protocol/constants';
-import type { BuyerReceiptV1, ReceiptV1 } from '@gyblos/protocol/receipt';
+import {
+  confirmedReceipt,
+  type BuyerReceiptV1,
+} from '@gyblos/protocol/receipt';
 import {
   ReceiptChannelError,
   type ReceiptChannelRequest,
+  type ReceiptEnvelope,
 } from '@gyblos/protocol/receipt-channel';
+import type { BuyerReceiptV2 } from '@gyblos/protocol/receipt-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createReceiptTransport,
@@ -71,12 +76,12 @@ async function receiptQuery(
   }
 }
 async function buyerPair(
-  found: ReceiptV1,
+  found: ReceiptEnvelope,
   evidence: BuyerReceiptEvidence,
   store: ReceiptRuntimeStore,
   signer: Signer,
   signal: AbortSignal,
-) {
+): Promise<ReceiptEnvelope> {
   const input = { seller: found.seller, ...evidence };
   const expected = evidence.payment
     ? await buildPaidBuyerReceipt(input)
@@ -93,12 +98,12 @@ async function buyerPair(
     signal,
   );
   const held = found.buyer ? found : local?.buyer ? local : undefined;
-  if (held?.buyer) {
+  const buyer = held?.buyer;
+  if (held && buyer) {
     if (
       canonicalJson(held.seller) !== canonicalJson(found.seller) ||
-      held.buyer.record.observed.outputBytes !==
-        evidence.observed.outputBytes ||
-      (evidence.payment && !matchesPaidBuyer(expected, held.buyer.record))
+      buyer.record.observed.outputBytes !== evidence.observed.outputBytes ||
+      (evidence.payment && !matchesPaidBuyer(expected, buyer.record))
     )
       throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.CONFLICT);
     return held;
@@ -107,7 +112,21 @@ async function buyerPair(
     ? createPaidBuyerReceipt(input, signer)
     : createFreeBuyerReceipt(input, signer);
 }
-function matchesPaidBuyer(expected: BuyerReceiptV1, actual: BuyerReceiptV1) {
+async function confirmedPair(
+  receipt: ReceiptEnvelope,
+  store: ReceiptRuntimeStore,
+  signal: AbortSignal,
+) {
+  const pair = confirmedReceipt(receipt);
+  if (!pair) throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.INTERNAL);
+  receiptSignal(signal);
+  await store.put(pair, signal);
+  return pair;
+}
+function matchesPaidBuyer(
+  expected: BuyerReceiptV1 | BuyerReceiptV2,
+  actual: BuyerReceiptV1 | BuyerReceiptV2,
+) {
   return (
     canonicalJson({
       ...actual,
@@ -166,24 +185,24 @@ export function createBuyerReceiptRuntime(options: {
             );
             if (!response.result)
               throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.INTERNAL);
-            const receipt = await buyerPair(
-              response.result.receipt,
-              evidence,
+            const receipt = await confirmedPair(
+              await buyerPair(
+                response.result.receipt,
+                evidence,
+                options.store,
+                options.signer,
+                signal,
+              ),
               options.store,
-              options.signer,
               signal,
             );
-            receiptSignal(signal);
-            await options.store.put(receipt, signal);
-            if (!receipt.buyer)
-              throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.INTERNAL);
             await receiptQuery(
               client,
               {
                 version: RECEIPT_CHANNEL.version,
                 requestId: requestId(),
                 method: RECEIPT_CHANNEL_METHODS.CONFIRM,
-                params: { receipt: { ...receipt, buyer: receipt.buyer } },
+                params: { receipt },
               },
               signal,
             );

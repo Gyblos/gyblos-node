@@ -1733,12 +1733,14 @@ version uses `VERSION`, inconsistent intervals/fees or cross-binding use
 `LIMIT`. The codes never contain supplied content. A v1 signature, record or
 half cannot be reused as v2, and there is no downgrade by removing `channel`.
 
-This contract does not register a new ALPN or widen `gyblos/receipt/1`, the v1
-private store or its paired-free collector policy. Runtime emission/transport,
-storage, public collection and upload activation remain separate integrations;
-no receipt/v2 is automatically sent or persisted. Existing v1 consumers remain
-in use. No prompt, response, private key, IP, internal endpoint, raw journal,
-signed payment payload or per-token billing transaction is added to a receipt.
+This contract does not register a new ALPN. The existing `gyblos/receipt/1`
+channel and the local private stores carry a receipt of either version by its
+seller record's version: sellers sign v2 for every paid request and v1 for free
+ones, buyers verify the channel against their own payment session before
+countersigning, and the upload envelopes and collector accept both versions.
+Existing v1 consumers remain in use. No prompt, response, private key, IP,
+internal endpoint, raw journal, signed payment payload or per-token billing
+transaction is added to a receipt.
 
 ## Receipt upload envelope v1
 

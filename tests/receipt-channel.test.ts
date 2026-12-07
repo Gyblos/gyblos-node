@@ -7,10 +7,10 @@ import {
   RECEIPT_CHANNEL,
   RECEIPT_CHANNEL_CODES,
 } from '@gyblos/protocol/constants';
-import type { ReceiptV1 } from '@gyblos/protocol/receipt';
 import {
   parseReceiptChannelRequest,
   parseReceiptChannelResponse,
+  type ReceiptEnvelope,
 } from '@gyblos/protocol/receipt-channel';
 import { createReceiptService } from '@gyblos/transport-iroh/receipt-service';
 
@@ -142,7 +142,7 @@ void test('receipt store callback failures return static errors without private 
 });
 void test('concurrent conflicting confirmations rely on atomic store compare-and-set', async () => {
   const f = await receiptChannelFixture();
-  let stored: ReceiptV1 = f.envelope;
+  let stored: ReceiptEnvelope = f.envelope;
   const service = createReceiptService({
     nodeId: f.seller.nodeId,
     store: {
@@ -185,13 +185,13 @@ void test('concurrent conflicting confirmations rely on atomic store compare-and
 
 void test('cancellation during receipt lookup cannot commit a later confirmation', async () => {
   const f = await receiptChannelFixture();
-  let resolve: (value: ReceiptV1) => void = () => {};
+  let resolve: (value: ReceiptEnvelope) => void = () => {};
   let writes = 0;
   const service = createReceiptService({
     nodeId: f.seller.nodeId,
     store: {
       load: () =>
-        new Promise<ReceiptV1>((r) => {
+        new Promise<ReceiptEnvelope>((r) => {
           resolve = r;
         }),
       async confirm() {

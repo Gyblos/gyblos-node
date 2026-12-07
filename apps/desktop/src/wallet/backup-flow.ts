@@ -1,6 +1,6 @@
 // Coordinates explicitly approved local backup operations in the host process.
 // Returns status only: no paths, private keys, ciphertext or decrypted data cross IPC.
-import { readBackupFile, writeBackupFile } from './backup-files';
+import { readBackupFile, writeNewRecoveryFile } from './backup-files';
 import {
   BACKUP_ACTION,
   BACKUP_RESULT,
@@ -13,6 +13,7 @@ import type { createWalletService } from './service';
 export interface BackupDialogs {
   approve(): Promise<boolean>;
   save(): Promise<string | null>;
+  saved?(path: string): void;
   select(): Promise<string | null>;
 }
 export function createBackupFlow(
@@ -22,6 +23,21 @@ export function createBackupFlow(
 ) {
   const codec = createBackupCodec();
   let pending: Promise<BackupResult> | undefined;
+  async function open(path: string, password: string) {
+    const summary = await wallet.summary();
+    if (!summary.address) return null;
+    const bytes = await readBackupFile(path);
+    try {
+      return await codec.open(bytes, password, summary.address, signal);
+    } finally {
+      bytes.fill(0);
+    }
+  }
+  async function remember(secret: string, stopped: () => boolean) {
+    if (stopped()) return BACKUP_RESULT.CANCELLED;
+    await wallet.rememberBackup(secret, signal);
+    return BACKUP_RESULT.VERIFIED;
+  }
   async function execute(value: unknown): Promise<BackupResult> {
     const request = parseBackupRequest(value);
     if (!request) return BACKUP_RESULT.FAILED;
@@ -34,34 +50,28 @@ export function createBackupFlow(
           ? await dialogs.save()
           : await dialogs.select();
       if (!path || stopped()) return BACKUP_RESULT.CANCELLED;
-      if (request.action === BACKUP_ACTION.CREATE) {
-        const encrypted = await wallet.withSecret((secret) =>
-          codec.seal(secret, request.password, signal),
-        );
-        try {
-          if (stopped()) return BACKUP_RESULT.CANCELLED;
-          await writeBackupFile(path, encrypted);
-        } finally {
-          encrypted.fill(0);
-        }
-        return stopped() ? BACKUP_RESULT.CANCELLED : BACKUP_RESULT.SAVED;
+      if (request.action === BACKUP_ACTION.VERIFY) {
+        const secret = await open(path, request.password);
+        if (secret === null) return BACKUP_RESULT.FAILED;
+        return await remember(secret, stopped);
       }
-      const summary = await wallet.summary();
-      if (!summary.address) return BACKUP_RESULT.FAILED;
-      const bytes = await readBackupFile(path);
+      const encrypted = await wallet.withSecret((secret) =>
+        codec.seal(secret, request.password, signal),
+      );
+      let written: string;
       try {
-        const secret = await codec.open(
-          bytes,
-          request.password,
-          summary.address,
-          signal,
-        );
         if (stopped()) return BACKUP_RESULT.CANCELLED;
-        await wallet.rememberBackup(secret, signal);
+        written = await writeNewRecoveryFile(path, encrypted);
       } finally {
-        bytes.fill(0);
+        encrypted.fill(0);
       }
-      return BACKUP_RESULT.VERIFIED;
+      if (stopped()) return BACKUP_RESULT.CANCELLED;
+      const secret = await open(written, request.password).catch(() => null);
+      if (stopped()) return BACKUP_RESULT.CANCELLED;
+      if (secret === null) return BACKUP_RESULT.CHECK_FAILED;
+      const result = await remember(secret, stopped);
+      if (result === BACKUP_RESULT.VERIFIED) dialogs.saved?.(written);
+      return result;
     } catch {
       return stopped() ? BACKUP_RESULT.CANCELLED : BACKUP_RESULT.FAILED;
     }

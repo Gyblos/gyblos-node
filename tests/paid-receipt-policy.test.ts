@@ -22,7 +22,10 @@ import {
   RECEIPT_OUTCOMES,
   RECEIPT_VERDICTS,
 } from '@gyblos/protocol/constants';
-import { signSellerReceipt, verifyReceipt } from '@gyblos/protocol/receipt';
+import {
+  signSellerReceiptV2,
+  verifyReceiptV2,
+} from '@gyblos/protocol/receipt-v2';
 
 import {
   buyerRecord,
@@ -67,8 +70,15 @@ function fixture() {
     },
     amountAtomic: '12',
     feeAtomic: '1',
+    channel: {
+      channelId: ALTERNATIVE_ADDRESS,
+      payer: base.owner,
+      baseAtomic: '0',
+      cumulativeAtomic: '12',
+      protocolFeeBps: 1000,
+    },
   };
-  const expected = { ...base, ...payment };
+  const expected = { ...base, ...payment, version: 2 as const };
   return {
     seller,
     buyer,
@@ -76,7 +86,7 @@ function fixture() {
     record,
     payment,
     expected,
-    observed: buyerRecord(expected, expected.requestDigest).observed,
+    observed: buyerRecord(base, base.requestDigest).observed,
   };
 }
 void test('paid seller policy signs exact per-request authorized amounts with detached observations', async () => {
@@ -96,13 +106,13 @@ void test('paid seller policy signs exact per-request authorized amounts with de
     fresh.seller.sign,
   );
   assert.deepEqual(
-    (await verifyReceipt(envelope)).seller.record,
+    (await verifyReceiptV2(envelope)).seller.record,
     fresh.expected,
   );
 });
 void test('paid buyer signs only independently matched usage and authorization fields', async () => {
   const f = fixture();
-  const seller = await signSellerReceipt(f.expected, f.seller.sign);
+  const seller = await signSellerReceiptV2(f.expected, f.seller.sign);
   const input = {
     seller,
     context: f.context,
@@ -115,7 +125,7 @@ void test('paid buyer signs only independently matched usage and authorization f
     RECEIPT_VERDICTS.AGREED,
   );
   const pair = await createPaidBuyerReceipt(input, f.buyer.sign);
-  assert.ok((await verifyReceipt(pair)).buyer);
+  assert.ok((await verifyReceiptV2(pair)).buyer);
   await assert.rejects(
     createFreeBuyerReceipt(
       { seller, context: f.context, observed: f.observed },
@@ -144,7 +154,12 @@ void test('paid seller policy refuses incomplete execution and inconsistent amou
   assert.equal(
     buildPaidSellerReceipt({
       record: declared,
-      payment: { ...f.payment, amountAtomic: '11' },
+      payment: {
+        ...f.payment,
+        amountAtomic: '11',
+        feeAtomic: '0',
+        channel: { ...f.payment.channel, cumulativeAtomic: '11' },
+      },
     }).amountAtomic,
     '11',
   );
@@ -178,6 +193,17 @@ void test('paid seller policy refuses incomplete execution and inconsistent amou
 });
 void test('a valid seller signature never lets changed receipt fields reach the paid buyer signer', async () => {
   const f = fixture();
+  const invalidBeforeSigning = [
+    { amountAtomic: '11' },
+    { feeAtomic: '0' },
+    { channel: { ...f.payment.channel, baseAtomic: '1' } },
+  ];
+  for (const mutation of invalidBeforeSigning)
+    await assert.rejects(
+      async () =>
+        signSellerReceiptV2({ ...f.expected, ...mutation }, f.seller.sign),
+      { code: CONTROL_CODES.POLICY },
+    );
   const mutations = [
     { requestId: '99'.repeat(16) },
     { requestDigest: '77'.repeat(32) },
@@ -186,8 +212,6 @@ void test('a valid seller signature never lets changed receipt fields reach the 
     { selection: { ...f.expected.selection, modelId: 'other/model' } },
     { streaming: false },
     { reasoning: REASONING_LEVELS.LOW },
-    { amountAtomic: '11' },
-    { feeAtomic: '0' },
     { pricing: { ...f.payment.pricing, asset: ALTERNATIVE_ADDRESS } },
     {
       pricing: {
@@ -198,10 +222,11 @@ void test('a valid seller signature never lets changed receipt fields reach the 
     { metering: CONTROL_METERING_MODES.DECLARED },
     { usage: { ...f.expected.usage, outputTokens: 6 } },
     { sizes: { ...f.expected.sizes, outputBytes: 13 } },
+    { channel: { ...f.payment.channel, payer: ALTERNATIVE_ADDRESS } },
   ];
   let signed = 0;
   for (const mutation of mutations) {
-    const seller = await signSellerReceipt(
+    const seller = await signSellerReceiptV2(
       { ...f.expected, ...mutation },
       f.seller.sign,
     );
@@ -226,7 +251,7 @@ void test('a valid seller signature never lets changed receipt fields reach the 
 });
 void test('paid buyer requires independently recounted tokens and refuses unknown authorization fields before signing', async () => {
   const f = fixture();
-  const seller = await signSellerReceipt(f.expected, f.seller.sign);
+  const seller = await signSellerReceiptV2(f.expected, f.seller.sign);
   let signed = 0;
   const signer = async (bytes: Uint8Array) => {
     signed++;
@@ -268,7 +293,7 @@ void test('paid buyer requires independently recounted tokens and refuses unknow
 });
 void test('paid buyer refuses a valid receipt whose amount differs from its own terminal authorization', async () => {
   const f = fixture();
-  const seller = await signSellerReceipt(f.expected, f.seller.sign);
+  const seller = await signSellerReceiptV2(f.expected, f.seller.sign);
   let signed = 0;
   await assert.rejects(
     createPaidBuyerReceipt(
@@ -299,7 +324,12 @@ void test('paid receipt policy preserves zero-output charging and text-free tool
   assert.equal(
     buildPaidSellerReceipt({
       record: empty,
-      payment: { ...f.payment, amountAtomic: '0', feeAtomic: '0' },
+      payment: {
+        ...f.payment,
+        amountAtomic: '0',
+        feeAtomic: '0',
+        channel: { ...f.payment.channel, cumulativeAtomic: '0' },
+      },
     }).amountAtomic,
     '0',
   );
@@ -313,7 +343,7 @@ void test('paid receipt policy preserves zero-output charging and text-free tool
 });
 void test('paid verification snapshots caller-owned financial fields before cryptographic work yields', async () => {
   const f = fixture();
-  const seller = await signSellerReceipt(f.expected, f.seller.sign);
+  const seller = await signSellerReceiptV2(f.expected, f.seller.sign);
   const pending = createPaidBuyerReceipt(
     {
       seller,
@@ -326,7 +356,7 @@ void test('paid verification snapshots caller-owned financial fields before cryp
   );
   f.payment.amountAtomic = '999';
   f.payment.pricing.prices.outputAtomicPerMtok = '999';
-  assert.ok((await verifyReceipt(await pending)).buyer);
+  assert.ok((await verifyReceiptV2(await pending)).buyer);
 });
 void test('the paid buyer refuses a seller record whose metering differs from its own quote, both ways', async () => {
   const f = fixture();
@@ -339,7 +369,7 @@ void test('the paid buyer refuses a seller record whose metering differs from it
     [CONTROL_METERING_MODES.RECOUNTED, CONTROL_METERING_MODES.DECLARED],
     [CONTROL_METERING_MODES.DECLARED, CONTROL_METERING_MODES.RECOUNTED],
   ] as const) {
-    const seller = await signSellerReceipt(
+    const seller = await signSellerReceiptV2(
       { ...f.expected, metering: record },
       f.seller.sign,
     );

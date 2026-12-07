@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { BACKUP_FLOW, WALLET } from '@gyblos/desktop/wallet';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
 import { PREVIEW_ONBOARDING } from './constants';
-import { previewSavedPath } from './onboarding-flow';
 import { probePreview } from './probe-preview';
 
 let root = '';
@@ -21,8 +21,7 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-const OLD_WORDS =
-  /encrypted|backup|protected wallet|device approval|verif|unlock/i;
+const OLD_WORDS = /backup|protected wallet|device approval|verif|unlock/i;
 
 interface Snapshot {
   title: string;
@@ -34,11 +33,7 @@ interface Snapshot {
   tips: string[];
   links: { text: string; href: string; target: string; rel: string }[];
 }
-const ROUND_ONE_WORDS = {
-  [PREVIEW_ONBOARDING.FLOW_CHECK]: [124, 167, 109, 57],
-  [PREVIEW_ONBOARDING.FLOW_AUTO]: [111, 164, 49],
-  skip: 63,
-};
+const ROUND_ONE_WORDS = { steps: [111, 164, 49], skip: 63 };
 const atMostHalf = (steps: Snapshot[], before: readonly number[]) =>
   steps.forEach((item, index) =>
     assert.ok(
@@ -47,12 +42,8 @@ const atMostHalf = (steps: Snapshot[], before: readonly number[]) =>
     ),
   );
 const [HOME_FOLDER, OTHER_FOLDER] = PREVIEW_ONBOARDING.FOLDERS;
-const SAVED = previewSavedPath(HOME_FOLDER);
-async function probe(
-  flow: string,
-  invoke: string,
-  extra: Record<string, string> = {},
-) {
+const savedLabel = (folder: string) => folder + '/' + BACKUP_FLOW.FILENAME;
+async function probe(invoke: string, extra: Record<string, string> = {}) {
   const source = await readFile(
     new URL('./check-wallet-onboarding.ts', import.meta.url),
     'utf8',
@@ -64,7 +55,6 @@ async function probe(
     invoke,
     params: {
       [PREVIEW_ONBOARDING.QUERY]: PREVIEW_ONBOARDING.NEW,
-      [PREVIEW_ONBOARDING.FLOW_QUERY]: flow,
       ...extra,
     },
     width: DESKTOP.MIN_WIDTH,
@@ -76,71 +66,57 @@ async function probe(
   );
   return parsed;
 }
-async function walk(
-  flow: string,
-  extra: Record<string, string> = {},
-  changeFolder = false,
-  alreadySaved = false,
-) {
-  const check = flow === PREVIEW_ONBOARDING.FLOW_CHECK;
+async function walk(extra: Record<string, string> = {}, changeFolder = false) {
   const parsed = await probe(
-    flow,
-    `walkOnboarding(${JSON.stringify(check)}, 99, ${JSON.stringify(changeFolder)}, ${JSON.stringify(alreadySaved)})`,
+    `walkOnboarding(99, ${JSON.stringify(changeFolder)})`,
     extra,
   );
   assert.ok(Array.isArray(parsed));
   return parsed.map((item: Snapshot) => item);
 }
 
-void test('option A walks three counted steps and checks the file it just saved', async () => {
-  const steps = await walk(PREVIEW_ONBOARDING.FLOW_CHECK);
+void test('the gate walks two counted steps and never asks to choose the file again', async () => {
+  const steps = await walk();
   assert.deepEqual(
     steps.map((item) => [item.title, item.step]),
     [
-      ['Set up your wallet', 'Step 1 of 3'],
-      ['Save your recovery file', 'Step 2 of 3'],
-      ['Check your recovery file', 'Step 3 of 3'],
-      ['Your wallet is ready', ''],
+      ['Set up your wallet', 'Step 1 of 2'],
+      ['Save your recovery file', 'Step 2 of 2'],
+      ['Your wallet is ready', 'Ready'],
     ],
   );
-  assert.ok(steps[2]?.buttons.includes('Open recovery file…'));
-  assert.equal(steps[2]?.facts['Recovery file'], SAVED);
-  for (const item of steps) assert.doesNotMatch(item.text, OLD_WORDS);
-  atMostHalf(steps, ROUND_ONE_WORDS[PREVIEW_ONBOARDING.FLOW_CHECK]);
+  for (const item of steps) {
+    assert.doesNotMatch(item.text, OLD_WORDS);
+    assert.ok(!item.buttons.includes('Open recovery file…'));
+    assert.ok(!item.buttons.includes('I already saved a file'));
+  }
+  atMostHalf(steps, ROUND_ONE_WORDS.steps);
+});
+
+void test('each step says in one line where the key stays and what the recovery file is for', async () => {
+  const [setup, save] = await walk();
+  assert.match(setup?.text ?? '', /encrypted by your system keychain/);
+  assert.ok(setup?.tips.some((tip) => /macOS Keychain/.test(tip)));
+  assert.match(save?.text ?? '', /restores your wallet in Gyblos/);
 });
 
 void test('the save step shows where the recovery file goes and the ready screen shows where it went', async () => {
-  for (const flow of [
-    PREVIEW_ONBOARDING.FLOW_CHECK,
-    PREVIEW_ONBOARDING.FLOW_AUTO,
-  ]) {
-    const steps = await walk(flow);
-    const save = steps[1];
-    assert.equal(save?.facts['Save to'], HOME_FOLDER, flow);
-    assert.ok(save?.buttons.includes('Change…'), flow);
-    assert.ok(
-      save?.tips.some((tip) => /USB drive/.test(tip)),
-      flow,
-    );
-    assert.equal(steps.at(-1)?.facts['Recovery file'], SAVED, flow);
-    assert.match(
-      save?.text ?? '',
-      /no one can open the file/,
-      `${flow} shows the forgotten password warning outside a tooltip`,
-    );
-  }
+  const steps = await walk();
+  const save = steps[1];
+  assert.equal(save?.facts['Save to'], HOME_FOLDER);
+  assert.ok(save?.buttons.includes('Change…'));
+  assert.ok(save?.tips.some((tip) => /USB drive/.test(tip)));
+  assert.equal(steps.at(-1)?.facts['Recovery file'], savedLabel(HOME_FOLDER));
+  assert.match(save?.text ?? '', /no one can open the file/);
 });
 
 void test('Change… picks another folder and the ready screen names it', async () => {
-  const steps = await walk(PREVIEW_ONBOARDING.FLOW_AUTO, {}, true);
-  assert.equal(
-    steps.at(-1)?.facts['Recovery file'],
-    previewSavedPath(OTHER_FOLDER),
-  );
+  const steps = await walk({}, true);
+  assert.equal(steps.at(-1)?.facts['Recovery file'], savedLabel(OTHER_FOLDER));
 });
 
 void test('the skip dialog keeps at most half of its round one words', async () => {
-  const dialog = await probe(PREVIEW_ONBOARDING.FLOW_CHECK, 'openSkipDialog()');
+  const dialog = await probe('openSkipDialog()');
   assert.ok(
     dialog &&
       typeof dialog === 'object' &&
@@ -154,26 +130,8 @@ void test('the skip dialog keeps at most half of its round one words', async () 
   );
 });
 
-void test('option B walks two counted steps and never asks to choose the file again', async () => {
-  const steps = await walk(PREVIEW_ONBOARDING.FLOW_AUTO);
-  assert.deepEqual(
-    steps.map((item) => [item.title, item.step]),
-    [
-      ['Set up your wallet', 'Step 1 of 2'],
-      ['Save your recovery file', 'Step 2 of 2'],
-      ['Your wallet is ready', ''],
-    ],
-  );
-  for (const item of steps) {
-    assert.doesNotMatch(item.text, OLD_WORDS);
-    assert.ok(!item.buttons.includes('Open recovery file…'));
-    assert.ok(!item.buttons.includes('I already saved a file'));
-  }
-  atMostHalf(steps, ROUND_ONE_WORDS[PREVIEW_ONBOARDING.FLOW_AUTO]);
-});
-
-void test('option B keeps the buyer on the save step when the saved file does not open', async () => {
-  const steps = await walk(PREVIEW_ONBOARDING.FLOW_AUTO, {
+void test('the buyer stays on the save step when the saved file does not open', async () => {
+  const steps = await walk({
     [PREVIEW_ONBOARDING.VERIFY_QUERY]: PREVIEW_ONBOARDING.VERIFY_FAIL,
   });
   const last = steps.at(-1);
@@ -181,34 +139,15 @@ void test('option B keeps the buyer on the save step when the saved file does no
   assert.equal(last?.step, 'Step 2 of 2');
   assert.match(last?.text ?? '', /did not open\. Delete that file/);
   assert.ok(last?.buttons.includes('Skip for now'));
+  assert.equal(last?.facts['Recovery file'], undefined);
 });
 
-void test('every setup step links to the wallet setup guide in a new browser tab', async () => {
-  for (const flow of [
-    PREVIEW_ONBOARDING.FLOW_CHECK,
-    PREVIEW_ONBOARDING.FLOW_AUTO,
-  ]) {
-    const steps = await walk(flow);
-    for (const item of steps.slice(0, -1))
-      assert.deepEqual(
-        item.links,
-        [
-          {
-            text: 'Learn more',
-            href: 'https://docs.gyblos.com/en/buyers/desktop-app#first-open',
-            target: '_blank',
-            rel: 'noreferrer',
-          },
-        ],
-        `${flow} ${item.title}`,
-      );
-  }
-});
-
-void test('a file saved in an earlier session shows no made-up path', async () => {
-  const steps = await walk(PREVIEW_ONBOARDING.FLOW_CHECK, {}, false, true);
-  assert.equal(steps[2]?.title, 'Check your recovery file');
-  assert.equal(steps[2]?.facts['Recovery file'], undefined);
-  assert.equal(steps.at(-1)?.title, 'Your wallet is ready');
-  assert.equal(steps.at(-1)?.facts['Recovery file'], undefined);
+void test('every setup step links to the wallet setup guide through the host action', async () => {
+  const steps = await walk();
+  for (const item of steps.slice(0, -1))
+    assert.deepEqual(
+      item.links.map(({ text, href, target }) => ({ text, href, target })),
+      [{ text: 'Learn more', href: WALLET.GUIDE_URL, target: '' }],
+      item.title,
+    );
 });

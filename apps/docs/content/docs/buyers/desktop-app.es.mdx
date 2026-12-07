@@ -43,7 +43,7 @@ macOS y Windows preguntan una vez antes de abrir la app por primera vez. Despué
    dice que no puede verificar al desarrollador, elige **OK**, abre
    **Configuración del Sistema → Privacidad y seguridad**, elige **Abrir de todas formas** junto al mensaje
    sobre Gyblos y confirma con tu contraseña.
-4. Se abre la configuración de la billetera; ve [Configura y respalda tu billetera](#primer-inicio). La
+4. Se abre la configuración de la billetera; ve [Configura tu billetera y guarda tu archivo de recuperación](#primer-inicio). La
    app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta.
 
 Después de una actualización, macOS puede volver a avisarte antes de abrir la app. Abrir la app nunca pide
@@ -67,35 +67,46 @@ sudo apt install ./gyblos-desktop-linux-x64.deb
 
 En otras distribuciones, descomprime el `.tar.gz` y ejecuta `./gyblos-desktop` dentro de la carpeta.
 
-## Configura y respalda tu billetera [#primer-inicio]
+## Configura tu billetera y guarda tu archivo de recuperación [#primer-inicio]
 
 La primera vez que abres la app, incluida la primera vez después de actualizar desde una versión
-anterior, te pide configurar una billetera y respaldarla antes de abrir el Chat, los vendedores y las API
-keys. Aquí no se hace ningún pago.
+anterior, te pide configurar una billetera y guardar un archivo de recuperación antes de abrir el Chat,
+los vendedores y las API keys. Aquí no se paga nada. **Step 1 of 2** y **Step 2 of 2** muestran en qué
+paso estás.
 
-1. Elige **Set up or unlock wallet**. Tu sistema puede pedirte acceso a su almacenamiento seguro, como se
-   describe en [Billetera protegida](#billetera-protegida). Si ya tienes un archivo de copia de seguridad,
-   elige **Restore a backup**.
-2. Escribe una contraseña de copia de al menos 12 caracteres, confírmala y elige **Save encrypted file…**.
-   La contraseña cifra solo este archivo: no la necesitas para usar Gyblos a diario. Guarda el archivo en
-   un lugar distinto de este computador. Si olvidas la contraseña, nadie puede abrir el archivo, ni
-   siquiera Gyblos.
-3. Escribe la contraseña y elige **Choose file and verify…** con el archivo que acabas de guardar. Si
-   guardaste un archivo antes, **Verify a saved file** en el paso 2 te trae aquí.
+La llave de la billetera se queda en este computador, cifrada por el llavero de tu sistema, así que
+Gyblos puede pagar sin pedirte una contraseña cada vez. El archivo de recuperación es la copia que
+restaura tu billetera en Gyblos si este computador se pierde o se daña.
 
-Cuando la copia está verificada, elige **Open Gyblos**. La app recuerda en este computador que la
-configuración terminó y no vuelve a mostrarla; para eso no guarda ninguna llave ni contraseña.
+1. Elige **Set up wallet**. Tu computador puede pedirte que confirmes, como se describe en
+   [Billetera protegida](#billetera-protegida). Si ya tienes un archivo de recuperación, elige
+   **I have a recovery file**.
+2. **Save to** muestra la carpeta del archivo de recuperación, **Documents** salvo que elijas
+   **Change…** para escoger otra carpeta u otro nombre. Lo mejor es una memoria USB o una carpeta en la
+   nube, para que el archivo siga a salvo si este computador se daña. Escribe una contraseña de
+   recuperación de al menos 12 caracteres, escríbela otra vez y elige **Save recovery file…**. Gyblos
+   guarda `gyblos-recovery-file.json` y lo abre una vez con esa contraseña para comprobarlo. Nunca
+   reemplaza un archivo: si el nombre ya existe, guarda `gyblos-recovery-file (2).json`. Si olvidas la
+   contraseña de recuperación, nadie puede abrir el archivo, ni siquiera Gyblos.
 
-**Skip for now** en los pasos 2 y 3 abre la app sin copia de seguridad después de que confirmas **Skip
-anyway**. Sin una copia verificada, si el computador se pierde, se daña o se restablece, la billetera y
-sus fondos se pierden. Después de omitirla, la app
-funciona como siempre: puedes agregar fondos y usar vendedores pagados. Mientras la billetera activa no
-tenga una copia verificada, **Usage & payments** muestra un aviso; **Back up now** vuelve a la
-configuración y **Back to Gyblos** sale de ella.
+Cuando el archivo queda comprobado, la app muestra el archivo que guardó, por ejemplo
+`Documents/gyblos-recovery-file.json`, y la dirección de tu billetera; elige **Open Gyblos**. Si el
+archivo guardado no abre, la app se queda en el paso 2: borra ese archivo y guárdalo otra vez. La app
+recuerda en este computador que la configuración terminó y no vuelve a mostrarla; para eso no guarda
+ninguna llave, contraseña ni ubicación de archivo. **Learn more**, al pie de la configuración, abre esta
+sección en tu navegador (en inglés).
 
-**Restore a backup** te pide el archivo y su contraseña, y luego deja activa la billetera restaurada. En
-un computador sin billetera, la app primero crea una billetera protegida y luego agrega la restaurada.
-El aviso en **Usage & payments** sigue hasta que verifiques una copia de la billetera restaurada.
+**Skip for now** en el paso 2 abre la app sin archivo de recuperación después de que confirmas **Skip
+anyway**. Sin un archivo de recuperación comprobado, si el computador se pierde o se daña, la billetera y
+su dinero se pierden. Después de omitirlo, la app funciona como siempre: puedes agregar fondos y usar
+vendedores pagados. Mientras la billetera activa no tenga un archivo de recuperación comprobado,
+**Usage & payments** muestra un aviso; **Save recovery file** vuelve a la configuración y
+**Back to Gyblos** sale de ella.
+
+**I have a recovery file** te pide su contraseña de recuperación; luego **Open recovery file and
+restore…** te deja elegir el archivo y deja activa la billetera restaurada. En un computador sin
+billetera, la app primero crea una billetera protegida y luego agrega la restaurada. El aviso en
+**Usage & payments** sigue hasta que guardes un archivo de recuperación de la billetera restaurada.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -184,7 +195,8 @@ muestra como **Wait before payout**. Después de ese plazo, el resto vuelve a tu
 
 La recuperación envía transacciones de Solana desde tu billetera, así que necesita un poco de SOL para
 las comisiones de la red. Si tiene muy poco, el diálogo muestra el SOL necesario y la dirección de la
-billetera, o un aviso para respaldar antes la billetera si aún no tiene respaldo, y **Recover** queda
+billetera, o un aviso para guardar antes un archivo de recuperación si la billetera aún no tiene uno
+comprobado, y **Recover** queda
 desactivado hasta que llegue el SOL. Una recuperación ya iniciada continúa
 aunque reinicies Gyblos. Si no puede empezar, por ejemplo mientras el comprador está ocupado, el diálogo
 lo indica y puedes volver a intentarlo en un momento. Si un paso no logra llegar a Solana, el canal sigue
@@ -204,7 +216,7 @@ guardado llega al comprador la próxima vez que arranca.
 
 ## Billetera protegida [#billetera-protegida]
 
-Configuras la billetera la primera vez que abres la app ([Configura y respalda tu billetera](#primer-inicio)).
+Configuras la billetera la primera vez que abres la app ([Configura tu billetera y guarda tu archivo de recuperación](#primer-inicio)).
 Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
 
 1. En **Usage & payments → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
@@ -219,15 +231,16 @@ Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla.
 
 Desbloquearla permite que el comprador local pague desde la billetera activa hasta que cierres la app.
 Cada pago sigue respetando tus máximos y presupuestos. **Add funds** muestra la dirección de la billetera,
-y **Copy address** la copia, aunque la billetera todavía no tenga una copia de seguridad verificada. Sin
-esa copia, si pierdes este computador pierdes los fondos, así que haz la copia antes de agregar más de lo
-que puedes perder. Las billeteras y los registros de recuperación que ya existen se
-conservan. La app solo te pide un archivo cuando eliges hacer una copia o restaurar la billetera. Si hay
+y **Copy address** la copia, aunque la billetera todavía no tenga un archivo de recuperación comprobado.
+Sin él, si pierdes este computador pierdes los fondos, así que guarda un archivo de recuperación antes de
+agregar más de lo que puedes perder. Las billeteras y los registros de recuperación que ya existen se
+conservan. La app solo te pide un archivo cuando guardas, compruebas o restauras un archivo de
+recuperación. Si hay
 un diálogo del sistema abierto cuando cierras la app, puede esperar a que termine: respóndelo o
 cancélalo para terminar de cerrarla.
 
 El comprador local paga desde una sola billetera. Cuando desbloqueas, eliges **Use wallet** o restauras
-una copia, la app lo pasa a la billetera activa, siempre que no haya hecho ningún pago y que ninguna clave
+un archivo de recuperación, la app lo pasa a la billetera activa, siempre que no haya hecho ningún pago y que ninguna clave
 API haya gastado. Si hay una respuesta en curso, el cambio espera a que reinicies la app.
 Un presupuesto de chat activo sigue activo después de reiniciar: termínalo antes en **Usage & payments →
 Limits → Manage chat budget**. Después de su primer pago, sigue pagando desde esa billetera: para
@@ -237,8 +250,8 @@ pagar.
 Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
 `gyblos-desktop`. El primer desbloqueo agrega esa llave, y los fondos de su dirección, a tus billeteras
 protegidas como otra billetera, y luego borra el archivo. Esa llave pasa a ser tu billetera activa, así
-que el comprador local sigue pagando desde la misma dirección. Haz su copia de seguridad antes de agregar
-fondos. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
+que el comprador local sigue pagando desde la misma dirección. Guarda un archivo de recuperación de ella
+antes de agregar fondos. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
 el siguiente desbloqueo. Después de este traslado, una versión anterior de la app ya no puede pagar con
 esa llave.
 
@@ -270,16 +283,17 @@ Para desinstalarla, borra la app. Las carpetas de datos se quedan hasta que las 
 - Borrar `gyblos-desktop` elimina tus conversaciones, tu actividad, los ajustes del comprador, las
   claves API y los registros de pago. Tus fondos se quedan en la billetera. Termina antes los pagos
   abiertos, porque sus registros están en esa carpeta.
-- Borrar `gyblos-wallet` elimina las llaves de la billetera. Sin una copia de seguridad verificada, los
-  fondos que tengan se pierden.
+- Borrar `gyblos-wallet` elimina las llaves de la billetera. Sin un archivo de recuperación comprobado,
+  los fondos que tengan se pierden.
 
-La copia de seguridad cubre la billetera que paga, que es la billetera activa. Haz una copia de cada
-billetera con fondos mientras está activa.
+Un archivo de recuperación cubre la billetera que paga, que es la billetera activa. Guarda un archivo de
+recuperación de cada billetera con fondos mientras está activa.
 
 <Callout type="warn" title="Borrar gyblos-wallet borra tu billetera">
   Borrar la carpeta `gyblos-wallet` elimina para siempre las llaves de la
-  billetera y los fondos que tengan. No se puede deshacer. Antes, haz una copia
-  de la billetera desde **Usage & payments → Overview**, o conserva la carpeta.
+  billetera y los fondos que tengan. No se puede deshacer. Antes, guarda un
+  archivo de recuperación desde **Usage & payments → Overview**, o conserva la
+  carpeta.
 </Callout>
 
 ## Ayuda [#ayuda]
