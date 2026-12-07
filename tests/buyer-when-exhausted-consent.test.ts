@@ -8,7 +8,10 @@ import test from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { desktopPermissions } from '@gyblos/buyer/session-manager';
-import { channelSettingsJson } from '@gyblos/buyer/sidecar-settings';
+import {
+  channelSettingsJson,
+  writeLegacyRenewalJson,
+} from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { initializeBuyer } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -266,3 +269,36 @@ for (const whenExhausted of [
       { message: 'switch renewal reached' },
     );
   });
+
+void test('the legacy Desktop renewal setter maps off to Ask, an amount to Continue, and refuses malformed input', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const settings = async () =>
+    JSON.parse((await channelSettingsJson(fixture.environment))!);
+  assert.equal(await writeLegacyRenewalJson(fixture.environment, 'null'), true);
+  assert.deepEqual(await settings(), {
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+    continueBudgetAtomic: null,
+    channelId: null,
+  });
+  assert.equal(
+    await writeLegacyRenewalJson(fixture.environment, '"3000000"'),
+    true,
+  );
+  assert.deepEqual(await settings(), {
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    continueBudgetAtomic: '3000000',
+    channelId: null,
+  });
+  const before = await settings();
+  for (const malformed of ['"-1"', '"1.5"', '{}', 'not json', undefined])
+    assert.equal(
+      await writeLegacyRenewalJson(fixture.environment, malformed),
+      false,
+    );
+  assert.deepEqual(await settings(), before);
+});
