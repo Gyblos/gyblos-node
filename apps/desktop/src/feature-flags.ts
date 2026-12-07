@@ -2,10 +2,10 @@ import { DESKTOP_FEATURE } from './constants';
 
 export { DESKTOP_FEATURE } from './constants';
 
-export function desktopPortalSharingEnabled(
+export function desktopPortalEnabled(
   environment: Readonly<NodeJS.ProcessEnv> = process.env,
 ): boolean {
-  return environment[DESKTOP_FEATURE.PORTAL_SHARING] === '1';
+  return environment[DESKTOP_FEATURE.PORTAL] === '1';
 }
 
 export function desktopPortalRegistration<T>(

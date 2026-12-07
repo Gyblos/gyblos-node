@@ -45,7 +45,7 @@ declare global {
   interface Window {
     desktopWindow?: {
       readonly platform: WindowPlatform;
-      readonly portalSharing?: boolean;
+      readonly portal?: boolean;
     };
   }
 }

@@ -42,7 +42,7 @@ void test('the mode switch sits in the leading titlebar cluster beside the navig
   const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
   assert.match(app, /leading=\{/);
   const leadingProp = app.indexOf('leading={');
-  const switchIndex = app.indexOf('<SegmentedControl');
+  const switchIndex = app.indexOf('<PortalModeSwitch');
   assert.ok(
     Math.abs(leadingProp - switchIndex) < 400,
     'the mode switch is passed through the leading slot',
