@@ -14,13 +14,14 @@ import {
 
 import { binding, block } from './support/session-blocks';
 
-function verifier() {
+function verifier(maxTokens = 10) {
   return createSessionBlockVerifier({
     binding,
     request: block.bill,
     baseAtomic: '5',
     depositAtomic: '25',
-    maxTokens: 10,
+    maxTokens,
+    blockTargetTokens: 4,
     verify: async (text) => ({
       inputTokens: 2,
       outputTokens: text.length,
@@ -282,3 +283,79 @@ for (const scenario of [
     assert.equal(calls, 1);
   });
 }
+
+
+function terminalBlock(index: number, outputTokens: number) {
+  const text = `a${'b'.repeat(outputTokens - 1)}`;
+  const chargedAtomic = String(2 + outputTokens);
+  const usage = { inputTokens: 2, outputTokens };
+  return {
+    ...block,
+    index,
+    text: text.slice(1),
+    usage,
+    bill: {
+      ...block.bill,
+      chargedAtomic,
+      cumulativeAtomic: String(5 + Number(chargedAtomic)),
+    },
+    terminal: {
+      text,
+      usage,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+    },
+    salt: 'ab'.repeat(32),
+  };
+}
+function sealedClaim(index: number, outputTokens: number) {
+  const chargedAtomic = String(2 + outputTokens);
+  return {
+    ...binding,
+    index,
+    kind: SESSION_BLOCK_KINDS.SEALED,
+    blockDigest: '33'.repeat(32),
+    usage: { inputTokens: 2, outputTokens },
+    bill: {
+      ...block.bill,
+      chargedAtomic,
+      cumulativeAtomic: String(5 + Number(chargedAtomic)),
+    },
+  };
+}
+
+void test('a first sealed claim beyond the unstable tail is rejected before approval', async () => {
+  const v = verifier();
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(0, 10)),
+    code(SESSION_CODES.LIMIT),
+  );
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(0, 10)),
+    code(SESSION_CODES.BUSY),
+  );
+});
+
+void test('a sealed claim beyond the block target plus unstable tail is rejected before approval', async () => {
+  const v = verifier(14);
+  const first = await v.accept(block);
+  v.acknowledge(ack(first.digest));
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(1, 14)),
+    code(SESSION_CODES.LIMIT),
+  );
+});
+
+void test('a sealed claim within the block target plus unstable tail completes honestly', async () => {
+  const v = verifier(14);
+  const first = await v.accept(block);
+  v.acknowledge(ack(first.digest));
+  const outputTokens = 1 + 4 + 8;
+  const final = terminalBlock(1, outputTokens);
+  const sealed = await sealSessionCheckpoint(final);
+  const accepted = await v.acceptSealed(sealed);
+  v.acknowledge(
+    ack(accepted.digest, 1, final.bill.cumulativeAtomic),
+  );
+  assert.deepEqual(await v.reveal(final), final);
+  v.finish();
+});
