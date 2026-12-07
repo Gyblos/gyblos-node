@@ -218,6 +218,31 @@ void test('an unrelated payer or mint receipt on the same channel does not suppr
   ]);
 });
 
+void test('an over-cap claim total remains over cap at large atomic values', async () => {
+  const database = createCollectorD1();
+  indexChannel(database, { deposit: '9007199254740992' });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    channel: CHANNEL,
+    amountAtomic: '4503599627370496',
+    receivedAt: RECEIVED,
+  });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    channel: CHANNEL,
+    amountAtomic: '4503599627370497',
+    receivedAt: RECEIVED,
+  });
+  await runAggregation(database, T0, DEVNET_CHAIN);
+
+  const row = database.rows(
+    'SELECT amount_atomic = 0 AS amount_zero, fee_atomic = 0 AS fee_zero, bilateral FROM collector_agg_network_daily WHERE paid = 1',
+  )[0]!;
+  assert.deepEqual([row.amount_zero, row.fee_zero, row.bilateral], [1, 1, 2]);
+});
+
 void test('a channel indexed after its receipt was aggregated, or claimed past its deposit on another day, recomputes the day', async () => {
   const database = createCollectorD1();
   const app = collector(database);
