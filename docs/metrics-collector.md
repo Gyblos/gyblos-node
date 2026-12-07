@@ -345,12 +345,12 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
   and mint (the receipt's asset) and a read deposit, and the bilateral receipts
   for that channel, payer and mint claim at most that deposit. Node keys are
   free, so two keys agreeing on a receipt proves nothing; any other paid receipt
-  (a v1 receipt, which names no channel, a channel the index does not hold, or
-  one claimed past its deposit) counts as a request but adds no amount, and a
-  seller-only paid receipt adds none either: only the seller signed it. A day is
-  recomputed when a channel its receipts name is indexed or updated, or another
-  receipt names the same channel. It is not revenue: settled USDC comes only
-  from the chain index.
+  (an older v1 receipt, which names no channel, a channel the index does not
+  hold, or one claimed past its deposit) counts as a request but adds no amount,
+  and a seller-only paid receipt adds none either: only the seller signed it. A
+  day is recomputed when a channel its receipts name is indexed or updated, or
+  another receipt names the same channel. It is not revenue: settled USDC comes
+  only from the chain index.
 - **Buyers:** free buyers are distinct NodeIds; paid buyers are distinct wallets
   (`payer`, or the NodeId when a paid receipt names none). Free and paid are
   separate rows and are never added up.
