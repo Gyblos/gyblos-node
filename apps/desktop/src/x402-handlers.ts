@@ -10,14 +10,12 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
-import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
 import {
   parseWhenExhaustedSetting,
   type ChannelSettings,
   type WhenExhaustedSetting,
 } from './channel-settings';
-import { CHAT_FAILURE, chatFailureReason } from './constants';
-import { LegacyPaymentReview, type X402Budget } from './x402-budget';
+import type { X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
 import { actionFailure, exhaustedSeller } from './x402-failure';
 import {
@@ -31,7 +29,7 @@ import {
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
 import { singleChannelBuyer, type ChannelTermsPort } from './x402-startup';
-import { buyerStartupAction, X402_ACTION } from './x402/constants';
+import { X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
