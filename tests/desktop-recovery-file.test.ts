@@ -244,3 +244,24 @@ void test('the wallet gate has two steps: set up, then save the recovery file', 
   assert.equal(onboardingStep(ONBOARDING_STAGE.DONE), null);
   assert.equal(Object.hasOwn(ONBOARDING_STAGE, 'VERIFY'), false);
 });
+
+void test('every location label the host builds is one the renderer accepts', async () => {
+  const home = join(tmpdir(), 'synthetic-user');
+  const picks = [
+    join(home, '~drafts', BACKUP_FLOW.FILENAME),
+    join(home, 'back\\slash', BACKUP_FLOW.FILENAME),
+    join(home, 'C:folder', BACKUP_FLOW.FILENAME),
+    join(home, 'Backups', `${'x'.repeat(250)}.json`),
+  ];
+  for (const pick of picks) {
+    const location = createBackupLocation(
+      join(home, 'Documents'),
+      home,
+      async () => pick,
+    );
+    await location.change();
+    location.saved(pick);
+    const view = location.view();
+    assert.deepEqual(parseBackupLocation(view), view, pick);
+  }
+});

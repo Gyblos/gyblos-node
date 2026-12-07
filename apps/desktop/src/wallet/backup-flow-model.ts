@@ -50,7 +50,7 @@ export function parseBackupResult(value: unknown): BackupResult {
     BACKUP_RESULT.FAILED
   );
 }
-function displayLabel(value: unknown): value is string {
+export function displayLabel(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.length > 0 &&
