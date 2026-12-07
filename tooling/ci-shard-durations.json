@@ -541,6 +541,7 @@
   "tests/lab/desktop-preview-layout.test.ts": 264192000,
   "tests/lab/desktop-preview-metrics.test.ts": 325511000,
   "tests/lab/desktop-preview-motion.test.ts": 254012000,
+  "tests/lab/desktop-preview-onboarding.test.ts": 950000000,
   "tests/lab/desktop-preview-polish.test.ts": 259364500,
   "tests/lab/desktop-preview-status.test.ts": 255104000,
   "tests/lab/desktop-preview.test.ts": 2166659000,

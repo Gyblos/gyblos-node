@@ -1,0 +1,344 @@
+import { Archive, Check, Key, ShieldCheck } from '@phosphor-icons/react';
+import { useId, useState, type ReactNode } from 'react';
+
+import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/constants';
+import {
+  previewSavedPath,
+  type PreviewOnboardingFlow,
+} from '../../../../lab/tools/desktop-preview/onboarding-flow';
+import { BACKUP_ACTION } from '../wallet/backup-flow-model';
+import { backupPasswordFeedback } from './backup-feedback';
+import { BUTTON_VARIANT } from './constants';
+import { CopyField } from './Form';
+import { Notice } from './Notice';
+import {
+  ONBOARDING_PROGRESS,
+  ONBOARDING_STAGE,
+  type OnboardingStage,
+} from './onboarding-state';
+import { PreviewInfoTip, PreviewValueField } from './PreviewKit';
+import { TONE } from './status-tone';
+import { Button } from './UI';
+import { PasswordField } from './WalletBackup';
+import type { Onboarding } from './WalletOnboardingFlow';
+
+const STEP_ORDER: readonly OnboardingStage[] = [
+  ONBOARDING_STAGE.SETUP,
+  ONBOARDING_STAGE.BACKUP,
+  ONBOARDING_STAGE.VERIFY,
+  ONBOARDING_STAGE.DONE,
+];
+
+function stepDone(stage: OnboardingStage, step: OnboardingStage) {
+  const current = STEP_ORDER.indexOf(
+    stage === ONBOARDING_STAGE.LOADING ? ONBOARDING_STAGE.SETUP : stage,
+  );
+  return current > STEP_ORDER.indexOf(step);
+}
+function Marker({ done, icon }: { done: boolean; icon: ReactNode }) {
+  return (
+    <span aria-hidden="true">
+      {done ? <Check size={13} weight="bold" /> : icon}
+    </span>
+  );
+}
+
+function Title({ text, tip }: { text: string; tip: string }) {
+  return (
+    <strong className="preview-label-tip">
+      {text}
+      <PreviewInfoTip label={text} tip={tip} />
+    </strong>
+  );
+}
+
+export function SetupStep({ flow }: { flow: Onboarding }) {
+  const active =
+    flow.stage === ONBOARDING_STAGE.SETUP ||
+    flow.stage === ONBOARDING_STAGE.LOADING;
+  const done = stepDone(flow.stage, ONBOARDING_STAGE.SETUP);
+  const waiting = flow.busy || flow.stage === ONBOARDING_STAGE.LOADING;
+  return (
+    <li data-done={done} aria-current={active ? 'step' : undefined}>
+      <Marker done={done} icon={<ShieldCheck size={14} />} />
+      <div>
+        <Title
+          text="Set up your wallet"
+          tip="The wallet holds the USDC you pay sellers with. Your computer may ask you to confirm."
+        />
+        {active && (
+          <div className="wallet-onboarding-actions">
+            <Button
+              variant={BUTTON_VARIANT.PRIMARY}
+              disabled={waiting}
+              onClick={() => void flow.setup()}
+            >
+              {waiting ? 'Waiting for your computer…' : 'Set up wallet'}
+            </Button>
+            <Button
+              disabled={waiting}
+              onClick={() => flow.go(ONBOARDING_PROGRESS.RESTORE)}
+            >
+              I have a recovery file
+            </Button>
+          </div>
+        )}
+        {active && flow.error && (
+          <Notice tone={TONE.WARNING}>{flow.error}</Notice>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const SAVE_TIP = {
+  [PREVIEW_ONBOARDING.FLOW_CHECK]:
+    'The recovery password only opens this file. Gyblos cannot reset it.',
+  [PREVIEW_ONBOARDING.FLOW_AUTO]:
+    'The recovery password only opens this file. Gyblos cannot reset it, and opens the file once after saving to check it.',
+};
+
+export function BackupStep({
+  flow,
+  option,
+  folder,
+  changeFolder,
+  onSaved,
+}: {
+  flow: Onboarding;
+  option: PreviewOnboardingFlow;
+  folder: string;
+  changeFolder(): void;
+  onSaved(folder: string | null): void;
+}) {
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const active = flow.stage === ONBOARDING_STAGE.BACKUP;
+  const done = stepDone(flow.stage, ONBOARDING_STAGE.BACKUP);
+  const auto = option === PREVIEW_ONBOARDING.FLOW_AUTO;
+  const feedback = backupPasswordFeedback(
+    BACKUP_ACTION.CREATE,
+    password,
+    confirmation,
+  );
+  return (
+    <li data-done={done} aria-current={active ? 'step' : undefined}>
+      <Marker done={done} icon={<Archive size={14} />} />
+      <div>
+        <Title text="Save your recovery file" tip={SAVE_TIP[option]} />
+        {active && (
+          <form
+            className="wallet-onboarding-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (flow.busy || !feedback.canSubmit) return;
+              const value = password;
+              setPassword('');
+              setConfirmation('');
+              onSaved(folder);
+              void (auto
+                ? flow.saveAndCheck(value)
+                : flow.backup(BACKUP_ACTION.CREATE, value));
+            }}
+          >
+            <PreviewValueField
+              label="Save to"
+              value={folder}
+              tip="Best: a USB drive or cloud folder, so the file is safe if this computer breaks."
+            >
+              <Button disabled={flow.busy} onClick={changeFolder}>
+                Change…
+              </Button>
+            </PreviewValueField>
+            <PasswordField
+              label="Recovery password"
+              value={password}
+              change={setPassword}
+              busy={flow.busy}
+              creating
+              autoFocus
+              hint={feedback.passwordHint}
+              invalid={feedback.passwordInvalid}
+            />
+            <PasswordField
+              label="Type it again"
+              value={confirmation}
+              change={setConfirmation}
+              busy={flow.busy}
+              creating
+              hint={feedback.confirmationHint}
+              invalid={feedback.confirmationInvalid}
+            />
+            <Notice tone={TONE.WARNING}>
+              Forget the recovery password and no one can open the file.
+            </Notice>
+            {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
+            <div className="wallet-onboarding-actions">
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={flow.busy || !feedback.canSubmit}
+              >
+                {flow.busy
+                  ? auto
+                    ? 'Saving and checking…'
+                    : 'Saving…'
+                  : 'Save recovery file…'}
+              </Button>
+              {!auto && (
+                <Button
+                  disabled={flow.busy}
+                  onClick={() => {
+                    onSaved(null);
+                    flow.go(ONBOARDING_PROGRESS.SAVED);
+                  }}
+                >
+                  I already saved a file
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function VerifyStep({
+  flow,
+  saved,
+}: {
+  flow: Onboarding;
+  saved: string | null;
+}) {
+  const [password, setPassword] = useState('');
+  const active = flow.stage === ONBOARDING_STAGE.VERIFY;
+  const done = stepDone(flow.stage, ONBOARDING_STAGE.VERIFY);
+  const feedback = backupPasswordFeedback(BACKUP_ACTION.VERIFY, password, '');
+  return (
+    <li data-done={done} aria-current={active ? 'step' : undefined}>
+      <Marker done={done} icon={<Key size={14} />} />
+      <div>
+        <Title
+          text="Check your recovery file"
+          tip="If it opens now, it can bring your wallet back later."
+        />
+        {active && (
+          <form
+            className="wallet-onboarding-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (flow.busy || !feedback.canSubmit) return;
+              const value = password;
+              setPassword('');
+              void flow.backup(BACKUP_ACTION.VERIFY, value);
+            }}
+          >
+            {saved && (
+              <PreviewValueField
+                label="Recovery file"
+                value={previewSavedPath(saved)}
+              />
+            )}
+            <PasswordField
+              label="Recovery password"
+              value={password}
+              change={setPassword}
+              busy={flow.busy}
+              creating={false}
+              autoFocus
+              hint={feedback.passwordHint}
+              invalid={feedback.passwordInvalid}
+            />
+            {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
+            <div className="wallet-onboarding-actions">
+              <Button
+                type="submit"
+                variant={BUTTON_VARIANT.PRIMARY}
+                disabled={flow.busy || !feedback.canSubmit}
+              >
+                {flow.busy ? 'Checking…' : 'Open recovery file…'}
+              </Button>
+              <Button
+                disabled={flow.busy}
+                onClick={() => flow.go(ONBOARDING_PROGRESS.NONE)}
+              >
+                Save a new file
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function Restore({ flow }: { flow: Onboarding }) {
+  const [password, setPassword] = useState('');
+  const feedback = backupPasswordFeedback(BACKUP_ACTION.VERIFY, password, '');
+  return (
+    <form
+      className="wallet-onboarding-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (flow.busy || !feedback.canSubmit) return;
+        const value = password;
+        setPassword('');
+        void flow.restore(value);
+      }}
+    >
+      <PasswordField
+        label="Recovery password"
+        value={password}
+        change={setPassword}
+        busy={flow.busy}
+        creating={false}
+        autoFocus
+        hint={feedback.passwordHint}
+        invalid={feedback.passwordInvalid}
+      />
+      {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
+      <div className="wallet-onboarding-actions">
+        <Button
+          type="submit"
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={flow.busy || !feedback.canSubmit}
+        >
+          {flow.busy ? 'Restoring…' : 'Open recovery file and restore…'}
+        </Button>
+        <Button
+          disabled={flow.busy}
+          onClick={() => flow.go(ONBOARDING_PROGRESS.NONE)}
+        >
+          Back
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function AddressField({ address }: { address: string }) {
+  const id = useId();
+  const [notice, setNotice] = useState('');
+  return (
+    <>
+      <CopyField
+        id={id}
+        label="Wallet address"
+        value={address}
+        actionLabel="Copy wallet address"
+        onCopy={() => {
+          void window.desktopWallet
+            ?.copyAddress(address)
+            .catch(() => false)
+            .then((copied) =>
+              setNotice(copied ? 'Address copied.' : 'Could not copy.'),
+            );
+        }}
+      />
+      <span className="sr-only" role="status">
+        {notice}
+      </span>
+    </>
+  );
+}
