@@ -193,6 +193,17 @@ void test('paid seller policy refuses incomplete execution and inconsistent amou
 });
 void test('a valid seller signature never lets changed receipt fields reach the paid buyer signer', async () => {
   const f = fixture();
+  const invalidBeforeSigning = [
+    { amountAtomic: '11' },
+    { feeAtomic: '0' },
+    { channel: { ...f.payment.channel, baseAtomic: '1' } },
+  ];
+  for (const mutation of invalidBeforeSigning)
+    await assert.rejects(
+      async () =>
+        signSellerReceiptV2({ ...f.expected, ...mutation }, f.seller.sign),
+      { code: CONTROL_CODES.POLICY },
+    );
   const mutations = [
     { requestId: '99'.repeat(16) },
     { requestDigest: '77'.repeat(32) },
@@ -201,8 +212,6 @@ void test('a valid seller signature never lets changed receipt fields reach the 
     { selection: { ...f.expected.selection, modelId: 'other/model' } },
     { streaming: false },
     { reasoning: REASONING_LEVELS.LOW },
-    { amountAtomic: '11' },
-    { feeAtomic: '0' },
     { pricing: { ...f.payment.pricing, asset: ALTERNATIVE_ADDRESS } },
     {
       pricing: {
@@ -214,16 +223,13 @@ void test('a valid seller signature never lets changed receipt fields reach the 
     { usage: { ...f.expected.usage, outputTokens: 6 } },
     { sizes: { ...f.expected.sizes, outputBytes: 13 } },
     { channel: { ...f.payment.channel, payer: ALTERNATIVE_ADDRESS } },
-    { channel: { ...f.payment.channel, baseAtomic: '1' } },
   ];
   let signed = 0;
   for (const mutation of mutations) {
-    const seller = await (async () =>
-      signSellerReceiptV2(
-        { ...f.expected, ...mutation },
-        f.seller.sign,
-      ))().catch(() => undefined);
-    if (!seller) continue;
+    const seller = await signSellerReceiptV2(
+      { ...f.expected, ...mutation },
+      f.seller.sign,
+    );
     await assert.rejects(
       createPaidBuyerReceipt(
         {

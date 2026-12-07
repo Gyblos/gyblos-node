@@ -210,7 +210,8 @@ before it is uploaded.
 
 - Each signed receipt: both NodeIds, the seller's owner wallet, the model and
   its settings, the engine kind, token counts, sizes, timings, outcome and price
-  fields.
+  fields. A paid receipt also names its payment channel: `channelId`, `payer`,
+  `baseAtomic`, `cumulativeAtomic` and `protocolFeeBps`.
 - Each observation: the validated telemetry record described in
   [telemetry.md](telemetry.md#events) (request id, NodeIds, model, timings,
   token counts, outcome and route; never content).
