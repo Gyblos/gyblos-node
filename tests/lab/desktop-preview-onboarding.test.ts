@@ -93,3 +93,15 @@ void test('option B reports a failed read-back only for a failed check', async (
   assert.match(check, /BACKUP_COPY\[checked\]/);
   assert.match(check, /saved === BACKUP_RESULT\.VERIFIED/);
 });
+
+const SHORT_MESSAGE_WORDS = 12;
+void test('onboarding messages and password hints stay short', async () => {
+  const flow = await transformed('WalletOnboardingFlow.tsx');
+  const feedback = await transformed('backup-feedback.ts');
+  const messages = [...literals(flow), ...literals(feedback)].filter((item) =>
+    item.includes(' '),
+  );
+  assert.ok(messages.length > 0);
+  for (const text of messages)
+    assert.ok(text.split(/\s+/).length <= SHORT_MESSAGE_WORDS, text);
+});
