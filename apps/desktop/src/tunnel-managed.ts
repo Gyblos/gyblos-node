@@ -176,7 +176,6 @@ export class ManagedTunnel {
         try {
           const written = await this.writeSetup({ publicUrl, token }, current);
           if (written) this.configured = true;
-          else await this.refreshConfigured(current);
         } catch (error) {
           await this.refreshConfigured(current);
           throw error;
