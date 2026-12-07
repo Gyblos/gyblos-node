@@ -9,9 +9,9 @@ import {
   desktopBuyerNetwork,
   startDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
-import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { connectorWorker } from '@gyblos/buyer/portal-tunnel-connector';
 import { runTunnelPortalSidecar } from '@gyblos/buyer/portal-tunnel-sidecar';
+import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { solanaChain } from '@gyblos/config/chain';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';

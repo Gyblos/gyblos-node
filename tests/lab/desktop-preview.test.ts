@@ -82,6 +82,12 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     },
     structuredClone,
     performance,
+    MutationObserver: class {
+      observe() {
+        observations.push(true);
+      }
+      disconnect() {}
+    },
     URL,
     URLSearchParams,
     TextEncoder,
