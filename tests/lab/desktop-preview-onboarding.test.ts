@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { ONBOARDING_STAGE } from '@gyblos/desktop/onboarding-state';
 
@@ -59,22 +60,22 @@ void test('onboarding proposal views stay in the preview and reuse shipped compo
 
 const OLD_WORDS =
   /encrypted|backup|protected wallet|device approval|verif|unlock/i;
-const transformed = async (file: string) => {
+const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
+const transformed = async (name: string) => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  return (
-    transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
-    (await readFile(file, 'utf8'))
+  const file = fileURLToPath(
+    new URL(`../../apps/desktop/src/ui/${name}`, import.meta.url),
   );
+  const source = await readFile(file, 'utf8');
+  return transformBrand(source, file, desktop) ?? source;
 };
 const literals = (source: string) =>
   [...source.matchAll(/'([^'\n]*)'/g)].map((match) => match[1] ?? '');
 
 void test('onboarding messages from the shipped flow and restore use the new words', async () => {
-  const flow = await transformed(
-    'apps/desktop/src/ui/WalletOnboardingFlow.tsx',
-  );
-  const restore = await transformed('apps/desktop/src/ui/WalletRestore.tsx');
+  const flow = await transformed('WalletOnboardingFlow.tsx');
+  const restore = await transformed('WalletRestore.tsx');
   const restoreCopy =
     /export const restoreCopy = \{[\s\S]*?\n\};/.exec(restore)?.[0] ?? '';
   assert.ok(restoreCopy);
@@ -85,9 +86,7 @@ void test('onboarding messages from the shipped flow and restore use the new wor
 });
 
 void test('option B reports a failed read-back only for a failed check', async () => {
-  const flow = await transformed(
-    'apps/desktop/src/ui/WalletOnboardingFlow.tsx',
-  );
+  const flow = await transformed('WalletOnboardingFlow.tsx');
   const check =
     /async function saveAndCheck[\s\S]*?\n {2}\}\n/.exec(flow)?.[0] ?? '';
   assert.match(check, /checked === BACKUP_RESULT\.FAILED/);
