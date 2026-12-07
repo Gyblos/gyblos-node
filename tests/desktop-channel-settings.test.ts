@@ -22,6 +22,9 @@ import { devnetClient } from './support/desktop-network';
 
 const payer = '11111111111111111111111111111111';
 
+function channels(terms: Record<string, unknown>, policyId: string) {
+  return { action: X402_ACTION.CONFIGURE_CHANNELS, policyId, ...terms };
+}
 function runtime(maxAtomic = '0') {
   let starts = 0;
   const writes: unknown[] = [];
@@ -87,28 +90,44 @@ void test('Settings saves automatic opening and the deposit through the idle man
   const r = runtime();
   await r.buyer.start();
   const first = r.client.policy()!;
-  await r.buyer.configureChannels(
-    { automatic: false, depositAtomic: '250000' },
-    first.policyId,
+  assert.equal(
+    await r.buyer.configureChannels(
+      channels({ automatic: false, depositAtomic: '250000' }, first.policyId),
+    ),
+    true,
   );
   assert.deepEqual(r.writes, [{ automatic: false, depositAtomic: '250000' }]);
   assert.equal(r.stopped(), 1);
   assert.equal(r.starts(), 2);
   assert.equal(r.client.policy()?.depositAtomic, '250000');
-  await assert.rejects(
+  await assert.rejects(async () =>
     r.buyer.configureChannels(
-      { automatic: true, depositAtomic: '1000000' },
-      first.policyId,
+      channels({ automatic: true, depositAtomic: '1000000' }, first.policyId),
     ),
   );
   for (const depositAtomic of ['9999', '1000001'])
     await assert.rejects(
-      r.buyer.configureChannels(
-        { automatic: true, depositAtomic },
-        r.client.policy()!.policyId,
-      ),
+      async () =>
+        r.buyer.configureChannels(
+          channels(
+            { automatic: true, depositAtomic },
+            r.client.policy()!.policyId,
+          ),
+        ),
       /0\.01 to 1 USDC/,
     );
+  for (const input of [
+    { automatic: 'false', depositAtomic: '250000' },
+    { automatic: false, depositAtomic: '0.25' },
+    { automatic: false, depositAtomic: 250000 },
+  ])
+    await assert.rejects(async () =>
+      r.buyer.configureChannels(channels(input, r.client.policy()!.policyId)),
+    );
+  assert.equal(
+    r.buyer.configureChannels({ action: X402_ACTION.CONFIGURE_PAID }),
+    false,
+  );
   assert.equal(r.writes.length, 1);
   assert.equal(r.stopped(), 1);
   await r.buyer.close();
@@ -120,10 +139,13 @@ void test('Settings cannot change channel terms under an active chat budget', as
   const policy = r.client.policy()!;
   await r.budget.authorize(policy, '1000');
   await assert.rejects(
-    r.buyer.configureChannels(
-      { automatic: false, depositAtomic: '1000000' },
-      policy.policyId,
-    ),
+    async () =>
+      r.buyer.configureChannels(
+        channels(
+          { automatic: false, depositAtomic: '1000000' },
+          policy.policyId,
+        ),
+      ),
     /Finish the current chat budget/,
   );
   assert.deepEqual(r.writes, []);
@@ -131,7 +153,7 @@ void test('Settings cannot change channel terms under an active chat budget', as
   await r.buyer.close();
 });
 
-void test('the renderer channel action accepts only a boolean switch and an atomic deposit', async () => {
+void test('the renderer channel action reaches only the managed buyer', async () => {
   const budget = new X402Budget({
     read: async () => undefined,
     write: async () => {},
@@ -146,35 +168,27 @@ void test('the renderer channel action accepts only a boolean switch and an atom
     async () => {},
     {
       start: async () => {},
-      configureChannels: async (terms, policyId) => {
-        calls.push([terms, policyId]);
+      configureChannels: (input) => {
+        calls.push(input);
+        return (
+          input.action === X402_ACTION.CONFIGURE_CHANNELS &&
+          Promise.resolve(true)
+        );
       },
     },
   );
-  const run = (input: Record<string, unknown>) =>
-    handle({ sender: frame, senderFrame: frame }, [input]);
-  const policyId = '00000000-0000-4000-8000-000000000001';
-  for (const input of [
-    { automatic: 'false', depositAtomic: '250000', policyId },
-    { automatic: false, depositAtomic: '0.25', policyId },
+  const input = channels(
     { automatic: false, depositAtomic: '250000' },
-  ]) {
-    const result = await run({
-      action: X402_ACTION.CONFIGURE_CHANNELS,
-      ...input,
-    });
-    assert.ok(result.error);
-  }
-  assert.deepEqual(calls, []);
-  await run({
-    action: X402_ACTION.CONFIGURE_CHANNELS,
-    automatic: false,
-    depositAtomic: '250000',
-    policyId,
-  });
-  assert.deepEqual(calls, [
-    [{ automatic: false, depositAtomic: '250000' }, policyId],
-  ]);
+    '00000000-0000-4000-8000-000000000001',
+  );
+  const result = await handle({ sender: frame, senderFrame: frame }, [input]);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(calls, [input]);
+  const other = await handle({ sender: frame, senderFrame: {} }, [input]).catch(
+    () => null,
+  );
+  assert.equal(other, null);
+  assert.equal(calls.length, 1);
 });
 
 void test('a short wallet refusal becomes an in-chat failure that was never sent', () => {

@@ -1,5 +1,5 @@
 import { Check, Copy } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
@@ -13,6 +13,56 @@ import { useBuyerFunding } from './useBuyerFunding';
 import type { X402View } from './useX402';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
+function LockedWalletTurn() {
+  const { busy, activate } = useDesktopWalletActions();
+  return (
+    <>
+      <Notice tone={TONE.WARNING}>
+        Your wallet is locked. Unlock it to copy the address and open a channel.
+      </Notice>
+      <div className="answer-actions">
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={busy}
+          onClick={() => void activate()}
+        >
+          {busy ? 'Waiting for device approval…' : 'Unlock wallet'}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function CopyAddressButton({ payer }: { payer: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  async function copy() {
+    setCopied(undefined);
+    setCopied(
+      (await window.desktopFunding?.copyAddress(payer).catch(() => false)) ??
+        false,
+    );
+  }
+  return (
+    <>
+      <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => void copy()}>
+        {copied ? (
+          <Check size={14} aria-hidden="true" />
+        ) : (
+          <Copy size={14} aria-hidden="true" />
+        )}
+        {copied ? 'Copied' : 'Copy wallet address'}
+      </Button>
+      <span className="sr-only" role="status">
+        {copied === undefined
+          ? ''
+          : copied
+            ? 'Address copied.'
+            : 'Could not copy.'}
+      </span>
+    </>
+  );
+}
+
 export function ShortWalletTurn({
   buyer,
   onSendAgain,
@@ -22,46 +72,14 @@ export function ShortWalletTurn({
 }) {
   const policy = buyer?.state.policy;
   const wallet = useDesktopWallet();
-  const { busy, activate } = useDesktopWalletActions();
   const observation = useBuyerFunding(policy?.payer, undefined, !!policy);
   const { funding, loading } = observation;
-  const [copied, setCopied] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const required =
-    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   if (!policy || !fundingAllowed(wallet, policy.payer))
-    return (
-      <>
-        <Notice tone={TONE.WARNING}>
-          Your wallet is locked. Unlock it to copy the address and open a
-          channel.
-        </Notice>
-        <div className="answer-actions">
-          <Button
-            variant={BUTTON_VARIANT.PRIMARY}
-            disabled={busy}
-            onClick={() => void activate()}
-          >
-            {busy ? 'Waiting for device approval…' : 'Unlock wallet'}
-          </Button>
-        </div>
-      </>
-    );
-  const payer = policy.payer;
+    return <LockedWalletTurn />;
+  const required =
+    policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const balance = funding?.balanceAtomic ?? null;
   const enough = balance !== null && BigInt(balance) >= BigInt(required);
-  async function copyAddress() {
-    const ok = await window.desktopFunding
-      ?.copyAddress(payer)
-      .catch(() => false);
-    setCopied(!!ok);
-    setAnnouncement(ok ? 'Address copied.' : 'Could not copy.');
-  }
   return (
     <>
       <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
@@ -71,23 +89,8 @@ export function ShortWalletTurn({
             ? shortWalletRefreshed(balance, funding.network)
             : shortWalletNotice(required, balance, funding.network)}
       </Notice>
-      <span className="sr-only" role="status">
-        {announcement}
-      </span>
       <div className="answer-actions">
-        {!enough && (
-          <Button
-            variant={BUTTON_VARIANT.SECONDARY}
-            onClick={() => void copyAddress()}
-          >
-            {copied ? (
-              <Check size={14} aria-hidden="true" />
-            ) : (
-              <Copy size={14} aria-hidden="true" />
-            )}
-            {copied ? 'Copied' : 'Copy wallet address'}
-          </Button>
-        )}
+        {!enough && <CopyAddressButton payer={policy.payer} />}
         <Button
           variant={BUTTON_VARIANT.SECONDARY}
           disabled={loading}

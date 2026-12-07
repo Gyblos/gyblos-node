@@ -14,19 +14,17 @@ import { Section } from './Management';
 import { Button, IconButton } from './UI';
 import type { X402View } from './useX402';
 
-export function PaymentChannelSettings({ buyer }: { buyer: X402View }) {
+type ChannelTerms = { automatic: boolean; depositAtomic: string };
+
+function useChannelTerms(buyer: X402View) {
   const policy = buyer.state.policy;
-  const configurable = !!policy?.depositAtomic && !buyer.state.summary.blocked;
-  const automatic = policy?.automaticChannels !== false;
-  const saved =
-    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const [draft, setDraft] = useState<{ saved: string; value: string }>();
-  const value =
-    draft?.saved === saved ? draft.value : atomicToUsdc(BigInt(saved));
   const [failure, setFailure] = useState('');
-  const error = channelDepositError(value);
-  const disabled = !configurable || buyer.busy;
-  async function save(next: { automatic: boolean; depositAtomic: string }) {
+  const automatic = policy?.automaticChannels !== false;
+  const depositAtomic =
+    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  const disabled =
+    !policy?.depositAtomic || buyer.state.summary.blocked || buyer.busy;
+  async function save(next: ChannelTerms) {
     if (!policy || disabled) return;
     setFailure('');
     const result = await buyer.run({
@@ -44,94 +42,127 @@ export function PaymentChannelSettings({ buyer }: { buyer: X402View }) {
         result?.error ?? 'Could not save the payment channel settings.',
       );
   }
-  function saveDeposit() {
+  return { automatic, depositAtomic, disabled, failure, save };
+}
+
+function AutomaticChannelsRow({
+  terms,
+}: {
+  terms: ReturnType<typeof useChannelTerms>;
+}) {
+  return (
+    <div>
+      <span>
+        <span className="preview-label-tip">
+          Open payment channels automatically
+          <IconButton
+            className="preview-info-tip"
+            label="About automatic channels"
+            title="Off, a paid request stops and asks before opening a channel."
+          >
+            <Question size={14} />
+          </IconButton>
+        </span>
+        <small className="ui-help-text">
+          A paid request opens a channel by itself when the deposit is covered.
+        </small>
+      </span>
+      <Button
+        className="pk-switch"
+        role="switch"
+        aria-checked={terms.automatic}
+        aria-label="Open payment channels automatically"
+        disabled={terms.disabled}
+        onClick={() =>
+          void terms.save({
+            automatic: !terms.automatic,
+            depositAtomic: terms.depositAtomic,
+          })
+        }
+      >
+        <span className="pk-switch-thumb" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+function ChannelDepositRow({
+  terms,
+}: {
+  terms: ReturnType<typeof useChannelTerms>;
+}) {
+  const saved = terms.depositAtomic;
+  const [draft, setDraft] = useState<{ saved: string; value: string }>();
+  const value =
+    draft?.saved === saved ? draft.value : atomicToUsdc(BigInt(saved));
+  const error = channelDepositError(value);
+  const message = error || terms.failure;
+  function commit() {
     const atomic = channelDepositAtomic(value);
     if (error || atomic === null || String(atomic) === saved) return;
-    void save({ automatic, depositAtomic: String(atomic) });
+    void terms.save({
+      automatic: terms.automatic,
+      depositAtomic: String(atomic),
+    });
   }
+  return (
+    <div>
+      <span>
+        Deposit per channel
+        <small id="channel-deposit-help" className="ui-help-text">
+          {terms.automatic
+            ? 'Each new channel opens with this deposit.'
+            : 'Applies when channels are on.'}
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <div
+          className="preview-deposit-field"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) commit();
+          }}
+        >
+          <AmountField
+            id="channel-deposit"
+            compact
+            unit="USDC"
+            value={value}
+            onChange={(next) => setDraft({ saved, value: next })}
+            parse={channelDepositAtomic}
+            format={atomicToUsdc}
+            step={BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)}
+            invalid={!!error}
+            describedBy={
+              message ? 'channel-deposit-error' : 'channel-deposit-help'
+            }
+            disabled={terms.disabled || !terms.automatic}
+            onEnter={commit}
+          />
+          {message && (
+            <p
+              id="channel-deposit-error"
+              className="preview-field-error"
+              role="alert"
+            >
+              {message}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PaymentChannelSettings({ buyer }: { buyer: X402View }) {
+  const terms = useChannelTerms(buyer);
   return (
     <Section
       title="Payment channels"
       icon={<CurrencyCircleDollar size={16} weight="bold" />}
     >
       <div className="preview-settings-rows">
-        <div>
-          <span>
-            <span className="preview-label-tip">
-              Open payment channels automatically
-              <IconButton
-                className="preview-info-tip"
-                label="About automatic channels"
-                title="Off, a paid request stops and asks before opening a channel."
-              >
-                <Question size={14} />
-              </IconButton>
-            </span>
-            <small className="ui-help-text">
-              A paid request opens a channel by itself when the deposit is
-              covered.
-            </small>
-          </span>
-          <Button
-            className="pk-switch"
-            role="switch"
-            aria-checked={automatic}
-            aria-label="Open payment channels automatically"
-            disabled={disabled}
-            onClick={() =>
-              void save({ automatic: !automatic, depositAtomic: saved })
-            }
-          >
-            <span className="pk-switch-thumb" aria-hidden="true" />
-          </Button>
-        </div>
-        <div>
-          <span>
-            Deposit per channel
-            <small id="channel-deposit-help" className="ui-help-text">
-              {automatic
-                ? 'Each new channel opens with this deposit.'
-                : 'Applies when channels are on.'}
-            </small>
-          </span>
-          <div className="preview-setting-control">
-            <div
-              className="preview-deposit-field"
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
-                  saveDeposit();
-              }}
-            >
-              <AmountField
-                id="channel-deposit"
-                compact
-                unit="USDC"
-                value={value}
-                onChange={(next) => setDraft({ saved, value: next })}
-                parse={channelDepositAtomic}
-                format={atomicToUsdc}
-                step={BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)}
-                invalid={!!error}
-                describedBy={
-                  error || failure
-                    ? 'channel-deposit-error'
-                    : 'channel-deposit-help'
-                }
-                disabled={disabled || !automatic}
-                onEnter={saveDeposit}
-              />
-              {(error || failure) && (
-                <p
-                  id="channel-deposit-error"
-                  className="preview-field-error"
-                  role="alert"
-                >
-                  {error || failure}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
+        <AutomaticChannelsRow terms={terms} />
+        <ChannelDepositRow terms={terms} />
       </div>
     </Section>
   );

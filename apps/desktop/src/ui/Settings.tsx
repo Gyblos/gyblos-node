@@ -32,17 +32,18 @@ import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
 import type { X402View } from './useX402';
 
+type SettingsProps = {
+  light: boolean;
+  onLightChange(light: boolean): void;
+  version: string;
+  buyer: X402View;
+};
 export function Settings({
   light,
   onLightChange,
   version,
   buyer,
-}: {
-  light: boolean;
-  onLightChange(light: boolean): void;
-  version: string;
-  buyer: X402View;
-}) {
+}: SettingsProps) {
   const [font, setFont] = useState(() =>
     document.documentElement.dataset.font === 'inter'
       ? 'Inter'

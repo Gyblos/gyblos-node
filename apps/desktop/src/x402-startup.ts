@@ -1,5 +1,6 @@
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
 import {
@@ -9,10 +10,29 @@ import {
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { PaidSellerLimitError } from './x402-model';
+import { X402_ACTION } from './x402/constants';
 
 export interface ChannelTerms {
   automatic: boolean;
   depositAtomic: string;
+}
+export interface ChannelTermsPort {
+  configureChannels?(input: Record<string, unknown>): Promise<boolean> | false;
+}
+function channelTermsInput(input: Record<string, unknown>) {
+  if (
+    typeof input.policyId !== 'string' ||
+    typeof input.automatic !== 'boolean' ||
+    typeof input.depositAtomic !== 'string'
+  )
+    throw new PaidSellerLimitError('Invalid payment channel settings.');
+  return {
+    policyId: input.policyId,
+    terms: {
+      automatic: input.automatic,
+      depositAtomic: controlAtomic(input.depositAtomic),
+    },
+  };
 }
 interface Service {
   start(
@@ -298,10 +318,12 @@ export function automaticBuyer(
         changeRenewal(ports, owned, policyId, amount, reconnect),
       );
     },
-    configureChannels(terms: ChannelTerms, policyId: string) {
+    configureChannels(input: Record<string, unknown>) {
+      if (input.action !== X402_ACTION.CONFIGURE_CHANNELS) return false;
+      const { policyId, terms } = channelTermsInput(input);
       return update(() =>
         changeChannelTerms(ports, owned, policyId, terms, reconnect),
-      );
+      ).then(() => true);
     },
     rebindPayer: (address: string) =>
       update(() => changePayer(ports, owned, address, reconnect)),

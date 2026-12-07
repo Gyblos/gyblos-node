@@ -121,6 +121,22 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     return 'The answer was stopped. Any partial text is incomplete.';
   return 'The answer could not be verified. Check the seller connection before trying again.';
 }
+function walletFailure(row: Record<string, unknown>) {
+  if (row[BUYER_API.NEVER_SENT_FIELD] !== true) return undefined;
+  if (row.code === PAID_BUYER_CODES.PAYER_LOCKED)
+    return new DesktopBuyerFailure(
+      PAID_BUYER_CODES.PAYER_LOCKED,
+      'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
+      true,
+    );
+  if (row.code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE)
+    return new DesktopBuyerFailure(
+      PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
+      'Not enough USDC to open a channel. Your message was not sent.',
+      true,
+    );
+  return undefined;
+}
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,
@@ -153,24 +169,8 @@ export function desktopBuyerFailure(
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
       true,
     );
-  if (
-    row.code === PAID_BUYER_CODES.PAYER_LOCKED &&
-    row[BUYER_API.NEVER_SENT_FIELD] === true
-  )
-    return new DesktopBuyerFailure(
-      PAID_BUYER_CODES.PAYER_LOCKED,
-      'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
-      true,
-    );
-  if (
-    row.code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE &&
-    row[BUYER_API.NEVER_SENT_FIELD] === true
-  )
-    return new DesktopBuyerFailure(
-      PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
-      'Not enough USDC to open a channel. Your message was not sent.',
-      true,
-    );
+  const wallet = walletFailure(row);
+  if (wallet) return wallet;
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
