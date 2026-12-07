@@ -2,9 +2,10 @@
 // Only the native bind-failure probe opens a real endpoint, on an unassigned address;
 // offers use temporary, unfunded synthetic identities.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
+import { IPV6_LOOPBACK, IROH_RELAYS, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_ALPN,
@@ -312,4 +313,19 @@ void test('buyers accept a seller on either Gyblos relay by default and only con
     (error: { code?: string }) =>
       error.code === RELAY_CONFIGURATION_CODES.UNCONFIGURED,
   );
+});
+
+void test('the env example names no relay outside the owned hosts', async () => {
+  const example = await readFile(
+    new URL('../.env.example', import.meta.url),
+    'utf8',
+  );
+  const hosts = [...example.matchAll(/[\w.-]+\.relay\.gyblos\.[a-z]+/g)].map(
+    ([host]) => host,
+  );
+  for (const host of hosts)
+    assert.ok(
+      (IROH_RELAYS.ownedHosts as readonly string[]).includes(host),
+      host,
+    );
 });
