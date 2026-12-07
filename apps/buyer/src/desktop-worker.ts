@@ -1,8 +1,5 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
-import {
-  setBuyerChannelTerms,
-  setBuyerRenewalBudget,
-} from '@gyblos/buyer/auto-settings';
+import { setBuyerChannelTerms } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import {
   runBuyerRecovery,
@@ -14,6 +11,11 @@ import {
 } from '@gyblos/buyer/desktop-startup';
 import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
+import {
+  channelSettingsJson,
+  writeLegacyRenewalJson,
+  writeWhenExhaustedJson,
+} from '@gyblos/buyer/sidecar-settings';
 import { solanaChain } from '@gyblos/config/chain';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import {
@@ -25,9 +27,9 @@ import { buyerChannelWithdraw } from '@gyblos/node/buyer-withdraw-channel';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { setupRole } from '@gyblos/node/roles';
 import {
+  buyerAtomic,
   BUYER_SIDECAR,
   BUYER_SIDECAR_EXIT,
-  buyerAtomic,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -64,16 +66,20 @@ export async function startBuyerWorker() {
     return;
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_RENEWAL) {
-    let success = false;
-    try {
-      const value: unknown = JSON.parse(process.argv[3] ?? '');
-      if (value === null || buyerAtomic(value)) {
-        await setBuyerRenewalBudget(process.env, value);
-        success = true;
-      }
-    } finally {
-      process.exit(success ? 0 : 1);
-    }
+    const success = await writeLegacyRenewalJson(process.env, process.argv[3]);
+    process.exit(success ? 0 : 1);
+  }
+  if (process.argv[2] === BUYER_SIDECAR.SET_WHEN_EXHAUSTED) {
+    const success = await writeWhenExhaustedJson(process.env, process.argv[3]);
+    process.exit(success ? 0 : 1);
+  }
+  if (process.argv[2] === BUYER_SIDECAR.CHANNEL_SETTINGS) {
+    const settings = await channelSettingsJson(process.env);
+    if (settings === undefined) process.exit(1);
+    await new Promise<void>((done) =>
+      process.stdout.write(settings, () => done()),
+    );
+    process.exit(0);
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS) {
     let success = false;

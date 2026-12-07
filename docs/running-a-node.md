@@ -1087,12 +1087,12 @@ optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
 `open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
 `aliases` and `max_tokens`, and the file accepts an optional `promo_code`. Root
 keys come before the first table, so `pinned_node_id`, `quote_window_ms`,
-`failover` and `promo_code` stay above `[request]`. `when_exhausted` names only
-the two modes this release stores: `"continue"` keeps the `continue_budget_usdc`
-renewal budget (same-seller replacement) and `"stop"` pins `channel_id`
-(existing-channel-only mode). An omitted key means neither, which is today's
-behavior; `"ask"` and continue-by-default arrive with the channel settings
-decision (#1014). `routing` optionally configures busy-seller handling.
+`failover` and `promo_code` stay above `[request]`. `when_exhausted` is
+`"continue"` with `continue_budget_usdc` (automatic same-seller replacement up
+to that lifetime total), `"ask"` alone (one owner confirmation per replacement),
+or `"stop"` with `channel_id` (only that existing channel). An omitted key means
+`"continue"` with a 5 USDC limit when the file is read, without rewriting the
+file. `routing` optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

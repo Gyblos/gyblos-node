@@ -1,7 +1,7 @@
 // Runs the public packaging entry with synthetic assets and a fake Electron packager.
 // Real archive commands exercise replacement; no app, network, wallet or operator home is opened.
 import { execFile } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -52,6 +52,10 @@ export async function syntheticDesktopPackaging(root: string) {
       await mkdir(join(out,'resources'),{recursive:true});
       await cp(options.dir,join(out,'resources/app'),{recursive:true});
       await writeFile(join(out,options.executableName+'.exe'),'synthetic-executable');
+      if(options.platform==='darwin'){
+        await mkdir(join(out,options.name+'.app/Contents/MacOS'),{recursive:true});
+        await writeFile(join(out,options.name+'.app/Contents/MacOS',options.executableName),'synthetic-mac-executable');
+      }
       return [out];
     }`,
   );
@@ -86,6 +90,7 @@ export async function syntheticDesktopPackaging(root: string) {
         binding,
         'package.json',
       ),
+      '@number0/iroh-darwin-arm64/package.json': join(binding, 'package.json'),
     })};
     registerHooks({resolve(name,context,next){
       if(files[name])return {url:pathToFileURL(files[name]).href,shortCircuit:true};
@@ -134,7 +139,31 @@ export async function syntheticDesktopPackaging(root: string) {
     signMac: (env: Record<string, string>) =>
       script('sign', [], env, 'darwin-arm64'),
     archiveOnly: () => script('package', ['--archive-only'], {}),
+    buildMac: (env: Record<string, string>) =>
+      script('package', [], env, 'darwin-arm64'),
+    archiveOnlyMac: (env: Record<string, string>) =>
+      script('package', ['--archive-only'], env, 'darwin-arm64'),
   };
+}
+
+export async function fakeMacTools(bin: string, log: string) {
+  const logged = (tool: string, body = '') =>
+    `#!/bin/sh\nprintf '${tool} %s\\n' "$*" >> '${log}'\n${body}`;
+  const tools: Record<string, string> = {
+    codesign: logged('codesign'),
+    spctl: logged('spctl'),
+    xcrun: logged('xcrun'),
+    ditto: logged('ditto', 'cp -R "$1" "$2"\n'),
+    hdiutil: logged(
+      'hdiutil',
+      'while [ "$#" -gt 1 ]; do [ "$1" = -srcfolder ] && source=$2; shift; done\n(cd "$source" && find . | sort && readlink Applications) > "$1"\n',
+    ),
+  };
+  await mkdir(bin, { recursive: true });
+  for (const [tool, body] of Object.entries(tools)) {
+    await writeFile(join(bin, tool), body);
+    await chmod(join(bin, tool), 0o755);
+  }
 }
 
 export const listZip = async (path: string) =>

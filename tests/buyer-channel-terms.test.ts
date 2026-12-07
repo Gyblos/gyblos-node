@@ -6,7 +6,7 @@ import test from 'node:test';
 import {
   AutoSettingsError,
   setBuyerChannelTerms,
-  setBuyerRenewalBudget,
+  setBuyerWhenExhausted,
 } from '@gyblos/buyer/auto-settings';
 import { configuredBuyerAccess } from '@gyblos/buyer/desktop-api';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -18,6 +18,7 @@ import {
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import {
@@ -100,7 +101,10 @@ void test('desktop channel terms refuse a deposit outside 0.01 to 1 USDC or abov
     automatic: true,
     depositAtomic: '100000',
   });
-  await setBuyerRenewalBudget(fixture.environment, '200000');
+  await setBuyerWhenExhausted(fixture.environment, {
+    mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    budgetAtomic: '200000',
+  });
   const budgeted = await fixture.read();
   await assert.rejects(
     setBuyerChannelTerms(fixture.environment, {

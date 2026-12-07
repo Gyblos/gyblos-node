@@ -64,6 +64,7 @@ void test('the serialize and parse boundary round-trips every stored field', asy
       withdrawDelaySeconds: 900,
       automaticChannels: true,
       renewalBudgetAtomic: '5000000',
+      whenExhausted: 'continue',
     },
     code,
   );
@@ -91,13 +92,19 @@ void test('one-time migration converts every legacy field, renames the old file 
     ],
     [
       'stop',
-      { ...base.session, fundedChannelId: owner },
+      {
+        depositAtomic: base.session.depositAtomic,
+        lifetimeMs: base.session.lifetimeMs,
+        fundedChannelId: owner,
+        whenExhausted: 'stop',
+      },
       ['when_exhausted = "stop"', `channel_id = "${owner}"`],
     ],
     [
       'neither',
       {
-        ...base.session,
+        depositAtomic: base.session.depositAtomic,
+        lifetimeMs: base.session.lifetimeMs,
         totalDepositAtomic: '9000000',
         withdrawDelaySeconds: 1800,
         automaticChannels: false,

@@ -20,7 +20,7 @@ Descarga el archivo para tu sistema desde la
 
 | Sistema                               | Archivo                           |
 | ------------------------------------- | --------------------------------- |
-| macOS (Apple Silicon: M1 o más nuevo) | `gyblos-desktop-darwin-arm64.zip` |
+| macOS (Apple Silicon: M1 o más nuevo) | `gyblos-desktop-darwin-arm64.dmg` |
 | Windows 10/11 (x64)                   | `gyblos-desktop-win32-x64.zip`    |
 | Linux (Ubuntu, Debian; x64)           | `gyblos-desktop-linux-x64.deb`    |
 | Otro Linux (x64)                      | `gyblos-desktop-linux-x64.tar.gz` |
@@ -32,15 +32,17 @@ salida de `certutil -hashfile <file> SHA256` (Windows).
 
 ## Instala y ábrela por primera vez [#instalar]
 
-Durante la beta, Apple y Microsoft no han firmado la app, así que tu sistema pregunta una vez antes de
-abrirla. Después se abre con normalidad.
+macOS y Windows preguntan una vez antes de abrir la app por primera vez. Después se abre con normalidad.
 
 ### macOS [#macos]
 
-1. Abre el `.zip`, entra en `Gyblos-darwin-arm64` y arrastra **Gyblos.app** a **Aplicaciones**.
-2. Abre Gyblos. macOS dice que no puede verificar al desarrollador; elige **OK**.
-3. Abre **Configuración del Sistema → Privacidad y seguridad**, baja hasta el mensaje sobre Gyblos, elige
-   **Abrir de todas formas** y confirma con tu contraseña.
+1. Abre el `.dmg` y, en la ventana que aparece, arrastra **Gyblos** sobre el acceso directo
+   **Aplicaciones**.
+2. Expulsa el disco **Gyblos** en el Finder y abre Gyblos desde **Aplicaciones**.
+3. macOS pregunta si seguro quieres abrir una app descargada de Internet; elige **Abrir**. Si en cambio
+   dice que no puede verificar al desarrollador, elige **OK**, abre
+   **Configuración del Sistema → Privacidad y seguridad**, elige **Abrir de todas formas** junto al mensaje
+   sobre Gyblos y confirma con tu contraseña.
 4. Se abre la configuración de la billetera; ve [Configura y respalda tu billetera](#primer-inicio). La
    app crea su carpeta de datos sola; no eliges ni abres ninguna carpeta.
 
@@ -165,7 +167,7 @@ El historial conserva las respuestas parciales, el método de pago y cualquier b
 
 La barra de título muestra la red de pago. **Testnet** paga con USDC de prueba del faucet de Circle;
 **Mainnet** paga con USDC real en Solana. Elegir la otra red reinicia las pantallas de la app en esa red.
-Si el cambio falla, termina los pagos abiertos y vuelve a intentarlo.
+Si el cambio falla o no termina en un minuto, termina los pagos abiertos y vuelve a intentarlo.
 
 En Mainnet, **Add funds** muestra la dirección de tu billetera de comprador, su saldo y cuánto falta para
 pagar a un vendedor. Durante el piloto, cada canal con un vendedor guarda hasta 1 USDC. Envía a esa

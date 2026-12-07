@@ -100,10 +100,16 @@ function paymentOf(value: unknown) {
     'recorded',
     'session',
   ]);
-  const session = controlObject(payment.session, [
+  const input = payment.session;
+  const session = controlObject(input, [
     'approvedAtomic',
     'cumulativeAtomic',
     'depositAtomic',
+    ...(typeof input === 'object' &&
+    input !== null &&
+    Object.hasOwn(input, 'continuation')
+      ? ['continuation']
+      : []),
   ]);
   return { payment, session };
 }

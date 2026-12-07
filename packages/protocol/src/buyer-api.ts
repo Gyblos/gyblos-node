@@ -5,8 +5,10 @@ import type { TokenPricesV2 } from './control-types';
 export {
   parsePaidChannelEligibility,
   isChannelBlocker,
+  isPaidChannelBlocker,
   type PaidChannelEligibility,
   type ChannelBlocker,
+  type PaidChannelBlocker,
 } from './buyer-api/channel-eligibility';
 export {
   parseBuyerSellerChoice,

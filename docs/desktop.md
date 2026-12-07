@@ -187,25 +187,30 @@ prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
-`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
-successful switch. Both networks are always shown: neither is selected until the
-bridge answers, the switch is disabled while a change is pending, and without
-the bridge both networks are disabled with an "… is unavailable" title. Arrow
-keys move focus; Space or Enter selects. Network labels (system status, the
-composer, the chat budget) come from the selected network or the policy's
-network. **Add funds** takes its title and copy from the host's funding
-observation, not from the switch. On Mainnet it shows the balance against the
-pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
-payments → Overview** lists channels whose seller is gone under **Seller
-channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
-renderer validates every row, keeps **Recover** disabled until the wallet holds
-the SOL the transactions need, refreshes when a recovery dialog opens, and polls
-while a recovery waits or a row is short of SOL. When Start returns a row that
-did not start, the dialog says "Recovery did not start. Try again in a moment.";
-errors belong to their channel and clear when its dialog closes. A waiting row
-that will not resume after a restart is a halted step: it reads **Recovery
-stopped** and offers **Try again** once its `readyAt` has passed. The main
-process owns signing, fees and the withdraw itself.
+`DesktopNetworkProvider` store per renderer. After a successful switch the main
+process reloads the window, because the window cancels navigation the renderer
+starts; if that reload does not finish (`DESKTOP_NETWORK.RELOAD_MS`), the app
+relaunches on the new network. A change still pending after
+`NETWORK_SWITCH.TIMEOUT_MS` fails with "Could not switch network", the switch
+works again and the renderer reads the current network back. Both networks are
+always shown: neither is selected until the bridge answers, the switch is
+disabled while a change is pending, and without the bridge both networks are
+disabled with an "… is unavailable" title. Arrow keys move focus; Space or Enter
+selects. Network labels (system status, the composer, the chat budget) come from
+the selected network or the policy's network. **Add funds** takes its title and
+copy from the host's funding observation, not from the switch. On Mainnet it
+shows the balance against the pilot channel maximum
+(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
+lists channels whose seller is gone under **Seller channels** from the
+`window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
+every row, keeps **Recover** disabled until the wallet holds the SOL the
+transactions need, refreshes when a recovery dialog opens, and polls while a
+recovery waits or a row is short of SOL. When Start returns a row that did not
+start, the dialog says "Recovery did not start. Try again in a moment."; errors
+belong to their channel and clear when its dialog closes. A waiting row that
+will not resume after a restart is a halted step: it reads **Recovery stopped**
+and offers **Try again** once its `readyAt` has passed. The main process owns
+signing, fees and the withdraw itself.
 
 The paying account is the protected wallet the local buyer is bound to, normally
 the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
@@ -521,11 +526,11 @@ addresses.
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:
 
-| Target         | Archive                          | Built on   |
-| -------------- | -------------------------------- | ---------- |
-| `darwin-arm64` | `.zip` of `Gyblos.app`           | macOS only |
-| `win32-x64`    | `.zip`                           | any OS     |
-| `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb) | any OS     |
+| Target         | Archive                           | Built on   |
+| -------------- | --------------------------------- | ---------- |
+| `darwin-arm64` | `.zip` and `.dmg` of `Gyblos.app` | macOS only |
+| `win32-x64`    | `.zip`                            | any OS     |
+| `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb)  | any OS     |
 
 Each archive is named with the version
 (`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
@@ -550,6 +555,14 @@ pnpm desktop:package -- --target win32-x64
   `node --import tsx scripts/package.ts --target <target> --archive-only` writes
   the archives, version-less copies and `.sha256` files from the signed app
   without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
+- The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
+  the app there. On macOS, `scripts/sign.ts` builds it at
+  `dist/packages/Gyblos-darwin-arm64.dmg` after the app is notarized, signs it
+  with the Developer ID, notarizes and staples it, and checks it with
+  `codesign`, `spctl --type open` and `stapler`. `--archive-only` releases that
+  signed image; without one it builds an unsigned image from the app, and a full
+  package run removes any earlier signed image. The `.zip` stays because the
+  app's update check looks for the versioned `.zip` on macOS.
 - With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
   variables, `scripts/sign.ts` signs every binary in the app with that Developer
   ID through `@electron/osx-sign`, with the hardened runtime and
@@ -585,7 +598,10 @@ change `apps/desktop/scripts/` or the workflow, and from
   signing is set up, and write the final archives with `--archive-only`.
 - `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
   check its signature when signing is on (`spctl` on macOS, Authenticode on
-  Windows) and start it with `--smoke`. They have no secrets.
+  Windows) and start it with `--smoke`. `smoke-macos` also mounts the `.dmg`,
+  checks its `Applications` shortcut, verifies the image and its app with
+  `codesign`, `spctl` and `stapler` when signing is on, and starts the app from
+  the mounted image with `--smoke`. They have no secrets.
 - For a release, `publish` downloads the three `desktop-*` artifacts by name,
   the signed ones last, checks every `.sha256` and that each versioned archive
   has a byte-identical version-less copy, then attaches both to that GitHub
@@ -617,6 +633,7 @@ secrets and variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |
+| `gyblos-desktop-<version>-darwin-arm64.dmg` | `gyblos-desktop-darwin-arm64.dmg` |
 | `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
 | `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
 | `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |

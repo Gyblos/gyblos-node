@@ -126,19 +126,16 @@ void test('the buyer executable runs each subcommand and keeps its exit code and
   assert.equal(unknown.status, 1);
   assert.equal(unknown.stdout, '');
   assert.match(unknown.stderr, /^Usage: gyblos buyer <command>/);
-  const budget = spawn(BUYER_COMMANDS.BUDGET);
+  const budget = spawn(BUYER_COMMANDS.WHEN_EXHAUSTED);
   assert.equal(budget.status, 1);
-  assert.match(budget.stderr, /Usage: gyblos buyer budget /);
-  const existing = spawn(BUYER_COMMANDS.EXISTING_CHANNEL, 'maybe');
+  assert.match(budget.stderr, /Usage: gyblos buyer when-exhausted /);
+  const existing = spawn(BUYER_COMMANDS.WHEN_EXHAUSTED, 'maybe');
   assert.equal(existing.status, 1);
-  assert.match(
-    existing.stderr,
-    /Usage: gyblos buyer existing-channel on \| off/,
-  );
+  assert.match(existing.stderr, /Usage: gyblos buyer when-exhausted /);
   for (const args of [
     [BUYER_COMMANDS.AUTO, 'off'],
-    [BUYER_COMMANDS.BUDGET, 'off'],
-    [BUYER_COMMANDS.EXISTING_CHANNEL, 'on'],
+    [BUYER_COMMANDS.WHEN_EXHAUSTED, 'ask'],
+    [BUYER_COMMANDS.WHEN_EXHAUSTED, 'stop'],
     [BUYER_COMMANDS.AGENT, 'codex'],
     [BUYER_COMMANDS.WITHDRAW],
   ]) {
@@ -198,12 +195,14 @@ void test('every root buyer script runs the one buyer executable with its own su
   });
 });
 
-void test('buyer help documents the owner-only renewal budget and its off switch', async () => {
+void test('buyer help documents the exhausted-channel command', async () => {
   const out = capture();
   const err = capture();
   await run(['--help'], BUYER_ROUTES, { out: out.stream, err: err.stream });
-  assert.match(out.lines.join(''), /budget <total USDC> \| off/);
-  assert.match(out.lines.join(''), /existing-channel on \| off/);
+  assert.match(
+    out.lines.join(''),
+    /when-exhausted continue <total USDC> \| ask \| stop/,
+  );
 });
 
 void test('a route exit code propagates through run', async () => {

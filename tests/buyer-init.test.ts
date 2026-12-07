@@ -17,7 +17,10 @@ import {
   buyerInitDefaults,
   BuyerInitError,
 } from '@gyblos/node/buyer-init';
-import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
+import {
+  BUYER_INIT_CODES,
+  CHANNEL_WHEN_EXHAUSTED,
+} from '@gyblos/node/buyer-init-constants';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   DATA_RETENTION,
@@ -179,7 +182,9 @@ void test('guided setup writes the default channel policy even with a zero reque
   const config = buildBuyerInit(answers());
   assert.deepEqual(config.session, {
     depositAtomic: '1000000',
+    renewalBudgetAtomic: '5000000',
     lifetimeMs: 3600000,
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   });
   assert.equal(config.request.maxAtomic, '0');
 });

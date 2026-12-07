@@ -74,16 +74,16 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                          |
-| ------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                        |
-| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                            |
-| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                   |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                           |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                         |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted for neither (today's default); `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`                                          |
-| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id` |
-| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                   |
+| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                           |
+| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                               |
+| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                      |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                              |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                            |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` with `channel_id` |
+| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id`    |
+| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                      |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the
@@ -146,80 +146,79 @@ With one seller, the buyer can open a replacement channel when the old one is
 closed, expired or can't reserve the next quote. It first verifies the new quote
 and checks that the remaining authority can fund the minimum deposit before
 closing the old channel. It then verifies the final charge and refund. Missing
-or uncertain proof blocks renewal. Renewal never replays a failed inference or
-changes the seller or payment roles.
+or uncertain proof blocks replacement. Replacement never replays a failed
+inference or changes the seller or payment roles.
 
-Without an explicit renewal budget, `deposit_usdc` is the total spending
-authority across renewals: earlier actual charges plus the next deposit can't
-exceed it, so a replacement deposit shrinks by those charges. There is no
-automatic top-up. A question whose ceiling exceeds the remaining authority is
-refused before any channel opens. The journal keeps at most 16 closed
-generations within its 512 KiB bound; at that limit renewal is refused.
+`when_exhausted` has three modes. An omitted key means `"continue"` with a 5
+USDC continuation limit; reading the file applies that default in memory without
+rewriting the file or replacing values the owner set. New profiles write the
+mode and default explicitly. Advanced shared-authority configurations that use
+`total_deposit_usdc` keep their explicit shared-budget behavior and can't use
+these three modes.
 
-The founder-approved vocabulary is `"continue" | "ask" | "stop"`. This release
-stores the two explicit modes and keeps today's behavior: an omitted key means
-neither mode is set. `"ask"` and continue-by-default arrive with the channel
-settings decision (#1014), which also owns the default for an omitted key. Say
-`"continue"` explicitly until then.
+- `"continue"` stores `continue_budget_usdc`. The amount is a lifetime total:
+  earlier finalized charges plus the full deposit of the next same-seller
+  channel. Each deposit stays at or below `deposit_usdc`, and the limit must
+  cover at least one deposit. Chat and all delegated keys share the total across
+  restarts. Continuation is automatic within that limit. When it happens, the
+  turn result carries non-blocking continuation metadata with the replacement
+  deposit and seller; the terminal chat prints it after the answer. Reaching the
+  continuation limit refuses later replacements before a deposit. With
+  `automatic = false`, a continuation needs the same explicit authorization as
+  `"ask"`. An owner-approved switch to another seller is not a continuation: it
+  skips the same-seller checks and needs no replacement confirmation, but its
+  deposit counts against this limit.
+- `"ask"` stores no budget or channel identifier. A replacement stops before a
+  deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
+  refusal suitable for an owner confirmation. One explicit owner confirmation
+  can fund exactly one replacement deposit; delegated API-key callers can't
+  confirm. A replacement that was prepared but not yet funded needs the same
+  authorization before a later request funds it. An owner-approved switch to
+  another seller keeps one deposit as its lifetime total: earlier charges plus
+  the new deposit stay within `deposit_usdc`. Uncertain payments still block.
+- `"stop"` stores `channel_id` for an already open channel. Every client uses
+  only that channel until it runs out, settles, expires or can't be verified;
+  then requests fail before any deposit or dispatch, including for the same
+  seller.
 
-For automatic replacement with the same seller, the owner can set
-`when_exhausted = "continue"` with a single-channel `continue_budget_usdc`. This
-lifetime total includes earlier finalized charges plus the full deposit for the
-next generation. Each deposit stays at or below `deposit_usdc`. Chat and all
-delegated keys share the total across restarts. Each key's own remaining limit,
-price ceilings and the maximum per response still apply. The signed per-token
-rates may change between turns within the approved input and output ceilings. An
-exhausted, open channel can renew between requests after verification of the
-seller, payment roles, wallet balance and settlement. An unknown balance or an
-uncertain payment stops the request before a replacement deposit.
+Changing away from continuation never silently pins an open channel. `"ask"`
+contains no hidden channel restriction, and `"stop"` is written only by an
+explicit owner command. The journal keeps at most 16 closed generations within
+its 512 KiB bound; at that limit renewal is refused.
+
+In Desktop, wait for pending requests and open **Usage & payments → Limits** to
+change the continuation total. If a paid Chat budget is active, choose **Manage
+chat budget → Finish session** first. **Turn off renewal** stores `"ask"`. A
+Desktop turn's opening intent is not a replacement confirmation; only an
+explicit confirmation step, which Desktop does not provide yet, may confirm one.
+Until it does, `"ask"` refuses every same-seller replacement, in Desktop and on
+the command line, until the owner stores `"continue"`.
 
 If a streamed reply ends after a signed output block, the buyer keeps the
-partial delivery. With automatic renewal enabled, it asks the seller to close
-the channel after an acknowledged nonterminal block if the stream fails. It
-verifies the final charge and refund independently. On a newly funded channel,
-the buyer waits for evidence of the original deposit before sending inference.
-With renewal enabled, a fresh user question can open one same-seller replacement
-after the charge and refund are verified. Replaying the interrupted user
-conversation cannot authorize another execution on a paid route or its automatic
-free fallback. The owner can explicitly select Free in Desktop to send the same
-question as a new free request. Older journals without a matching question
-fingerprint remain under review. The Desktop host marks an explicit free
-selection with the `gyblos-explicit-free: free` request header on its
-owner-authenticated free-only channel-chat route. Automatic and legacy clients
-omit the header.
+partial delivery. With automatic continuation enabled, it asks the seller to
+close the channel after an acknowledged nonterminal block if the stream fails.
+It verifies the final charge and refund independently. On a newly funded
+channel, the buyer waits for evidence of the original deposit before sending
+inference. Replaying the interrupted user conversation cannot authorize another
+execution on a paid route or its automatic free fallback. The owner can
+explicitly select Free in Desktop to send the same question as a new free
+request. Older journals without a matching question fingerprint remain under
+review. The Desktop host marks an explicit free selection with the
+`gyblos-explicit-free: free` request header on its owner-authenticated free-only
+channel-chat route. Automatic and legacy clients omit the header.
 
-To enable, change or disable renewal from Desktop, wait for pending requests and
-open **Usage & payments → Limits**. If a paid Chat budget is active, choose
-**Manage chat budget → Finish session** before changing the renewal budget.
-
-With the buyer stopped, use the following contributor command with the same
-`GYBLOS_HOME` as the endpoint. The amount is in USDC. Pass `off` to disable
-automatic replacement. If an open generation was funded under the previous
-budget, disabling renewal pins the private policy to that channel so the
-remaining deposit can still be used. Start the buyer after saving the change.
+With the buyer stopped, use the contributor command with the same `GYBLOS_HOME`
+as the endpoint. The total is in USDC. Start the buyer after saving the change.
 
 ```sh
-pnpm gyblos buyer budget 3
+pnpm gyblos buyer when-exhausted continue 3
+pnpm gyblos buyer when-exhausted ask
+pnpm gyblos buyer when-exhausted stop
 ```
 
-To keep every client on the channel that is already funded, the owner can turn
-on existing-channel-only mode with the buyer stopped. It needs single-channel
-mode without a renewal budget and an open, unexpired channel recorded in the
-local journal, whose identifier it saves in the private policy. After a restart,
-the buyer still uses only that channel. Owner and delegated requests reuse it
-until it runs out, settles, expires or can't be verified. Then they fail before
-any deposit or dispatch, including for the same seller. An owner-authorized
-seller switch is also refused. API keys can't change the mode. Turning it off
-removes the restriction. Setting a renewal budget, from the CLI or Desktop
-**Limits** for the Desktop-managed buyer, also replaces it with automatic
-same-seller renewal. Turning the budget off pins the channel again only while
-the local journal records it open; after a settlement it leaves no pin. A
-replacement with explicit owner consent while the restriction stays on is not
-available yet.
-
-```sh
-pnpm gyblos buyer existing-channel on
-```
+`stop` requires an open, unexpired channel in the local journal. `ask` and
+`continue` remove any stored channel restriction; `stop` and `continue` remove
+each other's value, so exactly one mode is stored.
 
 ### A seller that settles a channel early
 

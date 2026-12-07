@@ -11,6 +11,7 @@ import { DEVNET, DEVNET_USDC, FILE_MODES } from '@gyblos/config';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 import { readBuyerConfig } from './support/buyer-config';
@@ -50,6 +51,8 @@ void test('desktop creates private zero-price open settings once, preserving the
     assert.equal(config.request.maxAtomic, '0');
     assert.deepEqual(config.session, {
       depositAtomic: '1000000',
+      renewalBudgetAtomic: '5000000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
       automaticChannels: true,

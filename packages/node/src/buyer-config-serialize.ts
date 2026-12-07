@@ -45,7 +45,9 @@ function channelsFromInternal(value: unknown): Table {
   const out: Table = { deposit_usdc: usdcOut(row.depositAtomic) };
   if (row.automaticChannels !== undefined)
     out.automatic = row.automaticChannels;
-  if (row.renewalBudgetAtomic !== undefined) {
+  if (row.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK) {
+    out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.ASK;
+  } else if (row.renewalBudgetAtomic !== undefined) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.CONTINUE;
     out.continue_budget_usdc = usdcOut(row.renewalBudgetAtomic);
   } else if (row.fundedChannelId !== undefined) {

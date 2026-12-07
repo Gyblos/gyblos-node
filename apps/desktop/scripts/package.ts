@@ -2,6 +2,7 @@
 // No operational homes or source folders enter the archive. macOS sealing requires a macOS host.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import {
   chmod,
   copyFile,
@@ -19,7 +20,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { DESKTOP_PACKAGE } from './constants';
 import { stageDesktopAssets } from './package-assets';
-import { appName, chosenTarget, packagedApp } from './package-target';
+import { macDiskImage } from './package-image';
+import {
+  appName,
+  chosenTarget,
+  packagedApp,
+  packagedImage,
+} from './package-target';
 
 // A release version from the tag (without the leading v), else the app's own version.
 function releaseVersion(own: string) {
@@ -114,8 +121,10 @@ async function packageApp() {
 const packaged = archiveOnly
   ? packagedApp(packages, target)
   : await packageApp();
+const signedImage = packagedImage(packages, target);
+if (!archiveOnly) await rm(signedImage, { force: true });
+const app = join(packaged, `${DESKTOP_PACKAGE.name}.app`);
 if (target.platform === 'darwin') {
-  const app = join(packaged, `${DESKTOP_PACKAGE.name}.app`);
   if (!archiveOnly)
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {
       stdio: 'inherit',
@@ -216,6 +225,12 @@ if (target.platform === 'linux') {
     await rm(temporary, { recursive: true, force: true });
   }
   outputs.push(archive);
+}
+if (target.platform === 'darwin') {
+  const image = join(release, `${base}.dmg`);
+  if (existsSync(signedImage)) await copyFile(signedImage, image);
+  else await macDiskImage(app, image);
+  outputs.push(image);
 }
 for (const output of [...outputs]) {
   const copy = join(release, versionless + basename(output).slice(base.length));
