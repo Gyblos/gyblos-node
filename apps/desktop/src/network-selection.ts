@@ -46,11 +46,10 @@ export function createDesktopNetworkStore(
         bridge.select(next).catch(() => false),
         expired,
       ]);
-      if (selected === true) await expired;
       clearTimeout(timer);
       publish({ pending: false });
       await load();
-      return false;
+      return selected === true && snapshot.network === next;
     },
   };
 }

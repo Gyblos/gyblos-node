@@ -265,17 +265,17 @@ void test('a network switch that never finishes fails within its deadline and th
   assert.equal(store.snapshot().network, SOLANA_NETWORKS.MAINNET);
   assert.equal(reads, 1);
   host.finish(true);
-  const confirmed = networkBridge(async () => ({
+});
+
+void test('a switch the host confirms without a reload settles at once on the host network', async () => {
+  const host = networkBridge(async () => ({
     network: SOLANA_NETWORKS.DEVNET,
   }));
-  confirmed.finish(true);
-  const reloading = createDesktopNetworkStore(confirmed.bridge, 20);
-  await reloading.load();
-  const second = reloading.select(SOLANA_NETWORKS.MAINNET);
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal(reloading.snapshot().pending, true);
-  assert.equal(await second, false);
-  assert.equal(reloading.snapshot().pending, false);
+  host.finish(true);
+  const store = createDesktopNetworkStore(host.bridge, 60_000);
+  assert.equal(await store.select(SOLANA_NETWORKS.DEVNET), true);
+  assert.equal(store.snapshot().pending, false);
+  assert.equal(store.snapshot().network, SOLANA_NETWORKS.DEVNET);
 });
 
 void test('the renderer never reloads itself, because the main window cancels renderer navigation', async () => {
