@@ -1,9 +1,9 @@
 ---
 title: Comparte tu comprador mediante un portal
-description: Conecta herramientas de confianza al comprador con una clave limitada y configura HTTPS directo con Caddy en tu VPS.
+description: Conecta herramientas de confianza al comprador con una clave limitada, publícalo mediante un túnel con nombre de Cloudflare o configura HTTPS directo con Caddy en tu VPS.
 ---
 
-El portal del comprador es una vista previa posterior al lanzamiento, disponible en la rama de integración del portal. Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. Crea una clave con límite de gasto para cada destinatario o servicio. Entrégale la clave en privado junto con la URL base pública, por ejemplo `https://portal.example.com/v1`. El destinatario introduce ambas en su propia herramienta. Puedes revocar cada clave por separado. Consulta los comandos de claves en la [guía del comprador por terminal](/es/buyers/command-line).
+El portal del comprador es una vista previa posterior al lanzamiento, disponible en la rama de integración del portal. Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. Crea una clave con límite de gasto para cada destinatario o servicio. Entrégale la clave en privado junto con la URL base pública, por ejemplo `https://portal.example.com/v1`. El destinatario introduce ambas en su propia herramienta. Puedes revocar cada clave por separado. Quienes usan Portal en la app crean, copian y entregan claves en la superficie Keys de la app. La [guía del comprador por terminal](/es/buyers/command-line) es para compradores ejecutados con la CLI.
 
 Pide al destinatario que [desactive los reintentos automáticos de solicitudes y de streaming](/es/buyers/use-from-code) antes del primer uso. Incluye este aviso al entregar la URL y la clave:
 
@@ -13,10 +13,34 @@ Las solicitudes pasan por este equipo. Quien lo administra técnicamente puede l
 
 Gyblos registra recuentos, gasto por clave e indicadores de estado. El portal nunca registra las instrucciones ni las respuestas. El vendedor que responde puede leer la solicitud. La etiqueta que asigna el propietario identifica la delegación en sus registros.
 
+## Configura el túnel de Cloudflare para la app [#cloudflare]
+
+Esta es la configuración única del proveedor para compartir con Portal en la app de escritorio. Después, el interruptor de Sharing usa el token del túnel y la URL pública guardados. Necesitas una cuenta gratuita de Cloudflare y un dominio que controles; un túnel con nombre administrado desde el panel está disponible en el plan gratuito. El dominio debe usar los servidores de nombres de Cloudflare; no hace falta comprarlo en Cloudflare.
+
+1. En el [panel de Cloudflare](https://dash.cloudflare.com/), crea una cuenta gratuita o inicia sesión. Si tu dominio aún no está en la cuenta, añádelo, elige el plan Free cuando se solicite, revisa los registros DNS que Cloudflare importa y sigue las instrucciones del panel para cambiar los servidores de nombres en tu registrador. Los cambios de servidores de nombres pueden tardar en propagarse; espera hasta que Cloudflare indique que el dominio está activo.
+2. Ve a **Networking → Tunnels** y selecciona **Create a tunnel**. Si el panel pregunta el tipo de conector, elige **Cloudflared**. Ponle un nombre al túnel y créalo. Así creas un túnel con nombre administrado desde el panel.
+3. El panel muestra instrucciones para instalar el conector y puede esperar uno que parece inactivo. Esa espera es normal: no ejecutes el instalador, porque la app de escritorio descarga y arranca su propio conector verificado después. Sal de esa pantalla abriendo de nuevo el túnel desde **Networking → Tunnels**. En la pestaña **Overview**, busca la tarjeta **Tunnel token** y copia el token. Mantenlo privado; cualquiera que lo tenga puede ejecutar este túnel.
+4. Abre la pestaña **Routes** del túnel, selecciona **Add route** y después **Published application**. Escribe un subdominio libre, por ejemplo `portal`, selecciona tu dominio y deja la ruta vacía. Si **Service URL** es un solo campo, escribe exactamente `http://127.0.0.1:4034`. Si el panel muestra campos separados, elige `HTTP` y escribe `127.0.0.1:4034`. Guarda la ruta.
+
+   La ruta verificada es Cloudflare → `127.0.0.1:4034` (el portal, que comprueba las claves) → el comprador de escritorio en `127.0.0.1:4033`. Nunca publiques el puerto `4033`: ese puerto del comprador no aplica la autenticación ni los límites del portal.
+
+5. En la configuración de Sharing de la app de escritorio, introduce el token del túnel y el origen HTTPS del hostname que acabas de publicar, por ejemplo `https://portal.example.com`. Escribe solo el origen: sin barra final, sin ruta y sin `/v1`. Activa la opción de compartir y confirma. El primer inicio necesita internet para que la app descargue el conector verificado; los inicios siguientes comprueban la copia descargada.
+6. Espera hasta que Sharing esté en línea. Antes de entregar una clave, sustituye el hostname de ejemplo por el tuyo y ejecuta esta consulta sin credenciales desde otra computadora o red:
+
+   ```sh
+   curl -i https://portal.example.com/v1/models
+   ```
+
+   Debes recibir **HTTP 401** y el valor **`PORTAL_UNAUTHORIZED`** en el campo JSON `error.code`. Si falta cualquiera de los dos, no entregues una clave. Comprueba que el hostname público pertenece a este túnel, que **Service URL** es exactamente `http://127.0.0.1:4034` y que Sharing está en línea; después repite la consulta.
+
+7. Cuando la comprobación sea correcta, crea una clave limitada por destinatario en la superficie **Keys** de la app y usa su texto de entrega para dar a cada uno su clave en privado junto con la URL base pública terminada en `/v1`. El token del conector se queda contigo; los destinatarios nunca lo necesitan.
+
+Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. El sharing se detiene cuando la app se cierra. No está disponible mientras la computadora está suspendida y puede reconectarse cuando despierte; las llaves solo funcionan mientras la computadora esté encendida, despierta y en línea.
+
+El proveedor del túnel termina la conexión cifrada antes de que llegue a este equipo. Por tanto, técnicamente puede ver el tráfico y las claves de API que envían los clientes. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
+
 ## HTTPS directo en tu VPS
 
-Con HTTPS directo, la conexión cifrada del cliente termina en el servidor Caddy de quien administra el portal. En un VPS, usa cuentas y directorios privados distintos para el comprador y el portal. Caddy usa su propia cuenta. Una CDN que termine TLS también puede leer el tráfico. Consulta la [guía de despliegue para operadores](https://github.com/Gyblos/gyblos-node/blob/develop/docs/buyer-portal-caddy.md).
+Quienes operan sistemas avanzados y no quieren un proveedor de túnel externo en la ruta del tráfico pueden terminar TLS por su cuenta con Caddy. Con HTTPS directo, la conexión cifrada del cliente termina en el servidor Caddy de quien administra el portal. En un VPS, usa cuentas y directorios privados distintos para el comprador y el portal. Caddy usa su propia cuenta. Una CDN que termine TLS también puede leer el tráfico. Consulta la [guía de despliegue para operadores](https://github.com/Gyblos/gyblos-node/blob/develop/docs/buyer-portal-caddy.md).
 
 Antes de entregar una clave, verifica que Caddy apunte al puerto del portal (4034 por defecto). Solicita `GET /v1/models` al origen HTTPS público sin enviar credenciales. Comprueba que el estado sea 401 y que el campo JSON `error.code` sea `PORTAL_UNAUTHORIZED`. Si recibes otro resultado, revisa la ruta antes de compartir la clave.
-
-Si prefieres un túnel con nombre, consulta las [instrucciones de configuración](/es/buyers/command-line#vista-previa-del-túnel-con-nombre). El proveedor del túnel termina la conexión cifrada antes de que llegue a este equipo. Por tanto, técnicamente puede ver el tráfico y las claves de API que envían los clientes. Consulta [Datos y privacidad](/es/reference/data-and-privacy).

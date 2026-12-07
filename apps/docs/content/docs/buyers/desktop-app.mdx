@@ -107,14 +107,13 @@ The control in the top bar switches the app between **Solo** and **Portal**. Sol
 described above. Portal is for sharing this computer's buyer with people you trust: it shows
 **Sharing**, **Keys** and **Usage** in the side rail, and hides the conversation panel.
 
-**Sharing** owns the public endpoint. Nothing is shared by opening the screen: turning sharing on
-asks for confirmation first, and only then does the app open a public HTTPS address (a tunnel) to
-this computer. Tools on other computers use that address as their Base URL, with one of your API keys.
-Every request still runs and pays from this computer, inside each key's limit and your spending
-limits. Stopping sharing makes the address unreachable right away; a request already sent can
-still count. Sharing stops when the app closes or the computer sleeps, and keys work only while
-the computer is on, awake and online. If the installation lacks the tunnel component, Sharing
-shows that state and sharing cannot start.
+Before turning on **Sharing** for the first time, complete the one-time provider setup in the [Cloudflare tunnel walkthrough](/en/buyers/portal#cloudflare). The setup saves the connector token and your public URL in the app. After that, turning sharing on is the simple switch: confirm it, and the app connects your public HTTPS address to this computer. Tools on other computers use that address as their Base URL, with one of your API keys. Nothing is shared by opening the screen. Check the public route as described in the walkthrough before giving anyone a key.
+
+Sharing: requests through this portal pass through this computer. You can technically read their prompts and responses. Tell the people you give a key to.
+
+Sharing: the tunnel provider ends the encrypted connection before this computer, so it can technically see this traffic, including the API keys clients send.
+
+As the owner, you fund requests from every tool using your buyer. Every request still runs and pays from this computer, inside each key's limit and your spending limits. When you stop sharing, the portal drains requests already in flight before the tunnel closes; a request already sent can still count. Sharing stops when the app closes. It is unavailable while the computer is asleep and may reconnect when the computer wakes; keys work only while the computer is on, awake and online. If the installation lacks the tunnel component, Sharing shows that state and sharing cannot start.
 
 **Keys** is the inventory of who can reach your models. Create one key per person, team, agent or
 backend, each with its own lifetime spending limit. A key's secret can be copied only in the app
@@ -129,9 +128,7 @@ content never appears there.
 
 Anyone with the public address and one of your keys can spend up to that key's limit while
 sharing is on. The public address is not a secret — tunnel names can be enumerated — so the key
-is what protects your buyer: keep it private. The sharing computer and the sellers that answer
-can technically read the traffic that passes through them, and the tunnel provider can see it
-too, including the keys; see
+is what protects your buyer: keep it private. See
 [Data and privacy](/en/reference/data-and-privacy).
 
 ## Payments [#payments]

@@ -27,9 +27,12 @@ path serves.
    local readiness probe confirms a connection to Cloudflare. The public URL in
    status is the operator's configured origin. Check your DNS and published
    route independently if it cannot reach your portal.
-4. Recipients use the public origin followed by `/v1` and their own limited
-   buyer API key. The tunnel credential is for running the connector and stays
-   with the operator.
+4. Before handing out any key, request `GET /v1/models` at the public origin
+   without credentials from another computer or network. Require HTTP 401 and
+   JSON `error.code` `PORTAL_UNAUTHORIZED`; anything else means stop sharing and
+   fix the route. Recipients then use the public origin followed by `/v1` and
+   their own limited buyer API key. The tunnel credential is for running the
+   connector and stays with the operator.
 5. Run `gyblos buyer tunnel stop` from another terminal using the same home, or
    interrupt the foreground process. The portal drains before the connector
    stops. Stopping the tunnel preserves the buyer, delegated keys and saved
@@ -52,14 +55,15 @@ The desktop remote-access IPC boundary accepts only `status`, `enable`,
 connector token and a bare HTTPS public origin; the other actions carry no setup
 fields. Renderer-visible state is one of `off`, `starting`, `online`, `error` or
 `binary-missing`; opening the surface or polling status never starts the tunnel.
-`enable` and `retry` return after the host enters `starting`; readiness, success
-and failure are observed through later status polls. A retry without setup input
-uses the saved origin and credential pair as a whole. While `online`, a false
-readiness observation means the live connector is reconnecting and the copyable
-URL is withdrawn until readiness returns. The desktop v1 does not expose a live
-in-flight count, so that field is null. There is no automatic restart. A failed
-start stays visible until the owner retries. Copying the URL is an explicit host
-action.
+An admitted `enable` or `retry` start from a non-live state returns after the
+host enters `starting`; duplicate live requests are idempotent and return the
+current state. Readiness, success and failure are observed through later status
+polls. A retry without setup input uses the saved origin and credential pair as
+a whole. While `online`, a false readiness observation means the live connector
+is reconnecting and the copyable URL is withdrawn until readiness returns. The
+desktop v1 does not expose a live in-flight count, so that field is null. There
+is no automatic restart. A failed start stays visible until the owner retries.
+Copying the URL is an explicit host action.
 
 The utility process owns shutdown ordering. On disable or application quit it
 drains the portal before stopping the connector guardian, then closes the
@@ -105,10 +109,13 @@ never records prompts or responses at the portal.
 Sharing: the tunnel provider ends the encrypted connection before this computer,
 so it can technically see this traffic, including the API keys clients send.
 
-If the connector token leaks, rotate it in Cloudflare and replace it locally.
-Rotate keys used through the affected tunnel. Caddy on your own server lets you
-terminate TLS yourself. The URL appears in explicit operator status. Ordinary
-output omits the token, public URL and raw connector logs.
+If the connector token leaks, stop sharing, rotate it in Cloudflare with “Also
+disconnect existing replicas” (or the equivalent connection cleanup), replace it
+only through the app setup/update path or the CLI's private token input, and
+verify the external unauthenticated 401 again before use. Rotate keys used
+through the affected tunnel. Caddy on your own server lets you terminate TLS
+yourself. The URL appears in explicit operator status. Ordinary output omits the
+token, public URL and raw connector logs.
 
 The private tunnel directory lives under `buyer-gateway/tunnel` in the Gyblos
 home. A running instance owns its status and lock. The stop command addresses
@@ -125,4 +132,6 @@ removes the tunnel provider from the traffic path.
 [Pinned connector release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0)
 
 For direct HTTPS on the operator’s VPS, see the
-[Caddy deployment reference](buyer-portal-caddy.md).
+[Caddy deployment reference](buyer-portal-caddy.md). For the authorized
+real-tunnel validation procedure, see the
+[desktop tunnel validation runbook](buyer-portal-tunnel-validation.md).
