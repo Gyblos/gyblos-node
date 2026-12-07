@@ -228,7 +228,11 @@ async function changeChannelTerms(
     throw new PaidSellerLimitError(
       'The continue limit must cover one channel deposit.',
     );
-  if (policy && BigInt(policy.maxAtomic) > BigInt(terms.depositAtomic))
+  if (
+    policy &&
+    terms.depositAtomic !== policy.depositAtomic &&
+    BigInt(policy.maxAtomic) > BigInt(terms.depositAtomic)
+  )
     throw new PaidSellerLimitError(
       'The maximum per response exceeds the channel deposit.',
     );

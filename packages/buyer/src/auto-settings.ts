@@ -1,4 +1,5 @@
 import {
+  batchPoolPathsIn,
   batchSessionPathsIn,
   ROLE_FILES,
   rolePathIn,
@@ -9,10 +10,12 @@ import {
   channelDepositInRange,
 } from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
-import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
@@ -106,11 +109,17 @@ async function assertOpenChannelDeposit(
   environment: HomeEnvironment,
   depositAtomic: string,
 ) {
-  const channels = await buyerRecoveryChannels(environment).catch(() => []);
+  const rows = await inspectBatchPool(batchPoolPathsIn(environment)).catch(
+    () => [],
+  );
   if (
-    channels.some(
-      (channel) =>
-        channel.open && BigInt(channel.depositAtomic) > BigInt(depositAtomic),
+    rows.some(
+      ({ stored, terms }) =>
+        stored &&
+        !stored.notCreated &&
+        stored.snapshot.state === SESSION_STATES.OPEN &&
+        Date.now() < terms.expiresAt &&
+        BigInt(terms.depositAtomic) > BigInt(depositAtomic),
     )
   )
     throw new AutoSettingsError(
@@ -142,11 +151,13 @@ async function withChannelTerms(
     throw new AutoSettingsError(
       'The continue limit must cover one channel deposit.',
     );
-  if (BigInt(config.request.maxAtomic) > BigInt(terms.depositAtomic))
-    throw new AutoSettingsError(
-      'The maximum per response exceeds the channel deposit.',
-    );
-  await assertOpenChannelDeposit(environment, terms.depositAtomic);
+  if (terms.depositAtomic !== config.session.depositAtomic) {
+    if (BigInt(config.request.maxAtomic) > BigInt(terms.depositAtomic))
+      throw new AutoSettingsError(
+        'The maximum per response exceeds the channel deposit.',
+      );
+    await assertOpenChannelDeposit(environment, terms.depositAtomic);
+  }
   const raw = record(value);
   const next = {
     ...raw,

@@ -28,7 +28,7 @@ import {
 import { parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { sessionRig } from './support/batch-session';
-import { readBuyerConfig } from './support/buyer-config';
+import { readBuyerConfig, writeBuyerConfig } from './support/buyer-config';
 import { answers, home, role, sellerNodeId } from './support/buyer-init';
 
 async function initialized(maxUsdc = '0.01') {
@@ -222,4 +222,37 @@ void test('desktop channel terms refuse lowering the deposit below an open poole
     }),
     /open channel/,
   );
+});
+
+void test('desktop channel terms turn automatic opening off without changing a deposit below the maximum per response', async (t) => {
+  const fixture = await initialized('0.5');
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const before = await fixture.read();
+  await writeBuyerConfig(fixture.path, {
+    ...before,
+    session: { ...before.session, depositAtomic: '250000' },
+  });
+  await setBuyerChannelTerms(fixture.environment, {
+    automatic: false,
+    depositAtomic: '250000',
+  });
+  const saved = parseBuyerSelectionConfig(await fixture.read());
+  assert.equal(saved.session?.automaticChannels, false);
+  assert.equal(saved.session?.depositAtomic, '250000');
+});
+
+void test('desktop channel terms allow lowering the deposit once the open channel expired', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  await rig.open();
+  t.mock.method(Date, 'now', () => rig.terms.expiresAt + 1);
+  await setBuyerChannelTerms(environment, {
+    automatic: true,
+    depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+  });
 });

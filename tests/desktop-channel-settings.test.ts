@@ -296,3 +296,20 @@ void test('Settings refuses a deposit below the maximum per response', async () 
   assert.equal(r.stopped(), 0);
   await r.buyer.close();
 });
+
+void test('Settings turns automatic opening off without changing a deposit below the maximum per response', async () => {
+  const r = runtime('500000');
+  r.checked.depositAtomic = '250000';
+  await r.buyer.start();
+  assert.equal(
+    await r.buyer.configureChannels(
+      channels(
+        { automatic: false, depositAtomic: '250000' },
+        r.client.policy()!.policyId,
+      ),
+    ),
+    true,
+  );
+  assert.deepEqual(r.writes, [{ automatic: false, depositAtomic: '250000' }]);
+  await r.buyer.close();
+});
