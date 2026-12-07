@@ -167,8 +167,15 @@ disabled while the switch is off). A change waits for an idle managed buyer,
 then the buyer utility process writes `[channels] automatic` and `deposit_usdc`
 in `config.toml` and the buyer restarts with a new policy. A deposit above the
 continue limit, below the maximum per response or below the deposit of a channel
-still open is refused. The local buyer policy reports `automaticChannels: false`
-only when opening is off.
+still open is refused; the open-channel refusal comes from the buyer utility
+process with its own exit code (`BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT`) so
+Settings shows that reason, and a channel journal that cannot be read also
+refuses the change. The local buyer policy reports `automaticChannels: false`
+only when opening is off. With it off, the app has no confirmation step yet, so
+a paid request needing a channel stops until the switch is turned back on. A
+known short renewal or seller switch from an open channel still blocks before
+sending, because the buyer refuses those with a channel limit rather than a
+wallet shortfall.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
