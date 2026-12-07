@@ -3,7 +3,7 @@ import { Copy } from '@phosphor-icons/react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
-import { Button } from './UI';
+import { Button, InfoTip } from './UI';
 
 export function FormField({
   htmlFor,
@@ -79,6 +79,31 @@ export function CopyField({
           <Copy size={16} />
           Copy
         </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ValueField({
+  label,
+  value,
+  tip,
+  children,
+}: {
+  label: string;
+  value: string;
+  tip?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="ui-field">
+      <span className="preview-label-tip">
+        {label}
+        {tip && <InfoTip label={label} tip={tip} />}
+      </span>
+      <div className="ui-copy-field">
+        <FormInput readOnly aria-label={label} value={value} />
+        {children}
       </div>
     </div>
   );

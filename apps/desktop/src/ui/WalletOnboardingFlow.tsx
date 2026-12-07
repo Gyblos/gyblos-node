@@ -1,16 +1,13 @@
 import { useState } from 'react';
 
-import {
-  BACKUP_ACTION,
-  BACKUP_RESULT,
-  type BackupAction,
-} from '../wallet/backup-flow-model';
+import { BACKUP_ACTION, BACKUP_RESULT } from '../wallet/backup-flow-model';
 import { WALLET_STATUS } from '../wallet/model';
 import {
   parseWalletCollection,
   WALLET_SETTINGS_ACTION,
   WALLET_SETTINGS_RESULT,
 } from '../wallet/settings-model';
+import { BACKUP_COPY } from './backup-feedback';
 import {
   ONBOARDING_PROGRESS,
   onboardingStage,
@@ -19,17 +16,7 @@ import {
 import { restoreCopy } from './WalletRestore';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
-const BACKUP_COPY = {
-  [BACKUP_RESULT.CANCELLED]:
-    'Cancelled. Your wallet was not changed. If writing had started, the encrypted file may remain.',
-  [BACKUP_RESULT.BUSY]: 'A backup operation is already running.',
-  [BACKUP_RESULT.FAILED]:
-    'Could not complete the backup. Check the password, selected file and location. Existing files are never replaced.',
-};
-const VERIFY_FAILED =
-  'Could not verify. Check the password and choose the file you just saved.';
-const NOT_APPROVED =
-  'Device approval was not given. Your wallet was not changed.';
+const NOT_APPROVED = 'Your computer did not confirm. Nothing changed.';
 async function walletAddresses() {
   const collection = await window.desktopWallet?.collection().catch(() => null);
   return collection
@@ -72,23 +59,17 @@ export function useOnboarding() {
     const result = await actions.activate();
     if (result.wallet.status === WALLET_STATUS.LOCKED) setError(NOT_APPROVED);
   }
-  async function backup(action: BackupAction, password: string) {
+  async function backup(password: string) {
     setError('');
     if (!wallet.address) return;
     const result = await actions.backup({
-      action,
+      action: BACKUP_ACTION.CREATE,
       password,
       address: wallet.address,
     });
-    if (result === BACKUP_RESULT.SAVED) setProgress(ONBOARDING_PROGRESS.SAVED);
-    else if (result === BACKUP_RESULT.VERIFIED)
+    if (result === BACKUP_RESULT.VERIFIED)
       setProgress(ONBOARDING_PROGRESS.VERIFIED);
-    else
-      setError(
-        action === BACKUP_ACTION.VERIFY && result === BACKUP_RESULT.FAILED
-          ? VERIFY_FAILED
-          : BACKUP_COPY[result],
-      );
+    else setError(BACKUP_COPY[result]);
   }
   async function restore(password: string) {
     setError('');

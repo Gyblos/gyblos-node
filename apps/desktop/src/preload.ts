@@ -34,7 +34,11 @@ import {
   USDC_API,
 } from './usdc-api-model';
 import { parseDesktopVersion } from './version-model';
-import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
+import {
+  BACKUP_FLOW,
+  parseBackupLocation,
+  parseBackupResult,
+} from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
 import {
   parseWalletCollection,
@@ -200,6 +204,12 @@ contextBridge.exposeInMainWorld('desktopWallet', {
     (await ipcRenderer.invoke(WALLET.COPY_CHANNEL, address)) === true,
   backup: async (request: unknown) =>
     parseBackupResult(await ipcRenderer.invoke(BACKUP_FLOW.CHANNEL, request)),
+  backupLocation: async (action: unknown) =>
+    parseBackupLocation(
+      await ipcRenderer.invoke(BACKUP_FLOW.LOCATION_CHANNEL, action),
+    ),
+  openGuide: async () =>
+    (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>
     parseWalletSummary(await ipcRenderer.invoke(WALLET.CHANNEL)),
 });

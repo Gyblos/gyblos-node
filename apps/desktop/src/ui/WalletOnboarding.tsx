@@ -1,14 +1,15 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
-import { WALLET_STATUS } from '../wallet/model';
+import { WALLET, WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
-import { FormActions } from './Form';
+import { FormActions, ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
 import {
   ONBOARDING_MARKER,
   ONBOARDING_STAGE,
+  onboardingStep,
   type OnboardingMarker,
   type OnboardingStage,
 } from './onboarding-state';
@@ -16,62 +17,62 @@ import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button } from './UI';
+import { useRecoveryFile } from './WalletBackup';
 import { useOnboarding, type Onboarding } from './WalletOnboardingFlow';
 import {
   AddressField,
   BackupStep,
   Restore,
   SetupStep,
-  VerifyStep,
 } from './WalletOnboardingSteps';
 
 const COPY: Record<OnboardingStage, { title: string; detail: string }> = {
   [ONBOARDING_STAGE.SETUP]: {
     title: 'Set up your wallet',
     detail:
-      'Gyblos pays sellers from a wallet on this computer. A backup lets you get it back if this computer is lost.',
+      'Its key stays on this computer, encrypted by your system keychain.',
   },
   [ONBOARDING_STAGE.LOADING]: {
     title: 'Set up your wallet',
-    detail: 'Preparing the protected wallet on this computer…',
+    detail:
+      'Its key stays on this computer, encrypted by your system keychain.',
   },
   [ONBOARDING_STAGE.BACKUP]: {
-    title: 'Back up your wallet',
-    detail: 'Gyblos opens once this wallet has a saved and verified backup.',
-  },
-  [ONBOARDING_STAGE.VERIFY]: {
-    title: 'Verify your backup',
-    detail: 'Gyblos opens once this wallet has a saved and verified backup.',
+    title: 'Save your recovery file',
+    detail:
+      'It restores your wallet in Gyblos if this computer is lost or breaks.',
   },
   [ONBOARDING_STAGE.DONE]: {
     title: 'Your wallet is ready',
-    detail:
-      'The backup is saved and verified. Keep the file and its password safe.',
+    detail: 'Keep a copy off this computer.',
   },
   [ONBOARDING_STAGE.RESTORE]: {
     title: 'Restore your wallet',
-    detail: 'Choose your encrypted backup file and enter its password.',
+    detail: 'Open your recovery file.',
   },
-  [ONBOARDING_STAGE.RESTORED]: {
-    title: 'Wallet restored',
-    detail: 'This is the address recovered from your encrypted backup.',
-  },
+  [ONBOARDING_STAGE.RESTORED]: { title: 'Wallet restored', detail: '' },
   [ONBOARDING_STAGE.UNAVAILABLE]: {
     title: 'Wallet storage unavailable',
-    detail: 'Gyblos needs your device’s secure storage to keep the wallet.',
+    detail: 'Gyblos needs this computer’s secure storage.',
   },
   [ONBOARDING_STAGE.OPEN]: { title: '', detail: '' },
 };
 
 function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
+  const recovery = useRecoveryFile();
+  const { refresh } = recovery;
+  const done = flow.stage === ONBOARDING_STAGE.DONE;
+  useEffect(() => {
+    if (done) refresh();
+  }, [done, refresh]);
   if (flow.stage === ONBOARDING_STAGE.RESTORE) return <Restore flow={flow} />;
   if (flow.stage === ONBOARDING_STAGE.UNAVAILABLE)
     return (
       <div className="wallet-onboarding-form">
         <Notice tone={TONE.DANGER}>
           {flow.wallet.status === WALLET_STATUS.RECOVERY_REQUIRED
-            ? 'Wallet needs recovery. Existing data was preserved; no replacement was created.'
-            : 'On Linux, enable GNOME Keyring or KWallet, then try again. No wallet was created.'}
+            ? 'Wallet needs recovery. Nothing was deleted.'
+            : 'On Linux, turn on GNOME Keyring or KWallet, then try again.'}
         </Notice>
         <div className="wallet-onboarding-actions">
           <Button
@@ -84,17 +85,21 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
         </div>
       </div>
     );
-  const finished =
-    flow.stage === ONBOARDING_STAGE.DONE ||
-    flow.stage === ONBOARDING_STAGE.RESTORED;
+  const finished = done || flow.stage === ONBOARDING_STAGE.RESTORED;
   return (
     <>
-      {flow.stage !== ONBOARDING_STAGE.RESTORED && (
+      {!finished && (
         <ol className="preview-steps" aria-label="Wallet setup steps">
           <SetupStep flow={flow} />
-          <BackupStep flow={flow} />
-          <VerifyStep flow={flow} />
+          <BackupStep
+            flow={flow}
+            folder={recovery.location?.folder ?? ''}
+            changeFolder={recovery.change}
+          />
         </ol>
+      )}
+      {done && recovery.location?.saved && (
+        <ValueField label="Recovery file" value={recovery.location.saved} />
       )}
       {finished && flow.wallet.address && (
         <AddressField address={flow.wallet.address} />
@@ -111,10 +116,17 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
 }
 
 function StatusTag({ stage }: { stage: OnboardingStage }) {
+  const step = onboardingStep(stage);
+  if (step)
+    return (
+      <Tag>
+        Step {step.current} of {step.total}
+      </Tag>
+    );
   if (stage === ONBOARDING_STAGE.DONE)
     return (
       <Tag tone={TONE.SUCCESS} dot>
-        Backup verified
+        Ready
       </Tag>
     );
   if (stage === ONBOARDING_STAGE.RESTORED)
@@ -125,10 +137,6 @@ function StatusTag({ stage }: { stage: OnboardingStage }) {
     );
   if (stage === ONBOARDING_STAGE.UNAVAILABLE)
     return <Tag tone={TONE.DANGER}>Unavailable</Tag>;
-  if (stage === ONBOARDING_STAGE.VERIFY)
-    return <Tag tone={TONE.WARNING}>Not verified</Tag>;
-  if (stage === ONBOARDING_STAGE.BACKUP)
-    return <Tag tone={TONE.WARNING}>Backup needed</Tag>;
   return null;
 }
 
@@ -140,23 +148,21 @@ export function SkipBackupConfirmation({
   skip(): void;
 }) {
   return (
-    <Modal title="Skip the backup?" size="sm" close={close}>
+    <Modal title="Skip the recovery file?" size="sm" close={close}>
       <div className="wallet-onboarding-form">
         <Notice tone={TONE.DANGER}>
-          Without a verified backup, if this computer is lost, broken or reset,
-          the wallet and any funds in it are gone. No one can recover them,
-          Gyblos included.
+          If this computer is lost or breaks, your wallet and its money are
+          gone.
         </Notice>
         <p className="wallet-onboarding-modal-copy">
-          You can still add funds and use paid sellers. A reminder stays in
-          Usage &amp; payments until the backup is verified.
+          A reminder stays in Usage &amp; payments.
         </p>
         <FormActions>
           <Button className="wallet-onboarding-destructive" onClick={skip}>
             Skip anyway
           </Button>
           <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={close}>
-            Back up now
+            Go back
           </Button>
         </FormActions>
       </div>
@@ -168,11 +174,11 @@ export function BackupReminder({ onBackup }: { onBackup(): void }) {
   return (
     <div className="wallet-onboarding-reminder">
       <Notice tone={TONE.WARNING}>
-        This wallet has no verified backup. If this computer is lost, the wallet
-        and any funds in it are gone.
+        No checked recovery file yet. If this computer is lost or breaks, the
+        money is gone.
       </Notice>
       <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onBackup}>
-        Back up now
+        Save recovery file
       </Button>
     </div>
   );
@@ -193,8 +199,17 @@ function GateFooter({
   return (
     <footer>
       <span>
-        Chat, sellers and API keys open after this step. No payment is made
-        here.
+        Nothing is paid here.{' '}
+        <a
+          className="ui-receipt-link"
+          href={WALLET.GUIDE_URL}
+          onClick={(event) => {
+            event.preventDefault();
+            void window.desktopWallet?.openGuide().catch(() => false);
+          }}
+        >
+          Learn more
+        </a>
       </span>
       {action && (
         <Button disabled={busy} onClick={action.run}>
@@ -223,9 +238,7 @@ export function WalletOnboarding({
   }, [flow.stage, onFinish]);
   const [skipping, setSkipping] = useState(false);
   const copy = COPY[flow.stage];
-  const skippable =
-    flow.stage === ONBOARDING_STAGE.BACKUP ||
-    flow.stage === ONBOARDING_STAGE.VERIFY;
+  const skippable = flow.stage === ONBOARDING_STAGE.BACKUP;
   const finished =
     flow.stage === ONBOARDING_STAGE.DONE ||
     flow.stage === ONBOARDING_STAGE.RESTORED;
@@ -249,7 +262,7 @@ export function WalletOnboarding({
           <h1 id="wallet-onboarding-title" tabIndex={-1}>
             {copy.title}
           </h1>
-          <small>{copy.detail}</small>
+          {copy.detail && <small>{copy.detail}</small>}
         </header>
         <Body
           flow={flow}

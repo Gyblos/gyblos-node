@@ -21,7 +21,7 @@ export const restoreCopy = {
   [WALLET_SETTINGS_RESULT.FAILED]:
     'Could not restore. Check the file and password.',
   [WALLET_SETTINGS_RESULT.UNAVAILABLE]:
-    'Protected wallet storage is unavailable.',
+    'Secure storage on this computer is unavailable.',
   [WALLET_SETTINGS_RESULT.RECOVERY_REQUIRED]:
     'Existing data was preserved. Wallet storage needs attention.',
   [WALLET_SETTINGS_RESULT.SELECTED]: 'Wallet selected.',
@@ -49,7 +49,7 @@ export function WalletRestore({ close }: { close: () => void }) {
         Your current wallet stays available. Restore adds another wallet.
       </Note>
       <PasswordField
-        label="Backup password"
+        label="Recovery password"
         value={password}
         change={setPassword}
         busy={busy}
@@ -62,7 +62,7 @@ export function WalletRestore({ close }: { close: () => void }) {
           type="submit"
           disabled={busy || !validSetupPassword(password)}
         >
-          {busy ? 'Restoring…' : 'Choose file and restore…'}
+          {busy ? 'Restoring…' : 'Open recovery file and restore…'}
         </Button>
         <Button disabled={busy} onClick={close}>
           Done

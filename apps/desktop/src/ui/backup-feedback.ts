@@ -2,6 +2,7 @@
 import {
   BACKUP_ACTION,
   BACKUP_FLOW,
+  BACKUP_RESULT,
   parseBackupRequest,
   type BackupAction,
 } from '../wallet/backup-flow-model';
@@ -9,12 +10,22 @@ import {
 const FEEDBACK = {
   MINIMUM: `Use at least ${BACKUP_FLOW.MIN_PASSWORD_CHARACTERS} characters.`,
   TOO_LONG: `This password is too long. Use no more than ${BACKUP_FLOW.MAX_PASSWORD_BYTES} UTF-8 bytes.`,
-  KEEP: 'Keep this password to restore your backup.',
-  VERIFY: 'Enter the password used to create this backup.',
-  CONFIRM: 'Repeat your password to confirm it.',
+  KEEP: 'Write it down somewhere safe.',
+  VERIFY: 'The recovery password for this file.',
+  CONFIRM: '',
   MISMATCH: 'Passwords do not match.',
   MATCH: 'Passwords match.',
 } as const;
+export const BACKUP_COPY = {
+  [BACKUP_RESULT.CANCELLED]:
+    'Cancelled. Your wallet is unchanged; a partial file may remain.',
+  [BACKUP_RESULT.BUSY]: 'Gyblos is already saving or opening a recovery file.',
+  [BACKUP_RESULT.FAILED]: 'Could not save. Try another folder.',
+  [BACKUP_RESULT.CHECK_FAILED]:
+    'Saved, but it did not open. Delete that file and save again.',
+} as const;
+export const BACKUP_SAVE_TIP =
+  'Best: a USB drive or cloud folder, so the file is safe if this computer breaks.';
 export function backupPasswordFeedback(
   action: BackupAction,
   password: string,

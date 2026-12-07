@@ -1,17 +1,20 @@
 // Wires explicit protected-wallet access to authenticated IPC and native approval.
 // File pickers belong to the host; renderer startup never chooses or exports a wallet.
 import {
+  app,
   clipboard,
   dialog,
   ipcMain,
   safeStorage,
+  shell,
   type BrowserWindow,
 } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { BACKUP_FLOW } from './backup-flow-model';
+import { BACKUP_FLOW, BACKUP_LOCATION_ACTION } from './backup-flow-model';
+import { createBackupLocation } from './backup-location';
 import { WALLET, WALLET_STATUS } from './constants';
 import { walletFailure } from './diagnostics';
 import { createWalletHandlers } from './handlers';
@@ -20,33 +23,55 @@ import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
 import { WALLET_SETTINGS } from './settings-model';
 
-function walletDialogs(window: BrowserWindow) {
+const RECOVERY_FILE_FILTERS = [
+  { name: 'Gyblos recovery file', extensions: ['json'] },
+];
+function documentsFolder() {
+  try {
+    return app.getPath('documents');
+  } catch {
+    return app.getPath('home');
+  }
+}
+function recoveryFileLocation(window: BrowserWindow) {
+  return createBackupLocation(
+    documentsFolder(),
+    app.getPath('home'),
+    async (defaultPath) => {
+      const result = await dialog.showSaveDialog(window, {
+        title: 'Save recovery file',
+        defaultPath,
+        filters: RECOVERY_FILE_FILTERS,
+      });
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+  );
+}
+function walletDialogs(
+  window: BrowserWindow,
+  location: ReturnType<typeof createBackupLocation>,
+) {
   return {
     async approve() {
       const result = await dialog.showMessageBox(window, {
         type: 'question',
-        title: 'Wallet backup',
-        message: 'Save or verify your encrypted backup?',
-        detail: 'Keep the file and password safe. Gyblos cannot recover them.',
+        title: 'Recovery file',
+        message: 'Save or open your recovery file?',
+        detail:
+          'Keep the file and the recovery password safe. Gyblos cannot reset the recovery password.',
         buttons: ['Cancel', 'Continue'],
         defaultId: 0,
         cancelId: 0,
       });
       return result.response === 1;
     },
-    async save() {
-      const result = await dialog.showSaveDialog(window, {
-        title: 'Save encrypted wallet backup',
-        defaultPath: BACKUP_FLOW.FILENAME,
-        filters: [{ name: 'Gyblos encrypted backup', extensions: ['json'] }],
-      });
-      return result.canceled ? null : (result.filePath ?? null);
-    },
+    save: async () => location.target(),
+    saved: (path: string) => location.saved(path),
     async select() {
       const result = await dialog.showOpenDialog(window, {
-        title: 'Choose encrypted wallet backup',
+        title: 'Open recovery file',
         properties: ['openFile'],
-        filters: [{ name: 'Gyblos encrypted backup', extensions: ['json'] }],
+        filters: RECOVERY_FILE_FILTERS,
       });
       return result.canceled ? null : (result.filePaths[0] ?? null);
     },
@@ -57,10 +82,10 @@ async function approveWalletAccess(window: BrowserWindow, signal: AbortSignal) {
   const frame = window.webContents.mainFrame;
   const result = await dialog.showMessageBox(window, {
     type: 'info',
-    title: 'Protected wallet',
-    message: 'Set up or unlock your wallet on this device?',
+    title: 'Gyblos wallet',
+    message: 'Set up or open your wallet on this computer?',
     detail:
-      'Gyblos stores this wallet encrypted on your device. Your operating system may ask to unlock its secure storage. On macOS, “Gyblos Safe Storage” uses your Mac password: enter it only in the system dialog, never in Gyblos. You can cancel and keep using free models. This does not authorize a payment.',
+      'Its key stays on this computer, encrypted by your system keychain. Your computer may ask you to confirm. On macOS, “Gyblos Safe Storage” uses your Mac password: enter it only in the system dialog, never in Gyblos. You can cancel and keep using free models. This does not authorize a payment.',
     buttons: ['Cancel', 'Continue'],
     defaultId: 0,
     cancelId: 0,
@@ -81,12 +106,13 @@ export function registerDesktopWallet(
   sink?: DiagnosticSink,
 ) {
   const listeners = new Set<() => Promise<unknown>>();
+  const location = recoveryFileLocation(window);
   const session = smoke
     ? null
     : createDesktopWalletSession(
         root,
         walletProtection(process.platform, safeStorage),
-        walletDialogs(window),
+        walletDialogs(window, location),
         signal,
         () => approveWalletAccess(window, signal),
         {
@@ -104,6 +130,16 @@ export function registerDesktopWallet(
       destroyed: () => window.isDestroyed(),
     },
     (text) => clipboard.writeText(text),
+    {
+      location: async (action) =>
+        action === BACKUP_LOCATION_ACTION.CHANGE
+          ? location.change()
+          : location.view(),
+      guide: async () => {
+        if (!signal.aborted && !window.isDestroyed())
+          await shell.openExternal(WALLET.GUIDE_URL);
+      },
+    },
   );
   ipcMain.handle(WALLET.CHANNEL, (event, ...args: unknown[]) =>
     handlers.summary(event, args),
@@ -124,6 +160,12 @@ export function registerDesktopWallet(
   );
   ipcMain.handle(BACKUP_FLOW.CHANNEL, (event, ...args: unknown[]) =>
     handlers.backup(event, args),
+  );
+  ipcMain.handle(BACKUP_FLOW.LOCATION_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.location(event, args),
+  );
+  ipcMain.handle(WALLET.GUIDE_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.guide(event, args),
   );
   return {
     settled: () => session?.settled() ?? Promise.resolve(),
