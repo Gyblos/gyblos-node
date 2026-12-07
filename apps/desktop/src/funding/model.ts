@@ -1,5 +1,8 @@
 // Public payment funding facts. Unknown observations are distinct from confirmed zero.
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
@@ -78,12 +81,6 @@ export function channelDepositAtomic(value: string) {
   } catch {
     return null;
   }
-}
-export function channelDepositInRange(atomic: bigint) {
-  return (
-    atomic >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
-    atomic <= BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
-  );
 }
 export const CHANNEL_DEPOSIT_RANGE_ERROR =
   'Enter an amount from ' +

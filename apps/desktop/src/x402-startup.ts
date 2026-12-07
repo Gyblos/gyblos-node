@@ -1,12 +1,12 @@
-import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import {
+  BUYER_SESSION_DEFAULT_POLICY,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
-import {
-  CHANNEL_DEPOSIT_RANGE_ERROR,
-  channelDepositInRange,
-} from './funding/model';
+import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
 import { PaidSellerLimitError } from './x402-model';
@@ -222,10 +222,15 @@ async function changeChannelTerms(
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, policyId);
-  const renewal = client.policy()?.renewalBudgetAtomic;
+  const policy = client.policy();
+  const renewal = policy?.renewalBudgetAtomic;
   if (renewal !== undefined && BigInt(renewal) < BigInt(terms.depositAtomic))
     throw new PaidSellerLimitError(
       'The continue limit must cover one channel deposit.',
+    );
+  if (policy && BigInt(policy.maxAtomic) > BigInt(terms.depositAtomic))
+    throw new PaidSellerLimitError(
+      'The maximum per response exceeds the channel deposit.',
     );
   if (!(await service.stopWhenIdle()))
     throw new PaidSellerLimitError(

@@ -9,12 +9,11 @@ import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import { channelDepositAtomic, channelDepositError } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
+import type { ChannelTerms } from '../x402-startup';
 import { AmountField } from './AmountField';
 import { Section } from './Management';
 import { Button, IconButton } from './UI';
 import type { X402View } from './useX402';
-
-type ChannelTerms = { automatic: boolean; depositAtomic: string };
 
 function useChannelTerms(buyer: X402View) {
   const policy = buyer.state.policy;

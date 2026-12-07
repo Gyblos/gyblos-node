@@ -19,10 +19,10 @@ import { parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
 
-async function initialized() {
+async function initialized(maxUsdc = '0.01') {
   const fixture = await home();
   await initializeBuyer(
-    { ...answers(), maxUsdc: '0.01' },
+    { ...answers(), maxUsdc },
     { environment: fixture.environment, prepareRole: async () => role() },
   );
   const read = () =>
@@ -133,4 +133,18 @@ void test('the local buyer policy reports automatic opening only when it is off'
     ).desktopPolicy;
   assert.equal(access(false)?.automaticChannels, false);
   assert.equal(access(true)?.automaticChannels, undefined);
+});
+
+void test('desktop channel terms refuse a deposit below the maximum per response', async (t) => {
+  const fixture = await initialized('0.5');
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const before = await fixture.read();
+  await assert.rejects(
+    setBuyerChannelTerms(fixture.environment, {
+      automatic: true,
+      depositAtomic: '250000',
+    }),
+    /maximum per response exceeds the channel deposit/,
+  );
+  assert.deepEqual(await fixture.read(), before);
 });

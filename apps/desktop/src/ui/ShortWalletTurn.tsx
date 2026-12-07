@@ -13,6 +13,8 @@ import { useBuyerFunding } from './useBuyerFunding';
 import type { X402View } from './useX402';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 
+const SHORT_WALLET = 'Not enough USDC to open a channel. Your draft is kept.';
+
 function LockedWalletTurn() {
   const { busy, activate } = useDesktopWalletActions();
   return (
@@ -78,8 +80,8 @@ export function ShortWalletTurn({
   if (observation.funding && observation.funding !== kept)
     setKept(observation.funding);
   const funding = observation.funding ?? (loading ? kept : null);
-  if (!policy || !fundingAllowed(wallet, policy.payer))
-    return <LockedWalletTurn />;
+  if (!policy) return <Notice tone={TONE.DANGER}>{SHORT_WALLET}</Notice>;
+  if (!fundingAllowed(wallet, policy.payer)) return <LockedWalletTurn />;
   const required =
     policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const balance = funding?.balanceAtomic ?? null;
@@ -88,7 +90,7 @@ export function ShortWalletTurn({
     <>
       <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
         {balance === null || !funding
-          ? 'Not enough USDC to open a channel. Your draft is kept.'
+          ? SHORT_WALLET
           : enough
             ? shortWalletRefreshed(balance, funding.network)
             : shortWalletNotice(required, balance, funding.network)}

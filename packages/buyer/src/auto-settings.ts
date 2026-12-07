@@ -4,7 +4,10 @@ import {
   rolePathIn,
   type HomeEnvironment,
 } from '@gyblos/config';
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -98,20 +101,13 @@ export interface BuyerChannelTerms {
   automatic: boolean;
   depositAtomic: string;
 }
-function channelDepositInRange(depositAtomic: string) {
-  const deposit = BigInt(depositAtomic);
-  return (
-    deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
-    deposit <= BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
-  );
-}
 function withChannelTerms(value: unknown, terms: BuyerChannelTerms) {
   const config = parseBuyerSelectionConfig(value);
   if (!config.session)
     throw new AutoSettingsError(
       'Set a channel policy before changing the channel deposit.',
     );
-  if (!channelDepositInRange(terms.depositAtomic))
+  if (!channelDepositInRange(BigInt(terms.depositAtomic)))
     throw new AutoSettingsError(
       'The channel deposit must be from ' +
         atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +
@@ -125,6 +121,10 @@ function withChannelTerms(value: unknown, terms: BuyerChannelTerms) {
   )
     throw new AutoSettingsError(
       'The continue limit must cover one channel deposit.',
+    );
+  if (BigInt(config.request.maxAtomic) > BigInt(terms.depositAtomic))
+    throw new AutoSettingsError(
+      'The maximum per response exceeds the channel deposit.',
     );
   const raw = record(value);
   const next = {

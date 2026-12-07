@@ -268,3 +268,21 @@ void test('the never-sent short wallet turn has no response details to open', ()
   for (const failureReason of [undefined, CHAT_FAILURE.DECLINED])
     assert.equal(responseDetailsAvailable({ failureReason }), true);
 });
+
+void test('Settings refuses a deposit below the maximum per response', async () => {
+  const r = runtime('500000');
+  await r.buyer.start();
+  await assert.rejects(
+    async () =>
+      r.buyer.configureChannels(
+        channels(
+          { automatic: true, depositAtomic: '250000' },
+          r.client.policy()!.policyId,
+        ),
+      ),
+    /maximum per response exceeds the channel deposit/,
+  );
+  assert.deepEqual(r.writes, []);
+  assert.equal(r.stopped(), 0);
+  await r.buyer.close();
+});
