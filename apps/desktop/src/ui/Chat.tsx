@@ -97,6 +97,7 @@ type Props = {
   showToolbar?: boolean;
   connectedTools: ToolId[];
   onConnections(): void;
+  onSettings(): void;
   onBrowseApplications: () => void;
   models: readonly ModelOption[];
   onSelectModel: (id: string) => void;
@@ -155,6 +156,7 @@ export function Chat({
   active = true,
   connectedTools,
   onConnections,
+  onSettings,
   onBrowseApplications,
   models,
   onSelectModel,
@@ -495,7 +497,7 @@ export function Chat({
     follow.current = true;
     setNearBottom(true);
   }
-  async function submit() {
+  async function submit(replacementConfirmed = false) {
     if (!canSend || !session.draft.trim()) return;
     if (usingX402 && x402) {
       if (!x402Ready) {
@@ -547,6 +549,10 @@ export function Chat({
               offerId: model.offerId,
               policyId: confirmedPolicy,
             }),
+            ...(replacementConfirmed &&
+              (model.offerId || model.automatic) && {
+                replacementConfirmed: true,
+              }),
           },
           (text) => chat.appendBuyer(conversation, id, text),
         )
@@ -558,6 +564,7 @@ export function Chat({
               result.reply.text,
               composerModel,
               result.reply.metrics,
+              result.reply.continued,
             );
           else
             chat.failPayment(
@@ -566,6 +573,7 @@ export function Chat({
               result?.error ??
                 'Response unavailable. Review the chat budget in Payments before trying again.',
               result?.failureReason,
+              result?.seller,
             );
         });
       return;
@@ -719,6 +727,8 @@ export function Chat({
                               session.draft !== user.text
                             }
                             onReview={onReviewX402}
+                            onSettings={onSettings}
+                            onConfirmedReplacement={() => void submit(true)}
                             onEdit={() => user && editFailedQuestion(user.text)}
                           />
                         )

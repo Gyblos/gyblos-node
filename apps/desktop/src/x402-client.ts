@@ -32,6 +32,7 @@ import {
   type DesktopSellerChoice,
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
+import { channelContinued } from './x402-replacement';
 import {
   buyerReplyMetrics,
   buyerResponseObject as object,
@@ -214,7 +215,7 @@ export class X402Client {
       return Promise.reject(new Error('Message is empty or too large'));
     this.busy = true;
     const connection = this.connection;
-    const controller = new DesktopChatRequest();
+    const controller = new DesktopChatRequest(replacementConfirmed);
     this.controller = controller;
     this.requestId = id;
     const work = this.execute(
@@ -225,7 +226,6 @@ export class X402Client {
       onDelta,
       choice,
       route,
-      replacementConfirmed,
     );
     this.pending = work;
     return work.finally(() => {
@@ -243,7 +243,6 @@ export class X402Client {
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
-    replacementConfirmed = false,
   ) {
     const current = await this.budget.summary();
     external.signal.throwIfAborted();
@@ -301,7 +300,7 @@ export class X402Client {
         external,
         onDelta,
         choice,
-        { intent, replacementConfirmed: replacementConfirmed && !!intent },
+        { intent },
       );
     } catch (error) {
       const confirmed = await external.confirmed;
@@ -324,15 +323,7 @@ export class X402Client {
     external: DesktopChatRequest,
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
-    {
-      intent,
-      explicitFree,
-      replacementConfirmed,
-    }: {
-      intent?: string;
-      explicitFree?: boolean;
-      replacementConfirmed?: boolean;
-    } = {},
+    { intent, explicitFree }: { intent?: string; explicitFree?: boolean } = {},
   ) {
     const started = performance.now();
     const signal = AbortSignal.any([
@@ -350,7 +341,6 @@ export class X402Client {
       intent,
       explicitFree,
       signal,
-      replacementConfirmed,
     );
     signal.throwIfAborted();
     const body =
@@ -390,7 +380,13 @@ export class X402Client {
           );
     signal.throwIfAborted();
     const metrics = buyerReplyMetrics(reply, policy, responseMs);
-    return { text: reply.text, model: policy.model, summary, metrics };
+    return {
+      text: reply.text,
+      model: policy.model,
+      summary,
+      metrics,
+      ...channelContinued(reply.sessionApproval),
+    };
   }
   async close() {
     this.closed = true;

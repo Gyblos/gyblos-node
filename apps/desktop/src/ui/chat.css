@@ -213,6 +213,14 @@
   color: var(--muted);
   font-size: 12px;
 }
+.continued-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--ui-font);
+}
 .desktop-frame .enhanced-chat .composer textarea {
   height: auto;
   max-height: 160px;

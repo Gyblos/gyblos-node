@@ -39,6 +39,9 @@ const isShown = (pricing: Pricing, network: SolanaNetwork) =>
   isFree(pricing) ||
   usdcNetwork({ network: pricing.network, mint: pricing.asset }) === network;
 
+export function sellerFingerprint(nodeId: string) {
+  return createHash('sha256').update(nodeId).digest('hex');
+}
 export { CATALOG_DIAGNOSTICS } from './constants';
 export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
 
@@ -115,9 +118,7 @@ function project(
         models.set(key, {
           ...(offerId && {
             offerId,
-            sellerFingerprint: createHash('sha256')
-              .update(seller.catalog.nodeId)
-              .digest('hex'),
+            sellerFingerprint: sellerFingerprint(seller.catalog.nodeId),
           }),
           modelId: model.modelId,
           variant: model.variant,

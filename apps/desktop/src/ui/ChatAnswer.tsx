@@ -10,6 +10,7 @@ import {
   type ChatRun,
 } from './chat-state';
 import { AssistantProgress } from './ChatMessageParts';
+import { ContinuedNote } from './ExhaustedTurn';
 import { MessageText } from './MessageText';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
@@ -119,6 +120,7 @@ export function ChatAnswer(props: Props) {
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}
+      <ContinuedNote message={message} />
       {props.recovery}
       <AnswerActions {...props} />
     </article>

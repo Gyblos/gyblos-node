@@ -1,14 +1,25 @@
-// Synthetic budgets and services only: the desktop "When a channel runs out" choice and its in-chat states.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import {
+  parseChatArchive,
+  projectChatArchive,
+  restoreChatArchive,
+} from '@gyblos/desktop/chat-archive-model';
+import { ChatController } from '@gyblos/desktop/chat-controller';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import { pinnedFundingNotice } from '@gyblos/desktop/funding-model';
-import { whenExhaustedSummary } from '@gyblos/desktop/when-exhausted';
+import {
+  EXHAUSTED_COPY,
+  EXHAUSTED_VIEW,
+  exhaustedView,
+  whenExhaustedSummary,
+} from '@gyblos/desktop/when-exhausted';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -18,7 +29,14 @@ import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { model as archiveModel } from './support/chat-archive-fixture';
 import { devnetClient } from './support/desktop-network';
+import {
+  budget,
+  policy as paidPolicy,
+  reply,
+  token,
+} from './support/desktop-paid-chat';
 
 const CONTINUE = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
@@ -471,4 +489,229 @@ void test('the Ask me confirmation is posted once, beside the armed intent of th
     assert.ok(refused.error);
   }
   assert.equal(bodies.length, 2);
+});
+
+function sellerLabel(nodeId: string) {
+  const fingerprint = createHash('sha256').update(nodeId).digest('hex');
+  return fingerprint.slice(0, 4) + '…' + fingerprint.slice(-4);
+}
+
+void test('a reply that continued on a new channel reports its deposit and seller label', async (t) => {
+  const continued = reply();
+  Object.assign(continued[BUYER_API.PAYMENT_FIELD].session, {
+    continuation: { depositAtomic: '100', sellerNodeId: 'b'.repeat(64) },
+  });
+  const replies = [reply(), continued];
+  const client = devnetClient(budget(), async (_url, options) =>
+    options?.method === 'POST'
+      ? Response.json(replies.shift())
+      : Response.json({
+          ...paidPolicy,
+          paidAuto: true,
+          depositAtomic: '1000000',
+          lifetimeMs: 3600000,
+        }),
+  );
+  t.after(() => client.close());
+  await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
+  const plain = await client.send('plain-turn', 'test', undefined, 'auto');
+  assert.equal(plain.continued, undefined);
+  const renewed = await client.send('renewed-turn', 'test', undefined, 'auto');
+  assert.deepEqual(renewed.continued, {
+    depositAtomic: '100',
+    seller: sellerLabel('b'.repeat(64)),
+  });
+  assert.deepEqual(
+    parseX402Result({
+      summary: renewed.summary,
+      policy: null,
+      reply: {
+        text: renewed.text,
+        model: renewed.model,
+        continued: renewed.continued,
+      },
+    }).reply?.continued,
+    renewed.continued,
+  );
+  for (const invalid of [
+    { depositAtomic: '0', seller: 'abcd…ef01' },
+    { depositAtomic: '100', seller: '<b>x</b>' },
+    { depositAtomic: '100' },
+  ])
+    assert.throws(() =>
+      parseX402Result({
+        summary: renewed.summary,
+        policy: null,
+        reply: { text: 'x', model: paidPolicy.model, continued: invalid },
+      }),
+    );
+});
+
+void test('an exhausted-channel refusal names the pinned seller by its label', async () => {
+  const policy = { ...singleChannel(), maxAtomic: '100' };
+  const budget = new X402Budget({
+    read: async () => undefined,
+    write: async () => {},
+  });
+  const client = devnetClient(budget, async (_url, options) =>
+    options?.method === 'POST'
+      ? Response.json(
+          {
+            error: {
+              code: SESSION_CODES.LIMIT,
+              message: 'synthetic',
+              [BUYER_API.NEVER_SENT_FIELD]: true,
+            },
+          },
+          { status: 503 },
+        )
+      : Response.json(policy),
+  );
+  const frame = {};
+  const handle = createX402Handlers(
+    client,
+    budget,
+    { contents: frame, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    { start: async () => {}, channelSettings: () => CONTINUE },
+    undefined,
+    undefined,
+    () => ({
+      nodeId: 'a'.repeat(64),
+      owner: policy.payer,
+      modelId: policy.model,
+      variant: null,
+      quantization: null,
+      contextTokens: 2048,
+      inputAtomicPerMtok: '30',
+      outputAtomicPerMtok: '90',
+      expiresAt: Date.now() + 60000,
+    }),
+  );
+  try {
+    await client.connect(
+      'http://127.0.0.1:8090/v1/chat/completions',
+      'synthetic-operator-token',
+      true,
+    );
+    await client.authorize('100');
+    const result = parseX402Result(
+      await handle({ sender: frame, senderFrame: frame }, [
+        {
+          action: X402_ACTION.SEND,
+          id: 'limit-turn',
+          offerId: 'confirmed',
+          policyId: policy.policyId,
+          prompt: 'synthetic',
+        },
+      ]),
+    );
+    assert.equal(result.failureReason, CHAT_FAILURE.CONTINUE_LIMIT);
+    assert.equal(result.seller, sellerLabel('a'.repeat(64)));
+  } finally {
+    await client.close();
+  }
+});
+
+void test('a continued answer and an exhausted-channel turn keep their seller across an archive round trip', () => {
+  const chat = new ChatController('first', () => 123);
+  chat.startPayment(
+    'Continued question',
+    archiveModel,
+    'renewed',
+    'a'.repeat(64),
+  );
+  chat.completePayment('first', 'renewed', 'Answer', archiveModel, undefined, {
+    depositAtomic: '1000000',
+    seller: 'abcd…ef01',
+  });
+  chat.startPayment(
+    'Refused question',
+    archiveModel,
+    'refused',
+    'a'.repeat(64),
+  );
+  chat.failPayment(
+    'first',
+    'refused',
+    'synthetic',
+    CHAT_FAILURE.CHANNEL_ASK,
+    'abcd…ef01',
+  );
+  const archive = projectChatArchive(chat.getSnapshot());
+  assert.ok(archive);
+  const messages = restoreChatArchive(archive).sessions[0]!.messages;
+  assert.equal(messages[1]?.continuedDepositAtomic, '1000000');
+  assert.equal(messages[1]?.seller, 'abcd…ef01');
+  assert.equal(messages[3]?.failureReason, CHAT_FAILURE.CHANNEL_ASK);
+  assert.equal(messages[3]?.seller, 'abcd…ef01');
+  const [session] = archive.sessions;
+  const replaced = (change: (message: object) => object) =>
+    parseChatArchive({
+      ...archive,
+      sessions: [
+        {
+          ...session,
+          messages: session!.messages.map((message, index) =>
+            index === 1 ? change(message) : message,
+          ),
+        },
+      ],
+    });
+  assert.equal(
+    replaced((message) => ({ ...message, seller: 'Seller <b>' })),
+    null,
+  );
+  assert.equal(
+    replaced((message) => ({ ...message, continuedDepositAtomic: '0' })),
+    null,
+  );
+  assert.equal(
+    replaced((message) =>
+      Object.fromEntries(
+        Object.entries(message).filter(([key]) => key !== 'seller'),
+      ),
+    ),
+    null,
+  );
+});
+
+void test('the in-chat states use the approved copy and follow the current choice', () => {
+  assert.equal(
+    EXHAUSTED_COPY.continued('abcd…ef01', '1000000'),
+    'Continued with a new 1.00 USDC channel with abcd…ef01.',
+  );
+  assert.equal(
+    EXHAUSTED_COPY.continueLimit('5000000', 'abcd…ef01'),
+    'Continue limit reached: 5.00 USDC for new channels with abcd…ef01.',
+  );
+  assert.equal(
+    EXHAUSTED_COPY.askReplacement('abcd…ef01', '1000000'),
+    'Ask me is on. A new channel with abcd…ef01 for 1 USDC is needed to continue.',
+  );
+  assert.equal(
+    EXHAUSTED_COPY.openChannel('abcd…ef01', '250000'),
+    'Open a channel with abcd…ef01 for 0.25 USDC?',
+  );
+  assert.equal(
+    EXHAUSTED_COPY.stopChannel,
+    'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
+  );
+  const { ASK: ask, STOP: stop, LIMIT: limit } = EXHAUSTED_VIEW;
+  for (const [reason, settings, view] of [
+    [CHAT_FAILURE.CHANNEL_ASK, ASK, ask],
+    [CHAT_FAILURE.CHANNEL_STOP, STOP, stop],
+    [CHAT_FAILURE.CONTINUE_LIMIT, CONTINUE, limit],
+    [CHAT_FAILURE.CONTINUE_LIMIT, ASK, ask],
+    [CHAT_FAILURE.CONTINUE_LIMIT, STOP, stop],
+    [CHAT_FAILURE.CHANNEL_ASK, STOP, stop],
+    [CHAT_FAILURE.CHANNEL_STOP, ASK, ask],
+    [CHAT_FAILURE.CHANNEL_STOP, CONTINUE, ask],
+    [CHAT_FAILURE.CHANNEL_ASK, undefined, ask],
+    [CHAT_FAILURE.CHANNEL_STOP, undefined, stop],
+    [CHAT_FAILURE.CONTINUE_LIMIT, undefined, limit],
+    [CHAT_FAILURE.DECLINED, ASK, undefined],
+    [undefined, ASK, undefined],
+  ] as const)
+    assert.equal(exhaustedView(reason, settings), view, String(reason));
 });

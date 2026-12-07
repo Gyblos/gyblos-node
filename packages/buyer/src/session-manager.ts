@@ -10,11 +10,9 @@ import {
   createBuyerSessionManager,
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
-  type BuyerSessionPermissionKey,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
-import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
@@ -37,6 +35,7 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import { desktopPermissions } from './desktop-permissions';
 import {
   permitsWinner,
   relayAllowed,
@@ -45,11 +44,7 @@ import {
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
-import {
-  dispatchSent,
-  dispatchWrite,
-  type ChatRequestDispatch,
-} from './model-routes';
+import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
@@ -64,7 +59,9 @@ import {
 import * as retiring from './session-retirement';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
-type BuyerSession = BuyerSessionOptions<ReturnType<typeof sellerAddress>>;
+export type BuyerSession = BuyerSessionOptions<
+  ReturnType<typeof sellerAddress>
+>;
 type Transport = NonNullable<BuyerSession['transport']>;
 type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
@@ -166,39 +163,6 @@ function sessionDestination(
       ? sellerAddress(known, relayOnly)
       : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
-}
-export function desktopPermissions(state: SessionState, paidAuto: boolean) {
-  return {
-    financialPermission(run) {
-      const id = state.openingIntent?.getStore();
-      return id ? desktopOpening(process.env).whileArmed(id, run) : run();
-    },
-    switchingAllowed: (requestId) =>
-      sellerReplacementAuthorized(
-        paidAuto,
-        !!state.selections.get(requestId)?.permission,
-        state.openingIntent?.getStore(),
-      ),
-    replacementAllowed: async (requestId) => {
-      const intent = state.openingIntent?.getStore();
-      return (
-        state.selections.get(requestId)?.replacementConfirmed === true &&
-        !!intent &&
-        desktopOpening(process.env).armed(intent)
-      );
-    },
-    onDeclined: async () => {
-      const intent = state.openingIntent?.getStore();
-      if (intent) await desktopOpening(process.env).declined(intent);
-    },
-    beforeInference: async (id, ref, executionDigest) => {
-      const selected = state.selections.get(id);
-      dispatchSent(selected?.dispatch);
-      await selected?.permission?.bindExecution(id, executionDigest);
-      const intent = state.openingIntent?.getStore();
-      if (intent) await desktopOpening(process.env).consume(intent, ref);
-    },
-  } satisfies Pick<BuyerSession, BuyerSessionPermissionKey>;
 }
 async function previousSeller(
   policy: NonNullable<Context['prepared']['config']['session']>,
@@ -340,7 +304,7 @@ function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
     beforeDispatch: (request) => dispatchWrite(state.selections, request),
   };
 }
-export { sessionTransport };
+export { desktopPermissions, sessionTransport };
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,

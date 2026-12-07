@@ -5,6 +5,7 @@ import {
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import type { ChannelSettings } from '../channel-settings';
+import { CHAT_FAILURE, type ChatFailureReason } from '../constants';
 
 export const WHEN_EXHAUSTED_OPTIONS = [
   {
@@ -47,4 +48,66 @@ export function whenExhaustedSummary(settings: ChannelSettings | undefined) {
         usdcDigits(settings.continueBudgetAtomic) +
         ' USDC limit · Managed in Settings'
     : title + ' · Managed in Settings';
+}
+
+export const EXHAUSTED_COPY = {
+  continued: (seller: string, depositAtomic: string) =>
+    'Continued with a new ' +
+    usdcDigits(depositAtomic) +
+    ' USDC channel with ' +
+    seller +
+    '.',
+  continueLimit: (limitAtomic: string, seller: string) =>
+    'Continue limit reached: ' +
+    usdcDigits(limitAtomic) +
+    ' USDC for new channels with ' +
+    seller +
+    '.',
+  askReplacement: (seller: string, depositAtomic: string) =>
+    'Ask me is on. A new channel with ' +
+    seller +
+    ' for ' +
+    atomicToUsdc(BigInt(depositAtomic)) +
+    ' USDC is needed to continue.',
+  openChannel: (seller: string, depositAtomic: string) =>
+    'Open a channel with ' +
+    seller +
+    ' for ' +
+    atomicToUsdc(BigInt(depositAtomic)) +
+    ' USDC?',
+  stopChannel:
+    'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
+  sameSeller: 'the same seller',
+} as const;
+
+export const EXHAUSTED_VIEW = {
+  ASK: 'ask',
+  STOP: 'stop',
+  LIMIT: 'limit',
+} as const;
+export type ExhaustedView =
+  (typeof EXHAUSTED_VIEW)[keyof typeof EXHAUSTED_VIEW];
+
+export function exhaustedView(
+  reason: ChatFailureReason | undefined,
+  settings: ChannelSettings | undefined,
+): ExhaustedView | undefined {
+  if (
+    reason !== CHAT_FAILURE.CHANNEL_ASK &&
+    reason !== CHAT_FAILURE.CHANNEL_STOP &&
+    reason !== CHAT_FAILURE.CONTINUE_LIMIT
+  )
+    return undefined;
+  const mode = settings?.whenExhausted;
+  if (
+    mode === CHANNEL_WHEN_EXHAUSTED.STOP ||
+    (!mode && reason === CHAT_FAILURE.CHANNEL_STOP)
+  )
+    return EXHAUSTED_VIEW.STOP;
+  if (
+    reason === CHAT_FAILURE.CONTINUE_LIMIT &&
+    mode !== CHANNEL_WHEN_EXHAUSTED.ASK
+  )
+    return EXHAUSTED_VIEW.LIMIT;
+  return EXHAUSTED_VIEW.ASK;
 }

@@ -1,4 +1,3 @@
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
@@ -9,7 +8,6 @@ import {
 import { MODEL_IDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import { BuyerSessionRequired, DesktopBuyerFailure } from './buyer-error';
@@ -21,6 +19,7 @@ import {
 import { CHAT_FAILURE, chatFailureReason } from './constants';
 import { LegacyPaymentReview, type X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
+import { actionFailure, exhaustedSeller } from './x402-failure';
 import {
   effectiveX402Policy,
   PaidSellerLimitError,
@@ -30,79 +29,12 @@ import {
   type X402Progress,
   type X402Result,
 } from './x402-model';
+import { replacementConfirmation, selectedSeller } from './x402-replacement';
 import { singleChannelBuyer } from './x402-startup';
 import { buyerStartupAction, X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Sender = { sender: unknown; senderFrame: unknown };
-function actionError(action: unknown, blocked: boolean, error: unknown) {
-  if (error instanceof LegacyPaymentReview)
-    return 'This older payment has no request reference. Contact support to review it before spending again.';
-  if (blocked && action === X402_ACTION.REVIEW)
-    return 'The payment could not be confirmed yet. Check again after the channel settles.';
-  if (blocked)
-    return 'Spending status needs review. Further messages are blocked.';
-  if (error instanceof PaidSellerLimitError) return error.message;
-  if (error instanceof BuyerSessionRequired) return error.message;
-  if (buyerStartupAction(action))
-    return 'Unable to start the local buyer. Check its configuration or try again.';
-  if (action === X402_ACTION.AUTHORIZE)
-    return 'Budget not authorized. It must cover the maximum cost of one response.';
-  if (action === X402_ACTION.SEND)
-    return error instanceof DesktopBuyerFailure
-      ? `${error.message} The request was not retried.`
-      : 'Response unavailable. The request was not retried.';
-  return 'The action could not complete.';
-}
-function exhaustedChannel(
-  error: DesktopBuyerFailure,
-  channels: ChannelSettings | undefined,
-) {
-  if (!error.neverSent) return undefined;
-  if (error.code === SESSION_CODES.REPLACEMENT_REQUIRED)
-    return channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-      ? CHAT_FAILURE.CHANNEL_ASK
-      : channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP
-        ? CHAT_FAILURE.CHANNEL_STOP
-        : undefined;
-  return error.code === SESSION_CODES.LIMIT &&
-    channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE
-    ? CHAT_FAILURE.CONTINUE_LIMIT
-    : undefined;
-}
-function actionFailure(
-  action: unknown,
-  blocked: boolean,
-  error: unknown,
-  channels?: ChannelSettings,
-) {
-  const failure = { error: actionError(action, blocked, error) };
-  if (action !== X402_ACTION.SEND) return failure;
-  if (error instanceof StaleSellerOffer)
-    return { ...failure, failureReason: CHAT_FAILURE.STALE_OFFER };
-  if (!(error instanceof DesktopBuyerFailure)) return failure;
-  if (error.code === CHAT_FAILURE.KEY_REVIEW)
-    return {
-      ...failure,
-      failureReason: error.neverSent
-        ? CHAT_FAILURE.KEY_REVIEW_NOT_SENT
-        : CHAT_FAILURE.KEY_REVIEW,
-    };
-  if (blocked) return failure;
-  const exhausted = exhaustedChannel(error, channels);
-  if (exhausted) return { ...failure, failureReason: exhausted };
-  if (
-    error.code === CHAT_FAILURE.DECLINED ||
-    error.code === CHAT_FAILURE.FREE_LIMIT
-  )
-    return { ...failure, failureReason: error.code };
-  if (error.neverSent)
-    return {
-      ...(error.code !== CHAT_FAILURE.NOT_SENT && failure),
-      failureReason: chatFailureReason(error.code) ?? CHAT_FAILURE.NOT_SENT,
-    };
-  return failure;
-}
 async function referenceAction(
   input: Record<string, unknown>,
   client: X402Client,
@@ -242,15 +174,6 @@ async function selectedOffer(
     );
   return selected;
 }
-function replacementConfirmation(input: Record<string, unknown>) {
-  if (input.replacementConfirmed === undefined) return false;
-  if (
-    input.replacementConfirmed !== true ||
-    (input.auto !== true && typeof input.offerId !== 'string')
-  )
-    throw new Error('Invalid replacement confirmation');
-  return true;
-}
 async function selectionFor(
   client: X402Client,
   input: Record<string, unknown>,
@@ -372,6 +295,7 @@ export function createX402Handlers(
     args: readonly unknown[],
   ): Promise<X402Result> => {
     const input = buyerAction(owner, event, args);
+    let seller: string | undefined;
     try {
       if (input.action === X402_ACTION.STATUS)
         await autoReview(budget, managed);
@@ -396,6 +320,7 @@ export function createX402Handlers(
           input,
           resolveOffer,
         );
+        seller = selectedSeller(selected);
         const reply = await sendResponse(
           client,
           owner,
@@ -413,6 +338,7 @@ export function createX402Handlers(
             text: reply.text,
             model: reply.model,
             metrics: reply.metrics,
+            ...(reply.continued && { continued: reply.continued }),
           },
         };
       } else if (input.action === X402_ACTION.STOP && x402Id(input.id))
@@ -427,14 +353,16 @@ export function createX402Handlers(
     } catch (error) {
       if (input.action === X402_ACTION.SEND) await autoReview(budget, managed);
       const current = await summary();
+      const failure = actionFailure(
+        input.action,
+        current.summary.blocked,
+        error,
+        channelSettings(client, managed),
+      );
       return {
         ...current,
-        ...actionFailure(
-          input.action,
-          current.summary.blocked,
-          error,
-          channelSettings(client, managed),
-        ),
+        ...failure,
+        ...exhaustedSeller(failure, seller),
       };
     }
   };

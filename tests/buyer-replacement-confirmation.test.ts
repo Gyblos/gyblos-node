@@ -1,4 +1,3 @@
-// Temporary homes and loopback only: the Desktop "Ask me" confirmation allows exactly one same-seller replacement.
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';

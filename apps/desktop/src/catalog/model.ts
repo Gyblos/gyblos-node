@@ -5,6 +5,25 @@ import { CATALOG_STATE, NETWORK_CATALOG } from './constants';
 
 export { CATALOG_STATE, NETWORK_CATALOG } from './constants';
 export type CatalogState = (typeof CATALOG_STATE)[keyof typeof CATALOG_STATE];
+export function sellerLabel(fingerprint: string) {
+  return (
+    fingerprint.slice(0, NETWORK_CATALOG.OFFER_LABEL_DIGITS) +
+    '…' +
+    fingerprint.slice(-NETWORK_CATALOG.OFFER_LABEL_DIGITS)
+  );
+}
+export function isSellerLabel(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    new RegExp(
+      '^[0-9a-f]{' +
+        NETWORK_CATALOG.OFFER_LABEL_DIGITS +
+        '}…[0-9a-f]{' +
+        NETWORK_CATALOG.OFFER_LABEL_DIGITS +
+        '}$',
+    ).test(value)
+  );
+}
 export interface AnnouncedModel {
   offerId?: string;
   sellerFingerprint?: string;

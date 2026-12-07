@@ -10,12 +10,12 @@ import { usdcMint } from '../network/model';
 import { x402BudgetInput } from '../x402-model';
 import { ActionButton } from './ActionButton';
 import { AmountField } from './AmountField';
+import { ChannelContinuation } from './ChannelContinuation';
 import { Modal } from './Modal';
 import { TONE, type Tone } from './status-tone';
 import { Button, IconButton } from './UI';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
-import { whenExhaustedSummary } from './when-exhausted';
 import { X402Payments } from './X402Payments';
 
 const money = (atomic: bigint | null) =>
@@ -206,29 +206,6 @@ function LimitControl({ buyer, policy, open }: LimitControlProps) {
               </Button>
             )}
           </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-function ChannelContinuation({
-  buyer,
-  onSettings,
-}: {
-  buyer: X402View;
-  onSettings(): void;
-}) {
-  const summary = whenExhaustedSummary(buyer.state.channels);
-  if (!summary) return null;
-  return (
-    <section className="ui-section" aria-label="Channel continuation">
-      <div className="preview-settings-rows">
-        <div>
-          <span>
-            When a channel runs out
-            <small className="ui-help-text">{summary}</small>
-          </span>
-          <Button onClick={onSettings}>Open Settings</Button>
         </div>
       </div>
     </section>

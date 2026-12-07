@@ -1,7 +1,8 @@
 // Bounded local conversation data only; excludes execution, credentials and payment authority.
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
+import { isSellerLabel } from './catalog/model';
 import {
   CHAT_FAILURE,
   CHAT_STORAGE,
@@ -121,7 +122,14 @@ function parseMessage(value: unknown): ArchivedMessage | null {
   const item = object(
     value,
     'id,model,paymentMethod,role,sentAt,state,text,tools',
-    ['failureReason', 'metrics', 'paymentSessionId', 'reasoning'],
+    [
+      'continuedDepositAtomic',
+      'failureReason',
+      'metrics',
+      'paymentSessionId',
+      'reasoning',
+      'seller',
+    ],
   );
   if (!item) return null;
   const model = parseModel(item.model);
@@ -154,6 +162,13 @@ function parseMessage(value: unknown): ArchivedMessage | null {
         (state !== MESSAGE_STATE.FAILED && state !== MESSAGE_STATE.STOPPED))) ||
     ('metrics' in item && (!metrics || role !== CHAT_ROLE.ASSISTANT)) ||
     ('reasoning' in item && !reasoning) ||
+    ('seller' in item &&
+      (!isSellerLabel(item.seller) || role !== CHAT_ROLE.ASSISTANT)) ||
+    ('continuedDepositAtomic' in item &&
+      (!buyerAtomic(item.continuedDepositAtomic) ||
+        item.continuedDepositAtomic === '0' ||
+        !('seller' in item) ||
+        state !== MESSAGE_STATE.COMPLETE)) ||
     !text(item.text) ||
     !Array.isArray(item.tools) ||
     item.tools.length > TOOLS.length ||
@@ -181,6 +196,10 @@ function parseMessage(value: unknown): ArchivedMessage | null {
     ...(failureReason && { failureReason }),
     ...(metrics ? { metrics } : {}),
     ...(reasoning ? { reasoning } : {}),
+    ...(isSellerLabel(item.seller) && { seller: item.seller }),
+    ...(buyerAtomic(item.continuedDepositAtomic) && {
+      continuedDepositAtomic: item.continuedDepositAtomic,
+    }),
     ...(paymentId && typeof item.paymentSessionId === 'string'
       ? { paymentSessionId: item.paymentSessionId }
       : {}),

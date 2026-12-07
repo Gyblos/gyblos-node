@@ -465,6 +465,7 @@ export function DesktopApp() {
               onAuthorize={authorizeChatRequest}
               connectedTools={connectedTools}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
+              onSettings={() => navigate(UI_VIEW.SETTINGS)}
               onBrowseApplications={() => navigate(UI_VIEW.TOOLS)}
               models={chatModels}
               confirmedPolicy={confirmedPolicy}

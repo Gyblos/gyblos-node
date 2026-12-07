@@ -19,7 +19,13 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { parseChannelSettings, type ChannelSettings } from './channel-settings';
+import { isSellerLabel } from './catalog/model';
+import {
+  parseChannelSettings,
+  parseContinued,
+  type ChannelContinued,
+  type ChannelSettings,
+} from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
@@ -310,11 +316,17 @@ export function x402BudgetInput(
 }
 export interface X402Result {
   failureReason?: ChatFailureReason;
+  seller?: string;
   canCheckChannels?: true;
   channels?: ChannelSettings;
   summary: X402Summary;
   policy: BuyerApiPolicy | null;
-  reply?: { text: string; model: string; metrics?: ResponseMetrics };
+  reply?: {
+    text: string;
+    model: string;
+    metrics?: ResponseMetrics;
+    continued?: ChannelContinued;
+  };
   error?: string;
 }
 export interface X402Progress {
@@ -352,6 +364,7 @@ export function parseX402Result(input: unknown): X402Result {
     result.error = value.error;
     const reason = chatFailureReason(value.failureReason);
     if (reason) result.failureReason = reason;
+    if (isSellerLabel(value.seller)) result.seller = value.seller;
   } else if (
     value.failureReason === CHAT_FAILURE.NOT_SENT &&
     !result.summary.blocked
@@ -370,10 +383,15 @@ export function parseX402Result(input: unknown): X402Result {
     )
       throw new Error('Invalid reply');
     const metrics = parseResponseMetrics(reply.metrics);
+    const continued =
+      reply.continued === undefined
+        ? undefined
+        : parseContinued(reply.continued);
     result.reply = {
       text: reply.text,
       model: reply.model,
       ...(metrics ? { metrics } : {}),
+      ...(continued && { continued }),
     };
   }
   return result;
