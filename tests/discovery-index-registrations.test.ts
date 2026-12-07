@@ -36,6 +36,23 @@ const health = async (app: {
   fetch(request: Request): Promise<Response> | Response;
 }) => (await app.fetch(new Request(`${INDEX_ORIGIN}/v1/health`))).json();
 
+void test('registrations: a bound NodeId registers without an invite', async () => {
+  const harness = (await enrollmentHarness('memory'))!;
+  const seller = indexNode();
+  const created = await harness.register(
+    { nodeId: seller.nodeId },
+    { 'Content-Type': 'application/json' },
+    { country: 'CL' },
+  );
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { ok: true, status: 'active' });
+  assert.deepEqual(harness.registry.lookups, [seller.nodeId]);
+  assert.equal(
+    (await harness.app.fetch(publish(await seller.catalog(1)))).status,
+    201,
+  );
+});
+
 for (const kind of STORE_KINDS) {
   void test(`registrations (${kind}): an invite and a bound NodeId admit the seller to publish`, async (context) => {
     const harness = await enrollmentHarness(kind);
