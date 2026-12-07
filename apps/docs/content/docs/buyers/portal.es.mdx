@@ -15,7 +15,7 @@ Gyblos registra recuentos, gasto por clave e indicadores de estado. El portal nu
 
 ## Configura el túnel de Cloudflare para la app [#cloudflare]
 
-Esta es la configuración única del proveedor para compartir con Portal en la app de escritorio. Después, el interruptor de Sharing usa el token del túnel y la URL pública guardados. Necesitas una cuenta gratuita de Cloudflare y un dominio que controles; un túnel con nombre administrado desde el panel está disponible en el plan gratuito. El dominio debe usar los servidores de nombres de Cloudflare; no hace falta comprarlo en Cloudflare.
+Esta es la configuración única del proveedor para compartir con Portal en la app de escritorio. Después, la acción **Turn on sharing** y la confirmación **Start sharing** usan el token del túnel y la URL pública guardados. Necesitas una cuenta gratuita de Cloudflare y un dominio que controles; un túnel con nombre administrado desde el panel está disponible en el plan gratuito. El dominio debe usar los servidores de nombres de Cloudflare; no hace falta comprarlo en Cloudflare.
 
 1. En el [panel de Cloudflare](https://dash.cloudflare.com/), crea una cuenta gratuita o inicia sesión. Si tu dominio aún no está en la cuenta, añádelo, elige el plan Free cuando se solicite, revisa los registros DNS que Cloudflare importa y sigue las instrucciones del panel para cambiar los servidores de nombres en tu registrador. Los cambios de servidores de nombres pueden tardar en propagarse; espera hasta que Cloudflare indique que el dominio está activo.
 2. Ve a **Networking → Tunnels** y selecciona **Create a tunnel**. Si el panel pregunta el tipo de conector, elige **Cloudflared**. Ponle un nombre al túnel y créalo. Así creas un túnel con nombre administrado desde el panel.
@@ -24,16 +24,16 @@ Esta es la configuración única del proveedor para compartir con Portal en la a
 
    La ruta verificada es Cloudflare → `127.0.0.1:4034` (el portal, que comprueba las claves) → el comprador de escritorio en `127.0.0.1:4033`. Nunca publiques el puerto `4033`: ese puerto del comprador no aplica la autenticación ni los límites del portal.
 
-5. En la configuración de Sharing de la app de escritorio, introduce el token del túnel y el origen HTTPS del hostname que acabas de publicar, por ejemplo `https://portal.example.com`. Escribe solo el origen: sin barra final, sin ruta y sin `/v1`. Activa la opción de compartir y confirma. El primer inicio necesita internet para que la app descargue el conector verificado; los inicios siguientes comprueban la copia descargada.
-6. Espera hasta que Sharing esté en línea. Antes de entregar una clave, sustituye el hostname de ejemplo por el tuyo y ejecuta esta consulta sin credenciales desde otra computadora o red:
+5. En la superficie **Sharing** de la app de escritorio, usa el formulario **Connect the tunnel**: pega el token en **Cloudflare connector token** y escribe en **Public URL** el origen HTTPS del hostname que acabas de publicar, por ejemplo `https://portal.example.com`. Escribe solo el origen: sin barra final, sin ruta y sin `/v1`. Elige **Review sharing** y después **Save and start sharing**. El primer inicio necesita internet para que la app descargue el conector verificado; los inicios siguientes comprueban la copia descargada.
+6. Espera hasta que **Sharing** muestre **Online**. Antes de entregar una clave, sustituye el hostname de ejemplo por el tuyo y ejecuta esta consulta sin credenciales desde otra computadora o red:
 
    ```sh
    curl -i https://portal.example.com/v1/models
    ```
 
-   Debes recibir **HTTP 401** y el valor **`PORTAL_UNAUTHORIZED`** en el campo JSON `error.code`. Si falta cualquiera de los dos, no entregues una clave. Comprueba que el hostname público pertenece a este túnel, que **Service URL** es exactamente `http://127.0.0.1:4034` y que Sharing está en línea; después repite la consulta.
+   Debes recibir **HTTP 401** y el valor **`PORTAL_UNAUTHORIZED`** en el campo JSON `error.code`. Si falta cualquiera de los dos, no entregues una clave. Comprueba que el hostname público pertenece a este túnel, que **Service URL** es exactamente `http://127.0.0.1:4034` y que **Sharing** muestra **Online**; después repite la consulta.
 
-7. Cuando la comprobación sea correcta, crea una clave limitada por destinatario en la superficie **Keys** de la app y usa su texto de entrega para dar a cada uno su clave en privado junto con la URL base pública terminada en `/v1`. El token del conector se queda contigo; los destinatarios nunca lo necesitan.
+7. Cuando la comprobación sea correcta, crea una clave limitada por destinatario en la superficie **Keys** de la app y usa su acción **Hand off** para dar a cada uno su clave en privado junto con la URL base pública terminada en `/v1`. El token del conector se queda contigo; los destinatarios nunca lo necesitan.
 
 Como propietario, pagas las solicitudes de todas las herramientas que usen tu comprador. El sharing se detiene cuando la app se cierra. No está disponible mientras la computadora está suspendida y puede reconectarse cuando despierte; las llaves solo funcionan mientras la computadora esté encendida, despierta y en línea.
 

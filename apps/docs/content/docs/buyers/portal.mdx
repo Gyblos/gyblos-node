@@ -15,7 +15,7 @@ Gyblos records structural counts, spending per key and status flags. It never re
 
 ## Set up a Cloudflare tunnel for the desktop app [#cloudflare]
 
-This is the one-time provider setup for desktop Portal sharing. After it, the Sharing switch uses the saved tunnel token and public URL. You need a free Cloudflare account and a domain you control; a remotely managed named tunnel is available on the free plan. The domain must use Cloudflare's nameservers; the domain itself does not have to be bought from Cloudflare.
+This is the one-time provider setup for desktop Portal sharing. After it, **Turn on sharing** and its **Start sharing** confirmation use the saved tunnel token and public URL. You need a free Cloudflare account and a domain you control; a remotely managed named tunnel is available on the free plan. The domain must use Cloudflare's nameservers; the domain itself does not have to be bought from Cloudflare.
 
 1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) or create a free account. If your domain is not yet in the account, add it, choose the Free plan when prompted, review the DNS records Cloudflare imports, and follow the dashboard instructions to change the nameservers at your registrar. Nameserver changes can take time to propagate; wait until Cloudflare shows the domain as active.
 2. Go to **Networking → Tunnels** and select **Create a tunnel**. If the dashboard asks for a connector type, choose **Cloudflared**. Give the tunnel a name and create it. This creates a remotely managed named tunnel.
@@ -24,16 +24,16 @@ This is the one-time provider setup for desktop Portal sharing. After it, the Sh
 
    The verified route is Cloudflare → `127.0.0.1:4034` (the portal, which checks keys) → the desktop buyer upstream on `127.0.0.1:4033`. Never publish port `4033`: that buyer port does not enforce the portal's authentication and limits.
 
-5. In the desktop app's Sharing setup, enter the tunnel token and the HTTPS origin for the hostname you just published, such as `https://portal.example.com`. Enter the bare origin only: no trailing slash, path or `/v1`. Turn on sharing and confirm. The first start needs internet access so the app can download the pinned connector; later starts verify the downloaded copy.
-6. Wait until Sharing is online. Before giving anyone a key, replace the example hostname with yours and run this credential-free check from another computer or network:
+5. In the desktop app's **Sharing** surface, use the **Connect the tunnel** form: paste the token into **Cloudflare connector token** and enter the HTTPS origin for the hostname you just published, such as `https://portal.example.com`, in **Public URL**. Enter the bare origin only: no trailing slash, path or `/v1`. Choose **Review sharing**, then **Save and start sharing**. The first start needs internet access so the app can download the pinned connector; later starts verify the downloaded copy.
+6. Wait until **Sharing** shows **Online**. Before giving anyone a key, replace the example hostname with yours and run this credential-free check from another computer or network:
 
    ```sh
    curl -i https://portal.example.com/v1/models
    ```
 
-   Require **HTTP 401** and **`PORTAL_UNAUTHORIZED`** in the JSON `error.code` field. If either differs, do not hand out a key. Check that the public hostname belongs to this tunnel, that the service URL is exactly `http://127.0.0.1:4034`, and that Sharing is online, then repeat the check.
+   Require **HTTP 401** and **`PORTAL_UNAUTHORIZED`** in the JSON `error.code` field. If either differs, do not hand out a key. Check that the public hostname belongs to this tunnel, that the service URL is exactly `http://127.0.0.1:4034`, and that **Sharing** shows **Online**, then repeat the check.
 
-7. When the check passes, create one limited key per recipient in the app's **Keys** surface and use its hand-off copy to give each recipient their key privately with the public base URL ending in `/v1`. The connector token stays with you; recipients never need it.
+7. When the check passes, create one limited key per recipient in the app's **Keys** surface and use its **Hand off** action to give each recipient their key privately with the public base URL ending in `/v1`. The connector token stays with you; recipients never need it.
 
 As the owner, you fund requests from every tool using your buyer. Sharing stops when the app closes. It is unavailable while the computer is asleep and may reconnect when the computer wakes; keys work only while the computer is on, awake and online.
 
