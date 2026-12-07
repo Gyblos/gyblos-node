@@ -1354,11 +1354,11 @@ deadline. See [the protocol specification](../packages/protocol/SPEC.md).
 
 ## Relays
 
-- Default relay: `https://na1.relay.gyblos.com/`, with QUIC address discovery on
-  UDP 7842. A buyer with the default list also accepts a seller that advertises
-  the second Gyblos relay, `https://na2.relay.gyblos.tech/`. Endpoints bind na2
-  by default only in a later release, once buyers accept it. Public n0 relays
-  are not used as a fallback.
+- Default relays: `https://na1.relay.gyblos.com/` and
+  `https://na2.relay.gyblos.tech/`, with QUIC address discovery on UDP 7842.
+  Each endpoint keeps the lowest-latency relay as its home relay and moves to
+  the other when it stops answering. An older buyer that knows only na1 rejects
+  a seller whose home relay is na2. Public n0 relays are not used as a fallback.
 - The Gyblos relays admit every client, bounded by per-client rate limits.
   Neither role needs a relay token.
 - `GYBLOS_RELAY_TOKEN` is optional, only for a relay that requires one

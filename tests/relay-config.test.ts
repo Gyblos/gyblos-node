@@ -36,9 +36,13 @@ void test(
   () => {
     const result = endpointProbe({ GYBLOS_RELAY_TOKEN: TOKEN });
     assert.equal(result.error, undefined);
-    assert.deepEqual(result.relays, [
-      { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
-    ]);
+    assert.deepEqual(
+      result.relays?.sort((left, right) => left.url.localeCompare(right.url)),
+      [
+        { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
+        { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'environment' },
+      ],
+    );
     assert.deepEqual(result.events, [
       'builder',
       'n0',
@@ -142,9 +146,13 @@ void test(
     >[]) {
       const result = endpointProbe(environment);
       assert.equal(result.error, undefined);
-      assert.deepEqual(result.relays, [
-        { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
-      ]);
+      assert.deepEqual(
+        result.relays?.sort((left, right) => left.url.localeCompare(right.url)),
+        [
+          { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
+          { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'absent' },
+        ],
+      );
       assert.ok(result.events.includes('bind'));
     }
   },
@@ -281,7 +289,7 @@ void test(
   },
 );
 
-void test('buyers accept a seller on na2 by default while sellers still bind only na1', () => {
+void test('buyers accept a seller on either Gyblos relay by default and only configured relays otherwise', () => {
   assert.equal(assertConfiguredRelay(OWNED_RELAY, {}), OWNED_RELAY);
   assert.equal(
     assertConfiguredRelay('https://na2.relay.gyblos.tech', {}),

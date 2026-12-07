@@ -44,11 +44,7 @@ export const MAINNET_TREASURY_OWNER =
   'Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP';
 
 export const IROH_RELAYS = {
-  urls: ['https://na1.relay.gyblos.com/'],
-  acceptedUrls: [
-    'https://na1.relay.gyblos.com/',
-    'https://na2.relay.gyblos.tech/',
-  ],
+  urls: ['https://na1.relay.gyblos.com/', 'https://na2.relay.gyblos.tech/'],
   quicPort: 7842,
   // Exact hostnames that may receive GYBLOS_RELAY_TOKEN; no suffix matching.
   ownedHosts: ['na1.relay.gyblos.com', 'na2.relay.gyblos.tech'],
