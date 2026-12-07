@@ -265,3 +265,29 @@ void test('every location label the host builds is one the renderer accepts', as
     assert.deepEqual(parseBackupLocation(view), view, pick);
   }
 });
+
+void test('a recovery file that opens but whose check cannot be recorded is never reported as not opening', async () => {
+  await fixture(async ({ home, wallet, signal }) => {
+    const target = join(home, BACKUP_FLOW.FILENAME);
+    const saved: string[] = [];
+    const flow = createBackupFlow(
+      {
+        ...wallet,
+        rememberBackup: async () => {
+          throw new Error('synthetic record failure');
+        },
+      },
+      {
+        approve: async () => true,
+        save: async () => target,
+        saved: (path) => void saved.push(path),
+        select: async () => null,
+      },
+      signal,
+    );
+    assert.equal(await flow.run(create), BACKUP_RESULT.FAILED);
+    assert.ok((await readFile(target)).length > 0);
+    assert.equal((await wallet.summary()).backupVerified, false);
+    assert.deepEqual(saved, []);
+  });
+});

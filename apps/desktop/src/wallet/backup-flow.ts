@@ -23,17 +23,19 @@ export function createBackupFlow(
 ) {
   const codec = createBackupCodec();
   let pending: Promise<BackupResult> | undefined;
-  async function check(path: string, password: string, stopped: () => boolean) {
+  async function open(path: string, password: string) {
     const summary = await wallet.summary();
-    if (!summary.address) return BACKUP_RESULT.FAILED;
+    if (!summary.address) return null;
     const bytes = await readBackupFile(path);
     try {
-      const secret = await codec.open(bytes, password, summary.address, signal);
-      if (stopped()) return BACKUP_RESULT.CANCELLED;
-      await wallet.rememberBackup(secret, signal);
+      return await codec.open(bytes, password, summary.address, signal);
     } finally {
       bytes.fill(0);
     }
+  }
+  async function remember(secret: string, stopped: () => boolean) {
+    if (stopped()) return BACKUP_RESULT.CANCELLED;
+    await wallet.rememberBackup(secret, signal);
     return BACKUP_RESULT.VERIFIED;
   }
   async function execute(value: unknown): Promise<BackupResult> {
@@ -48,8 +50,11 @@ export function createBackupFlow(
           ? await dialogs.save()
           : await dialogs.select();
       if (!path || stopped()) return BACKUP_RESULT.CANCELLED;
-      if (request.action === BACKUP_ACTION.VERIFY)
-        return await check(path, request.password, stopped);
+      if (request.action === BACKUP_ACTION.VERIFY) {
+        const secret = await open(path, request.password);
+        if (secret === null) return BACKUP_RESULT.FAILED;
+        return await remember(secret, stopped);
+      }
       const encrypted = await wallet.withSecret((secret) =>
         codec.seal(secret, request.password, signal),
       );
@@ -61,12 +66,12 @@ export function createBackupFlow(
         encrypted.fill(0);
       }
       if (stopped()) return BACKUP_RESULT.CANCELLED;
-      const result = await check(written, request.password, stopped).catch(
-        () => BACKUP_RESULT.FAILED,
-      );
+      const secret = await open(written, request.password).catch(() => null);
+      if (stopped()) return BACKUP_RESULT.CANCELLED;
+      if (secret === null) return BACKUP_RESULT.CHECK_FAILED;
+      const result = await remember(secret, stopped);
       if (result === BACKUP_RESULT.VERIFIED) dialogs.saved?.(written);
-      if (result !== BACKUP_RESULT.FAILED) return result;
-      return stopped() ? BACKUP_RESULT.CANCELLED : BACKUP_RESULT.CHECK_FAILED;
+      return result;
     } catch {
       return stopped() ? BACKUP_RESULT.CANCELLED : BACKUP_RESULT.FAILED;
     }
