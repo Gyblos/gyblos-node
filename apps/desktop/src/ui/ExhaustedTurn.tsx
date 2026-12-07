@@ -66,68 +66,68 @@ function ChannelDialog({
   );
 }
 
-export function ExhaustedTurn({
-  view,
-  message,
-  buyer,
-  onSettings,
-  onConfirmed,
-}: {
-  view: ExhaustedView;
+type TurnProps = {
   message: ChatMessage;
   buyer?: X402View;
   onSettings(): void;
   onConfirmed?(): void;
-}) {
+};
+function sellerOf(message: ChatMessage) {
+  return message.seller ?? EXHAUSTED_COPY.sameSeller;
+}
+function StopTurn({ onSettings }: TurnProps) {
+  return (
+    <>
+      <Notice tone={TONE.WARNING}>{EXHAUSTED_COPY.stopChannel}</Notice>
+      <div className="answer-actions">
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onSettings}>
+          Change setting
+        </Button>
+      </div>
+    </>
+  );
+}
+function AskTurn({ message, buyer, onSettings, onConfirmed }: TurnProps) {
   const [asking, setAsking] = useState(false);
+  const seller = sellerOf(message);
+  const depositAtomic =
+    buyer?.state.policy?.depositAtomic ??
+    BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+  return (
+    <>
+      <Notice tone={TONE.WARNING}>
+        {EXHAUSTED_COPY.askReplacement(seller, depositAtomic)}
+      </Notice>
+      <div className="answer-actions">
+        {onConfirmed && (
+          <Button
+            variant={BUTTON_VARIANT.PRIMARY}
+            disabled={buyer?.busy}
+            onClick={() => setAsking(true)}
+          >
+            Open a channel
+          </Button>
+        )}
+        <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSettings}>
+          Go to Settings
+        </Button>
+      </div>
+      <ChannelDialog
+        seller={seller}
+        depositAtomic={depositAtomic}
+        open={asking}
+        close={() => setAsking(false)}
+        confirm={() => {
+          setAsking(false);
+          onConfirmed?.();
+        }}
+      />
+    </>
+  );
+}
+function LimitTurn({ message, buyer, onSettings }: TurnProps) {
   const [failure, setFailure] = useState('');
   const policy = buyer?.state.policy;
-  const seller = message.seller ?? EXHAUSTED_COPY.sameSeller;
-  const depositAtomic =
-    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  if (view === EXHAUSTED_VIEW.STOP)
-    return (
-      <>
-        <Notice tone={TONE.WARNING}>{EXHAUSTED_COPY.stopChannel}</Notice>
-        <div className="answer-actions">
-          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onSettings}>
-            Change setting
-          </Button>
-        </div>
-      </>
-    );
-  if (view === EXHAUSTED_VIEW.ASK)
-    return (
-      <>
-        <Notice tone={TONE.WARNING}>
-          {EXHAUSTED_COPY.askReplacement(seller, depositAtomic)}
-        </Notice>
-        <div className="answer-actions">
-          {onConfirmed && (
-            <Button
-              variant={BUTTON_VARIANT.PRIMARY}
-              disabled={buyer?.busy}
-              onClick={() => setAsking(true)}
-            >
-              Open a channel
-            </Button>
-          )}
-          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSettings}>
-            Go to Settings
-          </Button>
-        </div>
-        <ChannelDialog
-          seller={seller}
-          depositAtomic={depositAtomic}
-          open={asking}
-          close={() => setAsking(false)}
-          confirm={() => {
-            setAsking(false);
-            onConfirmed?.();
-          }}
-        />
-      </>
-    );
   const limitAtomic =
     buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic;
   async function askMe() {
@@ -151,7 +151,7 @@ export function ExhaustedTurn({
     <>
       <Notice tone={TONE.WARNING}>
         {limitAtomic
-          ? EXHAUSTED_COPY.continueLimit(limitAtomic, seller)
+          ? EXHAUSTED_COPY.continueLimit(limitAtomic, sellerOf(message))
           : channelBlockerMessage(SESSION_CODES.LIMIT)}
       </Notice>
       <div className="answer-actions">
@@ -169,4 +169,12 @@ export function ExhaustedTurn({
       {failure && <p role="status">{failure}</p>}
     </>
   );
+}
+export function ExhaustedTurn({
+  view,
+  ...props
+}: TurnProps & { view: ExhaustedView }) {
+  if (view === EXHAUSTED_VIEW.STOP) return <StopTurn {...props} />;
+  if (view === EXHAUSTED_VIEW.ASK) return <AskTurn {...props} />;
+  return <LimitTurn {...props} />;
 }

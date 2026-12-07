@@ -5,7 +5,11 @@ import {
 
 import type { ChannelSettings } from '../channel-settings';
 import { CHAT_FAILURE, type ChatFailureReason } from '../constants';
-import { fundingAmount, usdcDigits } from '../funding/model';
+import {
+  channelDepositAtomic,
+  fundingAmount,
+  usdcDigits,
+} from '../funding/model';
 
 export const WHEN_EXHAUSTED_OPTIONS = [
   {
@@ -32,6 +36,13 @@ export const WHEN_EXHAUSTED_OPTIONS = [
   description: string;
 }[];
 
+export function continueLimitError(value: string, depositAtomic: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return atomic < BigInt(depositAtomic)
+    ? 'Enter at least ' + fundingAmount(depositAtomic) + '.'
+    : '';
+}
 export function whenExhaustedSummary(settings: ChannelSettings | undefined) {
   const title = WHEN_EXHAUSTED_OPTIONS.find(
     (option) => option.value === settings?.whenExhausted,

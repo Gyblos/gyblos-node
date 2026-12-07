@@ -14,6 +14,7 @@ import { AmountField } from './AmountField';
 import { Section } from './Management';
 import { Button, IconButton } from './UI';
 import type { X402View } from './useX402';
+import { WhenExhaustedSettings } from './WhenExhaustedSettings';
 
 function useChannelTerms(buyer: X402View) {
   const policy = buyer.state.policy;
@@ -162,6 +163,7 @@ export function PaymentChannelSettings({ buyer }: { buyer: X402View }) {
       <div className="preview-settings-rows">
         <AutomaticChannelsRow terms={terms} />
         <ChannelDepositRow terms={terms} />
+        <WhenExhaustedSettings buyer={buyer} />
       </div>
     </Section>
   );

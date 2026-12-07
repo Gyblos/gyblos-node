@@ -167,6 +167,26 @@ async function connectManaged(
     throw error;
   }
 }
+const CONTINUE_LIMIT_ERROR =
+  'The continue limit must cover one channel deposit.';
+async function restartWith(
+  { service, check }: Pick<ManagedPorts, 'service' | 'check'>,
+  reconnect: () => Promise<void>,
+  write: () => Promise<void> | undefined,
+) {
+  if (!(await service.stopWhenIdle?.()))
+    throw new PaidSellerLimitError(
+      'Wait for the current buyer request to finish.',
+    );
+  check();
+  try {
+    await write();
+  } catch (error) {
+    await reconnect().catch(() => {});
+    throw error;
+  }
+  await reconnect();
+}
 export function singleChannelBuyer(client: X402Client) {
   const policy = client.policy();
   return (
@@ -197,21 +217,10 @@ async function changeWhenExhausted(
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
     BigInt(setting.budgetAtomic) < BigInt(client.policy()!.depositAtomic!)
   )
-    throw new PaidSellerLimitError(
-      'The continue limit must cover at least one channel deposit.',
-    );
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setWhenExhausted(setting);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+    throw new PaidSellerLimitError(CONTINUE_LIMIT_ERROR);
+  await restartWith({ service, check }, reconnect, () =>
+    service.setWhenExhausted?.(setting),
+  );
 }
 async function changeChannelTerms(
   { service, client, budget, check }: ManagedPorts,
@@ -232,9 +241,7 @@ async function changeChannelTerms(
   const policy = client.policy();
   const renewal = policy?.renewalBudgetAtomic;
   if (renewal !== undefined && BigInt(renewal) < BigInt(terms.depositAtomic))
-    throw new PaidSellerLimitError(
-      'The continue limit must cover one channel deposit.',
-    );
+    throw new PaidSellerLimitError(CONTINUE_LIMIT_ERROR);
   if (
     policy &&
     terms.depositAtomic !== policy.depositAtomic &&
@@ -243,18 +250,9 @@ async function changeChannelTerms(
     throw new PaidSellerLimitError(
       'The maximum per response exceeds the channel deposit.',
     );
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setChannelTerms(terms);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+  await restartWith({ service, check }, reconnect, () =>
+    service.setChannelTerms?.(terms),
+  );
 }
 async function changePayer(
   { service, client, budget, check }: ManagedPorts,
@@ -269,18 +267,9 @@ async function changePayer(
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, client.policy()?.policyId);
-  if (!(await service.stopWhenIdle()))
-    throw new PaidSellerLimitError(
-      'Wait for the current buyer request to finish.',
-    );
-  check();
-  try {
-    await service.setPayer(address);
-  } catch (error) {
-    await reconnect().catch(() => {});
-    throw error;
-  }
-  await reconnect();
+  await restartWith({ service, check }, reconnect, () =>
+    service.setPayer?.(address),
+  );
 }
 export function automaticBuyer(
   service: Service,
