@@ -113,7 +113,7 @@ attaches the desktop files a few minutes after the release appears.
 
 | System | File |
 | --- | --- |
-| macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.zip\` |
+| macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.dmg\` |
 | Windows 10/11, x64 | \`gyblos-desktop-$version-win32-x64.zip\` |
 | Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
 | Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
