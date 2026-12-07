@@ -36,9 +36,10 @@ guide on the Connections screen.
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
 set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
-no verified backup, and `unavailable` without secure storage. `verify=fail`
-makes the first verify attempt fail. Saving, verifying and restoring are
-synthetic; no file dialog opens.
+no checked recovery file, and `unavailable` without secure storage.
+`verify=fail` makes the first save (its check) or check fail. Saving, checking
+and restoring are synthetic: no file dialog opens, **Change…** switches between
+two synthetic folders, and **Learn more** opens the docs in a new tab.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
