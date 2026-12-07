@@ -18,7 +18,10 @@ import {
 } from './feature-flags';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork } from './network/host';
-import { networkSelector } from './network/session';
+import {
+  networkSelector,
+  retireDesktopNetworkServices,
+} from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
 import { registerDesktopPortal } from './portal-host';
@@ -207,26 +210,7 @@ function installDesktopServices(
       window,
       networkSelector({
         initial: network,
-        async retire() {
-          const current = services.x402;
-          if (!current || !(await current.retire())) return false;
-          const portal = services.portal;
-          if (portal) {
-            try {
-              await portal.close();
-            } catch {
-              return false;
-            }
-          }
-          services.portal = null;
-          services.x402 = null;
-          services.recovery?.();
-          services.recovery = null;
-          services.promo?.();
-          services.promo = null;
-          await current.close().catch(() => {});
-          return true;
-        },
+        retire: () => retireDesktopNetworkServices(services),
         persist: (selected) => store.write(selected),
         async open(selected) {
           resolveOffer.select(selected);

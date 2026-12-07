@@ -28,7 +28,11 @@ import {
   desktopNetworkName,
 } from '@gyblos/desktop/network-channels';
 import { parseDesktopNetwork } from '@gyblos/desktop/network-model';
-import { networkSelector } from '@gyblos/desktop/network-session';
+import {
+  networkSelector,
+  retireDesktopNetworkServices,
+  type NetworkServiceRetirement,
+} from '@gyblos/desktop/network-session';
 import { desktopNetworkStore } from '@gyblos/desktop/network-store';
 import { usdcApiAmount } from '@gyblos/desktop/usdc-api-model';
 import { X402Client } from '@gyblos/desktop/x402-client';
@@ -151,6 +155,72 @@ void test('selecting a network refuses while a paid request is active and swaps 
     'failed:open',
     'relaunch',
   ]);
+});
+
+void test('network service retirement keeps Portal open when the buyer refuses to retire', async () => {
+  const events: string[] = [];
+  const services: NetworkServiceRetirement = {
+    x402: {
+      retire: async () => {
+        events.push('x402-retire');
+        return false;
+      },
+      close: async () => {
+        events.push('x402-close');
+      },
+    },
+    portal: {
+      close: async () => {
+        events.push('portal-close');
+      },
+    },
+    recovery: () => {
+      events.push('recovery-close');
+    },
+    promo: () => {
+      events.push('promo-close');
+    },
+  };
+  assert.equal(await retireDesktopNetworkServices(services), false);
+  assert.deepEqual(events, ['x402-retire']);
+  assert.ok(services.x402);
+  assert.ok(services.portal);
+});
+
+void test('network service retirement closes Portal only after the buyer retires', async () => {
+  const events: string[] = [];
+  const services: NetworkServiceRetirement = {
+    x402: {
+      retire: async () => {
+        events.push('x402-retire');
+        return true;
+      },
+      close: async () => {
+        events.push('x402-close');
+      },
+    },
+    portal: {
+      close: async () => {
+        events.push('portal-close');
+      },
+    },
+    recovery: () => {
+      events.push('recovery-close');
+    },
+    promo: () => {
+      events.push('promo-close');
+    },
+  };
+  assert.equal(await retireDesktopNetworkServices(services), true);
+  assert.deepEqual(events, [
+    'x402-retire',
+    'portal-close',
+    'recovery-close',
+    'promo-close',
+    'x402-close',
+  ]);
+  assert.equal(services.x402, null);
+  assert.equal(services.portal, null);
 });
 
 void test('a failed save keeps the current network and reopens its services', async () => {

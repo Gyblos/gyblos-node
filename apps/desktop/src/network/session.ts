@@ -14,6 +14,38 @@ interface NetworkPorts {
   relaunch(): void;
   failed(phase: NetworkPhase): void;
 }
+export interface NetworkServiceRetirement {
+  x402: {
+    retire(): Promise<boolean>;
+    close(): Promise<void>;
+  } | null;
+  portal: { close(): Promise<void> } | null;
+  recovery: (() => void) | null;
+  promo: (() => void) | null;
+}
+export async function retireDesktopNetworkServices(
+  services: NetworkServiceRetirement,
+) {
+  const current = services.x402;
+  if (!current || !(await current.retire())) return false;
+  const portal = services.portal;
+  if (portal) {
+    try {
+      await portal.close();
+    } catch {
+      return false;
+    }
+  }
+  services.portal = null;
+  services.x402 = null;
+  services.recovery?.();
+  services.recovery = null;
+  services.promo?.();
+  services.promo = null;
+  await current.close().catch(() => {});
+  return true;
+}
+
 export function networkSelector(ports: NetworkPorts) {
   let current = ports.initial;
   let switching = false;

@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+import { UI_VIEW } from '@gyblos/desktop/catalog-state';
 import { parseChatArchiveLoad } from '@gyblos/desktop/chat-archive-model';
 import {
   CATALOG_STATE,
@@ -50,14 +51,22 @@ function object(input: unknown): Record<string, unknown> {
 async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
+  const intervals: {
+    callback: () => void;
+    delay: unknown;
+    cleared: boolean;
+  }[] = [];
   const window: Record<string, unknown> = {
     setTimeout,
     clearTimeout,
-    setInterval: () => {
-      observations.push(true);
-      return 0;
+    setInterval: (callback: () => void, delay: unknown) => {
+      intervals.push({ callback, delay, cleared: false });
+      return intervals.length;
     },
-    clearInterval: () => undefined,
+    clearInterval: (id: number) => {
+      const timer = intervals[id - 1];
+      if (timer) timer.cleared = true;
+    },
   };
   const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
@@ -108,7 +117,13 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations, storage });
+  return Object.assign(call, {
+    clipboardWrites,
+    observations,
+    storage,
+    intervals,
+    windowObject: window,
+  });
 }
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();
@@ -299,7 +314,25 @@ void test('preview modules are inert until explicitly started', async () => {
 
 void test('preview Settings URL selects the documented initial route', async () => {
   const call = await fixture('?screen=settings');
-  assert.equal(call.observations.length, 1);
+  assert.equal(call.intervals.length, 1);
+});
+void test('preview deep links poll past late shell navigation and repeat the handoff', async () => {
+  const call = await fixture('?screen=settings');
+  assert.equal(call.intervals.length, 1);
+  const poll = call.intervals[0];
+  assert.ok(poll);
+  poll.callback();
+  poll.callback();
+  const navigations: unknown[] = [];
+  call.windowObject.previewNavigate = (view: unknown) => {
+    navigations.push(view);
+  };
+  for (let index = 0; index < 5; index += 1) poll.callback();
+  assert.deepEqual(
+    navigations,
+    Array.from({ length: 5 }, () => UI_VIEW.SETTINGS),
+  );
+  assert.equal(poll.cleared, true);
 });
 void test('preview closing Chat spending permission retains the observed payment history', async () => {
   const call = await fixture();
