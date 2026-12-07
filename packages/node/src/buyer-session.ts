@@ -207,10 +207,9 @@ async function run<Remote extends BatchDestination>(
     throw new UnsentSellerBusyError(quote.offer.nodeId);
   const renew = () =>
     renewable(state, opened, quote, signal, switching, start, extended);
-  const renewed =
-    switching && options.financialPermission
-      ? await options.financialPermission(renew)
-      : await renew();
+  const renewed = options.financialPermission
+    ? await options.financialPermission(renew)
+    : await renew();
   const ready = renewed.opened;
   const before = ready.financial.snapshot();
   if (before.channelId) await options.checkReusableChannel?.(quote, signal);
