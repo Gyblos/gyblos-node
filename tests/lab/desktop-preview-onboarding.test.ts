@@ -120,3 +120,12 @@ void test('the onboarding guide link points at the wallet setup section of the d
   );
   assert.match(page, new RegExp(`^## .+ \\[${guide.hash}\\]$`, 'm'));
 });
+
+void test('the keyring hint names Linux and the reminder speaks of a checked file', async () => {
+  const source = await readFile(
+    new URL('WalletOnboarding.tsx.preview', views),
+    'utf8',
+  );
+  assert.match(source, /'On Linux, turn on GNOME Keyring or KWallet/);
+  assert.match(source, /No checked recovery file yet\./);
+});

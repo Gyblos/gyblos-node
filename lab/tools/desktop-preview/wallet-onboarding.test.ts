@@ -78,11 +78,12 @@ async function walk(
   flow: string,
   extra: Record<string, string> = {},
   changeFolder = false,
+  alreadySaved = false,
 ) {
   const check = flow === PREVIEW_ONBOARDING.FLOW_CHECK;
   const parsed = await probe(
     flow,
-    `walkOnboarding(${JSON.stringify(check)}, 99, ${JSON.stringify(changeFolder)})`,
+    `walkOnboarding(${JSON.stringify(check)}, 99, ${JSON.stringify(changeFolder)}, ${JSON.stringify(alreadySaved)})`,
     extra,
   );
   assert.ok(Array.isArray(parsed));
@@ -200,4 +201,12 @@ void test('every setup step links to the wallet setup guide in a new browser tab
         `${flow} ${item.title}`,
       );
   }
+});
+
+void test('a file saved in an earlier session shows no made-up path', async () => {
+  const steps = await walk(PREVIEW_ONBOARDING.FLOW_CHECK, {}, false, true);
+  assert.equal(steps[2]?.title, 'Check your recovery file');
+  assert.equal(steps[2]?.facts['File'], undefined);
+  assert.equal(steps.at(-1)?.title, 'Your wallet is ready');
+  assert.equal(steps.at(-1)?.facts['Recovery file'], undefined);
 });

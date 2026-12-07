@@ -2,6 +2,7 @@ async function collectOnboarding(
   checkStep: boolean,
   stopAt: number,
   changeFolder = false,
+  alreadySaved = false,
 ) {
   const maxAttempts = 220;
   const pollMs = 50;
@@ -97,9 +98,12 @@ async function collectOnboarding(
   );
   if (snap()) return snapshots;
   if (changeFolder) click('Change…');
-  type('Recovery password', password);
-  type('Type it again', password);
-  click('Save recovery file…');
+  if (alreadySaved) click('I already saved a file');
+  else {
+    type('Recovery password', password);
+    type('Type it again', password);
+    click('Save recovery file…');
+  }
   if (checkStep) {
     await wait(
       () => title() === 'Check your recovery file',
@@ -123,8 +127,14 @@ export async function walkOnboarding(
   checkStep: boolean,
   stopAt: number,
   changeFolder = false,
+  alreadySaved = false,
 ) {
-  const snapshots = await collectOnboarding(checkStep, stopAt, changeFolder);
+  const snapshots = await collectOnboarding(
+    checkStep,
+    stopAt,
+    changeFolder,
+    alreadySaved,
+  );
   document.documentElement.dataset.probePassed = JSON.stringify(snapshots);
 }
 
