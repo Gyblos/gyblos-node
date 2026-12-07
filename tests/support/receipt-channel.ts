@@ -7,6 +7,10 @@ import {
   RECEIPT_CHANNEL_METHODS,
 } from '@gyblos/protocol/constants';
 import { signSellerReceipt, type ReceiptV1 } from '@gyblos/protocol/receipt';
+import type {
+  ConfirmedReceipt,
+  ReceiptEnvelope,
+} from '@gyblos/protocol/receipt-channel';
 import type { Signer } from '@gyblos/protocol/signing';
 import { createReceiptService } from '@gyblos/transport-iroh/receipt-service';
 
@@ -18,7 +22,7 @@ export async function receiptChannelFixture(
 ) {
   const record = sellerRecord(seller.nodeId, buyer.nodeId);
   const envelope = { seller: await signSellerReceipt(record, seller.sign) };
-  const store: { value: ReceiptV1; calls: number } = {
+  const store: { value: ReceiptEnvelope; calls: number } = {
     value: envelope,
     calls: 0,
   };
@@ -28,7 +32,7 @@ export async function receiptChannelFixture(
       async load() {
         return store.value;
       },
-      async confirm(value: ReceiptV1) {
+      async confirm(value: ConfirmedReceipt) {
         store.calls++;
         store.value = value;
         return true;

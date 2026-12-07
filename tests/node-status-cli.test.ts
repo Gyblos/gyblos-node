@@ -18,6 +18,7 @@ import {
 import { signSellerReceipt } from '@gyblos/protocol/receipt';
 
 import { snapshot } from './support/doctor-fixture';
+import { sellerRecord } from './support/receipt-fixture';
 import {
   at,
   daemonReady,
@@ -50,7 +51,7 @@ void test('seller status exposes persistent unsaved receipt writes without chang
     const [pending] = await store.listPending();
     assert.ok(pending);
     const seller = await signSellerReceipt(
-      { ...pending.receipt.seller.record, requestId: 'ff'.repeat(16) },
+      { ...sellerRecord(home.nodeId), requestId: 'ff'.repeat(16) },
       home.sign,
     );
     await assert.rejects(store.put({ seller }), {
