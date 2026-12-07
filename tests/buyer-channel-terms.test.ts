@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -11,9 +12,19 @@ import { configuredBuyerAccess } from '@gyblos/buyer/desktop-api';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+  batchSessionPathsIn,
+} from '@gyblos/config/home-payments';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import {
+  createBatchBuyer,
+  createBatchSeller,
+  openBatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import { parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { sessionRig } from './support/batch-session';
@@ -170,4 +181,45 @@ void test('desktop channel terms refuse lowering the deposit below an open chann
     automatic: false,
     depositAtomic: '1000000',
   });
+});
+
+void test('desktop channel terms refuse lowering the deposit below an open pooled channel', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  const second = { ...rig.terms, sellerNodeId: '56'.repeat(32) };
+  const paths = batchPoolPathsIn(environment);
+  const pool = await openBatchBuyerPool({
+    paths,
+    totalDepositAtomic: '2000000',
+    now: rig.now,
+    backend: async () => assert.fail('unexpected deposit'),
+  });
+  await pool.allocate(second);
+  await pool.dispose();
+  const buyer = await createBatchBuyer({
+    ...rig.buyerOptions,
+    terms: second,
+    paths: batchPoolChannelPaths(paths, second.sellerNodeId),
+  });
+  await createBatchSeller({
+    ...rig.sellerOptions,
+    terms: second,
+    paths: batchSessionPathsIn(
+      { GYBLOS_HOME: join(rig.root, 'second') },
+      'seller',
+    ),
+  }).then(async (seller) => seller.open(await buyer.open()));
+  await buyer.dispose();
+  await assert.rejects(
+    setBuyerChannelTerms(environment, {
+      automatic: true,
+      depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+    }),
+    /open channel/,
+  );
 });

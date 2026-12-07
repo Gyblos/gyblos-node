@@ -9,6 +9,7 @@ import {
   channelDepositInRange,
 } from '@gyblos/config/batch-session';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -105,15 +106,12 @@ async function assertOpenChannelDeposit(
   environment: HomeEnvironment,
   depositAtomic: string,
 ) {
-  const stored = await inspectBatchSession(
-    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-  ).catch(() => undefined);
+  const channels = await buyerRecoveryChannels(environment).catch(() => []);
   if (
-    stored &&
-    !stored.notCreated &&
-    stored.snapshot.state === SESSION_STATES.OPEN &&
-    Date.now() < stored.terms.expiresAt &&
-    BigInt(stored.terms.depositAtomic) > BigInt(depositAtomic)
+    channels.some(
+      (channel) =>
+        channel.open && BigInt(channel.depositAtomic) > BigInt(depositAtomic),
+    )
   )
     throw new AutoSettingsError(
       'Wait for the open channel to close before lowering the deposit below it.',
