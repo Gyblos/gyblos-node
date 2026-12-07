@@ -48,7 +48,9 @@ and checks it right away, without a second file picker. For example
 the desktop app it needs a host change, because checking a file opens a file
 picker today. The save step shows the folder the file goes to; **Change…**
 switches between two synthetic folders instead of opening the system picker, and
-the ready screen shows the saved file.
+the ready screen shows the saved file. **Learn more** in the footer opens the
+docs site's wallet setup section in a new browser tab; in the desktop app the
+host opens it in the system browser.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
