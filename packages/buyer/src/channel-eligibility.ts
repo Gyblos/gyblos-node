@@ -10,6 +10,7 @@ import { bounded } from '@gyblos/node/buyer-operation';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
   remainingDepositAuthority,
+  replacementNeedsConsent,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import {
@@ -194,7 +195,7 @@ function selectedChannel(
       deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
     if (!usable) return unavailable(SESSION_CODES.LIMIT);
     if (
-      selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
+      replacementNeedsConsent(selection.renewalPolicy) &&
       !selection.replacementAuthorized
     )
       return { ...result, blocker: SESSION_CODES.REPLACEMENT_REQUIRED };
@@ -229,8 +230,7 @@ function settledReplacement(
   if (
     !stored.snapshot.channelId ||
     deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) ||
-    (policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
-      !replacementAuthorized)
+    (replacementNeedsConsent(policy) && !replacementAuthorized)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
   return {

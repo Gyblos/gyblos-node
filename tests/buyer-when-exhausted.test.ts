@@ -12,10 +12,13 @@ import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import {
   parseBuyerSessionPolicy,
   replacementTerms,
 } from '@gyblos/node/session-policy';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
@@ -25,6 +28,7 @@ import {
 import { sessionRig } from './support/batch-session';
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
+import { multisellerLoopback } from './support/multiseller-session';
 
 void test('an omitted when_exhausted means continue with the default 5 USDC authority without rewriting the file', async () => {
   const base = buildBuyerInit(answers());
@@ -237,4 +241,72 @@ void test('the when-exhausted CLI stores ask without pinning an open channel', a
   assert.equal(asked.session.whenExhausted, 'ask');
   assert.equal(asked.session.renewalBudgetAtomic, undefined);
   assert.equal(asked.session.fundedChannelId, undefined);
+});
+
+void test('with automatic channels off, a continuation replacement needs the same explicit authorization as Ask', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  const host = createBuyerSessionManager({
+    ...f.options,
+    policy: {
+      depositAtomic: '10000',
+      renewalBudgetAtomic: '20000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      automaticChannels: false,
+      lifetimeMs: 3600000,
+      withdrawDelaySeconds: 900,
+    },
+    replacementAllowed: async () => false,
+    backend: async () => ({
+      inspect: () => inspectBatchSession(f.a.buyerOptions.paths),
+      create: async () => f.a.buyer,
+      observe: f.a.sellerOptions.observe,
+      availableBalance: async () => '20000',
+      renew: async () => assert.fail('no replacement without authorization'),
+    }),
+  });
+  t.after(host.close);
+  const offer = f.offers[0]!;
+  const signal = new AbortController().signal;
+  await host.execute(await offer.quote(1), offer.input, signal);
+  await assert.rejects(
+    host.execute(
+      await offer.quote(2, { maxAtomic: '10000' }),
+      offer.input,
+      signal,
+    ),
+    { code: SESSION_CODES.REPLACEMENT_REQUIRED },
+  );
+  assert.deepEqual(f.a.calls, ['deposit']);
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  for (let index = 1; index <= 25; index++) await rig.serve(index, '200');
+  const decide = (replacementAuthorized: boolean) =>
+    paidChannelEligibility(
+      { GYBLOS_HOME: rig.root },
+      {
+        payer: rig.terms.buyer,
+        network: rig.terms.network,
+        mint: rig.terms.mint,
+        nodeId: rig.terms.sellerNodeId,
+        owner: rig.terms.owner,
+        maxAtomic: '5001',
+        renewalPolicy: {
+          depositAtomic: '10000',
+          renewalBudgetAtomic: '20000',
+          whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+          automaticChannels: false,
+        },
+        replacementAuthorized,
+      },
+      rig.now,
+      async () => SESSION_STATES.OPEN,
+      new AbortController().signal,
+    );
+  assert.equal(
+    (await decide(false)).blocker,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+  assert.equal((await decide(true)).blocker, null);
 });

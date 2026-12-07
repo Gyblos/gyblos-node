@@ -25,7 +25,6 @@ import {
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
-import { CHANNEL_WHEN_EXHAUSTED } from './buyer-init-constants';
 import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
@@ -36,6 +35,7 @@ import {
   newSessionTerms,
   renewalPolicy,
   replacementConfigured,
+  replacementNeedsConsent,
   replacementSpendingAuthority,
   replacementTerms,
 } from './session-policy';
@@ -108,7 +108,7 @@ async function replacementPermitted<Remote extends BatchDestination>(
   quote: SignedOfferV2,
 ) {
   return (
-    options.policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK ||
+    !replacementNeedsConsent(options.policy) ||
     (await options.replacementAllowed?.(quote.offer.requestId)) === true
   );
 }
@@ -356,7 +356,7 @@ export async function replaceReturned<Remote extends BatchDestination>(
     stored.priorSpentAtomic,
   )('0');
   if (
-    options.policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
+    replacementNeedsConsent(options.policy) &&
     (stored.openingReturned === true ||
       BigInt(stored.priorSpentAtomic ?? '0') > 0n) &&
     !(await replacementPermitted(options, quote))

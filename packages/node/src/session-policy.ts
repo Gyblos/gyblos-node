@@ -206,6 +206,15 @@ export function renewalPolicy(
   return deposit;
 }
 
+export function replacementNeedsConsent(
+  policy: Pick<BuyerSessionPolicy, 'whenExhausted' | 'automaticChannels'>,
+) {
+  return (
+    policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+    policy.automaticChannels === false
+  );
+}
+
 export function replacementSpendingAuthority(
   policy: DepositPolicy,
   priorSpentAtomic: string,
