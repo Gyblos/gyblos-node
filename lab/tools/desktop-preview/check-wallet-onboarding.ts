@@ -1,8 +1,10 @@
 export async function walkOnboarding(flow: string, stopAt: number) {
+  const maxAttempts = 220;
+  const pollMs = 50;
   const wait = async (read: () => boolean, reason: string) => {
-    for (let i = 0; i < 220; i++) {
+    for (let i = 0; i < maxAttempts; i++) {
       if (read()) return;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
     throw new Error(reason);
   };
