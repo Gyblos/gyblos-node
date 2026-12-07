@@ -241,7 +241,7 @@ export type ChatArchiveState =
 export const PAYPAL_SANDBOX_AGENT_MODEL = 'gpt-oss:20b';
 
 export const DESKTOP_FEATURE = {
-  PORTAL_SHARING: 'GYBLOS_DESKTOP_PORTAL_SHARING',
+  PORTAL: 'GYBLOS_DESKTOP_PORTAL_SHARING',
 } as const;
 
 export const PORTAL_GUIDE_URL = 'https://docs.gyblos.com/en/buyers/portal';

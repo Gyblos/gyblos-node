@@ -22,7 +22,7 @@ declare global {
     };
   }
 }
-export { APP_MODE, portalModeOptions } from './portal-mode';
+export { APP_MODE, portalModeOptions, resolveAppMode } from './portal-mode';
 export type { AppMode } from './portal-mode';
 export const PORTAL_SECTION = {
   SHARING: 'sharing',

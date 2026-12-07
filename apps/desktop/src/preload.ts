@@ -14,7 +14,7 @@ import {
   DESKTOP_UPDATE,
   STARTUP_PROGRESS,
 } from './constants';
-import { desktopPortalSharingEnabled } from './feature-flags';
+import { desktopPortalEnabled } from './feature-flags';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
 import { parsePaymentReferences } from './payment-reference-model';
@@ -46,9 +46,10 @@ import {
   type X402Progress,
 } from './x402-model';
 
+const portalEnabled = desktopPortalEnabled();
 contextBridge.exposeInMainWorld('desktopWindow', {
   platform: windowPlatform(process.platform),
-  portalSharing: desktopPortalSharingEnabled(),
+  ...(portalEnabled ? { portal: true } : {}),
 });
 
 contextBridge.exposeInMainWorld('desktopStartup', {
@@ -79,12 +80,13 @@ contextBridge.exposeInMainWorld('desktopConversations', {
       await ipcRenderer.invoke(CHAT_STORAGE.STATUS_CHANNEL),
     ),
 });
-contextBridge.exposeInMainWorld('desktopRemoteAccess', {
-  run: async (request: unknown) =>
-    parseRemoteAccessStatus(
-      await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
-    ),
-});
+if (portalEnabled)
+  contextBridge.exposeInMainWorld('desktopRemoteAccess', {
+    run: async (request: unknown) =>
+      parseRemoteAccessStatus(
+        await ipcRenderer.invoke(REMOTE_ACCESS.CHANNEL, request),
+      ),
+  });
 contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
   run: async (request: unknown) =>
     parseUsdcApiState(await ipcRenderer.invoke(USDC_API.CHANNEL, request)),

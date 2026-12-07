@@ -1,6 +1,6 @@
 // Hosts the buyer desktop, including the local PayPal Sandbox inference session.
 // Native chat uses the buyer bridge for x402 or the separate PayPal coordinator.
-import { Check, CheckCircle, Globe, User, X } from '@phosphor-icons/react';
+import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
@@ -27,7 +27,6 @@ import {
   announcedModels,
   automaticOffersAvailable,
 } from './ui/announced-models';
-import { Applications } from './ui/Applications';
 import { AddBuyerFunds } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
@@ -74,18 +73,18 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import { PaypalAgentConnection } from './ui/PaypalAgentConnection';
-import { Portal } from './ui/Portal';
 import {
   APP_MODE,
   PORTAL_SECTION,
-  portalModeOptions,
+  resolveAppMode,
   type AppMode,
   type PortalSection,
 } from './ui/portal-shared';
-import { SegmentedControl } from './ui/SegmentedControl';
+import { PortalModeSwitch } from './ui/PortalModeSwitch';
 import { Settings } from './ui/Settings';
 import { SystemStatus } from './ui/SystemStatus';
 import type { ToolId } from './ui/tools';
+import { ToolsWorkspace } from './ui/ToolsWorkspace';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
@@ -100,10 +99,10 @@ import { WALLET_STATUS } from './wallet/model';
 
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
-  const portalSharing = window.desktopWindow?.portalSharing === true;
-  const modeOptions = portalModeOptions(portalSharing);
+  const portal = window.desktopWindow?.portal === true;
   const [route, setRoute] = useState(createNavigation);
-  const [mode, setMode] = useState<AppMode>(APP_MODE.SOLO);
+  const [selectedMode, setSelectedMode] = useState<AppMode>(APP_MODE.SOLO);
+  const mode = resolveAppMode(portal, selectedMode);
   const [portalSection, setPortalSection] = useState<PortalSection>(
     PORTAL_SECTION.SHARING,
   );
@@ -486,28 +485,20 @@ export function DesktopApp() {
         onForward={goForward}
         onContext={() => setContextOpen((open) => !open)}
         leading={
-          modeOptions.length > 0 ? (
-            <SegmentedControl
-              label="App mode"
-              className="pk-mode-switch"
-              value={mode}
-              onChange={(next) => {
-                setMode(next);
-                const landing =
-                  next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
-                animateChange(
-                  () => setRoute(resetAt(landing)),
-                  SLIDE_DIRECTION.FORWARD,
-                  SLIDE_SURFACE.WORKSPACE,
-                );
-              }}
-              options={modeOptions.map((value) =>
-                value === APP_MODE.SOLO
-                  ? { value, label: 'Solo', icon: User }
-                  : { value, label: 'Portal', icon: Globe },
-              )}
-            />
-          ) : undefined
+          <PortalModeSwitch
+            enabled={portal}
+            value={mode}
+            onChange={(next) => {
+              setSelectedMode(next);
+              const landing =
+                next === APP_MODE.PORTAL ? UI_VIEW.TOOLS : UI_VIEW.CHAT;
+              animateChange(
+                () => setRoute(resetAt(landing)),
+                SLIDE_DIRECTION.FORWARD,
+                SLIDE_SURFACE.WORKSPACE,
+              );
+            }}
+          />
         }
       >
         {paypalBusy &&
@@ -649,12 +640,14 @@ export function DesktopApp() {
                 onPayments={reviewPaypalPayments}
               />
             )}
-          {view === UI_VIEW.TOOLS &&
-            (mode === APP_MODE.PORTAL ? (
-              <Portal section={portalSection} onSection={setPortalSection} />
-            ) : (
-              <Applications />
-            ))}
+          {view === UI_VIEW.TOOLS && (
+            <ToolsWorkspace
+              enabled={portal}
+              mode={mode}
+              section={portalSection}
+              onSection={setPortalSection}
+            />
+          )}
           {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
             <Payments
               key={view}

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { build, type Plugin } from 'esbuild';
 
 import { DESKTOP_FEATURE } from '@gyblos/desktop/feature-flags';
+import { APP_MODE, resolveAppMode } from '@gyblos/desktop/portal-mode';
 
 const repository = process.cwd();
 const modulePaths = [
@@ -43,7 +44,7 @@ export function renderModeSwitch(enabled) {
 export function renderTools(enabled, mode) {
   return renderToStaticMarkup(
     createElement(ToolsWorkspace, {
-      portal: enabled,
+      enabled,
       mode,
       section: 'sharing',
       onSection() {},
@@ -52,7 +53,7 @@ export function renderTools(enabled, mode) {
 }
 export function toolsSurfaceType(enabled, mode) {
   const rendered = ToolsWorkspace({
-    portal: enabled,
+    enabled,
     mode,
     section: 'sharing',
     onSection() {},
@@ -89,8 +90,11 @@ function preloadElectronDouble(capture: string): Plugin {
         () => ({
           contents: `import { appendFileSync } from 'node:fs';
 export const contextBridge = {
-  exposeInMainWorld(name) {
-    appendFileSync(${JSON.stringify(capture)}, String(name) + '\\n');
+  exposeInMainWorld(name, value) {
+    const exposed = String(name);
+    appendFileSync(${JSON.stringify(capture)}, exposed + '\\n');
+    if (exposed === 'desktopWindow' && Object.hasOwn(value, 'portal'))
+      appendFileSync(${JSON.stringify(capture)}, 'desktopWindow.portal\\n');
   },
 };
 export const ipcRenderer = {
@@ -138,8 +142,8 @@ async function preloadExposures(
   );
 }
 
-void test('the renderer gate removes the mode switch and restores it with both choices', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-renderer-gate-'));
+void test('the portal flag removes the mode switch and restores it with both choices', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-renderer-flag-'));
   try {
     const harness = await rendererHarness(directory);
     assert.equal(harness.renderModeSwitch(false), '');
@@ -155,34 +159,41 @@ void test('the renderer gate removes the mode switch and restores it with both c
 });
 
 void test('the tools workspace renders the pre-portal solo surface unless portal is enabled', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-tools-gate-'));
+  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-tools-flag-'));
   try {
     const harness = await rendererHarness(directory);
-    assert.equal(harness.toolsSurfaceType(false, 'portal'), 'Applications');
-    const solo = harness.renderTools(false, 'portal');
+    assert.equal(resolveAppMode(false, APP_MODE.PORTAL), APP_MODE.SOLO);
+    assert.equal(resolveAppMode(true, APP_MODE.PORTAL), APP_MODE.PORTAL);
+    assert.equal(
+      harness.toolsSurfaceType(false, APP_MODE.PORTAL),
+      'Applications',
+    );
+    const solo = harness.renderTools(false, APP_MODE.PORTAL);
     assert.match(solo, /Web services/);
     assert.doesNotMatch(solo, /portal-page/);
-    assert.equal(harness.toolsSurfaceType(true, 'portal'), 'Portal');
-    assert.equal(harness.toolsSurfaceType(true, 'solo'), 'Applications');
+    assert.equal(harness.toolsSurfaceType(true, APP_MODE.PORTAL), 'Portal');
+    assert.equal(harness.toolsSurfaceType(true, APP_MODE.SOLO), 'Applications');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 void test('the preload exposes the portal remote bridge only when the feature is enabled', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-preload-gate-'));
+  const directory = await mkdtemp(join(tmpdir(), 'gyb-portal-preload-flag-'));
   try {
     const disabled = await preloadExposures(directory, 'disabled', false);
     assert.equal(disabled.has('desktopWindow'), true);
+    assert.equal(disabled.has('desktopWindow.portal'), false);
     assert.equal(disabled.has('desktopRemoteAccess'), false);
     const enabled = await preloadExposures(directory, 'enabled', true);
+    assert.equal(enabled.has('desktopWindow.portal'), true);
     assert.equal(enabled.has('desktopRemoteAccess'), true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-void test('host registration activates only through the same portal feature gate', async () => {
+void test('host registration activates only through the same portal feature flag', async () => {
   const { desktopPortalEnabled, desktopPortalRegistration } =
     await import('@gyblos/desktop/feature-flags');
   assert.equal(desktopPortalEnabled({}), false);
@@ -192,10 +203,17 @@ void test('host registration activates only through the same portal feature gate
     registrations++;
     return { registered: true };
   };
-  assert.equal(desktopPortalRegistration(false, register), null);
+  assert.equal(
+    desktopPortalRegistration(desktopPortalEnabled({}), register),
+    null,
+  );
   assert.equal(registrations, 0);
-  assert.deepEqual(desktopPortalRegistration(true, register), {
-    registered: true,
-  });
+  assert.deepEqual(
+    desktopPortalRegistration(
+      desktopPortalEnabled({ [DESKTOP_FEATURE.PORTAL]: '1' }),
+      register,
+    ),
+    { registered: true },
+  );
   assert.equal(registrations, 1);
 });

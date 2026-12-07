@@ -10,8 +10,8 @@ import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
 import {
+  desktopPortalEnabled,
   desktopPortalRegistration,
-  desktopPortalSharingEnabled,
 } from './feature-flags';
 import { registerDesktopNode } from './node-host';
 import { createDesktopQuitCoordinator } from './paypal-close-guard';
@@ -149,9 +149,8 @@ function installDesktopServices(
       wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
-    services.portal = desktopPortalRegistration(
-      desktopPortalSharingEnabled(),
-      () => registerDesktopPortal(window, __dirname, app.getPath('userData')),
+    services.portal = desktopPortalRegistration(desktopPortalEnabled(), () =>
+      registerDesktopPortal(window, __dirname, app.getPath('userData')),
     );
   }
   return Promise.resolve();
