@@ -21,6 +21,7 @@ import type { X402View } from './useX402';
 import {
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
+  limitTurnFunding,
   replacementWalletShort,
   type ExhaustedView,
 } from './when-exhausted';
@@ -133,9 +134,7 @@ function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
   const [failure, setFailure] = useState('');
   const policy = buyer?.state.policy;
   const { funding } = useBuyerFunding(
-    policy?.payer,
-    message.model.offerId,
-    !!policy,
+    ...limitTurnFunding(message.model, policy),
   );
   const limitAtomic =
     buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic;

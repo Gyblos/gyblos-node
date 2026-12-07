@@ -64,6 +64,12 @@ export function replacementRequest(
     ? { replacementConfirmed: true }
     : {};
 }
+export function limitTurnFunding(
+  model: Pick<ChatModel, 'offerId'>,
+  policy: { payer: string } | null | undefined,
+) {
+  return [policy?.payer, model.offerId, !!policy] as const;
+}
 export function replacementWalletShort(
   funding: BuyerFunding | null,
   depositAtomic: string,

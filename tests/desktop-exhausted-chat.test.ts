@@ -8,7 +8,10 @@ import test from 'node:test';
 import { DEVNET } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
 import { pinnedFundingNotice } from '@gyblos/desktop/funding-model';
-import { replacementWalletShort } from '@gyblos/desktop/when-exhausted';
+import {
+  limitTurnFunding,
+  replacementWalletShort,
+} from '@gyblos/desktop/when-exhausted';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -330,4 +333,19 @@ void test('a continue-limit refusal the wallet cannot cover is shown as a short 
     false,
   );
   assert.equal(replacementWalletShort(null, '1000000'), false);
+});
+
+void test('the continue-limit wallet check reads funding for the turn offer, so its channel refund counts', () => {
+  const payer = '11111111111111111111111111111111';
+  assert.deepEqual(limitTurnFunding({ offerId: 'turn-offer' }, { payer }), [
+    payer,
+    'turn-offer',
+    true,
+  ]);
+  assert.deepEqual(limitTurnFunding({}, { payer }), [payer, undefined, true]);
+  assert.deepEqual(limitTurnFunding({ offerId: 'turn-offer' }, null), [
+    undefined,
+    'turn-offer',
+    false,
+  ]);
 });
