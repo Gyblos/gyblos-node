@@ -71,6 +71,8 @@ received. A receipt contains:
 - token counts, input and output sizes in bytes and characters, and timings;
 - the outcome and finish or failure code, the reasoning level and metering mode, the offer's prices,
   and the amount and fee charged for this request;
+- for a paid receipt, the payment channel: its address, the payer wallet, the cumulative
+  authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
 
 Each upload also names the uploader's role, client kind (`seller-node`, `buyer-cli` or

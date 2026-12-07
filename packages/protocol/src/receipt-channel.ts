@@ -1,12 +1,14 @@
 // Parses receipt RPC metadata and bounded signed envelopes; signatures and storage are checked by callers.
 import {
   CONTROL_LIMITS,
+  RECEIPT,
   RECEIPT_CHANNEL,
   RECEIPT_CHANNEL_CODES,
   RECEIPT_CHANNEL_METHODS,
 } from './constants';
 import { encodeControlFrame } from './control-framing';
 import { controlFail, controlHex, controlObject } from './control-validation';
+import type { ConfirmedReceipt } from './receipt';
 import {
   receiptChannelBoundary,
   ReceiptChannelError,
@@ -17,30 +19,61 @@ import type {
 } from './receipt-channel-types';
 import { parseBuyerReceipt, parseSellerReceipt } from './receipt-parser';
 import type { ReceiptV1 } from './receipt-types';
+import { parseBuyerReceiptV2, parseSellerReceiptV2 } from './receipt-v2-parser';
+import type { ReceiptV2 } from './receipt-v2-types';
+import { RECEIPT_V2 } from './receipt-v2/constants';
 
 export type * from './receipt-channel-types';
 export {
   ReceiptChannelError,
   receiptChannelError,
 } from './receipt-channel-errors';
-function envelope(value: unknown): ReceiptV1 {
+function recordVersion(value: unknown) {
+  if (!value || typeof value !== 'object') return controlFail();
+  return controlObject(value, Object.keys(value)).version;
+}
+function signedPart<T>(value: unknown, parse: (value: unknown) => T) {
+  const signed = controlObject(value, ['record', 'signature']);
+  return {
+    record: parse(signed.record),
+    signature: controlHex(signed.signature, CONTROL_LIMITS.signatureBytes),
+  };
+}
+function envelopeV1(input: Record<string, unknown>, buyer: boolean): ReceiptV1 {
+  const seller = signedPart(input.seller, parseSellerReceipt);
+  if (!buyer) return { seller };
+  return {
+    seller,
+    buyer: signedPart(input.buyer, parseBuyerReceipt),
+  };
+}
+function envelopeV2(input: Record<string, unknown>, buyer: boolean): ReceiptV2 {
+  const seller = signedPart(input.seller, parseSellerReceiptV2);
+  if (!buyer) return { seller };
+  return {
+    seller,
+    buyer: signedPart(input.buyer, parseBuyerReceiptV2),
+  };
+}
+type ParsedEnvelope =
+  | { version: typeof RECEIPT.version; receipt: ReceiptV1 }
+  | { version: typeof RECEIPT_V2.version; receipt: ReceiptV2 };
+function envelope(value: unknown): ParsedEnvelope {
   const buyer =
     !!value && typeof value === 'object' && Object.hasOwn(value, 'buyer');
   const input = controlObject(value, ['seller', ...(buyer ? ['buyer'] : [])]);
-  const signed = controlObject(input.seller, ['record', 'signature']);
-  const seller = {
-    record: parseSellerReceipt(signed.record),
-    signature: controlHex(signed.signature, CONTROL_LIMITS.signatureBytes),
-  };
-  if (!buyer) return { seller };
-  const other = controlObject(input.buyer, ['record', 'signature']);
-  return {
-    seller,
-    buyer: {
-      record: parseBuyerReceipt(other.record),
-      signature: controlHex(other.signature, CONTROL_LIMITS.signatureBytes),
-    },
-  };
+  const seller = controlObject(input.seller, ['record', 'signature']);
+  if (recordVersion(seller.record) === RECEIPT_V2.version)
+    return { version: RECEIPT_V2.version, receipt: envelopeV2(input, buyer) };
+  return { version: RECEIPT.version, receipt: envelopeV1(input, buyer) };
+}
+function confirmed(parsed: ParsedEnvelope): ConfirmedReceipt | undefined {
+  if (parsed.version === RECEIPT_V2.version) {
+    const { seller, buyer } = parsed.receipt;
+    return buyer ? { seller, buyer } : undefined;
+  }
+  const { seller, buyer } = parsed.receipt;
+  return buyer ? { seller, buyer } : undefined;
 }
 function header(value: unknown, keys: string[]) {
   const input = controlObject(value, keys);
@@ -82,13 +115,13 @@ export function parseReceiptChannelRequest(
     }
     if (input.method !== RECEIPT_CHANNEL_METHODS.CONFIRM) return controlFail();
     const params = controlObject(input.params, ['receipt']);
-    const receipt = envelope(params.receipt);
-    if (!receipt.buyer) return controlFail();
+    const receipt = confirmed(envelope(params.receipt));
+    if (!receipt) return controlFail();
     return {
       version: RECEIPT_CHANNEL.version,
       requestId,
       method: input.method,
-      params: { receipt: { ...receipt, buyer: receipt.buyer } },
+      params: { receipt },
     };
   });
 }
@@ -109,7 +142,7 @@ export function parseReceiptChannelResponse(
       return {
         version: RECEIPT_CHANNEL.version,
         requestId,
-        result: { receipt: envelope(result.receipt) },
+        result: { receipt: envelope(result.receipt).receipt },
       };
     }
     const error = controlObject(input.error, ['code']);

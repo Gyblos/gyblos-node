@@ -71,6 +71,8 @@ sobre lo que recibió. Un recibo contiene:
 - el número de tokens, el tamaño de entrada y salida en bytes y caracteres, y los tiempos;
 - el resultado y el código de fin o de fallo, el nivel de razonamiento y el modo de medición, los precios
   de la oferta, y el monto y la comisión cobrados por esta solicitud;
+- en un recibo de pago, el canal de pago: su dirección, la billetera pagadora, la autorización acumulada
+  antes y después de esta solicitud, y la tasa de comisión del canal;
 - un digest (un hash) de la solicitud, nunca su texto.
 
 Cada envío indica además el rol de quien sube, el tipo de cliente (`seller-node`, `buyer-cli` o

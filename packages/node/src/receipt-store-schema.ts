@@ -8,7 +8,10 @@ import {
   controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { verifyReceipt, type ReceiptV1 } from '@gyblos/protocol/receipt';
+import {
+  verifyReceiptByVersion,
+  type AnyReceipt,
+} from '@gyblos/protocol/receipt';
 import type { ReceiptStoreKey } from '@gyblos/transport-iroh/receipt-service';
 
 import { RECEIPT_STORAGE } from './constants';
@@ -16,10 +19,10 @@ import { receiptUnavailable } from './receipt-file';
 
 export interface StoredReceipt {
   storedAt: number;
-  receipt: ReceiptV1;
+  receipt: AnyReceipt;
   uploadedAt?: number | null;
 }
-export function receiptKey(value: ReceiptV1) {
+export function receiptKey(value: AnyReceipt) {
   const record = value.seller.record;
   return canonicalJson({
     executionRequestId: record.requestId,
@@ -47,7 +50,7 @@ export function lookupKey(value: unknown) {
   return canonicalJson(key);
 }
 export function assertReceiptRole(
-  receipt: ReceiptV1,
+  receipt: AnyReceipt,
   role: HomeRole,
   nodeId: string,
 ) {
@@ -84,7 +87,7 @@ export async function parseReceiptSnapshot(
   for (const item of records) {
     const entry = controlObject(item, ['storedAt', 'receipt']);
     const storedAt = controlInteger(entry.storedAt);
-    const receipt = await verifyReceipt(entry.receipt);
+    const receipt = await verifyReceiptByVersion(entry.receipt);
     assertReceiptRole(receipt, role, nodeId);
     const key = receiptKey(receipt);
     if (keys.has(key)) receiptUnavailable();

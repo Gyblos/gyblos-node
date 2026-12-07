@@ -1,13 +1,13 @@
 // Defines the local upload acknowledgement boundary; no uploader or signed receipt fields live here.
 import type { HomeEnvironment, HomeRole } from '@gyblos/config';
-import type { ReceiptV1 } from '@gyblos/protocol/receipt';
+import type { AnyReceipt } from '@gyblos/protocol/receipt';
 import type { ReceiptStoreKey } from '@gyblos/transport-iroh/receipt-service';
 
 export interface ReceiptUploadCursor {
   key: ReceiptStoreKey;
   fingerprint: string;
   storedAt: number;
-  receipt: ReceiptV1;
+  receipt: AnyReceipt;
 }
 export interface ReceiptUploadHealth {
   pendingEntries: number;

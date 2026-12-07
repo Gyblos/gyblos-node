@@ -255,3 +255,35 @@ void test('a paid session without blocks attests every request on both sides wit
   }
   assert.equal(f.offers.generations(), 2);
 });
+
+void test('a paid request binds its session channel and cumulative interval into both receipt halves', async (t) => {
+  const seller: PaidSellerReceiptInput[] = [];
+  const buyer: BuyerReceiptEvidence[] = [];
+  const f = await blockProduct({
+    blocks: false,
+    receipts: () => ({
+      engineKind: ENGINE_KINDS.OLLAMA,
+      publisher: { publish: (input) => seller.push(input) },
+    }),
+    receipt: (input) => {
+      buyer.push(input);
+    },
+  });
+  t.after(f.close);
+  f.offers.base.prices.inputAtomicPerMtok = '7000000';
+  f.offers.base.prices.outputAtomicPerMtok = '7000000';
+  for (let index = 1; index <= 2; index++) {
+    const quote = await f.offers.quote(index);
+    await f.buyer.execute(quote, f.offers.input, new AbortController().signal);
+    const channel = {
+      channelId: f.f.buyer.snapshot().channelId,
+      payer: f.f.terms.buyer,
+      baseAtomic: String((index - 1) * 70),
+      cumulativeAtomic: String(index * 70),
+      protocolFeeBps: f.f.terms.protocolFeeBps,
+    };
+    assert.deepEqual(seller[index - 1]!.payment.channel, channel);
+    assert.deepEqual(buyer[index - 1]!.payment?.channel, channel);
+  }
+  assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
+});
