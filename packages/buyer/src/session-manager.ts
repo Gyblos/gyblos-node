@@ -13,6 +13,7 @@ import {
   type BuyerSessionPermissionKey,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
@@ -283,7 +284,9 @@ function checkSelectedChannel(
     if (result.blocker === BUYER_KEY_CODES.REVIEW)
       return buyerKeyFail(result.blocker);
     if (result.blocker)
-      throw new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+      throw result.blocker === SESSION_CODES.LIMIT
+        ? new UnsentChannelLimitError(quote.offer.nodeId)
+        : new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
   };
 }
 function sessionAuthorization(

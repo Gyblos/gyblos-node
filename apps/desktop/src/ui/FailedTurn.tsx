@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
-import { isPaidChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
@@ -112,7 +112,7 @@ export function FailedTurn({
     !!message.paymentSessionId &&
     message.paymentSessionId === buyer?.state.summary.sessionId;
   const channel =
-    isPaidChannelBlocker(reason) && reason !== CHAT_FAILURE.KEY_REVIEW
+    isChannelBlocker(reason) && reason !== CHAT_FAILURE.KEY_REVIEW
       ? reason
       : undefined;
   const seller =

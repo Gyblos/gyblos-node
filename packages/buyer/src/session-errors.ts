@@ -23,7 +23,7 @@ import {
 } from '@gyblos/node/buyer-session';
 import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
-import { isPaidChannelBlocker } from '@gyblos/protocol/buyer-api';
+import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
@@ -111,10 +111,7 @@ export function classifyPaidError(
           : view.status,
     };
   }
-  if (
-    error instanceof UnsentSellerChoiceError &&
-    isPaidChannelBlocker(error.code)
-  )
+  if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),
       status: HTTP_STATUS.badRequest,
