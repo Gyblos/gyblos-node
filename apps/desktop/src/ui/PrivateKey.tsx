@@ -1,6 +1,7 @@
 import { Check, Copy, EyeSlash, Key } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { WALLET_PRIVATE_KEY } from '../wallet/constants';
 import { WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT, PRIVATE_KEY } from './constants';
 import { FormActions, FormInput, InfoTip } from './Form';
@@ -84,10 +85,11 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   const reveal = async () => {
     const current = ++generation.current;
     setFailed(false);
-    const value = await window.desktopWallet?.privateKey().catch(() => null);
+    const reply = await window.desktopWallet?.privateKey().catch(() => null);
     if (current !== generation.current) return;
+    if (reply?.status === WALLET_PRIVATE_KEY.STATUS.CANCELLED) return;
     moved.current = true;
-    if (value) setSecret(value);
+    if (reply?.status === WALLET_PRIVATE_KEY.STATUS.SHOWN) setSecret(reply.key);
     else setFailed(true);
   };
   const hide = () => {
@@ -101,7 +103,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
     if (!secret) return;
     const current = generation.current;
     const done = await window.desktopWallet
-      ?.copyPrivateKey()
+      ?.copyPrivateKey(secret)
       .catch(() => false);
     if (current !== generation.current) return;
     setCopied(done === true);
@@ -113,10 +115,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   };
   return (
     <div className="ui-private-key" ref={root}>
-      <Notice tone={TONE.DANGER}>
-        Anyone with this key can take all the money in this wallet. Gyblos never
-        asks for it.
-      </Notice>
+      <Notice tone={TONE.DANGER}>{WALLET_PRIVATE_KEY.WARNING}</Notice>
       {secret ? (
         <RevealedKey
           secret={secret}

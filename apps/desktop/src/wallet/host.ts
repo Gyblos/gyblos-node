@@ -19,7 +19,7 @@ import {
   type BackupLocationAction,
 } from './backup-flow-model';
 import { createBackupLocation } from './backup-location';
-import { WALLET, WALLET_STATUS } from './constants';
+import { WALLET, WALLET_PRIVATE_KEY, WALLET_STATUS } from './constants';
 import { walletFailure } from './diagnostics';
 import { createWalletHandlers } from './handlers';
 import { fundingAllowed } from './model';
@@ -65,7 +65,21 @@ function hostActions(
       if (!signal.aborted && !window.isDestroyed())
         await shell.openExternal(WALLET.GUIDE_URL);
     },
+    confirmPrivateKey: () => confirmPrivateKey(window, signal),
   };
+}
+async function confirmPrivateKey(window: BrowserWindow, signal: AbortSignal) {
+  if (signal.aborted || window.isDestroyed()) return false;
+  const result = await dialog.showMessageBox(window, {
+    type: 'warning',
+    title: WALLET_PRIVATE_KEY.CONFIRM_TITLE,
+    message: WALLET_PRIVATE_KEY.CONFIRM_TITLE,
+    detail: WALLET_PRIVATE_KEY.WARNING,
+    buttons: [WALLET_PRIVATE_KEY.CANCEL, WALLET_PRIVATE_KEY.ACCEPT],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return result.response === 1 && !signal.aborted && !window.isDestroyed();
 }
 function walletDialogs(
   window: BrowserWindow,

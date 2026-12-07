@@ -191,6 +191,7 @@ void test('location and guide requests refuse foreign frames, extra arguments an
         calls.push('guide');
         throw new Error('synthetic open failure');
       },
+      confirmPrivateKey: async () => false,
     },
   );
   assert.equal(

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { getBase58Decoder, getBase58Encoder } from '@solana/kit';
 
+import { WALLET_PRIVATE_KEY } from '@gyblos/desktop/wallet-constants';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
@@ -19,8 +20,6 @@ import {
 import { render } from './preview-render';
 import { probePreview } from './probe-preview';
 
-const WARNING =
-  'Anyone with this key can take all the money in this wallet. Gyblos never asks for it.';
 const PKCS8_ED25519_PREFIX = '302e020100300506032b657004220420';
 
 let root = '';
@@ -77,7 +76,7 @@ void test('the dialog shows the warning beside a red hold button and no separate
     [PREVIEW_PRIVATE_KEY.QUERY]: PREVIEW_PRIVATE_KEY.OPEN,
   });
   assert.match(html, /<dialog[^>]*open/);
-  assert.ok(html.includes(WARNING));
+  assert.ok(html.includes(WALLET_PRIVATE_KEY.WARNING));
   assert.match(html, /class="ui-button ui-button--danger ui-hold[^"]*"/);
   assert.match(html, />Hold to show key</);
   assert.match(html, /Press and hold for 1\.5 seconds\./);

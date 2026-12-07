@@ -13,6 +13,14 @@ export const WALLET_STATUS = {
   UNAVAILABLE: 'unavailable',
   RECOVERY_REQUIRED: 'recovery-required',
 } as const;
+export const WALLET_PRIVATE_KEY = {
+  CONFIRM_TITLE: 'Show private key?',
+  WARNING:
+    'Anyone with this key can take all the money in this wallet. Gyblos never asks for it.',
+  ACCEPT: 'Show key',
+  CANCEL: 'Cancel',
+  STATUS: { SHOWN: 'shown', CANCELLED: 'cancelled', FAILED: 'failed' },
+} as const;
 export const WALLET = {
   CHANNEL: 'desktop:wallet-status',
   COPY_CHANNEL: 'desktop:wallet-copy-address',

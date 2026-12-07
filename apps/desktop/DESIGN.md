@@ -96,8 +96,10 @@ Destructive or irreversible actions, such as Delete or Revoke key, use the red
 `BUTTON_VARIANT.DANGER` button. Revealing a secret on purpose uses `HoldButton`:
 red, pressed and held for 1.5 s with the pointer, Space or Enter, with a fill
 that shows progress and a status line for screen readers. A click or an early
-release reveals nothing. `PrivateKeyReveal` keeps the warning beside it and
-drops the key on Hide or close.
+release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
+the host, which shows the native confirmation, and drops the key on Hide or
+close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
+dialog.
 
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy

@@ -191,6 +191,28 @@ export async function checkPrivateKey(scenario: string, key: string) {
     if (copies !== 2) throw new Error('Copy did not call the host');
     Reflect.set(bridge, 'copyPrivateKey', original);
   };
+  const cancelled = async () => {
+    await ready();
+    const bridge: unknown = Reflect.get(window, 'desktopWallet');
+    if (!bridge || typeof bridge !== 'object')
+      throw new Error('Missing the wallet bridge');
+    const original: unknown = Reflect.get(bridge, 'privateKey');
+    let asked = 0;
+    Reflect.set(bridge, 'privateKey', async () => {
+      asked++;
+      return { status: 'cancelled' };
+    });
+    pointer('pointerdown');
+    await wait(() => asked === 1, 'A full hold did not ask the host');
+    pointer('pointerup');
+    await sleep(holdMs / earlyFraction);
+    Reflect.set(bridge, 'privateKey', original);
+    if (keyShown() || button('Copy private key'))
+      throw new Error('A cancelled confirmation showed the key');
+    if (document.body.innerText.includes('could not be shown'))
+      throw new Error('A cancelled confirmation showed an error');
+    if (!hold()) throw new Error('A cancelled confirmation lost the hold');
+  };
   const pointerStart = () => pointer('pointerdown');
   const pointerStop = () => pointer('pointerup');
   const keyStart = (value: string) => () => keyboard('keydown', value);
@@ -206,6 +228,7 @@ export async function checkPrivateKey(scenario: string, key: string) {
     await early(pointerStart, pointerStop);
     await early(keyStart(' '), keyStop(' '));
     await dragOut();
+    await cancelled();
     await full(pointerStart, pointerStop);
     await hostCopy();
     await click('Hide private key');

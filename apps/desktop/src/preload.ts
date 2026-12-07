@@ -40,7 +40,7 @@ import {
   parseBackupResult,
 } from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
-import { parseWalletPrivateKey } from './wallet/private-key';
+import { parseWalletPrivateKeyReply } from './wallet/private-key';
 import {
   parseWalletCollection,
   parseWalletSettingsResult,
@@ -210,9 +210,12 @@ contextBridge.exposeInMainWorld('desktopWallet', {
       await ipcRenderer.invoke(BACKUP_FLOW.LOCATION_CHANNEL, action),
     ),
   privateKey: async () =>
-    parseWalletPrivateKey(await ipcRenderer.invoke(WALLET.PRIVATE_KEY_CHANNEL)),
-  copyPrivateKey: async () =>
-    (await ipcRenderer.invoke(WALLET.COPY_PRIVATE_KEY_CHANNEL)) === true,
+    parseWalletPrivateKeyReply(
+      await ipcRenderer.invoke(WALLET.PRIVATE_KEY_CHANNEL),
+    ),
+  copyPrivateKey: async (key: unknown) =>
+    typeof key === 'string' &&
+    (await ipcRenderer.invoke(WALLET.COPY_PRIVATE_KEY_CHANNEL, key)) === true,
   openGuide: async () =>
     (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>

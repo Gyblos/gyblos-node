@@ -7,6 +7,7 @@ import {
   WALLET,
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
+import { WALLET_PRIVATE_KEY } from '@gyblos/desktop/wallet-constants';
 import {
   WALLET_SETTINGS_ACTION,
   WALLET_SETTINGS_RESULT,
@@ -73,12 +74,19 @@ export function previewWallet(query: URLSearchParams, payer: string) {
     },
     privateKey: async () =>
       wallet.status === WALLET_STATUS.READY
-        ? PREVIEW_PRIVATE_KEY.SYNTHETIC
-        : null,
-    copyPrivateKey: async () => {
-      if (wallet.status !== WALLET_STATUS.READY) return false;
+        ? {
+            status: WALLET_PRIVATE_KEY.STATUS.SHOWN,
+            key: PREVIEW_PRIVATE_KEY.SYNTHETIC,
+          }
+        : { status: WALLET_PRIVATE_KEY.STATUS.FAILED },
+    copyPrivateKey: async (key: string) => {
+      if (
+        wallet.status !== WALLET_STATUS.READY ||
+        key !== PREVIEW_PRIVATE_KEY.SYNTHETIC
+      )
+        return false;
       try {
-        await navigator.clipboard.writeText(PREVIEW_PRIVATE_KEY.SYNTHETIC);
+        await navigator.clipboard.writeText(key);
         return true;
       } catch {
         return false;

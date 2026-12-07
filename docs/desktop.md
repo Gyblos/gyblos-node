@@ -365,13 +365,17 @@ background polling.
   address** copies only the selected wallet's public address, through a narrow
   host action, with or without a verified backup.
 - **Settings → Wallet → Show private key** exports the active wallet's 64-byte
-  key pair as base58, the format Phantom and Solflare import. One no-argument
-  host action answers only the current main frame while the wallet is unlocked,
-  rechecks the frame after the read and never logs or reports the key. The
-  renderer asks only after a 1.5 s hold, keeps the key only while it is shown,
-  drops it on **Hide** or close. **Copy** uses a second action-only host call
-  with the same checks that writes the key to the clipboard in the host, because
-  the renderer has no clipboard permission.
+  key pair as base58, the format Phantom and Solflare import. The renderer asks
+  only after a 1.5 s hold. One no-argument host action answers only the current
+  main frame of an unlocked wallet, then shows a native confirmation modal to
+  that window on every request (**Show private key?**, the app's warning, **Show
+  key** and **Cancel**, Cancel by default). Only **Show key** returns the key;
+  Cancel or closing returns a cancelled result and the renderer shows nothing.
+  The host rechecks the frame after the dialog and after the read and never logs
+  or reports the key. The renderer keeps the key only while it is shown and
+  drops it on **Hide** or close. **Copy** sends the shown key back to a second
+  action-only host call, which writes it to the clipboard only if it equals the
+  wallet's key, because the renderer has no clipboard permission.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 

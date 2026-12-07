@@ -89,6 +89,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
 const hostActions = {
   location: async () => ({ folder: 'Documents', saved: null }),
   guide: async () => {},
+  confirmPrivateKey: async () => false,
 };
 
 for (const provider of Object.values(WALLET_PROVIDER)) {

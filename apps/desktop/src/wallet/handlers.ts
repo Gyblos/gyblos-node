@@ -7,6 +7,7 @@ import {
   type BackupLocationAction,
 } from './backup-flow-model';
 import { WALLET_STATUS, walletSummary } from './model';
+import { privateKeyHandlers } from './private-key-handlers';
 import type { createDesktopWalletSession } from './session';
 import {
   unavailableCollection,
@@ -35,6 +36,7 @@ interface WalletWindow {
 interface WalletHostActions {
   location(action: BackupLocationAction): Promise<BackupLocation>;
   guide(): Promise<void>;
+  confirmPrivateKey(): Promise<boolean>;
 }
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
@@ -55,6 +57,11 @@ export function createWalletHandlers(
       args.length === count
     );
   }
+  const key = privateKeyHandlers(
+    session,
+    () => host.confirmPrivateKey(),
+    writeText,
+  );
   return {
     activate: async (event: WalletSender, args: readonly unknown[]) => {
       if (!accepts(event, args, 0) || !session) return unavailableCollection();
@@ -88,22 +95,10 @@ export function createWalletHandlers(
       await host.guide().catch(() => {});
       return true;
     },
-    privateKey: async (event: WalletSender, args: readonly unknown[]) => {
-      if (!accepts(event, args, 0) || !session) return null;
-      const value = await session.privateKey();
-      return accepts(event, args, 0) ? value : null;
-    },
-    copyPrivateKey: async (event: WalletSender, args: readonly unknown[]) => {
-      if (!accepts(event, args, 0) || !session) return false;
-      const value = await session.privateKey();
-      if (!value || !accepts(event, args, 0)) return false;
-      try {
-        writeText(value);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    privateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.reveal((values, count) => accepts(event, values, count), args),
+    copyPrivateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.copy((values, count) => accepts(event, values, count), args),
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
         ? session.copy(args, writeText)
