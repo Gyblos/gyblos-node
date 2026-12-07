@@ -14,6 +14,7 @@ import {
   EXHAUSTED_COPY,
   EXHAUSTED_VIEW,
   exhaustedView,
+  replacementResendable,
   whenExhaustedSummary,
 } from '@gyblos/desktop/when-exhausted';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -172,4 +173,34 @@ void test('the continue limit must be a USDC amount that covers one channel depo
       continueLimitError(value, '1000000'),
       'Enter a valid USDC amount.',
     );
+});
+
+void test('Open a channel resends only the latest refused question to the same model choice', () => {
+  const model = { ...archiveModel, offerId: 'offer-a' };
+  const turn = {
+    latest: true,
+    question: 'Why?',
+    draft: 'Why?',
+    turnModel: model,
+    composerModel: { ...model },
+  };
+  assert.equal(replacementResendable(turn), true);
+  assert.equal(replacementResendable({ ...turn, latest: false }), false);
+  assert.equal(replacementResendable({ ...turn, draft: 'Other' }), false);
+  assert.equal(replacementResendable({ ...turn, draft: '' }), false);
+  assert.equal(replacementResendable({ ...turn, question: undefined }), false);
+  assert.equal(
+    replacementResendable({
+      ...turn,
+      composerModel: { ...model, offerId: 'offer-b' },
+    }),
+    false,
+  );
+  assert.equal(
+    replacementResendable({
+      ...turn,
+      composerModel: { ...model, offerId: undefined, automatic: true },
+    }),
+    false,
+  );
 });

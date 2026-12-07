@@ -79,6 +79,7 @@ import {
 } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
+import { replacementResendable } from './when-exhausted';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -728,7 +729,17 @@ export function Chat({
                             }
                             onReview={onReviewX402}
                             onSettings={onSettings}
-                            onConfirmedReplacement={() => void submit(true)}
+                            onConfirmedReplacement={
+                              replacementResendable({
+                                latest: answer === session.messages.at(-1),
+                                question: user?.text,
+                                draft: session.draft,
+                                turnModel: answer.model,
+                                composerModel,
+                              })
+                                ? () => void submit(true)
+                                : undefined
+                            }
                             onEdit={() => user && editFailedQuestion(user.text)}
                             onSendAgain={() => void submit()}
                           />

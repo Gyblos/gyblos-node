@@ -10,6 +10,7 @@ import {
   fundingAmount,
   usdcDigits,
 } from '../funding/model';
+import type { ChatModel } from './model-types';
 
 export const WHEN_EXHAUSTED_OPTIONS = [
   {
@@ -36,6 +37,24 @@ export const WHEN_EXHAUSTED_OPTIONS = [
   description: string;
 }[];
 
+type ResendModel = Pick<ChatModel, 'id' | 'offerId' | 'automatic'>;
+export function replacementResendable(turn: {
+  latest: boolean;
+  question: string | undefined;
+  draft: string;
+  turnModel: ResendModel;
+  composerModel: ResendModel;
+}) {
+  const { turnModel, composerModel } = turn;
+  return (
+    turn.latest &&
+    !!turn.question &&
+    turn.draft === turn.question &&
+    turnModel.id === composerModel.id &&
+    turnModel.offerId === composerModel.offerId &&
+    turnModel.automatic === composerModel.automatic
+  );
+}
 export function continueLimitError(value: string, depositAtomic: string) {
   const atomic = channelDepositAtomic(value);
   if (atomic === null) return 'Enter a valid USDC amount.';
