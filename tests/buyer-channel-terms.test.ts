@@ -10,6 +10,7 @@ import {
 } from '@gyblos/buyer/auto-settings';
 import { configuredBuyerAccess } from '@gyblos/buyer/desktop-api';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { writeChannelTermsJson } from '@gyblos/buyer/sidecar-settings';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
@@ -26,7 +27,10 @@ import {
   createBatchSeller,
   openBatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
-import { parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_SIDECAR_EXIT,
+  parseBuyerApiPolicy,
+} from '@gyblos/protocol/buyer-api';
 
 import { sessionRig } from './support/batch-session';
 import { readBuyerConfig, writeBuyerConfig } from './support/buyer-config';
@@ -311,5 +315,39 @@ void test('desktop channel terms refuse lowering the deposit when the channel jo
       depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
     }),
     AutoSettingsError,
+  );
+});
+
+void test('the channel terms sidecar reports an open-channel refusal with its own exit code', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  await rig.open();
+  const lower = JSON.stringify({
+    automatic: true,
+    depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+  });
+  assert.equal(
+    await writeChannelTermsJson(environment, lower),
+    BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT,
+  );
+  assert.equal(
+    await writeChannelTermsJson(
+      environment,
+      JSON.stringify({ automatic: true, depositAtomic: '1000000', extra: 1 }),
+    ),
+    1,
+  );
+  assert.equal(await writeChannelTermsJson(environment, '{'), 1);
+  assert.equal(
+    await writeChannelTermsJson(
+      environment,
+      JSON.stringify({ automatic: false, depositAtomic: '1000000' }),
+    ),
+    0,
   );
 });

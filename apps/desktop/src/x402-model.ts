@@ -13,6 +13,7 @@ import {
 } from '@gyblos/node/session-accounting';
 import {
   BUYER_API,
+  BUYER_SIDECAR_EXIT,
   buyerAtomic,
   parseBuyerApiPolicy,
   type BuyerApiPolicy,
@@ -113,6 +114,12 @@ export function paidSellerLimitNotice(
 }
 export class PaidSellerLimitError extends Error {}
 export class StaleSellerOffer extends PaidSellerLimitError {}
+export function channelTermsRefusal(code: number | null) {
+  if (code !== BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT) return undefined;
+  return new PaidSellerLimitError(
+    'Wait for the open channel to close before lowering the deposit below it.',
+  );
+}
 export function x402Id(value: unknown): value is string {
   return (
     typeof value === 'string' &&

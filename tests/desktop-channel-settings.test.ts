@@ -15,10 +15,14 @@ import {
 } from '@gyblos/desktop/funding-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
-import { X402_ACTION } from '@gyblos/desktop/x402-model';
+import {
+  channelTermsRefusal,
+  PaidSellerLimitError,
+  X402_ACTION,
+} from '@gyblos/desktop/x402-model';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, BUYER_SIDECAR_EXIT } from '@gyblos/protocol/buyer-api';
 
 import { devnetClient } from './support/desktop-network';
 
@@ -312,4 +316,12 @@ void test('Settings turns automatic opening off without changing a deposit below
   );
   assert.deepEqual(r.writes, [{ automatic: false, depositAtomic: '250000' }]);
   await r.buyer.close();
+});
+
+void test('Settings explains an open-channel deposit refusal instead of a startup failure', () => {
+  const refusal = channelTermsRefusal(BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT);
+  assert.ok(refusal instanceof PaidSellerLimitError);
+  assert.match(refusal.message, /open channel/);
+  assert.equal(channelTermsRefusal(1), undefined);
+  assert.equal(channelTermsRefusal(null), undefined);
 });

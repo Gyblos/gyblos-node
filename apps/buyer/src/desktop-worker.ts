@@ -1,5 +1,4 @@
 // Buyer-owned executable entry for a desktop utility process, built separately from the renderer.
-import { setBuyerChannelTerms } from '@gyblos/buyer/auto-settings';
 import { startBuyer } from '@gyblos/buyer/buyer-startup';
 import {
   runBuyerRecovery,
@@ -13,6 +12,7 @@ import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import {
   channelSettingsJson,
+  writeChannelTermsJson,
   writeLegacyRenewalJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
@@ -29,7 +29,6 @@ import { setupRole } from '@gyblos/node/roles';
 import {
   BUYER_SIDECAR,
   BUYER_SIDECAR_EXIT,
-  buyerAtomic,
   parseAutoPrices,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -81,28 +80,8 @@ export async function startBuyerWorker() {
     );
     process.exit(0);
   }
-  if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS) {
-    let success = false;
-    try {
-      const value: unknown = JSON.parse(process.argv[3] ?? '');
-      if (
-        value &&
-        typeof value === 'object' &&
-        'automatic' in value &&
-        typeof value.automatic === 'boolean' &&
-        'depositAtomic' in value &&
-        buyerAtomic(value.depositAtomic)
-      ) {
-        await setBuyerChannelTerms(process.env, {
-          automatic: value.automatic,
-          depositAtomic: value.depositAtomic,
-        });
-        success = true;
-      }
-    } finally {
-      process.exit(success ? 0 : 1);
-    }
-  }
+  if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS)
+    process.exit(await writeChannelTermsJson(process.env, process.argv[3]));
   if (process.argv[2] === BUYER_SIDECAR.SET_PAYER) {
     let success = false;
     try {

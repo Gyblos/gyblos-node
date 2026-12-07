@@ -1,9 +1,12 @@
 import type { HomeEnvironment } from '@gyblos/config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { buyerAtomic } from '@gyblos/protocol/buyer-api';
+import { BUYER_SIDECAR_EXIT, buyerAtomic } from '@gyblos/protocol/buyer-api';
 
 import {
+  OpenChannelDepositError,
+  setBuyerChannelTerms,
   setBuyerWhenExhausted,
+  type BuyerChannelTerms,
   type BuyerWhenExhaustedSetting,
 } from './auto-settings';
 import { readBuyerConfigDocument } from './buyer-config-file';
@@ -76,5 +79,34 @@ export async function channelSettingsJson(environment: HomeEnvironment) {
     });
   } catch {
     return undefined;
+  }
+}
+function channelTerms(value: unknown): BuyerChannelTerms | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  if (
+    Object.keys(value).some(
+      (key) => key !== 'automatic' && key !== 'depositAtomic',
+    )
+  )
+    return undefined;
+  if (!('automatic' in value) || typeof value.automatic !== 'boolean')
+    return undefined;
+  if (!('depositAtomic' in value) || !buyerAtomic(value.depositAtomic))
+    return undefined;
+  return { automatic: value.automatic, depositAtomic: value.depositAtomic };
+}
+export async function writeChannelTermsJson(
+  environment: HomeEnvironment,
+  source: string | undefined,
+) {
+  try {
+    const terms = channelTerms(JSON.parse(source ?? ''));
+    if (!terms) return 1;
+    await setBuyerChannelTerms(environment, terms);
+    return 0;
+  } catch (error) {
+    return error instanceof OpenChannelDepositError
+      ? BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT
+      : 1;
   }
 }
