@@ -9,6 +9,7 @@ import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
+  onboardingStep,
   type OnboardingStage,
 } from './onboarding-state';
 import { TONE } from './status-tone';
@@ -16,17 +17,11 @@ import { Button } from './UI';
 import { PasswordField, SaveToField } from './WalletBackup';
 import type { Onboarding } from './WalletOnboardingFlow';
 
-const STEP_ORDER: readonly OnboardingStage[] = [
-  ONBOARDING_STAGE.SETUP,
-  ONBOARDING_STAGE.BACKUP,
-  ONBOARDING_STAGE.DONE,
-];
-
 function stepDone(stage: OnboardingStage, step: OnboardingStage) {
-  const current = STEP_ORDER.indexOf(
-    stage === ONBOARDING_STAGE.LOADING ? ONBOARDING_STAGE.SETUP : stage,
-  );
-  return current > STEP_ORDER.indexOf(step);
+  if (stage === ONBOARDING_STAGE.DONE) return true;
+  const position = (item: OnboardingStage) =>
+    onboardingStep(item)?.current ?? 0;
+  return position(stage) > position(step);
 }
 function Marker({ done, icon }: { done: boolean; icon: ReactNode }) {
   return (
