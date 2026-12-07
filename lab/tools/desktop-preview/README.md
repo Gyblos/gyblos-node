@@ -148,6 +148,13 @@ combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
 the stop fixture on its own. Each setting drives the state, so switching the
 choice in Settings changes the message the turn shows.
 
+Settings -> Wallet holds "Show private key" for the active wallet. It opens a
+warning first; "Show key" then reveals a synthetic base58 key (never a real
+wallet key) with Copy and Hide, and closing the dialog drops it. Use
+`private-key=warning` to open the warning or `private-key=shown` for the
+revealed key; with `wallet-state=locked` the row offers "Unlock wallet" and no
+key is shown.
+
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the
 previous density.

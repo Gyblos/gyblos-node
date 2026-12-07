@@ -178,3 +178,17 @@ export const PREVIEW_ONBOARDING = {
   DELAY_MS: 900,
   ADDRESS: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
 } as const;
+
+export const PREVIEW_PRIVATE_KEY = {
+  QUERY: 'private-key',
+  WARNING: 'warning',
+  SHOWN: 'shown',
+  SYNTHETIC:
+    '5TS3WkgWtDrFbGEEdmrnjo9yqWNfLU5g6QstaBmfQa98hRhyHfc1JDpD4J1m4YvTzL9QA3fksxAnTdkZqVC9NV6y',
+  SYNTHETIC_ADDRESS: '8ffpa9KtdEn9ke65yenvDhr8aX29C6iUvx9RANm9MKxM',
+} as const;
+declare global {
+  interface Window {
+    previewPrivateKey?: { reveal(): Promise<string | null> };
+  }
+}

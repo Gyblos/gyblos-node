@@ -389,6 +389,7 @@ export function createPreviewHost(
     desktopWindow,
     desktopConversations,
     desktopWallet,
+    previewPrivateKey: { reveal: desktopWallet.privateKey },
     desktopNode,
     desktopUpdate,
     desktopCatalog,

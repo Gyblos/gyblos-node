@@ -1,14 +1,15 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { Check, Code, Copy, CurrencyCircleDollar, Eye, EyeSlash, FileText, Gauge, Info, Key, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
+import { useEffect, useRef, useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_EXHAUSTED, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_PRIVATE_KEY, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
@@ -16,6 +17,7 @@ import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Button, IconButton, MenuItem, PagePanel } from './UI';
+import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import {
   CODE_LANGUAGE,
   CodeBlock,
@@ -24,6 +26,7 @@ import {
   PREVIEW_EVENT,
   PREVIEW_EXHAUSTED_OPTIONS,
   PreviewChoiceCards,
+  Notice,
   PreviewKitShowcase,
   previewCompact,
   PreviewSectionIcon,
@@ -32,6 +35,7 @@ import {
   setPreviewSetting,
   Switch,
   Tag,
+  TONE,
   usePreviewSetting,
   type SellerMode,
 } from './PreviewKit';
@@ -251,6 +255,130 @@ function PromoCodeSection() {
     </Section>
   );
 }
+const PRIVATE_KEY_WARNING = 'Anyone with this key can take all the money in this wallet. Gyblos never asks for it.';
+const COPIED_MS = 1000;
+
+function PrivateKeyDialog({ close }: { close(): void }) {
+  const [confirmed, setConfirmed] = useState(
+    () => new URLSearchParams(location.search).get(PREVIEW_PRIVATE_KEY.QUERY) === PREVIEW_PRIVATE_KEY.SHOWN,
+  );
+  const [secret, setSecret] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const generation = useRef(0);
+  const reveal = async () => {
+    const current = ++generation.current;
+    const value = await window.previewPrivateKey?.reveal();
+    if (current === generation.current && value) setSecret(value);
+  };
+  const hide = () => {
+    generation.current++;
+    setSecret(undefined);
+    setCopied(false);
+  };
+  useEffect(() => {
+    if (confirmed) void reveal();
+    return () => {
+      generation.current++;
+    };
+  }, [confirmed]);
+  const copy = async () => {
+    if (!secret) return;
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopied(true);
+      setTimeout(() => setCopied(false), COPIED_MS);
+    } catch {
+      setCopied(false);
+    }
+  };
+  if (!confirmed)
+    return (
+      <Modal title="Show private key?" size="sm" close={close}>
+        <Notice tone={TONE.DANGER}>{PRIVATE_KEY_WARNING}</Notice>
+        <FormActions>
+          <Button onClick={close}>Cancel</Button>
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => setConfirmed(true)}>Show key</Button>
+        </FormActions>
+      </Modal>
+    );
+  return (
+    <Modal title="Private key" size="sm" close={close}>
+      <Notice tone={TONE.DANGER}>{PRIVATE_KEY_WARNING}</Notice>
+      <div className="ui-field">
+        <label htmlFor="wallet-private-key">Private key</label>
+        <div className="ui-copy-field ui-copy-field--reveal">
+          <FormInput
+            id="wallet-private-key"
+            readOnly
+            type={secret ? 'text' : 'password'}
+            value={secret ?? 'Hidden private key'}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <Button
+            variant={BUTTON_VARIANT.GHOST}
+            aria-label={secret ? 'Hide private key' : 'Show key'}
+            aria-pressed={!!secret}
+            onClick={() => (secret ? hide() : void reveal())}
+          >
+            {secret ? <EyeSlash size={16} /> : <Eye size={16} />}
+          </Button>
+          <Button variant={BUTTON_VARIANT.GHOST} aria-label="Copy private key" disabled={!secret} onClick={() => void copy()}>
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+        <small className="ui-help-text">In Phantom or Solflare, choose Import private key and paste it.</small>
+      </div>
+      <FormActions>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={close}>Done</Button>
+      </FormActions>
+    </Modal>
+  );
+}
+
+function WalletKeySection() {
+  const wallet = useDesktopWallet();
+  const { busy, activate } = useDesktopWalletActions();
+  const [open, setOpen] = useState(
+    () => new URLSearchParams(location.search).has(PREVIEW_PRIVATE_KEY.QUERY),
+  );
+  const ready = wallet.status === WALLET_STATUS.READY;
+  const locked = wallet.status === WALLET_STATUS.LOCKED;
+  return (
+    <Section title="Wallet" icon={<PreviewSectionIcon icon={Key} />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            <span className="preview-label-tip">
+              Private key
+              <IconButton
+                className="preview-info-tip"
+                label="About the private key"
+                title="The key of this wallet in the format Phantom and Solflare import. Whoever has it controls the wallet's funds."
+              >
+                <Question size={14} />
+              </IconButton>
+            </span>
+            <small className="ui-help-text">
+              {ready
+                ? 'Open this wallet in Phantom or Solflare.'
+                : locked
+                  ? 'Unlock the wallet to show its key.'
+                  : 'Available when your wallet is ready.'}
+            </small>
+          </span>
+          {locked ? (
+            <Button disabled={busy} onClick={() => void activate()}>Unlock wallet</Button>
+          ) : (
+            <Button disabled={!ready} onClick={() => setOpen(true)}>Show private key</Button>
+          )}
+        </div>
+      </div>
+      <MotionPresence>{open && ready && <PrivateKeyDialog close={() => setOpen(false)} />}</MotionPresence>
+    </Section>
+  );
+}
 function BuyerPreferences() {
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
@@ -302,6 +430,7 @@ function BuyerPreferences() {
           </div>
         </div>
       </Section>
+      <WalletKeySection />
       <Section title="Payment channels" icon={<PreviewSectionIcon icon={CurrencyCircleDollar} />}>
         <div className="preview-settings-rows">
           <div>

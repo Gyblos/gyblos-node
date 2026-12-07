@@ -9,7 +9,11 @@ import {
   WALLET_SETTINGS_RESULT,
 } from '@gyblos/desktop/wallet-settings-model';
 
-import { PREVIEW_ONBOARDING, PREVIEW_WALLET_STATE } from './constants';
+import {
+  PREVIEW_ONBOARDING,
+  PREVIEW_PRIVATE_KEY,
+  PREVIEW_WALLET_STATE,
+} from './constants';
 
 const clone = <T>(value: T) => structuredClone(value);
 function action(request: unknown) {
@@ -62,6 +66,10 @@ export function previewWallet(query: URLSearchParams, payer: string) {
       }
       return collection();
     },
+    privateKey: async () =>
+      wallet.status === WALLET_STATUS.READY
+        ? PREVIEW_PRIVATE_KEY.SYNTHETIC
+        : null,
     copyAddress: async () => {
       if (!wallet.address) return false;
       await navigator.clipboard.writeText(wallet.address);
