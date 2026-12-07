@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -259,4 +259,57 @@ void test('desktop channel terms allow lowering the deposit once the open channe
     automatic: true,
     depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
   });
+});
+
+void test('desktop channel terms refuse lowering the deposit while a pooled channel is still opening', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  const second = { ...rig.terms, sellerNodeId: '56'.repeat(32) };
+  const paths = batchPoolPathsIn(environment);
+  const pool = await openBatchBuyerPool({
+    paths,
+    totalDepositAtomic: '2000000',
+    now: rig.now,
+    backend: async () => assert.fail('unexpected deposit'),
+  });
+  await pool.allocate(second);
+  await pool.dispose();
+  const buyer = await createBatchBuyer({
+    ...rig.buyerOptions,
+    terms: second,
+    paths: batchPoolChannelPaths(paths, second.sellerNodeId),
+  });
+  await buyer.open();
+  await buyer.dispose();
+  await assert.rejects(
+    setBuyerChannelTerms(environment, {
+      automatic: true,
+      depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+    }),
+    /open channel/,
+  );
+});
+
+void test('desktop channel terms refuse lowering the deposit when the channel journal cannot be read', async (t) => {
+  const rig = await sessionRig({ sellerNodeId, depositAtomic: '1000000' });
+  t.after(rig.dispose);
+  const environment = { GYBLOS_HOME: rig.root };
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment, prepareRole: async () => role() },
+  );
+  await rig.open();
+  await writeFile(batchPoolPathsIn(environment).state, '{', { mode: 0o600 });
+  await assert.rejects(
+    setBuyerChannelTerms(environment, {
+      automatic: true,
+      depositAtomic: BATCH_SESSION_DEFAULTS.minDepositAtomic,
+    }),
+    AutoSettingsError,
+  );
 });

@@ -71,7 +71,11 @@ async function assertOpenChannelDeposit(
   depositAtomic: string,
 ) {
   const rows = await inspectBatchPool(batchPoolPathsIn(environment)).catch(
-    () => [],
+    () => {
+      throw new AutoSettingsError(
+        'The payment channels could not be read. Try again.',
+      );
+    },
   );
   if (
     rows.some(
