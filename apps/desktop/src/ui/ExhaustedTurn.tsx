@@ -132,7 +132,11 @@ function AskTurn({ message, buyer, onSettings, onConfirmed }: TurnProps) {
 function LimitTurn({ message, buyer, onSettings, onSendAgain }: TurnProps) {
   const [failure, setFailure] = useState('');
   const policy = buyer?.state.policy;
-  const { funding } = useBuyerFunding(policy?.payer, undefined, !!policy);
+  const { funding } = useBuyerFunding(
+    policy?.payer,
+    message.model.offerId,
+    !!policy,
+  );
   const limitAtomic =
     buyer?.state.channels?.continueBudgetAtomic ?? policy?.renewalBudgetAtomic;
   async function askMe() {
