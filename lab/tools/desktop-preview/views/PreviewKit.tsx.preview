@@ -1552,19 +1552,3 @@ export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; on
     </aside>
   );
 }
-
-export function PreviewInfoTip({ label, tip }: { label: string; tip: string }) {
-  return <IconButton className="preview-info-tip" label={'About ' + label} title={tip}><Question size={14} /></IconButton>;
-}
-
-export function PreviewValueField({ label, value, tip, children }: { label: string; value: string; tip?: string; children?: ReactNode }) {
-  return (
-    <div className="ui-field">
-      <span className="preview-label-tip">{label}{tip && <PreviewInfoTip label={label} tip={tip} />}</span>
-      <div className="ui-copy-field">
-        <FormInput readOnly aria-label={label} value={value} />
-        {children}
-      </div>
-    </div>
-  );
-}

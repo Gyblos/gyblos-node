@@ -19,10 +19,13 @@ export {
 } from './protection';
 
 export { createBackupFlow, type BackupDialogs } from './backup-flow';
+export { backupFolderLabel, createBackupLocation } from './backup-location';
 export {
   BACKUP_ACTION,
   BACKUP_RESULT,
   BACKUP_FLOW,
+  BACKUP_LOCATION_ACTION,
+  parseBackupLocation,
   parseBackupRequest,
   parseBackupResult,
 } from './backup-flow-model';

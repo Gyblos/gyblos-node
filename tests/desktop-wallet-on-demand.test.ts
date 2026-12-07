@@ -86,6 +86,11 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
   return { home, root, protection, calls, controller, approval, open };
 }
 
+const hostActions = {
+  location: async () => ({ folder: 'Documents', saved: null }),
+  guide: async () => {},
+};
+
 for (const provider of Object.values(WALLET_PROVIDER)) {
   void test(`opening, polling and unused shutdown never consult ${provider} or initialize custody`, async (context) => {
     const f = await fixture(context);
@@ -332,7 +337,7 @@ void test('activation IPC accepts only the current main frame, no arguments, and
     mainFrame: () => current,
     destroyed: () => closed,
   };
-  const handlers = createWalletHandlers(session, window, () => {});
+  const handlers = createWalletHandlers(session, window, () => {}, hostActions);
   const event = { sender: contents, senderFrame: frame };
   await handlers.activate({ ...event, sender: {} }, []);
   await handlers.activate({ ...event, senderFrame: {} }, []);
@@ -340,7 +345,10 @@ void test('activation IPC accepts only the current main frame, no arguments, and
   closed = true;
   await handlers.activate(event, []);
   closed = false;
-  await createWalletHandlers(null, window, () => {}).activate(event, []);
+  await createWalletHandlers(null, window, () => {}, hostActions).activate(
+    event,
+    [],
+  );
   assert.equal(calls, 0);
   const result = handlers.activate(event, []);
   assert.equal(calls, 1);

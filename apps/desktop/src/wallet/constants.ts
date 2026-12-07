@@ -16,6 +16,8 @@ export const WALLET_STATUS = {
 export const WALLET = {
   CHANNEL: 'desktop:wallet-status',
   COPY_CHANNEL: 'desktop:wallet-copy-address',
+  GUIDE_CHANNEL: 'desktop:wallet-guide',
+  GUIDE_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#first-open',
   DIRECTORY: 'wallet-v1',
   RECORD: 'wallet.enc',
   STAGING: 'wallet.pending',
@@ -55,8 +57,8 @@ export const STORAGE_CBC = {
 
 export const BACKUP_ACTION = { CREATE: 'create', VERIFY: 'verify' } as const;
 export const BACKUP_RESULT = {
-  SAVED: 'saved',
   VERIFIED: 'verified',
+  CHECK_FAILED: 'check-failed',
   CANCELLED: 'cancelled',
   FAILED: 'failed',
   BUSY: 'busy',
@@ -65,7 +67,16 @@ export const BACKUP_FLOW = {
   CHANNEL: 'desktop:wallet-backup',
   MIN_PASSWORD_CHARACTERS: 12,
   MAX_PASSWORD_BYTES: BACKUP.MAX_PASSWORD_BYTES,
-  FILENAME: 'gyblos-wallet-backup.json',
+  FILENAME: 'gyblos-recovery-file.json',
+  LOCATION_CHANNEL: 'desktop:wallet-backup-location',
+  HOME_LABEL: 'Home folder',
+  ROOT_LABEL: 'Selected folder',
+  MAX_LABEL_CHARACTERS: 255,
+  MAX_NUMBERED_FILES: 99,
+} as const;
+export const BACKUP_LOCATION_ACTION = {
+  READ: 'read',
+  CHANGE: 'change',
 } as const;
 
 export const WALLET_RESTORE_ERROR = {

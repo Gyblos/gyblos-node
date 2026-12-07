@@ -10,7 +10,12 @@ import {
   type ReactNode,
 } from 'react';
 
-import { BACKUP_RESULT, type BackupResult } from '../wallet/backup-flow-model';
+import {
+  BACKUP_RESULT,
+  type BackupLocation,
+  type BackupLocationAction,
+  type BackupResult,
+} from '../wallet/backup-flow-model';
 import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
 import {
   parseWalletCollection,
@@ -32,6 +37,10 @@ declare global {
       manage(request: WalletSettingsRequest): Promise<WalletSettingsResult>;
       copyAddress(address: string): Promise<boolean>;
       backup(request: ActiveBackupRequest): Promise<BackupResult>;
+      backupLocation(
+        action: BackupLocationAction,
+      ): Promise<BackupLocation | null>;
+      openGuide(): Promise<boolean>;
     };
   }
 }

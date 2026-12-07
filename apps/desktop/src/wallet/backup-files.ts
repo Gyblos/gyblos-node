@@ -2,10 +2,11 @@
 // Never overwrites a destination or writes plaintext wallet material.
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
+import { extname } from 'node:path';
 
 import { BACKUP, BACKUP_ERROR } from './backup/constants';
 import { BackupError } from './backup/error';
-import { WALLET } from './constants';
+import { BACKUP_FLOW, WALLET } from './constants';
 
 export async function writeBackupFile(path: string, bytes: Uint8Array) {
   const file = await open(path, 'wx', WALLET.PRIVATE_FILE);
@@ -15,6 +16,28 @@ export async function writeBackupFile(path: string, bytes: Uint8Array) {
   } finally {
     await file.close();
     // Retain a failed encrypted write for inspection; never unlink a replaced path.
+  }
+}
+function numbered(path: string, number: number) {
+  if (number === 1) return path;
+  const extension = extname(path);
+  return `${path.slice(0, path.length - extension.length)} (${number})${extension}`;
+}
+export async function writeNewRecoveryFile(path: string, bytes: Uint8Array) {
+  for (let number = 1; ; number++) {
+    const target = numbered(path, number);
+    try {
+      await writeBackupFile(target, bytes);
+      return target;
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !('code' in error) ||
+        error.code !== 'EEXIST' ||
+        number >= BACKUP_FLOW.MAX_NUMBERED_FILES
+      )
+        throw error;
+    }
   }
 }
 export async function readBackupFile(path: string) {

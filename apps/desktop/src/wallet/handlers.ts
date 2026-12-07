@@ -1,6 +1,11 @@
 // Fixed wallet IPC handlers authenticate the current window/main frame and arity.
 // Null sessions (smoke) and foreign callers cannot start custody operations.
-import { BACKUP_RESULT } from './backup-flow-model';
+import {
+  BACKUP_RESULT,
+  parseBackupLocationAction,
+  type BackupLocation,
+  type BackupLocationAction,
+} from './backup-flow-model';
 import { WALLET_STATUS, walletSummary } from './model';
 import type { createDesktopWalletSession } from './session';
 import {
@@ -21,10 +26,15 @@ interface WalletWindow {
   mainFrame(): unknown;
   destroyed(): boolean;
 }
+interface WalletHostActions {
+  location(action: BackupLocationAction): Promise<BackupLocation>;
+  guide(): Promise<void>;
+}
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
   window: WalletWindow,
   writeText: (text: string) => void,
+  host: WalletHostActions,
 ) {
   function accepts(
     event: WalletSender,
@@ -61,6 +71,17 @@ export function createWalletHandlers(
       accepts(event, args, 1) && session
         ? session.backup(args[0])
         : Promise.resolve(BACKUP_RESULT.FAILED),
+    location: async (event: WalletSender, args: readonly unknown[]) => {
+      const action = parseBackupLocationAction(args[0]);
+      if (!accepts(event, args, 1) || !action) return null;
+      const value = await host.location(action);
+      return accepts(event, args, 1) ? value : null;
+    },
+    guide: async (event: WalletSender, args: readonly unknown[]) => {
+      if (!accepts(event, args, 0)) return false;
+      await host.guide().catch(() => {});
+      return true;
+    },
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
         ? session.copy(args, writeText)

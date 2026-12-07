@@ -72,7 +72,7 @@ void test('backup flow saves encrypted file and verifies same address without en
         action: BACKUP_ACTION.CREATE,
         password: TEST_BACKUP_PASSWORD,
       }),
-      BACKUP_RESULT.SAVED,
+      BACKUP_RESULT.VERIFIED,
     );
     assert.equal(
       await flow.run({
@@ -151,10 +151,11 @@ void test('backup flow refuses overwrite, bad password, altered files and anothe
       action: BACKUP_ACTION.VERIFY,
       password: TEST_BACKUP_PASSWORD,
     };
-    assert.equal(await flow.run(create), BACKUP_RESULT.SAVED);
+    assert.equal(await flow.run(create), BACKUP_RESULT.VERIFIED);
     const original = await readFile(file);
-    assert.equal(await flow.run(create), BACKUP_RESULT.FAILED);
+    assert.equal(await flow.run(create), BACKUP_RESULT.VERIFIED);
     assert.deepEqual(await readFile(file), original);
+    assert.ok((await lstat(join(home, 'backup (2).json'))).isFile());
     assert.equal(
       await flow.run({ ...verify, password: 'wrong password for fixture' }),
       BACKUP_RESULT.FAILED,
@@ -226,7 +227,7 @@ void test('backup IPC contract rejects malformed requests and sanitizes response
   );
   assert.equal(
     parseBackupResult({
-      status: BACKUP_RESULT.SAVED,
+      status: BACKUP_RESULT.VERIFIED,
       secret: 'must not escape',
     }),
     BACKUP_RESULT.FAILED,
@@ -250,8 +251,9 @@ void test('backup flow rejects directories, oversized files and unavailable wall
       action: BACKUP_ACTION.CREATE,
       password: TEST_BACKUP_PASSWORD,
     };
-    assert.equal(await flow.run(request), BACKUP_RESULT.FAILED);
+    assert.equal(await flow.run(request), BACKUP_RESULT.VERIFIED);
     assert.equal((await lstat(file)).isDirectory(), true);
+    assert.ok((await lstat(join(home, 'backup (2).json'))).isFile());
     assert.equal(
       await flow.run({ ...request, action: BACKUP_ACTION.VERIFY }),
       BACKUP_RESULT.FAILED,

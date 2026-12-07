@@ -145,7 +145,8 @@ the release page and never installs anything.
 Payments prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content. Spending filters do not alter Chat payment state.
+the host-built recovery file label (folder and file name), never a key, absolute
+path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 

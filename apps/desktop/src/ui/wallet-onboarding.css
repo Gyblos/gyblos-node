@@ -63,18 +63,6 @@ html .app.desktop-frame.wallet-onboarding {
   border-top: 1px solid var(--line);
   font-size: 12px;
 }
-.wallet-onboarding .wallet-onboarding-points {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  color: var(--muted);
-  font-size: 13px;
-}
-.wallet-onboarding .wallet-onboarding-points p {
-  margin: 0;
-}
 .desktop-frame .wallet-onboarding-modal-copy {
   margin: 0;
   color: var(--muted);

@@ -45,10 +45,6 @@ void test('a profile without a marker stays gated until its wallet is set up and
     onboardingStage(unverified, null, none),
     ONBOARDING_STAGE.BACKUP,
   );
-  assert.equal(
-    onboardingStage(unverified, null, ONBOARDING_PROGRESS.SAVED),
-    ONBOARDING_STAGE.VERIFY,
-  );
   for (const status of [
     WALLET_STATUS.UNAVAILABLE,
     WALLET_STATUS.RECOVERY_REQUIRED,
