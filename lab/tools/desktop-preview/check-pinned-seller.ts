@@ -90,6 +90,7 @@ export async function checkPinnedSeller(
     const {
       depositAtomic: _deposit,
       lifetimeMs: _lifetime,
+      renewalBudgetAtomic: _budget,
       ...previous
     } = result.policy;
     const policy = { ...previous, maxAtomic: '0' };

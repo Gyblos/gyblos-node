@@ -155,6 +155,8 @@ void test(
       2n * BigInt(stored.terms.depositAtomic),
     );
     config.request.maxAtomic = stored.terms.depositAtomic;
+    delete config.session.renewalBudgetAtomic;
+    config.session.whenExhausted = CHANNEL_WHEN_EXHAUSTED.ASK;
     await writeFile(path, serializeBuyerConfigDocument(config));
     await host.restartBuyer();
     const { ask, owner, delegated } = await buyerClient(

@@ -55,6 +55,7 @@ import {
   checkChannelAuthority,
   newSessionTerms,
   parseBuyerSessionPolicy,
+  renewalPolicy,
   replacementConfigured,
   replacementSpendingAuthority,
   UnsentChannelLimitError,
@@ -282,7 +283,7 @@ async function renewable<Remote extends BatchDestination>(
       plan.channelId,
       plan.terms,
       replacementSpendingAuthority(
-        state.options.policy,
+        renewalPolicy(state.options.policy, switching),
         opened.priorSpentAtomic,
         plan.spentAtomic,
       ),
