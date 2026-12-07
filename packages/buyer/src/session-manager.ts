@@ -233,6 +233,16 @@ function checkSelectedChannel(
     delegated = !!state.selections.get(quote.offer.requestId)?.permission,
     confirmed = false,
   ) => {
+    const replacementConfirmed = await replacementConfirmedFor(
+      confirmed,
+      delegated,
+      intent,
+      quote.offer.nodeId,
+      async () =>
+        config.session?.totalDepositAtomic === undefined
+          ? (await inspectSingle())?.terms.sellerNodeId
+          : undefined,
+    );
     const result = await paidChannelEligibility(
       process.env,
       {
@@ -246,16 +256,7 @@ function checkSelectedChannel(
           delegated,
           intent,
         ),
-        replacementConfirmed: await replacementConfirmedFor(
-          confirmed,
-          delegated,
-          intent,
-          quote.offer.nodeId,
-          async () =>
-            config.session?.totalDepositAtomic === undefined
-              ? (await inspectSingle())?.terms.sellerNodeId
-              : undefined,
-        ),
+        replacementConfirmed,
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,
@@ -271,6 +272,7 @@ function checkSelectedChannel(
       throw result.blocker === SESSION_CODES.LIMIT
         ? new UnsentChannelLimitError(quote.offer.nodeId)
         : new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+    return replacementConfirmed;
   };
 }
 function sessionAuthorization(

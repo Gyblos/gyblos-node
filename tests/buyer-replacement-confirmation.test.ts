@@ -9,11 +9,19 @@ import test, { type TestContext } from 'node:test';
 import { replacementConfirmedFor } from '@gyblos/buyer/channel-eligibility';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { RoutedModel } from '@gyblos/buyer/model-routes';
-import { desktopPermissions } from '@gyblos/buyer/session-manager';
+import {
+  desktopPermissions,
+  type SessionState,
+} from '@gyblos/buyer/session-manager';
+import { executePaidSession } from '@gyblos/buyer/session-startup-ports';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
+import {
+  batchConversation,
+  CONVERSATION_INPUT,
+} from './support/batch-conversation';
 import { policy, token } from './support/desktop-paid-chat';
 
 async function temporaryHome(t: TestContext) {
@@ -212,4 +220,41 @@ void test('the Desktop replacement hook allows one confirmed request while its i
   assert.equal(await allowed('22'.repeat(16), intent), false);
   await opening.consume(intent);
   assert.equal(await allowed(confirmed, intent), false);
+});
+
+void test('a paid request keeps the confirmation only when the channel check confirmed its seller', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  for (const checked of [false, true]) {
+    const quote = await f.quote(checked ? 2 : 1);
+    const id = quote.offer.requestId;
+    const state: SessionState = { selections: new Map(), sending: new Map() };
+    let kept: boolean | undefined;
+    const manager: Parameters<typeof executePaidSession>[0] = {
+      preflight: async () => {},
+      checkChannel: async () => checked,
+      execute: async () => {
+        kept = state.selections.get(id)?.replacementConfirmed;
+        throw new Error('stop after selection');
+      },
+    };
+    await assert.rejects(
+      executePaidSession(
+        manager,
+        state,
+        { nodeId: quote.offer.nodeId, quote },
+        CONVERSATION_INPUT,
+        new AbortController().signal,
+        undefined,
+        undefined,
+        undefined,
+        randomUUID(),
+        undefined,
+        undefined,
+        true,
+      ),
+      /stop after selection/,
+    );
+    assert.equal(kept, checked ? true : undefined);
+  }
 });

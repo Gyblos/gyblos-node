@@ -206,7 +206,7 @@ export async function executePaidSession(
   current.throwIfAborted();
   await manager.preflight(quote, input, current);
   current.throwIfAborted();
-  await manager.checkChannel(
+  const confirmed = await manager.checkChannel(
     quote,
     current,
     openingIntent,
@@ -224,7 +224,7 @@ export async function executePaidSession(
     permission,
     progress,
     dispatch,
-    ...(replacementConfirmed && !permission && { replacementConfirmed }),
+    ...(confirmed === true && !permission && { replacementConfirmed: true }),
   });
   attemptRouteStarted(dispatch, true);
   if (sending)
