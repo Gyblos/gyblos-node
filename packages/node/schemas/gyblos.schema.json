@@ -80,7 +80,7 @@
       "additionalProperties": false,
       "properties": {
         "urls": {
-          "description": "HTTPS relay origins (default https://na1.relay.gyblos.com/ and https://na2.relay.gyblos.tech/).",
+          "description": "HTTPS relay origins (default https://na1.relay.gyblos.com/).",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,

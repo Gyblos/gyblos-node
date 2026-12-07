@@ -15,6 +15,7 @@ import {
   RELAY_CONFIGURATION_CODES,
   RELAY_TOKEN_LENGTH,
 } from '@gyblos/transport-iroh/constants';
+import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 import {
@@ -37,7 +38,6 @@ void test(
     assert.equal(result.error, undefined);
     assert.deepEqual(result.relays, [
       { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
-      { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'environment' },
     ]);
     assert.deepEqual(result.events, [
       'builder',
@@ -144,7 +144,6 @@ void test(
       assert.equal(result.error, undefined);
       assert.deepEqual(result.relays, [
         { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
-        { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'absent' },
       ]);
       assert.ok(result.events.includes('bind'));
     }
@@ -281,3 +280,28 @@ void test(
     ]);
   },
 );
+
+void test('buyers accept a seller on na2 by default while sellers still bind only na1', () => {
+  assert.equal(assertConfiguredRelay(OWNED_RELAY, {}), OWNED_RELAY);
+  assert.equal(
+    assertConfiguredRelay('https://na2.relay.gyblos.tech', {}),
+    SECOND_OWNED_RELAY,
+  );
+  for (const unowned of [
+    'https://na2.relay.gyblos.com/',
+    'https://relay.example/',
+  ])
+    assert.throws(
+      () => assertConfiguredRelay(unowned, {}),
+      (error: { code?: string }) =>
+        error.code === RELAY_CONFIGURATION_CODES.UNCONFIGURED,
+    );
+  assert.throws(
+    () =>
+      assertConfiguredRelay(SECOND_OWNED_RELAY, {
+        GYBLOS_RELAYS: OWNED_RELAY,
+      }),
+    (error: { code?: string }) =>
+      error.code === RELAY_CONFIGURATION_CODES.UNCONFIGURED,
+  );
+});

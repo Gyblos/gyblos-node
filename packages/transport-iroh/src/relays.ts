@@ -84,11 +84,17 @@ export function relayModeFromEnv(environment: RelayEnvironment = process.env) {
   }
 }
 
+function acceptedRelayUrls(environment: RelayEnvironment) {
+  return environment.GYBLOS_RELAYS === undefined
+    ? configuredRelayUrls({ GYBLOS_RELAYS: IROH_RELAYS.acceptedUrls.join(',') })
+    : configuredRelayUrls(environment);
+}
+
 export function assertConfiguredRelay(
   relayUrl: string,
   environment: RelayEnvironment = process.env,
 ) {
-  const urls = configuredRelayUrls(environment);
+  const urls = acceptedRelayUrls(environment);
   let normalized: string | undefined;
   try {
     normalized = new URL(relayUrl).href;
