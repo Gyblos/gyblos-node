@@ -19,7 +19,7 @@ const noStore = () => () => undefined;
 
 export function DesktopNetworkProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() =>
-    createDesktopNetworkStore(window.desktopNetwork, () => location.reload()),
+    createDesktopNetworkStore(window.desktopNetwork),
   );
   useEffect(() => {
     void store.load();

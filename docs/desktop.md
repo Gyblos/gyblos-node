@@ -173,25 +173,30 @@ prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
-`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
-successful switch. Both networks are always shown: neither is selected until the
-bridge answers, the switch is disabled while a change is pending, and without
-the bridge both networks are disabled with an "… is unavailable" title. Arrow
-keys move focus; Space or Enter selects. Network labels (system status, the
-composer, the chat budget) come from the selected network or the policy's
-network. **Add funds** takes its title and copy from the host's funding
-observation, not from the switch. On Mainnet it shows the balance against the
-pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
-payments → Overview** lists channels whose seller is gone under **Seller
-channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
-renderer validates every row, keeps **Recover** disabled until the wallet holds
-the SOL the transactions need, refreshes when a recovery dialog opens, and polls
-while a recovery waits or a row is short of SOL. When Start returns a row that
-did not start, the dialog says "Recovery did not start. Try again in a moment.";
-errors belong to their channel and clear when its dialog closes. A waiting row
-that will not resume after a restart is a halted step: it reads **Recovery
-stopped** and offers **Try again** once its `readyAt` has passed. The main
-process owns signing, fees and the withdraw itself.
+`DesktopNetworkProvider` store per renderer. After a successful switch the main
+process reloads the window, because the window cancels navigation the renderer
+starts; if that reload does not finish (`DESKTOP_NETWORK.RELOAD_MS`), the app
+relaunches on the new network. A change still pending after
+`NETWORK_SWITCH.TIMEOUT_MS` fails with "Could not switch network", the switch
+works again and the renderer reads the current network back. Both networks are
+always shown: neither is selected until the bridge answers, the switch is
+disabled while a change is pending, and without the bridge both networks are
+disabled with an "… is unavailable" title. Arrow keys move focus; Space or Enter
+selects. Network labels (system status, the composer, the chat budget) come from
+the selected network or the policy's network. **Add funds** takes its title and
+copy from the host's funding observation, not from the switch. On Mainnet it
+shows the balance against the pilot channel maximum
+(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
+lists channels whose seller is gone under **Seller channels** from the
+`window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
+every row, keeps **Recover** disabled until the wallet holds the SOL the
+transactions need, refreshes when a recovery dialog opens, and polls while a
+recovery waits or a row is short of SOL. When Start returns a row that did not
+start, the dialog says "Recovery did not start. Try again in a moment."; errors
+belong to their channel and clear when its dialog closes. A waiting row that
+will not resume after a restart is a halted step: it reads **Recovery stopped**
+and offers **Try again** once its `readyAt` has passed. The main process owns
+signing, fees and the withdraw itself.
 
 The paying account is the protected wallet the local buyer is bound to, normally
 the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
