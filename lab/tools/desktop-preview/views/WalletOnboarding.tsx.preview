@@ -117,7 +117,7 @@ function Body({
                   folder,
               )
             }
-            saved={setSaved}
+            onSaved={setSaved}
           />
           {option === PREVIEW_ONBOARDING.FLOW_CHECK && (
             <VerifyStep flow={flow} saved={saved} />

@@ -53,7 +53,7 @@ This table governs the mockup. The preview and desktop share the shipped `Notice
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
-`PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`
+`PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewFailedTurn`, `PreviewValueField`, `PreviewInfoTip`, `previewUsdcDigits`, `previewIcon`
 exist only in the preview views until a port is approved; shipped desktop code
 follows [`apps/desktop/DESIGN.md`](../../../apps/desktop/DESIGN.md).
 

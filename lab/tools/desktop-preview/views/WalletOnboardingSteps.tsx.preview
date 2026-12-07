@@ -103,13 +103,13 @@ export function BackupStep({
   option,
   folder,
   changeFolder,
-  saved,
+  onSaved,
 }: {
   flow: Onboarding;
   option: PreviewOnboardingFlow;
   folder: string;
   changeFolder(): void;
-  saved(folder: string | null): void;
+  onSaved(folder: string | null): void;
 }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -135,7 +135,7 @@ export function BackupStep({
               const value = password;
               setPassword('');
               setConfirmation('');
-              saved(folder);
+              onSaved(folder);
               void (auto
                 ? flow.saveAndCheck(value)
                 : flow.backup(BACKUP_ACTION.CREATE, value));
@@ -189,7 +189,7 @@ export function BackupStep({
                 <Button
                   disabled={flow.busy}
                   onClick={() => {
-                    saved(null);
+                    onSaved(null);
                     flow.go(ONBOARDING_PROGRESS.SAVED);
                   }}
                 >
