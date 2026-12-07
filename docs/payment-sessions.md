@@ -4,7 +4,7 @@ A payment session lets a buyer deposit once and pay one seller for many answers.
 The buyer approves each answer's usage with a cumulative signature, and the
 seller settles the channel once, when the session closes. Sessions use the x402
 `batch-settlement` scheme on the official payment-channels program, on devnet
-and, in the mainnet pilot, on mainnet with at most 1 USDC per channel.
+and, in the mainnet pilot, on mainnet with a 1 USDC adjustable default deposit per channel.
 
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
@@ -710,7 +710,7 @@ downgrade.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are
-  accepted only in mainnet USDC and with a deposit of at most 1 USDC
+  accepted only in mainnet USDC and with a deposit of a 1 USDC adjustable default deposit
   (`MAINNET_PILOT_MAX_USDC_ATOMIC`), checked by buyer and seller alike when the
   session terms are parsed.
 - Code:

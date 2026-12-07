@@ -191,13 +191,10 @@ un registro de presencia, y publica un retiro cuando se detiene o lo despublicas
 estos registros. No contienen direcciones IP. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
 
-`gyblos seller register` envía tu código de invitación al índice. El índice guarda tu NodeId, la dirección
-del dueño y el asset del registro de agentes 8004, un hash del código de invitación (nunca el código), la
-hora y el país de la solicitud en dos letras. No guarda tu dirección IP. El código de invitación se emitió
-a un contacto que diste a Gyblos (un correo o un usuario de Telegram). El índice guarda ese contacto con
-la invitación, así que los operadores de Gyblos pueden vincularlo con tu NodeId, la dirección del dueño
-(owner) y el país. El contacto nunca se publica. El registro también escribe una
-entrada pública en el registro de agentes 8004 en la red de Solana configurada del vendedor.
+`gyblos seller register` envía tu NodeId público al índice. El índice guarda tu NodeId, la dirección
+del dueño y el asset del registro de agentes 8004, la hora y el país de la solicitud en dos letras. No
+guarda tu dirección IP y el registro no recoge ningún contacto. El registro también escribe una entrada
+pública en el registro de agentes 8004 en la red de Solana configurada del vendedor.
 
 La lista pública de la red del índice (`/v1/network`) muestra cada NodeId registrado, porque el registro
 8004 ya lo hace público, y cualquier otro vendedor que el índice vio en los últimos 30 días. Para cada

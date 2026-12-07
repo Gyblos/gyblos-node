@@ -5,7 +5,7 @@ description: Pon precio a tu oferta, carga el pagador de comisiones con SOL de p
 
 En la beta, un vendedor puede cobrar por su modelo en **devnet** de Solana, en USDC de devnet de Circle. Los USDC
 de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Un piloto de mainnet
-abre el 2026-12-09 para vendedores aprobados: mira el [piloto de mainnet](#piloto-de-mainnet).
+usa registro abierto de vendedores: mira [mainnet](#piloto-de-mainnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -135,10 +135,10 @@ Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 ## Piloto de mainnet [#piloto-de-mainnet]
 
 Gyblos hace un piloto en mainnet de Solana, con USDC y SOL reales. Abre el **2026-12-09**, solo pueden entrar los
-vendedores que Gyblos apruebe y cada canal de pago guarda como máximo 1 USDC. Hasta que te aprueben, mantén
+cualquiera puede vender y los canales de pago usan 1 USDC como depósito predeterminado ajustable. Mantén
 `network = "devnet"`.
 
-Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago. Guarda en una billetera de mainnet solo lo que necesitas.
+Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago empiezan con 1 USDC por defecto; el comprador puede ajustar esa cantidad. Guarda en una billetera de mainnet solo lo que necesitas.
 
 Cuando entres, el vendedor funciona así:
 
@@ -155,8 +155,8 @@ Cuando entres, el vendedor funciona así:
 - Las ofertas gratis funcionan como en devnet. Una oferta con precio necesita un precio mayor que cero; para vender sin
   cobrar, publica la oferta como gratis.
 - El pagador de comisiones tiene SOL real.
-- Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
-  mayor o cualquier token que no sea USDC de mainnet.
+- Un canal de pago usa **1 USDC como depósito predeterminado**. El comprador puede ajustar ese monto.
+
 
 El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` (en Windows,
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) necesita un hogar de

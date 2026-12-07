@@ -27,7 +27,7 @@ The **discovery index** lists sellers and their offers. Each network has its own
 on devnet and `discovery-mainnet.gyblos.com` on mainnet. A seller moves through three states:
 
 1. **Running**: the seller node is up. Nobody can find it yet.
-2. **Registered**: an invite code admitted this identity to the index. It may now publish.
+2. **Registered**: the index accepted this identity after checking its 8004 registration on chain. It may now publish.
 3. **Listed**: the seller published its ready offers, and a lookup in the index finds it.
 
 `gyblos seller status --online` reports the service state, such as `RUNNING`, and whether a lookup finds

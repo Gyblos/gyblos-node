@@ -10,7 +10,7 @@ index: a Cloudflare Worker built with Hono and served at
 
 This page is the contributor reference: endpoints, publish modes, security
 model, caching, uptime, seller GitHub claims and storage. Deploying the Worker,
-applying remote migrations, changing its secrets and issuing invite codes are
+applying remote migrations, changing its secrets and issuing registrations are
 maintainer procedures kept outside the repository, and each needs founder
 approval.
 
@@ -33,7 +33,7 @@ Routes sit at the root of the index host. The client base URL is
 | `GET /v1/network/history`          | Average and peak sellers online per bucket of a window of whole hours ([Network history](#network-history)).  |
 | `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
 | `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
-| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
+| `POST /v1/registrations`           | Trade an registration for publishing, once the NodeId is bound in the 8004 agent registry.                     |
 | `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
 | `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
 | `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
@@ -109,15 +109,15 @@ Registered NodeIds count toward `maxNodes` like any other.
 registration store as `registrations`. The Worker parses the secret once per
 isolate.
 
-## Beta registration (invites)
+## Beta registration (registrations)
 
-A seller is admitted with a one-use invite code:
+A seller is admitted with a one-use registration:
 
 1. The seller registers its NodeId in the 8004 agent registry, paying with its
    own wallet.
-2. The seller sends the invite code with `gyblos seller register` (see
-   [running-a-node.md](running-a-node.md#seller-registration-beta-invite)). The
-   client posts `{"invite":"gyb_<26 base32>","nodeId":"<64 hex>"}` to
+2. The seller sends the registration with `gyblos seller register` (see
+   [running-a-node.md](running-a-node.md#seller-registration-beta-registration)). The
+   client posts `{"nodeId":"<64 hex>"}` to
    `POST /v1/registrations` (JSON, at most 512 bytes).
 3. The index reads the registry itself and stores the NodeId as `active`.
 
@@ -125,7 +125,6 @@ The index checks the request in this order:
 
 1. Per-IP and publish rate limits, then content type, size and strict shape. A
    malformed request is `400 INVALID_REGISTRATION`.
-2. The invite code. An unknown, expired or spent code is `403 INVITE_INVALID`,
    before the chain is read. This route never says whether a NodeId is
    registered; `GET /v1/network` lists the active ones publicly
    ([Network](#network)).
@@ -144,21 +143,21 @@ expires, at one RPC read per request, limited per IP.
 
 What the index stores (migration `0003_registrations.sql`):
 
-- for the invite code: its SHA-256 (never the code), the contact it was issued
+- for the registration: its SHA-256 (never the code), the contact it was issued
   to, its creation, expiry and use times, and the NodeId it admitted;
 - for the NodeId: the owner and asset the registry bound (read from the chain,
   not the request), `active` or `revoked`, and the two-letter country Cloudflare
   derives from the request IP, when present. The country can be joined to the
-  invite's contact.
+  registration's contact.
 
 No IP address or IP fingerprint is stored.
 
-The index has no admin route. Maintainers issue invite codes (valid 14 days by
+The index has no admin route. Maintainers issue registrations (valid 14 days by
 default, 1 to 90), revoke NodeIds and readmit them with
-`apps/discovery-index/scripts/admin.ts` (`pnpm index:invite`,
+`apps/discovery-index/scripts/admin.ts` (`pnpm index:revoke`,
 `pnpm index:revoke`, `pnpm index:restore`), which write to the remote database
 through Wrangler. A revoked NodeId's publishes and registrations are refused; an
-invite code never readmits it. `--dry-run` prints the compiled SQL without
+registration never readmits it. `--dry-run` prints the compiled SQL without
 running anything. These scripts, `pnpm index:models`, `pnpm index:github-claims`
 and `pnpm index:seller-profiles` act on the devnet index; add `--env mainnet` to
 act on the [mainnet index](#mainnet-index) instead. Any other `--env` value is
@@ -978,7 +977,7 @@ Migrations, applied in order:
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
 | `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
-| `0003_registrations.sql`      | Invite and registration tables.                                                          |
+| `0003_registrations.sql`      | Registration tables.                                                          |
 | `0004_uptime.sql`             | Uptime tables.                                                                           |
 | `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).             |
 | `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.  |
@@ -1096,7 +1095,7 @@ fails until the cap is raised on purpose.
 ## Operations
 
 Deploying, applying remote migrations, changing secrets, rolling back and
-issuing invite codes for this service is a maintainer procedure kept outside the
+issuing registrations for this service is a maintainer procedure kept outside the
 repository; the first deployment of the [mainnet index](#mainnet-index) is
 listed below. The resource names and bindings are in
 `apps/discovery-index/wrangler.jsonc`. Uptime and problem-code alerting for the
@@ -1159,7 +1158,7 @@ unset CLOUDFLARE_ENV
 
 4. Optional, and not recommended on mainnet: set the publish allowlist
    ([Publish modes](#publish-modes)). Leave it unset to keep the index in
-   `registered` mode, where only sellers admitted with an invite, and so bound
+   `registered` mode, where only sellers admitted with registration, and so bound
    in the mainnet 8004 registry, publish. An allowlisted NodeId skips that
    registration check, and `pnpm index:revoke --env mainnet` does not stop it:
    only removing it from the secret does. If an exception is needed, paste the
@@ -1182,12 +1181,12 @@ unset CLOUDFLARE_ENV
    {"ok":true,"records":0,"publish":"registered"}
    ```
 
-Invite codes for mainnet sellers come from the same script with `--env mainnet`,
+Registrations for mainnet sellers come from the same script with `--env mainnet`,
 run from the repository root:
 
 ```sh
 cd ../..
-pnpm index:invite --contact <email or telegram handle> --env mainnet
+pnpm index:registration --contact <email or telegram handle> --env mainnet
 ```
 
 ## Seller release declarations

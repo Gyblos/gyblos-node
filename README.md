@@ -6,7 +6,7 @@ independent GPU sellers.
 [Website](https://gyblos.tech) · [Docs](https://docs.gyblos.com/en) ·
 [Telegram](https://t.me/gyblos) · [X](https://x.com/gyblos)
 
-**Beta.** Devnet is the default. A mainnet pilot for approved sellers opens on
+**Beta.** Devnet is the default test network. Mainnet is open to sellers from
 2026-12-09, with at most 1 USDC per payment channel. Use unique, minimally
 funded keys. See the [known limitations](docs/limitations.md).
 

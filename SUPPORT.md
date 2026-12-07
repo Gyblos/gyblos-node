@@ -21,7 +21,7 @@
 
 ## What never to share
 
-Don't post keys, tokens, invite codes, `seller.env`, prompts, responses,
+Don't post keys, tokens, `seller.env`, prompts, responses,
 receipts, journals, payment authorizations, wallet backups, private endpoints,
 environment dumps or raw logs. Maintainers never
 ask for your private keys or wallet backup.

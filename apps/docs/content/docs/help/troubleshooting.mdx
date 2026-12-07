@@ -86,7 +86,6 @@ and says so. Run `GYBLOS_MODE=docker sh install.sh` to insist on Docker.
 | Exact output                                                                                | Remedy                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GYBLOS_RELAY_TOKEN has characters…` or `GYBLOS_RELAY_TOKEN must have 32 to 512 characters` | The optional relay token you set is malformed. The Gyblos relays need none: unset `GYBLOS_RELAY_TOKEN` and run the installer again. Never paste the token in a chat      |
-| `GYBLOS_RELAY_TOKEN holds the gyb_ invite code`                                             | Unset `GYBLOS_RELAY_TOKEN` and run the installer again. Enter the invite code later with `gyblos seller register` ([Register and publish](/en/sellers/register-publish)) |
 | `The image signature did not verify`, or a download that doesn't match its checksum         | Don't run that file or bypass the check. Download the installer again from `https://gyblos.com/install.sh` and report it in the [Gyblos Telegram](https://t.me/gyblos)   |
 
 ## The configuration is rejected [#configuration-rejected]
@@ -148,10 +147,9 @@ same index where you registered and that at least one offer is ready.
 | `REGISTER_IDENTITY_UNAVAILABLE`     | The registration didn't complete: read the hint about missing SOL, the simulation or an uncertain result before you retry                         |
 | `REGISTER_CANCELLED`                | You answered something other than `yes` or `y`: nothing was signed or sent. Run `gyblos seller register` again                                    |
 | `REGISTER_NETWORK_MISMATCH`         | `discovery.url` is another network's index, or mainnet keys aren't for mainnet USDC. Nothing was sent or signed                                   |
-| `DISCOVERY_INVITE_INVALID`          | The code is wrong, used or expired. Ask for a new one in the [Gyblos Telegram](https://t.me/gyblos); don't post the old code                      |
 | `DISCOVERY_NODE_REVOKED`            | Ask in the [Gyblos Telegram](https://t.me/gyblos). Don't create another identity to get around the removal                                        |
 | `DISCOVERY_RATE_LIMITED`            | Wait a minute before you retry                                                                                                                    |
-| `DISCOVERY_UNAVAILABLE`             | Try later or ask in the [Gyblos Telegram](https://t.me/gyblos). Check the configured index before you submit an invite                            |
+| `DISCOVERY_UNAVAILABLE`             | Try later or ask in the [Gyblos Telegram](https://t.me/gyblos). Check the configured index before you register                            |
 
 A repeated `register` checks its saved state and may resend the transaction you already approved. Keep every
 file and lock. Read the [recovery limits](/en/sellers/register-publish) before you run it again, and never
@@ -163,7 +161,7 @@ If the seller is registered and `publish = true`, but `gyblos seller status --on
 
 | Code or output                                   | Meaning and remedy                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not found in the index` two minutes after start | During the beta, only sellers whose identity redeemed an invitation are listed. Check that `gyblos seller register` printed `Registered` or `Already registered` for this identity, or run it again. If it did, ask in the [Gyblos Telegram](https://t.me/gyblos) with your public NodeId, never the invite code |
+| `not found in the index` two minutes after start | Check that `gyblos seller register` printed `Registered` or `Already registered` for this identity, or run it again. If it did, ask in the [Gyblos Telegram](https://t.me/gyblos) with your public NodeId |
 | `not in the first 2000 sellers`                  | The search stopped early; this doesn't prove the seller is missing                                                                                                                                                                                                                                               |
 | `index unreachable`                              | The listing state is unknown; fix connectivity first                                                                                                                                                                                                                                                             |
 | `CLOCK_SKEWED`                                   | Turn on automatic time synchronization; the index can reject records dated in the future                                                                                                                                                                                                                         |
@@ -225,7 +223,6 @@ docker compose images seller
 ```
 
 For a native seller, send the output of `gyblos seller status` and `gyblos --version`. If status doesn't
-run, send the doctor code instead. Review the output before you send it. Never send `seller.env`, invite
-codes, raw logs, environment dumps, `docker inspect` output, receipts, key files or volume contents.
+run, send the doctor code instead. Review the output before you send it. Never send `seller.env`, raw logs, environment dumps, `docker inspect` output, receipts, key files or volume contents.
 
 Desktop checks the selected seller against the running buyer before sending. If the selected response limit exceeds the verified channel funds, review the replacement deposit. Refresh the wallet separately when its balance is unavailable.

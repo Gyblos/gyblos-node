@@ -88,7 +88,6 @@ y lo avisa. Ejecuta `GYBLOS_MODE=docker sh install.sh` para forzar Docker.
 | Salida exacta                                                                              | Solución                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GYBLOS_RELAY_TOKEN has characters…` o `GYBLOS_RELAY_TOKEN must have 32 to 512 characters` | El token de relay opcional que definiste está mal formado. Los relays de Gyblos no necesitan ninguno: quita `GYBLOS_RELAY_TOKEN` y vuelve a ejecutar el instalador. Nunca pegues el token en un chat |
-| `GYBLOS_RELAY_TOKEN holds the gyb_ invite code`                                            | Quita `GYBLOS_RELAY_TOKEN` y vuelve a ejecutar el instalador. Escribe el código de invitación después con `gyblos seller register` ([Registra y publica](/es/sellers/register-publish))              |
 | `The image signature did not verify`, o una descarga que no coincide con su checksum       | No ejecutes ese archivo ni te saltes la comprobación. Descarga de nuevo el instalador desde `https://gyblos.com/install.sh` y avísalo en el [Telegram de Gyblos](https://t.me/gyblos)                |
 
 ## La configuración se rechaza [#configuración-rechazada]
@@ -150,10 +149,9 @@ registraste y que al menos una oferta está lista.
 | `REGISTER_IDENTITY_UNAVAILABLE`     | El registro no terminó: lee la pista sobre SOL faltante, la simulación o un resultado incierto antes de reintentar                                                 |
 | `REGISTER_CANCELLED`                | Respondiste algo distinto de `yes` o `y`: no se firmó ni se envió nada. Vuelve a ejecutar `gyblos seller register`                                                 |
 | `REGISTER_NETWORK_MISMATCH`         | `discovery.url` es el índice de otra red, o las llaves de mainnet no son de USDC de mainnet. No se envió ni firmó nada                                             |
-| `DISCOVERY_INVITE_INVALID`          | El código es incorrecto, ya se usó o venció. Pide uno nuevo en el [Telegram de Gyblos](https://t.me/gyblos); no publiques el código anterior                       |
 | `DISCOVERY_NODE_REVOKED`            | Pregunta en el [Telegram de Gyblos](https://t.me/gyblos). No crees otra identidad para saltarte la baja                                                            |
 | `DISCOVERY_RATE_LIMITED`            | Espera un minuto antes de reintentar                                                                                                                               |
-| `DISCOVERY_UNAVAILABLE`             | Inténtalo más tarde o pregunta en el [Telegram de Gyblos](https://t.me/gyblos). Revisa el índice configurado antes de enviar una invitación                        |
+| `DISCOVERY_UNAVAILABLE`             | Inténtalo más tarde o pregunta en el [Telegram de Gyblos](https://t.me/gyblos). Revisa el índice configurado antes de registrarte                        |
 
 Repetir `register` revisa su estado guardado y puede reenviar la transacción que ya aprobaste. Conserva todos
 los archivos y locks. Lee los [límites de recuperación](/es/sellers/register-publish) antes de ejecutarlo de
@@ -165,7 +163,7 @@ Si el vendedor está registrado y tiene `publish = true`, pero `gyblos seller st
 
 | Código o salida                                          | Significado y solución                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not found in the index` dos minutos después de arrancar | Durante la beta solo se listan vendedores cuya identidad canjeó una invitación. Comprueba que `gyblos seller register` mostró `Registered` o `Already registered` para esta identidad, o ejecútalo de nuevo. Si lo mostró, pide ayuda en el [Telegram de Gyblos](https://t.me/gyblos) con tu NodeId público, nunca con el código de invitación |
+| `not found in the index` dos minutos después de arrancar | Comprueba que `gyblos seller register` mostró `Registered` o `Already registered` para esta identidad, o ejecútalo de nuevo. Si lo mostró, pide ayuda en el [Telegram de Gyblos](https://t.me/gyblos) con tu NodeId público |
 | `not in the first 2000 sellers`                          | La búsqueda se detuvo antes; eso no prueba que el vendedor no esté                                                                                                                                                                                                                                                                             |
 | `index unreachable`                                      | No se sabe si está listado; arregla primero la conectividad                                                                                                                                                                                                                                                                                    |
 | `CLOCK_SKEWED`                                           | Activa la sincronización automática de la hora; el índice puede rechazar registros con fecha futura                                                                                                                                                                                                                                            |
@@ -229,7 +227,7 @@ docker compose images seller
 
 Con un vendedor nativo, envía la salida de `gyblos seller status` y `gyblos --version`. Si status no
 funciona, envía el código de doctor. Revisa la salida antes de enviarla. Nunca envíes `seller.env`, códigos de
-invitación, logs sin procesar, volcados del entorno, la salida de `docker inspect`, recibos, archivos de llaves
+logs sin procesar, volcados del entorno, la salida de `docker inspect`, recibos, archivos de llaves
 ni el contenido de volúmenes.
 
 Desktop consulta al comprador activo antes de enviar al vendedor seleccionado. Si el límite de la respuesta supera el saldo verificado del canal, revisa el depósito de reemplazo. Si el saldo de la cartera no está disponible, actualízalo por separado.

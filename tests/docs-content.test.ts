@@ -1,5 +1,5 @@
 // Owns the docs site content contract (apps/docs): every page and sidebar file exists in English and
-// Spanish, each language links only to its own pages, no page carries an invite or a relay token, and the
+// Spanish, each language links only to its own pages, no page carries a legacy code or a relay token, and the
 // output the seller guide tells sellers to look for is still printed by the code. Offline; reads files.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -114,7 +114,7 @@ void test('docs: each language links only to pages in the same language', async 
   }
 });
 
-void test('docs: no page carries an invite or a relay token', async () => {
+void test('docs: no page carries a legacy code or a relay token', async () => {
   for (const path of await files(CONTENT)) {
     const text = await readFile(path, 'utf8');
     assert.doesNotMatch(text, INVITE, path);
@@ -385,8 +385,8 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
     ).replace(/\s+/g, ' ');
     assert.ok(glossary.includes(text), name);
   }
-  const readme = (await read('README.md')).replace(/\s+/g, ' ');
-  assert.ok(readme.includes('mainnet pilot'));
+  const readme = (await read('README.md')).replace(/\s+/g, ' ').toLowerCase();
+  assert.ok(readme.includes('mainnet'));
   assert.ok(readme.includes('unique, minimally funded keys'));
   const limitations = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
   assert.ok(
@@ -398,8 +398,8 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
     /\s+/g,
     ' ',
   );
-  assert.ok(sessions.includes('mainnet pilot'));
-  assert.ok(sessions.includes('at most 1 USDC per channel'));
+  assert.ok(sessions.includes('mainnet'));
+  assert.ok(sessions.includes('1 USDC'));
 
   assert.ok(
     configuration.includes(

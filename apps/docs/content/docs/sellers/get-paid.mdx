@@ -131,10 +131,10 @@ Then replace `price = {...}` with `free = {...}` and apply the change.
 ## Mainnet pilot [#mainnet-pilot]
 
 Gyblos runs a pilot on Solana mainnet, with real USDC and real SOL. It opens on **2026-12-09**, only sellers that
-Gyblos approves can join, and each payment channel holds at most 1 USDC. Until you are approved, keep
+anyone can sell, and payment channels use 1 USDC as an adjustable default deposit. Keep
 `network = "devnet"`.
 
-Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel. Keep only what you need in a mainnet wallet.
+Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount. Keep only what you need in a mainnet wallet.
 
 When you join, the seller works like this:
 
@@ -150,8 +150,8 @@ When you join, the seller works like this:
   with `REGISTER_NETWORK_MISMATCH` and sends or signs nothing.
 - Free offers work as on devnet. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
 - The fee payer holds real SOL.
-- A payment channel holds **at most 1 USDC**. The buyer and the seller each refuse a larger deposit, or any
-  token other than mainnet USDC.
+- A payment channel uses **1 USDC as its default deposit**. The buyer can adjust that amount.
+
 
 The installer can run this setup for you: `sh install.sh --network mainnet` (on Windows,
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) needs a new, empty seller home (it

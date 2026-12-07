@@ -52,7 +52,7 @@ void test('after installing it prints the steps to start selling, with the owner
     );
     assert.match(
       steps,
-      /2\\. Register this seller:/,
+      /2\. Register this seller:/,
     );
     assert.ok(
       steps.includes(

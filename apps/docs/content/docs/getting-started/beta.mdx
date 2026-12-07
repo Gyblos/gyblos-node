@@ -15,11 +15,11 @@ machine, account and funds each role needs.
 | Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                                                                |
 | Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                                                                    |
 | Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                                                          |
-| Register and publish         | Needs an invite code. On devnet, registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                                                       |
+| Register and publish         | Registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                                                       |
 | Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                                                              |
-| Mainnet                      | The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) opens on 2026-12-09, with approved sellers and at most 1 USDC per payment channel. Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet). |
+| Mainnet                      | The [mainnet](/en/sellers/get-paid#mainnet-pilot) opens on 2026-12-09, with open seller registration and a 1 USDC default payment-channel deposit that buyers can adjust. Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet). |
 
-Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel. Keep only what you need in a mainnet wallet.
+Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount. Keep only what you need in a mainnet wallet.
 
 Devnet SOL and devnet USDC have no market value. Your electricity, hosting and internet still cost
 money, and a remote engine may charge you even for a free offer.
@@ -31,15 +31,12 @@ For the [desktop app](/en/buyers/desktop-app):
 - macOS on Apple Silicon (M1 or newer), Windows 10 or 11 (x64), or Linux (x64). There is no build for
   Intel Macs.
 - Internet access to the discovery index, Solana and the Gyblos relays.
-- No invitation: the app needs no invite code.
 
 To [connect your coding tools](/en/buyers/use-from-code) you need nothing more: the app gives you the API
 key and Base URL.
 
 ## Run a seller [#before-you-install]
 
-- An invitation with a one-use **invite code** that starts with `gyb_`. You do not need a relay token. If you
-  don't have one, ask for it in the [Gyblos Telegram](https://t.me/gyblos).
 - A machine that stays on, with at least **4 GB of memory** and a few GB of free disk.
 - Outbound internet access. The seller opens no listening port; it connects out to the relays.
 - One of these install types. The installer uses Docker when your account can run it, and the native

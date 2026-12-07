@@ -3,8 +3,8 @@ title: Identity and backups
 description: Know your seller's keys, where its data lives, how to back up the keys and what is safe to share for support.
 ---
 
-Your seller's identity is its keys. If you lose them, the seller gets a new NodeId that your used invite code
-cannot register, and nobody can reach the USDC on the old owner address. The installer creates the keys
+Your seller's identity is its keys. If you lose them, the seller gets a new NodeId and seller identity,
+and nobody can reach the USDC on the old owner address. The installer creates the keys
 once; rerunning it or updating keeps them. `gyblos seller init` writes configuration only and never creates
 or recovers keys.
 
@@ -50,7 +50,7 @@ Stop a Docker seller with `docker compose stop seller`. `docker compose down` al
 ## Back up the keys [#back-up-keys]
 
 Copy the four key files once, after installing; they never change. At minimum, keep `owner.json` (your USDC
-and registry enrollment) and `node.key` (the NodeId your invite registered).
+and registry enrollment) and `node.key` (the NodeId registered with the index).
 
 For a Docker seller, run from `~/gyblos-seller`:
 
@@ -107,7 +107,7 @@ On a native seller, run `gyblos seller status` and `gyblos --version`. If the se
 `gyblos doctor` and send the relevant code. Read the output before you share it, especially if your setup is
 customized.
 
-Never send `seller.env`, invite codes, environment dumps, `docker inspect` output, role files, receipts, raw
+Never send `seller.env`, environment dumps, `docker inspect` output, role files, receipts, raw
 logs or screenshots of the registration prompt. Ask for help in the [Gyblos Telegram](https://t.me/gyblos).
 
 ## Verify your GitHub account [#verify-github]

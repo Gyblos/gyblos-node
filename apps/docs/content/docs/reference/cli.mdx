@@ -127,10 +127,9 @@ them and any rejected writes. `FULL` means new receipts can't be saved until som
 release build, status also reports when a newer release exists (see
 [Data and privacy](/en/reference/data-and-privacy#update-checks)).
 
-`seller register` reads the invite code from an interactive terminal or from `GYBLOS_INVITE`, never from a
-command-line argument. It asks before it signs and submits a registration that costs SOL on the seller's configured network, and it
-doesn't change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before
-you run it.
+`seller register` sends only the public NodeId to the discovery index and, when the seller is not yet in
+the 8004 registry, submits a registration that costs SOL on the seller's configured network. It doesn't
+change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before you run it.
 
 `seller rpc` shows the origin of the Solana RPC the seller uses. `seller rpc set` asks for the URL on an
 interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, saves it only after it answers as

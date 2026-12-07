@@ -184,13 +184,10 @@ free offer, and its data-retention policy. While it runs it renews a presence re
 a withdrawal when it stops or you unpublish it. Anyone can read these records. They contain no IP
 address. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
 
-`gyblos seller register` sends your invite code to the index. The index stores your NodeId, owner
-address and 8004 agent registry asset, a hash of the invite code (never the code), the time, and the
-two-letter country of the request. It does not store your IP address. The invite code was issued to a
-contact you gave Gyblos (an email address or Telegram handle). The index keeps that contact with the
-invite, so Gyblos operators can link it to your NodeId, owner address and country. The contact is never
-published. Registering also writes a public
-entry in the 8004 agent registry on the seller's configured Solana network.
+`gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
+address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
+store your IP address and registration collects no contact. Registering also writes a public entry in
+the 8004 agent registry on the seller's configured Solana network.
 
 The index's public network list (`/v1/network`) shows every registered NodeId, since the 8004 registry
 already makes it public, and any other seller the index saw in the last 30 days. For each one it shows

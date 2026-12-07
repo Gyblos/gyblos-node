@@ -91,10 +91,10 @@ comando que ejecutes con ese comprador. La configuración comprueba que el RPC d
 elegiste; para usar tu propio RPC, define `GYBLOS_RPC_URL` la primera vez que ejecutes la configuración en esa carpeta.
 
 En mainnet, las respuestas de pago gastan USDC real de la billetera del comprador, y la billetera también necesita
-un poco de SOL para las comisiones de la red. Durante el piloto, cada canal de pago guarda como máximo 1 USDC.
+un poco de SOL para las comisiones de la red. Los canales de pago usan un depósito de 1 USDC por defecto, y el comprador puede cambiarlo.
 Nada financia la billetera por ti y no hay faucet.
 
-Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago. Guarda en una billetera de mainnet solo lo que necesitas.
+Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago empiezan con 1 USDC por defecto; el comprador puede ajustar esa cantidad. Guarda en una billetera de mainnet solo lo que necesitas.
 
 ## Inicia el comprador [#start]
 
