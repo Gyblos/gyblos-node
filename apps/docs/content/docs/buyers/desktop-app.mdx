@@ -19,7 +19,7 @@ Get the file for your system from the
 
 | System                             | File                              |
 | ---------------------------------- | --------------------------------- |
-| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-darwin-arm64.zip` |
+| macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-darwin-arm64.dmg` |
 | Windows 10/11 (x64)                | `gyblos-desktop-win32-x64.zip`    |
 | Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-linux-x64.deb`    |
 | Other Linux (x64)                  | `gyblos-desktop-linux-x64.tar.gz` |
@@ -31,15 +31,16 @@ in one folder and run `shasum -a 256 -c <file>.sha256` (macOS, Linux), or compar
 
 ## Install and open the first time [#install]
 
-During the beta, Apple and Microsoft have not signed the app, so your system asks once before it opens.
-After that it opens normally.
+Your system asks once before the app opens the first time. After that it opens normally.
 
 ### macOS [#macos]
 
-1. Open the `.zip`, enter `Gyblos-darwin-arm64`, and drag **Gyblos.app** to **Applications**.
-2. Open Gyblos. macOS says it cannot verify the developer; choose **Done**.
-3. Open **System Settings → Privacy & Security**, scroll to the message about Gyblos, choose
-   **Open Anyway**, and confirm with your password.
+1. Open the `.dmg` and, in the window that appears, drag **Gyblos** onto the **Applications** shortcut.
+2. Eject the **Gyblos** disk in Finder, then open Gyblos from **Applications**.
+3. macOS asks whether you are sure you want to open an app downloaded from the Internet; choose **Open**.
+   If it says instead that it cannot verify the developer, choose **Done**, open
+   **System Settings → Privacy & Security**, choose **Open Anyway** next to the message about Gyblos, and
+   confirm with your password.
 4. The wallet setup opens; see [Set up and back up your wallet](#first-open). The app creates its data
    folder by itself; you don't choose or open a folder.
 

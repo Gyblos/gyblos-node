@@ -3,8 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { DESKTOP_PACKAGE, type DesktopTarget } from './constants';
+import { macDiskImage } from './package-image';
 import { macSigning, windowsSigning } from './package-signing';
-import { chosenTarget, packagedApp } from './package-target';
+import { chosenTarget, packagedApp, packagedImage } from './package-target';
 
 async function signMac(target: DesktopTarget, packaged: string) {
   const signing = macSigning(process.env, '.');
@@ -32,6 +33,30 @@ async function signMac(target: DesktopTarget, packaged: string) {
     stdio: 'inherit',
   });
   execFileSync('xcrun', ['stapler', 'validate', app], { stdio: 'inherit' });
+  const image = packagedImage(resolve('dist/packages'), target);
+  await macDiskImage(app, image);
+  execFileSync(
+    'codesign',
+    ['--sign', signing.osxSign.identity, '--timestamp', image],
+    { stdio: 'inherit' },
+  );
+  await notarize({ appPath: image, ...signing.osxNotarize });
+  execFileSync('codesign', ['--verify', '--strict', image], {
+    stdio: 'inherit',
+  });
+  execFileSync(
+    'spctl',
+    [
+      '--assess',
+      '--type',
+      'open',
+      '--context',
+      'context:primary-signature',
+      image,
+    ],
+    { stdio: 'inherit' },
+  );
+  execFileSync('xcrun', ['stapler', 'validate', image], { stdio: 'inherit' });
 }
 
 function signWindows(target: DesktopTarget, packaged: string) {

@@ -330,3 +330,44 @@ void test('any part of a platform signing setup turns signing on, so a partial o
     ]),
   );
 });
+
+void test('the macOS smoke mounts the disk image, checks its Applications shortcut, verifies the image and its app when signing is on, and starts the app from it', () => {
+  const smoke = steps(
+    workflowJobs(read('.github/workflows/desktop-packages.yml')).get(
+      'smoke-macos',
+    ) ?? '',
+  );
+  const step = (name: string) => {
+    const found = smoke.find((text) => stepName(text) === name);
+    assert.ok(found, name);
+    return found;
+  };
+  const image = 'package/gyblos-desktop-darwin-arm64.dmg';
+  const volume = '"$RUNNER_TEMP/volume"';
+  assert.deepEqual(runCommands(step('Mount the disk image')), [
+    `hdiutil attach -nobrowse -readonly -mountpoint ${volume} ${image}`,
+    `[ "$(readlink ${volume}/Applications)" = /Applications ]`,
+  ]);
+  const check = step('Check the disk image signature');
+  assert.match(check, /^ {8}if: env\.SIGNING == 'true'$/m);
+  assert.deepEqual(runCommands(check), [
+    `codesign --verify --strict ${image}`,
+    `spctl --assess --type open --context context:primary-signature ${image}`,
+    `xcrun stapler validate ${image}`,
+    `codesign --verify --deep --strict ${volume}/Gyblos.app`,
+    `spctl --assess --type execute ${volume}/Gyblos.app`,
+    `xcrun stapler validate ${volume}/Gyblos.app`,
+  ]);
+  assert.deepEqual(runCommands(step('Smoke the disk image')), [
+    `perl -e 'alarm 120; exec @ARGV' ${volume}/Gyblos.app/Contents/MacOS/gyblos-desktop --smoke`,
+  ]);
+  const detach = step('Unmount the disk image');
+  assert.match(detach, /^ {8}if: always\(\)$/m);
+  assert.deepEqual(runCommands(detach), [`hdiutil detach ${volume}`]);
+  assert.deepEqual(smoke.map(stepName).slice(-4), [
+    'Mount the disk image',
+    'Check the disk image signature',
+    'Smoke the disk image',
+    'Unmount the disk image',
+  ]);
+});

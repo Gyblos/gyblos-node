@@ -27,3 +27,6 @@ export const appName = (target: DesktopTarget) =>
 
 export const packagedApp = (packages: string, target: DesktopTarget) =>
   join(packages, `${appName(target)}-${target.platform}-${target.arch}`);
+
+export const packagedImage = (packages: string, target: DesktopTarget) =>
+  `${packagedApp(packages, target)}.dmg`;

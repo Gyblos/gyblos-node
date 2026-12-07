@@ -18,7 +18,10 @@ import { promisify } from 'node:util';
 import { macSigning, windowsSigning } from '@gyblos/desktop/package-signing';
 import { WINDOWS } from '@gyblos/runtime/private-mode';
 
-import { syntheticDesktopPackaging } from './support/desktop-packaging';
+import {
+  fakeMacTools,
+  syntheticDesktopPackaging,
+} from './support/desktop-packaging';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 const run = promisify(execFile);
@@ -154,27 +157,22 @@ void test(
 );
 
 void test(
-  'macOS signing passes the packager options to osx-sign and notarize, then checks the seal, Gatekeeper and the staple',
+  'macOS signing passes the packager options to osx-sign and notarize, checks the seal, Gatekeeper and the staple, then signs, notarizes and checks a disk image of the app',
   { skip: WINDOWS },
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-mac-signing-'));
     try {
       const fixture = await syntheticDesktopPackaging(root);
       const bin = join(root, 'bin');
-      await mkdir(bin);
-      for (const tool of ['codesign', 'spctl', 'xcrun']) {
-        await writeFile(
-          join(bin, tool),
-          `#!/bin/sh\nprintf '${tool} %s\\n' "$*" >> '${fixture.signingLog}'\n`,
-        );
-        await chmod(join(bin, tool), 0o755);
-      }
+      await fakeMacTools(bin, fixture.signingLog);
+      const real = await realpath(root);
+      const app = join(real, 'dist/packages/Gyblos-darwin-arm64/Gyblos.app');
+      await mkdir(join(app, 'Contents'), { recursive: true });
       await fixture.signMac({
         ...MAC,
         PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
       });
-      const real = await realpath(root);
-      const app = join(real, 'dist/packages/Gyblos-darwin-arm64/Gyblos.app');
+      const image = join(real, 'dist/packages/Gyblos-darwin-arm64.dmg');
       const lines = (await readFile(fixture.signingLog, 'utf8'))
         .trim()
         .split('\n');
@@ -196,10 +194,41 @@ void test(
         appleApiKeyId: MAC.GYBLOS_MACOS_NOTARY_KEY_ID,
         appleApiIssuer: MAC.GYBLOS_MACOS_NOTARY_ISSUER,
       });
-      assert.deepEqual(lines, [
+      assert.deepEqual(lines.splice(0, 3), [
         `codesign --verify --deep --strict ${app}`,
         `spctl --assess --type execute ${app}`,
         `xcrun stapler validate ${app}`,
+      ]);
+      assert.match(
+        lines.shift() ?? '',
+        /^ditto .*\/Gyblos\.app .*\/Gyblos\.app$/,
+      );
+      assert.match(
+        lines.shift() ?? '',
+        /^hdiutil create -volname Gyblos -srcfolder \S+ -fs HFS\+ -format UDZO -ov -quiet \S+\.dmg$/,
+      );
+      assert.equal(
+        lines.shift(),
+        `codesign --sign ${MAC.GYBLOS_MACOS_SIGN_IDENTITY} --timestamp ${image}`,
+      );
+      assert.deepEqual(record('notarize '), {
+        appPath: image,
+        appleApiKey: MAC.GYBLOS_MACOS_NOTARY_KEY,
+        appleApiKeyId: MAC.GYBLOS_MACOS_NOTARY_KEY_ID,
+        appleApiIssuer: MAC.GYBLOS_MACOS_NOTARY_ISSUER,
+      });
+      assert.deepEqual(lines, [
+        `codesign --verify --strict ${image}`,
+        `spctl --assess --type open --context context:primary-signature ${image}`,
+        `xcrun stapler validate ${image}`,
+      ]);
+      assert.deepEqual((await readFile(image, 'utf8')).split('\n'), [
+        '.',
+        './Applications',
+        './Gyblos.app',
+        './Gyblos.app/Contents',
+        '/Applications',
+        '',
       ]);
       await assert.rejects(readFile(fixture.packagerLoaded), {
         code: 'ENOENT',

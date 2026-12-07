@@ -182,10 +182,11 @@ and no certificate type skips it.
    release also waits for that approval before signing the desktop app.
 2. Download the artifacts. On a Mac, unzip and run
    `spctl --assess --type execute -vv Gyblos.app`: it should print
-   `source=Notarized Developer ID`. On Windows, run
-   `Get-AuthenticodeSignature .\gyblos-desktop.exe` in PowerShell: it should
-   print `Valid` and the company. The workflow's Windows smoke already fails on
-   an invalid signature.
+   `source=Notarized Developer ID`, and so should
+   `spctl --assess --type open --context context:primary-signature -vv gyblos-desktop-darwin-arm64.dmg`.
+   On Windows, run `Get-AuthenticodeSignature .\gyblos-desktop.exe` in
+   PowerShell: it should print `Valid` and the company. The workflow's Windows
+   smoke already fails on an invalid signature.
 3. Before the first signed release, check the wallet on a Mac: create a
    disposable wallet in the current unsigned app, install the signed build over
    it and unlock that wallet. The wallet key is kept in the Keychain for the
