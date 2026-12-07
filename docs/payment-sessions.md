@@ -187,11 +187,10 @@ its 512 KiB bound; at that limit renewal is refused.
 In Desktop, wait for pending requests and open **Usage & payments → Limits** to
 change the continuation total. If a paid Chat budget is active, choose **Manage
 chat budget → Finish session** first. **Turn off renewal** stores `"ask"`. A
-Desktop turn's opening intent is not a replacement confirmation: the buyer API
-takes a separate `replacementConfirmed` value that only an explicit confirmation
-step may set. Until Desktop provides that step, `"ask"` refuses every
-same-seller replacement, in Desktop and on the command line, until the owner
-stores `"continue"`.
+Desktop turn's opening intent is not a replacement confirmation; only an
+explicit confirmation step, which Desktop does not provide yet, may confirm one.
+Until it does, `"ask"` refuses every same-seller replacement, in Desktop and on
+the command line, until the owner stores `"continue"`.
 
 If a streamed reply ends after a signed output block, the buyer keeps the
 partial delivery. With automatic continuation enabled, it asks the seller to

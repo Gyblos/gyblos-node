@@ -5,10 +5,7 @@ import {
   type HomeEnvironment,
 } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
-import {
-  CHANNEL_WHEN_EXHAUSTED,
-  type ChannelWhenExhausted,
-} from '@gyblos/node/buyer-init-constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
@@ -150,5 +147,3 @@ export function setBuyerWhenExhausted(
     withWhenExhausted(raw, setting, environment),
   );
 }
-
-export type { ChannelWhenExhausted };
