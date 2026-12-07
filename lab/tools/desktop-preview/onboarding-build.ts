@@ -1,4 +1,10 @@
+import { PREVIEW_ONBOARDING } from './constants';
+
 export const ONBOARDING_FLOW_REWRITES: readonly [string, string][] = [
+  [
+    '  const [progress, setProgress] = useState<OnboardingProgress>(\n    ONBOARDING_PROGRESS.NONE,\n  );',
+    `  const [progress, setProgress] = useState<OnboardingProgress>(\n    new URLSearchParams(location.search).get('${PREVIEW_ONBOARDING.QUERY}') === '${PREVIEW_ONBOARDING.READY}'\n      ? ONBOARDING_PROGRESS.VERIFIED\n      : ONBOARDING_PROGRESS.NONE,\n  );`,
+  ],
   [
     "'Cancelled. Your wallet was not changed. If writing had started, the encrypted file may remain.'",
     "'Cancelled. Your wallet is unchanged; a partial file may remain.'",

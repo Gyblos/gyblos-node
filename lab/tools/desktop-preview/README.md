@@ -161,12 +161,15 @@ combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
 the stop fixture on its own. Each setting drives the state, so switching the
 choice in Settings changes the message the turn shows.
 
-Settings -> Wallet holds "Show private key" for the active wallet. It opens a
-warning first; "Show key" then reveals a synthetic base58 key (never a real
-wallet key) with Copy and Hide, and closing the dialog drops it. Use
-`private-key=warning` to open the warning or `private-key=shown` for the
-revealed key; with `wallet-state=locked` the row offers "Unlock wallet" and no
-key is shown.
+Settings -> Wallet holds "Show private key" for the active wallet. It opens one
+dialog with the warning beside a red "Hold to show key" button: press and hold
+it for 1.5 s (pointer, Space or Enter) to reveal a synthetic base58 key (never a
+real wallet key) with Copy and Hide; releasing early reveals nothing, and Hide
+or closing drops the key. Use `private-key=open` to open the dialog or
+`private-key=shown` for the revealed key; with `wallet-state=locked` the row
+offers "Unlock wallet" and no key is shown. `onboarding=ready&flow=b` opens
+option B's ready screen, which offers the same reveal as an optional "Show
+private key"; option A's ready screen (`onboarding=ready`) does not.
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

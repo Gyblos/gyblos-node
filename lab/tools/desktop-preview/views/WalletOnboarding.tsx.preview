@@ -1,3 +1,4 @@
+import { Question } from '@phosphor-icons/react';
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { PREVIEW_ONBOARDING } from '../../../../lab/tools/desktop-preview/constants';
@@ -19,10 +20,10 @@ import {
   type OnboardingMarker,
   type OnboardingStage,
 } from './onboarding-state';
-import { PreviewValueField, Tag } from './PreviewKit';
+import { PreviewPrivateKeyReveal, PreviewValueField, Tag } from './PreviewKit';
 import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
-import { Button } from './UI';
+import { Button, IconButton } from './UI';
 import { useOnboarding, type Onboarding } from './WalletOnboardingFlow';
 import {
   AddressField,
@@ -66,6 +67,23 @@ function copyFor(stage: OnboardingStage): { title: string; detail: string } {
       detail: 'Gyblos needs this computer’s secure storage.',
     };
   return { title: '', detail: '' };
+}
+
+function OptionalPrivateKey() {
+  const [open, setOpen] = useState(false);
+  if (open) return <PreviewPrivateKeyReveal />;
+  return (
+    <span className="preview-label-tip">
+      <Button onClick={() => setOpen(true)}>Show private key</Button>
+      <IconButton
+        className="preview-info-tip"
+        label="About showing the private key"
+        title="Optional. Only to open this wallet in Phantom or Solflare."
+      >
+        <Question size={14} />
+      </IconButton>
+    </span>
+  );
 }
 
 function Body({
@@ -133,6 +151,8 @@ function Body({
       {finished && flow.wallet.address && (
         <AddressField address={flow.wallet.address} />
       )}
+      {flow.stage === ONBOARDING_STAGE.DONE &&
+        option === PREVIEW_ONBOARDING.FLOW_AUTO && <OptionalPrivateKey />}
       {finished && (
         <div className="wallet-onboarding-actions">
           <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={onDone}>

@@ -172,6 +172,7 @@ export const PREVIEW_ONBOARDING = {
   QUERY: 'onboarding',
   NEW: 'new',
   EXISTING: 'existing',
+  READY: 'ready',
   UNAVAILABLE: 'unavailable',
   VERIFY_QUERY: 'verify',
   VERIFY_FAIL: 'fail',
@@ -187,8 +188,9 @@ export const PREVIEW_ONBOARDING = {
 
 export const PREVIEW_PRIVATE_KEY = {
   QUERY: 'private-key',
-  WARNING: 'warning',
+  OPEN: 'open',
   SHOWN: 'shown',
+  HOLD_MS: 1500,
   SYNTHETIC:
     '5TS3WkgWtDrFbGEEdmrnjo9yqWNfLU5g6QstaBmfQa98hRhyHfc1JDpD4J1m4YvTzL9QA3fksxAnTdkZqVC9NV6y',
   SYNTHETIC_ADDRESS: '8ffpa9KtdEn9ke65yenvDhr8aX29C6iUvx9RANm9MKxM',

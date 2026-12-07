@@ -56,6 +56,12 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   }
+  if (target === `${base}/src/ui/constants.ts`)
+    return replaceOnce(
+      source,
+      "  PRIMARY: 'primary',\n} as const;",
+      "  PRIMARY: 'primary',\n  DANGER: 'danger',\n} as const;",
+    );
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/ui/WalletOnboardingFlow.tsx`)
     return replaceEach(source, onboarding.ONBOARDING_FLOW_REWRITES);
