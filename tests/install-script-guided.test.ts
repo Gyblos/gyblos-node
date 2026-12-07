@@ -46,10 +46,7 @@ void test('on a terminal it registers, then publishes on an empty answer', async
       RECREATE,
     ]);
     assert.match(install.file('config.toml'), /^publish = true$/m);
-    assert.match(
-      result.stdout,
-      /Step 1 of 2: register this seller./,
-    );
+    assert.match(result.stdout, /Step 1 of 2: register this seller./);
     assert.match(
       result.stdout,
       new RegExp(`The owner ${OWNER} pays about 0\\.01 devnet SOL once`),

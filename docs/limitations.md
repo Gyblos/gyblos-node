@@ -1,10 +1,11 @@
 # Known limitations
 
 Gyblos Node is experimental and not audited. Devnet remains the default. A
-mainnet pilot opens on 2026-12-09 for open seller registration, with a 1 USDC adjustable default deposit per
-payment channel, and `gyblos buyer` and the desktop app can be set up for
-mainnet. This page lists what it does **not** do or has not proven. Use
-isolated, generated keys only; never import existing mainnet keys.
+mainnet launch opens on 2026-12-09 with open seller registration, with a 1 USDC
+adjustable default deposit per payment channel, and `gyblos buyer` and the
+desktop app can be set up for mainnet. This page lists what it does **not** do
+or has not proven. Use isolated, generated keys only; never import existing
+mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 

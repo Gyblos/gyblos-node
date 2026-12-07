@@ -113,7 +113,7 @@ void test('refuses a token seller.env or the relay could not hold, without writi
     ].map((bad) => bad + padding),
     'x'.repeat(31),
     'x'.repeat(513),
-    `gyb_${'a2'.repeat(13)}`,
+    'a2'.repeat(13),
   ]) {
     const install = await harness();
     try {

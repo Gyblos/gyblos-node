@@ -1,22 +1,23 @@
 ---
 title: Requirements
-description: What the beta supports and what you need to use Gyblos as a buyer or to run a seller.
+description: What Gyblos supports and what you need to use it as a buyer or to run a seller.
 ---
 
-Check this page before you install anything. It lists what the beta supports for each role and the
-machine, account and funds each role needs.
+Check this page before you install anything. It lists what Gyblos supports for each role and the
+machine, account and funds each role needs. Mainnet is the live network; devnet is an optional test
+network anyone can use.
 
-## Beta scope [#what-you-can-do-today]
+## What you can do today [#what-you-can-do-today]
 
-| Task                         | During the beta                                                                                                                                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                                                                                     |
-| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                                                             |
-| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                                                                |
-| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                                                                    |
-| Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                                                          |
-| Register and publish         | Registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                                                       |
-| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                                                              |
+| Task                         | Today                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                                                                                                                    |
+| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                                                                                            |
+| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                                                                                               |
+| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                                                                                                   |
+| Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                                                                                         |
+| Register and publish         | Registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                                                                                                                       |
+| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                                                                                             |
 | Mainnet                      | The [mainnet](/en/sellers/get-paid#mainnet-pilot) opens on 2026-12-09, with open seller registration and a 1 USDC default payment-channel deposit that buyers can adjust. Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet). |
 
 Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount. Keep only what you need in a mainnet wallet.
@@ -49,7 +50,7 @@ key and Base URL.
 | Native seller | Windows 10 or 11 (x64), with `install.ps1`          | Your own [Ollama for Windows](https://ollama.com/download/windows) |
 
 Intel Macs and Linux with musl (Alpine) need Docker. On a Mac with Apple Silicon the native seller is
-faster, because Docker cannot use the GPU. See [Install a seller](/en/sellers/beta-guide) for each path.
+faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/beta-guide) for each path.
 
 With a local engine, the seller advertises its offer only while at least **1.5 GiB** of memory stays free
 beyond the seller itself. Below that it keeps running but stays unlisted. The model needs memory too.
@@ -70,4 +71,4 @@ telemetry observations, which `GYBLOS_OBSERVATIONS=off` turns off. Neither conta
 See [Data and privacy](/en/reference/data-and-privacy) for the full list.
 
 **Next:** read [How it works](/en/getting-started/how-it-works), or go straight to the
-[desktop app](/en/buyers/desktop-app) or the [Install a seller](/en/sellers/beta-guide) guide.
+[desktop app](/en/buyers/desktop-app) or the [Seller quickstart](/en/sellers/beta-guide) guide.

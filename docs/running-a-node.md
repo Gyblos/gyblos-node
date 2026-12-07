@@ -20,8 +20,8 @@ On this page:
 
 - [Local home](#local-home) and [Roles and files](#roles-and-files)
 - [Seller](#seller): native seller, [service](#running-the-seller-as-a-service),
-  [registration](#seller-registration-beta-registration), [status](#seller-status),
-  [Docker](#docker), [installers](#install-script) and
+  [registration](#seller-registration-beta-registration),
+  [status](#seller-status), [Docker](#docker), [installers](#install-script) and
   [release packages](#releasing-the-seller-image)
 - [Buyer](#buyer): [`config.toml`](#optional-buyer-config-toml-and-discovery),
   [free endpoint](#free-v2-buyer-endpoint),
@@ -347,17 +347,16 @@ pipe, before removing the task. The task stops when you log out.
 
 ### Seller registration
 
-The discovery index lists only sellers admitted with a one-use registration
-([discovery-index.md](discovery-index.md#beta-registration-registrations)). Register
-once, then publish:
+The discovery index lists only sellers admitted through registration
+([discovery-index.md](discovery-index.md#beta-registration-registrations)).
+Register once, then publish:
 
 ```sh
 pnpm gyblos seller register
 ```
 
-It sends only the public NodeId to the index. It takes no
-flags, so the code never goes on the command line. The operator steps, including
-Solana enrollment and funding, are in
+It sends only the public NodeId to the index and takes no flags. The operator
+steps, including Solana enrollment and funding, are in
 [Register and publish](https://docs.gyblos.com/en/sellers/register-publish).
 
 What the command does:
@@ -366,17 +365,15 @@ What the command does:
    configuration and `discovery.url`. On `network = "mainnet"` the role must
    sell mainnet USDC, and on any network `discovery.url` must not be another
    network's default index; otherwise it stops with `REGISTER_NETWORK_MISMATCH`.
-2. It prints the index origin, then sends only the registration and this home's
-   NodeId.
-3. If the index accepts the code but the NodeId has no 8004 agent registry
-   entry, a terminal offers to register it in the 8004 registry of the
-   configured network. The owner wallet pays. The command shows the estimated
-   SOL cost and asks before it signs and submits. Simulation always runs before
-   signing, and the final estimate is never lower than the first one. On a
-   terminal it waits for missing SOL: it reads the owner's balance periodically,
-   never signs while it waits, and gives up after three waits. Without a
-   terminal it stops with the funding hint.
-4. `Registered` or `Already registered` (a retry with the same code) means the
+2. It prints the index origin, then sends only this home's public NodeId.
+3. If the NodeId has no 8004 agent registry entry, a terminal offers to register
+   it in the 8004 registry of the configured network. The owner wallet pays. The
+   command shows the estimated SOL cost and asks before it signs and submits.
+   Simulation always runs before signing, and the final estimate is never lower
+   than the first one. On a terminal it waits for missing SOL: it reads the
+   owner's balance periodically, never signs while it waits, and gives up after
+   three waits. Without a terminal it stops with the funding hint.
+4. `Registered` or `Already registered` (a retry for the same NodeId) means the
    seller may publish. Set `publish = true` under `[discovery]` in `config.toml`
    and restart, or run `sh install.sh publish` for an installed seller.
 
@@ -391,13 +388,12 @@ needs operator assistance; never delete it. A verified registration under
 another asset of the same owner and NodeId is accepted.
 
 Codes before the index is contacted: `SELLER_ROLE_MISSING`,
-`SELLER_ROLE_UNREADABLE`, `SELLER_ROLE_NOT_SELLER`, `REGISTER_CONFIG_INVALID`,
-`REGISTER_NETWORK_MISMATCH`. Refusals from the index are static codes
-with a hint. Gyblos for a new one), `DISCOVERY_IDENTITY_NOT_REGISTERED`,
-`DISCOVERY_NODE_REVOKED`, `DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
+`SELLER_ROLE_UNREADABLE`, `SELLER_ROLE_NOT_SELLER`, `REGISTER_CONFIG_INVALID`
+and `REGISTER_NETWORK_MISMATCH`. Refusals from the index are static codes with a
+hint: `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`,
+`DISCOVERY_RATE_LIMITED`, `DISCOVERY_UNAVAILABLE`,
 `DISCOVERY_REGISTRATION_REJECTED`, or a 404 `DISCOVERY_HTTP_STATUS` when that
-index does not take registrations. The registration is never printed, although a
-terminal shows it as you type.
+index does not take registrations.
 
 Publication itself (renewal, retry, shutdown and sequence recovery) is described
 in [discovery.md](discovery.md#seller-duties). `GYBLOS_DISCOVERY_PUBLISH` and
@@ -649,11 +645,11 @@ onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
 `sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet pilot seller instead (open seller registration only, a 1 USDC adjustable default deposit
-per payment channel, and no independent security audit; see
-[Network](configuration.md#network)). Mainnet mode never reuses or converts a
-home that is not already mainnet: it refuses a devnet, foreign or partial home,
-and continues only in a home whose `config.toml` already says
+installs the mainnet seller instead (open seller registration, a 1 USDC
+adjustable default deposit per payment channel, and no independent security
+audit; see [Network](configuration.md#network)). Mainnet mode never reuses or
+converts a home that is not already mainnet: it refuses a devnet, foreign or
+partial home, and continues only in a home whose `config.toml` already says
 `network = "mainnet"`, so a failed install or an `update` resumes there; the
 reverse is refused too — a plain devnet run (including `update`) on a mainnet
 home stops and tells you to pass `--network mainnet` (on Windows,
@@ -718,9 +714,8 @@ Behavior worth knowing when you change the script:
 - **Relay token.** It asks for none: the Gyblos relays admit every client. It
   always writes `seller.env` (mode 0600), holding only a comment unless
   `GYBLOS_RELAY_TOKEN` is set. A set token is validated and written only to
-  `seller.env`, never printed. A malformed value in `GYBLOS_RELAY_TOKEN`
-  stops the installer: unset it and enter the code with
-  `gyblos seller register`.
+  `seller.env`, never printed. A malformed value in `GYBLOS_RELAY_TOKEN` stops
+  the installer: unset it and enter the code with `gyblos seller register`.
 - **Update check.** Release builds set `GYBLOS_VERSION` in the image.
   `gyblos seller status` then asks GitHub for the latest release (one bounded
   HTTPS request that sends nothing about the seller) and, when it is newer, ends
@@ -819,7 +814,7 @@ script:
   check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
   a byte order mark.
 
-`install.ps1 -Network mainnet` installs the mainnet pilot seller with the same
+`install.ps1 -Network mainnet` installs the mainnet launch seller with the same
 home checks, mainnet mint, RPC handling and resume rules as
 `install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
 a rerun on a home that already has seller keys saves it as the seller's RPC with
@@ -1266,8 +1261,8 @@ needs:
   and whose wallet holds its SOL and USDC. On devnet, get them from the
   [Solana devnet faucet](https://faucet.solana.com) and
   [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
-  funds, and each payment channel holds a 1 USDC adjustable default deposit during the pilot. No
-  Gyblos command funds a role;
+  funds, and each payment channel holds a 1 USDC adjustable default deposit
+  during the pilot. No Gyblos command funds a role;
 - `request.selection.model_id` matching an eligible seller offer, reasoning
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and

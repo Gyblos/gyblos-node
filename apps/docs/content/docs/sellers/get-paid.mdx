@@ -1,11 +1,11 @@
 ---
 title: Get paid
-description: Set a price on your offer, fund the fee payer with test SOL, and see where your test USDC arrives.
+description: Set a price on your offer, fund the fee payer, and see where your USDC arrives.
 ---
 
-In the beta, a seller can charge for its model on Solana **devnet**, in Circle devnet USDC. Devnet USDC has no
-market value: the beta tests the payment path, not real income. A mainnet pilot opens on 2026-12-09 for approved
-sellers: see [Mainnet pilot](#mainnet-pilot).
+A seller can charge for its model on Solana **mainnet**, in real USDC. Devnet remains available as a test
+network: devnet USDC has no market value, but it uses the same payment path without real funds. See
+[Mainnet](#mainnet-pilot) for the live network.
 
 ## What you can sell [#beta-scope]
 
@@ -128,15 +128,14 @@ Gyblos if anything stays unresolved.
 
 Then replace `price = {...}` with `free = {...}` and apply the change.
 
-## Mainnet pilot [#mainnet-pilot]
+## Mainnet [#mainnet-pilot]
 
-Gyblos runs a pilot on Solana mainnet, with real USDC and real SOL. It opens on **2026-12-09**, only sellers that
-anyone can sell, and payment channels use 1 USDC as an adjustable default deposit. Keep
-`network = "devnet"`.
+Gyblos runs on Solana mainnet, with real USDC and real SOL. Seller registration is open. Payment channels use 1 USDC as their default deposit, and the buyer can adjust that
+amount. To test without real funds, keep `network = "devnet"`.
 
 Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount. Keep only what you need in a mainnet wallet.
 
-When you join, the seller works like this:
+On mainnet, the seller works like this:
 
 - `config.toml` says `network = "mainnet"` under `[node]`.
 - The seller keys are set up for mainnet USDC in a new seller home, with new keys:
@@ -151,7 +150,6 @@ When you join, the seller works like this:
 - Free offers work as on devnet. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
 - The fee payer holds real SOL.
 - A payment channel uses **1 USDC as its default deposit**. The buyer can adjust that amount.
-
 
 The installer can run this setup for you: `sh install.sh --network mainnet` (on Windows,
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) needs a new, empty seller home (it

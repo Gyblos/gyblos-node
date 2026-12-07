@@ -131,7 +131,10 @@ for (const kind of STORE_KINDS) {
     );
     assert.equal(harness.registry.lookups.length, lookups);
     harness.setStatus(seller.nodeId, REGISTRATION_STATUS.ACTIVE);
-    assert.equal((await harness.register({ nodeId: seller.nodeId })).status, 200);
+    assert.equal(
+      (await harness.register({ nodeId: seller.nodeId })).status,
+      200,
+    );
     assert.equal(
       (await harness.app.fetch(publish(await seller.catalog(3)))).status,
       201,
@@ -161,9 +164,7 @@ void test('registrations: malformed bodies, oversized bodies and the publish lim
     'INVALID_REGISTRATION',
   );
   await expectError(
-    await harness.register(
-      JSON.stringify({ nodeId, pad: 'x'.repeat(600) }),
-    ),
+    await harness.register(JSON.stringify({ nodeId, pad: 'x'.repeat(600) })),
     413,
     'PAYLOAD_TOO_LARGE',
   );
@@ -171,9 +172,8 @@ void test('registrations: malformed bodies, oversized bodies and the publish lim
   const stored = await enrollmentHarness('sqlite-d1');
   if (stored) {
     assert.equal(
-      (
-        await stored.register({ nodeId }, undefined, { country: 'Chile' })
-      ).status,
+      (await stored.register({ nodeId }, undefined, { country: 'Chile' }))
+        .status,
       201,
     );
     const row = stored

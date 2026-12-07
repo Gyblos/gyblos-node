@@ -187,7 +187,7 @@ void test('seller register names the owner to fund and the devnet faucet when SO
       ],
     ] as const) {
       const result = await register(home, {
-          registerIdentity: async () => {
+        registerIdentity: async () => {
           throw new NodeError(code, {
             missingLamports: 1000000n,
             requiredLamports: 2000000n,

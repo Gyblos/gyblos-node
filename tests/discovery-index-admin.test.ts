@@ -59,16 +59,18 @@ void test('index:revoke stops publishing and index:restore readmits the seller',
   const restore = admin((sql) => db.raw.exec(sql));
   assert.equal(restore.run(['restore', seller.nodeId]), 0);
   assert.equal(
-    (await harness.app.fetch(
-      new Request(`${INDEX_ORIGIN}/v1/records`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'CF-Connecting-IP': CLIENT_IP,
-        },
-        body: JSON.stringify({ record: await seller.catalog(2) }),
-      }),
-    )).status,
+    (
+      await harness.app.fetch(
+        new Request(`${INDEX_ORIGIN}/v1/records`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'CF-Connecting-IP': CLIENT_IP,
+          },
+          body: JSON.stringify({ record: await seller.catalog(2) }),
+        }),
+      )
+    ).status,
     201,
   );
 });

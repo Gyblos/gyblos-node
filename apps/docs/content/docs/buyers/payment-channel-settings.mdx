@@ -11,7 +11,7 @@ their defaults, and where you can see or change them: in the [desktop app](/en/b
 | Setting                                        | Default                     | Desktop app                                                                      | Command line                                                          |
 | ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (adjustable)           | Fixed at 1 USDC for new profiles                                      |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (adjustable)               | Fixed at 1 USDC for new profiles                                      |
 | When a channel runs out: continue / ask / stop | Continue up to 5 USDC total | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
 
 ## Where these settings live [#config-file]

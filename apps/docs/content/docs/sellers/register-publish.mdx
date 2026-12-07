@@ -10,7 +10,7 @@ they do.
 
 ## Prerequisites
 
-- A running seller ([Install a seller](/en/sellers/beta-guide)), with the keys the installer created.
+- A running seller ([Seller quickstart](/en/sellers/beta-guide)), with the keys the installer created.
 - About 0.02 devnet SOL on the owner address that `gyblos doctor` prints. Registration costs about 0.01 SOL
   once; get it free from [the devnet faucet](https://faucet.solana.com). On mainnet, use real SOL and follow [Get paid](/en/sellers/get-paid#mainnet-pilot).
 
@@ -30,8 +30,8 @@ On a native seller, run `gyblos seller register`. The command prints the index i
 `config.toml` and does not publish your offer.
 
 <Callout type="warn" title="Check where you register">
-  The command sends your public NodeId to `discovery.url` in `config.toml`, or to
-  `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default follows
+  The command sends your public NodeId to `discovery.url` in `config.toml`, or
+  to `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default follows
   `node.network`: `https://discovery.gyblos.com/v1` on devnet and
   `https://discovery-mainnet.gyblos.com/v1` on mainnet. If you changed either,
   make sure you trust that destination before you register.
@@ -67,10 +67,10 @@ Run the same command again. The seller saves each approved registration attempt,
 
 ### Registration errors
 
-| Code                       | Meaning and next action                                                       |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `DISCOVERY_RATE_LIMITED`   | Too many attempts. Wait before trying again.                                  |
-| `DISCOVERY_UNAVAILABLE`    | The index could not complete the request. Try again later.                    |
+| Code                     | Meaning and next action                                    |
+| ------------------------ | ---------------------------------------------------------- |
+| `DISCOVERY_RATE_LIMITED` | Too many attempts. Wait before trying again.               |
+| `DISCOVERY_UNAVAILABLE`  | The index could not complete the request. Try again later. |
 
 For revoked identities and other codes, see [troubleshooting](/en/help/troubleshooting).
 

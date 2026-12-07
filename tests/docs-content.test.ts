@@ -1,6 +1,3 @@
-// Owns the docs site content contract (apps/docs): every page and sidebar file exists in English and
-// Spanish, each language links only to its own pages, no page carries a legacy code or a relay token, and the
-// output the seller guide tells sellers to look for is still printed by the code. Offline; reads files.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -15,7 +12,7 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
 const SPANISH = /\.es\.(mdx|json)$/;
-const INVITE = /gyb_[a-z2-7]{26}/;
+const LEGACY_CODE = /gyb_[a-z2-7]{26}/;
 const RELAY_TOKEN = /GYBLOS_RELAY_TOKEN=\S/;
 // Site links in MDX: href="/…" in components and ](/…) in Markdown.
 const SITE_LINK = /(?:href="|\]\()\/([^"/)]*)/g;
@@ -117,7 +114,7 @@ void test('docs: each language links only to pages in the same language', async 
 void test('docs: no page carries a legacy code or a relay token', async () => {
   for (const path of await files(CONTENT)) {
     const text = await readFile(path, 'utf8');
-    assert.doesNotMatch(text, INVITE, path);
+    assert.doesNotMatch(text, LEGACY_CODE, path);
     assert.doesNotMatch(text, RELAY_TOKEN, path);
   }
 });
@@ -281,7 +278,7 @@ void test('the coding agent guide states the context fallback and paid answer bo
   );
 });
 
-void test('docs: mainnet pilot pages state the audit and risk limits in both languages', async () => {
+void test('docs: mainnet pages state the audit warning in both languages', async () => {
   for (const [name, locale] of MAINNET_AUDIT_PAGES) {
     const text = await readFile(join(CONTENT, name), 'utf8');
     assert.ok(
@@ -295,17 +292,17 @@ void test('docs: mainnet pilot pages state the audit and risk limits in both lan
   }
 });
 
-void test('docs: the security policy describes the unaudited mainnet pilot and key limits', async () => {
+void test('docs: the security policy describes the unaudited mainnet launch and key care', async () => {
   const text = (await read('SECURITY.md')).replace(/\s+/g, ' ');
   assert.doesNotMatch(text, /devnet-only/);
   assert.ok(text.includes('has not completed an independent security audit'));
   assert.ok(text.includes('real USDC and real SOL'));
-  assert.ok(text.includes('approved sellers'));
-  assert.ok(text.includes('at most 1 USDC per payment channel'));
+  assert.ok(text.includes('open seller registration'));
+  assert.ok(text.includes('1 USDC adjustable default deposit'));
   assert.ok(text.includes('keys must be unique and minimally funded'));
 });
 
-void test('docs: known limitations match the implemented mainnet pilot', async () => {
+void test('docs: known limitations match the implemented mainnet launch', async () => {
   const text = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
   assert.ok(!text.includes('Mainnet buyers in the desktop app'));
   assert.ok(
@@ -336,7 +333,7 @@ void test('docs: seller registration follows the configured network in both lang
   );
 });
 
-void test('docs: mainnet buyer and pilot wording no longer implies devnet only', async () => {
+void test('docs: mainnet buyer wording no longer implies devnet only', async () => {
   const payments = (await read('docs/payments.md')).replace(/\s+/g, ' ');
   const configuration = (await read('docs/configuration.md')).replace(
     /\s+/g,
@@ -358,12 +355,12 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
   assert.ok(!howItWorksEs.includes('todos los pagos usan **USDC de devnet**'));
   assert.ok(
     howItWorks.includes(
-      'The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
+      'The [mainnet](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
     ),
   );
   assert.ok(
     howItWorksEs.includes(
-      'El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
+      'El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
     ),
   );
   assert.ok(howItWorks.includes('8004 agent registry** on Solana,'));
@@ -451,12 +448,12 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
   ).replace(/\s+/g, ' ');
   assert.ok(
     privacy.includes(
-      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a pilot seller) they are public mainnet transactions that move real USDC and SOL.",
+      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
     ),
   );
   assert.ok(
     privacyEs.includes(
-      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor del piloto) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
+      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
   );
 });

@@ -1,22 +1,23 @@
 ---
 title: Requisitos
-description: Qué admite la beta y qué necesitas para usar Gyblos como comprador o ejecutar un vendedor.
+description: Qué admite Gyblos y qué necesitas para usarlo como comprador o ejecutar un vendedor.
 ---
 
-Revisa esta página antes de instalar nada. Resume qué admite la beta para cada rol y qué equipo, cuenta y
-fondos necesita cada uno.
+Revisa esta página antes de instalar nada. Resume qué admite Gyblos para cada rol y qué equipo, cuenta y
+fondos necesita cada uno. Mainnet es la red real; devnet es una red de prueba opcional que cualquiera
+puede usar.
 
-## Alcance de la beta [#qué-puedes-hacer-hoy]
+## Qué puedes hacer hoy [#qué-puedes-hacer-hoy]
 
-| Tarea                           | Durante la beta                                                                                                                                                                                                                                                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                                                                                         |
-| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                                                                       |
-| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                                                                      |
-| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                                                                            |
-| Cobrar por la inferencia        | Canales de pago reutilizables en devnet, pagadas en USDC de devnet. Consulta [Cobrar](/es/sellers/get-paid).                                                                                                                                                                                    |
-| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta un poco de SOL de devnet.                                                                                                                                                                       |
-| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                                                                             |
+| Tarea                           | Hoy                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                                                                                                                                          |
+| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                                                                                                                        |
+| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                                                                                                                       |
+| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                                                                                                                             |
+| Cobrar por la inferencia        | Canales de pago reutilizables en devnet, pagadas en USDC de devnet. Consulta [Cobrar](/es/sellers/get-paid).                                                                                                                                                                                                                                     |
+| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta un poco de SOL de devnet.                                                                                                                                                                                                                                                                      |
+| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                                                                                                                              |
 | Mainnet                         | El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) abre el 2026-12-09, con registro abierto de vendedores y un depósito predeterminado de 1 USDC por canal de pago que el comprador puede ajustar. Los compradores eligen **Mainnet** en la app de escritorio o usan [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet). |
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago empiezan con 1 USDC por defecto; el comprador puede ajustar esa cantidad. Guarda en una billetera de mainnet solo lo que necesitas.
@@ -49,7 +50,7 @@ API key y la Base URL.
 | Vendedor nativo     | Windows 10 u 11 (x64), con `install.ps1`           | Tu propio [Ollama para Windows](https://ollama.com/download/windows) |
 
 Los Mac con Intel y Linux con musl (Alpine) necesitan Docker. En un Mac con Apple Silicon el vendedor
-nativo es más rápido, porque Docker no puede usar la GPU. Consulta la guía [Instala un vendedor](/es/sellers/beta-guide)
+nativo es más rápido, porque Docker no puede usar la GPU. Consulta la guía [Inicio rápido para vendedores](/es/sellers/beta-guide)
 para cada camino.
 
 Con un motor local, el vendedor anuncia su oferta solo mientras quede libre al menos **1,5 GiB** de memoria
@@ -73,4 +74,4 @@ mensajes ni respuestas. Consulta [Datos y privacidad](/es/reference/data-and-pri
 completa.
 
 **Siguiente:** lee [Cómo funciona](/es/getting-started/how-it-works), o ve directo a la
-[app de escritorio](/es/buyers/desktop-app) o a la guía [Instala un vendedor](/es/sellers/beta-guide).
+[app de escritorio](/es/buyers/desktop-app) o a la guía [Inicio rápido para vendedores](/es/sellers/beta-guide).

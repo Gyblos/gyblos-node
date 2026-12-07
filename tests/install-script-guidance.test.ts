@@ -50,10 +50,7 @@ void test('after installing it prints the steps to start selling, with the owner
       ),
       'the suggested doctor command must work even if the seller container stopped',
     );
-    assert.match(
-      steps,
-      /2\. Register this seller:/,
-    );
+    assert.match(steps, /2\. Register this seller:/);
     assert.ok(
       steps.includes(
         `cd '${install.directory}' && docker compose exec seller gyblos seller register`,

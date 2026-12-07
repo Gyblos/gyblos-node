@@ -11,7 +11,7 @@ usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlo
 | Configuración                                               | Predeterminado                  | App de escritorio                                                              | Línea de comandos                                                   |
 | ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
-| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (ajustable)       | Fijo en 1 USDC para perfiles nuevos                                 |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (ajustable)              | Fijo en 1 USDC para perfiles nuevos                                 |
 | Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
 
 ## Dónde viven estas opciones [#config-file]

@@ -116,7 +116,7 @@ void test('Homebrew-style Node with npm in another prefix falls back to npx on P
 
 void test('a failed Wrangler launch throws a static error without the SQL or its values', () => {
   const sql =
-    "INSERT INTO discovery_invites VALUES ('hash', 'seller@example.com')";
+    "INSERT INTO discovery_registrations VALUES ('ab', 'owner', 'asset', 'active', NULL, 0)";
   assert.throws(
     () =>
       wranglerD1(sql, { target: '--remote', json: false }, () => {

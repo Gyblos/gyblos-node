@@ -2,10 +2,10 @@
 
 Gyblos buyers pay sellers on Solana through x402 payment channels. On devnet
 they use Circle devnet USDC, which has no market value. A seller with
-`network = "mainnet"` is accepted for the mainnet pilot, which opens on
-2026-12-09 for open seller registration, with a 1 USDC adjustable default payment-channel deposit (see
-[the network facts](configuration.md#network)). A buyer set up with
-`gyblos buyer init --network mainnet` pays on mainnet
+`network = "mainnet"` is accepted for the mainnet launch, which opens on
+2026-12-09 with open seller registration, with a 1 USDC adjustable default
+payment-channel deposit (see [the network facts](configuration.md#network)). A
+buyer set up with `gyblos buyer init --network mainnet` pays on mainnet
 ([buyer-init.md](buyer-init.md#network)); the desktop network switch selects
 mainnet. A free offer needs no payment at all.
 
@@ -96,8 +96,8 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
   `packages/config/src/network.ts`). `install.sh` sets up the seller with that
   mint, and `pnpm buyer:init` sets up the buyer with it. Amounts are atomic
   units of a six-decimal token, so `1000000` is 1 USDC.
-- A seller with `network = "mainnet"` sells mainnet USDC only, at most 1 USDC
-  per channel, for the mainnet pilot; see
+- A seller with `network = "mainnet"` sells mainnet USDC only. Payment channels
+  use a 1 USDC adjustable default deposit; see
   [the network facts](configuration.md#network).
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).

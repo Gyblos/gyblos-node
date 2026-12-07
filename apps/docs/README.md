@@ -88,8 +88,8 @@ sidebar in those tests in the same change.
 
 Never publish:
 
-- Relay tokens, keys, signed payloads or private URLs, even as examples. A
-  test rejects `gyb_`-shaped codes and relay token assignments.
+- Relay tokens, keys, signed payloads or private URLs, even as examples. A test
+  rejects legacy code shapes and relay token assignments.
 - Commands or messages that the node release does not print.
 
 ## Plain-text access

@@ -8,7 +8,7 @@ registering and publishing it. Most of the time goes into downloading the images
 
 ## Prerequisites
 
-- A machine that meets the [beta requirements](/en/getting-started/beta), including memory headroom.
+- A machine that meets the [requirements](/en/getting-started/beta), including memory headroom.
 - One of these setups:
   - **Docker seller:** Linux, macOS or Windows with Docker and Compose v2.17 or later.
   - **Native seller:** a Mac with Apple Silicon or Linux (x64 or arm64, glibc) with your own
@@ -123,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 It works like the native seller: it checks the download against the release's checksum, keeps the seller's
 files in `%USERPROFILE%\.gyblos` (readable only by your account), uses your own Ollama and runs the seller in
 the background while you are logged in. Open a new terminal afterwards to type `gyblos …`. Wherever these
-guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for the mainnet pilot,
+guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for mainnet,
 add `-Network mainnet`.
 
 ### Save the public identity
@@ -213,8 +213,8 @@ docker compose run --rm seller gyblos doctor
 
 <Callout type="error" title="Keep your keys">
   `docker compose down -v` deletes the Docker volumes, including your seller
-  keys, and cannot be undone. New keys mean a new seller identity. To
-  stop the seller, run `docker compose stop seller` instead.
+  keys, and cannot be undone. New keys mean a new seller identity. To stop the
+  seller, run `docker compose stop seller` instead.
 </Callout>
 
 ## What your seller sends
