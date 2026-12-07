@@ -124,6 +124,9 @@ void test('selecting a network refuses while a paid request is active and swaps 
       calls.push('open:' + network);
       if (openFails) throw new Error('synthetic');
     },
+    reload: async () => {
+      calls.push('reload');
+    },
     relaunch: () => {
       calls.push('relaunch');
     },
@@ -140,7 +143,12 @@ void test('selecting a network refuses while a paid request is active and swaps 
   calls.length = 0;
   assert.equal(await selector.select('mainnet'), true);
   assert.equal(selector.current(), SOLANA_NETWORKS.MAINNET);
-  assert.deepEqual(calls, ['retire', 'persist:mainnet', 'open:mainnet']);
+  assert.deepEqual(calls, [
+    'retire',
+    'persist:mainnet',
+    'open:mainnet',
+    'reload',
+  ]);
   openFails = true;
   calls.length = 0;
   assert.equal(await selector.select('devnet'), true);
@@ -163,6 +171,9 @@ void test('a failed save keeps the current network and reopens its services', as
     },
     open: async (network) => {
       calls.push('open:' + network);
+    },
+    reload: async () => {
+      calls.push('reload');
     },
     relaunch: () => {
       calls.push('relaunch');
