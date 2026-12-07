@@ -48,8 +48,11 @@ interface Options {
 export async function tunnelCredential(
   layout: TunnelLayout,
   environment: NodeJS.ProcessEnv,
+  retention: { persist: boolean },
 ) {
-  const saved = await readTunnelFile(layout, layout.token, TUNNEL.maxToken);
+  const saved = retention.persist
+    ? await readTunnelFile(layout, layout.token, TUNNEL.maxToken)
+    : undefined;
   const token = environment[TUNNEL.tokenEnvironment] ?? saved;
   if (
     !token ||
@@ -57,7 +60,7 @@ export async function tunnelCredential(
     token.length > TUNNEL.maxToken
   )
     throw new Error(TUNNEL_CODES.TOKEN);
-  if (saved !== token)
+  if (retention.persist && saved !== token)
     await writePrivateFile(layout.token, token, TUNNEL.maxToken);
   return token;
 }
@@ -183,7 +186,9 @@ export async function superviseTunnel(
   });
   let primaryFailure = false;
   try {
-    const token = await tunnelCredential(layout, io.environment);
+    const token = await tunnelCredential(layout, io.environment, {
+      persist: true,
+    });
     if (lifecycle.state.draining) return;
     portal = await startBuyerPortal({
       environment: io.environment,

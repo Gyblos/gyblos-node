@@ -23,11 +23,12 @@ function harness(status: RemoteAccessStatus) {
   const handler = createRemoteAccessHandler(
     owner,
     {
-      status: () => status,
+      status: () => Promise.resolve(status),
       enable: () => Promise.resolve(status),
       disable: () => Promise.resolve(status),
     },
     (value) => copied.push(value),
+    () => {},
   );
   return {
     copied,
@@ -43,6 +44,7 @@ void test('the copied public Base URL is the buyer-facing agent endpoint', async
     inFlight: null,
     ready: true,
     draining: false,
+    configured: true,
   };
   const { copied, run } = harness(online);
   await run(REMOTE_ACCESS_ACTION.COPY_URL);

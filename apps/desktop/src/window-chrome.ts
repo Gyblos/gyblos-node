@@ -43,6 +43,9 @@ export function windowChrome(
 
 declare global {
   interface Window {
-    desktopWindow?: { readonly platform: WindowPlatform };
+    desktopWindow?: {
+      readonly platform: WindowPlatform;
+      readonly portalSharing?: boolean;
+    };
   }
 }

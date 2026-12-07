@@ -174,14 +174,19 @@ async function openTunnel(
   await ensurePrivatePaymentPaths({
     directory: layout.root,
     lock: layout.lock,
-    state: layout.token,
     scan: layout.state,
   });
   const lock = await acquireProcessLock(layout.lock);
   let portal: TunnelPortal | undefined;
   let connector: TunnelConnector | undefined;
   try {
-    const token = await tunnelCredential(layout, { ...environment });
+    const token = await tunnelCredential(
+      layout,
+      { ...environment },
+      {
+        persist: false,
+      },
+    );
     const start =
       dependencies.start ??
       (async (): Promise<TunnelPortal> =>

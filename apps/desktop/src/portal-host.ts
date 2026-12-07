@@ -1,9 +1,10 @@
 import { join } from 'node:path';
 
-import { clipboard, ipcMain, utilityProcess } from 'electron';
+import { clipboard, ipcMain, shell, utilityProcess } from 'electron';
 
 import { PORTAL_TUNNEL_SIDECAR } from '@gyblos/protocol/buyer-api';
 
+import { PORTAL_GUIDE_URL } from './constants';
 import { ManagedPortal, PORTAL_MANAGED } from './portal-managed';
 import { createRemoteAccessHandler } from './remote-access-handlers';
 import {
@@ -58,9 +59,14 @@ export function registerDesktopPortal(
     mainFrame: () => window.webContents.mainFrame,
     destroyed: () => window.webContents.isDestroyed(),
   };
-  const handler = createRemoteAccessHandler(owner, tunnel, (value) => {
-    void clipboard.writeText(value);
-  });
+  const handler = createRemoteAccessHandler(
+    owner,
+    tunnel,
+    (value) => {
+      void clipboard.writeText(value);
+    },
+    () => shell.openExternal(PORTAL_GUIDE_URL),
+  );
   ipcMain.handle(REMOTE_ACCESS.CHANNEL, (event, ...args: unknown[]) =>
     handler.run({ sender: event.sender, senderFrame: event.senderFrame }, args),
   );

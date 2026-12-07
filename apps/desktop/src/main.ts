@@ -9,6 +9,10 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import {
+  desktopPortalRegistration,
+  desktopPortalSharingEnabled,
+} from './feature-flags';
 import { registerDesktopNode } from './node-host';
 import { createDesktopQuitCoordinator } from './paypal-close-guard';
 import { registerDesktopPaypal } from './paypal-host';
@@ -145,10 +149,9 @@ function installDesktopServices(
       wallet,
     );
     services.node = registerDesktopNode(window, __dirname, signal);
-    services.portal = registerDesktopPortal(
-      window,
-      __dirname,
-      app.getPath('userData'),
+    services.portal = desktopPortalRegistration(
+      desktopPortalSharingEnabled(),
+      () => registerDesktopPortal(window, __dirname, app.getPath('userData')),
     );
   }
   return Promise.resolve();

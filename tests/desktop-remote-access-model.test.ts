@@ -20,6 +20,7 @@ void test('the remote access status validator accepts the exact mockup state mac
       inFlight: null,
       ready: state === REMOTE_ACCESS_STATE.ONLINE,
       draining: false,
+      configured: true,
     });
     assert.equal(status.state, state);
   }
@@ -29,9 +30,36 @@ void test('the remote access status validator accepts the exact mockup state mac
     inFlight: 2,
     ready: true,
     draining: true,
+    configured: true,
   });
   assert.equal(online.inFlight, 2);
   assert.equal(online.draining, true);
+});
+
+void test('remote access status requires the configured flag without exposing setup secrets', () => {
+  const base = {
+    state: REMOTE_ACCESS_STATE.OFF,
+    url: null,
+    inFlight: null,
+    ready: false,
+    draining: false,
+  };
+  assert.equal(
+    parseRemoteAccessStatus({ ...base, configured: false }).configured,
+    false,
+  );
+  assert.equal(
+    parseRemoteAccessStatus({ ...base, configured: true }).configured,
+    true,
+  );
+  assert.throws(() => parseRemoteAccessStatus(base));
+  assert.throws(() => parseRemoteAccessStatus({ ...base, configured: 'true' }));
+  const secret = 'synthetic-token-canary';
+  const status = parseRemoteAccessStatus({ ...base, configured: true });
+  assert.equal(JSON.stringify(status).includes(secret), false);
+  assert.throws(() =>
+    parseRemoteAccessStatus({ ...base, configured: true, token: secret }),
+  );
 });
 
 void test('remote access status rejects secrets, extra keys, malformed URLs and negative counts', () => {

@@ -1,4 +1,8 @@
-import { PORTAL_SECTION, type PortalSection } from './portal-shared';
+import {
+  PORTAL_SECTION,
+  useRemoteAccess,
+  type PortalSection,
+} from './portal-shared';
 import { PortalKeys } from './PortalKeys';
 import { PortalSharing } from './PortalSharing';
 import { PortalUsage } from './PortalUsage';
@@ -14,9 +18,16 @@ export function Portal({
   onSection: (section: PortalSection) => void;
 }) {
   const keys = useUsdcApiKeys();
-  if (section === PORTAL_SECTION.KEYS) return <PortalKeys keys={keys} />;
-  if (section === PORTAL_SECTION.USAGE) return <PortalUsage keys={keys} />;
+  const remote = useRemoteAccess();
+  if (section === PORTAL_SECTION.KEYS)
+    return <PortalKeys keys={keys} remote={remote} />;
+  if (section === PORTAL_SECTION.USAGE)
+    return <PortalUsage keys={keys} remote={remote} />;
   return (
-    <PortalSharing keys={keys} onKeys={() => onSection(PORTAL_SECTION.KEYS)} />
+    <PortalSharing
+      keys={keys}
+      remote={remote}
+      onKeys={() => onSection(PORTAL_SECTION.KEYS)}
+    />
   );
 }

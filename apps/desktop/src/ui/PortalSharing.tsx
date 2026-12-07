@@ -6,19 +6,16 @@ import {
   type RemoteAccessState,
 } from '../remote-access-model';
 import { BUTTON_VARIANT } from './constants';
-import { CopyField, FormActions } from './Form';
+import { FormActions } from './Form';
 import { Facts, Pair, StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
 import type { PortalKeysController } from './Portal';
-import {
-  PORTAL_SECTION,
-  PORTAL_REMOTE_COPY as REMOTE_COPY,
-  RemoteUrlField,
-  useRemoteAccess,
-  type RemoteController,
-} from './portal-shared';
+import { RemoteUrlField, type RemoteController } from './portal-shared';
+import { SHARING_COPY } from './portal-sharing-copy';
+import { PortalSetupPanel, TunnelSetupSummary } from './PortalSetup';
+import { SharingOnboarding } from './PortalSetupGuide';
 import { TONE, type Tone } from './status-tone';
 import { Button, InlineSpinner, PagePanel } from './UI';
 
@@ -32,62 +29,49 @@ const REMOTE_TAG: Record<RemoteAccessState, { label: string; tone: Tone }> = {
     tone: TONE.WARNING,
   },
 };
-function SharingOnboarding() {
-  return (
-    <div className="portal-onboarding">
-      <p>
-        Share this node with people you trust. Gyblos opens a public HTTPS
-        address to this computer; their coding tools use it with the API keys
-        you choose, and every request still runs and pays from this computer.
-      </p>
-      <ul>
-        <li>
-          <strong>Cost</strong> — requests through your URL spend from each
-          key's limit, inside your spending limit.
-        </li>
-        <li>
-          <strong>Exposure</strong> — the address is reachable from the internet
-          while sharing is on. {REMOTE_COPY.availability}
-        </li>
-        <li>
-          <strong>Privacy</strong> — {REMOTE_COPY.privacy}
-        </li>
-      </ul>
-      <p className="ui-help-text">
-        Turning sharing on asks for confirmation first. Nothing is shared by
-        opening this screen.
-      </p>
-    </div>
-  );
-}
 function SharingOnline({ remote }: { remote: RemoteController }) {
   return (
     <>
       <p className="ui-help-text">
-        Tools on other computers can use your API keys through this public HTTPS
-        address. Requests still run and pay from this computer.
+        {SHARING_COPY.exposure} {SHARING_COPY.provider}
       </p>
       <RemoteUrlField remote={remote} />
-      <Notice dismissible>{REMOTE_COPY.availability}</Notice>
-      <Notice dismissible>{REMOTE_COPY.spending}</Notice>
     </>
   );
 }
-function SharingError({ remote }: { remote: RemoteController }) {
+function SharingError({
+  remote,
+  configured,
+}: {
+  remote: RemoteController;
+  configured: boolean;
+}) {
   return (
     <>
       <Notice tone={TONE.DANGER}>
-        The public address stopped responding. Your API keys still work on this
-        computer.
+        {configured ? (
+          <>
+            The public address stopped responding. Your API keys still work on
+            this computer. Try again with the saved pair.
+          </>
+        ) : (
+          <>
+            The setup was not saved, so sharing did not start. Your API keys
+            still work on this computer. Check the tunnel values and submit them
+            again.
+          </>
+        )}
       </Notice>
-      <FormActions align="start">
-        <Button
-          disabled={remote.busy}
-          onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
-        >
-          Try again
-        </Button>
-      </FormActions>
+      {configured && (
+        <FormActions align="start">
+          <Button
+            disabled={remote.busy}
+            onClick={() => void remote.run(REMOTE_ACCESS_ACTION.RETRY)}
+          >
+            Try again
+          </Button>
+        </FormActions>
+      )}
     </>
   );
 }
@@ -176,26 +160,43 @@ function SharingHero({
   onEnable: () => void;
   onDisable: () => void;
 }) {
+  const [editingSetup, setEditingSetup] = useState(false);
   const state = remote.status?.state;
   if (!state) return null;
-  const locked = state === REMOTE_ACCESS_STATE.OFF;
+  const needsSetup = remote.status?.configured === false;
+  const configured = !needsSetup;
+  const editable =
+    state === REMOTE_ACCESS_STATE.OFF || state === REMOTE_ACCESS_STATE.ERROR;
   return (
-    <section
-      className="ui-section"
-      aria-labelledby="portal-sharing"
-      data-locked={locked ? 'true' : undefined}
-    >
+    <section className="ui-section" aria-labelledby="portal-sharing">
       <div className="ui-section-title">
         <h2 id="portal-sharing">Sharing</h2>
       </div>
-      {locked && (
-        <Notice tone={TONE.WARNING}>
-          Desktop sharing is off — these controls stay read-only until you turn
-          it on.
+      {configured && state !== REMOTE_ACCESS_STATE.BINARY_MISSING && (
+        <SharingBar remote={remote} onEnable={onEnable} onDisable={onDisable} />
+      )}
+      {state === REMOTE_ACCESS_STATE.OFF && <SharingOnboarding />}
+      {needsSetup && state !== REMOTE_ACCESS_STATE.ERROR && (
+        <Notice tone={TONE.INFO}>
+          A named Cloudflare tunnel is required before sharing can start.
         </Notice>
       )}
-      <SharingBar remote={remote} onEnable={onEnable} onDisable={onDisable} />
-      {locked && <SharingOnboarding />}
+      {needsSetup && <PortalSetupPanel remote={remote} />}
+      {configured &&
+        state !== REMOTE_ACCESS_STATE.BINARY_MISSING &&
+        !editingSetup && (
+          <TunnelSetupSummary
+            remote={remote}
+            onUpdate={() => setEditingSetup(true)}
+          />
+        )}
+      {configured && editingSetup && editable && (
+        <PortalSetupPanel
+          remote={remote}
+          update
+          close={() => setEditingSetup(false)}
+        />
+      )}
       {state === REMOTE_ACCESS_STATE.BINARY_MISSING && (
         <SharingMissing remote={remote} />
       )}
@@ -204,7 +205,9 @@ function SharingHero({
           <InlineSpinner /> Opening a public address…
         </p>
       )}
-      {state === REMOTE_ACCESS_STATE.ERROR && <SharingError remote={remote} />}
+      {state === REMOTE_ACCESS_STATE.ERROR && (
+        <SharingError remote={remote} configured={configured} />
+      )}
       {state === REMOTE_ACCESS_STATE.ONLINE && (
         <SharingOnline remote={remote} />
       )}
@@ -229,14 +232,6 @@ function ExposureFacts({ remote }: { remote: RemoteController }) {
         <Pair label="Portal" value={status.ready ? 'Ready' : 'Not ready'} />
         <Pair label="Draining" value={status.draining ? 'Yes' : 'No'} />
       </Facts>
-      <p className="ui-help-text portal-note">
-        <span className="pk-dot" aria-hidden="true" />
-        Keys work only while this computer is on, awake and online
-      </p>
-      <Notice tone={TONE.INFO}>
-        Live counts and flags are grouped by key, and prompt or response content
-        never appears here.
-      </Notice>
     </section>
   );
 }
@@ -255,12 +250,8 @@ function SharingModals({
         {view === 'remote-on' && (
           <Modal title="Share through a public URL?" size="sm" close={close}>
             <p>
-              Gyblos opens a public HTTPS address to this computer. Tools
-              elsewhere can use it with one of your API keys.
+              {SHARING_COPY.exposure} {SHARING_COPY.provider}
             </p>
-            <Notice>{REMOTE_COPY.availability}</Notice>
-            <Notice>{REMOTE_COPY.spending}</Notice>
-            <Notice tone={TONE.INFO}>{REMOTE_COPY.privacy}</Notice>
             <FormActions>
               <Button onClick={close}>Cancel</Button>
               <Button
@@ -306,13 +297,14 @@ function SharingModals({
 
 export function PortalSharing({
   keys,
+  remote,
   onKeys,
 }: {
   keys: PortalKeysController;
+  remote: RemoteController;
   onKeys: () => void;
 }) {
   const { state } = keys;
-  const remote = useRemoteAccess();
   const [view, setView] = useState<'list' | 'remote-on' | 'remote-off'>('list');
   const active = state.snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const online = remote.status?.state === REMOTE_ACCESS_STATE.ONLINE;

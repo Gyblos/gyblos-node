@@ -22,11 +22,8 @@ declare global {
     };
   }
 }
-export const APP_MODE = {
-  SOLO: 'solo',
-  PORTAL: 'portal',
-} as const;
-export type AppMode = (typeof APP_MODE)[keyof typeof APP_MODE];
+export { APP_MODE, portalModeOptions } from './portal-mode';
+export type { AppMode } from './portal-mode';
 export const PORTAL_SECTION = {
   SHARING: 'sharing',
   KEYS: 'keys',
@@ -46,12 +43,13 @@ export const PORTAL_COPIED_MS = 1200;
 export function useRemoteAccess() {
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (action: RemoteAccessAction) => {
+  const run = async (action: RemoteAccessAction, setup?: RemoteSetupInput) => {
     const bridge = window.desktopRemoteAccess;
     if (!bridge) return null;
     setBusy(true);
     try {
-      const next = await bridge.run({ action });
+      const request = setup ? { action, ...setup } : { action };
+      const next = await bridge.run(request);
       setStatus(next);
       return next;
     } finally {
@@ -74,6 +72,7 @@ export function useRemoteAccess() {
   return { status, busy, run };
 }
 export type RemoteController = ReturnType<typeof useRemoteAccess>;
+export type RemoteSetupInput = { publicUrl?: string; token?: string };
 
 export function RemoteUrlField({ remote }: { remote: RemoteController }) {
   return (

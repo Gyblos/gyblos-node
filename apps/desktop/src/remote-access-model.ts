@@ -29,6 +29,7 @@ export const REMOTE_ACCESS_ACTION = {
   DISABLE: 'disable',
   RETRY: 'retry',
   COPY_URL: 'copy-url',
+  OPEN_GUIDE: 'open-guide',
 } as const;
 export type RemoteAccessAction =
   (typeof REMOTE_ACCESS_ACTION)[keyof typeof REMOTE_ACCESS_ACTION];
@@ -38,6 +39,7 @@ export interface RemoteAccessStatus {
   inFlight: number | null;
   ready: boolean;
   draining: boolean;
+  configured: boolean;
 }
 export interface RemoteAccessRequest {
   action: RemoteAccessAction;
@@ -91,11 +93,13 @@ export function parseRemoteAccessStatus(input: unknown): RemoteAccessStatus {
     'inFlight',
     'ready',
     'draining',
+    'configured',
   ]);
   if (
     !Object.values(REMOTE_ACCESS_STATE).some((state) => state === row.state) ||
     typeof row.ready !== 'boolean' ||
     typeof row.draining !== 'boolean' ||
+    typeof row.configured !== 'boolean' ||
     (row.inFlight !== null &&
       (typeof row.inFlight !== 'number' ||
         !Number.isSafeInteger(row.inFlight) ||
@@ -121,6 +125,7 @@ export function parseRemoteAccessStatus(input: unknown): RemoteAccessStatus {
     inFlight: row.inFlight,
     ready: row.ready,
     draining: row.draining,
+    configured: row.configured,
   };
 }
 export function parseRemoteAccessRequest(input: unknown): RemoteAccessRequest {

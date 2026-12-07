@@ -62,13 +62,13 @@ void test('status never starts the tunnel and enable reaches online with validat
   const managed = new ManagedDouble();
   const store = storeDouble();
   const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.OFF);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.OFF);
   assert.equal(managed.starts.length, 0);
   const starting = tunnel.enable({
     publicUrl: 'https://portal.example.com',
     token: TOKEN,
   });
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.STARTING);
   const status = await starting;
   assert.equal(status.state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(status.url, 'https://portal.example.com');
@@ -76,6 +76,59 @@ void test('status never starts the tunnel and enable reaches online with validat
   assert.deepEqual(managed.starts, [setup('https://portal.example.com')]);
   assert.deepEqual(store.writes, [setup('https://portal.example.com')]);
 });
+void test('status reports whether a valid setup pair exists without exposing its credential', async () => {
+  const empty = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble(),
+    '/synthetic-home',
+  );
+  assert.equal((await empty.status()).configured, false);
+  const configured = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble('https://saved.example.com'),
+    '/synthetic-home',
+  );
+  const saved = await configured.status();
+  assert.equal(saved.configured, true);
+  assert.equal(JSON.stringify(saved).includes('synthetic-token-canary'), false);
+  const firstUse = new ManagedTunnel(
+    new ManagedDouble(),
+    storeDouble(),
+    '/synthetic-home',
+  );
+  await firstUse.enable({
+    publicUrl: 'https://portal.example.com',
+    token: TOKEN,
+  });
+  assert.equal((await firstUse.status()).configured, true);
+});
+
+void test('a saved-pair read failure marks setup unconfigured instead of keeping a stale configured cache', async () => {
+  const pair = setup('https://saved.example.com');
+  let reads = 0;
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    async read() {
+      reads++;
+      if (reads === 1) return pair;
+      throw new Error('synthetic read failure');
+    },
+    async write(value: ReturnType<typeof setup>) {
+      this.writes.push(value);
+    },
+  };
+  const tunnel = new ManagedTunnel(
+    new ManagedDouble(),
+    store,
+    '/synthetic-home',
+  );
+  assert.equal((await tunnel.status()).configured, true);
+  const failed = await tunnel.enable();
+  assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  assert.equal(failed.configured, false);
+  assert.equal((await tunnel.status()).configured, false);
+});
+
 void test('a saved public URL enables sharing and a token is passed only as lifecycle input', async () => {
   const managed = new ManagedDouble();
   const store = storeDouble('https://saved.example.com');
@@ -127,8 +180,8 @@ void test('disable waits for the supervised stop and exposes draining only durin
     managed.state = PORTAL_STATES.STOPPED;
   };
   const stopping = tunnel.disable();
-  assert.equal(tunnel.status().draining, true);
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal((await tunnel.status()).draining, true);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.ONLINE);
   release();
   const stopped = await stopping;
   assert.equal(stopped.state, REMOTE_ACCESS_STATE.OFF);
@@ -205,7 +258,7 @@ void test('an immediate retry status does not cancel a pending replacement', asy
   managed.state = PORTAL_STATES.FAILED;
   const retry = tunnel.enable({ token: 'synthetic-token-canary' });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.STARTING);
   release(setup('https://saved.example.com'));
   assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(managed.starts.length, 2);
@@ -308,7 +361,7 @@ void test('a cancelled retry cannot clear the next retry startup guard', async (
   reads[0]?.(setup('https://saved.example.com'));
   await first;
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.STARTING);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.STARTING);
   reads[1]?.(setup('https://saved.example.com'));
   assert.equal((await second).state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(managed.starts.length, 2);
@@ -322,12 +375,12 @@ void test('loss of connector readiness withdraws the copyable URL without hiding
     token: TOKEN,
   });
   tunnel.connectorReadiness(false);
-  const unavailable = tunnel.status();
+  const unavailable = await tunnel.status();
   assert.equal(unavailable.state, REMOTE_ACCESS_STATE.ONLINE);
   assert.equal(unavailable.ready, false);
   assert.equal(unavailable.url, null);
   tunnel.connectorReadiness(true);
-  assert.equal(tunnel.status().url, 'https://portal.example.com');
+  assert.equal((await tunnel.status()).url, 'https://portal.example.com');
 });
 void test('the worker launch keeps the connector token out of argv and inside the private environment', () => {
   const input = {
@@ -361,6 +414,7 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     '/synthetic-home',
   );
   const copied: string[] = [];
+  let guideOpened = 0;
   const owner = {
     contents: {},
     mainFrame() {
@@ -370,9 +424,16 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
       return false;
     },
   };
-  const handler = createRemoteAccessHandler(owner, tunnel, (value) => {
-    copied.push(value);
-  });
+  const handler = createRemoteAccessHandler(
+    owner,
+    tunnel,
+    (value) => {
+      copied.push(value);
+    },
+    () => {
+      guideOpened++;
+    },
+  );
   const event = { sender: owner.contents, senderFrame: owner.contents };
   await assert.rejects(
     handler.run({ sender: {}, senderFrame: owner.contents }, [
@@ -400,16 +461,74 @@ void test('the IPC handler checks the sender, accepts exactly one request and co
     },
   ]);
   assert.equal(starting.state, REMOTE_ACCESS_STATE.STARTING);
+  assert.equal(starting.configured, true);
   const deadline = performance.now() + 1000;
   while (
-    tunnel.status().state !== REMOTE_ACCESS_STATE.ONLINE &&
+    (await tunnel.status()).state !== REMOTE_ACCESS_STATE.ONLINE &&
     performance.now() < deadline
   )
     await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(tunnel.status().state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal((await tunnel.status()).state, REMOTE_ACCESS_STATE.ONLINE);
   await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.COPY_URL }]);
   assert.deepEqual(copied, ['https://portal.example.com/v1']);
+  await handler.run(event, [{ action: REMOTE_ACCESS_ACTION.OPEN_GUIDE }]);
+  assert.equal(guideOpened, 1);
 });
+void test('a stale configured refresh cannot overwrite a newer successful retry', async () => {
+  const managed = new ManagedDouble();
+  let saved: ReturnType<typeof setup> | undefined;
+  let firstWrite = true;
+  let firstRefresh = true;
+  let refreshStarted = () => {};
+  let releaseRefresh: (
+    value: ReturnType<typeof setup> | undefined,
+  ) => void = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    refreshStarted = resolve;
+  });
+  const refreshRead = new Promise<ReturnType<typeof setup> | undefined>(
+    (resolve) => {
+      releaseRefresh = resolve;
+    },
+  );
+  const store = {
+    writes: [] as Array<ReturnType<typeof setup>>,
+    async read() {
+      if (firstRefresh) {
+        firstRefresh = false;
+        refreshStarted();
+        return refreshRead;
+      }
+      return saved;
+    },
+    async write(next: ReturnType<typeof setup>) {
+      this.writes.push(next);
+      if (firstWrite) {
+        firstWrite = false;
+        throw new Error('synthetic first write failure');
+      }
+      saved = next;
+    },
+  };
+  const tunnel = new ManagedTunnel(managed, store, '/synthetic-home');
+  const first = tunnel.enable({
+    publicUrl: 'https://first.example.com',
+    token: TOKEN,
+  });
+  await refreshGate;
+  await tunnel.disable();
+  const retry = tunnel.enable({
+    publicUrl: 'https://retry.example.com',
+    token: 'retry-token-canary',
+  });
+  assert.equal((await retry).state, REMOTE_ACCESS_STATE.ONLINE);
+  releaseRefresh(undefined);
+  await first;
+  const status = await tunnel.status();
+  assert.equal(status.state, REMOTE_ACCESS_STATE.ONLINE);
+  assert.equal(status.configured, true);
+});
+
 void test('a failed origin write prevents the replacement launch', async () => {
   const managed = new ManagedDouble();
   const store = {
@@ -427,6 +546,7 @@ void test('a failed origin write prevents the replacement launch', async () => {
     token: 'replacement-token-canary',
   });
   assert.equal(failed.state, REMOTE_ACCESS_STATE.ERROR);
+  assert.equal(failed.configured, false);
   assert.equal(managed.starts.length, 0);
   assert.equal(managed.stops, 0);
 });
