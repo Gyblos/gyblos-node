@@ -22,7 +22,7 @@ until then they are unsigned.
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
-| Settings         | Appearance, the buyer promo code, the design-system preview and version information              |
+| Settings         | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Open the notice, then choose
@@ -153,8 +153,20 @@ checks for finalized evidence and reconciles the reservation when possible.
 review, **Connect agents → Review payments** runs the same check first and opens
 **Usage & payments** only if the review remains. Before sending to a pinned paid
 seller, Chat checks the channel again and keeps the draft if spending is
-blocked. If the wallet observation fails, the last verified balance and its time
-appear when available.
+blocked. A known short wallet does not block the send: the buyer refuses it with
+`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
+shows the deposit, the balance and the network with **Copy wallet address**,
+**Refresh balance** and, once the balance covers the deposit, **Send again** for
+the kept draft. A locked wallet offers **Unlock wallet** and never asks for the
+backup. Choosing paid Auto with a short wallet also stays in Chat. If the wallet
+observation fails, the last verified balance and its time appear when available.
+
+**Settings → Payment channels** holds the **Open payment channels
+automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
+disabled while the switch is off). A change waits for an idle managed buyer,
+then the buyer utility process writes `[channels] automatic` and `deposit_usdc`
+in `config.toml` and the buyer restarts with a new policy. The local buyer
+policy reports `automaticChannels: false` only when opening is off.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
