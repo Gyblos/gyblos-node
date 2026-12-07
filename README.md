@@ -7,7 +7,7 @@ independent GPU sellers.
 [Telegram](https://t.me/gyblos) · [X](https://x.com/gyblos)
 
 **Beta.** Devnet is the default. A mainnet pilot for approved sellers opens on
-2026-12-09, with at most 1 USDC per payment channel. Use unique, minimally
+2026-12-10, with at most 1 USDC per payment channel. Use unique, minimally
 funded keys. See the [known limitations](docs/limitations.md).
 
 ## Get started

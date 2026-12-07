@@ -2,7 +2,7 @@
 
 > Live, public metrics of the Gyblos peer-to-peer AI inference network on Solana: which sellers are online, which models they serve and at what price, their uptime, how many requests the network served, and what Gyblos payment channels settled on chain.
 
-Gyblos is an open market where anyone can sell, buy or give away AI inference. The explorer at https://explorer.gyblos.com shows the network as it is, from public sources only. It shows Solana devnet, and Solana mainnet once mainnet opens on 2026-12-09; the Network selector in the header chooses which one every page shows.
+Gyblos is an open market where anyone can sell, buy or give away AI inference. The explorer at https://explorer.gyblos.com shows the network as it is, from public sources only. It shows Solana devnet, and Solana mainnet once mainnet opens on 2026-12-10; the Network selector in the header chooses which one every page shows.
 
 ## How to read the figures
 

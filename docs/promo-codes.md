@@ -1,7 +1,7 @@
 # Promo codes
 
 Operator runbook for issuing and running seller-issued promo codes: the pilot on
-2026-12-09 hands out a small batch so people can try Gyblos inference free or at
+2026-12-10 hands out a small batch so people can try Gyblos inference free or at
 a discount. The wire contract lives in `packages/protocol/SPEC.md`; the buyer
 and seller behavior is described in [Running a node](running-a-node.md).
 

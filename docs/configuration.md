@@ -504,7 +504,7 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-09 for
+`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-10 for
 approved sellers. On mainnet:
 
 - A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in

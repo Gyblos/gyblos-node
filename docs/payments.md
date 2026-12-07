@@ -3,7 +3,7 @@
 Gyblos buyers pay sellers on Solana through x402 payment channels. On devnet
 they use Circle devnet USDC, which has no market value. A seller with
 `network = "mainnet"` is accepted for the mainnet pilot, which opens on
-2026-12-09 for approved sellers, with at most 1 USDC per payment channel (see
+2026-12-10 for approved sellers, with at most 1 USDC per payment channel (see
 [the network facts](configuration.md#network)). A buyer set up with
 `gyblos buyer init --network mainnet` pays on mainnet
 ([buyer-init.md](buyer-init.md#network)); the desktop network switch selects
