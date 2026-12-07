@@ -175,6 +175,9 @@ export const PREVIEW_ONBOARDING = {
   UNAVAILABLE: 'unavailable',
   VERIFY_QUERY: 'verify',
   VERIFY_FAIL: 'fail',
+  FLOW_QUERY: 'flow',
+  FLOW_CHECK: 'a',
+  FLOW_AUTO: 'b',
   DELAY_MS: 900,
   ADDRESS: 'GybPrev1ewWa11etExamp1eAddress7xQ9mKz3',
 } as const;
