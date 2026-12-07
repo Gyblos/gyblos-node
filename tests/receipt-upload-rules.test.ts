@@ -9,7 +9,7 @@ import {
   RECEIPT_UPLOAD,
   RECEIPT_UPLOAD_CLIENTS,
   signReceiptUpload,
-  verifyReceiptUpload,
+  verifyReceiptUploadEnvelope,
   type ReceiptUploadV1,
 } from '@gyblos/protocol/receipt-upload';
 import { RECEIPT_V2 } from '@gyblos/protocol/receipt-v2';
@@ -23,17 +23,6 @@ import {
   sellerUpload,
   T0,
 } from './support/receipt-upload';
-
-void test('a receipt with a bad node signature is refused inside a valid envelope', async () => {
-  const { seller, receipt } = await freePair();
-  const broken = clone(receipt);
-  broken.seller.record.usage.outputTokens += 1;
-  const signed = await signReceiptUpload(
-    sellerUpload(seller.nodeId, broken),
-    seller.sign,
-  );
-  await rejects(verifyReceiptUpload(signed), CONTROL_CODES.SIGNATURE);
-});
 
 void test('sellers carry no buyer timing or offer; offers belong only to paid receipts', async () => {
   const { seller, buyer, receipt } = await freePair();
@@ -93,13 +82,13 @@ void test('unknown fields, foreign versions and malformed values are refused wit
   );
   const extra = clone(signed) as unknown as { upload: Record<string, unknown> };
   extra.upload.ip = '203.0.113.1';
-  await rejects(verifyReceiptUpload(extra), CONTROL_CODES.INVALID);
+  await rejects(verifyReceiptUploadEnvelope(extra), CONTROL_CODES.INVALID);
 
   const version = clone(signed) as unknown as {
     upload: Record<string, unknown>;
   };
   version.upload.version = 2;
-  await rejects(verifyReceiptUpload(version), CONTROL_CODES.VERSION);
+  await rejects(verifyReceiptUploadEnvelope(version), CONTROL_CODES.VERSION);
 
   for (const patch of [
     { sentAt: -1 },
@@ -111,7 +100,7 @@ void test('unknown fields, foreign versions and malformed values are refused wit
       ...clone(signed),
       upload: { ...clone(signed).upload, ...patch },
     };
-    await rejects(verifyReceiptUpload(bad), CONTROL_CODES.INVALID);
+    await rejects(verifyReceiptUploadEnvelope(bad), CONTROL_CODES.INVALID);
   }
 
   for (const target of ['client', 'item', 'offer'] as const) {
@@ -149,19 +138,22 @@ void test('unknown fields, foreign versions and malformed values are refused wit
     };
   };
   foreignReceipt.upload.items[0]!.receipt.seller.record.version = 3;
-  await rejects(verifyReceiptUpload(foreignReceipt), CONTROL_CODES.VERSION);
+  await rejects(
+    verifyReceiptUploadEnvelope(foreignReceipt),
+    CONTROL_CODES.VERSION,
+  );
 
   const notObject = clone(signed) as unknown as {
     upload: { items: { receipt: { seller: { record: unknown } } }[] };
   };
   notObject.upload.items[0]!.receipt.seller.record = 'record';
-  await rejects(verifyReceiptUpload(notObject), CONTROL_CODES.INVALID);
+  await rejects(verifyReceiptUploadEnvelope(notObject), CONTROL_CODES.INVALID);
 
   const appVersion = clone(signed);
   appVersion.upload.client.appVersion = 'x'.repeat(
     RECEIPT_UPLOAD.maxAppVersionCharacters + 1,
   );
-  await rejects(verifyReceiptUpload(appVersion), CONTROL_CODES.INVALID);
+  await rejects(verifyReceiptUploadEnvelope(appVersion), CONTROL_CODES.INVALID);
 });
 
 void test('the envelope signing domain is separate from every receipt domain', () => {

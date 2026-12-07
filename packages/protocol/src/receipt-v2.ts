@@ -8,7 +8,11 @@ import {
 } from './control-validation';
 import { bytesHex, hexBytes } from './public-validation';
 import type { SignedReceipt } from './receipt-types';
-import { parseBuyerReceiptV2, parseSellerReceiptV2 } from './receipt-v2-parser';
+import {
+  parseBuyerReceiptV2,
+  parseReceiptPaymentChannel,
+  parseSellerReceiptV2,
+} from './receipt-v2-parser';
 import type {
   BuyerReceiptV2,
   ReceiptV2,
@@ -19,7 +23,11 @@ import { sign, signingBytes, type Signer } from './signing';
 
 export type * from './receipt-v2-types';
 export { RECEIPT_V2 } from './receipt-v2/constants';
-export { parseBuyerReceiptV2, parseSellerReceiptV2 };
+export {
+  parseBuyerReceiptV2,
+  parseReceiptPaymentChannel,
+  parseSellerReceiptV2,
+};
 
 export async function sellerReceiptDigestV2(
   value: SellerReceiptV2,

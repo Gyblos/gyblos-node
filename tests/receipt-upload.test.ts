@@ -4,14 +4,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
-import { signSellerReceipt } from '@gyblos/protocol/receipt';
+import { signSellerReceipt, verifyReceipt } from '@gyblos/protocol/receipt';
 import {
   RECEIPT_UPLOAD,
   RECEIPT_UPLOAD_ARCHES,
   RECEIPT_UPLOAD_CLIENTS,
   RECEIPT_UPLOAD_PLATFORMS,
   signReceiptUpload,
-  verifyReceiptUpload,
   verifyReceiptUploadEnvelope,
   type ReceiptUploadV1,
   type SignedReceiptUpload,
@@ -35,7 +34,7 @@ void test('a seller signs an upload of its own free receipt and the collector ve
     sellerUpload(seller.nodeId, receipt),
     seller.sign,
   );
-  assert.deepEqual(await verifyReceiptUpload(clone(signed)), signed);
+  assert.deepEqual(await verifyReceiptUploadEnvelope(clone(signed)), signed);
 });
 
 void test('a buyer uploads a paid v2 receipt with its start time and accepted offer facts', async () => {
@@ -44,7 +43,7 @@ void test('a buyer uploads a paid v2 receipt with its start time and accepted of
     buyerUpload(buyer.nodeId, receipt),
     buyer.sign,
   );
-  const verified = await verifyReceiptUpload(clone(signed));
+  const verified = await verifyReceiptUploadEnvelope(clone(signed));
   assert.deepEqual(verified, signed);
   assert.equal(verified.upload.items[0]!.offer?.maxAtomic, '1000');
 });
@@ -67,7 +66,10 @@ void test('changing any signed field after signing fails the envelope signature'
   for (const edit of edits) {
     const tampered = clone(signed);
     edit(tampered.upload);
-    await rejects(verifyReceiptUpload(tampered), CONTROL_CODES.SIGNATURE);
+    await rejects(
+      verifyReceiptUploadEnvelope(tampered),
+      CONTROL_CODES.SIGNATURE,
+    );
   }
 
   const { buyer, receipt: paid } = await paidPair();
@@ -84,7 +86,10 @@ void test('changing any signed field after signing fails the envelope signature'
   for (const edit of buyerEdits) {
     const tampered = clone(buyerSigned);
     edit(tampered.upload);
-    await rejects(verifyReceiptUpload(tampered), CONTROL_CODES.SIGNATURE);
+    await rejects(
+      verifyReceiptUploadEnvelope(tampered),
+      CONTROL_CODES.SIGNATURE,
+    );
   }
 });
 
@@ -95,7 +100,7 @@ void test('verification detaches the envelope before signature checks yield', as
     seller.sign,
   );
   const input = clone(signed);
-  const pending = verifyReceiptUpload(input);
+  const pending = verifyReceiptUploadEnvelope(input);
   input.upload.sentAt = 1;
   input.upload.items[0]!.storedAt = 2;
   input.upload.items[0]!.receipt.seller.record.usage.outputTokens = 999;
@@ -118,7 +123,7 @@ void test('an uploader can only upload receipts it is party to in its role', asy
         await sign(RECEIPT_UPLOAD.domain, upload, signer.sign),
       ).toString('hex'),
     };
-    await rejects(verifyReceiptUpload(forged), CONTROL_CODES.POLICY);
+    await rejects(verifyReceiptUploadEnvelope(forged), CONTROL_CODES.POLICY);
   }
 });
 
@@ -139,7 +144,7 @@ void test('offer facts must be coherent and cover the seller-signed amount', asy
   const withoutOffer = buyerUpload(buyer.nodeId, receipt);
   withoutOffer.items[0]!.offer = null;
   const signed = await signReceiptUpload(withoutOffer, buyer.sign);
-  assert.deepEqual(await verifyReceiptUpload(clone(signed)), signed);
+  assert.deepEqual(await verifyReceiptUploadEnvelope(clone(signed)), signed);
 });
 
 void test('exactly the maximum number of distinct receipts is accepted', async () => {
@@ -160,7 +165,7 @@ void test('exactly the maximum number of distinct receipts is accepted', async (
   const upload = { ...sellerUpload(seller.nodeId, items[0]!.receipt), items };
   const signed = await signReceiptUpload(upload, seller.sign);
   assert.equal(
-    (await verifyReceiptUpload(clone(signed))).upload.items.length,
+    (await verifyReceiptUploadEnvelope(clone(signed))).upload.items.length,
     RECEIPT_UPLOAD.maxItems,
   );
 });
@@ -174,7 +179,7 @@ void test('the envelope-only check verifies the uploader signature but leaves re
     seller.sign,
   );
   assert.deepEqual(await verifyReceiptUploadEnvelope(clone(signed)), signed);
-  await rejects(verifyReceiptUpload(clone(signed)), CONTROL_CODES.SIGNATURE);
+  await rejects(verifyReceipt(broken), CONTROL_CODES.SIGNATURE);
   const tampered = clone(signed);
   tampered.upload.sentAt += 1;
   await rejects(verifyReceiptUploadEnvelope(tampered), CONTROL_CODES.SIGNATURE);

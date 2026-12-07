@@ -8,7 +8,7 @@ import {
   parseReceiptUpload,
   RECEIPT_UPLOAD,
   signReceiptUpload,
-  verifyReceiptUpload,
+  verifyReceiptUploadEnvelope,
 } from '@gyblos/protocol/receipt-upload';
 import {
   parseReceiptUploadV2,
@@ -36,7 +36,7 @@ void test('legacy uploads retain their original signing and verification behavio
     sellerUpload(seller.nodeId, receipt),
     seller.sign,
   );
-  assert.deepEqual(await verifyReceiptUpload(signed), signed);
+  assert.deepEqual(await verifyReceiptUploadEnvelope(signed), signed);
 });
 
 void test('a buyer signs a paid upload with a declared exact-quote reference', async () => {
@@ -156,7 +156,7 @@ void test('envelope versions and signing domains cannot be substituted', async (
     CONTROL_CODES.SIGNATURE,
   );
   await rejects(
-    verifyReceiptUpload({ upload, signature }),
+    verifyReceiptUploadEnvelope({ upload, signature }),
     CONTROL_CODES.VERSION,
   );
   const { seller, receipt } = await freePair();
