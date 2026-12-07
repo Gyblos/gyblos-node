@@ -210,7 +210,6 @@ void test('a recovery error belongs to its channel and clears when its dialog cl
 void test('Add funds follows the host funding network while the network bridge is unresolved', async () => {
   const store = createDesktopNetworkStore(
     networkBridge(() => Promise.reject(new Error('synthetic'))).bridge,
-    () => undefined,
   );
   await store.load();
   assert.equal(store.snapshot().network, null);
@@ -226,8 +225,7 @@ void test('the network switch is pending until select finishes, and arrows only 
   const host = networkBridge(async () => ({
     network: SOLANA_NETWORKS.DEVNET,
   }));
-  let reloads = 0;
-  const store = createDesktopNetworkStore(host.bridge, () => reloads++);
+  const store = createDesktopNetworkStore(host.bridge);
   assert.equal(store.snapshot().network, null);
   await store.load();
   assert.equal(store.snapshot().network, SOLANA_NETWORKS.DEVNET);
@@ -238,7 +236,6 @@ void test('the network switch is pending until select finishes, and arrows only 
   assert.equal(await first, false);
   assert.equal(store.snapshot().pending, false);
   assert.deepEqual(host.selected, [SOLANA_NETWORKS.MAINNET]);
-  assert.equal(reloads, 0);
   assert.equal(networkFocusIndex('ArrowRight', 0, 2), 1);
   assert.equal(networkFocusIndex('ArrowLeft', 0, 2), 1);
   assert.equal(networkFocusIndex('Enter', 0, 2), undefined);
@@ -254,11 +251,44 @@ void test('the network switch is pending until select finishes, and arrows only 
   assert.match(titlebar, /disabled=\{pending \|\|/);
 });
 
+void test('a network switch that never finishes fails within its deadline and the control works again', async () => {
+  let reads = 0;
+  const host = networkBridge(async () => {
+    reads++;
+    return { network: SOLANA_NETWORKS.MAINNET };
+  });
+  const store = createDesktopNetworkStore(host.bridge, 20);
+  const first = store.select(SOLANA_NETWORKS.MAINNET);
+  assert.equal(store.snapshot().pending, true);
+  assert.equal(await first, false);
+  assert.equal(store.snapshot().pending, false);
+  assert.equal(store.snapshot().network, SOLANA_NETWORKS.MAINNET);
+  assert.equal(reads, 1);
+  host.finish(true);
+  const confirmed = networkBridge(async () => ({
+    network: SOLANA_NETWORKS.DEVNET,
+  }));
+  confirmed.finish(true);
+  const reloading = createDesktopNetworkStore(confirmed.bridge, 20);
+  await reloading.load();
+  const second = reloading.select(SOLANA_NETWORKS.MAINNET);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(reloading.snapshot().pending, true);
+  assert.equal(await second, false);
+  assert.equal(reloading.snapshot().pending, false);
+});
+
+void test('the renderer never reloads itself, because the main window cancels renderer navigation', async () => {
+  const provider = await ui('DesktopNetworkState.tsx');
+  const main = await readFile('apps/desktop/src/main.ts', 'utf8');
+  assert.match(main, /'will-navigate', \(event\) => event\.preventDefault\(\)/);
+  assert.doesNotMatch(provider, /location\.reload/);
+});
+
 void test('each renderer store holds its own network, with no shared module state', async () => {
-  const first = createDesktopNetworkStore(undefined, () => undefined);
+  const first = createDesktopNetworkStore(undefined);
   const second = createDesktopNetworkStore(
     networkBridge(async () => ({ network: SOLANA_NETWORKS.MAINNET })).bridge,
-    () => undefined,
   );
   await second.load();
   assert.equal(first.snapshot().network, null);
