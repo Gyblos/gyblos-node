@@ -8,12 +8,11 @@ API (consulta el [glosario](/es/getting-started/glossary)). Esta página explica
 usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlos: en la
 [app de escritorio](/es/buyers/desktop-app) o con el [comando `gyblos`](/es/buyers/command-line).
 
-| Configuración                                                                                              | Predeterminado                    | App de escritorio                                                                             | Línea de comandos                               |
-| ---------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Abrir canales automáticamente (`automatic`)                                                                | Activado (no se cambia en la app) | Tras confirmar un vendedor de pago, tu primer mensaje de pago lo abre                         | `--no-auto-channel` en `chat`, `start` y `free` |
-| Depósito por canal (`deposit_usdc`)                                                                        | 1 USDC                            | Se muestra al confirmar un vendedor de pago                                                   | Fijo en 1 USDC para perfiles nuevos             |
-| Cuando un canal se agota: seguir con el mismo vendedor (`continue_budget_usdc`, presupuesto de renovación) | Desactivado (sin definir)         | **Usage & payments → Limits → Automatic channel renewal** (comprador administrado por la app) | `gyblos buyer budget <total USDC>`, o `off`     |
-| Cuando un canal se agota: detenerse en el canal actual (`channel_id`, solo canal existente)                | Desactivado (sin definir)         | No disponible en la app de escritorio                                                         | `gyblos buyer existing-channel on`, o `off`     |
+| Configuración                                               | Predeterminado                    | App de escritorio                                                     | Línea de comandos                                                   |
+| ----------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Abrir canales automáticamente (`automatic`)                 | Activado (no se cambia en la app) | Tras confirmar un vendedor de pago, tu primer mensaje de pago lo abre | `--no-auto-channel` en `chat`, `start` y `free`                     |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                            | Se muestra al confirmar un vendedor de pago                           | Fijo en 1 USDC para perfiles nuevos                                 |
+| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total   | Aún no disponible en la app de escritorio                             | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -30,8 +29,7 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` registra cuál de las dos opciones de "cuando un canal se agota" está activa: falta cuando no
-hay ninguna, `"continue"` con `continue_budget_usdc`, o `"stop"` con `channel_id`. Los montos son cadenas
+`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` con `channel_id`. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
 decimales en USDC, y un canal nunca guarda más de 1 USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
@@ -61,51 +59,23 @@ en el menú de modelos.
 
 ## Cuando un canal se agota [#runs-out]
 
-De forma predeterminada, el depósito de un canal es toda tu autoridad de gasto con ese vendedor. Cuando un
-canal está lleno, las peticiones de pago se detienen con un rechazo de "canal necesario". Cuando un canal se
-cierra o vence con depósito restante, el comprador verifica el cobro final y el reembolso, y un reemplazo puede
-usar solo lo que queda de ese depósito. No hay recarga automática. Dos opciones cambian ese comportamiento:
+Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, hasta 5 USDC en total. Ese total significa los cobros ya liquidados más el depósito completo del canal siguiente. Un `config.toml` antiguo sin la clave `when_exhausted` usa el mismo valor predeterminado cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo.
 
-### Seguir con el mismo vendedor: presupuesto de renovación [#renewal-budget]
+Elige exactamente un comportamiento con el comprador detenido:
 
 ```sh
-gyblos buyer budget 5
-gyblos buyer budget off
+gyblos buyer when-exhausted continue 5
+gyblos buyer when-exhausted ask
+gyblos buyer when-exhausted stop
 ```
 
-Ejecútalo con el comprador detenido. El monto es un total de por vida en USDC: los cobros ya liquidados más el
-depósito completo del próximo canal. Cada depósito se mantiene en o por debajo del depósito por canal, y el
-presupuesto debe cubrir al menos un depósito. El chat y todas las claves API comparten el total, también tras
-reiniciar. El comando escribe `when_exhausted = "continue"` y `continue_budget_usdc = "5"`; `off` quita el
-presupuesto.
+`continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el total de por vida permita otro depósito. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; los pagos inciertos siguen bloqueando. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor. Cuando el total ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito.
 
-`off` desactiva la renovación. Si un canal sigue abierto, el comprador queda limitado a ese canal (modo de solo
-canal existente) hasta que se agote. Para permitir un depósito nuevo, ejecuta `gyblos buyer existing-channel off`
-o define de nuevo un presupuesto de renovación.
+`ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". Una confirmación explícita del propietario permite exactamente un depósito de reemplazo. Las claves API entregadas a herramientas de código no pueden confirmar.
 
-En la app de escritorio, deja que terminen las peticiones pendientes y abre **Usage & payments → Limits**. En
-**Automatic channel renewal**, elige **Set budget**, ingresa el presupuesto total de renovación en USDC y elige
-**Authorize renewal**. En **Manage budget** puedes cambiar el total o elegir **Turn off renewal**. Si hay un
-presupuesto de Chat de pago activo, elige primero **Manage chat budget → Finish session**.
+`stop` escribe `when_exhausted = "stop"` y `channel_id` del canal abierto actual. Tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor.
 
-### Detenerse en el canal actual [#existing-channel-only]
-
-```sh
-gyblos buyer existing-channel on
-gyblos buyer existing-channel off
-```
-
-Ejecútalo con el comprador detenido, después de que una primera respuesta de pago haya financiado un canal.
-Mientras esté activo, tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando el canal se agota,
-se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el
-mismo vendedor. Las claves API no pueden cambiar este modo. `off` levanta la restricción. El comando escribe
-`when_exhausted = "stop"` y `channel_id` con ese canal; `off` quita ambas claves.
-
-Las dos opciones de "cuando un canal se agota" no pueden estar activas al mismo tiempo: definir un presupuesto
-de renovación quita el modo de solo canal existente, y activar ese modo exige que no haya ningún presupuesto de
-renovación. Desactivar el presupuesto de renovación mientras un canal sigue abierto también activa el modo de
-solo canal existente y limita al comprador a ese canal. Ambas necesitan un comprador de un solo canal, sin un
-total compartido entre vendedores.
+Cambiar a `ask` o `continue` quita cualquier restricción de canal guardada. Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
 
 ## Relacionado
 

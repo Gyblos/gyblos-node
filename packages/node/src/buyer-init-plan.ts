@@ -32,6 +32,7 @@ import {
   BUYER_INIT_FIELDS,
   BUYER_INIT_LIMITS,
   BUYER_INIT_MODES,
+  CHANNEL_WHEN_EXHAUSTED,
   type BuyerInitField,
   type BuyerInitMode,
 } from './buyer-init-constants';
@@ -39,7 +40,9 @@ import { usdcToAtomic } from './node-config-price';
 
 export type BuyerInitAnswers = Record<BuyerInitField, string>;
 export interface BuyerInitPlan {
-  session: typeof BUYER_SESSION_DEFAULT_POLICY;
+  session: typeof BUYER_SESSION_DEFAULT_POLICY & {
+    whenExhausted: typeof CHANNEL_WHEN_EXHAUSTED.CONTINUE;
+  };
   request: SellerRequest;
   sellers: {
     owner: string;
@@ -208,7 +211,10 @@ export function buildBuyerInit(
     const baseUrl = read(BUYER_INIT_FIELDS.DISCOVERY_URL);
     return {
       request: policy,
-      session: { ...BUYER_SESSION_DEFAULT_POLICY },
+      session: {
+        ...BUYER_SESSION_DEFAULT_POLICY,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      },
       sellers: nodeId
         ? [{ owner, nodeId, relayUrl, directAddresses: [], manualTrust: false }]
         : [],

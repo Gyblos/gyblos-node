@@ -153,18 +153,20 @@ vendedor rechaza el código, el comprador le pide una vez más sin él: una ofer
 publicado, mientras que una oferta con código obligatorio sigue rechazando un pedido sin código. Se guarda de
 forma privada en tu home del comprador y nunca se imprime. Quítalo con `gyblos buyer code off`.
 
-## Mantén un solo canal de pago [#existing-channel]
+## Elige qué ocurre cuando un canal de pago se agota [#existing-channel]
 
 ```sh
-gyblos buyer existing-channel on
+gyblos buyer when-exhausted continue 5
+gyblos buyer when-exhausted ask
+gyblos buyer when-exhausted stop
 ```
 
-Ejecútalo con el comprador detenido, después de que tu primera respuesta de pago haya financiado un canal. Desde
-entonces tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las
-peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor. Las claves
-API no pueden cambiarlo. Para permitir un depósito nuevo, detén el comprador y ejecuta
-`gyblos buyer existing-channel off`. Definir un presupuesto de renovación con `gyblos buyer budget` también quita esta restricción.
-Consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings) para ver todas las opciones de canal y sus valores predeterminados.
+Ejecuta el comando con el comprador detenido. `continue` reemplaza automáticamente un canal con el mismo
+vendedor hasta el total que elijas (5 USDC es el valor predeterminado). `ask` se detiene antes de cada
+reemplazo hasta que una confirmación del propietario permita un depósito. `stop` usa solo el canal abierto
+actual; cuando se agota, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva. Las
+claves API no pueden confirmar reemplazos ni cambiar esta configuración. Consulta
+[Configuración de canales de pago](/es/buyers/payment-channel-settings) para ver todas las opciones de canal y sus valores predeterminados.
 
 ## Recupera un depósito [#withdraw]
 

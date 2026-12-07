@@ -7,6 +7,7 @@ export {
   isChannelBlocker,
   type PaidChannelEligibility,
   type ChannelBlocker,
+  type PaidChannelBlocker,
 } from './buyer-api/channel-eligibility';
 export {
   parseBuyerSellerChoice,

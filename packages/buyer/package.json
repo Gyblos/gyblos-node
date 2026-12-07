@@ -57,7 +57,8 @@
     "./promo-settings": "./src/promo-settings.ts",
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
-    "./seller-failures": "./src/seller-failures.ts"
+    "./seller-failures": "./src/seller-failures.ts",
+    "./sidecar-settings": "./src/sidecar-settings.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

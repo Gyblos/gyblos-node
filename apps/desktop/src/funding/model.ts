@@ -6,7 +6,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import {
   isChannelBlocker,
-  type ChannelBlocker,
+  type PaidChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import {
   controlAddress,
@@ -38,8 +38,13 @@ export interface BuyerFunding {
   switchingAtomic?: string;
   replacementAtomic?: string;
   poolLimited?: true;
-  channelBlocker?: ChannelBlocker;
+  channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
+}
+function fundingBlocker(value: unknown): PaidChannelBlocker | undefined {
+  return value === SESSION_CODES.LIMIT || isChannelBlocker(value)
+    ? value
+    : undefined;
 }
 export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
@@ -258,7 +263,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
           row.switchingAtomic !== undefined ||
           row.replacementAtomic !== undefined)) ||
       (row.channelBlocker !== undefined &&
-        !isChannelBlocker(row.channelBlocker)) ||
+        !fundingBlocker(row.channelBlocker)) ||
       (row.poolLimited !== undefined && row.poolLimited !== true) ||
       (row.network !== DEVNET && row.network !== MAINNET) ||
       row.faucetAvailable !==
@@ -277,8 +282,8 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         lastBalanceAtomic: controlAtomic(row.lastBalanceAtomic),
         lastBalanceAt: controlInteger(row.lastBalanceAt, 1),
       }),
-      ...(isChannelBlocker(row.channelBlocker) && {
-        channelBlocker: row.channelBlocker,
+      ...(fundingBlocker(row.channelBlocker) && {
+        channelBlocker: fundingBlocker(row.channelBlocker),
       }),
       ...(row.poolLimited === true && { poolLimited: true }),
       ...(row.replacementAtomic !== undefined && {

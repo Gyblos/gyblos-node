@@ -6,10 +6,12 @@ import {
   batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
   createBuyerSessionManager,
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
+  type BuyerSessionPermissionKey,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
@@ -163,24 +165,20 @@ function sessionDestination(
       : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
 }
-export function desktopPermissions(
-  state: SessionState,
-  paidAuto: boolean,
-): Pick<
-  BuyerSession,
-  'financialPermission' | 'switchingAllowed' | 'onDeclined' | 'beforeInference'
-> {
+export function desktopPermissions(state: SessionState, paidAuto: boolean) {
+  const authorized = (automatic: boolean) => (requestId: string) =>
+    sellerReplacementAuthorized(
+      automatic,
+      !!state.selections.get(requestId)?.permission,
+      state.openingIntent?.getStore(),
+    );
   return {
     financialPermission(run) {
       const id = state.openingIntent?.getStore();
       return id ? desktopOpening(process.env).whileArmed(id, run) : run();
     },
-    switchingAllowed: (requestId) =>
-      sellerReplacementAuthorized(
-        paidAuto,
-        !!state.selections.get(requestId)?.permission,
-        state.openingIntent?.getStore(),
-      ),
+    switchingAllowed: authorized(paidAuto),
+    replacementAllowed: authorized(false),
     onDeclined: async () => {
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).declined(intent);
@@ -192,7 +190,7 @@ export function desktopPermissions(
       const intent = state.openingIntent?.getStore();
       if (intent) await desktopOpening(process.env).consume(intent, ref);
     },
-  };
+  } satisfies Pick<BuyerSession, BuyerSessionPermissionKey>;
 }
 async function previousSeller(
   policy: NonNullable<Context['prepared']['config']['session']>,
@@ -270,8 +268,9 @@ function checkSelectedChannel(
         pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         renewalPolicy: config.session,
         replacementAuthorized: await sellerReplacementAuthorized(
-          config.discovery?.paidAuto === true ||
-            config.session?.automaticChannels !== false,
+          (config.discovery?.paidAuto === true ||
+            config.session?.automaticChannels !== false) &&
+            config.session?.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK,
           delegated,
           intent,
         ),

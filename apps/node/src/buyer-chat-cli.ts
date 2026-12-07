@@ -20,6 +20,7 @@ import {
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
@@ -272,6 +273,11 @@ function reportTurn(
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
+    );
+  const continuation = result.payment?.session?.continuation;
+  if (continuation)
+    write(
+      `Continued with a new ${atomicToUsdc(BigInt(continuation.depositAtomic))} USDC channel with ${continuation.sellerNodeId}.\n`,
     );
   if (result.payment) {
     const { verdict, charged } = result.payment;

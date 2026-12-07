@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { setBuyerRenewalBudget } from '@gyblos/buyer/auto-settings';
+import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -10,6 +10,7 @@ import {
 import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
@@ -308,7 +309,10 @@ void test(
     );
     smaller.request.maxAtomic = '1000';
     await writeFile(configPath, serializeBuyerConfigDocument(smaller));
-    await setBuyerRenewalBudget(process.env, '10000');
+    await setBuyerWhenExhausted(process.env, {
+      mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      budgetAtomic: '10000',
+    });
     await host.restartBoth();
     const lowered = await ask(64);
     const denied = (await lowered.json()).error;
@@ -323,7 +327,9 @@ void test(
     assert.equal(status.keys[0]?.reservedAtomic, '0');
     assert.deepEqual(host.finance.calls, calls);
     await host.stopBuyer();
-    await setBuyerRenewalBudget(process.env, null);
+    await setBuyerWhenExhausted(process.env, {
+      mode: CHANNEL_WHEN_EXHAUSTED.ASK,
+    });
     await host.restartBoth();
     const remaining = await ask(64);
     assert.equal(remaining.status, 200, await remaining.clone().text());

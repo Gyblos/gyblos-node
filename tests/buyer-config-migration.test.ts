@@ -79,9 +79,7 @@ void test('the migration check rejects a rewritten document that lost a value', 
     verifyMigratedBuyerConfig(text, expected),
     parseBuyerConfigToml(text),
   );
-  const lost = text
-    .replace(/^when_exhausted.*\n/m, '')
-    .replace(/^continue_budget_usdc.*\n/m, '');
+  const lost = text.replace(/^lifetime_ms.*\n/m, '');
   assert.notEqual(lost, text);
   assert.throws(() => verifyMigratedBuyerConfig(lost, expected), {
     name: 'BuyerSelectionError',
@@ -185,10 +183,13 @@ void test('a locked writer migrates the home it reads and keeps its change', asy
 void test('when_exhausted names only the modes this release stores', async () => {
   const base = buildBuyerInit(answers());
   const text = serializeBuyerConfigDocument(base);
-  assert.ok(!text.includes('when_exhausted'));
+  assert.match(text, /when_exhausted = "continue"/);
+  const bare = text
+    .replace(/^when_exhausted.*\n/m, '')
+    .replace(/^continue_budget_usdc.*\n/m, '');
   const withMode = (line: string) =>
-    text.replace('lifetime_ms', `${line}\nlifetime_ms`);
-  for (const mode of ['next', 'ask', 'maybe'])
+    bare.replace('lifetime_ms', `${line}\nlifetime_ms`);
+  for (const mode of ['next', 'maybe'])
     assert.throws(
       () => parseBuyerConfigToml(withMode(`when_exhausted = "${mode}"`)),
       {
@@ -206,6 +207,9 @@ void test('when_exhausted names only the modes this release stores', async () =>
   assert.throws(
     () => parseBuyerConfigToml(withMode('when_exhausted = "stop"')),
     { name: 'BuyerConfigTomlError' },
+  );
+  assert.doesNotThrow(() =>
+    parseBuyerConfigToml(withMode('when_exhausted = "ask"')),
   );
   assert.doesNotThrow(() =>
     parseBuyerConfigToml(

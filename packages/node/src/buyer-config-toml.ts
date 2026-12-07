@@ -1,5 +1,7 @@
 import { parse, TomlError } from 'smol-toml';
 
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+
 import {
   BUYER_CONFIG_TOML_CODES,
   BUYER_CONFIG_VERSION,
@@ -188,17 +190,27 @@ function channelsToInternal(value: unknown): Table {
     session.totalDepositAtomic = usdc(row.total_deposit_usdc);
   if (row.when_exhausted !== undefined) {
     const mode = whenExhausted(row.when_exhausted);
+    session.whenExhausted = mode;
     if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
       if (
         row.continue_budget_usdc === undefined ||
-        row.channel_id !== undefined
+        row.channel_id !== undefined ||
+        row.total_deposit_usdc !== undefined
       )
         fail();
       session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
+    } else if (mode === CHANNEL_WHEN_EXHAUSTED.ASK) {
+      if (
+        row.continue_budget_usdc !== undefined ||
+        row.channel_id !== undefined ||
+        row.total_deposit_usdc !== undefined
+      )
+        fail();
     } else {
       if (
         row.channel_id === undefined ||
-        row.continue_budget_usdc !== undefined
+        row.continue_budget_usdc !== undefined ||
+        row.total_deposit_usdc !== undefined
       )
         fail();
       session.fundedChannelId = text(row.channel_id);
@@ -208,6 +220,11 @@ function channelsToInternal(value: unknown): Table {
     row.channel_id !== undefined
   )
     fail();
+  else if (row.total_deposit_usdc === undefined) {
+    session.whenExhausted = CHANNEL_WHEN_EXHAUSTED.CONTINUE;
+    session.renewalBudgetAtomic =
+      BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic;
+  }
   return session;
 }
 function sellerToInternal(value: unknown): Table {

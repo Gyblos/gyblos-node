@@ -150,17 +150,19 @@ it: an ordinary offer then quotes at the listed price, while a promo-required of
 without a code.
 It is stored privately in your buyer home and never printed back. Remove it with `gyblos buyer code off`.
 
-## Keep one paid channel [#existing-channel]
+## Choose what happens when a paid channel runs out [#existing-channel]
 
 ```sh
-gyblos buyer existing-channel on
+gyblos buyer when-exhausted continue 5
+gyblos buyer when-exhausted ask
+gyblos buyer when-exhausted stop
 ```
 
-Run it with the buyer stopped, after your first paid answer has funded a channel. Your tools then use only that
-channel, even after a restart. When it runs out, settles or expires, paid requests fail before any new deposit
-or answer, even for the same seller. API keys can't change this. To allow a new deposit, stop the buyer and run
-`gyblos buyer existing-channel off`. Setting a renewal budget with `gyblos buyer budget` also lifts this restriction.
-See [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
+Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller up to the total
+you choose (5 USDC is the default). `ask` stops before each replacement until an owner confirmation allows one
+deposit. `stop` uses only the currently open channel; when it runs out, paid requests fail before any new
+deposit or answer. API keys can't confirm replacements or change this setting. See
+[Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
 
 ## Recover a deposit [#withdraw]
 

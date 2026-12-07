@@ -25,6 +25,7 @@ import {
   verifyOpeningQuote,
   type StartChannelWork,
 } from './buyer-channel-prepare';
+import { CHANNEL_WHEN_EXHAUSTED } from './buyer-init-constants';
 import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
@@ -33,8 +34,9 @@ import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
+  replacementConfigured,
+  replacementSpendingAuthority,
   replacementTerms,
-  spendingAuthority,
 } from './session-policy';
 
 function retiredChannel<Remote extends BatchDestination>(
@@ -100,6 +102,15 @@ export async function checkInterruptedQuestion(
       stored.terms.sellerNodeId,
     );
 }
+async function replacementPermitted<Remote extends BatchDestination>(
+  options: State<Remote>['options'],
+  quote: SignedOfferV2,
+) {
+  return (
+    options.policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK ||
+    (await options.replacementAllowed?.(quote.offer.requestId)) === true
+  );
+}
 export async function prepareRenewal<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
@@ -140,9 +151,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
     );
+  if (!(await replacementPermitted(options, quote)))
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   const proposed = newSessionTerms(quote, options.policy, options.now());
   const stored = await options.inspect();
-  if (options.policy.renewalBudgetAtomic !== undefined)
+  if (replacementConfigured(options.policy))
     checkRenewalTerms(
       opened.terms,
       proposed,
@@ -167,7 +183,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   );
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
     const expected = replacement(snapshot.cumulativeAtomic);
-    if (options.policy.renewalBudgetAtomic !== undefined)
+    if (replacementConfigured(options.policy))
       await checkWallet(state, opened, expected, signal, retired);
   }
   if (extended)
@@ -187,6 +203,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     channelId: snapshot.channelId,
     terms,
     retired,
+    spentAtomic: settlement?.chargedAtomic ?? '0',
     verify: () => verify(terms),
   };
 }
@@ -336,6 +353,16 @@ export async function replaceReturned<Remote extends BatchDestination>(
     quote,
     stored.priorSpentAtomic,
   )('0');
+  if (
+    options.policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
+    (stored.openingReturned === true ||
+      BigInt(stored.priorSpentAtomic ?? '0') > 0n) &&
+    !(await replacementPermitted(options, quote))
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   await verifyOpeningQuote(options, quote, replacement);
   const switching =
     stored.terms.sellerNodeId !== replacement.sellerNodeId &&
@@ -352,7 +379,11 @@ export async function replaceReturned<Remote extends BatchDestination>(
     renew(
       stored.snapshot.channelId,
       replacement,
-      spendingAuthority(options.policy),
+      replacementSpendingAuthority(
+        options.policy,
+        stored.priorSpentAtomic ?? '0',
+        '0',
+      ),
       switching,
     ),
   );

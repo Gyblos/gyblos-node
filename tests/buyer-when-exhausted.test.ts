@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import test from 'node:test';
+
+import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import {
+  channelSettingsJson,
+  writeWhenExhaustedJson,
+} from '@gyblos/buyer/sidecar-settings';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
+import {
+  parseBuyerSessionPolicy,
+  replacementTerms,
+} from '@gyblos/node/session-policy';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { sessionRig } from './support/batch-session';
+import { readBuyerConfig } from './support/buyer-config';
+import { answers, home, role } from './support/buyer-init';
+
+void test('an omitted when_exhausted means continue with the default 5 USDC authority without rewriting the file', async () => {
+  const base = buildBuyerInit(answers());
+  const text = serializeBuyerConfigDocument(base)
+    .replace(/^when_exhausted = .*\n/m, '')
+    .replace(/^continue_budget_usdc = .*\n/m, '');
+  assert.equal(text.includes('when_exhausted'), false);
+  const parsed = parseBuyerConfigToml(text);
+  assert.deepEqual(parsed.session, {
+    ...base.session,
+    whenExhausted: 'continue',
+    renewalBudgetAtomic: '5000000',
+  });
+  assert.equal(text.includes('continue_budget_usdc'), false);
+});
+
+void test('when_exhausted ask round-trips as exactly one stored mode and no budget or channel', () => {
+  const base = buildBuyerInit(answers());
+  const document = {
+    ...base,
+    session: {
+      depositAtomic: '1000000',
+      lifetimeMs: 3600000,
+      whenExhausted: 'ask',
+    },
+  };
+  const text = serializeBuyerConfigDocument(document);
+  assert.match(text, /when_exhausted = "ask"/);
+  assert.doesNotMatch(text, /continue_budget_usdc|channel_id/);
+  assert.deepEqual(parseBuyerConfigToml(text).session, document.session);
+  assert.equal(parseBuyerSessionPolicy(document.session).whenExhausted, 'ask');
+});
+
+void test('an unknown when_exhausted mode is invalid rather than ignored', () => {
+  assert.throws(
+    () =>
+      parseBuyerSessionPolicy({
+        depositAtomic: '10000',
+        lifetimeMs: 3600000,
+        whenExhausted: 'sometimes',
+      }),
+    { code: SESSION_CODES.INVALID },
+  );
+});
+
+void test('ask mode prices one confirmed replacement as a fresh per-channel deposit', async () => {
+  const policy = parseBuyerSessionPolicy({
+    depositAtomic: '10000',
+    lifetimeMs: 3600000,
+    whenExhausted: 'ask',
+  });
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  try {
+    const quote = {
+      offer: {
+        ...rig.terms,
+        nodeId: rig.terms.sellerNodeId,
+        maxAtomic: '10000',
+      },
+    };
+    const terms = replacementTerms(
+      policy,
+      rig.now,
+      quote as never,
+      '4000',
+    )('5000');
+    assert.equal(terms.depositAtomic, '10000');
+  } finally {
+    await rig.dispose();
+  }
+});
+
+void test('ask mode requires one explicit replacement authorization and reports the full replacement deposit', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  for (let index = 1; index <= 25; index++) await rig.serve(index, '200');
+  const route = {
+    payer: rig.terms.buyer,
+    network: rig.terms.network,
+    mint: rig.terms.mint,
+    nodeId: rig.terms.sellerNodeId,
+    owner: rig.terms.owner,
+    maxAtomic: '5001',
+    renewalPolicy: {
+      depositAtomic: '10000',
+      whenExhausted: 'ask' as const,
+    },
+  };
+  const decide = (replacementAuthorized: boolean) =>
+    paidChannelEligibility(
+      { GYBLOS_HOME: rig.root },
+      { ...route, replacementAuthorized },
+      rig.now,
+      async () => SESSION_STATES.OPEN,
+      new AbortController().signal,
+    );
+  assert.equal(
+    (await decide(false)).blocker,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+  const confirmed = await decide(true);
+  assert.equal(confirmed.blocker, null);
+  assert.equal(confirmed.renewalDepositAtomic, '10000');
+});
+
+void test('reaching the continuation limit is a typed limit refusal before replacement', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  for (let index = 1; index <= 30; index++) await rig.serve(index, '200');
+  const result = await paidChannelEligibility(
+    { GYBLOS_HOME: rig.root },
+    {
+      payer: rig.terms.buyer,
+      network: rig.terms.network,
+      mint: rig.terms.mint,
+      nodeId: rig.terms.sellerNodeId,
+      owner: rig.terms.owner,
+      maxAtomic: '10000',
+      renewalPolicy: {
+        depositAtomic: '10000',
+        renewalBudgetAtomic: '15000',
+      },
+    },
+    rig.now,
+    async () => SESSION_STATES.OPEN,
+    new AbortController().signal,
+  );
+  assert.equal(result.blocker, SESSION_CODES.LIMIT);
+  assert.equal(result.renewalDepositAtomic, undefined);
+});
+
+void test('the Desktop worker setting boundary rejects malformed mode payloads', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const before = await readBuyerConfig(fixture.path);
+  assert.equal(
+    await writeWhenExhaustedJson(
+      fixture.environment,
+      JSON.stringify({ mode: 'ask', budgetAtomic: 'not-atomic' }),
+    ),
+    false,
+  );
+  assert.deepEqual(await readBuyerConfig(fixture.path), before);
+  assert.equal(
+    await writeWhenExhaustedJson(
+      fixture.environment,
+      JSON.stringify({ mode: 'ask', note: 'untrusted' }),
+    ),
+    false,
+  );
+  assert.equal(
+    await writeWhenExhaustedJson(
+      fixture.environment,
+      JSON.stringify({ mode: 'continue', budgetAtomic: '5000000' }),
+    ),
+    true,
+  );
+  assert.deepEqual(
+    JSON.parse((await channelSettingsJson(fixture.environment))!),
+    {
+      whenExhausted: 'continue',
+      continueBudgetAtomic: '5000000',
+      channelId: null,
+    },
+  );
+});
+
+void test('the when-exhausted CLI stores ask without pinning an open channel', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const path = rolePathIn(
+    fixture.environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerConfig,
+  );
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'apps/node/src/bin.ts',
+        'buyer',
+        'when-exhausted',
+        ...args,
+      ],
+      { env: { ...process.env, ...fixture.environment }, encoding: 'utf8' },
+    );
+  assert.equal(run('continue', '3').status, 0);
+  const continued = (await readBuyerConfig(path)) as never;
+  assert.equal(
+    (continued as { session: { renewalBudgetAtomic?: string } }).session
+      .renewalBudgetAtomic,
+    '3000000',
+  );
+  assert.equal(run('ask').status, 0);
+  const asked = (await readBuyerConfig(path)) as {
+    session: Record<string, unknown>;
+  };
+  assert.equal(asked.session.whenExhausted, 'ask');
+  assert.equal(asked.session.renewalBudgetAtomic, undefined);
+  assert.equal(asked.session.fundedChannelId, undefined);
+});

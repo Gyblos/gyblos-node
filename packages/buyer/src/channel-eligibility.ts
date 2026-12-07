@@ -5,6 +5,7 @@ import {
   batchPoolPathsIn,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
@@ -21,7 +22,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import type {
-  ChannelBlocker,
+  PaidChannelBlocker,
   PaidChannelEligibility,
 } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -81,12 +82,15 @@ interface Selection {
     | 'renewalBudgetAtomic'
     | 'fundedChannelId'
     | 'automaticChannels'
+    | 'whenExhausted'
   >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
-function unavailable(blocker: ChannelBlocker | null): PaidChannelEligibility {
+function unavailable(
+  blocker: PaidChannelBlocker | null,
+): PaidChannelEligibility {
   return { blocker, channelRemainingAtomic: null };
 }
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
@@ -173,7 +177,9 @@ function selectedChannel(
     return unavailable(SESSION_CODES.CLOSED);
   if (
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
-    selection.renewalPolicy?.renewalBudgetAtomic &&
+    selection.renewalPolicy &&
+    (selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+      selection.renewalPolicy.renewalBudgetAtomic) &&
     !stored.openingPending &&
     snapshot.state === SESSION_STATES.OPEN &&
     snapshot.reservedAtomic === '0'
@@ -183,13 +189,19 @@ function selectedChannel(
       stored.priorSpentAtomic,
       snapshot.cumulativeAtomic,
     );
+    const usable =
+      !stored.renewalLimitReached &&
+      deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+    if (!usable) return unavailable(SESSION_CODES.LIMIT);
+    if (
+      selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
+      !selection.replacementAuthorized
+    )
+      return { ...result, blocker: SESSION_CODES.REPLACEMENT_REQUIRED };
     return {
       ...result,
       blocker: null,
-      ...(!stored.renewalLimitReached &&
-        deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) && {
-          renewalDepositAtomic: String(deposit),
-        }),
+      renewalDepositAtomic: String(deposit),
     };
   }
   return result;
@@ -197,6 +209,7 @@ function selectedChannel(
 function settledReplacement(
   stored: BatchStoredSession,
   policy: NonNullable<Selection['renewalPolicy']>,
+  replacementAuthorized = false,
 ): PaidChannelEligibility {
   const deposit = remainingDepositAuthority(
     policy,
@@ -205,10 +218,19 @@ function settledReplacement(
   );
   if (retiredSeller(stored, stored.terms.sellerNodeId))
     return unavailable(SESSION_CODES.CLOSED);
+  const continuing =
+    policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+    policy.renewalBudgetAtomic !== undefined;
+  if (
+    stored.renewalLimitReached ||
+    (continuing && deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic))
+  )
+    return unavailable(SESSION_CODES.LIMIT);
   if (
     !stored.snapshot.channelId ||
-    stored.renewalLimitReached ||
-    deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)
+    deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) ||
+    (policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
+      !replacementAuthorized)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
   return {
@@ -238,7 +260,11 @@ function unopened(
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
   if (switching) return unavailable(null);
   return selection.renewalPolicy
-    ? settledReplacement(stored, selection.renewalPolicy)
+    ? settledReplacement(
+        stored,
+        selection.renewalPolicy,
+        selection.replacementAuthorized === true,
+      )
     : unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
 }
 export async function paidChannelEligibility(
@@ -286,9 +312,15 @@ export async function paidChannelEligibility(
     if (
       !switching &&
       stored.settledPartial &&
-      selection.renewalPolicy?.renewalBudgetAtomic
+      selection.renewalPolicy &&
+      (selection.renewalPolicy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+        selection.renewalPolicy.renewalBudgetAtomic !== undefined)
     )
-      return settledReplacement(stored, selection.renewalPolicy);
+      return settledReplacement(
+        stored,
+        selection.renewalPolicy,
+        selection.replacementAuthorized === true,
+      );
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
