@@ -4,11 +4,12 @@ import type {
   RECEIPT_CHANNEL_METHODS,
   ReceiptChannelCode,
 } from './constants';
-import type { BuyerReceiptV1, ReceiptV1, SignedReceipt } from './receipt-types';
+import type { ConfirmedReceipt } from './receipt';
+import type { ReceiptV1 } from './receipt-types';
+import type { ReceiptV2 } from './receipt-v2-types';
 
-export type ConfirmedReceipt = ReceiptV1 & {
-  buyer: SignedReceipt<BuyerReceiptV1>;
-};
+export type { ConfirmedReceipt } from './receipt';
+export type ReceiptEnvelope = ReceiptV1 | ReceiptV2;
 export interface ReceiptLookup {
   executionRequestId: string;
   requestDigest: string;
@@ -27,6 +28,6 @@ export type ReceiptChannelResponse = {
   version: typeof RECEIPT_CHANNEL.version;
   requestId: string;
 } & (
-  | { result: { receipt: ReceiptV1 }; error?: never }
+  | { result: { receipt: ReceiptEnvelope }; error?: never }
   | { error: { code: ReceiptChannelCode }; result?: never }
 );

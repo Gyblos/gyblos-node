@@ -6,7 +6,10 @@ import {
   controlHex,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
-import { sellerReceiptDigest, verifyReceipt } from '@gyblos/protocol/receipt';
+import {
+  sellerReceiptDigestByVersion,
+  verifyReceiptByVersion,
+} from '@gyblos/protocol/receipt';
 import type {
   ReceiptStore,
   ReceiptStoreKey,
@@ -116,7 +119,7 @@ async function updateReceipt(
 ) {
   const context = journal.context;
   receiptSignal(signal);
-  const receipt = await verifyReceipt(value);
+  const receipt = await verifyReceiptByVersion(value);
   assertReceiptRole(receipt, context.role, context.nodeId);
   if (confirm && !receipt.buyer) return false;
   return journal.transact(async (state, evicted) => {
@@ -125,8 +128,8 @@ async function updateReceipt(
     if (!old && confirm) return false;
     if (old) {
       if (
-        (await sellerReceiptDigest(old.receipt.seller.record)) !==
-        (await sellerReceiptDigest(receipt.seller.record))
+        (await sellerReceiptDigestByVersion(old.receipt.seller.record)) !==
+        (await sellerReceiptDigestByVersion(receipt.seller.record))
       )
         return false;
       if (old.receipt.buyer)

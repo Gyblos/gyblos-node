@@ -5,7 +5,7 @@ import {
   RECEIPT_CHANNEL_CODES,
   RECEIPT_CHANNEL_METHODS,
 } from '@gyblos/protocol/constants';
-import { verifyReceipt } from '@gyblos/protocol/receipt';
+import { verifyReceiptByVersion } from '@gyblos/protocol/receipt';
 import {
   ReceiptChannelError,
   type ReceiptChannelRequest,
@@ -60,7 +60,7 @@ export async function verifyReceiptReply(
   if (response.requestId !== request.requestId)
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
   if (response.error) throw new ReceiptChannelError(response.error.code, true);
-  const receipt = await verifyReceipt(response.result.receipt);
+  const receipt = await verifyReceiptByVersion(response.result.receipt);
   const actual = receipt.seller.record;
   const lookup =
     request.method === RECEIPT_CHANNEL_METHODS.GET
