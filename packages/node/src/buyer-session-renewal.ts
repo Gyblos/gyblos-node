@@ -29,6 +29,10 @@ import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
+import {
+  replacementPermitted,
+  unauthorizedStage,
+} from './buyer-session-consent';
 import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
@@ -102,32 +106,6 @@ export async function checkInterruptedQuestion(
       SESSION_CODES.STATUS_UNKNOWN,
       stored.terms.sellerNodeId,
     );
-}
-async function replacementPermitted<Remote extends BatchDestination>(
-  options: State<Remote>['options'],
-  quote: SignedOfferV2,
-) {
-  return (
-    !replacementNeedsConsent(options.policy) ||
-    (await options.replacementAllowed?.(quote.offer.requestId)) === true
-  );
-}
-async function unauthorizedStage<Remote extends BatchDestination>(
-  options: State<Remote>['options'],
-  opened: Current<Remote>,
-  quote: SignedOfferV2,
-) {
-  if (
-    !replacementNeedsConsent(options.policy) ||
-    opened.financial.snapshot().channelId ||
-    opened.financial.openingRecovery?.pending()
-  )
-    return false;
-  const stored = await options.inspect();
-  return (
-    stored?.priorSpentAtomic !== undefined &&
-    !(await replacementPermitted(options, quote))
-  );
 }
 export async function prepareRenewal<Remote extends BatchDestination>(
   state: State<Remote>,

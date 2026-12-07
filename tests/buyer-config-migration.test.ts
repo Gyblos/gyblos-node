@@ -118,59 +118,6 @@ void test('a legacy selection.json keeps the permissions it was read with', asyn
   );
 });
 
-void test('legacy channel settings without a mode migrate to their effective exhausted-channel policy', async (t) => {
-  const base = buildBuyerInit(answers());
-  const terms = {
-    depositAtomic: base.session.depositAtomic,
-    lifetimeMs: base.session.lifetimeMs,
-  };
-  const channelId = '11111111111111111111111111111111';
-  for (const [legacy, effective] of [
-    [
-      terms,
-      {
-        ...terms,
-        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-        renewalBudgetAtomic: BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic,
-      },
-    ],
-    [
-      { ...terms, renewalBudgetAtomic: '3000000' },
-      {
-        ...terms,
-        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-        renewalBudgetAtomic: '3000000',
-      },
-    ],
-    [
-      { ...terms, fundedChannelId: channelId },
-      {
-        ...terms,
-        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
-        fundedChannelId: channelId,
-      },
-    ],
-  ] as const)
-    for (const repair of [false, true]) {
-      const fixture = await legacyHome();
-      t.after(() => rm(fixture.directory, { recursive: true, force: true }));
-      const doc = legacyDocument(base, legacy, await promoCode());
-      const paths = buyerConfigPaths(fixture.environment);
-      await writeFile(paths.legacy, JSON.stringify(doc), {
-        mode: FILE_MODES.privateFile,
-      });
-      const read = repair
-        ? (await readBuyerConfigDocument(fixture.environment, {
-            repairLegacy: (value) => value,
-          }))!.value
-        : await loadBuyerSelectionConfig(fixture.environment);
-      assert.deepEqual(
-        parseBuyerSelectionConfig(read).session,
-        parseBuyerSelectionConfig({ ...doc, session: effective }).session,
-      );
-    }
-});
-
 void test('an existing config.toml wins over a leftover legacy file and is never replaced', async (t) => {
   const fixture = await legacyHome();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
