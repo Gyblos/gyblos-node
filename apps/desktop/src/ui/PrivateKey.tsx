@@ -1,0 +1,197 @@
+import { Check, Copy, EyeSlash, Key } from '@phosphor-icons/react';
+import { useEffect, useRef, useState } from 'react';
+
+import { WALLET_STATUS } from '../wallet/model';
+import { writeClipboardText } from './clipboard';
+import { BUTTON_VARIANT, COPY_RESULT, PRIVATE_KEY } from './constants';
+import { FormActions, FormInput, InfoTip } from './Form';
+import { HoldButton } from './HoldButton';
+import { Section } from './Management';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import { Notice } from './Notice';
+import { TONE } from './status-tone';
+import { Button } from './UI';
+import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
+
+function RevealedKey({
+  secret,
+  copied,
+  hide,
+  copy,
+}: {
+  secret: string;
+  copied: boolean;
+  hide(): void;
+  copy(): void;
+}) {
+  return (
+    <div className="ui-field">
+      <label htmlFor="wallet-private-key">Private key</label>
+      <div className="ui-copy-field ui-copy-field--reveal">
+        <FormInput
+          id="wallet-private-key"
+          readOnly
+          value={secret}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <Button
+          variant={BUTTON_VARIANT.GHOST}
+          aria-label="Hide private key"
+          onClick={hide}
+        >
+          <EyeSlash size={16} />
+        </Button>
+        <Button
+          variant={BUTTON_VARIANT.GHOST}
+          aria-label="Copy private key"
+          onClick={copy}
+        >
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
+      <small className="ui-help-text">
+        In Phantom or Solflare, choose Import private key and paste it.
+      </small>
+    </div>
+  );
+}
+
+export function PrivateKeyReveal() {
+  const [secret, setSecret] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [],
+  );
+  const reveal = async () => {
+    const current = ++generation.current;
+    setFailed(false);
+    const value = await window.desktopWallet?.privateKey().catch(() => null);
+    if (current !== generation.current) return;
+    if (value) setSecret(value);
+    else setFailed(true);
+  };
+  const hide = () => {
+    generation.current++;
+    setSecret(undefined);
+    setCopied(false);
+  };
+  const copy = async () => {
+    if (!secret) return;
+    const current = generation.current;
+    const result = await writeClipboardText(secret, navigator.clipboard);
+    if (current !== generation.current) return;
+    setCopied(result === COPY_RESULT.COPIED);
+    if (result === COPY_RESULT.COPIED)
+      setTimeout(() => {
+        if (current === generation.current) setCopied(false);
+      }, PRIVATE_KEY.COPIED_MS);
+  };
+  return (
+    <div className="ui-private-key">
+      <Notice tone={TONE.DANGER}>
+        Anyone with this key can take all the money in this wallet. Gyblos never
+        asks for it.
+      </Notice>
+      {secret ? (
+        <RevealedKey
+          secret={secret}
+          copied={copied}
+          hide={hide}
+          copy={() => void copy()}
+        />
+      ) : (
+        <>
+          <HoldButton
+            label="Hold to show key"
+            holdMs={PRIVATE_KEY.HOLD_MS}
+            onComplete={() => void reveal()}
+          />
+          {failed && (
+            <p role="alert">
+              The key could not be shown. Unlock the wallet and try again.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PrivateKeyDialog({ close }: { close(): void }) {
+  return (
+    <Modal title="Private key" size="sm" close={close}>
+      <PrivateKeyReveal />
+      <FormActions>
+        <Button onClick={close}>Done</Button>
+      </FormActions>
+    </Modal>
+  );
+}
+
+export function WalletKeySection() {
+  const wallet = useDesktopWallet();
+  const { busy, activate } = useDesktopWalletActions();
+  const [open, setOpen] = useState(false);
+  const ready = wallet.status === WALLET_STATUS.READY;
+  const locked = wallet.status === WALLET_STATUS.LOCKED;
+  return (
+    <Section title="Wallet" icon={<Key size={16} weight="bold" />}>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            <span className="preview-label-tip">
+              Private key
+              <InfoTip
+                label="the private key"
+                tip="The key of this wallet in the format Phantom and Solflare import. Whoever has it controls the wallet's funds."
+              />
+            </span>
+            <small className="ui-help-text">
+              {ready
+                ? 'Open this wallet in Phantom or Solflare.'
+                : locked
+                  ? 'Unlock the wallet to show its key.'
+                  : 'Available when your wallet is ready.'}
+            </small>
+          </span>
+          {locked ? (
+            <Button disabled={busy} onClick={() => void activate()}>
+              Unlock wallet
+            </Button>
+          ) : (
+            <Button disabled={!ready} onClick={() => setOpen(true)}>
+              Show private key
+            </Button>
+          )}
+        </div>
+      </div>
+      <MotionPresence>
+        {open && ready && <PrivateKeyDialog close={() => setOpen(false)} />}
+      </MotionPresence>
+    </Section>
+  );
+}
+
+export function OptionalPrivateKey() {
+  const [open, setOpen] = useState(false);
+  if (open) return <PrivateKeyReveal />;
+  return (
+    <div className="wallet-onboarding-actions">
+      <span className="preview-label-tip">
+        <Button onClick={() => setOpen(true)}>Show private key</Button>
+        <InfoTip
+          label="showing the private key"
+          tip="Optional. Only to open this wallet in Phantom or Solflare."
+        />
+      </span>
+    </div>
+  );
+}

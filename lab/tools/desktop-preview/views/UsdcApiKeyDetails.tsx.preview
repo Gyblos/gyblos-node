@@ -84,7 +84,7 @@ export function RevokeConfirmation({
       <FormActions>
         <Button onClick={close}>Keep key</Button>
         <Button
-          className="preview-destructive"
+          variant={BUTTON_VARIANT.DANGER}
           onClick={() => {
             close();
             void run({ action: USDC_API_ACTION.REVOKE, id }).then((result) => {

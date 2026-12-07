@@ -13,6 +13,7 @@ import {
   type OnboardingMarker,
   type OnboardingStage,
 } from './onboarding-state';
+import { OptionalPrivateKey } from './PrivateKey';
 import { SignalMark } from './Signal';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
@@ -104,6 +105,7 @@ function Body({ flow, onDone }: { flow: Onboarding; onDone(): void }) {
       {finished && flow.wallet.address && (
         <AddressField address={flow.wallet.address} />
       )}
+      {done && flow.wallet.address && <OptionalPrivateKey />}
       {finished && (
         <div className="wallet-onboarding-actions">
           <Button variant={BUTTON_VARIANT.PRIMARY} autoFocus onClick={onDone}>

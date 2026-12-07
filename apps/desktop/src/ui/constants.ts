@@ -55,7 +55,10 @@ export const BUTTON_VARIANT = {
   SECONDARY: 'secondary',
   TONAL: 'tonal',
   PRIMARY: 'primary',
+  DANGER: 'danger',
 } as const;
+
+export const PRIVATE_KEY = { HOLD_MS: 1500, COPIED_MS: 1000 } as const;
 
 export const TOOLS = [
   {

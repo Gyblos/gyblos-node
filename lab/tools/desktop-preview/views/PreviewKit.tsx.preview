@@ -1,14 +1,14 @@
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, EyeSlash, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { AGENT_TOOLS, type AgentTool } from '@gyblos/node/agent-setup-constants';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_PRIVATE_KEY, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
@@ -22,8 +22,9 @@ import { FailedTurn } from './FailedTurn';
 import { FormActions, FormField, FormInput } from './Form';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
+import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
@@ -330,126 +331,6 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-const HOLD_KEYS: readonly string[] = [' ', 'Enter'];
-const MS_PER_SECOND = 1000;
-export function HoldButton({ label, holdMs, onComplete, disabled = false }: {
-  label: string;
-  holdMs: number;
-  onComplete(): void;
-  disabled?: boolean;
-}) {
-  const hintId = useId();
-  const [holding, setHolding] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const start = () => {
-    if (disabled || timer.current !== undefined) return;
-    setHolding(true);
-    setAnnouncement('Keep holding…');
-    timer.current = setTimeout(() => {
-      timer.current = undefined;
-      setHolding(false);
-      setAnnouncement('');
-      onComplete();
-    }, holdMs);
-  };
-  const stop = () => {
-    if (timer.current === undefined) return;
-    clearTimeout(timer.current);
-    timer.current = undefined;
-    setHolding(false);
-    setAnnouncement('Released early. Nothing was shown.');
-  };
-  return (
-    <span className="pk-hold-wrap">
-      <Button
-        variant={BUTTON_VARIANT.DANGER}
-        className="pk-hold"
-        data-holding={holding ? 'true' : 'false'}
-        aria-describedby={hintId}
-        disabled={disabled}
-        onPointerDown={(event) => { if (event.button === 0) start(); }}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        onBlur={stop}
-        onKeyDown={(event) => {
-          if (!HOLD_KEYS.includes(event.key)) return;
-          event.preventDefault();
-          if (!event.repeat) start();
-        }}
-        onKeyUp={(event) => {
-          if (!HOLD_KEYS.includes(event.key)) return;
-          event.preventDefault();
-          stop();
-        }}
-      >
-        <span className="pk-hold-fill" aria-hidden="true" style={{ transitionDuration: holding ? holdMs + 'ms' : '0ms' }} />
-        {holding ? 'Keep holding…' : label}
-      </Button>
-      <small id={hintId} className="ui-help-text">Press and hold for {holdMs / MS_PER_SECOND} seconds.</small>
-      <span className="pk-hold-status sr-only" role="status">{announcement}</span>
-    </span>
-  );
-}
-
-export const PREVIEW_PRIVATE_KEY_WARNING = 'Anyone with this key can take all the money in this wallet. Gyblos never asks for it.';
-const COPIED_MS = 1000;
-export function PreviewPrivateKeyReveal({ initiallyShown = false }: { initiallyShown?: boolean }) {
-  const [secret, setSecret] = useState<string>();
-  const [copied, setCopied] = useState(false);
-  const generation = useRef(0);
-  const reveal = async () => {
-    const current = ++generation.current;
-    const value = await window.previewPrivateKey?.reveal();
-    if (current === generation.current && value) setSecret(value);
-  };
-  const hide = () => {
-    generation.current++;
-    setSecret(undefined);
-    setCopied(false);
-  };
-  useEffect(() => {
-    if (initiallyShown) void reveal();
-    return () => {
-      generation.current++;
-    };
-  }, [initiallyShown]);
-  const copy = async () => {
-    if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret);
-      setCopied(true);
-      setTimeout(() => setCopied(false), COPIED_MS);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <div className="pk-private-key">
-      <Notice tone={TONE.DANGER}>{PREVIEW_PRIVATE_KEY_WARNING}</Notice>
-      {secret ? (
-        <div className="ui-field">
-          <label htmlFor="wallet-private-key">Private key</label>
-          <div className="ui-copy-field ui-copy-field--reveal">
-            <FormInput id="wallet-private-key" readOnly value={secret} autoComplete="off" spellCheck={false} />
-            <Button variant={BUTTON_VARIANT.GHOST} aria-label="Hide private key" onClick={hide}>
-              <EyeSlash size={16} />
-            </Button>
-            <Button variant={BUTTON_VARIANT.GHOST} aria-label="Copy private key" onClick={() => void copy()}>
-              {copied ? <Check size={16} /> : <Copy size={16} />}
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-          </div>
-          <small className="ui-help-text">In Phantom or Solflare, choose Import private key and paste it.</small>
-        </div>
-      ) : (
-        <HoldButton label="Hold to show key" holdMs={PREVIEW_PRIVATE_KEY.HOLD_MS} onComplete={() => void reveal()} />
-      )}
-    </div>
-  );
-}
 export function PreviewKitShowcase() {
   const [filter, setFilter] = useState<'all' | 'chat' | 'api'>('all');
   const [exhausted, setExhausted] = useState<PreviewExhaustedChoice>(PREVIEW_EXHAUSTED.CONTINUE);
@@ -482,7 +363,7 @@ export function PreviewKitShowcase() {
       <Panel title="Danger and hold to reveal">
         <div className="pk-row">
           <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
-          <HoldButton label="Hold to show key" holdMs={PREVIEW_PRIVATE_KEY.HOLD_MS} onComplete={() => showPreviewToast('Held long enough')} />
+          <HoldButton label="Hold to show key" holdMs={PRIVATE_KEY.HOLD_MS} onComplete={() => showPreviewToast('Held long enough')} />
         </div>
       </Panel>
       <Panel title="Notices and switches">

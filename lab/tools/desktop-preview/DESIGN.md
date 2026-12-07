@@ -53,7 +53,7 @@ This table governs the mockup. The preview and desktop share the shipped `Notice
 `PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
-`PreviewAgentLogos`, `HoldButton`, `PreviewPrivateKeyReveal`, the `BUTTON_VARIANT.DANGER` button, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`
+`PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`
 exist only in the preview views until a port is approved; shipped desktop code
 follows [`apps/desktop/DESIGN.md`](../../../apps/desktop/DESIGN.md).
 
@@ -63,7 +63,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Need                               | Use                                                                                                                                                                                                  | Not                                                    |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Button, icon-only button           | `Button`, `IconButton` (`./UI`); collapsible header action `ActionButton` (`./ActionButton`)                                                                                                         | raw `<button>` with its own styles                     |
-| Destructive or irreversible action | `Button` with `variant={BUTTON_VARIANT.DANGER}` (red; preview bundle only until a port)                                                                                                              | a ghost or secondary button for Delete                 |
+| Destructive or irreversible action | shipped `Button` with `variant={BUTTON_VARIANT.DANGER}` (red)                                                                                                                                        | a ghost or secondary button for Delete                 |
 | Reveal a secret on purpose         | `HoldButton` (`./PreviewKit`): red, press and hold `holdMs` (1.5 s) with pointer, Space or Enter, fill shows progress, early release reveals nothing; the private key uses `PreviewPrivateKeyReveal` | a confirm dialog before a click, a plain reveal button |
 | Chat model menu funds action       | compact footer actions in the model picker; the composer tab owns the balance                                                                                                                        | duplicated balance rows in pickers                     |
 | Pick one value from a list         | `Dropdown` + `MenuItem role="menuitemradio"`                                                                                                                                                         | native `<select>`                                      |

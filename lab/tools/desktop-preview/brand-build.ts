@@ -11,6 +11,7 @@ import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
   PREVIEW_NETWORK_EVENT,
+  PREVIEW_PRIVATE_KEY,
   PREVIEW_RECOVERY,
 } from './constants';
 import * as funds from './funds-build';
@@ -53,11 +54,11 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   }
-  if (target === `${base}/src/ui/constants.ts`)
+  if (target === `${base}/src/ui/PrivateKey.tsx`)
     return replaceOnce(
       source,
-      "  PRIMARY: 'primary',\n} as const;",
-      "  PRIMARY: 'primary',\n  DANGER: 'danger',\n} as const;",
+      '  const [open, setOpen] = useState(false);\n  const ready',
+      `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
     );
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {

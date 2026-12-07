@@ -41,6 +41,7 @@ declare global {
         action: BackupLocationAction,
       ): Promise<BackupLocation | null>;
       openGuide(): Promise<boolean>;
+      privateKey(): Promise<string | null>;
     };
   }
 }

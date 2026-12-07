@@ -1,12 +1,9 @@
-export async function checkPrivateKey(
-  scenario: string,
-  key: string,
-  holdMs: number,
-) {
+export async function checkPrivateKey(scenario: string, key: string) {
   const maxAttempts = 200;
   const pollMs = 50;
   const earlyFraction = 4;
   const clickGraceMs = 300;
+  const msPerSecond = 1000;
   const sleep = (ms: number) =>
     new Promise((resolve) => setTimeout(resolve, ms));
   const wait = async (read: () => boolean, reason: string) => {
@@ -30,9 +27,9 @@ export async function checkPrivateKey(
   const keyShown = () => document.documentElement.innerHTML.includes(key);
   const dialog = () => document.querySelector('dialog[open]');
   const hold = () =>
-    document.querySelector<HTMLButtonElement>('button.pk-hold');
+    document.querySelector<HTMLButtonElement>('button.ui-hold');
   const status = () =>
-    document.querySelector('.pk-hold-status')?.textContent ?? '';
+    document.querySelector('.ui-hold-status')?.textContent ?? '';
   const pointer = (type: string) => {
     const target = hold();
     const box = target?.getBoundingClientRect();
@@ -51,10 +48,23 @@ export async function checkPrivateKey(
     hold()?.dispatchEvent(
       new KeyboardEvent(type, { bubbles: true, key: value }),
     );
+  let holdMs = 0;
   const ready = async () => {
     await wait(() => Boolean(hold()), 'Missing hold button');
+    const hint = document.getElementById(
+      hold()?.getAttribute('aria-describedby') ?? '',
+    )?.textContent;
+    holdMs = Number(/([\d.]+) seconds/.exec(hint ?? '')?.[1]) * msPerSecond;
+    if (!(holdMs > 0)) throw new Error('Missing the hold duration hint');
     if (!hold()?.classList.contains('ui-button--danger'))
       throw new Error('The hold button is not the danger button');
+    const swatch = document.createElement('span');
+    swatch.style.color = 'var(--pk-danger)';
+    hold()?.parentElement?.append(swatch);
+    const red = getComputedStyle(swatch).color;
+    swatch.remove();
+    if (getComputedStyle(hold() ?? document.body).backgroundColor !== red)
+      throw new Error('The hold button is not red');
   };
   const early = async (start: () => void, stop: () => void) => {
     await ready();
@@ -77,7 +87,28 @@ export async function checkPrivateKey(
     start();
     await wait(keyShown, 'A full hold did not reveal the key');
     stop();
+    for (const label of ['Copy private key', 'Hide private key'])
+      if (!button(label)) throw new Error('Missing button ' + label);
+    if (!document.body.innerText.includes('Import private key'))
+      throw new Error('Missing the import hint');
   };
+  const type = (label: string, value: string) => {
+    const field = Array.from(document.querySelectorAll('label')).find((el) =>
+      el.textContent?.trim().startsWith(label),
+    );
+    const input =
+      field?.querySelector('input') ??
+      (field?.htmlFor ? document.getElementById(field.htmlFor) : null);
+    if (!(input instanceof HTMLInputElement))
+      throw new Error('Missing field ' + label);
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )?.set?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const title = () =>
+    document.querySelector('#wallet-onboarding-title')?.textContent ?? '';
   const pointerStart = () => pointer('pointerdown');
   const pointerStop = () => pointer('pointerup');
   const keyStart = (value: string) => () => keyboard('keydown', value);
@@ -114,7 +145,29 @@ export async function checkPrivateKey(
     ).find((el) => el.textContent?.trim() === 'Delete');
     if (!remove?.classList.contains('ui-button--danger'))
       throw new Error('Delete is not the danger button');
+    const swatch = document.createElement('span');
+    swatch.style.color = 'var(--pk-danger)';
+    remove.parentElement?.append(swatch);
+    const red = getComputedStyle(swatch).color;
+    swatch.remove();
+    if (getComputedStyle(remove).backgroundColor !== red)
+      throw new Error('Delete is not red');
   } else if (scenario === 'onboarding') {
+    const password = 'preview recovery phrase';
+    await click('Set up wallet');
+    await wait(
+      () => title() === 'Save your recovery file',
+      'Setup did not reach the recovery file step',
+    );
+    if (button('Show private key'))
+      throw new Error('The key was offered before the ready screen');
+    type('Recovery password', password);
+    type('Type it again', password);
+    await click('Save recovery file…');
+    await wait(
+      () => title() === 'Your wallet is ready',
+      'The flow did not finish',
+    );
     await click('Show private key');
     await early(pointerStart, pointerStop);
     if (!button('Open Gyblos'))

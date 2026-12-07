@@ -175,6 +175,7 @@ void test('location and guide requests refuse foreign frames, extra arguments an
     run: async () => BACKUP_RESULT.FAILED,
     backup: async () => BACKUP_RESULT.FAILED,
     copy: async () => false,
+    privateKey: async () => null,
   };
   const calls: string[] = [];
   const handlers = createWalletHandlers(

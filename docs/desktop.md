@@ -364,6 +364,12 @@ background polling.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
   host action, with or without a verified backup.
+- **Settings → Wallet → Show private key** exports the active wallet's 64-byte
+  key pair as base58, the format Phantom and Solflare import. One no-argument
+  host action answers only the current main frame while the wallet is unlocked,
+  rechecks the frame after the read and never logs or reports the key. The
+  renderer asks only after a 1.5 s hold, keeps the key only while it is shown,
+  drops it on **Hide** or close, and copies it only on **Copy**.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 

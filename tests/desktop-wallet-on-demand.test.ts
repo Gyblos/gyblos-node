@@ -326,6 +326,7 @@ void test('activation IPC accepts only the current main frame, no arguments, and
     run: async () => WALLET_SETTINGS_RESULT.FAILED,
     backup: async () => BACKUP_RESULT.FAILED,
     copy: async () => false,
+    privateKey: async () => null,
     activate: async () => {
       calls++;
       await pending;

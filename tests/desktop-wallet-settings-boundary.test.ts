@@ -112,6 +112,10 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
       calls++;
       return true;
     },
+    privateKey: async () => {
+      calls++;
+      return null;
+    },
   };
   const handlers = createWalletHandlers(
     session,

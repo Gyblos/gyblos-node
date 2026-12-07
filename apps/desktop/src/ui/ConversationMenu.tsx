@@ -85,7 +85,7 @@ export function ConversationMenu({
             <FormActions>
               <Button onClick={() => setDialog(null)}>Cancel</Button>
               <Button
-                className="preview-destructive"
+                variant={BUTTON_VARIANT.DANGER}
                 disabled={!!session.run || !!session.paymentRun}
                 onClick={remove}
               >

@@ -92,6 +92,13 @@ shared hover/focus treatment. Never add a one-off button size, padding or radius
 All controls keep accessible names and keyboard focus; color is never the only
 state indicator.
 
+Destructive or irreversible actions, such as Delete or Revoke key, use the red
+`BUTTON_VARIANT.DANGER` button. Revealing a secret on purpose uses `HoldButton`:
+red, pressed and held for 1.5 s with the pointer, Space or Enter, with a fill
+that shows progress and a status line for screen readers. A click or an early
+release reveals nothing. `PrivateKeyReveal` keeps the warning beside it and
+drops the key on Hide or close.
+
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
 the current connection without requiring disclosure. Model names stay visible
