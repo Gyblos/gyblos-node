@@ -79,7 +79,7 @@ import {
 } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
-import { replacementResendable } from './when-exhausted';
+import { replacementRequest, replacementResendable } from './when-exhausted';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -272,10 +272,11 @@ export function Chat({
               : undefined;
   const pinnedPaid =
     usingX402 && !!model.offerId && !model.automatic && !model.free;
+  const channels = x402?.state.channels;
   const channelNotice = pinnedPaid
     ? loading
       ? 'Checking finalized channel status…'
-      : pinnedFundingNotice(funding, policy, replacement, x402?.state.channels)
+      : pinnedFundingNotice(funding, policy, replacement, channels)
     : undefined;
   const verification = useRef<symbol | null>(null);
   useLayoutEffect(
@@ -498,6 +499,17 @@ export function Chat({
     follow.current = true;
     setNearBottom(true);
   }
+  function resend(answer: ChatMessage, user: ChatMessage | undefined) {
+    return replacementResendable({
+      latest: answer === session.messages.at(-1),
+      question: user?.text,
+      draft: session.draft,
+      turnModel: answer.model,
+      composerModel,
+    })
+      ? () => void submit(true)
+      : undefined;
+  }
   async function submit(replacementConfirmed = false) {
     if (!canSend || !session.draft.trim()) return;
     if (usingX402 && x402) {
@@ -512,14 +524,7 @@ export function Chat({
         const observation = await verify();
         if (verification.current !== token) return;
         verification.current = null;
-        if (
-          pinnedFundingNotice(
-            observation,
-            policy,
-            replacement,
-            x402?.state.channels,
-          )
-        )
+        if (pinnedFundingNotice(observation, policy, replacement, channels))
           return;
       }
       prepareChatSend();
@@ -550,10 +555,7 @@ export function Chat({
               offerId: model.offerId,
               policyId: confirmedPolicy,
             }),
-            ...(replacementConfirmed &&
-              (model.offerId || model.automatic) && {
-                replacementConfirmed: true,
-              }),
+            ...replacementRequest(replacementConfirmed, model),
           },
           (text) => chat.appendBuyer(conversation, id, text),
         )
@@ -729,17 +731,7 @@ export function Chat({
                             }
                             onReview={onReviewX402}
                             onSettings={onSettings}
-                            onConfirmedReplacement={
-                              replacementResendable({
-                                latest: answer === session.messages.at(-1),
-                                question: user?.text,
-                                draft: session.draft,
-                                turnModel: answer.model,
-                                composerModel,
-                              })
-                                ? () => void submit(true)
-                                : undefined
-                            }
+                            onConfirmedReplacement={resend(answer, user)}
                             onEdit={() => user && editFailedQuestion(user.text)}
                             onSendAgain={() => void submit()}
                           />

@@ -249,6 +249,25 @@ async function checkPayment(
 function channelSettings(client: X402Client, managed?: ManagedBuyerPorts) {
   return singleChannelBuyer(client) ? managed?.channelSettings?.() : undefined;
 }
+async function failedAction(
+  action: unknown,
+  error: unknown,
+  seller: string | undefined,
+  client: X402Client,
+  budget: X402Budget,
+  managed?: ManagedBuyerPorts,
+) {
+  if (action === X402_ACTION.SEND) await autoReview(budget, managed);
+  const current = await buyerStatus(client, budget, managed);
+  const failure = actionFailure(
+    action,
+    current.summary.blocked,
+    error,
+    channelSettings(client, managed),
+    client.policy()?.automaticChannels !== false,
+  );
+  return { ...current, ...failure, ...exhaustedSeller(failure, seller) };
+}
 async function buyerStatus(
   client: X402Client,
   budget: X402Budget,
@@ -349,20 +368,7 @@ export function createX402Handlers(
         throw new Error('Unsupported buyer request');
       return await summary();
     } catch (error) {
-      if (input.action === X402_ACTION.SEND) await autoReview(budget, managed);
-      const current = await summary();
-      const failure = actionFailure(
-        input.action,
-        current.summary.blocked,
-        error,
-        channelSettings(client, managed),
-        client.policy()?.automaticChannels !== false,
-      );
-      return {
-        ...current,
-        ...failure,
-        ...exhaustedSeller(failure, seller),
-      };
+      return failedAction(input.action, error, seller, client, budget, managed);
     }
   };
 }

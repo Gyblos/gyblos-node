@@ -56,6 +56,14 @@ export function replacementResendable(turn: {
     turnModel.automatic === composerModel.automatic
   );
 }
+export function replacementRequest(
+  confirmed: boolean,
+  model: Pick<ChatModel, 'offerId' | 'automatic'>,
+): { replacementConfirmed?: true } {
+  return confirmed && (model.offerId || model.automatic)
+    ? { replacementConfirmed: true }
+    : {};
+}
 export function replacementWalletShort(
   funding: BuyerFunding | null,
   depositAtomic: string,
